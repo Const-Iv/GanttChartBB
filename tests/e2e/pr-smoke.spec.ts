@@ -971,7 +971,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
 
     const csvText = [
       "Project,Task,User,Date,Time",
-      "Разработка нового ББ,ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-03-10,1:30",
+      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-03-10,1:30`,
     ].join("\n");
 
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-structured-unknown.csv", csvText);

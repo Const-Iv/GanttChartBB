@@ -276,6 +276,137 @@ describe("timeDoctorImportPlanner", () => {
     expect(searchResults.map(candidate => candidate.id)).toContain("t-legacy-brief");
   });
 
+  it("автосклеивает структурный TD-title с короткой задачей внутри matching course.lesson группы", () => {
+    const courseGroup: Group = {
+      id: "g-course-2-1",
+      name: "Курс №2.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [createResource({ id: "r-dasha", firstName: "Дарья", lastName: "Иванова" })];
+    const tasks = [
+      createTask({
+        id: "t-theses-refresh",
+        name: "Актуализация тезисов 1.1",
+        groupId: courseGroup.id,
+        assignedResources: ["r-dasha"],
+      }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-theses-refresh", resourceId: "r-dasha" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "ст 1 К2.1 Актуализация тезисов 1.1", "Дарья Иванова", "2026-04-24", "0:40"],
+      ]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-theses-refresh");
+    expect(preview.decisions[0].targetCandidates[0]).toMatchObject({
+      id: "t-theses-refresh",
+      kind: "exact",
+      scope: "resource",
+    });
+    expect(preview.decisions[0].incomingDaily["2026-04-24"]).toBeCloseTo(0.6667, 4);
+  });
+
+  it("автосклеивает трехчастный TD-title с локальным номером задачи внутри matching course.lesson группы", () => {
+    const courseGroup: Group = {
+      id: "g-course-2-1",
+      name: "Курс №2.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [createResource({ id: "r-dasha", firstName: "Дарья", lastName: "Иванова" })];
+    const tasks = [
+      createTask({
+        id: "t-script-refresh-1-1",
+        name: "1.1 Актуализация скриптов",
+        groupId: courseGroup.id,
+        assignedResources: ["r-dasha"],
+      }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-script-refresh-1-1", resourceId: "r-dasha" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "2.1.1 Актуализация скрипт", "Дарья Иванова", "2026-04-24", "0:41:59"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-script-refresh-1-1");
+    expect(preview.decisions[0].targetCandidates[0]).toMatchObject({
+      id: "t-script-refresh-1-1",
+      kind: "exact",
+      scope: "resource",
+    });
+    expect(preview.decisions[0].incomingDaily["2026-04-24"]).toBeCloseTo(0.6997, 4);
+  });
+
+  it("выбирает ближайший по дате exact target, если в группе есть несколько одинаковых задач", () => {
+    const courseGroup: Group = {
+      id: "g-course-2-1",
+      name: "Курс №2.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [createResource({ id: "r-dasha", firstName: "Дарья", lastName: "Иванова" })];
+    const tasks = [
+      createTask({
+        id: "t-script-refresh-near",
+        name: "1.1 Актуализация скриптов",
+        groupId: courseGroup.id,
+        assignedResources: ["r-dasha"],
+        startDate: new Date("2026-04-24T00:00:00.000Z"),
+      }),
+      createTask({
+        id: "t-script-refresh-later",
+        name: "1.1 Актуализация скриптов",
+        groupId: courseGroup.id,
+        assignedResources: ["r-dasha"],
+        startDate: new Date("2026-05-12T00:00:00.000Z"),
+      }),
+    ];
+    const assignments = [
+      createAssignment({ taskId: "t-script-refresh-near", resourceId: "r-dasha" }),
+      createAssignment({ taskId: "t-script-refresh-later", resourceId: "r-dasha" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "2.1.1 Актуализация скрипт", "Дарья Иванова", "2026-04-24", "0:41:59"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-script-refresh-near");
+    expect(preview.decisions[0].include).toBe(true);
+  });
+
   it("нормализует структурный unknown TD-title в generic canonical и склеивает legacy target", () => {
     const otherGroup: Group = {
       id: "g-2",
@@ -387,6 +518,98 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].include).toBe(false);
     expect(preview.decisions[0].autoSkipKind).toBe("duplicate");
     expect(preview.decisions[0].canOverride).toBe(true);
+  });
+
+  it("не автосклеивает recurring Daily за новый день с задачей прошлого дня", () => {
+    const tasks = [
+      createTask({
+        id: "t-daily-previous",
+        name: "Daily",
+        assignedResources: ["r-1"],
+      }),
+    ];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-daily-previous",
+        resourceId: "r-1",
+        actualHours: 0.25,
+        actualDaily: { "2026-04-23": 0.25 },
+      }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Daily", "Наталья Лаврик", "2026-04-24", "0:15"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: (taskName) => (taskName.toLowerCase() === "daily" ? "Админка" : null),
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+    expect(preview.decisions[0].include).toBe(true);
+    expect(preview.decisions[0].groupNameHint).toBe("Админка");
+  });
+
+  it("создает русскоязычный recurring дейли в Админке без зависимости от карты названий", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "дейли", "Наталья Лаврик", "2026-04-24", "0:15"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+    expect(preview.decisions[0].include).toBe(true);
+    expect(preview.decisions[0].groupNameHint).toBe("Админка");
+  });
+
+  it("оставляет Daily дубликатом, если дата уже есть в закрытой задаче", () => {
+    const tasks = [
+      createTask({
+        id: "t-daily-same-day",
+        name: "Daily",
+        status: "done",
+        assignedResources: ["r-1"],
+        progress: 100,
+      }),
+    ];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-daily-same-day",
+        resourceId: "r-1",
+        actualHours: 0.25,
+        actualDaily: { "2026-04-24": 0.25 },
+      }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Daily", "Наталья Лаврик", "2026-04-24", "0:15"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-daily-same-day");
+    expect(preview.decisions[0].include).toBe(false);
+    expect(preview.decisions[0].autoSkipKind).toBe("duplicate");
   });
 
   it("для включенного конфликта требует явную политику и применяет sum", () => {
