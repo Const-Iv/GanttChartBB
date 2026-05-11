@@ -15916,6 +15916,26 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260511-171045-a6b7-td-import-dev-all.log
 - prepared_sha: 792ff2fd6801d7cd2584c399b802f26d0795d221
 
+### QA_REUSE — 2026-05-11 18:47:59
+- status: PASS
+- head_sha: 792ff2fd6801d7cd2584c399b802f26d0795d221
+- qa_last_pass_at: 2026-05-11 18:32:41
+
+### COMMIT_PUSH — 2026-05-11 18:48:02
+- qa_status: PASS
+- commit_sha: be84ffeed4b4b8cbe36153dbe087dba63b27dcb8
+- commit_message: Ver. 4.73 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/budget/money.test.ts, src/lib/budget/money.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-11 18:48:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260511-171045-a6b7-td-import
+- merge_commit_sha: e285423f306b49fdbd430554d0f965660503bf25
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260511-171045-a6b7 -->
 
 ## Task 20260511-173020-9680 — визуал баги
@@ -16046,6 +16066,34 @@
 - merge_commit_sha: 32bdc60065af455fe3a790035746d26329e58359
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-11 18:42:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2417f0c82e2723474f50f0d28ee295120701cb14
+- autocommit_applied: true
+- autocommit_sha: 2417f0c82e2723474f50f0d28ee295120701cb14
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-11 18:46:38
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260510-080925-98d6
+
+### FINISH — 2026-05-11 18:46:38
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 89310abcbbc3f09ea177a441e9255221edf44fd7
+- cleanup_status: done
 
 <!-- /TASK:20260511-173020-9680 -->
 
