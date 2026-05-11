@@ -641,16 +641,38 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     const resourceLoadToggle = resourceLoadMap.getByTestId("resource-load-map-toggle");
     await expect(resourceLoadMap.getByText("Карта загрузки сотрудников")).toBeVisible();
     await expect(resourceLoadToggle).toBeVisible();
-    await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toBeVisible();
+    await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toHaveCount(0);
     if (await resourceLoadToggle.isChecked()) {
       await resourceLoadToggle.uncheck();
     }
     const resourceLoadContent = resourceLoadMap.getByText(/Активные сотрудники|Добавьте сотрудников|Карта загрузки пересчитывается/);
     await expect(resourceLoadMap.getByText("Карта загрузки сотрудников")).toBeVisible();
-    await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toBeVisible();
+    await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toHaveCount(0);
     await expect(resourceLoadContent).toHaveCount(0);
     await resourceLoadToggle.check();
     await expect(resourceLoadContent).toBeVisible();
+    const scrollContainer = page.locator("[data-gantt-scroll-container='true']");
+    const loadMapHeaderLeft = resourceLoadMap.getByTestId("resource-load-map-header-left");
+    const activeResourceHeader = resourceLoadMap.getByTestId("resource-load-active-header");
+    await expect(loadMapHeaderLeft).toBeVisible();
+    await expect(activeResourceHeader).toBeVisible();
+    const loadMapHeaderBoxBefore = await loadMapHeaderLeft.boundingBox();
+    const activeHeaderBoxBefore = await activeResourceHeader.boundingBox();
+    expect(loadMapHeaderBoxBefore).not.toBeNull();
+    expect(activeHeaderBoxBefore).not.toBeNull();
+    await scrollContainer.evaluate((element) => {
+      element.scrollLeft = 1200;
+    });
+    await page.waitForTimeout(100);
+    const loadMapHeaderBoxAfter = await loadMapHeaderLeft.boundingBox();
+    const activeHeaderBoxAfter = await activeResourceHeader.boundingBox();
+    expect(loadMapHeaderBoxAfter).not.toBeNull();
+    expect(activeHeaderBoxAfter).not.toBeNull();
+    expect(Math.abs(loadMapHeaderBoxAfter!.x - loadMapHeaderBoxBefore!.x)).toBeLessThan(2);
+    expect(Math.abs(activeHeaderBoxAfter!.x - activeHeaderBoxBefore!.x)).toBeLessThan(2);
+    await scrollContainer.evaluate((element) => {
+      element.scrollLeft = 0;
+    });
     const collapseEpicsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть эпики" });
     const collapseGroupsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть группы" });
     const expandAllButton = ganttSecondaryRow.getByRole("button", { name: "Развернуть всё" });
@@ -791,7 +813,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       await expect(page.getByTestId("gantt-toolbar-checkboxes").getByText("Критический путь")).toHaveCount(0);
       await expect(page.getByTestId("gantt-toolbar-checkboxes").getByLabel("Загрузка")).toHaveCount(0);
       await expect(page.getByTestId("resource-load-map-section").getByLabel("Загрузка")).toBeVisible();
-      await expect(page.getByTestId("resource-load-map-status")).toBeVisible();
+      await expect(page.getByTestId("resource-load-map-status")).toHaveCount(0);
       await expect(page.getByText(/CPM Auto-Scheduling|Плоский leaf view/)).toHaveCount(0);
 
       const layout = await header.evaluate((headerElement) => {

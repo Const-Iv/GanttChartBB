@@ -77,4 +77,27 @@ describe("calculateSchedule dependency semantics", () => {
     const { successor } = runWithDependency("SF", 0);
     expect(toDateKey(successor.startDate)).toBe("2026-01-05");
   });
+
+  it("marks fixed-start zero-float tasks as critical in CPM mode", () => {
+    const pinned = createTask("pinned", {
+      constraintType: "MSO",
+      constraintDate: new Date(2026, 0, 5),
+    });
+    const pinnedSuccessor = createTask("pinned-successor", {
+      dependencies: [{ predecessorId: pinned.id, type: "FS", lag: 0 }],
+    });
+    const projectFinish = createTask("project-finish", {
+      startDate: new Date(2026, 0, 20),
+      constraintType: "MSO",
+      constraintDate: new Date(2026, 0, 20),
+    });
+
+    const result = calculateSchedule([pinned, pinnedSuccessor, projectFinish], new Date(2026, 0, 5));
+    const byId = new Map(result.map(task => [task.id, task]));
+
+    expect(byId.get("pinned")?.float).toBe(0);
+    expect(byId.get("pinned")?.isCritical).toBe(true);
+    expect(byId.get("pinned-successor")?.isCritical).toBe(false);
+    expect(byId.get("project-finish")?.isCritical).toBe(true);
+  });
 });
