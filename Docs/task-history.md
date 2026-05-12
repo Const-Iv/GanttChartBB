@@ -15936,6 +15936,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-11 18:48:33
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 6a77a4172b190d80c9b8d30e234635cd08b144c3
+- autocommit_applied: true
+- autocommit_sha: 6a77a4172b190d80c9b8d30e234635cd08b144c3
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-11 18:52:42
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-11 18:52:42
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: be84ffeed4b4b8cbe36153dbe087dba63b27dcb8
+- cleanup_status: done
+
 <!-- /TASK:20260511-171045-a6b7 -->
 
 ## Task 20260511-173020-9680 — визуал баги
@@ -16122,5 +16150,30 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-12 16:22:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-12 16:22:19
+- qa_status: PASS
+- commit_sha: 320b7ea32a706b27f4e70b42b066d795dad1003d
+- commit_message: Ver. 4.75 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/eval-specs/superpowers-routing.md, .memory-bank/index.md, .memory-bank/superpowers-routing.md, Docs/triz-usage-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-12 16:22:23
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260511-174320-97fb-superpower
+- merge_commit_sha: 39bbad3eef95b3d02972b092b4e4a6c4b5bfc002
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260511-174320-97fb -->

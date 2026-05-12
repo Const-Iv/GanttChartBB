@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-11 17:29:54 — TRIZ_TRIGGER
+- Task ID: 20260511-171045-a6b7
+- Branch: codex/20260511-171045-a6b7-td-import
+- Title: TD import
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","timedoctorimportplannertest","timedoctorimportplanner","timedoctortitlerulestest","timedoctortitlerules","budget","actualhourstest","actualhours"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"budget"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"}]}}
+
+## 2026-05-11 17:35:00 — TRIZ_APPLIED
+- Task ID: 20260511-171045-a6b7
+- Branch: codex/20260511-171045-a6b7-td-import
+- Title: TD import
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены четыре противоречия TD-импорта: имя проекта, точная склейка курса, повторяющиеся Daily по датам и бюджетный факт из дневной карты.
+- Details: {"contradiction":"нужно автосклеивать TimeDoctor-строки без ручной работы, но hardcoded project name, exact-name matching, stale actualHours и разные денежные округления не должны отбрасывать строки, сливать повторяющиеся Daily разных дней, терять короткие задачи внутри course.lesson групп или показывать разные начисления/сальдо","principles":["1: сегментация (отдельные правила для project-name scope, recurring Daily, course.lesson-tail matching, budget actualDaily и money rounding)","3: локальное качество (точность повышена в общем import/budget seam вместо ручной правки отдельных задач)","10: предварительное действие (date-based tie-break выбирает ближайшую exact-задачу до финального применения; денежные значения приводятся к центам до display rounding)","24: посредник (course.lesson группа стала контекстом между TD-title и коротким target task)"],"resolved":"TD project name берется из открытого проекта; Daily/дейли/дэйли за новый день создаются как отдельные задачи в Админке; структурные 2.1.1/2.1.2 titles попадают в короткие задачи внутри Курс №2.1; бюджет считает факт по actualDaily как authoritative source и ставкам на дату; деньги округляются до центов перед отображением; реальный UI-прогон на JSON/CSV 23.04+24.04 дал 17 actualDaily rows и 10.7703 ч"}
+
+## 2026-05-11 18:42:16 — TRIZ_APPLIED
+- Task ID: 20260511-173020-9680
+- Branch: codex/20260511-173020-9680-vizual-bagi
+- Title: визуал баги
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Визуальные баги и проверка CP закрыты через разделение UI-фиксов и строгой CPM-модели total float; driving path оставлен как отдельная потенциальная метрика.
+- Details: {"applied_at":"2026-05-11 18:42:16"}
+
 ## 2026-05-08 14:18:35 — TRIZ_TRIGGER
 - Task ID: 20260508-132539-0d10
 - Branch: codex/20260508-132539-0d10-optimizatsiya-stsenariev
