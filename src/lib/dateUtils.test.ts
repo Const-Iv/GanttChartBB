@@ -57,6 +57,16 @@ describe("dateUtils", () => {
     expect(matched?.id).toBe("e2");
   });
 
+  it("findEffectiveEntry uses the latest timestamp when entries share a local day", () => {
+    const entries = [
+      { id: "later", effectiveDate: new Date(2026, 3, 23, 22, 0) },
+      { id: "earlier", effectiveDate: new Date(2026, 3, 23, 14, 29) },
+    ];
+    const target = new Date(2026, 3, 27, 12, 0);
+    const matched = findEffectiveEntry(entries, target, entry => entry.effectiveDate);
+    expect(matched?.id).toBe("later");
+  });
+
   it("findEffectiveEntry returns null when no entries apply", () => {
     const entries = [{ id: "e1", effectiveDate: new Date(2026, 0, 10, 0, 0) }];
     const target = new Date(2026, 0, 5, 12, 0);

@@ -17,11 +17,15 @@ export const findEffectiveEntry = <T>(
   getEntryDate: (entry: T) => Date
 ): T | null => {
   const targetTime = normalizeToLocalMidnight(targetDate).getTime();
-  const sorted = [...entries].sort(
-    (a, b) =>
-      normalizeToLocalMidnight(getEntryDate(a)).getTime() -
-      normalizeToLocalMidnight(getEntryDate(b)).getTime()
-  );
+  const sorted = [...entries].sort((a, b) => {
+    const aDate = getEntryDate(a);
+    const bDate = getEntryDate(b);
+    const dayDiff =
+      normalizeToLocalMidnight(aDate).getTime() -
+      normalizeToLocalMidnight(bDate).getTime();
+    if (dayDiff !== 0) return dayDiff;
+    return aDate.getTime() - bDate.getTime();
+  });
   let matched: T | null = null;
   for (const entry of sorted) {
     const entryTime = normalizeToLocalMidnight(getEntryDate(entry)).getTime();

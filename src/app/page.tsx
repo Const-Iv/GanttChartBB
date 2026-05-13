@@ -791,6 +791,7 @@ const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
 };
+const TIME_DOCTOR_IMPORTED_HOURS_PRECISION = 8;
 const buildDependencyOverlayKey = (
   successorId: string,
   predecessorId: string,
@@ -6436,7 +6437,7 @@ function ProjectApp() {
       existing.actualDaily = mergedDaily;
       existing.actualHours = roundHoursValue(
         Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
-        4
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       );
     });
 
@@ -6499,7 +6500,7 @@ function ProjectApp() {
           const taskId = `task-td-${createdAt}-${Math.random().toString(36).slice(2, 7)}`;
           const totalHours = roundHoursValue(
             Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
-            4
+            TIME_DOCTOR_IMPORTED_HOURS_PRECISION
           );
           const isMarkDoneNew = decision.completionAction === "mark-done";
           const newTask: Task = {
@@ -6552,7 +6553,7 @@ function ProjectApp() {
         const mergedDaily = { ...assessment.mergedDaily };
         const mergedHours = roundHoursValue(
           Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
-          4
+          TIME_DOCTOR_IMPORTED_HOURS_PRECISION
         );
         const assignmentKey = `${targetTask.id}|${resolvedResourceId}`;
         const existingAssignment = assignmentByKey.get(assignmentKey);
@@ -6602,7 +6603,7 @@ function ProjectApp() {
       const mergedDaily = { ...conflict.mergedDaily };
       const mergedHours = roundHoursValue(
         Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
-        4
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       );
       upsertAssignment({
         taskId: task.id,
@@ -10365,7 +10366,7 @@ function ProjectApp() {
       roleId: null,
       color: "#E5E7EB",
       maxUnits: 40,
-      hourlyRate: 1000,
+      hourlyRate: 0,
       isActive: true,
     };
     setResources(prev => [...prev, newResource]);
@@ -10408,7 +10409,7 @@ function ProjectApp() {
       roleId: null,
       color: "#E5E7EB",
       maxUnits: 40,
-      hourlyRate: 1000,
+      hourlyRate: 0,
       isActive: true,
     };
     // Функция addScenarioResource удалена - сценарии используют каталог проекта
