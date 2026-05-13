@@ -22,6 +22,7 @@ GanttBB должен помогать пользователю безопасн�
 
 - планы для Plan mode пишутся в `plans/` на русском, а не в `docs/superpowers/plans/`;
 - task worktree создаётся через `npm run task:start`, а не через ad-hoc `git worktree add`;
+- старт новой Codex-сессии получает Goal Seed из `task:start`, а не ручной ad-hoc `/goal` без ссылок на charter, DoD, QA и stop conditions;
 - завершение ветки идёт через `task:finish:core`, а не ручным merge;
 - commit/push/PR не создаются только потому, что skill предлагает это как общий шаг;
 - subagents используются только когда пользователь явно просит делегирование или параллельную агентную работу.
@@ -37,16 +38,18 @@ GanttBB должен помогать пользователю безопасн�
 | Фича или bugfix с кодом | `test-driven-development` | TDD preferred when practical; targeted baseline через `npm run task:test -- ...` | Минимальный тест/guard перед или вместе с fix |
 | Реализация утверждённого плана | `executing-plans` | После каждого логического batch запускать релевантный deterministic check | Инкрементальная реализация с проверками, не “big bang” |
 | Независимые подзадачи | `dispatching-parallel-agents` или `subagent-driven-development` | Разрешено только при явном запросе пользователя на subagents/delegation | Параллельная работа без пересечения файлов и без дублирования |
-| Перед финальным ответом, commit, PR, finish или merge | `verification-before-completion` | Для code changes обязателен `qa:agent`; для task worktree предпочтительно `task:qa:agent`; для UI обязателен browser oracle | Нельзя заявлять “готово” без свежей evidence |
+| Перед финальным ответом, commit, PR, finish или merge | `verification-before-completion` | Для code changes обязателен `qa:agent`; `task:qa:agent` только когда нужен conveyor checkpoint или frontend/backend preview evidence; для UI обязателен browser oracle | Нельзя заявлять “готово” без свежей evidence |
 | Review перед рискованным merge | `requesting-code-review` | PR/review route рекомендован для migrations, security, governance/agent behavior, architecture, multi-module contracts | Риски найдены до publish, QA не заменяется review |
 | Получен review feedback | `receiving-code-review` | Не применять feedback вслепую; проверить correctness, scope, tests | Приняты только технически обоснованные замечания |
-| Завершение task branch | `finishing-a-development-branch` | Использовать `task:finish:core`; preview checkpoint и publish в `main` остаются локальным conveyor | Ветка завершена через QA/publish/cleanup gates |
+| Завершение task branch | `finishing-a-development-branch` | Использовать `task:finish:core`; preview нужен только для UI/API/runtime evidence, publish в `main` остаётся локальным conveyor | Ветка завершена через QA/publish/cleanup gates |
 
 ## Правила применения
 
 - При явном вызове плагина или навыка сначала определить, какой локальный GanttBB flow является source of truth.
 - Если задача только консультационная, отвечать без мутаций и без Goal Loop implementation.
 - Если задача исполнима в Default mode, агент сам выводит цель, Definition of Done, impact zone, safety boundaries и проверки.
+- Если задача передается в новый task worktree, `task:start` должен авто-сформировать Goal Seed из исходного запроса: `/goal` допускается как transport command, но seed обязан оставаться полноценным обычным prompt при недоступности slash-команды.
+- Не поднимать frontend/backend preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач; preview/browser evidence нужен только когда это проверяет конкретное UI/API/runtime поведение.
 - Для UI-задач до кода определить browser oracle: пользовательский flow, ожидаемый видимый результат, состояние, failure symptoms, console/runtime status.
 - Для governance/agent-behavior изменений добавить или обновить eval spec в `.memory-bank/eval-specs/`.
 - Для deploy/support запросов Superpowers не должен обходить `deploy:agent`, ручной статус production migrations и preflight clean `main`.
@@ -55,6 +58,7 @@ GanttBB должен помогать пользователю безопасн�
 ## Критерии приемки
 
 - По типу запроса можно однозначно выбрать Superpowers-навык и локальный GanttBB flow.
+- Новые task-сессии получают Goal Seed с charter/JTBD, DoD, checks, stop conditions и fallback-смыслом как plain prompt.
 - Никакой Superpowers-навык не требует обходить `AGENTS.md`, `.memory-bank/*`, task conveyor или QA playbook.
 - Для agent-behavior изменений существует eval spec с good answer, failure mode, edge cases, golden prompts, comparison method и minimum pass threshold.
 - Для UI/code changes финальный статус опирается на deterministic/browser evidence, а не на модельное рассуждение.

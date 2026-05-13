@@ -63,7 +63,7 @@ These instructions apply only to the `gantt-bb` project directory.
 - Do not mutate the local `main` worktree without explicit user permission for that exact change. By default, implementation, bugfix, refactor, docs, and governance changes must happen in a task-specific `codex/*` branch inside a separate managed worktree.
 - If a user requests work while the current checkout is `main` and has not explicitly allowed a direct `main` edit, stop before file edits or state-changing commands and offer to create/use a task worktree via `npm run task:start`.
 - The only routine exceptions are repository conveyor stages that intentionally operate on local `main` after task completion (`task:finish:core`, `task:merge:main`, deploy preflight/rollout) and only under their documented gates.
-- While the owner works solo, the default integration path is the current task conveyor (`codex/*` worktree -> task QA/preview -> local `main` publish -> `origin/main`). Use GitHub Pull Requests as an explicit review path for risky or broad changes: migrations, security, governance/agent behavior, architecture, multi-module contract changes, or any task where the owner wants to inspect the diff before merge. If another developer or external reviewer joins, recommend switching PR review to the default integration path. Eval coverage: `.memory-bank/eval-specs/pr-routing-policy.md`.
+- While the owner works solo, the default integration path is the current task conveyor (`codex/*` worktree -> task QA -> preview only when frontend/backend/UI/API runtime evidence is relevant -> local `main` publish -> `origin/main`). Use GitHub Pull Requests as an explicit review path for risky or broad changes: migrations, security, governance/agent behavior, architecture, multi-module contract changes, or any task where the owner wants to inspect the diff before merge. If another developer or external reviewer joins, recommend switching PR review to the default integration path. Eval coverage: `.memory-bank/eval-specs/pr-routing-policy.md`.
 - For every high-priority or systemic issue, use structured triage `STAR + profile data + repo-RAG` before final fix selection:
   - `STAR`: record `Situation`, `Task`, `Action`, `Result`.
   - `profile data`: use file size / hook density / lint density, plus perf / coverage / contracts / security results and dirty-tree/environment-leak signals when prioritizing.
@@ -83,6 +83,7 @@ These instructions apply only to the `gantt-bb` project directory.
 
 - For any implementation, bugfix, refactor, governance, QA, or deploy-support task in Default mode, Codex must treat iterative delivery as the default behavior. The user does not need to say "доведи до результата" or "итерируй".
 - At intake, infer and state the task goal, `Definition of Done`, impact zone (`ui` / `api` / `core` / `governance` / `ops`), relevant safety boundaries, and the checks that will prove the result.
+- For task handoff into a fresh Codex chat, use a Goal Seed: the seed must start from the user request and include project sources of truth, `Definition of Done`, impact zone, safety boundaries, verification commands, UI browser oracle rules when relevant, governance/eval requirements when relevant, and stop conditions. Goal Seed may use `/goal` as the transport command, but it must remain a complete normal prompt if the slash command is unavailable.
 - Execute the loop `goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check` until `Definition of Done` is met or a stop condition is reached.
 - Do not stop at a plan, partial patch, first QA failure, first browser error, or model-level confidence when the task is safely actionable.
 - Ask the user only when required by a stop condition: high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
@@ -103,7 +104,7 @@ These instructions apply only to the `gantt-bb` project directory.
 - For this repository, BMAD project context must resolve to `.memory-bank/project-context.md`; when BMAD workflows need governance or recent operational lessons, they must also read `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
 - `_bmad-output/` is worktree-local scratch for BMAD artifacts and must stay uncommitted; do not treat it as a source of truth for conveyor state, committed plans, or shared operational docs.
 - In parallel work, run BMAD inside the task-specific worktree created by `task:start` and prefer a fresh chat/context per workflow so each worktree keeps its own isolated artifact trail.
-- BMAD augments but never overrides this repo's mandatory conveyor gates: Plan-mode approval rules, `task:qa:agent`, preview checkpoint, `task:finish:core`, merge/publish, deploy safety, and operational-doc capture remain authoritative.
+- BMAD augments but never overrides this repo's mandatory conveyor gates: Plan-mode approval rules, `qa:agent`, `task:qa:agent` when checkpoint/preview is relevant, `task:finish:core`, merge/publish, deploy safety, and operational-doc capture remain authoritative.
 - Scope routing for this repo: prefer BMAD Quick Flow (`bmad-quick-dev`) for bugfixes or small isolated features, and escalate to PRD/architecture/story workflows before implementation when the change spans multiple modules, contracts, or architectural seams.
 
 ## Mandatory Workflow (Plan Mode Only): Plan -> Approval -> Implementation
@@ -141,6 +142,7 @@ Execution protocol:
    - verify current repository state;
    - if working tree is dirty, stop before `task:start`; do not add `--allow-dirty`, explain that no new task branch/worktree was created, print the remaining dirty entries, and propose safe next steps (`git diff`, commit current work, or `git stash -u`) so the user can clean the tree first;
    - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` only after the working tree is clean; `--allow-dirty` must not be used for start anymore;
+   - by default `task:start` wraps the seed message into a Goal Seed and auto-sends that effective prompt to the new Codex chat; use `--no-goal-seed` only when the owner explicitly asks to send the raw seed text;
    - create branch from `origin/main` under `codex/*`;
    - create the managed local path as `~/.codex/worktrees/<taskId>/<source-project>-<task-slug>` so Codex Desktop can visually distinguish task worktrees by folder name;
    - bootstrap DB for the new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to current repo root DB; allow opt-out via `--no-copy-main-db`);
@@ -148,15 +150,16 @@ Execution protocol:
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
    - write `START` event to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`;
    - open created worktree in Codex Desktop (`codex app <path>`) and run best-effort new chat trigger (macOS `Cmd+N` via automation);
-   - after new chat trigger, auto-send seed message to the new chat (paste + Enter);
+   - after new chat trigger, auto-send the effective seed message to the new chat (paste + Enter);
    - if new chat/message trigger fails, report warning and require user to open/switch manually in created worktree path.
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
-   - before `Заверши задачу`, preview must be prepared in QA cycle: `task:qa:agent` starts a task-scoped local preview on dedicated frontend/backend ports with isolated Next `distDir`, stores actual runtime URLs (frontend + backend health), and must not reuse or kill foreign runtime processes;
-   - preview startup must use automatic task-scoped isolation by default instead of `ask|reuse|restart`; a legacy `--preview-mode restart` may only restart the current task-owned runtime, never foreign processes on shared ports;
-   - preview review happens before `Заверши задачу`, in the implementation/bugfix completion reply: the assistant must surface the prepared preview right after the `TRIZ-вклад` block using only the exact snippet `Preview готов:` + frontend/backend URLs;
-   - `task:finish:core` must not ask `--preview ok` / `--preview skip`; if preview checkpoint is stale or missing, finish may continue without an interactive preview gate because the review belongs to the pre-finish completion step;
+   - before `Заверши задачу`, preview is required only when the task changes, fixes, evaluates, or claims correctness of frontend UI behavior, backend/API runtime behavior, or another flow whose acceptance criteria need a live frontend/backend check;
+   - for governance, ops, docs, scripts-only, tests-only, or other non-runtime tasks, do not start frontend/backend only to produce a preview block; use deterministic QA evidence instead;
+   - when preview is required, it must use task-scoped isolation on dedicated frontend/backend ports with isolated Next `distDir`, store actual runtime URLs (frontend + backend health), and must not reuse or kill foreign runtime processes;
+   - when preview is required, preview review happens before `Заверши задачу`, in the implementation/bugfix completion reply: the assistant must surface the prepared preview right after the `TRIZ-вклад` block using only the exact snippet `Preview готов:` + frontend/backend URLs;
+   - `task:finish:core` must not ask `--preview ok` / `--preview skip`; if preview is not relevant, finish may continue without preview because deterministic QA is the gate for non-runtime tasks;
    - if task branch is already committed (`commitSha` exists), treat task-QA/task-commit as closed and continue only with publish stage; `npm run task:finish:core -- --publish-main retry` is publish-only resume and must not rerun task-QA;
    - before finish gate for uncommitted task branch, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
@@ -176,13 +179,14 @@ Execution protocol:
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete the local worktree, the local branch, prune the current managed task container directory `~/.codex/worktrees/<taskId>/` when it is empty or contains only Finder metadata tails, and sweep other orphan empty managed task-id directories under `~/.codex/worktrees/` without touching non-empty/non-managed folders (remote branch stays);
-   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
+   - write `PREVIEW_READY` only when preview is actually prepared; always write `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 Default-mode completion rule (chat replies outside conveyor command):
-- for implementation/bugfix completion in `codex/*` task worktrees, prepare or reuse the task-scoped preview before the final reply; prefer `npm run task:qa:agent` / stored preview checkpoint and use plain `npm run dev:all` only as a manual fallback outside task-managed preview flow;
-- if backend failed to start, explicitly report `не поднят` with concrete reason;
-- if preview cannot be started (for example, missing dependencies), first attempt auto-recovery (`npm ci` + `npm --prefix backend ci` when needed), and only then report failure details.
-- after the single `TRIZ-вклад` block, output preview only in this exact format:
+- for implementation/bugfix completion in `codex/*` task worktrees, do not prepare or print frontend/backend preview by default;
+- prepare or reuse task-scoped preview only when the task's acceptance criteria require checking frontend UI behavior, backend/API runtime behavior, browser interactions, or visible saved state; prefer an existing stored preview checkpoint, otherwise use the task-managed preview flow;
+- for governance, ops, docs, scripts-only, tests-only, and other non-runtime tasks, finish with deterministic QA evidence and omit the preview block;
+- if relevant preview cannot be started (for example, missing dependencies), first attempt auto-recovery (`npm ci` + `npm --prefix backend ci` when needed), and only then report failure details; if backend is relevant and failed to start, explicitly report `не поднят` with concrete reason.
+- after the single `TRIZ-вклад` block, output preview only when it is relevant, in this exact format:
   - `Preview готов:`
   - blank line
   - `Frontend: <url>`
