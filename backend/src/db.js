@@ -2971,6 +2971,15 @@ const restoreProjectWorkspace = (payload, projectId) => {
   assertProjectWritable(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const normalized = normalizeWorkspaceRestorePayload(payload);
+  const targetProject = db.prepare("SELECT name FROM projects WHERE id = ?").get(resolvedProjectId);
+  const targetProjectName =
+    typeof targetProject?.name === "string" && targetProject.name.trim().length > 0
+      ? targetProject.name
+      : normalized.state.projectName;
+  const restoredState = {
+    ...normalized.state,
+    projectName: targetProjectName,
+  };
 
   const insertScenario = db.prepare(`
     INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint)
@@ -2989,7 +2998,7 @@ const restoreProjectWorkspace = (payload, projectId) => {
   `);
 
   const transaction = db.transaction(() => {
-    saveProjectState({ state: normalized.state, viewState: normalized.viewState }, projectId);
+    saveProjectState({ state: restoredState, viewState: normalized.viewState }, projectId);
 
     if (!normalized.replaceArtifacts) {
       return;
@@ -3077,7 +3086,7 @@ const restoreProjectWorkspace = (payload, projectId) => {
   });
 
   transaction();
-  return exportProjectWorkspace(projectId);
+  return { ok: true };
 };
 
 const listSavedStates = (projectId) => {

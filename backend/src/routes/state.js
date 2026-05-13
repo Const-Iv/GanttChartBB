@@ -130,8 +130,8 @@ router.post("/restore-workspace", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    const workspace = restoreProjectWorkspace(payload, projectId);
-    res.json({ ok: true, workspace });
+    restoreProjectWorkspace(payload, projectId);
+    res.json({ ok: true });
   } catch (error) {
     const message = error?.message || "Failed to restore workspace.";
     const status = message === "Project is archived." ? 409 : 400;
