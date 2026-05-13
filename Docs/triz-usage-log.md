@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-13 11:20:37 — TRIZ_TRIGGER
+- Task ID: 20260513-104003-0886
+- Branch: codex/20260513-104003-0886-oshibki-githab
+- Title: ошибки гитхаб
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["ошибки","гитхаб","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ошибки"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"ошибки"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"ошибки"}]}}
+
 ## 2026-05-11 17:29:54 — TRIZ_TRIGGER
 - Task ID: 20260511-171045-a6b7
 - Branch: codex/20260511-171045-a6b7-td-import
