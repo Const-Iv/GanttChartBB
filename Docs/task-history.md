@@ -16826,6 +16826,50 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-13 18:26:57
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/budget/paymentReconciliation.test.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ошибки","импорта","budget","paymentreconciliationtest","dateutilstest","dateutils","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ошибки"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"ошибки"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"ошибки"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"ошибки"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-13 18:26:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-13 18:27:00
+- qa_status: PASS
+- commit_sha: 2b4c95c86b1891f856cc29659bf86d2f0a1c388b
+- commit_message: Ver. 4.79 fix: fix task implementation issues | билд прошел
+- changed_files: src/app/page.tsx, src/lib/budget/paymentReconciliation.test.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-13 18:27:03
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260513-140614-776d-oshibki-importa-td
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260513-140614-776d-oshibki-importa-td -> main остановлен до real merge: preflight нашел ручные конфликты в src/lib/budget/paymentReconciliation.test.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### TRIZ_APPLIED — 2026-05-13 18:29:43
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: TRIZ: разделил точные данные TimeDoctor от отображения, ограничил fuzzy-склейку тем же курсом и локальным номером задачи, а ставку выбираю по последнему timestamp внутри дня.
+
+### MERGE_MAIN — 2026-05-13 18:29:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-140614-776d-oshibki-importa-td
+- merge_commit_sha: 67b397bcd9f738c75bf5c6979bf582d9b58d9583
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260513-140614-776d -->
 
 ## Task 20260513-142041-01ed — скорость локального сервера
@@ -16884,5 +16928,33 @@
 - merge_commit_sha: 98b34d2d1c7dbc9f76439c7e331f0665cf32f275
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-13 18:23:49
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8a843ef5cdf1e64066267b809494c45a3cb74c80
+- autocommit_applied: true
+- autocommit_sha: 8a843ef5cdf1e64066267b809494c45a3cb74c80
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 18:25:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 18:25:19
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: f904caa03661b6a48ee0f8884b269f6234864633
+- cleanup_status: done
 
 <!-- /TASK:20260513-142041-01ed -->
