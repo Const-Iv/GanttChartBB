@@ -7,7 +7,10 @@ import type {
   Task,
   TaskAssignment,
 } from "@/lib/types";
-import { buildPaymentReconciliation } from "@/lib/budget/paymentReconciliation";
+import {
+  buildPaymentReconciliation,
+  createYesterdayPaymentReconciliationDateRange,
+} from "@/lib/budget/paymentReconciliation";
 
 const resources: Resource[] = [
   {
@@ -104,6 +107,13 @@ const payments: ResourcePayment[] = [
 ];
 
 describe("buildPaymentReconciliation", () => {
+  it("создает произвольный период по умолчанию за вчерашний день", () => {
+    const range = createYesterdayPaymentReconciliationDateRange(new Date(2026, 4, 13, 15, 30));
+
+    expect(range.startDate).toEqual(new Date(2026, 4, 12));
+    expect(range.endDate).toEqual(new Date(2026, 4, 12));
+  });
+
   it("считает начислено по фактическим часам и ставке на дату, а выплачено берет из resourcePayments", () => {
     const summary = buildPaymentReconciliation({
       resources,
@@ -183,5 +193,62 @@ describe("buildPaymentReconciliation", () => {
 
     expect(summary.totalHours).toBe(0.11);
     expect(summary.totalAccruedAmount).toBe(0.79);
+  });
+
+  it("фильтрует начисления и выплаты по включительному периоду", () => {
+    const summary = buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments: payments,
+      tasks,
+      assignments,
+      dateRange: {
+        startDate: new Date(2026, 2, 11),
+        endDate: new Date(2026, 2, 17),
+      },
+    });
+
+    expect(summary.totalHours).toBe(4);
+    expect(summary.totalAccruedAmount).toBe(600);
+    expect(summary.totalPaidAmount).toBe(600);
+    expect(summary.totalDeltaAmount).toBe(0);
+
+    const anna = summary.rows.find((row) => row.resourceId === "res-1");
+    expect(anna).toMatchObject({
+      actualHours: 4,
+      accruedAmount: 600,
+      paidAmount: 500,
+      deltaAmount: 100,
+      paymentCount: 1,
+    });
+
+    const boris = summary.rows.find((row) => row.resourceId === "res-2");
+    expect(boris).toMatchObject({
+      actualHours: 0,
+      accruedAmount: 0,
+      paidAmount: 100,
+      deltaAmount: -100,
+      paymentCount: 1,
+    });
+  });
+
+  it("скрывает сотрудников без факта и выплат внутри выбранного периода", () => {
+    const summary = buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments: payments,
+      tasks,
+      assignments,
+      dateRange: {
+        startDate: new Date(2026, 2, 12),
+        endDate: new Date(2026, 2, 16),
+      },
+    });
+
+    expect(summary.rows).toHaveLength(0);
+    expect(summary.totalHours).toBe(0);
+    expect(summary.totalAccruedAmount).toBe(0);
+    expect(summary.totalPaidAmount).toBe(0);
+    expect(summary.totalDeltaAmount).toBe(0);
   });
 });

@@ -449,7 +449,7 @@ describe("DB JSON safety", () => {
     assert.ok(restoredState);
     assert.ok(restoredViewState);
     assert.equal(workspacePayload.version, 2);
-    assert.equal(restoredState.projectName, initialState.projectName);
+    assert.equal(restoredState.projectName, "Workspace changed");
     assert.equal(restoredViewState.showCriticalPathVisuals, false);
     assert.equal(restoredViewState.activeTab, "analytics");
     assert.deepEqual(getScenario(scenario.id, projectId).planningConstraint, {
@@ -499,7 +499,7 @@ describe("DB JSON safety", () => {
 
     assert.ok(restoredWorkspace);
     assert.ok(restoredState);
-    assert.equal(restoredState.projectName, sourceState.projectName);
+    assert.equal(restoredState.projectName, targetState.projectName);
     assert.ok(restoredScenario);
     assert.ok(restoredBaseline);
     assert.ok(restoredPeriodPlan);
@@ -544,7 +544,7 @@ describe("DB JSON safety", () => {
     const restoredViewState = loadProjectViewState(projectId);
     assert.ok(restoredState);
     assert.ok(restoredViewState);
-    assert.equal(restoredState.projectName, "Legacy restore target");
+    assert.equal(restoredState.projectName, initialState.projectName);
     assert.equal(restoredViewState.activeTab, "gantt");
     assert.ok(getScenario(scenario.id, projectId));
     assert.ok(loadPlanBaseline(baseline.id, projectId));

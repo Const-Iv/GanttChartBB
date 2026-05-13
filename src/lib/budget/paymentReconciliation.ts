@@ -7,6 +7,11 @@ import type {
 } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
+export type PaymentReconciliationDateRange = {
+  startDate: Date;
+  endDate: Date;
+};
+
 export type PaymentReconciliationRow = {
   resourceId: string;
   resourceName: string;
@@ -25,6 +30,17 @@ export type PaymentReconciliationSummary = {
   rows: PaymentReconciliationRow[];
 };
 
+export const createYesterdayPaymentReconciliationDateRange = (
+  referenceDate: Date = new Date()
+): PaymentReconciliationDateRange => {
+  const yesterday = normalizeToLocalMidnight(referenceDate);
+  yesterday.setDate(yesterday.getDate() - 1);
+  return {
+    startDate: new Date(yesterday),
+    endDate: new Date(yesterday),
+  };
+};
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 const formatDateKey = (date: Date) => {
@@ -37,6 +53,23 @@ const formatDateKey = (date: Date) => {
 const parseDateKey = (value: string) => {
   const [year, month, day] = value.split("-").map(Number);
   return new Date(year, (month || 1) - 1, day || 1);
+};
+
+const normalizeDateRange = (range?: PaymentReconciliationDateRange | null) => {
+  if (!range) return null;
+  const startDate = normalizeToLocalMidnight(range.startDate);
+  const endDate = normalizeToLocalMidnight(range.endDate);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return null;
+  return startDate.getTime() <= endDate.getTime()
+    ? { startDate, endDate }
+    : { startDate: endDate, endDate: startDate };
+};
+
+const isDateInRange = (date: Date, range: ReturnType<typeof normalizeDateRange>) => {
+  if (!range) return true;
+  const normalized = normalizeToLocalMidnight(date);
+  const time = normalized.getTime();
+  return time >= range.startDate.getTime() && time <= range.endDate.getTime();
 };
 
 const getResourceDisplayName = (resource: Resource) => {
@@ -84,7 +117,9 @@ export const buildPaymentReconciliation = (params: {
   resourcePayments: ResourcePayment[];
   tasks: Task[];
   assignments: TaskAssignment[];
+  dateRange?: PaymentReconciliationDateRange | null;
 }): PaymentReconciliationSummary => {
+  const dateRange = normalizeDateRange(params.dateRange);
   const taskById = new Map(params.tasks.map((task) => [task.id, task]));
   const resourceMap = new Map(params.resources.map((resource) => [resource.id, resource]));
   const rowMap = new Map<string, PaymentReconciliationRow>();
@@ -112,6 +147,7 @@ export const buildPaymentReconciliation = (params: {
     const row = ensureRow(assignment.resourceId);
     dailyMap.forEach((hours, dateKey) => {
       const date = parseDateKey(dateKey);
+      if (!isDateInRange(date, dateRange)) return;
       const rate = getHourlyRateForDate(params.resources, params.resourceRates, assignment.resourceId, date);
       row.actualHours = round2(row.actualHours + hours);
       row.accruedAmount = round2(row.accruedAmount + hours * rate);
@@ -119,6 +155,7 @@ export const buildPaymentReconciliation = (params: {
   });
 
   params.resourcePayments.forEach((payment) => {
+    if (!isDateInRange(payment.date, dateRange)) return;
     const row = ensureRow(payment.resourceId);
     row.paidAmount = round2(row.paidAmount + (payment.amount || 0));
     row.paymentCount += 1;

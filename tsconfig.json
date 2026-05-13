@@ -42,7 +42,9 @@
     "tmp/qa-next-runs/nightly/types/**/*.ts",
     "tmp/qa-next-runs/nightly/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/types/**/*.ts",
-    "tmp/qa-next-runs/preview-*/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260513-130415-676e-import-td/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260513-130415-676e-import-td/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

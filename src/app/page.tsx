@@ -15,7 +15,17 @@ import {
   GripVertical,
   Filter,
 } from "lucide-react";
-import { useState, useMemo, useRef, useEffect, useCallback, useReducer, useTransition, Suspense } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+  useDeferredValue,
+  useReducer,
+  useTransition,
+  Suspense,
+} from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
@@ -36,6 +46,7 @@ import type {
   ResourcePayment,
   ResourceRateEntry,
   ReportingPeriod,
+  ReportingPeriodKind,
   Role,
   ProjectRollup,
   ServiceExpense,
@@ -280,6 +291,7 @@ import {
   getReportingPeriodsForRange,
   getReportingPeriodsForYear,
   resolveReportingDateInfo,
+  resolveReportingPeriodByIdOrDate,
 } from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
@@ -372,7 +384,9 @@ import {
 import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
+  buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
   recomputeTimeDoctorDecisionForResource,
@@ -387,7 +401,11 @@ import {
 } from "@/lib/import/timeDoctorImportPlanner";
 import { applyTimeDoctorActualWindow } from "@/lib/import/timeDoctorActualWindow";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
-import { buildPaymentReconciliation } from "@/lib/budget/paymentReconciliation";
+import {
+  buildPaymentReconciliation,
+  createYesterdayPaymentReconciliationDateRange,
+  type PaymentReconciliationSummary,
+} from "@/lib/budget/paymentReconciliation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -397,6 +415,24 @@ const segmentedButtonIdleClassName = "text-brand-black/60 hover:bg-surface-muted
 const segmentedButtonActiveClassName = "bg-brand-yellow text-brand-black";
 const segmentedButtonDisabledClassName = "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
 const segmentedCheckboxClassName = "h-3 w-3 shrink-0 cursor-pointer rounded border-brand-gray/80 accent-brand-yellow";
+
+type PaymentReconciliationPeriodMode = "all" | "custom" | "week" | "cycle" | "quarter";
+
+const paymentReconciliationPeriodOptions: Array<{ mode: PaymentReconciliationPeriodMode; label: string }> = [
+  { mode: "all", label: "Весь проект" },
+  { mode: "custom", label: "Произвольный период" },
+  { mode: "week", label: "Отчетная неделя" },
+  { mode: "cycle", label: "Отчетный цикл" },
+  { mode: "quarter", label: "Отчетный квартал" },
+];
+
+const paymentReconciliationReportingKindByMode: Partial<
+  Record<PaymentReconciliationPeriodMode, ReportingPeriodKind>
+> = {
+  week: "week",
+  cycle: "cycle",
+  quarter: "quarter",
+};
 
 const hashStringFNV1a32 = (input: string): string => {
   // Deterministic, fast, good enough for cache invalidation.
@@ -564,6 +600,41 @@ type BudgetDetailRow = {
   groupOrder: number;
 };
 
+type BudgetSummaryGroupRow = {
+  group: Group;
+  plan: number;
+  actual: number;
+  planHours: number;
+  actualHours: number;
+  variance: number;
+};
+
+type BudgetSummary = {
+  totalPlan: number;
+  totalActual: number;
+  totalPlanHours: number;
+  totalActualHours: number;
+  totalVariance: number;
+  groupRows: BudgetSummaryGroupRow[];
+};
+
+const createEmptyBudgetSummary = (): BudgetSummary => ({
+  totalPlan: 0,
+  totalActual: 0,
+  totalPlanHours: 0,
+  totalActualHours: 0,
+  totalVariance: 0,
+  groupRows: [],
+});
+
+const createEmptyPaymentReconciliationSummary = (): PaymentReconciliationSummary => ({
+  totalHours: 0,
+  totalAccruedAmount: 0,
+  totalPaidAmount: 0,
+  totalDeltaAmount: 0,
+  rows: [],
+});
+
 type ScenarioOptimizerDialogState = {
   scenarioId: string;
   scenarioName: string;
@@ -627,6 +698,11 @@ const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE = 40;
+const BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE = 100;
+const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 24;
+const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 24;
+const GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT = 300;
+const GANTT_FLAT_ROW_RENDER_BATCH_SIZE = 300;
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
 const GANTT_DEPENDENCY_STROKE = "#8B949E";
 const GANTT_DEPENDENCY_STROKE_VIOLATED = "#F39CA9";
@@ -1572,12 +1648,14 @@ function ProjectApp() {
   const [timeDoctorImportParsing, setTimeDoctorImportParsing] = useState(false);
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
+  const [timeDoctorColumnMappingExpanded, setTimeDoctorColumnMappingExpanded] = useState(false);
   const [timeDoctorIncludedVisibleCount, setTimeDoctorIncludedVisibleCount] = useState(
     TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
   );
   const [timeDoctorExcludedVisibleCount, setTimeDoctorExcludedVisibleCount] = useState(0);
   const [timeDoctorBlockedVisibleCount, setTimeDoctorBlockedVisibleCount] = useState(0);
   const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
+  const deferredTimeDoctorDecisionSearch = useDeferredValue(timeDoctorDecisionSearch);
   const [timeDoctorConflictResolutionByKey, setTimeDoctorConflictResolutionByKey] = useState<
     Record<string, TimeDoctorCompletedResolution>
   >({});
@@ -1585,6 +1663,16 @@ function ProjectApp() {
   const [paymentImportStep, setPaymentImportStep] = useState<"projects" | "staff" | "summary">("projects");
   const [paymentImportMode, setPaymentImportMode] = useState<PaymentImportMode>("append");
   const [paymentImportShowColumnMapping, setPaymentImportShowColumnMapping] = useState(false);
+  const [paymentReconciliationPeriodMode, setPaymentReconciliationPeriodMode] =
+    useState<PaymentReconciliationPeriodMode>("all");
+  const [paymentReconciliationStartDate, setPaymentReconciliationStartDate] = useState<Date | null>(null);
+  const [paymentReconciliationEndDate, setPaymentReconciliationEndDate] = useState<Date | null>(null);
+  const [paymentReconciliationPeriodId, setPaymentReconciliationPeriodId] = useState("");
+  const [budgetDetailVisibleCount, setBudgetDetailVisibleCount] = useState(BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE);
+  const [ganttGroupedRootRenderLimit, setGanttGroupedRootRenderLimit] = useState(
+    GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT
+  );
+  const [ganttFlatRowRenderLimit, setGanttFlatRowRenderLimit] = useState(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -6056,6 +6144,7 @@ function ProjectApp() {
     setTimeDoctorImportParsing(true);
     setTimeDoctorImportError(null);
     setTimeDoctorPreview(null);
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
@@ -6090,6 +6179,7 @@ function ProjectApp() {
     setPaymentImportMode("append");
     setPaymentImportShowColumnMapping(false);
     setTimeDoctorPreview(null);
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorImportError(null);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
@@ -6611,6 +6701,7 @@ function ProjectApp() {
     setAssignments(assignmentsNext);
     setTimeDoctorPreview(null);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
   };
@@ -6668,6 +6759,7 @@ function ProjectApp() {
     setTimeDoctorImportParsing(false);
     setTimeDoctorImportError(null);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
     setTimeDoctorBlockedVisibleCount(0);
@@ -7986,6 +8078,58 @@ function ProjectApp() {
     });
   }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
 
+  const ganttGroupedRootTaskCount = useMemo(() => {
+    let count = 0;
+    ganttRenderableGroups.forEach(group => {
+      if (group.isCollapsed) return;
+      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+      count += rootTasks.length;
+    });
+    return count;
+  }, [ganttRenderableGroups, visibleRootTasksByGroupId]);
+
+  const ganttGroupedRootTasksSignature = useMemo(() => {
+    const parts: string[] = [];
+    ganttRenderableGroups.forEach(group => {
+      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+      const collapseState = group.isCollapsed ? "collapsed" : "expanded";
+      parts.push(`${group.id}:${collapseState}:${rootTasks.map(task => task.id).join(",")}`);
+    });
+    return parts.join("|");
+  }, [ganttRenderableGroups, visibleRootTasksByGroupId]);
+
+  const renderedRootTasksByGroupId = useMemo(() => {
+    if (ganttPresentationMode !== "grouped") return visibleRootTasksByGroupId;
+
+    const map = new Map<string, Task[]>();
+    let remainingRootTasks = ganttGroupedRootRenderLimit;
+
+    ganttRenderableGroups.forEach(group => {
+      if (group.isCollapsed) {
+        map.set(group.id, []);
+        return;
+      }
+      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+      if (remainingRootTasks <= 0) {
+        map.set(group.id, []);
+        return;
+      }
+      const renderedRootTasks = rootTasks.slice(0, remainingRootTasks);
+      remainingRootTasks -= renderedRootTasks.length;
+      map.set(group.id, renderedRootTasks);
+    });
+
+    return map;
+  }, [ganttGroupedRootRenderLimit, ganttPresentationMode, ganttRenderableGroups, visibleRootTasksByGroupId]);
+
+  const ganttGroupedHasMoreRows =
+    ganttPresentationMode === "grouped" && ganttGroupedRootRenderLimit < ganttGroupedRootTaskCount;
+  const ganttGroupedRenderComplete = !ganttGroupedHasMoreRows;
+
+  useEffect(() => {
+    setGanttGroupedRootRenderLimit(GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT);
+  }, [activeTab, ganttGroupedRootTasksSignature, ganttPresentationMode]);
+
   useEffect(() => {
     const currentSnapshot = createSnapshot();
     if (isApplyingHistoryRef.current) {
@@ -8151,6 +8295,19 @@ function ProjectApp() {
     () => timelineTaskRows.map(row => row.task),
     [timelineTaskRows]
   );
+  const ganttFlatTasksSignature = useMemo(
+    () => timelineTasks.map(task => task.id).join("|"),
+    [timelineTasks]
+  );
+  const renderedTimelineTasks = useMemo(
+    () => timelineTasks.slice(0, ganttFlatRowRenderLimit),
+    [ganttFlatRowRenderLimit, timelineTasks]
+  );
+  const ganttFlatHasMoreRows = renderedTimelineTasks.length < timelineTasks.length;
+
+  useEffect(() => {
+    setGanttFlatRowRenderLimit(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
+  }, [activeTab, ganttFlatTasksSignature, ganttPresentationMode]);
   const timelineHelicopterRows = useMemo(
     () => {
       if (activeTab !== "timeline") return [];
@@ -12048,7 +12205,12 @@ function ProjectApp() {
   }, [violationsByTaskId]);
 
   const ganttDependencyOverlay = useMemo(() => {
-    if (activeTab !== "gantt" || !showDependencyArrows || ganttPresentationMode !== "grouped") {
+    if (
+      activeTab !== "gantt" ||
+      !showDependencyArrows ||
+      ganttPresentationMode !== "grouped" ||
+      !ganttGroupedRenderComplete
+    ) {
       return [];
     }
 
@@ -12111,6 +12273,7 @@ function ProjectApp() {
     return items;
   }, [
     activeTab,
+    ganttGroupedRenderComplete,
     ganttPresentationMode,
     showDependencyArrows,
     dependencyTaskYPositions,
@@ -14024,6 +14187,130 @@ function ProjectApp() {
     [canonicalReportingPeriods]
   );
 
+  const paymentReconciliationReportingKind =
+    paymentReconciliationReportingKindByMode[paymentReconciliationPeriodMode] ?? null;
+
+  const handlePaymentReconciliationPeriodModeChange = (mode: PaymentReconciliationPeriodMode) => {
+    setPaymentReconciliationPeriodMode(mode);
+
+    if (mode === "custom") {
+      setPaymentReconciliationPeriodId("");
+      if (!paymentReconciliationStartDate || !paymentReconciliationEndDate) {
+        const yesterdayRange = createYesterdayPaymentReconciliationDateRange();
+        setPaymentReconciliationStartDate(yesterdayRange.startDate);
+        setPaymentReconciliationEndDate(yesterdayRange.endDate);
+      }
+      return;
+    }
+
+    if (mode === "all") {
+      setPaymentReconciliationPeriodId("");
+    }
+  };
+
+  const paymentReconciliationReportingPeriods = useMemo(
+    () =>
+      paymentReconciliationReportingKind
+        ? canonicalReportingPeriods
+            .filter(period => period.kind === paymentReconciliationReportingKind)
+            .slice()
+            .sort((a, b) => {
+              if (a.order !== b.order) return a.order - b.order;
+              return new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+            })
+        : [],
+    [canonicalReportingPeriods, paymentReconciliationReportingKind]
+  );
+
+  useEffect(() => {
+    if (!paymentReconciliationReportingKind) {
+      if (paymentReconciliationPeriodId) setPaymentReconciliationPeriodId("");
+      return;
+    }
+
+    if (paymentReconciliationReportingPeriods.length === 0) {
+      if (paymentReconciliationPeriodId) setPaymentReconciliationPeriodId("");
+      return;
+    }
+
+    const hasSelected = paymentReconciliationReportingPeriods.some(
+      period => period.id === paymentReconciliationPeriodId
+    );
+    if (!hasSelected) {
+      setPaymentReconciliationPeriodId(paymentReconciliationReportingPeriods[0].id);
+    }
+  }, [
+    paymentReconciliationPeriodId,
+    paymentReconciliationReportingKind,
+    paymentReconciliationReportingPeriods,
+  ]);
+
+  const selectedPaymentReconciliationReportingPeriod = useMemo<ReportingPeriod | null>(() => {
+    if (!paymentReconciliationReportingKind || !paymentReconciliationPeriodId) return null;
+    const resolved = resolveReportingPeriodByIdOrDate({
+      kind: paymentReconciliationReportingKind,
+      periodId: paymentReconciliationPeriodId,
+    });
+    const resolvedId = resolved?.id ?? paymentReconciliationPeriodId;
+    return (
+      paymentReconciliationReportingPeriods.find(period => period.id === resolvedId) ||
+      resolved ||
+      paymentReconciliationReportingPeriods[0] ||
+      null
+    );
+  }, [
+    paymentReconciliationPeriodId,
+    paymentReconciliationReportingKind,
+    paymentReconciliationReportingPeriods,
+  ]);
+
+  const paymentReconciliationDateRange = useMemo(() => {
+    if (paymentReconciliationPeriodMode === "custom") {
+      if (!paymentReconciliationStartDate || !paymentReconciliationEndDate) return null;
+      const startDate = normalizeDate(paymentReconciliationStartDate);
+      const endDate = normalizeDate(paymentReconciliationEndDate);
+      return startDate.getTime() <= endDate.getTime()
+        ? { startDate, endDate }
+        : { startDate: endDate, endDate: startDate };
+    }
+
+    if (selectedPaymentReconciliationReportingPeriod) {
+      return {
+        startDate: normalizeDate(selectedPaymentReconciliationReportingPeriod.startDate),
+        endDate: normalizeDate(selectedPaymentReconciliationReportingPeriod.endDate),
+      };
+    }
+
+    return null;
+  }, [
+    paymentReconciliationEndDate,
+    paymentReconciliationPeriodMode,
+    paymentReconciliationStartDate,
+    selectedPaymentReconciliationReportingPeriod,
+  ]);
+
+  const paymentReconciliationPeriodStatus = useMemo(() => {
+    if (!paymentReconciliationDateRange) {
+      return paymentReconciliationPeriodMode === "custom"
+        ? "Выберите начало и конец периода"
+        : "Таблица показывает весь проект";
+    }
+
+    return `${formatShortDateWithYear(paymentReconciliationDateRange.startDate)} — ${formatShortDateWithYear(
+      paymentReconciliationDateRange.endDate
+    )}`;
+  }, [paymentReconciliationDateRange, paymentReconciliationPeriodMode]);
+
+  const formatPaymentReconciliationPeriodLabel = (period: ReportingPeriod) => {
+    const code =
+      period.kind === "week"
+        ? resolveReportingDateInfo(period.startDate)?.weekCode
+        : period.label;
+    return `${code || period.label}: ${formatShortDateWithYear(period.startDate)} — ${formatShortDateWithYear(
+      period.endDate
+    )}`;
+  };
+
   const periodReportPeriods = useMemo(
     () =>
       canonicalReportingPeriods
@@ -15314,7 +15601,9 @@ function ProjectApp() {
     return { plan, actual, variance: actual - plan };
   }, [serviceExpenses]);
 
+  const isBudgetTabActive = activeTab === "budget";
   const budgetRows = useMemo(() => {
+    if (!isBudgetTabActive) return [];
     const assignmentsByTask = new Map<string, TaskAssignment[]>();
     assignments.forEach(assignment => {
       if (!assignmentsByTask.has(assignment.taskId)) {
@@ -15327,7 +15616,7 @@ function ProjectApp() {
     const rows = assignments
       .map(assignment => {
         const task = tasksById.get(assignment.taskId);
-        const resource = resources.find(item => item.id === assignment.resourceId);
+        const resource = resourceById.get(assignment.resourceId);
         if (!task || !resource || task.isParent) return null;
         const taskAssignments = assignmentsByTask.get(task.id) || [];
         const totalUnits = taskAssignments.reduce((sum, item) => sum + item.units, 0);
@@ -15366,9 +15655,10 @@ function ProjectApp() {
       if (a.task.order !== b.task.order) return a.task.order - b.task.order;
       return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
     });
-  }, [assignments, resources, tasksById, groups, taskTypes, workNorms, resourceRatesByResource]);
+  }, [assignments, resourceById, tasksById, groups, taskTypes, workNorms, resourceRatesByResource, isBudgetTabActive]);
 
   const budgetSummary = useMemo(() => {
+    if (!isBudgetTabActive) return createEmptyBudgetSummary();
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
     let totalPlan = 0;
     let totalActual = 0;
@@ -15435,19 +15725,38 @@ function ProjectApp() {
       totalVariance: totalActual - totalPlan,
       groupRows,
     };
-  }, [budgetRows, groups, serviceTotals]);
+  }, [budgetRows, groups, serviceTotals, isBudgetTabActive]);
 
-  const paymentReconciliation = useMemo(
-    () =>
-      buildPaymentReconciliation({
-        resources,
-        resourceRates,
-        resourcePayments,
-        tasks,
-        assignments,
-      }),
-    [assignments, resourcePayments, resourceRates, resources, tasks]
-  );
+  const paymentReconciliation = useMemo(() => {
+    if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
+    return buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments,
+      tasks,
+      assignments,
+    });
+  }, [assignments, isBudgetTabActive, resourcePayments, resourceRates, resources, tasks]);
+
+  const filteredPaymentReconciliation = useMemo(() => {
+    if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
+    return buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments,
+      tasks,
+      assignments,
+      dateRange: paymentReconciliationDateRange,
+    });
+  }, [
+    assignments,
+    isBudgetTabActive,
+    paymentReconciliationDateRange,
+    resourcePayments,
+    resourceRates,
+    resources,
+    tasks,
+  ]);
 
   const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
     {
@@ -15551,24 +15860,40 @@ function ProjectApp() {
     },
   ];
 
-  const budgetDetailRows = applyTableSortAndFilter(
-    budgetRows,
-    budgetDetailColumns,
-    tableSorts.budgetAssignments,
-    tableFilters.budgetAssignments
+  const budgetDetailRows = useMemo(
+    () => {
+      if (!isBudgetTabActive) return [];
+      return applyTableSortAndFilter(
+        budgetRows,
+        budgetDetailColumns,
+        tableSorts.budgetAssignments,
+        tableFilters.budgetAssignments
+      );
+    },
+    [budgetRows, budgetDetailColumns, tableFilters.budgetAssignments, tableSorts.budgetAssignments, isBudgetTabActive]
   );
 
+  useEffect(() => {
+    setBudgetDetailVisibleCount(BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE);
+  }, [budgetRows, tableFilters.budgetAssignments, tableSorts.budgetAssignments]);
+
+  const visibleBudgetDetailRows = useMemo(
+    () => budgetDetailRows.slice(0, budgetDetailVisibleCount),
+    [budgetDetailRows, budgetDetailVisibleCount]
+  );
+  const budgetDetailHasMoreRows = visibleBudgetDetailRows.length < budgetDetailRows.length;
+
   const budgetDetailGroups = useMemo(() => {
-    if (budgetDetailRows.length === 0) return [];
+    if (visibleBudgetDetailRows.length === 0) return [];
     const sortState = tableSorts.budgetAssignments;
     if (!sortState || sortState.key !== "date") {
-      return [{ key: "all", label: null, rows: budgetDetailRows }];
+      return [{ key: "all", label: null, rows: visibleBudgetDetailRows }];
     }
 
     const groups: Array<{ key: string; label: string; rows: BudgetDetailRow[] }> = [];
     let currentKey = "";
 
-    budgetDetailRows.forEach(row => {
+    visibleBudgetDetailRows.forEach(row => {
       const nextKey = formatDateKey(row.date);
       if (nextKey !== currentKey) {
         groups.push({
@@ -15582,7 +15907,7 @@ function ProjectApp() {
     });
 
     return groups;
-  }, [budgetDetailRows, tableSorts.budgetAssignments]);
+  }, [visibleBudgetDetailRows, tableSorts.budgetAssignments]);
 
   // Компонент линии вставки задачи
   const InsertTaskLine = ({ 
@@ -17767,6 +18092,10 @@ function ProjectApp() {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
   }, [timeDoctorPreview]);
+  const timeDoctorTaskSearchIndex = useMemo(
+    () => (timeDoctorPreview ? buildTimeDoctorTaskSearchIndex(timeDoctorPreview) : null),
+    [timeDoctorPreview]
+  );
   const resolveTimeDoctorDecisionResourceId = useCallback(
     (resourceId: string) => timeDoctorNewResourceById.get(resourceId)?.matchedResourceId || resourceId,
     [timeDoctorNewResourceById]
@@ -17778,6 +18107,14 @@ function ProjectApp() {
       resolveResourceId: resolveTimeDoctorDecisionResourceId,
     });
   }, [resolveTimeDoctorDecisionResourceId, timeDoctorPreview]);
+  const timeDoctorImportEffectSummary = useMemo(() => {
+    if (!timeDoctorPreview) return null;
+    return buildTimeDoctorImportEffectSummary({
+      preview: timeDoctorPreview,
+      resources,
+      resourceRates,
+    });
+  }, [resourceRates, resources, timeDoctorPreview]);
   const timeDoctorCompletedConflicts = useMemo<TimeDoctorCompletedConflict[]>(() => {
     if (!timeDoctorPreview) return [];
     return deriveTimeDoctorCompletedConflicts(
@@ -17897,6 +18234,8 @@ function ProjectApp() {
     preview,
     roles,
     onChange,
+    collapsed = false,
+    onToggleCollapsed,
   }: {
     title: string;
     preview: {
@@ -17918,23 +18257,88 @@ function ProjectApp() {
     };
     roles: ImportColumnRole[];
     onChange: (role: ImportColumnRole, nextIndex: number | null) => void;
+    collapsed?: boolean;
+    onToggleCollapsed?: () => void;
   }) => {
     const relevantResolutions = preview.columnResolutions.filter((resolution) => roles.includes(resolution.role));
     if (relevantResolutions.length === 0) return null;
+    const relevantIssues = preview.columnIssues.filter((issue) => roles.includes(issue.role));
+    const hasBlockingIssues = relevantIssues.some((issue) => issue.severity === "blocking");
+    const hasWarnings = relevantIssues.length > 0;
+    const statusLabel = hasBlockingIssues ? "Требует проверки" : hasWarnings ? "Есть предупреждения" : "Сопоставлено";
+    const statusClassName = hasBlockingIssues
+      ? "border-red-200 bg-red-50 text-red-700"
+      : hasWarnings
+        ? "border-yellow-200 bg-yellow-50 text-yellow-700"
+        : "border-green-200 bg-green-50 text-green-700";
+    const columnSummary = relevantResolutions
+      .map((resolution) => {
+        const column = preview.availableColumns.find((item) => item.index === resolution.index);
+        const columnLabel = column?.label || (resolution.index === null ? "не выбрано" : `Колонка ${resolution.index + 1}`);
+        return `${importRoleLabel[resolution.role]}: ${columnLabel}`;
+      })
+      .join(" • ");
 
     return (
-      <div className="bb-panel">
-        <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">{title}</div>
+      <div className="bb-panel shrink-0">
+        <div className="flex min-h-10 items-center justify-between gap-3 px-3 py-2 bg-surface-muted">
+          {onToggleCollapsed ? (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-expanded={!collapsed}
+              className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-brand-black hover:text-brand-black/75"
+            >
+              {collapsed ? (
+                <ChevronRight className="h-3.5 w-3.5 text-brand-black/60" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-brand-black/60" />
+              )}
+              <span className="shrink-0">{title}</span>
+              {collapsed && (
+                <span className="truncate text-[10px] font-normal text-brand-black/55">
+                  {columnSummary}
+                </span>
+              )}
+            </button>
+          ) : (
+            <div className="text-xs font-semibold text-brand-black">{title}</div>
+          )}
+          <div className="flex items-center gap-2">
+            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusClassName}`}>
+              {statusLabel}
+            </span>
+            {onToggleCollapsed && (
+              <button
+                type="button"
+                onClick={onToggleCollapsed}
+                className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+              >
+                {collapsed ? "Раскрыть" : "Свернуть"}
+              </button>
+            )}
+          </div>
+        </div>
+        {collapsed && onToggleCollapsed && (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            className="block w-full border-t border-brand-gray/60 px-3 py-2 text-left text-[10px] text-brand-black/60 hover:bg-surface-muted/60"
+          >
+            <span className="font-semibold text-brand-black">Сопоставление:</span> {columnSummary}
+          </button>
+        )}
+        {!collapsed && (
         <div className="px-3 py-3 space-y-3 text-[11px]">
-          {preview.columnIssues.length > 0 && (
+          {relevantIssues.length > 0 && (
             <div
               className={`rounded-md px-3 py-2 ${
-                preview.hasBlockingColumnIssues
+                hasBlockingIssues
                   ? "border border-red-200 bg-red-50 text-red-700"
                   : "border border-yellow-200 bg-yellow-50 text-yellow-700"
               }`}
             >
-              {preview.hasBlockingColumnIssues
+              {hasBlockingIssues
                 ? "Есть неоднозначные или низкоуверенные колонки. Подтвердите их явно перед продолжением."
                 : "Есть предупреждения по сопоставлению колонок. Проверьте их перед применением."}
             </div>
@@ -17992,6 +18396,7 @@ function ProjectApp() {
             })}
           </div>
         </div>
+        )}
       </div>
     );
   };
@@ -18045,17 +18450,19 @@ function ProjectApp() {
         : formatDateKeyForDisplay(decision.dateKeys[0]);
     const shouldShowTargetControls = decision.include || column === "included";
     const searchValue = shouldShowTargetControls ? timeDoctorDecisionSearch[decision.id] || "" : "";
+    const deferredSearchValue = shouldShowTargetControls ? deferredTimeDoctorDecisionSearch[decision.id] || "" : "";
     const visibleCandidates = shouldShowTargetControls && timeDoctorPreview
       ? searchTimeDoctorTargetCandidates({
           decision,
-          query: searchValue,
+          query: deferredSearchValue,
           preview: timeDoctorPreview,
+          searchIndex: timeDoctorTaskSearchIndex ?? undefined,
         })
       : [];
-    const quickPickCandidates = visibleCandidates.slice(0, searchValue.trim().length > 0 ? 5 : 3);
+    const quickPickCandidates = visibleCandidates.slice(0, deferredSearchValue.trim().length > 0 ? 5 : 3);
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
-    const hasNoSearchResults = searchValue.trim().length > 0 && visibleCandidates.length === 0;
+    const hasNoSearchResults = deferredSearchValue.trim().length > 0 && visibleCandidates.length === 0;
     const hasNormalizedTaskTitle = decision.sourceTaskName !== decision.effectiveTaskName;
 
     return (
@@ -18105,7 +18512,7 @@ function ProjectApp() {
                   placeholder="Введите часть названия"
                   className="w-full text-xs border border-brand-gray rounded px-2 py-1"
                 />
-                {searchValue.trim().length > 0 && !hasNoSearchResults && (
+                {deferredSearchValue.trim().length > 0 && !hasNoSearchResults && (
                   <div className="mt-1 text-[10px] text-brand-black/50">
                     Найдено: {visibleCandidates.length}
                   </div>
@@ -19802,6 +20209,8 @@ function ProjectApp() {
                   preview: timeDoctorPreview,
                   roles: ["project", "task", "user", "date", "time"],
                   onChange: updateTimeDoctorColumnOverride,
+                  collapsed: !timeDoctorColumnMappingExpanded,
+                  onToggleCollapsed: () => setTimeDoctorColumnMappingExpanded(expanded => !expanded),
                 })}
                 {timeDoctorCompletedConflicts.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
@@ -19821,8 +20230,72 @@ function ProjectApp() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4 overflow-hidden">
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                {timeDoctorImportEffectSummary && (
+                  <div
+                    className="shrink-0 border border-brand-gray rounded-md px-3 py-2 text-[11px]"
+                    data-testid="time-doctor-effect-summary"
+                  >
+                    <div>
+                      <div>
+                        <div className="text-xs font-semibold text-brand-black">Итог применения Time Doctor</div>
+                        <div className="text-[10px] text-brand-black/55">
+                          Только часы, которые реально изменят проект после выбора задач и политики конфликтов.
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-[minmax(160px,1fr)_96px_112px] gap-3 border-y border-brand-gray/60 bg-surface-muted/40 px-2 py-1.5">
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-brand-black/55">Сотрудников</div>
+                          <div
+                            className="text-xs font-semibold text-brand-black"
+                            data-testid="time-doctor-effect-employees"
+                          >
+                            {timeDoctorImportEffectSummary.employeeCount}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] text-brand-black/55">Часы</div>
+                          <div
+                            className="text-xs font-semibold text-brand-black"
+                            data-testid="time-doctor-effect-hours"
+                          >
+                            {formatHoursValue(timeDoctorImportEffectSummary.totalHours)}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] text-brand-black/55">Начисление</div>
+                          <div
+                            className="text-xs font-semibold text-brand-black"
+                            data-testid="time-doctor-effect-amount"
+                          >
+                            {formatMoney(timeDoctorImportEffectSummary.totalAmount)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    {timeDoctorImportEffectSummary.rows.length > 0 ? (
+                      <div className="divide-y divide-brand-gray/60">
+                        {timeDoctorImportEffectSummary.rows.map(row => (
+                          <div
+                            key={row.resourceId}
+                            className="grid grid-cols-[minmax(160px,1fr)_96px_112px] gap-3 px-2 py-1.5 text-[10px]"
+                            data-testid="time-doctor-effect-row"
+                          >
+                            <div className="truncate text-brand-black">{row.resourceName}</div>
+                            <div className="text-right text-brand-black/70">{formatHoursValue(row.hours)} ч</div>
+                            <div className="text-right text-brand-black/70">{formatMoney(row.amount)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="mt-2 border-t border-brand-gray/60 pt-2 text-[10px] text-brand-black/45">
+                        Нет применяемых часов по выбранным задачам.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-hidden">
+                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                       Будут добавлены ({timeDoctorIncludedDecisions.length})
                     </div>
@@ -19852,7 +20325,7 @@ function ProjectApp() {
                     </div>
                   </div>
 
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                       Не будут добавлены ({timeDoctorTotalSkippedCount})
                     </div>
@@ -22546,6 +23019,96 @@ function ProjectApp() {
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 Сверка выплат по сотрудникам
               </div>
+              <div className="flex flex-wrap items-end gap-3 border-b border-brand-gray/60 px-4 py-3 text-[10px]">
+                <label className="flex flex-col gap-1">
+                  <span className="text-brand-black/55">Тип периода</span>
+                  <select
+                    value={paymentReconciliationPeriodMode}
+                    onChange={(event) =>
+                      handlePaymentReconciliationPeriodModeChange(event.target.value as PaymentReconciliationPeriodMode)
+                    }
+                    className="min-w-[170px] rounded border border-brand-gray bg-white px-2 py-1 text-xs text-brand-black"
+                    data-testid="payment-reconciliation-period-mode"
+                  >
+                    {paymentReconciliationPeriodOptions.map(option => (
+                      <option key={option.mode} value={option.mode}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {paymentReconciliationPeriodMode === "custom" && (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-brand-black/55">С</span>
+                      <InlineDatePicker
+                        value={paymentReconciliationStartDate}
+                        onChange={setPaymentReconciliationStartDate}
+                        placeholder="Дата начала"
+                        ariaLabel="Дата начала сверки выплат"
+                        showIcon
+                        triggerClassName="h-8 text-[11px]"
+                        dayKeyPrefix="payment-reconciliation-start"
+                        triggerProps={{ "data-testid": "payment-reconciliation-start-date" }}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-brand-black/55">По</span>
+                      <InlineDatePicker
+                        value={paymentReconciliationEndDate}
+                        onChange={setPaymentReconciliationEndDate}
+                        placeholder="Дата конца"
+                        ariaLabel="Дата конца сверки выплат"
+                        showIcon
+                        triggerClassName="h-8 text-[11px]"
+                        dayKeyPrefix="payment-reconciliation-end"
+                        triggerProps={{ "data-testid": "payment-reconciliation-end-date" }}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {paymentReconciliationReportingKind && (
+                  <label className="flex min-w-[260px] flex-col gap-1">
+                    <span className="text-brand-black/55">Период</span>
+                    <select
+                      value={paymentReconciliationPeriodId}
+                      onChange={(event) => setPaymentReconciliationPeriodId(event.target.value)}
+                      className="rounded border border-brand-gray bg-white px-2 py-1 text-xs text-brand-black"
+                      data-testid="payment-reconciliation-period-id"
+                    >
+                      {paymentReconciliationReportingPeriods.map(period => (
+                        <option key={period.id} value={period.id}>
+                          {formatPaymentReconciliationPeriodLabel(period)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                <div
+                  className="rounded border border-brand-gray/60 bg-white px-2 py-1 text-[10px] text-brand-black/65"
+                  data-testid="payment-reconciliation-period-status"
+                >
+                  {paymentReconciliationPeriodStatus}
+                </div>
+
+                {paymentReconciliationPeriodMode !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentReconciliationPeriodMode("all");
+                      setPaymentReconciliationPeriodId("");
+                      setPaymentReconciliationStartDate(null);
+                      setPaymentReconciliationEndDate(null);
+                    }}
+                    className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                  >
+                    Сбросить
+                  </button>
+                )}
+              </div>
               <div className="px-4 py-2 text-[10px] text-brand-black/60 border-b border-brand-gray/60">
                 Положительное сальдо означает долг проекта перед сотрудником. Отрицательное — переплату относительно начисленного.
               </div>
@@ -22562,7 +23125,7 @@ function ProjectApp() {
                     </tr>
                   </thead>
                   <tbody>
-                    {paymentReconciliation.rows.map((row) => (
+                    {filteredPaymentReconciliation.rows.map((row) => (
                       <tr key={row.resourceId} className="border-b border-brand-gray/60">
                         <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
                         <td className="px-3 py-2 text-right text-brand-black/70">
@@ -22588,10 +23151,12 @@ function ProjectApp() {
                         </td>
                       </tr>
                     ))}
-                    {paymentReconciliation.rows.length === 0 && (
+                    {filteredPaymentReconciliation.rows.length === 0 && (
                       <tr>
                         <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
-                          Пока нет данных для сверки выплат
+                          {paymentReconciliationDateRange
+                            ? "Нет данных для сверки выплат в выбранном периоде"
+                            : "Пока нет данных для сверки выплат"}
                         </td>
                       </tr>
                     )}
@@ -22659,6 +23224,29 @@ function ProjectApp() {
                   </tbody>
                 </table>
               </div>
+              {budgetDetailRows.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-gray/60 px-3 py-2 text-[10px] text-brand-black/55">
+                  <span>
+                    Показаны {visibleBudgetDetailRows.length} из {budgetDetailRows.length} строк детализации.
+                  </span>
+                  {budgetDetailHasMoreRows && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBudgetDetailVisibleCount(count =>
+                          Math.min(count + BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE, budgetDetailRows.length)
+                        )
+                      }
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] font-medium text-brand-black hover:bg-surface-muted"
+                    >
+                      Показать ещё {Math.min(
+                        BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE,
+                        budgetDetailRows.length - visibleBudgetDetailRows.length
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -27298,11 +27886,13 @@ function ProjectApp() {
 
                     {/* Tasks in Group */}
                     {!group.isCollapsed && (() => {
-                      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+                      const allRootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+                      const rootTasks = renderedRootTasksByGroupId.get(group.id) ?? [];
+                      const hasDeferredRootTasks = rootTasks.length < allRootTasks.length;
                       
                       return (
                         <>
-                          {rootTasks.length === 0 ? (
+                          {allRootTasks.length === 0 ? (
                             <div className="relative h-2">
                             <InsertTaskLine
                               afterTaskId={null}
@@ -27318,15 +27908,52 @@ function ProjectApp() {
                               {rootTasks.map((task, index) =>
                                 renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
                               )}
-                              <div className="relative h-2">
-                              <InsertTaskLine
+                              {!hasDeferredRootTasks && (
+                                <div className="relative h-2">
+                                <InsertTaskLine
                                   afterTaskId={rootTasks[rootTasks.length - 1].id}
-                                groupId={group.id}
-                                parentId={null}
-                                level={0}
+                                  groupId={group.id}
+                                  parentId={null}
+                                  level={0}
                                   source="group-end"
-                              />
-                              </div>
+                                />
+                                </div>
+                              )}
+                              {hasDeferredRootTasks && (
+                                <div
+                                  className="flex h-8 items-center border-b border-brand-gray/60 bg-white text-[10px] text-brand-black/45"
+                                  data-gantt-deferred-roots="true"
+                                >
+                                  <div
+                                    className="sticky left-0 flex items-center gap-2 border-r border-brand-gray/60 bg-white px-4"
+                                    style={{
+                                      width: `${TASK_NAME_WIDTH}px`,
+                                      minWidth: `${TASK_NAME_WIDTH}px`,
+                                      zIndex: GANTT_LAYER_LEFT_STICKY,
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      onMouseDown={stopMouseDown}
+                                      onPointerDown={(event) => {
+                                        event.stopPropagation();
+                                        setGanttGroupedRootRenderLimit(count => count + GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE);
+                                      }}
+                                      onClick={(event) => {
+                                        if (event.detail === 0) {
+                                          setGanttGroupedRootRenderLimit(count => count + GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE);
+                                        }
+                                      }}
+                                      className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
+                                    >
+                                      Показать ещё
+                                    </button>
+                                  </div>
+                                  <div className="px-4">
+                                    {rootTasks.length} из {allRootTasks.length}
+                                  </div>
+                                </div>
+                              )}
                             </>
                           )}
                         </>
@@ -27462,9 +28089,32 @@ function ProjectApp() {
                     Нет задач под выбранные фильтры
                   </div>
                 ) : (
-                  timelineTasks.map((task, index) =>
-                    renderTask(task, index === 0 ? null : timelineTasks[index - 1].id, "timeline")
-                  )
+                  <>
+                    {renderedTimelineTasks.map((task, index) =>
+                      renderTask(task, index === 0 ? null : renderedTimelineTasks[index - 1].id, "timeline")
+                    )}
+                    {ganttFlatHasMoreRows && (
+                      <div className="flex items-center gap-3 px-4 py-3 text-[10px] text-brand-black/45">
+                        <button
+                          type="button"
+                          onMouseDown={stopMouseDown}
+                          onPointerDown={(event) => {
+                            event.stopPropagation();
+                            setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
+                          }}
+                          onClick={(event) => {
+                            if (event.detail === 0) {
+                              setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
+                            }
+                          }}
+                          className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
+                        >
+                          Показать ещё
+                        </button>
+                        <span>{renderedTimelineTasks.length} из {timelineTasks.length}</span>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
+import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment } from "@/lib/types";
 import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
+  buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
@@ -54,6 +56,14 @@ const createAssignment = (overrides?: Partial<TaskAssignment>): TaskAssignment =
   resourceId: "r-1",
   units: 100,
   actualHours: 0,
+  ...overrides,
+});
+
+const createRate = (overrides?: Partial<ResourceRateEntry>): ResourceRateEntry => ({
+  id: "rate-1",
+  resourceId: "r-1",
+  effectiveDate: new Date("2026-03-01T00:00:00.000Z"),
+  hourlyRate: 100,
   ...overrides,
 });
 
@@ -1405,6 +1415,66 @@ describe("timeDoctorImportPlanner", () => {
     expect(elapsedMs).toBeLessThan(1200);
   });
 
+  it("переиспользует индекс задач при массовом рендере поиска TD", () => {
+    const resources = Array.from({ length: 6 }, (_, index) =>
+      createResource({
+        id: `r-${index}`,
+        firstName: "User",
+        lastName: `${index}`,
+      })
+    );
+    const groups = [baseGroup, { ...baseGroup, id: "g-2", name: "Курс 1.4", order: 1 }];
+    const tasks = Array.from({ length: 5000 }, (_, index) =>
+      createTask({
+        id: `t-search-${index}`,
+        name: `Курс 1.4 задача ${index}`,
+        groupId: groups[index % groups.length].id,
+        assignedResources: [`r-${index % resources.length}`],
+        order: index,
+      })
+    );
+    const assignments = tasks.map((task, index) =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: `r-${index % resources.length}`,
+      })
+    );
+    const rows = Array.from({ length: 40 }, (_, index): [string, string, string, string, string] => [
+      PROJECT_NAME,
+      `External Work ${index}`,
+      `User ${index % resources.length}`,
+      `2026-04-${String((index % 20) + 1).padStart(2, "0")}`,
+      "0:30",
+    ]);
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv(rows),
+      fileName: "td-search-large.csv",
+      tasks,
+      assignments,
+      groups,
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 04.2026",
+      getMappedGroupName: () => null,
+    });
+    const searchIndex = buildTimeDoctorTaskSearchIndex(preview);
+
+    const startedAt = performance.now();
+    const candidateCounts = preview.decisions.map((decision, index) =>
+      searchTimeDoctorTargetCandidates({
+        decision,
+        query: index === 0 ? "1.4" : "",
+        preview,
+        searchIndex,
+      }).length
+    );
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(candidateCounts[0]).toBeGreaterThan(0);
+    expect(candidateCounts.slice(1).every(count => count === 0)).toBe(true);
+    expect(elapsedMs).toBeLessThan(120);
+  });
+
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {
     const csvText = `${PROJECT_NAME},Проверка ТЗ,Наталья Лаврик,2026-03-02,1:00`;
 
@@ -1443,5 +1513,127 @@ describe("timeDoctorImportPlanner", () => {
     expect(confirmedPreview.hasBlockingColumnIssues).toBe(false);
     expect(confirmedPreview.decisions).toHaveLength(1);
     expect(confirmedPreview.decisions[0].incomingDaily["2026-03-02"]).toBe(1);
+  });
+
+  it("считает эффект Time Doctor import только по реально применяемым часам", () => {
+    const tasks = [createTask({ id: "t-1", name: "Проверка ТЗ", assignedResources: ["r-1"] })];
+    const resources = [createResource({ id: "r-1", hourlyRate: 100 })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-1",
+        resourceId: "r-1",
+        actualHours: 1,
+        actualDaily: {
+          "2026-03-02": 1,
+        },
+      }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"],
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "2:00"],
+      ]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview,
+      resources,
+      resourceRates: [createRate({ effectiveDate: new Date("2026-03-03T00:00:00.000Z"), hourlyRate: 150 })],
+    });
+
+    expect(summary.totalHours).toBe(2);
+    expect(summary.totalAmount).toBe(300);
+    expect(summary.employeeCount).toBe(1);
+    expect(summary.rows).toEqual([
+      {
+        resourceId: "r-1",
+        resourceName: "Наталья Лаврик",
+        hours: 2,
+        amount: 300,
+      },
+    ]);
+  });
+
+  it("пересчитывает эффект Time Doctor import при исключении задачи", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "2:00"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1", hourlyRate: 100 })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+    const excludedPreview = {
+      ...preview,
+      decisions: preview.decisions.map((decision) => ({ ...decision, include: false })),
+    };
+
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview: excludedPreview,
+      resources: [createResource({ id: "r-1", hourlyRate: 100 })],
+      resourceRates: [],
+    });
+
+    expect(summary.totalHours).toBe(0);
+    expect(summary.totalAmount).toBe(0);
+    expect(summary.employeeCount).toBe(0);
+    expect(summary.rows).toHaveLength(0);
+  });
+
+  it("использует ставку сопоставленного сотрудника для нового пользователя Time Doctor", () => {
+    const resources = [
+      createResource({
+        id: "matched-resource",
+        firstName: "Елена",
+        lastName: "Смирнова",
+        hourlyRate: 200,
+      }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Новая задача", "External User", "2026-03-03", "1:30"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+    const matchedPreview = {
+      ...preview,
+      newResources: preview.newResources.map((resource) => ({
+        ...resource,
+        matchedResourceId: "matched-resource",
+      })),
+    };
+
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview: matchedPreview,
+      resources,
+      resourceRates: [],
+    });
+
+    expect(summary.totalHours).toBe(1.5);
+    expect(summary.totalAmount).toBe(300);
+    expect(summary.rows).toEqual([
+      {
+        resourceId: "matched-resource",
+        resourceName: "Елена Смирнова",
+        hours: 1.5,
+        amount: 300,
+      },
+    ]);
   });
 });
