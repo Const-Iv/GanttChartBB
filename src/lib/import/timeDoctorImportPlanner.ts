@@ -1,5 +1,5 @@
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
-import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
+import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment } from "@/lib/types";
 import {
   hasBlockingColumnIssues,
   normalizeImportLookupKey as normalizeLookupKey,
@@ -147,6 +147,20 @@ export type TimeDoctorDecisionAssessment = {
   hasBlockingCollisionPolicy: boolean;
 };
 
+export type TimeDoctorImportEffectSummaryRow = {
+  resourceId: string;
+  resourceName: string;
+  hours: number;
+  amount: number;
+};
+
+export type TimeDoctorImportEffectSummary = {
+  totalHours: number;
+  totalAmount: number;
+  employeeCount: number;
+  rows: TimeDoctorImportEffectSummaryRow[];
+};
+
 export type TimeDoctorDecisionHeuristic = {
   suggestedInclude: boolean;
   canOverride: boolean;
@@ -225,7 +239,19 @@ const roundHoursValue = (value: number, precision = 4) => {
   return Math.round(value * factor) / factor;
 };
 
+const roundMoneyValue = (value: number) => Math.round(value * 100) / 100;
+
 const parseTimeDoctorImportDate = (value: string) => parseImportDate(value, { slashOrder: "mdy" });
+
+const parseDateKey = (value: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const date = new Date(Number(year), Number(month) - 1, Number(day));
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const normalizeCalendarDate = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate());
 
 const formatDateKey = (value: Date) => {
   const year = String(value.getFullYear()).padStart(4, "0");
@@ -1156,6 +1182,122 @@ export const assessTimeDoctorDecision = (
     ...base,
     requiresCollisionPolicy,
     hasBlockingCollisionPolicy: requiresCollisionPolicy && !decision.collisionPolicy,
+  };
+};
+
+const getResourceDisplayName = (resource: Resource) => {
+  const fullName = `${resource.firstName} ${resource.lastName}`.trim();
+  return fullName || resource.nickname || "Без имени";
+};
+
+const getTimeDoctorResourceName = (
+  resourceId: string,
+  resource: Resource | null,
+  newResource: TimeDoctorImportNewResource | null,
+  fallbackName: string
+) => {
+  if (resource) return getResourceDisplayName(resource);
+  if (newResource) {
+    const fullName = `${newResource.firstName} ${newResource.lastName}`.trim();
+    return fullName || newResource.nickname || newResource.sourceName || fallbackName || "Без имени";
+  }
+  return fallbackName || resourceId || "Без имени";
+};
+
+const getEffectiveTimeDoctorRate = ({
+  resourceId,
+  resource,
+  newResource,
+  resourceRates,
+  date,
+}: {
+  resourceId: string;
+  resource: Resource | null;
+  newResource: TimeDoctorImportNewResource | null;
+  resourceRates: ResourceRateEntry[];
+  date: Date;
+}) => {
+  const normalizedDate = normalizeCalendarDate(date);
+  const matchedRate = resourceRates
+    .filter((entry) => entry.resourceId === resourceId)
+    .filter((entry) => entry.effectiveDate instanceof Date && !Number.isNaN(entry.effectiveDate.getTime()))
+    .filter((entry) => normalizeCalendarDate(entry.effectiveDate).getTime() <= normalizedDate.getTime())
+    .sort((left, right) => normalizeCalendarDate(right.effectiveDate).getTime() - normalizeCalendarDate(left.effectiveDate).getTime())[0];
+  if (matchedRate && typeof matchedRate.hourlyRate === "number") return matchedRate.hourlyRate;
+  if (resource && typeof resource.hourlyRate === "number") return resource.hourlyRate;
+  if (newResource && typeof newResource.hourlyRate === "number") return newResource.hourlyRate;
+  return 0;
+};
+
+export const buildTimeDoctorImportEffectSummary = ({
+  preview,
+  resources,
+  resourceRates,
+}: {
+  preview: TimeDoctorImportPreview;
+  resources: Resource[];
+  resourceRates: ResourceRateEntry[];
+}): TimeDoctorImportEffectSummary => {
+  const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
+  const newResourceById = new Map(preview.newResources.map((resource) => [resource.id, resource]));
+  const rowMap = new Map<string, TimeDoctorImportEffectSummaryRow>();
+
+  const ensureRow = (
+    resourceId: string,
+    resource: Resource | null,
+    newResource: TimeDoctorImportNewResource | null,
+    fallbackName: string
+  ) => {
+    const existing = rowMap.get(resourceId);
+    if (existing) return existing;
+    const created: TimeDoctorImportEffectSummaryRow = {
+      resourceId,
+      resourceName: getTimeDoctorResourceName(resourceId, resource, newResource, fallbackName),
+      hours: 0,
+      amount: 0,
+    };
+    rowMap.set(resourceId, created);
+    return created;
+  };
+
+  preview.decisions.forEach((decision) => {
+    if (!decision.include) return;
+    const newResource = newResourceById.get(decision.resourceId) || null;
+    const effectiveResourceId = newResource?.matchedResourceId || decision.resourceId;
+    const resource = resourceById.get(effectiveResourceId) || null;
+    const effectiveDecision = {
+      ...decision,
+      resourceId: effectiveResourceId,
+    };
+    const assessment = assessTimeDoctorDecision(effectiveDecision, preview);
+    if (assessment.hasBlockingCollisionPolicy) return;
+
+    Object.entries(assessment.appliedDaily).forEach(([dateKey, hours]) => {
+      if (!Number.isFinite(hours) || hours <= 0) return;
+      const date = parseDateKey(dateKey);
+      if (!date) return;
+      const row = ensureRow(effectiveResourceId, resource, newResource, decision.resourceName);
+      const rate = getEffectiveTimeDoctorRate({
+        resourceId: effectiveResourceId,
+        resource,
+        newResource,
+        resourceRates,
+        date,
+      });
+      row.hours = roundHoursValue(row.hours + hours, 4);
+      row.amount = roundMoneyValue(row.amount + hours * rate);
+    });
+  });
+
+  const rows = Array.from(rowMap.values())
+    .filter((row) => row.hours > 0 || row.amount > 0)
+    .sort((left, right) => right.amount - left.amount || right.hours - left.hours || left.resourceName.localeCompare(right.resourceName, "ru"));
+
+  return {
+    totalHours: roundHoursValue(rows.reduce((sum, row) => sum + row.hours, 0), 4),
+    totalAmount: roundMoneyValue(rows.reduce((sum, row) => sum + row.amount, 0)),
+    employeeCount: rows.length,
+    rows,
   };
 };
 
