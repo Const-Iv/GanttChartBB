@@ -213,8 +213,9 @@ type TaskCandidateContext = {
 };
 
 const RESOURCE_FUZZY_CANDIDATE_LIMIT = 150;
+const TIME_DOCTOR_IMPORTED_HOURS_PRECISION = 8;
 
-const roundHoursValue = (value: number, precision = 4) => {
+const roundHoursValue = (value: number, precision = TIME_DOCTOR_IMPORTED_HOURS_PRECISION) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
 };
@@ -284,13 +285,32 @@ const getTimeDoctorCourseLessonKey = (value: string) => {
 const isTimeDoctorCourseGroupMatch = (ruleMatch: TimeDoctorTitleRuleMatch, groupName: string) =>
   getTimeDoctorCourseLessonKey(groupName) === `${ruleMatch.courseNumber}.${ruleMatch.lessonNumber}`;
 
+const parseNumberedTaskTailKey = (value: string) => {
+  const match = value.match(/^(\d+)\s+(\d+)\s+(.+)$/u);
+  if (!match) return null;
+  const [, lessonNumber, localTaskNumber, tail] = match;
+  if (!lessonNumber || !localTaskNumber || !tail) return null;
+  return {
+    prefix: `${lessonNumber} ${localTaskNumber}`,
+    tail: tail.trim(),
+  };
+};
+
+const isSimilarTimeDoctorTailKey = (targetKey: string, sourceTailKey: string) => {
+  const source = parseNumberedTaskTailKey(sourceTailKey);
+  const target = parseNumberedTaskTailKey(targetKey);
+  if (!source || !target || source.prefix !== target.prefix) return false;
+  return matchPersonNames(source.tail, target.tail).score >= HIGH_CONFIDENCE_MATCH_SCORE;
+};
+
 const hasCompatibleTimeDoctorTailKey = (targetKeys: string[], sourceTailKey: string) => {
   if (!sourceTailKey || sourceTailKey.length < 4) return false;
   return targetKeys.some(
     targetKey =>
       targetKey === sourceTailKey ||
       targetKey.includes(sourceTailKey) ||
-      sourceTailKey.includes(targetKey)
+      sourceTailKey.includes(targetKey) ||
+      isSimilarTimeDoctorTailKey(targetKey, sourceTailKey)
   );
 };
 
@@ -1071,7 +1091,7 @@ const buildTargetEvaluation = (
     const existing = existingDaily[dateKey] || 0;
     const incoming = decision.incomingDaily[dateKey] || 0;
     if (decision.collisionPolicy === "sum") {
-      mergedDaily[dateKey] = roundHoursValue(existing + incoming, 4);
+      mergedDaily[dateKey] = roundHoursValue(existing + incoming, TIME_DOCTOR_IMPORTED_HOURS_PRECISION);
       return;
     }
     if (decision.collisionPolicy === "replace") {
@@ -1244,7 +1264,7 @@ export const buildTimeDoctorDecisionAssessments = ({
       units: assessment.targetAssignment?.units ?? 100,
       actualHours: roundHoursValue(
         Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
-        4
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       ),
       actualDaily: { ...assessment.mergedDaily },
     });
@@ -1357,7 +1377,7 @@ export const deriveTimeDoctorCompletedConflicts = (
       dateKeys: effectDateKeys,
       totalHours: roundHoursValue(
         effectDateKeys.reduce((sum, dateKey) => sum + (assessment.appliedDaily[dateKey] || 0), 0),
-        4
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       ),
       addedDaily: { ...assessment.appliedDaily },
       mergedDaily: { ...assessment.mergedDaily },
@@ -1372,7 +1392,7 @@ export const deriveTimeDoctorCompletedConflicts = (
       units: assessment.targetAssignment?.units ?? 100,
       actualHours: roundHoursValue(
         Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
-        4
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       ),
       actualDaily: { ...assessment.mergedDaily },
     });
@@ -1476,7 +1496,7 @@ export const buildTimeDoctorImportPreview = ({
       firstName,
       lastName,
       nickname: userName,
-      hourlyRate: 1000,
+      hourlyRate: 0,
       maxUnits: 40,
       roleId: null,
       color: "#E5E7EB",
@@ -1553,7 +1573,10 @@ export const buildTimeDoctorImportPreview = ({
         daily: new Map<string, number>(),
       };
 
-    const mergedHours = roundHoursValue((grouped.daily.get(dateKey) || 0) + hours, 4);
+    const mergedHours = roundHoursValue(
+      (grouped.daily.get(dateKey) || 0) + hours,
+      TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+    );
     grouped.daily.set(dateKey, mergedHours);
     groupedRows.set(groupedKey, grouped);
   });
@@ -1694,7 +1717,10 @@ export const buildTimeDoctorImportPreview = ({
       isForeignProject: grouped.isForeignProject,
       incomingDaily,
       dateKeys,
-      totalHours: roundHoursValue(dateKeys.reduce((sum, dateKey) => sum + (incomingDaily[dateKey] || 0), 0), 4),
+      totalHours: roundHoursValue(
+        dateKeys.reduce((sum, dateKey) => sum + (incomingDaily[dateKey] || 0), 0),
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+      ),
       selectedTargetTaskId,
       targetCandidates: candidates,
       include: !grouped.isForeignProject,

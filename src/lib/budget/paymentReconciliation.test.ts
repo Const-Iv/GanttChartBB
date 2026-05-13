@@ -136,4 +136,52 @@ describe("buildPaymentReconciliation", () => {
       paymentCount: 1,
     });
   });
+
+  it("берет позднюю ставку того же дня для начислений TimeDoctor", () => {
+    const summary = buildPaymentReconciliation({
+      resources: [
+        {
+          id: "res-evgeniya",
+          firstName: "Евгения",
+          lastName: "Баварова",
+          nickname: "Evgeniya Bavarova",
+          roleId: null,
+          color: "#CC0000",
+          maxUnits: 35,
+          hourlyRate: 7,
+          isActive: true,
+        },
+      ],
+      resourceRates: [
+        {
+          id: "rate-correct",
+          resourceId: "res-evgeniya",
+          effectiveDate: new Date("2026-04-23T19:00:00.000Z"),
+          hourlyRate: 7,
+        },
+        {
+          id: "rate-stale",
+          resourceId: "res-evgeniya",
+          effectiveDate: new Date("2026-04-23T11:29:18.341Z"),
+          hourlyRate: 1000,
+        },
+      ],
+      resourcePayments: [],
+      tasks,
+      assignments: [
+        {
+          taskId: "task-1",
+          resourceId: "res-evgeniya",
+          units: 100,
+          actualHours: 0.1131,
+          actualDaily: {
+            "2026-04-27": 0.1131,
+          },
+        },
+      ],
+    });
+
+    expect(summary.totalHours).toBe(0.11);
+    expect(summary.totalAccruedAmount).toBe(0.79);
+  });
 });
