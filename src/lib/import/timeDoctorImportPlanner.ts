@@ -189,6 +189,31 @@ type RowTargetEvaluation = {
   appliedDaily: Record<string, number>;
 };
 
+type TaskMatchIndexEntry = {
+  task: Task;
+  groupName: string;
+  taskKeys: string[];
+};
+
+type TimeDoctorTaskMatchIndex = {
+  tasksById: Map<string, Task>;
+  groupsById: Map<string, Group>;
+  taskIdsByResource: Map<string, Set<string>>;
+  entriesByTaskId: Map<string, TaskMatchIndexEntry>;
+  nonParentEntries: TaskMatchIndexEntry[];
+  taskIdsByMatchKey: Map<string, Set<string>>;
+};
+
+type TaskCandidateContext = {
+  sourceTaskName: string;
+  effectiveTaskName: string;
+  sourceResourceName?: string;
+  sourceKeys: string[];
+  sourceRuleMatch: TimeDoctorTitleRuleMatch | null;
+};
+
+const RESOURCE_FUZZY_CANDIDATE_LIMIT = 150;
+
 const roundHoursValue = (value: number, precision = 4) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
@@ -246,48 +271,6 @@ const buildSourceTaskMatchKeys = ({
   buildTaskMatchKeys(sourceTaskName, sourceResourceName).forEach(key => keys.add(key));
   buildTaskMatchKeys(effectiveTaskName, sourceResourceName).forEach(key => keys.add(key));
   return Array.from(keys);
-};
-
-const matchTimeDoctorTaskNames = ({
-  sourceTaskName,
-  effectiveTaskName,
-  sourceResourceName,
-  targetTaskName,
-  targetGroupName,
-}: {
-  sourceTaskName: string;
-  effectiveTaskName: string;
-  sourceResourceName?: string;
-  targetTaskName: string;
-  targetGroupName?: string;
-}) => {
-  const sourceKeys = buildSourceTaskMatchKeys({
-    sourceTaskName,
-    effectiveTaskName,
-    sourceResourceName,
-  });
-  const targetKeys = buildTaskMatchKeys(targetTaskName);
-  const sourceRuleMatch = matchTimeDoctorTitleRule(sourceTaskName) || matchTimeDoctorTitleRule(effectiveTaskName);
-  if (
-    sourceRuleMatch &&
-    targetGroupName &&
-    isTimeDoctorCourseGroupMatch(sourceRuleMatch, targetGroupName) &&
-    hasCompatibleTimeDoctorTailKey(targetKeys, sourceRuleMatch.taskTailKey)
-  ) {
-    return {
-      score: 1,
-      isExact: true,
-    };
-  }
-  const hasExactKeyMatch = sourceKeys.some(sourceKey => targetKeys.includes(sourceKey));
-  if (hasExactKeyMatch) {
-    return {
-      score: 1,
-      isExact: true,
-    };
-  }
-
-  return matchPersonNames(effectiveTaskName, targetTaskName);
 };
 
 const getTimeDoctorCourseLessonKey = (value: string) => {
@@ -391,32 +374,45 @@ const matchesTimeDoctorTaskSearch = ({
   );
 };
 
-const buildTaskCandidate = ({
+const createTaskCandidateContext = ({
   sourceTaskName,
   effectiveTaskName,
   sourceResourceName,
-  task,
-  groupName,
-  scope,
 }: {
   sourceTaskName: string;
   effectiveTaskName: string;
   sourceResourceName?: string;
-  task: Task;
-  groupName: string;
-  scope: "resource" | "project";
-}): TimeDoctorTaskMatchCandidate => {
-  const normalizedSourceTaskKeys = buildSourceTaskMatchKeys({
+}): TaskCandidateContext => ({
+  sourceTaskName,
+  effectiveTaskName,
+  sourceResourceName,
+  sourceKeys: buildSourceTaskMatchKeys({
     sourceTaskName,
     effectiveTaskName,
     sourceResourceName,
-  });
-  const normalizedTaskKeys = buildTaskMatchKeys(task.name);
+  }),
+  sourceRuleMatch: matchTimeDoctorTitleRule(sourceTaskName) || matchTimeDoctorTitleRule(effectiveTaskName),
+});
 
-  if (
-    normalizedSourceTaskKeys.length > 0 &&
-    normalizedSourceTaskKeys.some(normalizedSourceTask => normalizedTaskKeys.includes(normalizedSourceTask))
-  ) {
+const buildTaskCandidateFromEntry = ({
+  context,
+  entry,
+  scope,
+}: {
+  context: TaskCandidateContext;
+  entry: TaskMatchIndexEntry;
+  scope: "resource" | "project";
+}): TimeDoctorTaskMatchCandidate => {
+  const { task, groupName, taskKeys } = entry;
+  const isExactKeyMatch =
+    context.sourceKeys.length > 0 &&
+    context.sourceKeys.some(sourceKey => taskKeys.includes(sourceKey));
+  const isCourseRuleMatch =
+    context.sourceRuleMatch &&
+    isTimeDoctorCourseGroupMatch(context.sourceRuleMatch, groupName) &&
+    hasCompatibleTimeDoctorTailKey(taskKeys, context.sourceRuleMatch.taskTailKey);
+
+  if (isExactKeyMatch || isCourseRuleMatch) {
     return {
       id: task.id,
       taskName: task.name,
@@ -428,13 +424,7 @@ const buildTaskCandidate = ({
     };
   }
 
-  const match = matchTimeDoctorTaskNames({
-    sourceTaskName,
-    effectiveTaskName,
-    sourceResourceName,
-    targetTaskName: task.name,
-    targetGroupName: groupName,
-  });
+  const match = matchPersonNames(context.effectiveTaskName, task.name);
   if (match.isExact) {
     return {
       id: task.id,
@@ -467,6 +457,37 @@ const buildTaskCandidate = ({
     score: match.score,
     scope,
   };
+};
+
+const buildTaskCandidate = ({
+  sourceTaskName,
+  effectiveTaskName,
+  sourceResourceName,
+  task,
+  groupName,
+  scope,
+}: {
+  sourceTaskName: string;
+  effectiveTaskName: string;
+  sourceResourceName?: string;
+  task: Task;
+  groupName: string;
+  scope: "resource" | "project";
+}): TimeDoctorTaskMatchCandidate => {
+  const context = createTaskCandidateContext({
+    sourceTaskName,
+    effectiveTaskName,
+    sourceResourceName,
+  });
+  return buildTaskCandidateFromEntry({
+    context,
+    entry: {
+      task,
+      groupName,
+      taskKeys: buildTaskMatchKeys(task.name),
+    },
+    scope,
+  });
 };
 
 const candidateKindRank = (candidate: Pick<TimeDoctorTaskMatchCandidate, "kind">) => {
@@ -712,6 +733,45 @@ const buildResourceTaskMap = (tasks: Task[], assignments: TaskAssignment[]) => {
   return taskIdsByResource;
 };
 
+const buildTimeDoctorTaskMatchIndex = (
+  tasks: Task[],
+  assignments: TaskAssignment[],
+  groups: Group[]
+): TimeDoctorTaskMatchIndex => {
+  const tasksById = new Map(tasks.map(task => [task.id, task]));
+  const groupsById = new Map(groups.map(group => [group.id, group]));
+  const taskIdsByResource = buildResourceTaskMap(tasks, assignments);
+  const entriesByTaskId = new Map<string, TaskMatchIndexEntry>();
+  const nonParentEntries: TaskMatchIndexEntry[] = [];
+  const taskIdsByMatchKey = new Map<string, Set<string>>();
+
+  tasks.forEach(task => {
+    if (task.isParent) return;
+    const entry: TaskMatchIndexEntry = {
+      task,
+      groupName: groupsById.get(task.groupId)?.name || "—",
+      taskKeys: buildTaskMatchKeys(task.name),
+    };
+    entriesByTaskId.set(task.id, entry);
+    nonParentEntries.push(entry);
+    entry.taskKeys.forEach(taskKey => {
+      if (!taskIdsByMatchKey.has(taskKey)) {
+        taskIdsByMatchKey.set(taskKey, new Set<string>());
+      }
+      taskIdsByMatchKey.get(taskKey)!.add(task.id);
+    });
+  });
+
+  return {
+    tasksById,
+    groupsById,
+    taskIdsByResource,
+    entriesByTaskId,
+    nonParentEntries,
+    taskIdsByMatchKey,
+  };
+};
+
 const buildTaskMatchCandidatesForResource = ({
   sourceTaskName,
   effectiveTaskName,
@@ -720,6 +780,7 @@ const buildTaskMatchCandidatesForResource = ({
   tasks,
   assignments,
   groups,
+  taskMatchIndex,
 }: {
   sourceTaskName: string;
   effectiveTaskName: string;
@@ -728,65 +789,108 @@ const buildTaskMatchCandidatesForResource = ({
   tasks: Task[];
   assignments: TaskAssignment[];
   groups: Group[];
+  taskMatchIndex?: TimeDoctorTaskMatchIndex;
 }): TimeDoctorTaskMatchCandidate[] => {
-  const tasksById = new Map(tasks.map(task => [task.id, task]));
-  const groupsById = new Map(groups.map(group => [group.id, group]));
-  const taskIdsByResource = buildResourceTaskMap(tasks, assignments);
-  const resourceTaskIds = Array.from(taskIdsByResource.get(resourceId) || []);
-  const resourceTasks: Task[] = [];
-  resourceTaskIds.forEach(taskId => {
-    const task = tasksById.get(taskId);
-    if (!task || task.isParent) return;
-    resourceTasks.push(task);
+  const index = taskMatchIndex || buildTimeDoctorTaskMatchIndex(tasks, assignments, groups);
+  const context = createTaskCandidateContext({
+    sourceTaskName,
+    effectiveTaskName,
+    sourceResourceName,
+  });
+  const resourceTaskIds = index.taskIdsByResource.get(resourceId) || new Set<string>();
+  const exactTaskIds = new Set<string>();
+
+  context.sourceKeys.forEach(sourceKey => {
+    const matchingIds = index.taskIdsByMatchKey.get(sourceKey);
+    if (!matchingIds) return;
+    matchingIds.forEach(taskId => {
+      if (resourceTaskIds.has(taskId)) {
+        exactTaskIds.add(taskId);
+      }
+    });
   });
 
-  const candidates = resourceTasks
-    .map(task =>
-      buildTaskCandidate({
-        sourceTaskName,
-        effectiveTaskName,
-        sourceResourceName,
-        task,
-        groupName: groupsById.get(task.groupId)?.name || "—",
-        scope: "resource",
-      })
-    )
+  if (context.sourceRuleMatch) {
+    resourceTaskIds.forEach(taskId => {
+      const entry = index.entriesByTaskId.get(taskId);
+      if (!entry) return;
+      if (!isTimeDoctorCourseGroupMatch(context.sourceRuleMatch!, entry.groupName)) return;
+      if (!hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch!.taskTailKey)) return;
+      exactTaskIds.add(taskId);
+    });
+  }
+
+  const exactCandidates = Array.from(exactTaskIds)
+    .map(taskId => index.entriesByTaskId.get(taskId))
+    .filter((entry): entry is TaskMatchIndexEntry => Boolean(entry))
+    .map(entry => buildTaskCandidateFromEntry({ context, entry, scope: "resource" }))
+    .filter(candidate => candidate.kind === "exact")
     .sort(sortTaskCandidates);
 
-  return candidates;
+  if (exactCandidates.length > 0) return exactCandidates;
+  if (resourceTaskIds.size > RESOURCE_FUZZY_CANDIDATE_LIMIT) return [];
+
+  const similarCandidates: TimeDoctorTaskMatchCandidate[] = [];
+  resourceTaskIds.forEach(taskId => {
+    const entry = index.entriesByTaskId.get(taskId);
+    if (!entry) return;
+    const candidate = buildTaskCandidateFromEntry({ context, entry, scope: "resource" });
+    if (candidate.kind === "manual") return;
+    similarCandidates.push(candidate);
+  });
+
+  return similarCandidates.sort(sortTaskCandidates);
 };
 
-const buildTaskMatchCandidatesProjectWide = ({
+const buildProjectWideAutoTargetCandidates = ({
   sourceTaskName,
   effectiveTaskName,
   sourceResourceName,
-  tasks,
-  groups,
   excludeTaskIds,
+  taskMatchIndex,
 }: {
   sourceTaskName: string;
   effectiveTaskName: string;
   sourceResourceName?: string;
-  tasks: Task[];
-  groups: Group[];
   excludeTaskIds: Set<string>;
-}) => {
-  const groupsById = new Map(groups.map(group => [group.id, group]));
+  taskMatchIndex: TimeDoctorTaskMatchIndex;
+}): TimeDoctorTaskMatchCandidate[] => {
+  const context = createTaskCandidateContext({
+    sourceTaskName,
+    effectiveTaskName,
+    sourceResourceName,
+  });
+  const exactTaskIds = new Set<string>();
 
-  return tasks
-    .filter(task => !task.isParent)
-    .filter(task => !excludeTaskIds.has(task.id))
-    .map(task =>
-      buildTaskCandidate({
-        sourceTaskName,
-        effectiveTaskName,
-        sourceResourceName,
-        task,
-        groupName: groupsById.get(task.groupId)?.name || "—",
-        scope: "project",
-      })
-    )
+  context.sourceKeys.forEach(sourceKey => {
+    const matchingIds = taskMatchIndex.taskIdsByMatchKey.get(sourceKey);
+    if (!matchingIds) return;
+    matchingIds.forEach(taskId => {
+      if (!excludeTaskIds.has(taskId)) {
+        exactTaskIds.add(taskId);
+      }
+    });
+  });
+
+  if (context.sourceRuleMatch) {
+    taskMatchIndex.nonParentEntries.forEach(entry => {
+      if (excludeTaskIds.has(entry.task.id)) return;
+      if (!isTimeDoctorCourseGroupMatch(context.sourceRuleMatch!, entry.groupName)) return;
+      if (!hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch!.taskTailKey)) return;
+      exactTaskIds.add(entry.task.id);
+    });
+  }
+
+  const exactCandidates = Array.from(exactTaskIds)
+    .map(taskId => taskMatchIndex.entriesByTaskId.get(taskId))
+    .filter((entry): entry is TaskMatchIndexEntry => Boolean(entry))
+    .map(entry => buildTaskCandidateFromEntry({ context, entry, scope: "project" }))
+    .filter(candidate => candidate.kind === "exact")
     .sort(sortTaskCandidates);
+
+  if (exactCandidates.length > 0) return exactCandidates;
+
+  return [];
 };
 
 export const searchTimeDoctorTargetCandidates = ({
@@ -1030,6 +1134,11 @@ export const recomputeTimeDoctorDecisionForResource = ({
   preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot">;
   preserveInclude?: boolean;
 }): TimeDoctorImportDecisionItem => {
+  const taskMatchIndex = buildTimeDoctorTaskMatchIndex(
+    preview.tasksSnapshot,
+    preview.assignmentsSnapshot,
+    preview.groupsSnapshot
+  );
   const targetCandidates = buildTaskMatchCandidatesForResource({
     sourceTaskName: decision.sourceTaskName,
     effectiveTaskName: decision.effectiveTaskName,
@@ -1038,25 +1147,28 @@ export const recomputeTimeDoctorDecisionForResource = ({
     tasks: preview.tasksSnapshot,
     assignments: preview.assignmentsSnapshot,
     groups: preview.groupsSnapshot,
-  });
-  const projectWideCandidates = buildTaskMatchCandidatesProjectWide({
-    sourceTaskName: decision.sourceTaskName,
-    effectiveTaskName: decision.effectiveTaskName,
-    sourceResourceName: decision.resourceName,
-    tasks: preview.tasksSnapshot,
-    groups: preview.groupsSnapshot,
-    excludeTaskIds: new Set(targetCandidates.map(candidate => candidate.id)),
+    taskMatchIndex,
   });
   const selectedTargetExists =
-    decision.selectedTargetTaskId && preview.tasksSnapshot.some(task => task.id === decision.selectedTargetTaskId);
-  const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
+    decision.selectedTargetTaskId && taskMatchIndex.tasksById.has(decision.selectedTargetTaskId);
+  const tasksById = taskMatchIndex.tasksById;
   const autoTargetOptions = { tasksById, dateKeys: decision.dateKeys };
+  const resourceAutoTargetTaskId = pickAutoTargetTaskId(targetCandidates, autoTargetOptions);
+  const projectWideCandidates =
+    selectedTargetExists || resourceAutoTargetTaskId
+      ? []
+      : buildProjectWideAutoTargetCandidates({
+          sourceTaskName: decision.sourceTaskName,
+          effectiveTaskName: decision.effectiveTaskName,
+          sourceResourceName: decision.resourceName,
+          excludeTaskIds: new Set(targetCandidates.map(candidate => candidate.id)),
+          taskMatchIndex,
+        });
   const nextSelectedTargetTaskId = selectedTargetExists
     ? decision.selectedTargetTaskId
-    : pickAutoTargetTaskId(targetCandidates, autoTargetOptions) ??
-      pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
+    : resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
 
-  const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
+  const groupsById = taskMatchIndex.groupsById;
   const nextGroupNameHint = nextSelectedTargetTaskId
     ? groupsById.get(tasksById.get(nextSelectedTargetTaskId)?.groupId || "")?.name || decision.groupNameHint
     : decision.groupNameHint;
@@ -1332,6 +1444,7 @@ export const buildTimeDoctorImportPreview = ({
   const groupedRows = new Map<string, MutableGroupedRow>();
   const newResources: TimeDoctorImportNewResource[] = [];
   const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
+  const resolvedResourceByUserKey = new Map<string, Resource | TimeDoctorImportNewResource>();
   const selectedProjectKey = normalizeLookupKey(timeDoctorProjectName);
 
   const findResourceByUserName = (userName: string) => {
@@ -1376,6 +1489,15 @@ export const buildTimeDoctorImportPreview = ({
     return created;
   };
 
+  const resolveResourceByUserName = (userName: string) => {
+    const key = normalizeLookupKey(userName);
+    const cached = resolvedResourceByUserKey.get(key);
+    if (cached) return cached;
+    const resolved = findResourceByUserName(userName) || getOrCreateNewResource(userName);
+    resolvedResourceByUserKey.set(key, resolved);
+    return resolved;
+  };
+
   let blockedIndex = 0;
   resolution.dataRows.forEach(row => {
     const project = normalizeTextValue(row[projectIndex] || "");
@@ -1414,7 +1536,7 @@ export const buildTimeDoctorImportPreview = ({
       return;
     }
 
-    const resolvedResource = findResourceByUserName(userName) || getOrCreateNewResource(userName);
+    const resolvedResource = resolveResourceByUserName(userName);
     const resourceName = `${resolvedResource.firstName} ${resolvedResource.lastName}`.trim() || userName;
     const dateKey = formatDateKey(date);
     const sourceProjectName = project;
@@ -1504,6 +1626,7 @@ export const buildTimeDoctorImportPreview = ({
 
   const tasksById = new Map(tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(groupsSnapshot.map(group => [group.id, group]));
+  const taskMatchIndex = buildTimeDoctorTaskMatchIndex(tasksSnapshot, assignmentsSnapshot, groupsSnapshot);
   const assignmentByKey = buildAssignmentMap(assignmentsSnapshot);
   const decisions: TimeDoctorImportDecisionItem[] = [];
   let decisionIndex = 0;
@@ -1519,14 +1642,7 @@ export const buildTimeDoctorImportPreview = ({
       tasks: tasksSnapshot,
       assignments: assignmentsSnapshot,
       groups: groupsSnapshot,
-    });
-    const projectWideCandidates = buildTaskMatchCandidatesProjectWide({
-      sourceTaskName: grouped.taskName,
-      effectiveTaskName,
-      sourceResourceName: grouped.resourceName,
-      tasks: tasksSnapshot,
-      groups: groupsSnapshot,
-      excludeTaskIds: new Set(candidates.map(candidate => candidate.id)),
+      taskMatchIndex,
     });
     const dateKeys = Array.from(grouped.daily.keys()).sort();
     const incomingDaily: Record<string, number> = {};
@@ -1535,9 +1651,18 @@ export const buildTimeDoctorImportPreview = ({
     });
 
     const autoTargetOptions = { tasksById, dateKeys };
+    const resourceAutoTargetTaskId = pickAutoTargetTaskId(candidates, autoTargetOptions);
+    const projectWideCandidates = resourceAutoTargetTaskId
+      ? []
+      : buildProjectWideAutoTargetCandidates({
+          sourceTaskName: grouped.taskName,
+          effectiveTaskName,
+          sourceResourceName: grouped.resourceName,
+          excludeTaskIds: new Set(candidates.map(candidate => candidate.id)),
+          taskMatchIndex,
+        });
     const rawSelectedTargetTaskId =
-      pickAutoTargetTaskId(candidates, autoTargetOptions) ??
-      pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
+      resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
     const selectedTargetTask = rawSelectedTargetTaskId ? tasksById.get(rawSelectedTargetTaskId) || null : null;
     const selectedTargetAssignment =
       selectedTargetTask ? assignmentByKey.get(`${selectedTargetTask.id}|${grouped.resourceId}`) : undefined;

@@ -42,23 +42,7 @@
     "tmp/qa-next-runs/nightly/types/**/*.ts",
     "tmp/qa-next-runs/nightly/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/types/**/*.ts",
-    "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f*/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f*/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260422-170350-0378-seyvy/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260422-170350-0378-seyvy/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260423-100513-3eef-sverka-vyplat/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260423-100513-3eef-sverka-vyplat/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-150112-b5ff-stsenarii/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-150112-b5ff-stsenarii/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-185110-ee63-zagruzka-medlennaya/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-185110-ee63-zagruzka-medlennaya/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260513-104003-0886-oshibki-githab/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260513-104003-0886-oshibki-githab/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-*/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
