@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-13 14:15:25 — TRIZ_APPLIED
+- Task ID: 20260513-131720-c8ef
+- Branch: codex/20260513-131720-c8ef-zavisaniya-importa
+- Title: зависания импорта
+- Status: applied
+- Reasons: -
+- Summary: Restore keeps container project name while importing workspace content; restore endpoint returns compact success payload instead of full workspace; TD search uses preview-level task index and deferred candidate rendering to reduce input stalls.
+- Details: {"applied_at":"2026-05-13 14:15:25"}
+
+## 2026-05-13 14:15:50 — TRIZ_TRIGGER
+- Task ID: 20260513-131720-c8ef
+- Branch: codex/20260513-131720-c8ef-zavisaniya-importa
+- Title: зависания импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["зависания","импорта","trizusagelog","routes","state","contracts","dbjsonsafetytest","import","timedoctorimportplannertest","timedoctorimportplanner","staterestoreroutetest"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
 ## 2026-05-13 11:38:38 — TRIZ_TRIGGER
 - Task ID: 20260513-105205-4787
 - Branch: codex/20260513-105205-4787-import-td

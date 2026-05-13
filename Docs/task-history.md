@@ -16461,6 +16461,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-13 12:29:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- autocommit_applied: true
+- autocommit_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 12:30:53
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 12:30:53
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: c143d6ff9aaa3b55bd9b78bcc72db34f3fd27db1
+- cleanup_status: done
+
 <!-- /TASK:20260513-105205-4787 -->
 
 ## Task 20260513-111453-46fb — goal command
@@ -16568,3 +16596,123 @@
 - cleanup_status: done
 
 <!-- /TASK:20260513-111453-46fb -->
+
+## Task 20260513-130415-676e — import TD
+<!-- TASK:20260513-130415-676e -->
+- Task ID: `20260513-130415-676e`
+- Title: import TD
+- Branch: `codex/20260513-130415-676e-import-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-130415-676e/gantt-bb-import-td`
+- Created At: 2026-05-13 13:04:15
+- Base Ref: `origin/main`
+- Start SHA: `90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769`
+
+### START — 2026-05-13 13:04:15
+- task_id: 20260513-130415-676e
+- title: import TD
+- branch: codex/20260513-130415-676e-import-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-130415-676e/gantt-bb-import-td
+- base_ref: origin/main
+- start_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: import TD Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-130415-676e -->
+
+## Task 20260513-131720-c8ef — зависания импорта
+<!-- TASK:20260513-131720-c8ef -->
+- Task ID: `20260513-131720-c8ef`
+- Title: зависания импорта
+- Branch: `codex/20260513-131720-c8ef-zavisaniya-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-131720-c8ef/gantt-bb-zavisaniya-importa`
+- Created At: 2026-05-13 13:17:20
+- Base Ref: `origin/main`
+- Start SHA: `90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769`
+
+### START — 2026-05-13 13:17:20
+- task_id: 20260513-131720-c8ef
+- title: зависания импорта
+- branch: codex/20260513-131720-c8ef-zavisaniya-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-131720-c8ef/gantt-bb-zavisaniya-importa
+- base_ref: origin/main
+- start_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: зависания импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-05-13 14:15:25
+- status: applied
+- reasons: -
+- summary: Restore keeps container project name while importing workspace content; restore endpoint returns compact success payload instead of full workspace; TD search uses preview-level task index and deferred candidate rendering to reduce input stalls.
+
+### TRIZ_TRIGGER — 2026-05-13 14:15:50
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, backend/tests/contracts/state-restore-route.test.mjs
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["зависания","импорта","trizusagelog","routes","state","contracts","dbjsonsafetytest","import","timedoctorimportplannertest","timedoctorimportplanner","staterestoreroutetest"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-13 14:15:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-13 14:15:53
+- qa_status: PASS
+- commit_sha: 52d9c8c9f8270315c5132e5cf801af76076d1197
+- commit_message: Ver. 4.79 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-13 14:15:56
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-131720-c8ef-zavisaniya-importa
+- merge_commit_sha: 84bb69fd275610d7bc70fa688dc1e5908c0c42da
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260513-131720-c8ef -->
+
+## Task 20260513-140614-776d — ошибки импорта ТД
+<!-- TASK:20260513-140614-776d -->
+- Task ID: `20260513-140614-776d`
+- Title: ошибки импорта ТД
+- Branch: `codex/20260513-140614-776d-oshibki-importa-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-140614-776d/gantt-bb-oshibki-importa-td`
+- Created At: 2026-05-13 14:06:15
+- Base Ref: `origin/main`
+- Start SHA: `90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769`
+
+### START — 2026-05-13 14:06:15
+- task_id: 20260513-140614-776d
+- title: ошибки импорта ТД
+- branch: codex/20260513-140614-776d-oshibki-importa-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-140614-776d/gantt-bb-oshibki-importa-td
+- base_ref: origin/main
+- start_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: ошибки импорта ТД Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-140614-776d -->
