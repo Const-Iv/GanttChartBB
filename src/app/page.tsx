@@ -36,6 +36,7 @@ import type {
   ResourcePayment,
   ResourceRateEntry,
   ReportingPeriod,
+  ReportingPeriodKind,
   Role,
   ProjectRollup,
   ServiceExpense,
@@ -280,6 +281,7 @@ import {
   getReportingPeriodsForRange,
   getReportingPeriodsForYear,
   resolveReportingDateInfo,
+  resolveReportingPeriodByIdOrDate,
 } from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
@@ -372,6 +374,7 @@ import {
 import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
+  buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
@@ -387,7 +390,10 @@ import {
 } from "@/lib/import/timeDoctorImportPlanner";
 import { applyTimeDoctorActualWindow } from "@/lib/import/timeDoctorActualWindow";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
-import { buildPaymentReconciliation } from "@/lib/budget/paymentReconciliation";
+import {
+  buildPaymentReconciliation,
+  createYesterdayPaymentReconciliationDateRange,
+} from "@/lib/budget/paymentReconciliation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -397,6 +403,24 @@ const segmentedButtonIdleClassName = "text-brand-black/60 hover:bg-surface-muted
 const segmentedButtonActiveClassName = "bg-brand-yellow text-brand-black";
 const segmentedButtonDisabledClassName = "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
 const segmentedCheckboxClassName = "h-3 w-3 shrink-0 cursor-pointer rounded border-brand-gray/80 accent-brand-yellow";
+
+type PaymentReconciliationPeriodMode = "all" | "custom" | "week" | "cycle" | "quarter";
+
+const paymentReconciliationPeriodOptions: Array<{ mode: PaymentReconciliationPeriodMode; label: string }> = [
+  { mode: "all", label: "Весь проект" },
+  { mode: "custom", label: "Произвольный период" },
+  { mode: "week", label: "Отчетная неделя" },
+  { mode: "cycle", label: "Отчетный цикл" },
+  { mode: "quarter", label: "Отчетный квартал" },
+];
+
+const paymentReconciliationReportingKindByMode: Partial<
+  Record<PaymentReconciliationPeriodMode, ReportingPeriodKind>
+> = {
+  week: "week",
+  cycle: "cycle",
+  quarter: "quarter",
+};
 
 const hashStringFNV1a32 = (input: string): string => {
   // Deterministic, fast, good enough for cache invalidation.
@@ -1571,6 +1595,7 @@ function ProjectApp() {
   const [timeDoctorImportParsing, setTimeDoctorImportParsing] = useState(false);
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
+  const [timeDoctorColumnMappingExpanded, setTimeDoctorColumnMappingExpanded] = useState(false);
   const [timeDoctorIncludedVisibleCount, setTimeDoctorIncludedVisibleCount] = useState(
     TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
   );
@@ -1584,6 +1609,11 @@ function ProjectApp() {
   const [paymentImportStep, setPaymentImportStep] = useState<"projects" | "staff" | "summary">("projects");
   const [paymentImportMode, setPaymentImportMode] = useState<PaymentImportMode>("append");
   const [paymentImportShowColumnMapping, setPaymentImportShowColumnMapping] = useState(false);
+  const [paymentReconciliationPeriodMode, setPaymentReconciliationPeriodMode] =
+    useState<PaymentReconciliationPeriodMode>("all");
+  const [paymentReconciliationStartDate, setPaymentReconciliationStartDate] = useState<Date | null>(null);
+  const [paymentReconciliationEndDate, setPaymentReconciliationEndDate] = useState<Date | null>(null);
+  const [paymentReconciliationPeriodId, setPaymentReconciliationPeriodId] = useState("");
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -6055,6 +6085,7 @@ function ProjectApp() {
     setTimeDoctorImportParsing(true);
     setTimeDoctorImportError(null);
     setTimeDoctorPreview(null);
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
@@ -6089,6 +6120,7 @@ function ProjectApp() {
     setPaymentImportMode("append");
     setPaymentImportShowColumnMapping(false);
     setTimeDoctorPreview(null);
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorImportError(null);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
@@ -6610,6 +6642,7 @@ function ProjectApp() {
     setAssignments(assignmentsNext);
     setTimeDoctorPreview(null);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
   };
@@ -6667,6 +6700,7 @@ function ProjectApp() {
     setTimeDoctorImportParsing(false);
     setTimeDoctorImportError(null);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
     setTimeDoctorBlockedVisibleCount(0);
@@ -14023,6 +14057,130 @@ function ProjectApp() {
     [canonicalReportingPeriods]
   );
 
+  const paymentReconciliationReportingKind =
+    paymentReconciliationReportingKindByMode[paymentReconciliationPeriodMode] ?? null;
+
+  const handlePaymentReconciliationPeriodModeChange = (mode: PaymentReconciliationPeriodMode) => {
+    setPaymentReconciliationPeriodMode(mode);
+
+    if (mode === "custom") {
+      setPaymentReconciliationPeriodId("");
+      if (!paymentReconciliationStartDate || !paymentReconciliationEndDate) {
+        const yesterdayRange = createYesterdayPaymentReconciliationDateRange();
+        setPaymentReconciliationStartDate(yesterdayRange.startDate);
+        setPaymentReconciliationEndDate(yesterdayRange.endDate);
+      }
+      return;
+    }
+
+    if (mode === "all") {
+      setPaymentReconciliationPeriodId("");
+    }
+  };
+
+  const paymentReconciliationReportingPeriods = useMemo(
+    () =>
+      paymentReconciliationReportingKind
+        ? canonicalReportingPeriods
+            .filter(period => period.kind === paymentReconciliationReportingKind)
+            .slice()
+            .sort((a, b) => {
+              if (a.order !== b.order) return a.order - b.order;
+              return new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+            })
+        : [],
+    [canonicalReportingPeriods, paymentReconciliationReportingKind]
+  );
+
+  useEffect(() => {
+    if (!paymentReconciliationReportingKind) {
+      if (paymentReconciliationPeriodId) setPaymentReconciliationPeriodId("");
+      return;
+    }
+
+    if (paymentReconciliationReportingPeriods.length === 0) {
+      if (paymentReconciliationPeriodId) setPaymentReconciliationPeriodId("");
+      return;
+    }
+
+    const hasSelected = paymentReconciliationReportingPeriods.some(
+      period => period.id === paymentReconciliationPeriodId
+    );
+    if (!hasSelected) {
+      setPaymentReconciliationPeriodId(paymentReconciliationReportingPeriods[0].id);
+    }
+  }, [
+    paymentReconciliationPeriodId,
+    paymentReconciliationReportingKind,
+    paymentReconciliationReportingPeriods,
+  ]);
+
+  const selectedPaymentReconciliationReportingPeriod = useMemo<ReportingPeriod | null>(() => {
+    if (!paymentReconciliationReportingKind || !paymentReconciliationPeriodId) return null;
+    const resolved = resolveReportingPeriodByIdOrDate({
+      kind: paymentReconciliationReportingKind,
+      periodId: paymentReconciliationPeriodId,
+    });
+    const resolvedId = resolved?.id ?? paymentReconciliationPeriodId;
+    return (
+      paymentReconciliationReportingPeriods.find(period => period.id === resolvedId) ||
+      resolved ||
+      paymentReconciliationReportingPeriods[0] ||
+      null
+    );
+  }, [
+    paymentReconciliationPeriodId,
+    paymentReconciliationReportingKind,
+    paymentReconciliationReportingPeriods,
+  ]);
+
+  const paymentReconciliationDateRange = useMemo(() => {
+    if (paymentReconciliationPeriodMode === "custom") {
+      if (!paymentReconciliationStartDate || !paymentReconciliationEndDate) return null;
+      const startDate = normalizeDate(paymentReconciliationStartDate);
+      const endDate = normalizeDate(paymentReconciliationEndDate);
+      return startDate.getTime() <= endDate.getTime()
+        ? { startDate, endDate }
+        : { startDate: endDate, endDate: startDate };
+    }
+
+    if (selectedPaymentReconciliationReportingPeriod) {
+      return {
+        startDate: normalizeDate(selectedPaymentReconciliationReportingPeriod.startDate),
+        endDate: normalizeDate(selectedPaymentReconciliationReportingPeriod.endDate),
+      };
+    }
+
+    return null;
+  }, [
+    paymentReconciliationEndDate,
+    paymentReconciliationPeriodMode,
+    paymentReconciliationStartDate,
+    selectedPaymentReconciliationReportingPeriod,
+  ]);
+
+  const paymentReconciliationPeriodStatus = useMemo(() => {
+    if (!paymentReconciliationDateRange) {
+      return paymentReconciliationPeriodMode === "custom"
+        ? "Выберите начало и конец периода"
+        : "Таблица показывает весь проект";
+    }
+
+    return `${formatShortDateWithYear(paymentReconciliationDateRange.startDate)} — ${formatShortDateWithYear(
+      paymentReconciliationDateRange.endDate
+    )}`;
+  }, [paymentReconciliationDateRange, paymentReconciliationPeriodMode]);
+
+  const formatPaymentReconciliationPeriodLabel = (period: ReportingPeriod) => {
+    const code =
+      period.kind === "week"
+        ? resolveReportingDateInfo(period.startDate)?.weekCode
+        : period.label;
+    return `${code || period.label}: ${formatShortDateWithYear(period.startDate)} — ${formatShortDateWithYear(
+      period.endDate
+    )}`;
+  };
+
   const periodReportPeriods = useMemo(
     () =>
       canonicalReportingPeriods
@@ -15446,6 +15604,26 @@ function ProjectApp() {
         assignments,
       }),
     [assignments, resourcePayments, resourceRates, resources, tasks]
+  );
+
+  const filteredPaymentReconciliation = useMemo(
+    () =>
+      buildPaymentReconciliation({
+        resources,
+        resourceRates,
+        resourcePayments,
+        tasks,
+        assignments,
+        dateRange: paymentReconciliationDateRange,
+      }),
+    [
+      assignments,
+      paymentReconciliationDateRange,
+      resourcePayments,
+      resourceRates,
+      resources,
+      tasks,
+    ]
   );
 
   const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
@@ -17777,6 +17955,14 @@ function ProjectApp() {
       resolveResourceId: resolveTimeDoctorDecisionResourceId,
     });
   }, [resolveTimeDoctorDecisionResourceId, timeDoctorPreview]);
+  const timeDoctorImportEffectSummary = useMemo(() => {
+    if (!timeDoctorPreview) return null;
+    return buildTimeDoctorImportEffectSummary({
+      preview: timeDoctorPreview,
+      resources,
+      resourceRates,
+    });
+  }, [resourceRates, resources, timeDoctorPreview]);
   const timeDoctorCompletedConflicts = useMemo<TimeDoctorCompletedConflict[]>(() => {
     if (!timeDoctorPreview) return [];
     return deriveTimeDoctorCompletedConflicts(
@@ -17896,6 +18082,8 @@ function ProjectApp() {
     preview,
     roles,
     onChange,
+    collapsed = false,
+    onToggleCollapsed,
   }: {
     title: string;
     preview: {
@@ -17917,23 +18105,88 @@ function ProjectApp() {
     };
     roles: ImportColumnRole[];
     onChange: (role: ImportColumnRole, nextIndex: number | null) => void;
+    collapsed?: boolean;
+    onToggleCollapsed?: () => void;
   }) => {
     const relevantResolutions = preview.columnResolutions.filter((resolution) => roles.includes(resolution.role));
     if (relevantResolutions.length === 0) return null;
+    const relevantIssues = preview.columnIssues.filter((issue) => roles.includes(issue.role));
+    const hasBlockingIssues = relevantIssues.some((issue) => issue.severity === "blocking");
+    const hasWarnings = relevantIssues.length > 0;
+    const statusLabel = hasBlockingIssues ? "Требует проверки" : hasWarnings ? "Есть предупреждения" : "Сопоставлено";
+    const statusClassName = hasBlockingIssues
+      ? "border-red-200 bg-red-50 text-red-700"
+      : hasWarnings
+        ? "border-yellow-200 bg-yellow-50 text-yellow-700"
+        : "border-green-200 bg-green-50 text-green-700";
+    const columnSummary = relevantResolutions
+      .map((resolution) => {
+        const column = preview.availableColumns.find((item) => item.index === resolution.index);
+        const columnLabel = column?.label || (resolution.index === null ? "не выбрано" : `Колонка ${resolution.index + 1}`);
+        return `${importRoleLabel[resolution.role]}: ${columnLabel}`;
+      })
+      .join(" • ");
 
     return (
-      <div className="bb-panel">
-        <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">{title}</div>
+      <div className="bb-panel shrink-0">
+        <div className="flex min-h-10 items-center justify-between gap-3 px-3 py-2 bg-surface-muted">
+          {onToggleCollapsed ? (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-expanded={!collapsed}
+              className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-brand-black hover:text-brand-black/75"
+            >
+              {collapsed ? (
+                <ChevronRight className="h-3.5 w-3.5 text-brand-black/60" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-brand-black/60" />
+              )}
+              <span className="shrink-0">{title}</span>
+              {collapsed && (
+                <span className="truncate text-[10px] font-normal text-brand-black/55">
+                  {columnSummary}
+                </span>
+              )}
+            </button>
+          ) : (
+            <div className="text-xs font-semibold text-brand-black">{title}</div>
+          )}
+          <div className="flex items-center gap-2">
+            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusClassName}`}>
+              {statusLabel}
+            </span>
+            {onToggleCollapsed && (
+              <button
+                type="button"
+                onClick={onToggleCollapsed}
+                className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+              >
+                {collapsed ? "Раскрыть" : "Свернуть"}
+              </button>
+            )}
+          </div>
+        </div>
+        {collapsed && onToggleCollapsed && (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            className="block w-full border-t border-brand-gray/60 px-3 py-2 text-left text-[10px] text-brand-black/60 hover:bg-surface-muted/60"
+          >
+            <span className="font-semibold text-brand-black">Сопоставление:</span> {columnSummary}
+          </button>
+        )}
+        {!collapsed && (
         <div className="px-3 py-3 space-y-3 text-[11px]">
-          {preview.columnIssues.length > 0 && (
+          {relevantIssues.length > 0 && (
             <div
               className={`rounded-md px-3 py-2 ${
-                preview.hasBlockingColumnIssues
+                hasBlockingIssues
                   ? "border border-red-200 bg-red-50 text-red-700"
                   : "border border-yellow-200 bg-yellow-50 text-yellow-700"
               }`}
             >
-              {preview.hasBlockingColumnIssues
+              {hasBlockingIssues
                 ? "Есть неоднозначные или низкоуверенные колонки. Подтвердите их явно перед продолжением."
                 : "Есть предупреждения по сопоставлению колонок. Проверьте их перед применением."}
             </div>
@@ -17991,6 +18244,7 @@ function ProjectApp() {
             })}
           </div>
         </div>
+        )}
       </div>
     );
   };
@@ -19801,6 +20055,8 @@ function ProjectApp() {
                   preview: timeDoctorPreview,
                   roles: ["project", "task", "user", "date", "time"],
                   onChange: updateTimeDoctorColumnOverride,
+                  collapsed: !timeDoctorColumnMappingExpanded,
+                  onToggleCollapsed: () => setTimeDoctorColumnMappingExpanded(expanded => !expanded),
                 })}
                 {timeDoctorCompletedConflicts.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
@@ -19820,8 +20076,72 @@ function ProjectApp() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4 overflow-hidden">
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                {timeDoctorImportEffectSummary && (
+                  <div
+                    className="shrink-0 border border-brand-gray rounded-md px-3 py-2 text-[11px]"
+                    data-testid="time-doctor-effect-summary"
+                  >
+                    <div>
+                      <div>
+                        <div className="text-xs font-semibold text-brand-black">Итог применения Time Doctor</div>
+                        <div className="text-[10px] text-brand-black/55">
+                          Только часы, которые реально изменят проект после выбора задач и политики конфликтов.
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-[minmax(160px,1fr)_96px_112px] gap-3 border-y border-brand-gray/60 bg-surface-muted/40 px-2 py-1.5">
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-brand-black/55">Сотрудников</div>
+                          <div
+                            className="text-xs font-semibold text-brand-black"
+                            data-testid="time-doctor-effect-employees"
+                          >
+                            {timeDoctorImportEffectSummary.employeeCount}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] text-brand-black/55">Часы</div>
+                          <div
+                            className="text-xs font-semibold text-brand-black"
+                            data-testid="time-doctor-effect-hours"
+                          >
+                            {formatHoursValue(timeDoctorImportEffectSummary.totalHours)}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] text-brand-black/55">Начисление</div>
+                          <div
+                            className="text-xs font-semibold text-brand-black"
+                            data-testid="time-doctor-effect-amount"
+                          >
+                            {formatMoney(timeDoctorImportEffectSummary.totalAmount)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    {timeDoctorImportEffectSummary.rows.length > 0 ? (
+                      <div className="divide-y divide-brand-gray/60">
+                        {timeDoctorImportEffectSummary.rows.map(row => (
+                          <div
+                            key={row.resourceId}
+                            className="grid grid-cols-[minmax(160px,1fr)_96px_112px] gap-3 px-2 py-1.5 text-[10px]"
+                            data-testid="time-doctor-effect-row"
+                          >
+                            <div className="truncate text-brand-black">{row.resourceName}</div>
+                            <div className="text-right text-brand-black/70">{formatHoursValue(row.hours)} ч</div>
+                            <div className="text-right text-brand-black/70">{formatMoney(row.amount)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="mt-2 border-t border-brand-gray/60 pt-2 text-[10px] text-brand-black/45">
+                        Нет применяемых часов по выбранным задачам.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-hidden">
+                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                       Будут добавлены ({timeDoctorIncludedDecisions.length})
                     </div>
@@ -19851,7 +20171,7 @@ function ProjectApp() {
                     </div>
                   </div>
 
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                       Не будут добавлены ({timeDoctorTotalSkippedCount})
                     </div>
@@ -22545,6 +22865,96 @@ function ProjectApp() {
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 Сверка выплат по сотрудникам
               </div>
+              <div className="flex flex-wrap items-end gap-3 border-b border-brand-gray/60 px-4 py-3 text-[10px]">
+                <label className="flex flex-col gap-1">
+                  <span className="text-brand-black/55">Тип периода</span>
+                  <select
+                    value={paymentReconciliationPeriodMode}
+                    onChange={(event) =>
+                      handlePaymentReconciliationPeriodModeChange(event.target.value as PaymentReconciliationPeriodMode)
+                    }
+                    className="min-w-[170px] rounded border border-brand-gray bg-white px-2 py-1 text-xs text-brand-black"
+                    data-testid="payment-reconciliation-period-mode"
+                  >
+                    {paymentReconciliationPeriodOptions.map(option => (
+                      <option key={option.mode} value={option.mode}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {paymentReconciliationPeriodMode === "custom" && (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-brand-black/55">С</span>
+                      <InlineDatePicker
+                        value={paymentReconciliationStartDate}
+                        onChange={setPaymentReconciliationStartDate}
+                        placeholder="Дата начала"
+                        ariaLabel="Дата начала сверки выплат"
+                        showIcon
+                        triggerClassName="h-8 text-[11px]"
+                        dayKeyPrefix="payment-reconciliation-start"
+                        triggerProps={{ "data-testid": "payment-reconciliation-start-date" }}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-brand-black/55">По</span>
+                      <InlineDatePicker
+                        value={paymentReconciliationEndDate}
+                        onChange={setPaymentReconciliationEndDate}
+                        placeholder="Дата конца"
+                        ariaLabel="Дата конца сверки выплат"
+                        showIcon
+                        triggerClassName="h-8 text-[11px]"
+                        dayKeyPrefix="payment-reconciliation-end"
+                        triggerProps={{ "data-testid": "payment-reconciliation-end-date" }}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {paymentReconciliationReportingKind && (
+                  <label className="flex min-w-[260px] flex-col gap-1">
+                    <span className="text-brand-black/55">Период</span>
+                    <select
+                      value={paymentReconciliationPeriodId}
+                      onChange={(event) => setPaymentReconciliationPeriodId(event.target.value)}
+                      className="rounded border border-brand-gray bg-white px-2 py-1 text-xs text-brand-black"
+                      data-testid="payment-reconciliation-period-id"
+                    >
+                      {paymentReconciliationReportingPeriods.map(period => (
+                        <option key={period.id} value={period.id}>
+                          {formatPaymentReconciliationPeriodLabel(period)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                <div
+                  className="rounded border border-brand-gray/60 bg-white px-2 py-1 text-[10px] text-brand-black/65"
+                  data-testid="payment-reconciliation-period-status"
+                >
+                  {paymentReconciliationPeriodStatus}
+                </div>
+
+                {paymentReconciliationPeriodMode !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentReconciliationPeriodMode("all");
+                      setPaymentReconciliationPeriodId("");
+                      setPaymentReconciliationStartDate(null);
+                      setPaymentReconciliationEndDate(null);
+                    }}
+                    className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                  >
+                    Сбросить
+                  </button>
+                )}
+              </div>
               <div className="px-4 py-2 text-[10px] text-brand-black/60 border-b border-brand-gray/60">
                 Положительное сальдо означает долг проекта перед сотрудником. Отрицательное — переплату относительно начисленного.
               </div>
@@ -22561,7 +22971,7 @@ function ProjectApp() {
                     </tr>
                   </thead>
                   <tbody>
-                    {paymentReconciliation.rows.map((row) => (
+                    {filteredPaymentReconciliation.rows.map((row) => (
                       <tr key={row.resourceId} className="border-b border-brand-gray/60">
                         <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
                         <td className="px-3 py-2 text-right text-brand-black/70">
@@ -22587,10 +22997,12 @@ function ProjectApp() {
                         </td>
                       </tr>
                     ))}
-                    {paymentReconciliation.rows.length === 0 && (
+                    {filteredPaymentReconciliation.rows.length === 0 && (
                       <tr>
                         <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
-                          Пока нет данных для сверки выплат
+                          {paymentReconciliationDateRange
+                            ? "Нет данных для сверки выплат в выбранном периоде"
+                            : "Пока нет данных для сверки выплат"}
                         </td>
                       </tr>
                     )}
