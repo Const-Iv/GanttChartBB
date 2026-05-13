@@ -4,6 +4,7 @@ import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
@@ -1210,6 +1211,66 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions).toHaveLength(rows.length);
     expect(preview.decisions.every(decision => decision.selectedTargetTaskId === null)).toBe(true);
     expect(elapsedMs).toBeLessThan(1200);
+  });
+
+  it("переиспользует индекс задач при массовом рендере поиска TD", () => {
+    const resources = Array.from({ length: 6 }, (_, index) =>
+      createResource({
+        id: `r-${index}`,
+        firstName: "User",
+        lastName: `${index}`,
+      })
+    );
+    const groups = [baseGroup, { ...baseGroup, id: "g-2", name: "Курс 1.4", order: 1 }];
+    const tasks = Array.from({ length: 5000 }, (_, index) =>
+      createTask({
+        id: `t-search-${index}`,
+        name: `Курс 1.4 задача ${index}`,
+        groupId: groups[index % groups.length].id,
+        assignedResources: [`r-${index % resources.length}`],
+        order: index,
+      })
+    );
+    const assignments = tasks.map((task, index) =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: `r-${index % resources.length}`,
+      })
+    );
+    const rows = Array.from({ length: 40 }, (_, index): [string, string, string, string, string] => [
+      PROJECT_NAME,
+      `External Work ${index}`,
+      `User ${index % resources.length}`,
+      `2026-04-${String((index % 20) + 1).padStart(2, "0")}`,
+      "0:30",
+    ]);
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv(rows),
+      fileName: "td-search-large.csv",
+      tasks,
+      assignments,
+      groups,
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 04.2026",
+      getMappedGroupName: () => null,
+    });
+    const searchIndex = buildTimeDoctorTaskSearchIndex(preview);
+
+    const startedAt = performance.now();
+    const candidateCounts = preview.decisions.map((decision, index) =>
+      searchTimeDoctorTargetCandidates({
+        decision,
+        query: index === 0 ? "1.4" : "",
+        preview,
+        searchIndex,
+      }).length
+    );
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(candidateCounts[0]).toBeGreaterThan(0);
+    expect(candidateCounts.slice(1).every(count => count === 0)).toBe(true);
+    expect(elapsedMs).toBeLessThan(120);
   });
 
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {

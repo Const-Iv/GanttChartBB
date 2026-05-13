@@ -15,7 +15,17 @@ import {
   GripVertical,
   Filter,
 } from "lucide-react";
-import { useState, useMemo, useRef, useEffect, useCallback, useReducer, useTransition, Suspense } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+  useDeferredValue,
+  useReducer,
+  useTransition,
+  Suspense,
+} from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
@@ -373,6 +383,7 @@ import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
   recomputeTimeDoctorDecisionForResource,
@@ -1577,6 +1588,7 @@ function ProjectApp() {
   const [timeDoctorExcludedVisibleCount, setTimeDoctorExcludedVisibleCount] = useState(0);
   const [timeDoctorBlockedVisibleCount, setTimeDoctorBlockedVisibleCount] = useState(0);
   const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
+  const deferredTimeDoctorDecisionSearch = useDeferredValue(timeDoctorDecisionSearch);
   const [timeDoctorConflictResolutionByKey, setTimeDoctorConflictResolutionByKey] = useState<
     Record<string, TimeDoctorCompletedResolution>
   >({});
@@ -17766,6 +17778,10 @@ function ProjectApp() {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
   }, [timeDoctorPreview]);
+  const timeDoctorTaskSearchIndex = useMemo(
+    () => (timeDoctorPreview ? buildTimeDoctorTaskSearchIndex(timeDoctorPreview) : null),
+    [timeDoctorPreview]
+  );
   const resolveTimeDoctorDecisionResourceId = useCallback(
     (resourceId: string) => timeDoctorNewResourceById.get(resourceId)?.matchedResourceId || resourceId,
     [timeDoctorNewResourceById]
@@ -18044,17 +18060,19 @@ function ProjectApp() {
         : formatDateKeyForDisplay(decision.dateKeys[0]);
     const shouldShowTargetControls = decision.include || column === "included";
     const searchValue = shouldShowTargetControls ? timeDoctorDecisionSearch[decision.id] || "" : "";
+    const deferredSearchValue = shouldShowTargetControls ? deferredTimeDoctorDecisionSearch[decision.id] || "" : "";
     const visibleCandidates = shouldShowTargetControls && timeDoctorPreview
       ? searchTimeDoctorTargetCandidates({
           decision,
-          query: searchValue,
+          query: deferredSearchValue,
           preview: timeDoctorPreview,
+          searchIndex: timeDoctorTaskSearchIndex ?? undefined,
         })
       : [];
-    const quickPickCandidates = visibleCandidates.slice(0, searchValue.trim().length > 0 ? 5 : 3);
+    const quickPickCandidates = visibleCandidates.slice(0, deferredSearchValue.trim().length > 0 ? 5 : 3);
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
-    const hasNoSearchResults = searchValue.trim().length > 0 && visibleCandidates.length === 0;
+    const hasNoSearchResults = deferredSearchValue.trim().length > 0 && visibleCandidates.length === 0;
     const hasNormalizedTaskTitle = decision.sourceTaskName !== decision.effectiveTaskName;
 
     return (
@@ -18104,7 +18122,7 @@ function ProjectApp() {
                   placeholder="Введите часть названия"
                   className="w-full text-xs border border-brand-gray rounded px-2 py-1"
                 />
-                {searchValue.trim().length > 0 && !hasNoSearchResults && (
+                {deferredSearchValue.trim().length > 0 && !hasNoSearchResults && (
                   <div className="mt-1 text-[10px] text-brand-black/50">
                     Найдено: {visibleCandidates.length}
                   </div>
