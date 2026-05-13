@@ -37,6 +37,7 @@ const parseArgs = (argv) => {
     open: true,
     newChat: true,
     sendSeedMessage: true,
+    goalSeed: true,
     _: [],
   };
 
@@ -78,6 +79,10 @@ const parseArgs = (argv) => {
       parsed.sendSeedMessage = false;
       continue;
     }
+    if (arg === "--no-goal-seed") {
+      parsed.goalSeed = false;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
       continue;
@@ -106,6 +111,7 @@ const printUsage = () => {
   console.log("  --no-open            Do not auto-open Codex Desktop for created worktree");
   console.log("  --no-new-chat        Open workspace but skip best-effort new chat trigger");
   console.log("  --no-seed-message    Create new chat but do not auto-send seed message");
+  console.log("  --no-goal-seed       Send raw seed message instead of wrapping it in /goal context");
 };
 
 const runCommand = (command, args, options = {}) => {
@@ -238,6 +244,67 @@ const openCodexDesktop = ({
   return result;
 };
 
+export const buildGoalSeedMessage = ({ title, request }) => {
+  const taskText = String(request || title || "").trim();
+  const titleText = String(title || taskText || "GanttBB task").trim();
+
+  return [
+    "/goal Выполни задачу GanttBB до проверяемого результата.",
+    "",
+    `Название задачи: ${titleText}`,
+    "",
+    "Задача пользователя:",
+    taskText || titleText,
+    "",
+    "Контекст и источники правды:",
+    "- Сначала прочитай AGENTS.md, .memory-bank/index.md и только релевантные memory-файлы.",
+    "- Сохраняй связь с .memory-bank/product-charter.md: безопасность данных, task conveyor, QA-gates и preview flow важнее удобства автоматизации.",
+    "- Используй .memory-bank/project-context.md, .memory-bank/code-rules.md, .memory-bank/qa-playbook.md и CODEX_MEMORY.md как обязательные правила работы.",
+    "- Не полагайся на скрытый set_goal() API; этот seed должен быть достаточным как обычный prompt, если slash-команда недоступна.",
+    "",
+    "Перед исполнением зафиксируй:",
+    "- цель задачи;",
+    "- Definition of Done;",
+    "- impact zone: ui / api / core / governance / ops;",
+    "- safety boundaries: main, секреты, SQLite, production данные, destructive actions;",
+    "- проверки, которые докажут результат.",
+    "",
+    "Исполняй цикл:",
+    "- goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check;",
+    "- после каждого логического code-change batch запускай релевантную deterministic check;",
+    "- для code changes перед done обязателен npm run qa:agent;",
+    "- в managed codex/* task worktree используй npm run task:qa:agent только когда нужен conveyor checkpoint или frontend/backend preview evidence;",
+    "- не поднимай frontend/backend только ради финального preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач;",
+    "- для user-visible UI изменений заранее определи browser oracle и проверь реальный интерфейс;",
+    "- для governance/agent-behavior изменений обнови Codex-primary rules и eval spec в .memory-bank/eval-specs/.",
+    "",
+    "Stop conditions:",
+    "- high-impact product ambiguity;",
+    "- destructive/data/prod/secret/main-worktree action без явного разрешения;",
+    "- missing permission or credential;",
+    "- unresolved merge/conflict requiring human choice;",
+    "- exhausted retryable QA chunk;",
+    "- baseline/infra blocker outside task scope;",
+    "- product tradeoff with multiple valid outcomes.",
+    "",
+    "Финальный отчет:",
+    "- что изменено;",
+    "- какие проверки прошли или почему заблокированы;",
+    "- остаточные риски;",
+    "- TRIZ-вклад один раз, по правилам проекта.",
+  ].join("\n");
+};
+
+export const resolveTaskSeedMessage = ({ title, seedMessage, goalSeed }) => {
+  if (goalSeed === false) {
+    return seedMessage;
+  }
+  return buildGoalSeedMessage({
+    title,
+    request: seedMessage,
+  });
+};
+
 const buildSeedPreview = (seedMessage) => {
   if (!seedMessage) {
     return "";
@@ -272,6 +339,9 @@ export const buildRetryTaskStartCommand = (args) => {
   }
   if (!args.sendSeedMessage) {
     parts.push("--no-seed-message");
+  }
+  if (args.goalSeed === false) {
+    parts.push("--no-goal-seed");
   }
 
   return parts.join(" ");
@@ -531,7 +601,12 @@ const run = () => {
 
   const startedSha = runCommand("git", ["rev-parse", "HEAD"], { cwd: worktreePath }).stdout.trim();
   const createdAt = toIsoDateTime(new Date());
-  const seedPreview = buildSeedPreview(args.seedMessage);
+  const effectiveSeedMessage = resolveTaskSeedMessage({
+    title: args.title,
+    seedMessage: args.seedMessage,
+    goalSeed: args.goalSeed,
+  });
+  const seedPreview = buildSeedPreview(effectiveSeedMessage);
   const dbBootstrap = bootstrapWorktreeDb({
     repoRoot,
     worktreePath,
@@ -548,8 +623,10 @@ const run = () => {
   const statePayload = {
     taskId,
     title: args.title,
-    seedMessage: args.seedMessage,
+    seedMessage: effectiveSeedMessage,
+    seedMessageSource: args.seedMessage,
     seedMessagePreview: seedPreview,
+    goalSeedEnabled: args.goalSeed,
     slug,
     branch,
     baseRef: args.baseRef,
@@ -681,7 +758,7 @@ const run = () => {
       worktreePath,
       requestNewChat: args.newChat,
       sendSeedMessage: args.sendSeedMessage,
-      seedMessage: args.seedMessage,
+      seedMessage: effectiveSeedMessage,
     });
   }
 

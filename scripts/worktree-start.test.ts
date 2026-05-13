@@ -4,9 +4,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildDirtyTreeGuardLines,
+  buildGoalSeedMessage,
   buildRetryTaskStartCommand,
   bootstrapWorktreeDb,
   parseWorktreePorcelain,
+  resolveTaskSeedMessage,
   resolveMainWorktreeDbPath,
 } from "./worktree-start.mjs";
 
@@ -21,6 +23,40 @@ const ensureDbFile = (rootPath: string, content: string) => {
 };
 
 describe("worktree-start db bootstrap helpers", () => {
+  it("builds a goal-command seed with project constraints and QA criteria", () => {
+    const seed = buildGoalSeedMessage({
+      title: "Goal seed",
+      request: 'Создай новый worktree "починить даты"',
+    });
+
+    expect(seed).toContain("/goal");
+    expect(seed).toContain('Создай новый worktree "починить даты"');
+    expect(seed).toContain("AGENTS.md");
+    expect(seed).toContain(".memory-bank/product-charter.md");
+    expect(seed).toContain("Definition of Done");
+    expect(seed).toContain("npm run task:qa:agent");
+    expect(seed).toContain("только когда нужен conveyor checkpoint");
+    expect(seed).toContain("не поднимай frontend/backend только ради финального preview");
+    expect(seed).toContain("Stop conditions");
+  });
+
+  it("uses the goal seed by default while preserving explicit raw mode", () => {
+    const goalSeed = resolveTaskSeedMessage({
+      title: "Goal seed",
+      seedMessage: "Короткая задача",
+      goalSeed: true,
+    });
+    const rawSeed = resolveTaskSeedMessage({
+      title: "Goal seed",
+      seedMessage: "Короткая задача",
+      goalSeed: false,
+    });
+
+    expect(goalSeed).toContain("/goal");
+    expect(goalSeed).toContain("Короткая задача");
+    expect(rawSeed).toBe("Короткая задача");
+  });
+
   it("parses worktree porcelain output including main branch", () => {
     const parsed = parseWorktreePorcelain(
       [
@@ -148,10 +184,11 @@ describe("worktree-start db bootstrap helpers", () => {
       open: false,
       newChat: false,
       sendSeedMessage: false,
+      goalSeed: false,
     });
 
     expect(command).toBe(
-      'npm run task:start -- --title "Цвет дедлайна" --seed-message "Подробный seed" --no-copy-main-db --no-open --no-new-chat --no-seed-message',
+      'npm run task:start -- --title "Цвет дедлайна" --seed-message "Подробный seed" --no-copy-main-db --no-open --no-new-chat --no-seed-message --no-goal-seed',
     );
     expect(command).not.toContain("--allow-dirty");
   });

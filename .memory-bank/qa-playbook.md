@@ -43,7 +43,7 @@ If any stage is non-recoverable:
 - For executable tasks, QA is iterative by default: define `Definition of Done`, run the closest relevant check after each logical change batch, inspect the result, fix the next blocker, and rerun until the done criteria pass or a stop condition is reached.
 - Stop conditions are: high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
 - For code-changing tasks, the final loop iteration must include a full `npm run qa:agent` pass before status `done`, commit, finish, merge, or publish.
-- For task worktrees, prefer `npm run task:qa:agent` as the closing loop step because it stores the QA checkpoint and prepares task-scoped preview.
+- For task worktrees, use `npm run qa:agent` as the default closing loop step. Use `npm run task:qa:agent` only when a stored task QA checkpoint is needed for conveyor flow or when frontend/backend preview evidence is relevant to the task.
 
 ## UI Browser Oracle
 
@@ -243,16 +243,17 @@ Mandatory order for nightly pipeline:
 ## Conveyor Finish QA (Default Mode)
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
-- Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs on dedicated task-scoped ports).
+- Preview is required only for tasks whose acceptance criteria need frontend UI behavior, backend/API runtime behavior, browser interactions, or visible saved state evidence. Do not start frontend/backend for governance, ops, docs, scripts-only, tests-only, or other non-runtime tasks just to produce a preview block.
+- When preview is relevant, prepare it in QA cycle via `npm run task:qa:agent` or reuse a stored checkpoint (`previewPreparedSha` + actual frontend/backend runtime URLs on dedicated task-scoped ports).
 - Preview confirmation must happen before `Заверши задачу`, in the implementation/bugfix completion reply, not inside `task:finish:core`.
-- In that completion reply, after the single `TRIZ-вклад` block, print preview only as:
+- In that completion reply, after the single `TRIZ-вклад` block, print preview only when it is relevant, as:
   - `Preview готов:`
   - blank line
   - `Frontend: <url>`
   - `Backend health: <url | не поднят (<reason>)>`
 - `task:finish:core` must not require explicit `--preview ok` / `--preview skip`; finish is non-blocking with respect to preview confirmation.
 - For conveyor preview, do not use shared-port conflict prompts as the default path: preview isolation must allocate dedicated ports and isolated Next artifacts per task so foreign runtimes on `3000/4000` do not block QA evidence. Manual `--preview-mode restart` is legacy-only and may restart only the current task-owned runtime.
-- For implementation/bugfix completion replies outside explicit conveyor commands, prepare/reuse task-scoped preview and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
+- For implementation/bugfix completion replies outside explicit conveyor commands, provide factual frontend/backend URLs only when preview evidence is relevant; otherwise report deterministic QA evidence and omit preview.
 - If task branch is already committed (`commitSha` exists), skip task-QA/task-commit and continue only with publish stage; `--publish-main retry` is publish-only resume.
 - If `HEAD == qaLastPassSha` for uncommitted task branch, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs for uncommitted task branch, run `npm run qa:agent` once, classify the failure via machine summary + `Docs/qa-baseline.md`, and apply:
