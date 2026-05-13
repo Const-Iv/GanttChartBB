@@ -404,6 +404,7 @@ import type { ImportColumnRole } from "@/lib/import/columnResolver";
 import {
   buildPaymentReconciliation,
   createYesterdayPaymentReconciliationDateRange,
+  type PaymentReconciliationSummary,
 } from "@/lib/budget/paymentReconciliation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
@@ -599,6 +600,41 @@ type BudgetDetailRow = {
   groupOrder: number;
 };
 
+type BudgetSummaryGroupRow = {
+  group: Group;
+  plan: number;
+  actual: number;
+  planHours: number;
+  actualHours: number;
+  variance: number;
+};
+
+type BudgetSummary = {
+  totalPlan: number;
+  totalActual: number;
+  totalPlanHours: number;
+  totalActualHours: number;
+  totalVariance: number;
+  groupRows: BudgetSummaryGroupRow[];
+};
+
+const createEmptyBudgetSummary = (): BudgetSummary => ({
+  totalPlan: 0,
+  totalActual: 0,
+  totalPlanHours: 0,
+  totalActualHours: 0,
+  totalVariance: 0,
+  groupRows: [],
+});
+
+const createEmptyPaymentReconciliationSummary = (): PaymentReconciliationSummary => ({
+  totalHours: 0,
+  totalAccruedAmount: 0,
+  totalPaidAmount: 0,
+  totalDeltaAmount: 0,
+  rows: [],
+});
+
 type ScenarioOptimizerDialogState = {
   scenarioId: string;
   scenarioName: string;
@@ -662,6 +698,11 @@ const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE = 40;
+const BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE = 100;
+const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 24;
+const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 24;
+const GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT = 300;
+const GANTT_FLAT_ROW_RENDER_BATCH_SIZE = 300;
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
 const GANTT_DEPENDENCY_STROKE = "#8B949E";
 const GANTT_DEPENDENCY_STROKE_VIOLATED = "#F39CA9";
@@ -1626,6 +1667,11 @@ function ProjectApp() {
   const [paymentReconciliationStartDate, setPaymentReconciliationStartDate] = useState<Date | null>(null);
   const [paymentReconciliationEndDate, setPaymentReconciliationEndDate] = useState<Date | null>(null);
   const [paymentReconciliationPeriodId, setPaymentReconciliationPeriodId] = useState("");
+  const [budgetDetailVisibleCount, setBudgetDetailVisibleCount] = useState(BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE);
+  const [ganttGroupedRootRenderLimit, setGanttGroupedRootRenderLimit] = useState(
+    GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT
+  );
+  const [ganttFlatRowRenderLimit, setGanttFlatRowRenderLimit] = useState(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -8031,6 +8077,58 @@ function ProjectApp() {
     });
   }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
 
+  const ganttGroupedRootTaskCount = useMemo(() => {
+    let count = 0;
+    ganttRenderableGroups.forEach(group => {
+      if (group.isCollapsed) return;
+      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+      count += rootTasks.length;
+    });
+    return count;
+  }, [ganttRenderableGroups, visibleRootTasksByGroupId]);
+
+  const ganttGroupedRootTasksSignature = useMemo(() => {
+    const parts: string[] = [];
+    ganttRenderableGroups.forEach(group => {
+      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+      const collapseState = group.isCollapsed ? "collapsed" : "expanded";
+      parts.push(`${group.id}:${collapseState}:${rootTasks.map(task => task.id).join(",")}`);
+    });
+    return parts.join("|");
+  }, [ganttRenderableGroups, visibleRootTasksByGroupId]);
+
+  const renderedRootTasksByGroupId = useMemo(() => {
+    if (ganttPresentationMode !== "grouped") return visibleRootTasksByGroupId;
+
+    const map = new Map<string, Task[]>();
+    let remainingRootTasks = ganttGroupedRootRenderLimit;
+
+    ganttRenderableGroups.forEach(group => {
+      if (group.isCollapsed) {
+        map.set(group.id, []);
+        return;
+      }
+      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+      if (remainingRootTasks <= 0) {
+        map.set(group.id, []);
+        return;
+      }
+      const renderedRootTasks = rootTasks.slice(0, remainingRootTasks);
+      remainingRootTasks -= renderedRootTasks.length;
+      map.set(group.id, renderedRootTasks);
+    });
+
+    return map;
+  }, [ganttGroupedRootRenderLimit, ganttPresentationMode, ganttRenderableGroups, visibleRootTasksByGroupId]);
+
+  const ganttGroupedHasMoreRows =
+    ganttPresentationMode === "grouped" && ganttGroupedRootRenderLimit < ganttGroupedRootTaskCount;
+  const ganttGroupedRenderComplete = !ganttGroupedHasMoreRows;
+
+  useEffect(() => {
+    setGanttGroupedRootRenderLimit(GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT);
+  }, [activeTab, ganttGroupedRootTasksSignature, ganttPresentationMode]);
+
   useEffect(() => {
     const currentSnapshot = createSnapshot();
     if (isApplyingHistoryRef.current) {
@@ -8196,6 +8294,19 @@ function ProjectApp() {
     () => timelineTaskRows.map(row => row.task),
     [timelineTaskRows]
   );
+  const ganttFlatTasksSignature = useMemo(
+    () => timelineTasks.map(task => task.id).join("|"),
+    [timelineTasks]
+  );
+  const renderedTimelineTasks = useMemo(
+    () => timelineTasks.slice(0, ganttFlatRowRenderLimit),
+    [ganttFlatRowRenderLimit, timelineTasks]
+  );
+  const ganttFlatHasMoreRows = renderedTimelineTasks.length < timelineTasks.length;
+
+  useEffect(() => {
+    setGanttFlatRowRenderLimit(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
+  }, [activeTab, ganttFlatTasksSignature, ganttPresentationMode]);
   const timelineHelicopterRows = useMemo(
     () => {
       if (activeTab !== "timeline") return [];
@@ -12093,7 +12204,12 @@ function ProjectApp() {
   }, [violationsByTaskId]);
 
   const ganttDependencyOverlay = useMemo(() => {
-    if (activeTab !== "gantt" || !showDependencyArrows || ganttPresentationMode !== "grouped") {
+    if (
+      activeTab !== "gantt" ||
+      !showDependencyArrows ||
+      ganttPresentationMode !== "grouped" ||
+      !ganttGroupedRenderComplete
+    ) {
       return [];
     }
 
@@ -12156,6 +12272,7 @@ function ProjectApp() {
     return items;
   }, [
     activeTab,
+    ganttGroupedRenderComplete,
     ganttPresentationMode,
     showDependencyArrows,
     dependencyTaskYPositions,
@@ -15483,7 +15600,9 @@ function ProjectApp() {
     return { plan, actual, variance: actual - plan };
   }, [serviceExpenses]);
 
+  const isBudgetTabActive = activeTab === "budget";
   const budgetRows = useMemo(() => {
+    if (!isBudgetTabActive) return [];
     const assignmentsByTask = new Map<string, TaskAssignment[]>();
     assignments.forEach(assignment => {
       if (!assignmentsByTask.has(assignment.taskId)) {
@@ -15496,7 +15615,7 @@ function ProjectApp() {
     const rows = assignments
       .map(assignment => {
         const task = tasksById.get(assignment.taskId);
-        const resource = resources.find(item => item.id === assignment.resourceId);
+        const resource = resourceById.get(assignment.resourceId);
         if (!task || !resource || task.isParent) return null;
         const taskAssignments = assignmentsByTask.get(task.id) || [];
         const totalUnits = taskAssignments.reduce((sum, item) => sum + item.units, 0);
@@ -15535,9 +15654,10 @@ function ProjectApp() {
       if (a.task.order !== b.task.order) return a.task.order - b.task.order;
       return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
     });
-  }, [assignments, resources, tasksById, groups, taskTypes, workNorms, resourceRatesByResource]);
+  }, [assignments, resourceById, tasksById, groups, taskTypes, workNorms, resourceRatesByResource, isBudgetTabActive]);
 
   const budgetSummary = useMemo(() => {
+    if (!isBudgetTabActive) return createEmptyBudgetSummary();
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
     let totalPlan = 0;
     let totalActual = 0;
@@ -15604,39 +15724,38 @@ function ProjectApp() {
       totalVariance: totalActual - totalPlan,
       groupRows,
     };
-  }, [budgetRows, groups, serviceTotals]);
+  }, [budgetRows, groups, serviceTotals, isBudgetTabActive]);
 
-  const paymentReconciliation = useMemo(
-    () =>
-      buildPaymentReconciliation({
-        resources,
-        resourceRates,
-        resourcePayments,
-        tasks,
-        assignments,
-      }),
-    [assignments, resourcePayments, resourceRates, resources, tasks]
-  );
-
-  const filteredPaymentReconciliation = useMemo(
-    () =>
-      buildPaymentReconciliation({
-        resources,
-        resourceRates,
-        resourcePayments,
-        tasks,
-        assignments,
-        dateRange: paymentReconciliationDateRange,
-      }),
-    [
-      assignments,
-      paymentReconciliationDateRange,
-      resourcePayments,
-      resourceRates,
+  const paymentReconciliation = useMemo(() => {
+    if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
+    return buildPaymentReconciliation({
       resources,
+      resourceRates,
+      resourcePayments,
       tasks,
-    ]
-  );
+      assignments,
+    });
+  }, [assignments, isBudgetTabActive, resourcePayments, resourceRates, resources, tasks]);
+
+  const filteredPaymentReconciliation = useMemo(() => {
+    if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
+    return buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments,
+      tasks,
+      assignments,
+      dateRange: paymentReconciliationDateRange,
+    });
+  }, [
+    assignments,
+    isBudgetTabActive,
+    paymentReconciliationDateRange,
+    resourcePayments,
+    resourceRates,
+    resources,
+    tasks,
+  ]);
 
   const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
     {
@@ -15740,24 +15859,40 @@ function ProjectApp() {
     },
   ];
 
-  const budgetDetailRows = applyTableSortAndFilter(
-    budgetRows,
-    budgetDetailColumns,
-    tableSorts.budgetAssignments,
-    tableFilters.budgetAssignments
+  const budgetDetailRows = useMemo(
+    () => {
+      if (!isBudgetTabActive) return [];
+      return applyTableSortAndFilter(
+        budgetRows,
+        budgetDetailColumns,
+        tableSorts.budgetAssignments,
+        tableFilters.budgetAssignments
+      );
+    },
+    [budgetRows, budgetDetailColumns, tableFilters.budgetAssignments, tableSorts.budgetAssignments, isBudgetTabActive]
   );
 
+  useEffect(() => {
+    setBudgetDetailVisibleCount(BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE);
+  }, [budgetRows, tableFilters.budgetAssignments, tableSorts.budgetAssignments]);
+
+  const visibleBudgetDetailRows = useMemo(
+    () => budgetDetailRows.slice(0, budgetDetailVisibleCount),
+    [budgetDetailRows, budgetDetailVisibleCount]
+  );
+  const budgetDetailHasMoreRows = visibleBudgetDetailRows.length < budgetDetailRows.length;
+
   const budgetDetailGroups = useMemo(() => {
-    if (budgetDetailRows.length === 0) return [];
+    if (visibleBudgetDetailRows.length === 0) return [];
     const sortState = tableSorts.budgetAssignments;
     if (!sortState || sortState.key !== "date") {
-      return [{ key: "all", label: null, rows: budgetDetailRows }];
+      return [{ key: "all", label: null, rows: visibleBudgetDetailRows }];
     }
 
     const groups: Array<{ key: string; label: string; rows: BudgetDetailRow[] }> = [];
     let currentKey = "";
 
-    budgetDetailRows.forEach(row => {
+    visibleBudgetDetailRows.forEach(row => {
       const nextKey = formatDateKey(row.date);
       if (nextKey !== currentKey) {
         groups.push({
@@ -15771,7 +15906,7 @@ function ProjectApp() {
     });
 
     return groups;
-  }, [budgetDetailRows, tableSorts.budgetAssignments]);
+  }, [visibleBudgetDetailRows, tableSorts.budgetAssignments]);
 
   // Компонент линии вставки задачи
   const InsertTaskLine = ({ 
@@ -23088,6 +23223,29 @@ function ProjectApp() {
                   </tbody>
                 </table>
               </div>
+              {budgetDetailRows.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-gray/60 px-3 py-2 text-[10px] text-brand-black/55">
+                  <span>
+                    Показаны {visibleBudgetDetailRows.length} из {budgetDetailRows.length} строк детализации.
+                  </span>
+                  {budgetDetailHasMoreRows && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBudgetDetailVisibleCount(count =>
+                          Math.min(count + BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE, budgetDetailRows.length)
+                        )
+                      }
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] font-medium text-brand-black hover:bg-surface-muted"
+                    >
+                      Показать ещё {Math.min(
+                        BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE,
+                        budgetDetailRows.length - visibleBudgetDetailRows.length
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -27727,11 +27885,13 @@ function ProjectApp() {
 
                     {/* Tasks in Group */}
                     {!group.isCollapsed && (() => {
-                      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+                      const allRootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
+                      const rootTasks = renderedRootTasksByGroupId.get(group.id) ?? [];
+                      const hasDeferredRootTasks = rootTasks.length < allRootTasks.length;
                       
                       return (
                         <>
-                          {rootTasks.length === 0 ? (
+                          {allRootTasks.length === 0 ? (
                             <div className="relative h-2">
                             <InsertTaskLine
                               afterTaskId={null}
@@ -27747,15 +27907,52 @@ function ProjectApp() {
                               {rootTasks.map((task, index) =>
                                 renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
                               )}
-                              <div className="relative h-2">
-                              <InsertTaskLine
+                              {!hasDeferredRootTasks && (
+                                <div className="relative h-2">
+                                <InsertTaskLine
                                   afterTaskId={rootTasks[rootTasks.length - 1].id}
-                                groupId={group.id}
-                                parentId={null}
-                                level={0}
+                                  groupId={group.id}
+                                  parentId={null}
+                                  level={0}
                                   source="group-end"
-                              />
-                              </div>
+                                />
+                                </div>
+                              )}
+                              {hasDeferredRootTasks && (
+                                <div
+                                  className="flex h-8 items-center border-b border-brand-gray/60 bg-white text-[10px] text-brand-black/45"
+                                  data-gantt-deferred-roots="true"
+                                >
+                                  <div
+                                    className="sticky left-0 flex items-center gap-2 border-r border-brand-gray/60 bg-white px-4"
+                                    style={{
+                                      width: `${TASK_NAME_WIDTH}px`,
+                                      minWidth: `${TASK_NAME_WIDTH}px`,
+                                      zIndex: GANTT_LAYER_LEFT_STICKY,
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      onMouseDown={stopMouseDown}
+                                      onPointerDown={(event) => {
+                                        event.stopPropagation();
+                                        setGanttGroupedRootRenderLimit(count => count + GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE);
+                                      }}
+                                      onClick={(event) => {
+                                        if (event.detail === 0) {
+                                          setGanttGroupedRootRenderLimit(count => count + GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE);
+                                        }
+                                      }}
+                                      className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
+                                    >
+                                      Показать ещё
+                                    </button>
+                                  </div>
+                                  <div className="px-4">
+                                    {rootTasks.length} из {allRootTasks.length}
+                                  </div>
+                                </div>
+                              )}
                             </>
                           )}
                         </>
@@ -27891,9 +28088,32 @@ function ProjectApp() {
                     Нет задач под выбранные фильтры
                   </div>
                 ) : (
-                  timelineTasks.map((task, index) =>
-                    renderTask(task, index === 0 ? null : timelineTasks[index - 1].id, "timeline")
-                  )
+                  <>
+                    {renderedTimelineTasks.map((task, index) =>
+                      renderTask(task, index === 0 ? null : renderedTimelineTasks[index - 1].id, "timeline")
+                    )}
+                    {ganttFlatHasMoreRows && (
+                      <div className="flex items-center gap-3 px-4 py-3 text-[10px] text-brand-black/45">
+                        <button
+                          type="button"
+                          onMouseDown={stopMouseDown}
+                          onPointerDown={(event) => {
+                            event.stopPropagation();
+                            setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
+                          }}
+                          onClick={(event) => {
+                            if (event.detail === 0) {
+                              setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
+                            }
+                          }}
+                          className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
+                        >
+                          Показать ещё
+                        </button>
+                        <span>{renderedTimelineTasks.length} из {timelineTasks.length}</span>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}
