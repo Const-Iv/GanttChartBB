@@ -56,7 +56,9 @@
     "tmp/qa-next-runs/preview-codex%2f20260506-150112-b5ff-stsenarii/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260506-150112-b5ff-stsenarii/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260506-185110-ee63-zagruzka-medlennaya/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-185110-ee63-zagruzka-medlennaya/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f20260506-185110-ee63-zagruzka-medlennaya/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260513-105205-4787-import-td/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260513-105205-4787-import-td/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

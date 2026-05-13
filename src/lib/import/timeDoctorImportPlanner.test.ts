@@ -1067,6 +1067,151 @@ describe("timeDoctorImportPlanner", () => {
     expect(searchResults.map(candidate => candidate.id)).not.toContain("t-coord");
   });
 
+  it("строит preview большого TD-файла без квадратичного project-wide обхода", () => {
+    const resources = Array.from({ length: 9 }, (_, index) =>
+      createResource({
+        id: `r-${index}`,
+        firstName: "User",
+        lastName: `${index}`,
+      })
+    );
+    const tasks = Array.from({ length: 3000 }, (_, index) =>
+      createTask({
+        id: `t-${index}`,
+        name: `Import Task ${index}`,
+        assignedResources: [`r-${index % resources.length}`],
+        order: index,
+      })
+    );
+    const assignments = tasks.map((task, index) =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: `r-${index % resources.length}`,
+      })
+    );
+    const rows = Array.from({ length: 180 }, (_, index): [string, string, string, string, string] => {
+      const taskIndex = index * 7;
+      const resourceIndex = taskIndex % resources.length;
+      return [
+        PROJECT_NAME,
+        `Import Task ${taskIndex}`,
+        `User ${resourceIndex}`,
+        `2026-04-${String((index % 20) + 1).padStart(2, "0")}`,
+        "0:30",
+      ];
+    });
+
+    const startedAt = performance.now();
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv(rows),
+      fileName: "td-large.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 04.2026",
+      getMappedGroupName: () => null,
+    });
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(preview.decisions).toHaveLength(rows.length);
+    expect(preview.decisions.every(decision => decision.selectedTargetTaskId)).toBe(true);
+    expect(elapsedMs).toBeLessThan(1200);
+  });
+
+  it("не сканирует весь проект fuzzy-поиском для новых сотрудников без exact target", () => {
+    const resources = Array.from({ length: 9 }, (_, index) =>
+      createResource({
+        id: `r-${index}`,
+        firstName: "User",
+        lastName: `${index}`,
+      })
+    );
+    const tasks = Array.from({ length: 3000 }, (_, index) =>
+      createTask({
+        id: `t-${index}`,
+        name: `Project Task ${index}`,
+        assignedResources: [`r-${index % resources.length}`],
+        order: index,
+      })
+    );
+    const assignments = tasks.map((task, index) =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: `r-${index % resources.length}`,
+      })
+    );
+    const rows = Array.from({ length: 540 }, (_, index): [string, string, string, string, string] => [
+      PROJECT_NAME,
+      `External Work ${index}`,
+      `External User ${index}`,
+      `2026-04-${String((index % 20) + 1).padStart(2, "0")}`,
+      "0:30",
+    ]);
+
+    const startedAt = performance.now();
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv(rows),
+      fileName: "td-large-unmatched.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 04.2026",
+      getMappedGroupName: () => null,
+    });
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(preview.decisions).toHaveLength(rows.length);
+    expect(preview.decisions.every(decision => decision.selectedTargetTaskId === null)).toBe(true);
+    expect(elapsedMs).toBeLessThan(1200);
+  });
+
+  it("не запускает initial fuzzy-поиск для ресурса с сотнями задач", () => {
+    const resources = [createResource({ id: "r-heavy", firstName: "Heavy", lastName: "User" })];
+    const tasks = Array.from({ length: 3000 }, (_, index) =>
+      createTask({
+        id: `t-heavy-${index}`,
+        name: `Project Task ${index}`,
+        assignedResources: ["r-heavy"],
+        order: index,
+      })
+    );
+    const assignments = tasks.map(task =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: "r-heavy",
+      })
+    );
+    const rows = Array.from({ length: 180 }, (_, index): [string, string, string, string, string] => [
+      PROJECT_NAME,
+      `External Work ${index}`,
+      "Heavy User",
+      `2026-04-${String((index % 20) + 1).padStart(2, "0")}`,
+      "0:30",
+    ]);
+
+    const startedAt = performance.now();
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv(rows),
+      fileName: "td-heavy-resource.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 04.2026",
+      getMappedGroupName: () => null,
+    });
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(preview.decisions).toHaveLength(rows.length);
+    expect(preview.decisions.every(decision => decision.selectedTargetTaskId === null)).toBe(true);
+    expect(elapsedMs).toBeLessThan(1200);
+  });
+
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {
     const csvText = `${PROJECT_NAME},Проверка ТЗ,Наталья Лаврик,2026-03-02,1:00`;
 
