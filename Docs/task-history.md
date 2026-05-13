@@ -16623,6 +16623,56 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-05-13 14:18:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-13 14:20:07
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, plans/2026-05-13-1320-payment-reconciliation-td-summary.md
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","budget","paymentreconciliationtest","paymentreconciliation","timedoctorimportplannertest","timedoctorimportplanner","202605131320paymentreconciliationtdsummary"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"budget"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-05-13 14:20:07
+- status: PASS
+- head_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- qa_last_pass_at: 2026-05-13 14:20:07
+
+### PREVIEW_READY — 2026-05-13 14:20:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 94602
+- frontend_url: http://localhost:3434/gant
+- backend_url: http://localhost:4434/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-130415-676e-import-td-dev-all.log
+- prepared_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+
+### QA_REUSE — 2026-05-13 14:20:18
+- status: PASS
+- head_sha: 90bae05f1f5c62e8ac6d9a3d91ea94c2b227e769
+- qa_last_pass_at: 2026-05-13 14:20:07
+
+### COMMIT_PUSH — 2026-05-13 14:20:21
+- qa_status: PASS
+- commit_sha: 13c4e362cd9e9a0079aed8cae3105ad93ea39685
+- commit_message: Ver. 4.79 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-05-13-1320-payment-reconciliation-td-summary.md, src/app/page.tsx, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-13 14:20:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-130415-676e-import-td
+- merge_commit_sha: 9066bc9f70d27273a33de4bf6d731f3ecd3ca36d
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260513-130415-676e -->
 
 ## Task 20260513-131720-c8ef — зависания импорта
@@ -16687,6 +16737,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-13 14:16:32
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5edc3f9b0101e29f52a47d7950a7fc73ad8e59f4
+- autocommit_applied: true
+- autocommit_sha: 5edc3f9b0101e29f52a47d7950a7fc73ad8e59f4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 14:18:52
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 14:18:52
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 52d9c8c9f8270315c5132e5cf801af76076d1197
+- cleanup_status: done
+
 <!-- /TASK:20260513-131720-c8ef -->
 
 ## Task 20260513-140614-776d — ошибки импорта ТД
@@ -16716,3 +16794,31 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260513-140614-776d -->
+
+## Task 20260513-142041-01ed — скорость локального сервера
+<!-- TASK:20260513-142041-01ed -->
+- Task ID: `20260513-142041-01ed`
+- Title: скорость локального сервера
+- Branch: `codex/20260513-142041-01ed-skorost-lokalnogo-servera`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-142041-01ed/gantt-bb-skorost-lokalnogo-servera`
+- Created At: 2026-05-13 14:20:42
+- Base Ref: `origin/main`
+- Start SHA: `5edc3f9b0101e29f52a47d7950a7fc73ad8e59f4`
+
+### START — 2026-05-13 14:20:42
+- task_id: 20260513-142041-01ed
+- title: скорость локального сервера
+- branch: codex/20260513-142041-01ed-skorost-lokalnogo-servera
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-142041-01ed/gantt-bb-skorost-lokalnogo-servera
+- base_ref: origin/main
+- start_sha: 5edc3f9b0101e29f52a47d7950a7fc73ad8e59f4
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: скорость локального сервера Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skill...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-142041-01ed -->

@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-13 14:20:07 — TRIZ_TRIGGER
+- Task ID: 20260513-130415-676e
+- Branch: codex/20260513-130415-676e-import-td
+- Title: import TD
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","budget","paymentreconciliationtest","paymentreconciliation","timedoctorimportplannertest","timedoctorimportplanner","202605131320paymentreconciliationtdsummary"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"budget"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"}]}}
+
 ## 2026-05-13 14:15:25 — TRIZ_APPLIED
 - Task ID: 20260513-131720-c8ef
 - Branch: codex/20260513-131720-c8ef-zavisaniya-importa
