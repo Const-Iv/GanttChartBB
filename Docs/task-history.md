@@ -16673,6 +16673,39 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-13 14:20:54
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 864a94ec68ef94a75c3d8fae8a55fab6ceb91d99
+- autocommit_applied: true
+- autocommit_sha: 864a94ec68ef94a75c3d8fae8a55fab6ceb91d99
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-05-13 14:25:15
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применено разделение областей ответственности: периодная сверка ограничена таблицей, KPI оставлены глобальными; Time Doctor summary строится через общий applied/effective расчет и отображает все строки без скрытия.
+
+### CLEANUP — 2026-05-13 14:25:18
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 14:25:18
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 13c4e362cd9e9a0079aed8cae3105ad93ea39685
+- cleanup_status: done
+
 <!-- /TASK:20260513-130415-676e -->
 
 ## Task 20260513-131720-c8ef — зависания импорта
@@ -16820,5 +16853,36 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-13 18:23:13
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.tsx, src/app/page.performance.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["скорость","локального","сервера","pageperformancetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"локального"},{"source":"Docs/qa-implementation-log.md","token":"локального"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-13 18:23:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-13 18:23:16
+- qa_status: PASS
+- commit_sha: f904caa03661b6a48ee0f8884b269f6234864633
+- commit_message: Ver. 4.81 feat: implement task scope changes | билд прошел
+- changed_files: Docs/triz-usage-log.md, src/app/page.performance.test.ts, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-13 18:23:19
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-142041-01ed-skorost-lokalnogo-servera
+- merge_commit_sha: 98b34d2d1c7dbc9f76439c7e331f0665cf32f275
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260513-142041-01ed -->
