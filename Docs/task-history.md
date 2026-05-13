@@ -16331,6 +16331,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-13 11:25:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f2098bf685689cd85f7b923aa4d738f106f3da2d
+- autocommit_applied: true
+- autocommit_sha: f2098bf685689cd85f7b923aa4d738f106f3da2d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 11:31:54
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 11:31:54
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 52b254b76babf35fdb64ebbd5b395dce9c162471
+- cleanup_status: done
+
 <!-- /TASK:20260513-104003-0886 -->
 
 ## Task 20260513-105205-4787 — import TD
@@ -16359,6 +16387,36 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-05-13 11:36:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-13 11:38:38
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-05-13 11:38:38
+- status: PASS
+- head_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+- qa_last_pass_at: 2026-05-13 11:38:38
+
+### PREVIEW_READY — 2026-05-13 11:38:39
+- source: qa_cycle
+- status: RUNNING
+- pid: 67253
+- frontend_url: http://localhost:3141/gant
+- backend_url: http://localhost:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-105205-4787-import-td-dev-all.log
+- prepared_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+
 <!-- /TASK:20260513-105205-4787 -->
 
 ## Task 20260513-111453-46fb — goal command
@@ -16386,5 +16444,55 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-13 11:39:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-05-13 11:39:55
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/superpowers-routing.md, AGENTS.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts, .memory-bank/eval-specs/goal-seed.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["command","coderules","projectcontext","superpowersrouting","agents","worktreestart","worktreestarttest","evalspecs","goalseed"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-05-13 11:39:55
+- status: PASS
+- head_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+- qa_last_pass_at: 2026-05-13 11:39:55
+
+### PREVIEW_READY — 2026-05-13 11:39:56
+- source: qa_cycle
+- status: RUNNING
+- pid: 80389
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-111453-46fb-goal-command-dev-all.log
+- prepared_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+
+### QA_REUSE — 2026-05-13 12:04:47
+- status: PASS
+- head_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+- qa_last_pass_at: 2026-05-13 11:39:55
+
+### COMMIT_PUSH — 2026-05-13 12:04:49
+- qa_status: PASS
+- commit_sha: 4618ebeee93ef3e213b8d2d935af73924770cb12
+- commit_message: Ver. 4.77 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/default-goal-loop.md, .memory-bank/eval-specs/goal-seed.md, .memory-bank/eval-specs/pr-routing-policy.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/superpowers-routing.md, AGENTS.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-13 12:04:52
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-111453-46fb-goal-command
+- merge_commit_sha: dd601851e14c31f9a9989f36d04f7012185f8db2
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260513-111453-46fb -->
