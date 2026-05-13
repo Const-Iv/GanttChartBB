@@ -16417,6 +16417,50 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-105205-4787-import-td-dev-all.log
 - prepared_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
 
+### QA_ATTEMPT #2 — 2026-05-13 12:10:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-13 12:12:43
+- status: PASS
+- head_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+- qa_last_pass_at: 2026-05-13 12:12:43
+
+### PREVIEW_READY — 2026-05-13 12:12:43
+- source: qa_cycle
+- status: RUNNING
+- pid: 67253
+- frontend_url: http://localhost:3141/gant
+- backend_url: http://localhost:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-105205-4787-import-td-dev-all.log
+- prepared_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+
+### QA_REUSE — 2026-05-13 12:28:43
+- status: PASS
+- head_sha: 1e12c84dd04f5497ea4817d46e64d0c80c5c7475
+- qa_last_pass_at: 2026-05-13 12:12:43
+
+### COMMIT_PUSH — 2026-05-13 12:28:46
+- qa_status: PASS
+- commit_sha: c143d6ff9aaa3b55bd9b78bcc72db34f3fd27db1
+- commit_message: Ver. 4.77 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-13 12:28:49
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-105205-4787-import-td
+- merge_commit_sha: b98b2c85c37a5b0390007d9655912b6d1fbf290f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260513-105205-4787 -->
 
 ## Task 20260513-111453-46fb — goal command
@@ -16494,5 +16538,33 @@
 - merge_commit_sha: dd601851e14c31f9a9989f36d04f7012185f8db2
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-13 12:05:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 315fb0ea800de8846af30c211a2ddbfffbcc6c79
+- autocommit_applied: true
+- autocommit_sha: 315fb0ea800de8846af30c211a2ddbfffbcc6c79
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 12:07:36
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 12:07:36
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4618ebeee93ef3e213b8d2d935af73924770cb12
+- cleanup_status: done
 
 <!-- /TASK:20260513-111453-46fb -->
