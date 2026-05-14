@@ -17128,6 +17128,45 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-14 20:02:31
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуальные","улучшения","бюджет","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуальные"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"улучшения"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"бюджет"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-14 20:02:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-14 20:02:34
+- qa_status: PASS
+- commit_sha: 6c231731c7828a273f867be11e77490520645f23
+- commit_message: Ver. 4.81 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-14 20:02:37
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet -> main остановлен до real merge: preflight нашел ручные конфликты в src/lib/import/timeDoctorImportPlanner.test.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-05-14 20:11:27
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet
+- merge_commit_sha: 3ec66d6b8425ab64dc20b7112e8c0cccab30a13c
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260513-190704-9c42 -->
 
 ## Task 20260513-190732-24a1 — скорость прода
@@ -17229,6 +17268,34 @@
 - merge_commit_sha: e52f6f2174848eb5209b5a7a77a346fea28a0ea1
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-14 19:50:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 77afee5431c698bfbd79b17b0547ed84aec76d46
+- autocommit_applied: true
+- autocommit_sha: 77afee5431c698bfbd79b17b0547ed84aec76d46
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-14 19:53:49
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-14 19:53:49
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 17662f61adb84957e7467d321d52d424bb9b7ea9
+- cleanup_status: done
 
 <!-- /TASK:20260513-190732-24a1 -->
 

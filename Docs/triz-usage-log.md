@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-14 20:02:31 — TRIZ_TRIGGER
+- Task ID: 20260513-190704-9c42
+- Branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet
+- Title: Визуальные улучшения бюджет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуальные","улучшения","бюджет","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуальные"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"улучшения"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"бюджет"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"}]}}
+
 ## 2026-05-14 19:43:25 — TRIZ_TRIGGER
 - Task ID: 20260513-190732-24a1
 - Branch: codex/20260513-190732-24a1-skorost-proda
