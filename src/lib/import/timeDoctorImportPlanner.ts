@@ -114,6 +114,7 @@ export type TimeDoctorCompletedConflict = {
   totalHours: number;
   addedDaily: Record<string, number>;
   mergedDaily: Record<string, number>;
+  mergedActualHours: number;
   resolution: TimeDoctorCompletedResolution;
   planHours: number;
   actualHoursBefore: number;
@@ -142,7 +143,9 @@ export type TimeDoctorDecisionAssessment = {
   duplicateDateKeys: string[];
   conflictDateKeys: string[];
   newDateKeys: string[];
+  legacyUndatedHours: number;
   mergedDaily: Record<string, number>;
+  mergedActualHours: number;
   appliedDaily: Record<string, number>;
   requiresCollisionPolicy: boolean;
   hasBlockingCollisionPolicy: boolean;
@@ -200,7 +203,9 @@ type RowTargetEvaluation = {
   duplicateDateKeys: string[];
   conflictDateKeys: string[];
   newDateKeys: string[];
+  legacyUndatedHours: number;
   mergedDaily: Record<string, number>;
+  mergedActualHours: number;
   appliedDaily: Record<string, number>;
 };
 
@@ -258,6 +263,26 @@ const formatDateKey = (value: Date) => {
   const month = String(value.getMonth() + 1).padStart(2, "0");
   const day = String(value.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+};
+
+const sumDailyHours = (daily: Record<string, number>) =>
+  roundHoursValue(
+    Object.values(daily).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0),
+    TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+  );
+
+const getAssignmentActualHoursValue = (assignment: Pick<TaskAssignment, "actualHours"> | null) =>
+  Number.isFinite(assignment?.actualHours) ? assignment?.actualHours || 0 : 0;
+
+const getLegacyUndatedActualHours = (assignment: TaskAssignment | null, existingDaily: Record<string, number>) =>
+  roundHoursValue(
+    Math.max(0, getAssignmentActualHoursValue(assignment) - sumDailyHours(existingDaily)),
+    TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+  );
+
+const getLegacyUndatedFallbackDateKey = (task: Task) => {
+  const date = new Date(task.earlyStart ?? task.startDate);
+  return Number.isNaN(date.getTime()) ? null : formatDateKey(date);
 };
 
 const normalizeTaskMatchKey = (value: string) => normalizeTimeDoctorTitleMatchKey(value);
@@ -1111,6 +1136,10 @@ const buildTargetEvaluation = (
   if (!targetTask) {
     const mergedDaily = { ...decision.incomingDaily };
     const dateKeys = Object.keys(mergedDaily).sort();
+    const mergedActualHours = roundHoursValue(
+      Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
+      TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+    );
     return {
       targetTask: null,
       targetAssignment: null,
@@ -1118,12 +1147,22 @@ const buildTargetEvaluation = (
       duplicateDateKeys: [],
       conflictDateKeys: [],
       newDateKeys: dateKeys,
+      legacyUndatedHours: 0,
       mergedDaily,
+      mergedActualHours,
       appliedDaily: mergedDaily,
     };
   }
 
   const existingDaily = targetAssignment?.actualDaily ? { ...targetAssignment.actualDaily } : {};
+  const legacyUndatedHours = getLegacyUndatedActualHours(targetAssignment, existingDaily);
+  const legacyFallbackDateKey = legacyUndatedHours > 0 ? getLegacyUndatedFallbackDateKey(targetTask) : null;
+  if (legacyFallbackDateKey) {
+    existingDaily[legacyFallbackDateKey] = roundHoursValue(
+      (existingDaily[legacyFallbackDateKey] || 0) + legacyUndatedHours,
+      TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+    );
+  }
   const duplicateDateKeys: string[] = [];
   const conflictDateKeys: string[] = [];
   const newDateKeys: string[] = [];
@@ -1160,6 +1199,11 @@ const buildTargetEvaluation = (
     }
   });
 
+  const mergedActualHours = roundHoursValue(
+    Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
+    TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+  );
+
   const appliedDaily: Record<string, number> = {};
   Object.keys(mergedDaily)
     .sort()
@@ -1178,7 +1222,9 @@ const buildTargetEvaluation = (
     duplicateDateKeys,
     conflictDateKeys,
     newDateKeys,
+    legacyUndatedHours,
     mergedDaily,
+    mergedActualHours,
     appliedDaily,
   };
 };
@@ -1437,10 +1483,7 @@ export const buildTimeDoctorDecisionAssessments = ({
       taskId: assessment.targetTask.id,
       resourceId: effectiveResourceId,
       units: assessment.targetAssignment?.units ?? 100,
-      actualHours: roundHoursValue(
-        Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
-        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
-      ),
+      actualHours: assessment.mergedActualHours,
       actualDaily: { ...assessment.mergedDaily },
     });
   });
@@ -1556,6 +1599,7 @@ export const deriveTimeDoctorCompletedConflicts = (
       ),
       addedDaily: { ...assessment.appliedDaily },
       mergedDaily: { ...assessment.mergedDaily },
+      mergedActualHours: assessment.mergedActualHours,
       resolution: resolutionByKey?.[key] || "reopen",
       planHours: targetTask.work ?? 0,
       actualHoursBefore: assessment.targetAssignment?.actualHours ?? 0,
@@ -1565,10 +1609,7 @@ export const deriveTimeDoctorCompletedConflicts = (
       taskId: targetTask.id,
       resourceId: effectiveResourceId,
       units: assessment.targetAssignment?.units ?? 100,
-      actualHours: roundHoursValue(
-        Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
-        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
-      ),
+      actualHours: assessment.mergedActualHours,
       actualDaily: { ...assessment.mergedDaily },
     });
   });
