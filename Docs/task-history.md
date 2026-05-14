@@ -5443,10 +5443,10 @@
 
 <!-- /TASK:20260316-152157-d579 -->
 
-## Task 20260316-152358-3d65 — ручные настрйоик задачи 
+## Task 20260316-152358-3d65 — ручные настрйоик задачи
 <!-- TASK:20260316-152358-3d65 -->
 - Task ID: `20260316-152358-3d65`
-- Title: ручные настрйоик задачи 
+- Title: ручные настрйоик задачи
 - Branch: `codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi`
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-152358-3d65/gantt-bb`
 - Created At: 2026-03-16 15:23:58
@@ -5455,7 +5455,7 @@
 
 ### START — 2026-03-16 15:23:58
 - task_id: 20260316-152358-3d65
-- title: ручные настрйоик задачи 
+- title: ручные настрйоик задачи
 - branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
 - worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-152358-3d65/gantt-bb
 - base_ref: origin/main
@@ -7802,21 +7802,6 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
-### QA_ATTEMPT #2 — 2026-04-03 18:58:49
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: typecheck
-- failed_stages: typecheck
-- ui_smoke_status: SKIP
-- ui_smoke_exit_code: -
-- ui_smoke_reason: qa_agent_failed
-
-### TRIZ_TRIGGER — 2026-04-03 18:58:49
-- status: required
-- reasons: qa_repeat_stage
-- changed_files: Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-preview-utils.mjs, scripts/worktree-preview-utils.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, scripts/worktree-start.mjs
-- details: {"qaRepeatStage":{"stage":"typecheck","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["reuse","restart","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","worktreefinishcore","worktreefinishcoretest","worktreepreviewutils","worktreepreviewutilstest","worktreeqaagent","worktreeqaagenttest","worktreestart"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
-
 ### TRIZ_TRIGGER — 2026-04-03 18:58:49
 - status: required
 - reasons: qa_repeat_stage
@@ -8462,10 +8447,10 @@
 
 <!-- /TASK:20260408-130102-69f6 -->
 
-## Task 20260408-132504-10b3 — баги заверши задачу 
+## Task 20260408-132504-10b3 — баги заверши задачу
 <!-- TASK:20260408-132504-10b3 -->
 - Task ID: `20260408-132504-10b3`
-- Title: баги заверши задачу 
+- Title: баги заверши задачу
 - Branch: `codex/20260408-132504-10b3-bagi-zavershi-zadachu`
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260408-132504-10b3/gantt-bb`
 - Created At: 2026-04-08 13:25:04
@@ -8474,7 +8459,7 @@
 
 ### START — 2026-04-08 13:25:04
 - task_id: 20260408-132504-10b3
-- title: баги заверши задачу 
+- title: баги заверши задачу
 - branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
 - worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260408-132504-10b3/gantt-bb
 - base_ref: origin/main
@@ -16958,3 +16943,86 @@
 - cleanup_status: done
 
 <!-- /TASK:20260513-142041-01ed -->
+
+## Task 20260514-123943-9ef7 — сворачиваемая сводка сотрудников в импорте Time Doctor
+<!-- TASK:20260514-123943-9ef7 -->
+- Task ID: `20260514-123943-9ef7`
+- Title: сворачиваемая сводка сотрудников в импорте Time Doctor
+- Branch: `codex/20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260514-123943-9ef7/gantt-bb-svorachivaemaya-svodka-sotrudnikov-v-importe-tim`
+- Created At: 2026-05-14 12:39:43
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-14 12:39:43
+- task_id: 20260514-123943-9ef7
+- title: сворачиваемая сводка сотрудников в импорте Time Doctor
+- branch: codex/20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260514-123943-9ef7/gantt-bb-svorachivaemaya-svodka-sotrudnikov-v-importe-tim
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: сворачиваемая сводка сотрудников в импорте Time Doctor Задача пользователя: Исправить окно импорта Time Do...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: source_db_not_found
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-14 12:45:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-14 12:47:58
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["сворачиваемая","сводка","сотрудников","импорте","doctor","components","timedoctoreffectsummarypaneltest","timedoctoreffectsummarypanel"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудников"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сотрудников"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"doctor"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"doctor"}]}}
+
+### QA_CHECKPOINT — 2026-05-14 12:47:58
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 12:47:58
+
+### PREVIEW_READY — 2026-05-14 12:48:00
+- source: qa_cycle
+- status: RUNNING
+- pid: 50246
+- frontend_url: http://localhost:3466/gant
+- backend_url: http://localhost:4466/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim-dev-all.log
+- prepared_sha: 918c23911e132d20226202cbbc6b351826c42818
+
+### TRIZ_APPLIED — 2026-05-14 12:53:08
+- status: applied
+- reasons: historical_recurrence
+- summary: TRIZ: разделены общие итоги и детальные строки сотрудников; итоги Time Doctor остаются видимыми, а строки сотрудников сворачиваются, чтобы освободить место списку «Будут добавлены» без рефактора import-flow.
+
+### QA_REUSE — 2026-05-14 13:04:03
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 12:47:58
+
+### COMMIT_PUSH — 2026-05-14 13:04:06
+- qa_status: PASS
+- commit_sha: 69f0d2613bc190b65aaea88336feff965b528f04
+- commit_message: Ver. 4.81 docs: update task documentation and logs | билд прошел
+- changed_files: src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-14 13:04:28
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim
+- merge_commit_sha: 1249413707523d7ef921c5a7d3e7b7e2034130b7
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260514-123943-9ef7 -->
