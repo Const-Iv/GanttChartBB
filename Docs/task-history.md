@@ -17044,6 +17044,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-14 19:24:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dd8d0f1c1feb784c78d4d9347b74b61156281b93
+- autocommit_applied: true
+- autocommit_sha: dd8d0f1c1feb784c78d4d9347b74b61156281b93
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-14 19:25:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-14 19:25:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 58bb4830b9d9436e3ba5d5ca15da2b65de35691a
+- cleanup_status: done
+
 <!-- /TASK:20260513-185119-9d6e -->
 
 ## Task 20260513-190016-0229 — планирование по бюджету
@@ -17127,6 +17155,80 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-14 19:23:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-14 19:25:45
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 19:25:45
+
+### PREVIEW_READY — 2026-05-14 19:25:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 34937
+- frontend_url: http://localhost:3234/gant
+- backend_url: http://localhost:4234/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190732-24a1-skorost-proda-dev-all.log
+- prepared_sha: 918c23911e132d20226202cbbc6b351826c42818
+
+### QA_ATTEMPT #2 — 2026-05-14 19:41:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-14 19:43:25
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.performance.test.ts, src/app/page.tsx, tsconfig.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["скорость","прода","pageperformancetest","tsconfig"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"tsconfig"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"tsconfig"},{"source":"Docs/qa-implementation-log.md","token":"tsconfig"}]}}
+
+### QA_CHECKPOINT — 2026-05-14 19:43:25
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 19:43:25
+
+### PREVIEW_READY — 2026-05-14 19:43:25
+- source: qa_cycle
+- status: RUNNING
+- pid: 82960
+- frontend_url: http://localhost:3234/gant
+- backend_url: http://localhost:4234/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190732-24a1-skorost-proda-dev-all.log
+- prepared_sha: 918c23911e132d20226202cbbc6b351826c42818
+
+### QA_REUSE — 2026-05-14 19:49:28
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 19:43:25
+
+### COMMIT_PUSH — 2026-05-14 19:49:30
+- qa_status: PASS
+- commit_sha: 17662f61adb84957e7467d321d52d424bb9b7ea9
+- commit_message: Ver. 4.81 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.performance.test.ts, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-14 19:49:34
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-190732-24a1-skorost-proda
+- merge_commit_sha: e52f6f2174848eb5209b5a7a77a346fea28a0ea1
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260513-190732-24a1 -->
 

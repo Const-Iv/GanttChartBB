@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-14 19:43:25 — TRIZ_TRIGGER
+- Task ID: 20260513-190732-24a1
+- Branch: codex/20260513-190732-24a1-skorost-proda
+- Title: скорость прода
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["скорость","прода","pageperformancetest","tsconfig"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"tsconfig"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"tsconfig"},{"source":"Docs/qa-implementation-log.md","token":"tsconfig"}]}}
+
 ## 2026-05-14 19:23:23 — TRIZ_TRIGGER
 - Task ID: 20260513-185119-9d6e
 - Branch: codex/20260513-185119-9d6e-import-time-doctor
