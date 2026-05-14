@@ -1562,6 +1562,35 @@ describe("timeDoctorImportPlanner", () => {
     ]);
   });
 
+  it("сохраняет legacy actualHours без дат при добавлении Time Doctor actualDaily", () => {
+    const tasks = [createTask({ id: "t-1", name: "Проверка ТЗ", assignedResources: ["r-1"] })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-1",
+        resourceId: "r-1",
+        actualHours: 2.4,
+        actualDaily: undefined,
+      }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "1:30"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1", hourlyRate: 100 })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
+
+    expect(assessment.appliedDaily).toEqual({ "2026-03-03": 1.5 });
+    expect(assessment.legacyUndatedHours).toBe(2.4);
+    expect(assessment.mergedActualHours).toBe(3.9);
+  });
+
   it("пересчитывает эффект Time Doctor import при исключении задачи", () => {
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "2:00"]]),

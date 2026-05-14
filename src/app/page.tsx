@@ -6551,10 +6551,7 @@ function ProjectApp() {
         if (effectDateKeys.length === 0) return;
 
         const mergedDaily = { ...assessment.mergedDaily };
-        const mergedHours = roundHoursValue(
-          Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
-          TIME_DOCTOR_IMPORTED_HOURS_PRECISION
-        );
+        const mergedHours = assessment.mergedActualHours;
         const assignmentKey = `${targetTask.id}|${resolvedResourceId}`;
         const existingAssignment = assignmentByKey.get(assignmentKey);
         upsertAssignment({
@@ -6601,10 +6598,7 @@ function ProjectApp() {
       if (!task) return;
 
       const mergedDaily = { ...conflict.mergedDaily };
-      const mergedHours = roundHoursValue(
-        Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
-        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
-      );
+      const mergedHours = conflict.mergedActualHours;
       upsertAssignment({
         taskId: task.id,
         resourceId: resolvedResourceId,
@@ -10824,15 +10818,7 @@ function ProjectApp() {
     const taskIds = new Set(relatedAssignments.map(assignment => assignment.taskId));
     const assignedTasks = tasksData.filter(task => taskIds.has(task.id) && !task.isParent);
     const completedTasks = assignedTasks.filter(task => task.status === "done");
-    const actualHours = relatedAssignments.reduce((sum, assignment) => {
-      if (assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0) {
-        return (
-          sum +
-          Object.values(assignment.actualDaily).reduce((daySum, value) => daySum + value, 0)
-        );
-      }
-      return sum + (assignment.actualHours || 0);
-    }, 0);
+    const actualHours = relatedAssignments.reduce((sum, assignment) => sum + getAssignmentActualHours(assignment), 0);
     const payments = resourcePayments.filter(payment => payment.resourceId === resourceId);
     const paymentTotal = payments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
     return {
