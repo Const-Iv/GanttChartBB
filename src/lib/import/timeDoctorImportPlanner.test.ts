@@ -1591,6 +1591,56 @@ describe("timeDoctorImportPlanner", () => {
     expect(assessment.mergedActualHours).toBe(3.9);
   });
 
+  it("берет позднюю ставку того же дня в превью эффекта Time Doctor", () => {
+    const resources = [
+      createResource({
+        id: "r-evgeniya",
+        firstName: "Евгения",
+        lastName: "Баварова",
+        nickname: "Evgeniya Bavarova",
+        hourlyRate: 7,
+      }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Daily", "Evgeniya Bavarova", "4/27/26", "0:06:47"]]),
+      fileName: "td-bavarova.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 27.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview,
+      resources,
+      resourceRates: [
+        createRate({
+          id: "rate-stale",
+          resourceId: "r-evgeniya",
+          effectiveDate: new Date("2026-04-23T11:29:18.341Z"),
+          hourlyRate: 1000,
+        }),
+        createRate({
+          id: "rate-correct",
+          resourceId: "r-evgeniya",
+          effectiveDate: new Date("2026-04-23T19:00:00.000Z"),
+          hourlyRate: 7,
+        }),
+      ],
+    });
+
+    expect(summary.totalHours).toBeCloseTo(407 / 3600, 4);
+    expect(summary.totalAmount).toBe(0.79);
+    expect(summary.rows[0]).toMatchObject({
+      resourceId: "r-evgeniya",
+      resourceName: "Евгения Баварова",
+      amount: 0.79,
+    });
+  });
+
   it("пересчитывает эффект Time Doctor import при исключении задачи", () => {
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "2:00"]]),

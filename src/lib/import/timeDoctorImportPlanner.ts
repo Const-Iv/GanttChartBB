@@ -1,5 +1,6 @@
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment } from "@/lib/types";
+import { findEffectiveEntry } from "@/lib/dateUtils";
 import {
   hasBlockingColumnIssues,
   normalizeImportLookupKey as normalizeLookupKey,
@@ -257,8 +258,6 @@ const parseDateKey = (value: string) => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-const normalizeCalendarDate = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate());
-
 const formatDateKey = (value: Date) => {
   const year = String(value.getFullYear()).padStart(4, "0");
   const month = String(value.getMonth() + 1).padStart(2, "0");
@@ -283,7 +282,7 @@ const getLegacyUndatedActualHours = (assignment: TaskAssignment | null, existing
 
 const getLegacyUndatedFallbackDateKey = (task: Task) => {
   const date = new Date(task.earlyStart ?? task.startDate);
-  return Number.isNaN(date.getTime()) ? null : formatDateKey(normalizeCalendarDate(date));
+  return Number.isNaN(date.getTime()) ? null : formatDateKey(date);
 };
 
 const normalizeTaskMatchKey = (value: string) => normalizeTimeDoctorTitleMatchKey(value);
@@ -1283,12 +1282,10 @@ const getEffectiveTimeDoctorRate = ({
   resourceRates: ResourceRateEntry[];
   date: Date;
 }) => {
-  const normalizedDate = normalizeCalendarDate(date);
-  const matchedRate = resourceRates
+  const rateEntries = resourceRates
     .filter((entry) => entry.resourceId === resourceId)
-    .filter((entry) => entry.effectiveDate instanceof Date && !Number.isNaN(entry.effectiveDate.getTime()))
-    .filter((entry) => normalizeCalendarDate(entry.effectiveDate).getTime() <= normalizedDate.getTime())
-    .sort((left, right) => normalizeCalendarDate(right.effectiveDate).getTime() - normalizeCalendarDate(left.effectiveDate).getTime())[0];
+    .filter((entry) => entry.effectiveDate instanceof Date && !Number.isNaN(entry.effectiveDate.getTime()));
+  const matchedRate = findEffectiveEntry(rateEntries, date, entry => entry.effectiveDate);
   if (matchedRate && typeof matchedRate.hourlyRate === "number") return matchedRate.hourlyRate;
   if (resource && typeof resource.hourlyRate === "number") return resource.hourlyRate;
   if (newResource && typeof newResource.hourlyRate === "number") return newResource.hourlyRate;

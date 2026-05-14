@@ -16870,6 +16870,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-13 18:30:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 918c23911e132d20226202cbbc6b351826c42818
+- autocommit_applied: true
+- autocommit_sha: 918c23911e132d20226202cbbc6b351826c42818
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 18:34:21
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 18:34:21
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 2b4c95c86b1891f856cc29659bf86d2f0a1c388b
+- cleanup_status: done
+
 <!-- /TASK:20260513-140614-776d -->
 
 ## Task 20260513-142041-01ed — скорость локального сервера
@@ -16958,3 +16986,276 @@
 - cleanup_status: done
 
 <!-- /TASK:20260513-142041-01ed -->
+
+## Task 20260513-185119-9d6e — Импорт Time Doctor
+<!-- TASK:20260513-185119-9d6e -->
+- Task ID: `20260513-185119-9d6e`
+- Title: Импорт Time Doctor
+- Branch: `codex/20260513-185119-9d6e-import-time-doctor`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-185119-9d6e/gantt-bb-import-time-doctor`
+- Created At: 2026-05-13 18:51:19
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 18:51:19
+- task_id: 20260513-185119-9d6e
+- title: Импорт Time Doctor
+- branch: codex/20260513-185119-9d6e-import-time-doctor
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-185119-9d6e/gantt-bb-import-time-doctor
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Импорт Time Doctor Задача пользователя: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-14 19:23:23
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","doctor","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-14 19:23:23
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-14 19:23:26
+- qa_status: PASS
+- commit_sha: 58bb4830b9d9436e3ba5d5ca15da2b65de35691a
+- commit_message: Ver. 4.81 docs: update task documentation and logs | билд прошел
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-14 19:23:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-185119-9d6e-import-time-doctor
+- merge_commit_sha: 9e66b635d1e9fce39ceaad4b2bdb425afb96f7d1
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-05-14 19:24:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dd8d0f1c1feb784c78d4d9347b74b61156281b93
+- autocommit_applied: true
+- autocommit_sha: dd8d0f1c1feb784c78d4d9347b74b61156281b93
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-14 19:25:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-14 19:25:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 58bb4830b9d9436e3ba5d5ca15da2b65de35691a
+- cleanup_status: done
+
+<!-- /TASK:20260513-185119-9d6e -->
+
+## Task 20260513-190016-0229 — планирование по бюджету
+<!-- TASK:20260513-190016-0229 -->
+- Task ID: `20260513-190016-0229`
+- Title: планирование по бюджету
+- Branch: `codex/20260513-190016-0229-planirovanie-po-byudzhetu`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-190016-0229/gantt-bb-planirovanie-po-byudzhetu`
+- Created At: 2026-05-13 19:00:17
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 19:00:17
+- task_id: 20260513-190016-0229
+- title: планирование по бюджету
+- branch: codex/20260513-190016-0229-planirovanie-po-byudzhetu
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-190016-0229/gantt-bb-planirovanie-po-byudzhetu
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: планирование по бюджету Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/wo...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-190016-0229 -->
+
+## Task 20260513-190704-9c42 — Визуальные улучшения бюджет
+<!-- TASK:20260513-190704-9c42 -->
+- Task ID: `20260513-190704-9c42`
+- Title: Визуальные улучшения бюджет
+- Branch: `codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-190704-9c42/gantt-bb-vizualnye-uluchsheniya-byudzhet`
+- Created At: 2026-05-13 19:07:04
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 19:07:04
+- task_id: 20260513-190704-9c42
+- title: Визуальные улучшения бюджет
+- branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-190704-9c42/gantt-bb-vizualnye-uluchsheniya-byudzhet
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Визуальные улучшения бюджет Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skill...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-190704-9c42 -->
+
+## Task 20260513-190732-24a1 — скорость прода
+<!-- TASK:20260513-190732-24a1 -->
+- Task ID: `20260513-190732-24a1`
+- Title: скорость прода
+- Branch: `codex/20260513-190732-24a1-skorost-proda`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-190732-24a1/gantt-bb-skorost-proda`
+- Created At: 2026-05-13 19:07:32
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 19:07:32
+- task_id: 20260513-190732-24a1
+- title: скорость прода
+- branch: codex/20260513-190732-24a1-skorost-proda
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-190732-24a1/gantt-bb-skorost-proda
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: скорость прода Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-14 19:23:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-14 19:25:45
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 19:25:45
+
+### PREVIEW_READY — 2026-05-14 19:25:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 34937
+- frontend_url: http://localhost:3234/gant
+- backend_url: http://localhost:4234/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190732-24a1-skorost-proda-dev-all.log
+- prepared_sha: 918c23911e132d20226202cbbc6b351826c42818
+
+### QA_ATTEMPT #2 — 2026-05-14 19:41:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-14 19:43:25
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.performance.test.ts, src/app/page.tsx, tsconfig.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["скорость","прода","pageperformancetest","tsconfig"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"tsconfig"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"tsconfig"},{"source":"Docs/qa-implementation-log.md","token":"tsconfig"}]}}
+
+### QA_CHECKPOINT — 2026-05-14 19:43:25
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 19:43:25
+
+### PREVIEW_READY — 2026-05-14 19:43:25
+- source: qa_cycle
+- status: RUNNING
+- pid: 82960
+- frontend_url: http://localhost:3234/gant
+- backend_url: http://localhost:4234/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190732-24a1-skorost-proda-dev-all.log
+- prepared_sha: 918c23911e132d20226202cbbc6b351826c42818
+
+### QA_REUSE — 2026-05-14 19:49:28
+- status: PASS
+- head_sha: 918c23911e132d20226202cbbc6b351826c42818
+- qa_last_pass_at: 2026-05-14 19:43:25
+
+### COMMIT_PUSH — 2026-05-14 19:49:30
+- qa_status: PASS
+- commit_sha: 17662f61adb84957e7467d321d52d424bb9b7ea9
+- commit_message: Ver. 4.81 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.performance.test.ts, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-14 19:49:34
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-190732-24a1-skorost-proda
+- merge_commit_sha: e52f6f2174848eb5209b5a7a77a346fea28a0ea1
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260513-190732-24a1 -->
+
+## Task 20260514-190647-52a2 — импорт ТД
+<!-- TASK:20260514-190647-52a2 -->
+- Task ID: `20260514-190647-52a2`
+- Title: импорт ТД
+- Branch: `codex/20260514-190647-52a2-import-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260514-190647-52a2/gantt-bb-import-td`
+- Created At: 2026-05-14 19:06:47
+- Base Ref: `origin/main`
+- Start SHA: `d5c9795d5a8c26b9c966803dc21e0b851c67a956`
+
+### START — 2026-05-14 19:06:47
+- task_id: 20260514-190647-52a2
+- title: импорт ТД
+- branch: codex/20260514-190647-52a2-import-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260514-190647-52a2/gantt-bb-import-td
+- base_ref: origin/main
+- start_sha: d5c9795d5a8c26b9c966803dc21e0b851c67a956
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт ТД Задача пользователя: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md)...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260514-190647-52a2 -->
