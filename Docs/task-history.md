@@ -5443,10 +5443,10 @@
 
 <!-- /TASK:20260316-152157-d579 -->
 
-## Task 20260316-152358-3d65 — ручные настрйоик задачи
+## Task 20260316-152358-3d65 — ручные настрйоик задачи 
 <!-- TASK:20260316-152358-3d65 -->
 - Task ID: `20260316-152358-3d65`
-- Title: ручные настрйоик задачи
+- Title: ручные настрйоик задачи 
 - Branch: `codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi`
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-152358-3d65/gantt-bb`
 - Created At: 2026-03-16 15:23:58
@@ -5455,7 +5455,7 @@
 
 ### START — 2026-03-16 15:23:58
 - task_id: 20260316-152358-3d65
-- title: ручные настрйоик задачи
+- title: ручные настрйоик задачи 
 - branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
 - worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-152358-3d65/gantt-bb
 - base_ref: origin/main
@@ -7802,6 +7802,21 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
+### QA_ATTEMPT #2 — 2026-04-03 18:58:49
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-04-03 18:58:49
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-preview-utils.mjs, scripts/worktree-preview-utils.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, scripts/worktree-start.mjs
+- details: {"qaRepeatStage":{"stage":"typecheck","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["reuse","restart","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","worktreefinishcore","worktreefinishcoretest","worktreepreviewutils","worktreepreviewutilstest","worktreeqaagent","worktreeqaagenttest","worktreestart"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
 ### TRIZ_TRIGGER — 2026-04-03 18:58:49
 - status: required
 - reasons: qa_repeat_stage
@@ -8447,10 +8462,10 @@
 
 <!-- /TASK:20260408-130102-69f6 -->
 
-## Task 20260408-132504-10b3 — баги заверши задачу
+## Task 20260408-132504-10b3 — баги заверши задачу 
 <!-- TASK:20260408-132504-10b3 -->
 - Task ID: `20260408-132504-10b3`
-- Title: баги заверши задачу
+- Title: баги заверши задачу 
 - Branch: `codex/20260408-132504-10b3-bagi-zavershi-zadachu`
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260408-132504-10b3/gantt-bb`
 - Created At: 2026-04-08 13:25:04
@@ -8459,7 +8474,7 @@
 
 ### START — 2026-04-08 13:25:04
 - task_id: 20260408-132504-10b3
-- title: баги заверши задачу
+- title: баги заверши задачу 
 - branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
 - worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260408-132504-10b3/gantt-bb
 - base_ref: origin/main
@@ -16855,6 +16870,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-13 18:30:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 918c23911e132d20226202cbbc6b351826c42818
+- autocommit_applied: true
+- autocommit_sha: 918c23911e132d20226202cbbc6b351826c42818
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-13 18:34:21
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-13 18:34:21
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 2b4c95c86b1891f856cc29659bf86d2f0a1c388b
+- cleanup_status: done
+
 <!-- /TASK:20260513-140614-776d -->
 
 ## Task 20260513-142041-01ed — скорость локального сервера
@@ -16944,85 +16987,173 @@
 
 <!-- /TASK:20260513-142041-01ed -->
 
-## Task 20260514-123943-9ef7 — сворачиваемая сводка сотрудников в импорте Time Doctor
-<!-- TASK:20260514-123943-9ef7 -->
-- Task ID: `20260514-123943-9ef7`
-- Title: сворачиваемая сводка сотрудников в импорте Time Doctor
-- Branch: `codex/20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260514-123943-9ef7/gantt-bb-svorachivaemaya-svodka-sotrudnikov-v-importe-tim`
-- Created At: 2026-05-14 12:39:43
+## Task 20260513-185119-9d6e — Импорт Time Doctor
+<!-- TASK:20260513-185119-9d6e -->
+- Task ID: `20260513-185119-9d6e`
+- Title: Импорт Time Doctor
+- Branch: `codex/20260513-185119-9d6e-import-time-doctor`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-185119-9d6e/gantt-bb-import-time-doctor`
+- Created At: 2026-05-13 18:51:19
 - Base Ref: `origin/main`
 - Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
 
-### START — 2026-05-14 12:39:43
-- task_id: 20260514-123943-9ef7
-- title: сворачиваемая сводка сотрудников в импорте Time Doctor
-- branch: codex/20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim
-- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260514-123943-9ef7/gantt-bb-svorachivaemaya-svodka-sotrudnikov-v-importe-tim
+### START — 2026-05-13 18:51:19
+- task_id: 20260513-185119-9d6e
+- title: Импорт Time Doctor
+- branch: codex/20260513-185119-9d6e-import-time-doctor
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-185119-9d6e/gantt-bb-import-time-doctor
 - base_ref: origin/main
 - start_sha: 918c23911e132d20226202cbbc6b351826c42818
-- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: сворачиваемая сводка сотрудников в импорте Time Doctor Задача пользователя: Исправить окно импорта Time Do...
-- db_bootstrap_status: not_copied
-- db_bootstrap_source: -
-- db_bootstrap_reason: source_db_not_found
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Импорт Time Doctor Задача пользователя: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
 - dependency_bootstrap_status: ready
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
-### QA_ATTEMPT #1 — 2026-05-14 12:45:37
+### TRIZ_TRIGGER — 2026-05-14 19:23:23
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","doctor","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-14 19:23:23
 - status: PASS
 - exit_code: 0
 - first_failed_stage: -
 - failed_stages: -
-- ui_smoke_status: PASS
-- ui_smoke_exit_code: 0
-- ui_smoke_reason: relevant_changes
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
 
-### TRIZ_TRIGGER — 2026-05-14 12:47:58
-- status: required
-- reasons: historical_recurrence
-- changed_files: src/app/page.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx
-- details: {"historicalRecurrence":{"matched":true,"tokens":["сворачиваемая","сводка","сотрудников","импорте","doctor","components","timedoctoreffectsummarypaneltest","timedoctoreffectsummarypanel"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудников"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сотрудников"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"doctor"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"doctor"}]}}
-
-### QA_CHECKPOINT — 2026-05-14 12:47:58
-- status: PASS
-- head_sha: 918c23911e132d20226202cbbc6b351826c42818
-- qa_last_pass_at: 2026-05-14 12:47:58
-
-### PREVIEW_READY — 2026-05-14 12:48:00
-- source: qa_cycle
-- status: RUNNING
-- pid: 50246
-- frontend_url: http://localhost:3466/gant
-- backend_url: http://localhost:4466/api/health
-- backend_issue: -
-- log_path: /Users/constantine.ivshin/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim-dev-all.log
-- prepared_sha: 918c23911e132d20226202cbbc6b351826c42818
-
-### TRIZ_APPLIED — 2026-05-14 12:53:08
-- status: applied
-- reasons: historical_recurrence
-- summary: TRIZ: разделены общие итоги и детальные строки сотрудников; итоги Time Doctor остаются видимыми, а строки сотрудников сворачиваются, чтобы освободить место списку «Будут добавлены» без рефактора import-flow.
-
-### QA_REUSE — 2026-05-14 13:04:03
-- status: PASS
-- head_sha: 918c23911e132d20226202cbbc6b351826c42818
-- qa_last_pass_at: 2026-05-14 12:47:58
-
-### COMMIT_PUSH — 2026-05-14 13:04:06
+### COMMIT_PUSH — 2026-05-14 19:23:26
 - qa_status: PASS
-- commit_sha: 69f0d2613bc190b65aaea88336feff965b528f04
+- commit_sha: 58bb4830b9d9436e3ba5d5ca15da2b65de35691a
 - commit_message: Ver. 4.81 docs: update task documentation and logs | билд прошел
-- changed_files: src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx, src/app/page.tsx
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
 - push_status: ok
 
-### MERGE_MAIN — 2026-05-14 13:04:28
+### MERGE_MAIN — 2026-05-14 19:23:29
 - mode: auto-local
 - status: SUCCESS
-- source_branch: codex/20260514-123943-9ef7-svorachivaemaya-svodka-sotrudnikov-v-importe-tim
-- merge_commit_sha: 1249413707523d7ef921c5a7d3e7b7e2034130b7
+- source_branch: codex/20260513-185119-9d6e-import-time-doctor
+- merge_commit_sha: 9e66b635d1e9fce39ceaad4b2bdb425afb96f7d1
 - reason: -
 - resume_command: -
 
-<!-- /TASK:20260514-123943-9ef7 -->
+<!-- /TASK:20260513-185119-9d6e -->
+
+## Task 20260513-190016-0229 — планирование по бюджету
+<!-- TASK:20260513-190016-0229 -->
+- Task ID: `20260513-190016-0229`
+- Title: планирование по бюджету
+- Branch: `codex/20260513-190016-0229-planirovanie-po-byudzhetu`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-190016-0229/gantt-bb-planirovanie-po-byudzhetu`
+- Created At: 2026-05-13 19:00:17
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 19:00:17
+- task_id: 20260513-190016-0229
+- title: планирование по бюджету
+- branch: codex/20260513-190016-0229-planirovanie-po-byudzhetu
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-190016-0229/gantt-bb-planirovanie-po-byudzhetu
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: планирование по бюджету Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/wo...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-190016-0229 -->
+
+## Task 20260513-190704-9c42 — Визуальные улучшения бюджет
+<!-- TASK:20260513-190704-9c42 -->
+- Task ID: `20260513-190704-9c42`
+- Title: Визуальные улучшения бюджет
+- Branch: `codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-190704-9c42/gantt-bb-vizualnye-uluchsheniya-byudzhet`
+- Created At: 2026-05-13 19:07:04
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 19:07:04
+- task_id: 20260513-190704-9c42
+- title: Визуальные улучшения бюджет
+- branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-190704-9c42/gantt-bb-vizualnye-uluchsheniya-byudzhet
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Визуальные улучшения бюджет Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skill...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-190704-9c42 -->
+
+## Task 20260513-190732-24a1 — скорость прода
+<!-- TASK:20260513-190732-24a1 -->
+- Task ID: `20260513-190732-24a1`
+- Title: скорость прода
+- Branch: `codex/20260513-190732-24a1-skorost-proda`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260513-190732-24a1/gantt-bb-skorost-proda`
+- Created At: 2026-05-13 19:07:32
+- Base Ref: `origin/main`
+- Start SHA: `918c23911e132d20226202cbbc6b351826c42818`
+
+### START — 2026-05-13 19:07:32
+- task_id: 20260513-190732-24a1
+- title: скорость прода
+- branch: codex/20260513-190732-24a1-skorost-proda
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260513-190732-24a1/gantt-bb-skorost-proda
+- base_ref: origin/main
+- start_sha: 918c23911e132d20226202cbbc6b351826c42818
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: скорость прода Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260513-190732-24a1 -->
+
+## Task 20260514-190647-52a2 — импорт ТД
+<!-- TASK:20260514-190647-52a2 -->
+- Task ID: `20260514-190647-52a2`
+- Title: импорт ТД
+- Branch: `codex/20260514-190647-52a2-import-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260514-190647-52a2/gantt-bb-import-td`
+- Created At: 2026-05-14 19:06:47
+- Base Ref: `origin/main`
+- Start SHA: `d5c9795d5a8c26b9c966803dc21e0b851c67a956`
+
+### START — 2026-05-14 19:06:47
+- task_id: 20260514-190647-52a2
+- title: импорт ТД
+- branch: codex/20260514-190647-52a2-import-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260514-190647-52a2/gantt-bb-import-td
+- base_ref: origin/main
+- start_sha: d5c9795d5a8c26b9c966803dc21e0b851c67a956
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт ТД Задача пользователя: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md)...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260514-190647-52a2 -->
