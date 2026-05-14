@@ -1,5 +1,6 @@
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment } from "@/lib/types";
+import { findEffectiveEntry } from "@/lib/dateUtils";
 import {
   hasBlockingColumnIssues,
   normalizeImportLookupKey as normalizeLookupKey,
@@ -251,8 +252,6 @@ const parseDateKey = (value: string) => {
   const date = new Date(Number(year), Number(month) - 1, Number(day));
   return Number.isNaN(date.getTime()) ? null : date;
 };
-
-const normalizeCalendarDate = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate());
 
 const formatDateKey = (value: Date) => {
   const year = String(value.getFullYear()).padStart(4, "0");
@@ -1237,12 +1236,10 @@ const getEffectiveTimeDoctorRate = ({
   resourceRates: ResourceRateEntry[];
   date: Date;
 }) => {
-  const normalizedDate = normalizeCalendarDate(date);
-  const matchedRate = resourceRates
+  const rateEntries = resourceRates
     .filter((entry) => entry.resourceId === resourceId)
-    .filter((entry) => entry.effectiveDate instanceof Date && !Number.isNaN(entry.effectiveDate.getTime()))
-    .filter((entry) => normalizeCalendarDate(entry.effectiveDate).getTime() <= normalizedDate.getTime())
-    .sort((left, right) => normalizeCalendarDate(right.effectiveDate).getTime() - normalizeCalendarDate(left.effectiveDate).getTime())[0];
+    .filter((entry) => entry.effectiveDate instanceof Date && !Number.isNaN(entry.effectiveDate.getTime()));
+  const matchedRate = findEffectiveEntry(rateEntries, date, entry => entry.effectiveDate);
   if (matchedRate && typeof matchedRate.hourlyRate === "number") return matchedRate.hourlyRate;
   if (resource && typeof resource.hourlyRate === "number") return resource.hourlyRate;
   if (newResource && typeof newResource.hourlyRate === "number") return newResource.hourlyRate;
