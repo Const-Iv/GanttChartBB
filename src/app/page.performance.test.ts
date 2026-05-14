@@ -35,12 +35,23 @@ describe("app page performance contracts", () => {
   it("renders large Gantt task lists progressively", () => {
     const source = pageSource();
 
+    expectSourceToInclude(source, "GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT");
     expectSourceToInclude(source, "GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT");
     expectSourceToInclude(source, "GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT");
-    expectSourceToInclude(source, "const renderedRootTasksByGroupId = useMemo(");
+    expectSourceToInclude(source, "childrenByParentId: renderedChildrenByParentId");
+    expectSourceToInclude(source, "rootTasksByGroupId: renderedRootTasksByGroupId");
     expectSourceToInclude(source, "const renderedTimelineTasks = useMemo(");
+    expectSourceToInclude(source, "ganttGroupedRenderedRowCount");
     expectSourceToInclude(source, "ganttGroupedRenderComplete");
     expectSourceToInclude(source, "ganttGroupedHasMoreRows");
     expectSourceToInclude(source, "ganttFlatHasMoreRows");
+  });
+
+  it("does not rebuild full history snapshots for view-only changes", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, "workspaceDomainRevision");
+    expectSourceToInclude(source, "createSnapshotRef.current()");
+    expectSourceToInclude(source, "[activeHistoryScope, workspaceDomainRevision]");
   });
 });
