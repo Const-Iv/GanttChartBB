@@ -699,8 +699,10 @@ const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE = 40;
 const BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE = 100;
-const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 24;
-const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 24;
+const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 180;
+const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 180;
+const GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT = GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT;
+const GANTT_GROUPED_ROW_RENDER_BATCH_SIZE = GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE;
 const GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT = 300;
 const GANTT_FLAT_ROW_RENDER_BATCH_SIZE = 300;
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
@@ -888,9 +890,14 @@ function ProjectApp() {
         scenario: createDefaultWorkspaceScenarioState(initialSnapshot.projectStartDate),
       })
   );
+  const [workspaceDomainRevision, bumpWorkspaceDomainRevision] = useReducer(
+    (value: number) => value + 1,
+    0
+  );
 
   const updateWorkspaceDomain = useCallback((updater: (previous: WorkspaceDomainState) => WorkspaceDomainState) => {
     dispatchWorkspaceCommand({ type: "update-domain", updater });
+    bumpWorkspaceDomainRevision();
   }, []);
 
   const updateWorkspaceView = useCallback((updater: (previous: WorkspaceViewState) => WorkspaceViewState) => {
@@ -1669,8 +1676,8 @@ function ProjectApp() {
   const [paymentReconciliationEndDate, setPaymentReconciliationEndDate] = useState<Date | null>(null);
   const [paymentReconciliationPeriodId, setPaymentReconciliationPeriodId] = useState("");
   const [budgetDetailVisibleCount, setBudgetDetailVisibleCount] = useState(BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE);
-  const [ganttGroupedRootRenderLimit, setGanttGroupedRootRenderLimit] = useState(
-    GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT
+  const [ganttGroupedRowRenderLimit, setGanttGroupedRowRenderLimit] = useState(
+    GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT
   );
   const [ganttFlatRowRenderLimit, setGanttFlatRowRenderLimit] = useState(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2677,6 +2684,7 @@ function ProjectApp() {
         }),
       });
       seedPreviousEntitiesFromSnapshot(hydratedDomain);
+      historySnapshotRef.current = hydratedDomain;
       prevProjectMetaRef.current = {
         name: hydratedDomain.projectName,
         startDate: hydratedDomain.projectStartDate.toISOString(),
@@ -8078,60 +8086,130 @@ function ProjectApp() {
     });
   }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
 
-  const ganttGroupedRootTaskCount = useMemo(() => {
-    let count = 0;
-    ganttRenderableGroups.forEach(group => {
-      if (group.isCollapsed) return;
-      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
-      count += rootTasks.length;
-    });
-    return count;
-  }, [ganttRenderableGroups, visibleRootTasksByGroupId]);
-
-  const ganttGroupedRootTasksSignature = useMemo(() => {
+  const ganttGroupedRowsSignature = useMemo(() => {
     const parts: string[] = [];
     ganttRenderableGroups.forEach(group => {
-      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
       const collapseState = group.isCollapsed ? "collapsed" : "expanded";
-      parts.push(`${group.id}:${collapseState}:${rootTasks.map(task => task.id).join(",")}`);
+      parts.push(`${group.id}:${collapseState}`);
+    });
+    visibleTasks.forEach(task => {
+      const collapseState = task.isCollapsed ? "collapsed" : "expanded";
+      parts.push(`${task.id}:${collapseState}`);
     });
     return parts.join("|");
-  }, [ganttRenderableGroups, visibleRootTasksByGroupId]);
+  }, [ganttRenderableGroups, visibleTasks]);
 
-  const renderedRootTasksByGroupId = useMemo(() => {
-    if (ganttPresentationMode !== "grouped") return visibleRootTasksByGroupId;
+  const {
+    rootTasksByGroupId: renderedRootTasksByGroupId,
+    childrenByParentId: renderedChildrenByParentId,
+    renderedRowCount: ganttGroupedRenderedRowCount,
+    totalRowCount: ganttGroupedRowCount,
+    renderedRowCountByGroupId: ganttGroupedRenderedRowCountByGroupId,
+    totalRowCountByGroupId: ganttGroupedRowCountByGroupId,
+  } = useMemo(() => {
+    if (ganttPresentationMode !== "grouped") {
+      const visibleRowCount = visibleTasks.length;
+      return {
+        rootTasksByGroupId: visibleRootTasksByGroupId,
+        childrenByParentId: visibleChildrenByParentId,
+        renderedRowCount: visibleRowCount,
+        totalRowCount: visibleRowCount,
+        renderedRowCountByGroupId: new Map<string, number>(),
+        totalRowCountByGroupId: new Map<string, number>(),
+      };
+    }
 
-    const map = new Map<string, Task[]>();
-    let remainingRootTasks = ganttGroupedRootRenderLimit;
+    const rootTasksByGroupId = new Map<string, Task[]>();
+    const childrenByParentId = new Map<string, Task[]>();
+    const renderedRowCountByGroupId = new Map<string, number>();
+    const totalRowCountByGroupId = new Map<string, number>();
+    let remainingRows = ganttGroupedRowRenderLimit;
+    let renderedRowCount = 0;
+    let totalRowCount = 0;
+
+    const countVisibleRows = (task: Task): number => {
+      if (task.isCollapsed) return 1;
+      const children = visibleChildrenByParentId.get(task.id) ?? [];
+      return children.reduce((sum, child) => sum + countVisibleRows(child), 1);
+    };
+
+    const appendTaskRows = (task: Task): number => {
+      if (remainingRows <= 0) return 0;
+      remainingRows -= 1;
+      let taskRenderedRows = 1;
+
+      if (task.isCollapsed) {
+        return taskRenderedRows;
+      }
+
+      const children = visibleChildrenByParentId.get(task.id) ?? [];
+      children.forEach(child => {
+        if (remainingRows <= 0) return;
+        const renderedChildren = childrenByParentId.get(task.id) ?? [];
+        renderedChildren.push(child);
+        childrenByParentId.set(task.id, renderedChildren);
+        taskRenderedRows += appendTaskRows(child);
+      });
+
+      return taskRenderedRows;
+    };
 
     ganttRenderableGroups.forEach(group => {
       if (group.isCollapsed) {
-        map.set(group.id, []);
+        rootTasksByGroupId.set(group.id, []);
+        renderedRowCountByGroupId.set(group.id, 0);
+        totalRowCountByGroupId.set(group.id, 0);
         return;
       }
+
       const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
-      if (remainingRootTasks <= 0) {
-        map.set(group.id, []);
-        return;
-      }
-      const renderedRootTasks = rootTasks.slice(0, remainingRootTasks);
-      remainingRootTasks -= renderedRootTasks.length;
-      map.set(group.id, renderedRootTasks);
+      const groupTotalRowCount = rootTasks.reduce(
+        (sum, task) => sum + countVisibleRows(task),
+        0
+      );
+      const renderedRootTasks: Task[] = [];
+      let groupRenderedRowCount = 0;
+
+      rootTasks.forEach(task => {
+        if (remainingRows <= 0) return;
+        renderedRootTasks.push(task);
+        groupRenderedRowCount += appendTaskRows(task);
+      });
+
+      totalRowCount += groupTotalRowCount;
+      renderedRowCount += groupRenderedRowCount;
+      rootTasksByGroupId.set(group.id, renderedRootTasks);
+      renderedRowCountByGroupId.set(group.id, groupRenderedRowCount);
+      totalRowCountByGroupId.set(group.id, groupTotalRowCount);
     });
 
-    return map;
-  }, [ganttGroupedRootRenderLimit, ganttPresentationMode, ganttRenderableGroups, visibleRootTasksByGroupId]);
+    return {
+      rootTasksByGroupId,
+      childrenByParentId,
+      renderedRowCount,
+      totalRowCount,
+      renderedRowCountByGroupId,
+      totalRowCountByGroupId,
+    };
+  }, [
+    ganttGroupedRowRenderLimit,
+    ganttPresentationMode,
+    ganttRenderableGroups,
+    visibleChildrenByParentId,
+    visibleRootTasksByGroupId,
+    visibleTasks,
+  ]);
 
   const ganttGroupedHasMoreRows =
-    ganttPresentationMode === "grouped" && ganttGroupedRootRenderLimit < ganttGroupedRootTaskCount;
+    ganttPresentationMode === "grouped" && ganttGroupedRenderedRowCount < ganttGroupedRowCount;
   const ganttGroupedRenderComplete = !ganttGroupedHasMoreRows;
 
   useEffect(() => {
-    setGanttGroupedRootRenderLimit(GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT);
-  }, [activeTab, ganttGroupedRootTasksSignature, ganttPresentationMode]);
+    setGanttGroupedRowRenderLimit(GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT);
+  }, [activeTab, ganttGroupedRowsSignature, ganttPresentationMode]);
 
   useEffect(() => {
-    const currentSnapshot = createSnapshot();
+    const currentSnapshot = createSnapshotRef.current();
     if (isApplyingHistoryRef.current) {
       historySnapshotRef.current = currentSnapshot;
       isApplyingHistoryRef.current = false;
@@ -8154,7 +8232,7 @@ function ProjectApp() {
       }
     }
     historySnapshotRef.current = currentSnapshot;
-  }, [activeHistoryScope, createSnapshot]);
+  }, [activeHistoryScope, workspaceDomainRevision]);
 
   const applyModuleHistory = useCallback(
     (direction: HistoryDirection) => {
@@ -15993,8 +16071,10 @@ function ProjectApp() {
     const isEditingName = editingNameId === task.id;
 
     // Найти подзадачи, отсортированные по order
-    const children = allowVerticalReorder ? visibleChildrenByParentId.get(task.id) ?? [] : [];
+    const allChildren = allowVerticalReorder ? visibleChildrenByParentId.get(task.id) ?? [] : [];
+    const children = allowVerticalReorder ? renderedChildrenByParentId.get(task.id) ?? [] : [];
     const hasVisibleChildren = allowVerticalReorder && !task.isCollapsed && children.length > 0;
+    const hasDeferredChildren = allowVerticalReorder && !task.isCollapsed && children.length < allChildren.length;
 
     // Определяем тип задачи для визуальных стилей
     const isEpic = !isTimelineView && task.isParent && task.level === 0;
@@ -18039,15 +18119,17 @@ function ProjectApp() {
                 {renderTask(child, index === 0 ? null : children[index - 1].id, viewMode)}
               </React.Fragment>
             ))}
-            <div className="relative h-2">
-            <InsertTaskLine
+            {!hasDeferredChildren && (
+              <div className="relative h-2">
+              <InsertTaskLine
                 afterTaskId={children[children.length - 1].id}
-              groupId={task.groupId}
+                groupId={task.groupId}
                 parentId={task.id}
                 level={task.level + 1}
                 source="after-children"
-            />
-            </div>
+              />
+              </div>
+            )}
           </>
         )}
       </React.Fragment>
@@ -27888,7 +27970,9 @@ function ProjectApp() {
                     {!group.isCollapsed && (() => {
                       const allRootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
                       const rootTasks = renderedRootTasksByGroupId.get(group.id) ?? [];
-                      const hasDeferredRootTasks = rootTasks.length < allRootTasks.length;
+                      const renderedGroupRowCount = ganttGroupedRenderedRowCountByGroupId.get(group.id) ?? rootTasks.length;
+                      const totalGroupRowCount = ganttGroupedRowCountByGroupId.get(group.id) ?? allRootTasks.length;
+                      const hasDeferredRows = renderedGroupRowCount < totalGroupRowCount;
                       
                       return (
                         <>
@@ -27908,7 +27992,7 @@ function ProjectApp() {
                               {rootTasks.map((task, index) =>
                                 renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
                               )}
-                              {!hasDeferredRootTasks && (
+                              {!hasDeferredRows && (
                                 <div className="relative h-2">
                                 <InsertTaskLine
                                   afterTaskId={rootTasks[rootTasks.length - 1].id}
@@ -27919,10 +28003,10 @@ function ProjectApp() {
                                 />
                                 </div>
                               )}
-                              {hasDeferredRootTasks && (
+                              {hasDeferredRows && (
                                 <div
                                   className="flex h-8 items-center border-b border-brand-gray/60 bg-white text-[10px] text-brand-black/45"
-                                  data-gantt-deferred-roots="true"
+                                  data-gantt-deferred-rows="true"
                                 >
                                   <div
                                     className="sticky left-0 flex items-center gap-2 border-r border-brand-gray/60 bg-white px-4"
@@ -27937,11 +28021,11 @@ function ProjectApp() {
                                       onMouseDown={stopMouseDown}
                                       onPointerDown={(event) => {
                                         event.stopPropagation();
-                                        setGanttGroupedRootRenderLimit(count => count + GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE);
+                                        setGanttGroupedRowRenderLimit(count => count + GANTT_GROUPED_ROW_RENDER_BATCH_SIZE);
                                       }}
                                       onClick={(event) => {
                                         if (event.detail === 0) {
-                                          setGanttGroupedRootRenderLimit(count => count + GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE);
+                                          setGanttGroupedRowRenderLimit(count => count + GANTT_GROUPED_ROW_RENDER_BATCH_SIZE);
                                         }
                                       }}
                                       className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
@@ -27950,7 +28034,7 @@ function ProjectApp() {
                                     </button>
                                   </div>
                                   <div className="px-4">
-                                    {rootTasks.length} из {allRootTasks.length}
+                                    {renderedGroupRowCount} из {totalGroupRowCount}
                                   </div>
                                 </div>
                               )}
