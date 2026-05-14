@@ -203,6 +203,7 @@ import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
+import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -1649,6 +1650,7 @@ function ProjectApp() {
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
   const [timeDoctorColumnMappingExpanded, setTimeDoctorColumnMappingExpanded] = useState(false);
+  const [timeDoctorEffectSummaryCollapsed, setTimeDoctorEffectSummaryCollapsed] = useState(false);
   const [timeDoctorIncludedVisibleCount, setTimeDoctorIncludedVisibleCount] = useState(
     TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
   );
@@ -6145,6 +6147,7 @@ function ProjectApp() {
     setTimeDoctorImportError(null);
     setTimeDoctorPreview(null);
     setTimeDoctorColumnMappingExpanded(false);
+    setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
@@ -6159,6 +6162,7 @@ function ProjectApp() {
       const preview = buildTimeDoctorPreview(csvText, file.name);
       setTimeDoctorPreview(preview);
       setTimeDoctorImportStep("tasks");
+      setTimeDoctorEffectSummaryCollapsed(false);
       setTimeDoctorDecisionSearch({});
       setTimeDoctorConflictResolutionByKey({});
     } catch (error) {
@@ -6180,6 +6184,7 @@ function ProjectApp() {
     setPaymentImportShowColumnMapping(false);
     setTimeDoctorPreview(null);
     setTimeDoctorColumnMappingExpanded(false);
+    setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorImportError(null);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
@@ -6199,6 +6204,7 @@ function ProjectApp() {
     });
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
+    setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
     setTimeDoctorBlockedVisibleCount(0);
@@ -6702,6 +6708,7 @@ function ProjectApp() {
     setTimeDoctorPreview(null);
     setTimeDoctorImportStep("tasks");
     setTimeDoctorColumnMappingExpanded(false);
+    setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
   };
@@ -6760,6 +6767,7 @@ function ProjectApp() {
     setTimeDoctorImportError(null);
     setTimeDoctorImportStep("tasks");
     setTimeDoctorColumnMappingExpanded(false);
+    setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorIncludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorExcludedVisibleCount(0);
     setTimeDoctorBlockedVisibleCount(0);
@@ -20231,67 +20239,13 @@ function ProjectApp() {
                 )}
 
                 {timeDoctorImportEffectSummary && (
-                  <div
-                    className="shrink-0 border border-brand-gray rounded-md px-3 py-2 text-[11px]"
-                    data-testid="time-doctor-effect-summary"
-                  >
-                    <div>
-                      <div>
-                        <div className="text-xs font-semibold text-brand-black">Итог применения Time Doctor</div>
-                        <div className="text-[10px] text-brand-black/55">
-                          Только часы, которые реально изменят проект после выбора задач и политики конфликтов.
-                        </div>
-                      </div>
-                      <div className="mt-2 grid grid-cols-[minmax(160px,1fr)_96px_112px] gap-3 border-y border-brand-gray/60 bg-surface-muted/40 px-2 py-1.5">
-                        <div className="min-w-0">
-                          <div className="text-[10px] text-brand-black/55">Сотрудников</div>
-                          <div
-                            className="text-xs font-semibold text-brand-black"
-                            data-testid="time-doctor-effect-employees"
-                          >
-                            {timeDoctorImportEffectSummary.employeeCount}
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-[10px] text-brand-black/55">Часы</div>
-                          <div
-                            className="text-xs font-semibold text-brand-black"
-                            data-testid="time-doctor-effect-hours"
-                          >
-                            {formatHoursValue(timeDoctorImportEffectSummary.totalHours)}
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-[10px] text-brand-black/55">Начисление</div>
-                          <div
-                            className="text-xs font-semibold text-brand-black"
-                            data-testid="time-doctor-effect-amount"
-                          >
-                            {formatMoney(timeDoctorImportEffectSummary.totalAmount)}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    {timeDoctorImportEffectSummary.rows.length > 0 ? (
-                      <div className="divide-y divide-brand-gray/60">
-                        {timeDoctorImportEffectSummary.rows.map(row => (
-                          <div
-                            key={row.resourceId}
-                            className="grid grid-cols-[minmax(160px,1fr)_96px_112px] gap-3 px-2 py-1.5 text-[10px]"
-                            data-testid="time-doctor-effect-row"
-                          >
-                            <div className="truncate text-brand-black">{row.resourceName}</div>
-                            <div className="text-right text-brand-black/70">{formatHoursValue(row.hours)} ч</div>
-                            <div className="text-right text-brand-black/70">{formatMoney(row.amount)}</div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="mt-2 border-t border-brand-gray/60 pt-2 text-[10px] text-brand-black/45">
-                        Нет применяемых часов по выбранным задачам.
-                      </div>
-                    )}
-                  </div>
+                  <TimeDoctorEffectSummaryPanel
+                    summary={timeDoctorImportEffectSummary}
+                    collapsed={timeDoctorEffectSummaryCollapsed}
+                    onToggleCollapsed={() => setTimeDoctorEffectSummaryCollapsed(collapsed => !collapsed)}
+                    formatHoursValue={formatHoursValue}
+                    formatMoney={formatMoney}
+                  />
                 )}
 
                 <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-hidden">
