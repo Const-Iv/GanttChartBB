@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { buildProjectRollupFromTasks } from "@/lib/schedule/recalculateProject";
 import { formatDateKey } from "@/lib/schedule/dates";
-import type { Task } from "@/lib/types";
-import { applyTimeDoctorActualWindow } from "@/lib/import/timeDoctorActualWindow";
+import type { Task, TaskAssignment } from "@/lib/types";
+import {
+  applyTimeDoctorActualSegments,
+  applyTimeDoctorActualWindow,
+  collectTaskActualDaily,
+} from "@/lib/import/timeDoctorActualWindow";
 
 const makeTask = (overrides: Partial<Task> & Pick<Task, "id" | "name" | "startDate" | "duration">): Task => ({
   id: overrides.id,
@@ -84,5 +88,114 @@ describe("timeDoctorActualWindow", () => {
 
     expect(formatDateKey(updatedTask.actualStart!)).toBe("2026-05-18");
     expect(updatedTask.actualFinish).toBeNull();
+  });
+
+  it("uses actualDaily as the authoritative task segment profile for Time Doctor imports", () => {
+    const task = makeTask({
+      id: "task-existing",
+      name: "Existing task",
+      startDate: new Date("2026-05-10T00:00:00.000Z"),
+      duration: 1,
+      work: 3,
+      constraintType: "ASAP",
+      constraintDate: null,
+    });
+
+    const updatedTask = applyTimeDoctorActualSegments(task, {
+      "2026-05-10": 1,
+      "2026-05-11": 1,
+      "2026-05-13": 1,
+    });
+
+    expect(formatDateKey(updatedTask.startDate)).toBe("2026-05-10");
+    expect(updatedTask.duration).toBe(3);
+    expect(updatedTask.breakDates).toEqual(["2026-05-12"]);
+    expect(updatedTask.manualWorkingDates).toEqual(["2026-05-10"]);
+    expect(updatedTask.constraintType).toBe("MSO");
+    expect(formatDateKey(updatedTask.constraintDate!)).toBe("2026-05-10");
+    expect(formatDateKey(updatedTask.actualStart!)).toBe("2026-05-10");
+    expect(formatDateKey(updatedTask.actualFinish!)).toBe("2026-05-13");
+    expect(updatedTask.segments?.map(segment => formatDateKey(segment.startDate))).toEqual([
+      "2026-05-10",
+      "2026-05-11",
+      "2026-05-13",
+    ]);
+    expect(updatedTask.segments?.map(segment => segment.duration)).toEqual([1, 1, 1]);
+    expect(updatedTask.segments?.map(segment => segment.loadHours)).toEqual([1, 1, 1]);
+  });
+
+  it("sums actualDaily by task so Gantt segments match the same task-level fact used by load and budget", () => {
+    const assignments: TaskAssignment[] = [
+      {
+        taskId: "task-existing",
+        resourceId: "resource-1",
+        units: 100,
+        actualHours: 2,
+        actualDaily: {
+          "2026-05-10": 1,
+          "2026-05-11": 1,
+        },
+      },
+      {
+        taskId: "task-existing",
+        resourceId: "resource-2",
+        units: 100,
+        actualHours: 1,
+        actualDaily: {
+          "2026-05-11": 1,
+        },
+      },
+      {
+        taskId: "other-task",
+        resourceId: "resource-1",
+        units: 100,
+        actualHours: 4,
+        actualDaily: {
+          "2026-05-13": 4,
+        },
+      },
+    ];
+
+    expect(collectTaskActualDaily("task-existing", assignments)).toEqual({
+      "2026-05-10": 1,
+      "2026-05-11": 2,
+    });
+  });
+
+  it("marks actual segments done when the imported task is completed", () => {
+    const task = makeTask({
+      id: "task-done",
+      name: "Done task",
+      startDate: new Date("2026-05-11T00:00:00.000Z"),
+      duration: 1,
+      status: "done",
+      progress: 100,
+    });
+
+    const updatedTask = applyTimeDoctorActualSegments(task, {
+      "2026-05-11": 1,
+      "2026-05-13": 1,
+    });
+
+    expect(updatedTask.segments?.map(segment => segment.status)).toEqual(["done", "done"]);
+  });
+
+  it("ignores invalid and zero daily values when deriving actual segments and window", () => {
+    const task = makeTask({
+      id: "task-filtered",
+      name: "Filtered task",
+      startDate: new Date("2026-05-11T00:00:00.000Z"),
+      duration: 1,
+    });
+
+    const updatedTask = applyTimeDoctorActualSegments(task, {
+      "2026-05-12": 0,
+      "2026-05-13": 1,
+      broken: 2,
+    });
+
+    expect(formatDateKey(updatedTask.actualStart!)).toBe("2026-05-13");
+    expect(formatDateKey(updatedTask.actualFinish!)).toBe("2026-05-13");
+    expect(updatedTask.segments?.map(segment => formatDateKey(segment.startDate))).toEqual(["2026-05-13"]);
   });
 });
