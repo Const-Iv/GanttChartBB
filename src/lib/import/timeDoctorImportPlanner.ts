@@ -165,6 +165,26 @@ export type TimeDoctorImportEffectSummary = {
   rows: TimeDoctorImportEffectSummaryRow[];
 };
 
+export const getNextTimeDoctorImportStep = ({
+  currentStep,
+  newResourceCount,
+  completedConflictCount,
+}: {
+  currentStep: TimeDoctorImportStep;
+  newResourceCount: number;
+  completedConflictCount: number;
+}): TimeDoctorImportStep | null => {
+  if (currentStep === "tasks") {
+    if (newResourceCount > 0) return "staff";
+    if (completedConflictCount > 0) return "resolve";
+    return null;
+  }
+  if (currentStep === "staff") {
+    return completedConflictCount > 0 ? "resolve" : null;
+  }
+  return null;
+};
+
 export type TimeDoctorDecisionHeuristic = {
   suggestedInclude: boolean;
   canOverride: boolean;
@@ -1105,8 +1125,12 @@ const pickAutoTargetTaskId = (
   candidates: TimeDoctorTaskMatchCandidate[],
   options?: { tasksById?: Map<string, Task>; dateKeys?: string[] }
 ): string | null => {
-  const exactCandidates = candidates.filter(candidate => candidate.kind === "exact");
-  const highConfidenceSimilar = candidates.filter(
+  const autoEligibleCandidates = candidates.filter(candidate => {
+    const task = options?.tasksById?.get(candidate.id);
+    return !(candidate.scope === "project" && task?.status === "done");
+  });
+  const exactCandidates = autoEligibleCandidates.filter(candidate => candidate.kind === "exact");
+  const highConfidenceSimilar = autoEligibleCandidates.filter(
     candidate => candidate.kind === "similar" && candidate.score >= HIGH_CONFIDENCE_MATCH_SCORE
   );
   if (exactCandidates.length === 1) return exactCandidates[0].id;
