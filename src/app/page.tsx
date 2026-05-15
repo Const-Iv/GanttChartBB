@@ -423,6 +423,7 @@ const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
 const segmentedShellClassName = "inline-flex items-center rounded-md border border-brand-gray/80 bg-white p-1";
 const segmentedButtonBaseClassName = "inline-flex h-7 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors";
+const segmentedButtonCompactClassName = "inline-flex h-7 items-center justify-center gap-1 rounded px-2 text-[11px] font-medium transition-colors";
 const segmentedButtonIdleClassName = "text-brand-black/60 hover:bg-surface-muted hover:text-brand-black";
 const segmentedButtonActiveClassName = "bg-brand-yellow text-brand-black";
 const segmentedButtonDisabledClassName = "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
@@ -24929,19 +24930,18 @@ function ProjectApp() {
       {/* Top Application Header */}
       <header
         key="project-header"
-        className="bb-app-header order-10 relative z-30 flex shrink-0 flex-col gap-2 overflow-visible px-4 py-2 xl:px-6"
+        className="bb-app-header order-10 relative z-30 flex shrink-0 flex-col gap-1.5 overflow-visible px-3 py-1.5 xl:px-4"
       >
-        <div className="grid w-full min-w-0 gap-3 min-[1024px]:grid-cols-[minmax(0,1fr)_auto_300px] min-[1024px]:items-center">
-          <div className="flex min-w-0 items-center gap-3" data-testid="project-header-brand-group">
-            {/* Company Logo - Larger */}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-[220px] flex-1 items-center gap-2" data-testid="project-header-brand-group">
             <Image
               src={withBasePath("/logo-bb.png")}
               alt="Business Booster Logo"
-              width={110}
-              height={50}
+              width={82}
+              height={37}
               priority
               className="flex-shrink-0 object-contain"
-              style={{ width: 110, height: "auto" }}
+              style={{ width: 82, height: "auto" }}
             />
 
             <button
@@ -24950,11 +24950,11 @@ function ProjectApp() {
               onClick={() => {
                 window.location.href = withBasePath("/");
               }}
-              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray/80 bg-white text-brand-black/70 transition-colors hover:bg-surface-muted hover:text-brand-black"
+              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray/80 bg-white text-brand-black/70 transition-colors hover:bg-surface-muted hover:text-brand-black"
               title="Все проекты"
               aria-label="Все проекты"
             >
-              <Folders className="w-4 h-4" />
+              <Folders className="h-3.5 w-3.5" />
             </button>
 
             {/* Editable Project Name */}
@@ -24979,7 +24979,7 @@ function ProjectApp() {
                   }
                 }}
                 autoFocus
-                className="min-w-0 flex-1 truncate border-b-2 border-brand-yellow bg-transparent px-1 text-xl font-semibold text-brand-black focus:outline-none sm:max-w-[360px] xl:text-2xl"
+                className="min-w-0 flex-1 truncate border-b-2 border-brand-yellow bg-transparent px-1 text-lg font-semibold leading-tight text-brand-black focus:outline-none sm:max-w-[340px]"
               />
             ) : (
               <button
@@ -24990,14 +24990,14 @@ function ProjectApp() {
                     ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
                     : projectName
                 }
-                className="min-w-0 flex-1 truncate text-left text-xl font-semibold text-brand-black transition-colors hover:text-brand-yellow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-brand-black sm:max-w-[360px] xl:text-2xl"
+                className="min-w-0 flex-1 truncate text-left text-lg font-semibold leading-tight text-brand-black transition-colors hover:text-brand-yellow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-brand-black sm:max-w-[340px]"
               >
                 {projectName}
               </button>
             )}
 
             {isProjectArchived && (
-              <div className="flex shrink-0 items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md">
+              <div className="flex shrink-0 items-center gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1">
                 <span className="text-[11px] font-semibold text-red-700">
                   Проект в архиве (только просмотр)
                 </span>
@@ -25005,7 +25005,7 @@ function ProjectApp() {
             )}
           </div>
           <div
-            className="flex min-w-0 flex-wrap items-center gap-1 rounded-md border border-brand-gray/80 bg-white p-1 min-[1024px]:justify-end"
+            className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-brand-gray/80 bg-white p-1"
             data-testid="project-header-date-group"
           >
             <button
@@ -25099,7 +25099,7 @@ function ProjectApp() {
           </div>
           <div
             data-testid="project-header-progress-summary"
-            className={`grid h-7 w-full max-w-[300px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs min-[1024px]:justify-self-end ${
+            className={`grid h-7 w-full max-w-[260px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs ${
               projectProgressDelta.status === "unknown"
                 ? "bg-white text-brand-black"
                 : projectProgressDelta.status === "behind"
@@ -25147,7 +25147,31 @@ function ProjectApp() {
             </div>
           </div>
         </div>
-        <div className="grid w-full min-w-0 gap-2 min-[1360px]:grid-cols-[minmax(0,1fr)_auto] min-[1360px]:items-center">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+          <div className={`${segmentedShellClassName} min-w-0 flex-shrink flex-wrap`} data-testid="project-header-tabs">
+          {mainTabs.map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              data-testid={`project-tab-${tab.id}`}
+              aria-pressed={
+                tab.id === "dict"
+                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
+                  : activeTab === tab.id
+              }
+              className={`${segmentedButtonBaseClassName} ${
+                (tab.id === "dict"
+                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
+                  : activeTab === tab.id)
+                  ? segmentedButtonActiveClassName
+                  : segmentedButtonIdleClassName
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+          </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="project-header-control-group">
             <div className={segmentedShellClassName}>
               <button
@@ -25181,30 +25205,6 @@ function ProjectApp() {
                 Scenarios
               </button>
             </div>
-          </div>
-          <div className={`${segmentedShellClassName} flex-shrink-0 flex-wrap min-[1360px]:justify-end`} data-testid="project-header-tabs">
-          {mainTabs.map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              data-testid={`project-tab-${tab.id}`}
-              aria-pressed={
-                tab.id === "dict"
-                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
-                  : activeTab === tab.id
-              }
-              className={`${segmentedButtonBaseClassName} ${
-                (tab.id === "dict"
-                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
-                  : activeTab === tab.id)
-                  ? segmentedButtonActiveClassName
-                  : segmentedButtonIdleClassName
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
           </div>
         </div>
       </header>
@@ -27433,50 +27433,60 @@ function ProjectApp() {
                     </button>
                   ))}
                 </div>
-                <div className={segmentedShellClassName}>
+                <div className={segmentedShellClassName} data-testid="gantt-collapse-controls">
                   <button
                     onClick={() => setCollapseLastWeek(prev => !prev)}
                     aria-pressed={collapseLastWeek}
+                    aria-label="Свернуть последнюю неделю (7 дн.)"
+                    title="Свернуть последнюю неделю (7 дн.)"
                     disabled={!canEditTimelineDates}
-                    className={`${segmentedButtonBaseClassName} ${
+                    className={`${segmentedButtonCompactClassName} ${
                       collapseLastWeek ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
                     } ${segmentedButtonDisabledClassName}`}
                   >
-                    Свернуть последнюю неделю (7 дн.)
+                    7 дн.
                   </button>
                   <button
                     onClick={() => setCollapseOlderPeriod(prev => !prev)}
                     aria-pressed={collapseOlderPeriod}
+                    aria-label="Свернуть более раннее"
+                    title="Свернуть более раннее"
                     disabled={!canEditTimelineDates}
-                    className={`${segmentedButtonBaseClassName} ${
+                    className={`${segmentedButtonCompactClassName} ${
                       collapseOlderPeriod ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
                     } ${segmentedButtonDisabledClassName}`}
                   >
-                    Свернуть более раннее
+                    Ранее
                   </button>
                   <button
                     type="button"
                     onClick={() => setAllTopLevelEpicsCollapsed(true)}
+                    aria-label="Свернуть эпики"
+                    title="Свернуть эпики"
                     disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
-                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    className={`${segmentedButtonCompactClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                   >
-                    Свернуть эпики
+                    Эпики
                   </button>
                   <button
                     type="button"
                     onClick={() => setAllGroupsCollapsed(true)}
+                    aria-label="Свернуть группы"
+                    title="Свернуть группы"
                     disabled={!hasGroups || areAllGroupsCollapsed}
-                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    className={`${segmentedButtonCompactClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                   >
-                    Свернуть группы
+                    Группы
                   </button>
                   <button
                     type="button"
                     onClick={expandAllGroupsAndEpics}
+                    aria-label="Развернуть всё"
+                    title="Развернуть всё"
                     disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
-                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    className={`${segmentedButtonCompactClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                   >
-                    Развернуть всё
+                    Всё
                   </button>
                 </div>
               </div>
@@ -27582,50 +27592,60 @@ function ProjectApp() {
                   </button>
                 ))}
               </div>
-              <div className={segmentedShellClassName}>
+              <div className={segmentedShellClassName} data-testid="timeline-collapse-controls">
                 <button
                   onClick={() => setCollapseLastWeek(prev => !prev)}
                   aria-pressed={collapseLastWeek}
+                  aria-label="Свернуть последнюю неделю (7 дн.)"
+                  title="Свернуть последнюю неделю (7 дн.)"
                   disabled={!canEditTimelineDates}
-                  className={`${segmentedButtonBaseClassName} ${
+                  className={`${segmentedButtonCompactClassName} ${
                     collapseLastWeek ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
                   } ${segmentedButtonDisabledClassName}`}
                 >
-                  Свернуть последнюю неделю (7 дн.)
+                  7 дн.
                 </button>
                 <button
                   onClick={() => setCollapseOlderPeriod(prev => !prev)}
                   aria-pressed={collapseOlderPeriod}
+                  aria-label="Свернуть более раннее"
+                  title="Свернуть более раннее"
                   disabled={!canEditTimelineDates}
-                  className={`${segmentedButtonBaseClassName} ${
+                  className={`${segmentedButtonCompactClassName} ${
                     collapseOlderPeriod ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
                   } ${segmentedButtonDisabledClassName}`}
                 >
-                  Свернуть более раннее
+                  Ранее
                 </button>
                 <button
                   type="button"
                   onClick={() => setAllTopLevelEpicsCollapsed(true)}
+                  aria-label="Свернуть эпики"
+                  title="Свернуть эпики"
                   disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
-                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  className={`${segmentedButtonCompactClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                 >
-                  Свернуть эпики
+                  Эпики
                 </button>
                 <button
                   type="button"
                   onClick={() => setAllGroupsCollapsed(true)}
+                  aria-label="Свернуть группы"
+                  title="Свернуть группы"
                   disabled={!hasGroups || areAllGroupsCollapsed}
-                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  className={`${segmentedButtonCompactClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                 >
-                  Свернуть группы
+                  Группы
                 </button>
                 <button
                   type="button"
                   onClick={expandAllGroupsAndEpics}
+                  aria-label="Развернуть всё"
+                  title="Развернуть всё"
                   disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
-                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  className={`${segmentedButtonCompactClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                 >
-                  Развернуть всё
+                  Всё
                 </button>
               </div>
             </div>
