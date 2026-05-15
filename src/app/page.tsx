@@ -353,13 +353,18 @@ import {
   type ActiveGanttDragPreview,
 } from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
+import {
+  collectDownstreamSuccessorIds,
+  collectEpicLeafTaskIds,
+  shiftTasksByCalendarDays,
+} from "@/lib/gantt/epicChainMove";
 import { buildMilestoneMarkers } from "@/lib/gantt/milestoneMarkers";
 import {
   resolveTaskTimingChangeFlow,
   type TaskTimingChangeChanges,
   type TaskTimingChangeMode,
 } from "@/lib/gantt/taskTimingChangeFlow";
-import { pinTasksToCurrentSchedule } from "@/lib/gantt/taskChainMove";
+import { pinTasksToCurrentSchedule, pinTasksToOwnStartDates } from "@/lib/gantt/taskChainMove";
 import { buildTimelineTaskRows, type TimelineSortMode } from "@/lib/gantt/timelineView";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
@@ -1781,11 +1786,14 @@ function ProjectApp() {
 
   // State для подтверждения переноса цепочки
   const [chainMovePrompt, setChainMovePrompt] = useState<{
+    scope: "task" | "epic";
     taskId: string;
     changes: TaskTimingChangeChanges;
     segments?: TaskSegment[];
     mode: TaskTimingChangeMode;
     deltaDays: number;
+    epicLeafTaskIds?: string[];
+    successorTaskIds?: string[];
   } | null>(null);
 
   // State для подтверждения переноса сценария в проект
@@ -7601,7 +7609,7 @@ function ProjectApp() {
     event: React.MouseEvent,
     segmentIndex?: number
   ) => {
-    if (task.isParent) return;
+    if (task.isParent && mode !== "move") return;
     event.preventDefault();
     event.stopPropagation();
     setGanttDragState(null);
@@ -9578,62 +9586,42 @@ function ProjectApp() {
 
   const shiftTasksByDelta = useCallback((taskIds: Set<string>, deltaDays: number) => {
     if (deltaDays === 0 || taskIds.size === 0) return;
-    setTasksData(prevTasks =>
-      prevTasks.map(task => {
-        if (!taskIds.has(task.id) || task.isParent) return task;
-        const nextConstraintDate = task.constraintDate
-          ? addCalendarDays(new Date(task.constraintDate), deltaDays)
-          : task.constraintDate;
-
-        if (task.segments && task.segments.length > 0) {
-          const normalizedSegments = normalizeTaskSegments(task.id, task.segments);
-          const shiftedSegments = shiftSegmentsByDays(normalizedSegments, deltaDays);
-          const schedule = buildTaskScheduleFromSegments(shiftedSegments, task.manualWorkingDates);
-          const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
-          return {
-            ...task,
-            startDate: schedule.startDate,
-            duration: schedule.duration,
-            breakDates: schedule.breakDates,
-            manualWorkingDates: schedule.manualWorkingDates,
-            segments: schedule.segments,
-            progress: nextProgress,
-            status: deriveTaskStatusFromProgress(nextProgress),
-            constraintDate: nextConstraintDate,
-          };
-        }
-
-        const nextStartDate = addCalendarDays(task.startDate, deltaDays);
-        const nextBreakDates =
-          task.breakDates && task.breakDates.length > 0
-            ? shiftBreakDatesByDays(task.breakDates, deltaDays)
-            : task.breakDates;
-        const nextManualWorkingDates =
-          task.manualWorkingDates && task.manualWorkingDates.length > 0
-            ? shiftManualWorkingDatesByDays(task.manualWorkingDates, deltaDays)
-            : task.manualWorkingDates;
-        return {
-          ...task,
-          startDate: nextStartDate,
-          breakDates: nextBreakDates,
-          manualWorkingDates: nextManualWorkingDates,
-          constraintDate: nextConstraintDate,
-        };
-      })
-    );
-  }, [
-    buildTaskScheduleFromSegments,
-    normalizeTaskSegments,
-    setTasksData,
-    shiftBreakDatesByDays,
-    shiftManualWorkingDatesByDays,
-    shiftSegmentsByDays,
-  ]);
+    setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, taskIds, deltaDays));
+  }, [setTasksData]);
 
   const pinTasksToCurrentStartDates = useCallback((taskIds: Set<string>) => {
     if (taskIds.size === 0) return;
     setTasksData(prevTasks => pinTasksToCurrentSchedule(prevTasks, taskIds, tasks));
   }, [setTasksData, tasks]);
+
+  const applyEpicTimingChange = useCallback((epicId: string, nextStart: Date) => {
+    const epic = tasks.find(item => item.id === epicId);
+    if (!epic || !epic.isParent) return false;
+
+    const deltaDays = getCalendarDayDiff(nextStart, epic.startDate);
+    if (deltaDays === 0) return false;
+
+    const epicLeafTaskIds = collectEpicLeafTaskIds(tasksData, epicId);
+    if (epicLeafTaskIds.size === 0) return false;
+
+    const sourceTaskIds = new Set([epicId, ...epicLeafTaskIds]);
+    const successorTaskIds = collectDownstreamSuccessorIds(tasksData, sourceTaskIds, sourceTaskIds);
+    if (successorTaskIds.size > 0) {
+      setChainMovePrompt({
+        scope: "epic",
+        taskId: epicId,
+        changes: { startDate: nextStart },
+        mode: "move",
+        deltaDays,
+        epicLeafTaskIds: [...epicLeafTaskIds],
+        successorTaskIds: [...successorTaskIds],
+      });
+      return false;
+    }
+
+    setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, epicLeafTaskIds, deltaDays, { pinStart: true }));
+    return true;
+  }, [getCalendarDayDiff, setTasksData, tasks, tasksData]);
 
   const applyTaskTimingChange = useCallback((
     taskId: string,
@@ -9697,6 +9685,7 @@ function ProjectApp() {
 
     if (flowDecision.kind === "confirm-chain") {
       setChainMovePrompt({
+        scope: "task",
         taskId,
         changes,
         segments: options?.segments,
@@ -9733,6 +9722,21 @@ function ProjectApp() {
   const confirmChainMove = useCallback((applyChain: boolean) => {
     if (!chainMovePrompt) return;
     const { taskId, changes, deltaDays, segments } = chainMovePrompt;
+    if (chainMovePrompt.scope === "epic") {
+      const epicLeafTaskIds = new Set(chainMovePrompt.epicLeafTaskIds ?? []);
+      const successorTaskIds = new Set(chainMovePrompt.successorTaskIds ?? []);
+      setTasksData(prevTasks => {
+        let shiftedTasks = shiftTasksByCalendarDays(prevTasks, epicLeafTaskIds, deltaDays, { pinStart: true });
+        if (applyChain && successorTaskIds.size > 0) {
+          shiftedTasks = shiftTasksByCalendarDays(shiftedTasks, successorTaskIds, deltaDays);
+        }
+        return applyChain
+          ? shiftedTasks
+          : pinTasksToOwnStartDates(shiftedTasks, successorTaskIds);
+      });
+      setChainMovePrompt(null);
+      return;
+    }
     const successors = getSuccessorIds(taskId);
     applyPendingTaskTimingChange(taskId, changes, segments);
     if (applyChain) {
@@ -9743,7 +9747,15 @@ function ProjectApp() {
       pinTasksToCurrentStartDates(new Set(successors));
     }
     setChainMovePrompt(null);
-  }, [applyPendingTaskTimingChange, chainMovePrompt, getSuccessorIds, pinTasksToCurrentStartDates, shiftTasksByDelta]);
+  }, [
+    applyPendingTaskTimingChange,
+    chainMovePrompt,
+    getSuccessorIds,
+    pinTasksToCurrentStartDates,
+    setTasksData,
+    shiftTasksByDelta,
+    tasks,
+  ]);
 
   const updateTaskType = (taskId: string, taskTypeId: string | null) => {
     const defaultResource = getDefaultResourceForTaskType(taskTypeId);
@@ -13129,7 +13141,7 @@ function ProjectApp() {
       }
       if (ganttInteraction.mode === "move" && !ganttInteractionMovedRef.current) {
         const clickCandidate = segmentClickCandidateRef.current;
-        if (clickCandidate && clickCandidate.taskId === task.id) {
+        if (!task.isParent && clickCandidate && clickCandidate.taskId === task.id) {
           openTaskDrawer(clickCandidate.taskId);
         }
         setGanttInteraction(null);
@@ -13168,19 +13180,23 @@ function ProjectApp() {
       }
 
       if (ganttInteraction.mode === "move") {
-        const applied = applyTaskTimingChange(
-          task.id,
-          {
-            startDate: preview.startDate,
-            constraintType: "MSO",
-            constraintDate: preview.startDate,
-            breakDates: preview.breakDates,
-            manualWorkingDates: preview.manualWorkingDates,
-          },
-          "move"
-        );
-        if (applied && task.segments && task.segments.length > 0 && preview.segments) {
-          updateTaskSegments(task.id, preview.segments);
+        if (task.isParent) {
+          applyEpicTimingChange(task.id, preview.startDate);
+        } else {
+          const applied = applyTaskTimingChange(
+            task.id,
+            {
+              startDate: preview.startDate,
+              constraintType: "MSO",
+              constraintDate: preview.startDate,
+              breakDates: preview.breakDates,
+              manualWorkingDates: preview.manualWorkingDates,
+            },
+            "move"
+          );
+          if (applied && task.segments && task.segments.length > 0 && preview.segments) {
+            updateTaskSegments(task.id, preview.segments);
+          }
         }
       } else if (ganttInteraction.mode === "resize-start") {
         if (autoDuration) {
@@ -13235,6 +13251,7 @@ function ProjectApp() {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [
+    applyEpicTimingChange,
     applyTaskTimingChange,
     ganttInteraction,
     getDragPreview,
@@ -13244,6 +13261,7 @@ function ProjectApp() {
     tasks,
     tasksData,
     updateTaskAutoDuration,
+    updateTaskSegments,
   ]);
 
   useEffect(() => {
@@ -17944,7 +17962,9 @@ function ProjectApp() {
                     disableCriticalPathMotion ? 'transition-none' : 'hover:shadow-md transition-all'
                   } ${
                     task.isParent
-                      ? 'cursor-default'
+                      ? canEditTimelineDates
+                        ? 'cursor-grab active:cursor-grabbing'
+                        : 'cursor-pointer'
                       : !canEditTimelineDates
                       ? 'cursor-pointer'
                       : isAltPressed
@@ -17967,9 +17987,20 @@ function ProjectApp() {
                   }}
                   title={`${displayProgressTitle} | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
-                    if (task.isParent || taskWorkingDates.length === 0) return;
+                    if (taskWorkingDates.length === 0) return;
                     const target = event.target as HTMLElement;
                     if (target.closest('[data-gantt-resize]')) return;
+                    if (task.isParent) {
+                      if (!canEditTimelineDates) return;
+                      segmentClickCandidateRef.current = {
+                        taskId: task.id,
+                        segmentIndex: segment.segmentIndex,
+                        clientX: event.clientX,
+                        clientY: event.clientY,
+                      };
+                      startTaskInteraction(task, "move", event, segment.segmentIndex);
+                      return;
+                    }
                     if (!canEditTimelineDates) {
                       segmentClickCandidateRef.current = {
                         taskId: task.id,
@@ -19305,6 +19336,7 @@ function ProjectApp() {
                     setResourceOverloadWarning(null);
                     if (warning.followUp.kind === "confirm-chain") {
                       setChainMovePrompt({
+                        scope: "task",
                         taskId: warning.taskId,
                         changes: warning.pendingChanges,
                         segments: warning.pendingSegments,
@@ -19438,14 +19470,14 @@ function ProjectApp() {
               Есть зависимые задачи
             </h3>
             <p className="text-sm text-brand-black/70 mb-4">
-              От задачи "{chainMoveTask.name}" зависят другие задачи. Что сделать?
+              От {chainMovePrompt.scope === "epic" ? "эпика" : "задачи"} "{chainMoveTask.name}" зависят другие задачи. Что сделать?
             </p>
             <div className="flex flex-col gap-2">
               <button
                 onClick={() => confirmChainMove(false)}
                 className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
               >
-                Переместить только эту задачу
+                {chainMovePrompt.scope === "epic" ? "Переместить только этот эпик" : "Переместить только эту задачу"}
               </button>
               <button
                 onClick={() => confirmChainMove(true)}
