@@ -7,6 +7,7 @@ import {
   buildTimeDoctorImportPreview,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
+  deriveTimeDoctorDecisionHeuristic,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
 } from "@/lib/import/timeDoctorImportPlanner";
@@ -925,6 +926,7 @@ describe("timeDoctorImportPlanner", () => {
           dateKeys: ["2026-03-02"],
           totalHours: 1,
           selectedTargetTaskId: "t-seq",
+          selectedCatalogTaskTypeId: null,
           targetCandidates: [],
           include: true,
           canOverride: true,
@@ -947,6 +949,7 @@ describe("timeDoctorImportPlanner", () => {
           dateKeys: ["2026-03-02"],
           totalHours: 2,
           selectedTargetTaskId: "t-seq",
+          selectedCatalogTaskTypeId: null,
           targetCandidates: [],
           include: true,
           canOverride: true,
@@ -1056,6 +1059,7 @@ describe("timeDoctorImportPlanner", () => {
           dateKeys: ["2026-03-02"],
           totalHours: 1,
           selectedTargetTaskId: "t-done-map",
+          selectedCatalogTaskTypeId: null,
           targetCandidates: [],
           include: true,
           canOverride: true,
@@ -1473,6 +1477,73 @@ describe("timeDoctorImportPlanner", () => {
     expect(candidateCounts[0]).toBeGreaterThan(0);
     expect(candidateCounts.slice(1).every(count => count === 0)).toBe(true);
     expect(elapsedMs).toBeLessThan(120);
+  });
+
+  it("показывает задачи каталога только в ручном поиске Time Doctor", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Монтаж видео", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-catalog-search.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+    expect(preview.decisions[0].selectedCatalogTaskTypeId).toBeNull();
+
+    const emptySearchCandidates = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "",
+      preview,
+      catalogTaskTypes: [{ id: "tt-video-edit", name: "Монтаж видео", preferredRoleIds: [] }],
+    });
+    expect(emptySearchCandidates).toHaveLength(0);
+
+    const manualSearchCandidates = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "монтаж",
+      preview,
+      catalogTaskTypes: [{ id: "tt-video-edit", name: "Монтаж видео", preferredRoleIds: [] }],
+    });
+
+    expect(manualSearchCandidates).toEqual([
+      expect.objectContaining({
+        id: "catalog-task-type:tt-video-edit",
+        taskName: "Монтаж видео",
+        kind: "manual",
+        scope: "catalog",
+        catalogTaskTypeId: "tt-video-edit",
+      }),
+    ]);
+  });
+
+  it("оставляет строку включенной после ручного выбора задачи из каталога", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка слайдов", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-catalog-include.csv",
+      tasks: [createTask({ id: "t-similar", name: "Проверка слайды", assignedResources: ["r-1"] })],
+      assignments: [createAssignment({ taskId: "t-similar", resourceId: "r-1" })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const decision = {
+      ...preview.decisions[0],
+      selectedTargetTaskId: null,
+      selectedCatalogTaskTypeId: "tt-slides-review",
+    };
+    const assessment = assessTimeDoctorDecision(decision, preview);
+
+    expect(deriveTimeDoctorDecisionHeuristic(decision, assessment)).toMatchObject({
+      suggestedInclude: true,
+      skipKind: null,
+    });
   });
 
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {
