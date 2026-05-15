@@ -390,6 +390,7 @@ import {
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
+  getNextTimeDoctorImportStep,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
   type TimeDoctorCollisionPolicy,
@@ -6335,7 +6336,10 @@ function ProjectApp() {
     });
   };
 
-  const finalizeTimeDoctorImport = (preview: TimeDoctorImportPreview) => {
+  const finalizeTimeDoctorImport = (
+    preview: TimeDoctorImportPreview,
+    completedConflicts: TimeDoctorCompletedConflict[] = []
+  ) => {
     const createdAt = Date.now();
     const createdDate = new Date();
     const resourcesNext = resources.map(resource => ({ ...resource }));
@@ -6616,7 +6620,7 @@ function ProjectApp() {
         if (isMarkDone) autoProgressSkipIds.add(updatedTask.id);
       });
 
-    timeDoctorCompletedConflicts.forEach(conflict => {
+    completedConflicts.forEach(conflict => {
       const resolvedResourceId = resourceIdMap.get(conflict.resourceId) || conflict.resourceId;
       const task = tasksByIdNext.get(conflict.taskId);
       if (!task) return;
@@ -6729,15 +6733,19 @@ function ProjectApp() {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
-    if (timeDoctorPreview.newResources.length > 0) {
-      setTimeDoctorImportStep("staff");
+    const nextStep = getNextTimeDoctorImportStep({
+      currentStep: "tasks",
+      newResourceCount: timeDoctorPreview.newResources.length,
+      completedConflictCount: timeDoctorCompletedConflicts.length,
+    });
+    if (nextStep) {
+      setTimeDoctorImportStep(nextStep);
       return;
     }
-    // Resolve step eliminated — completed task resolution is inline on Tasks step
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
-        finalizeTimeDoctorImport(timeDoctorPreview);
+        finalizeTimeDoctorImport(timeDoctorPreview, []);
       },
       { yieldBeforeRun: true }
     );
@@ -6747,11 +6755,19 @@ function ProjectApp() {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
-    // Resolve step eliminated — completed task resolution is inline on Tasks step
+    const nextStep = getNextTimeDoctorImportStep({
+      currentStep: "staff",
+      newResourceCount: timeDoctorPreview.newResources.length,
+      completedConflictCount: timeDoctorCompletedConflicts.length,
+    });
+    if (nextStep) {
+      setTimeDoctorImportStep(nextStep);
+      return;
+    }
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
-        finalizeTimeDoctorImport(timeDoctorPreview);
+        finalizeTimeDoctorImport(timeDoctorPreview, []);
       },
       { yieldBeforeRun: true }
     );
@@ -6762,7 +6778,7 @@ function ProjectApp() {
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
-        finalizeTimeDoctorImport(timeDoctorPreview);
+        finalizeTimeDoctorImport(timeDoctorPreview, timeDoctorCompletedConflicts);
       },
       { yieldBeforeRun: true }
     );

@@ -8,6 +8,7 @@ import {
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
+  getNextTimeDoctorImportStep,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
 } from "@/lib/import/timeDoctorImportPlanner";
@@ -78,6 +79,30 @@ const buildCsvWithHeader = (header: string[], rows: string[][]) =>
   [header.join(","), ...rows.map((row) => row.join(","))].join("\n");
 
 describe("timeDoctorImportPlanner", () => {
+  it("ведет импорт через все шаги, где пользователь должен подтвердить выбор", () => {
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "tasks", newResourceCount: 0, completedConflictCount: 0 })
+    ).toBeNull();
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "tasks", newResourceCount: 1, completedConflictCount: 0 })
+    ).toBe("staff");
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "tasks", newResourceCount: 0, completedConflictCount: 1 })
+    ).toBe("resolve");
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "tasks", newResourceCount: 1, completedConflictCount: 1 })
+    ).toBe("staff");
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "staff", newResourceCount: 1, completedConflictCount: 1 })
+    ).toBe("resolve");
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "staff", newResourceCount: 1, completedConflictCount: 0 })
+    ).toBeNull();
+    expect(
+      getNextTimeDoctorImportStep({ currentStep: "resolve", newResourceCount: 0, completedConflictCount: 1 })
+    ).toBeNull();
+  });
+
   it("автовыбирает одну high-confidence похожую задачу", () => {
     const tasks = [
       createTask({ id: "t-1", name: "Nataliya Lavryk", assignedResources: ["r-1"] }),
@@ -324,6 +349,52 @@ describe("timeDoctorImportPlanner", () => {
       preview,
     });
     expect(searchResults.map(candidate => candidate.id)).toContain("t-legacy-brief");
+  });
+
+  it("не автосклеивает закрытую project-wide задачу другого сотрудника", () => {
+    const otherGroup: Group = {
+      id: "g-2",
+      name: "Админка",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const tasks = [
+      createTask({
+        id: "t-done-admin",
+        name: "Админ",
+        groupId: otherGroup.id,
+        assignedResources: ["r-polina"],
+        status: "done",
+      }),
+    ];
+    const resources = [
+      createResource({ id: "r-nataliya", firstName: "Наталья", lastName: "Лаврик" }),
+      createResource({ id: "r-polina", firstName: "Полина", lastName: "Ефремова" }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-done-admin", resourceId: "r-polina" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Админ", "Наталья Лаврик", "2026-03-02", "0:16:06"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, otherGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "Админ",
+      preview,
+    });
+    expect(searchResults.map(candidate => candidate.id)).toContain("t-done-admin");
   });
 
   it("автосклеивает структурный TD-title с короткой задачей внутри matching course.lesson группы", () => {
