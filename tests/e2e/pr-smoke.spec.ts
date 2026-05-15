@@ -722,9 +722,15 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     const collapseEpicsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть эпики" });
     const collapseGroupsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть группы" });
     const expandAllButton = ganttSecondaryRow.getByRole("button", { name: "Развернуть всё" });
+    const ganttCollapseControls = ganttSecondaryRow.getByTestId("gantt-collapse-controls");
+    await expect(ganttCollapseControls).toBeVisible();
+    await expect(ganttCollapseControls).not.toContainText("Свернуть");
     await expect(collapseEpicsButton).toBeVisible();
     await expect(collapseGroupsButton).toBeVisible();
     await expect(expandAllButton).toBeVisible();
+    const ganttCollapseBox = await ganttCollapseControls.boundingBox();
+    expect(ganttCollapseBox).not.toBeNull();
+    expect(ganttCollapseBox!.width).toBeLessThanOrEqual(420);
 
     const ganttPrimaryBox = await ganttPrimaryRow.boundingBox();
     const ganttSecondaryBox = await ganttSecondaryRow.boundingBox();
@@ -777,9 +783,15 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     const timelineSecondaryRow = timelinePanel.getByTestId("timeline-toolbar-secondary-row");
     const collapseAllGroupsButton = timelineSecondaryRow.getByRole("button", { name: "Свернуть группы" });
     const timelineExpandAllButton = timelineSecondaryRow.getByRole("button", { name: "Развернуть всё" });
+    const timelineCollapseControls = timelineSecondaryRow.getByTestId("timeline-collapse-controls");
     await expect(timelinePrimaryRow).toBeVisible();
     await expect(timelineSecondaryRow).toBeVisible();
+    await expect(timelineCollapseControls).toBeVisible();
+    await expect(timelineCollapseControls).not.toContainText("Свернуть");
     await expect(timelineSecondaryRow.getByRole("button", { name: "Свернуть эпики" })).toBeVisible();
+    const timelineCollapseBox = await timelineCollapseControls.boundingBox();
+    expect(timelineCollapseBox).not.toBeNull();
+    expect(timelineCollapseBox!.width).toBeLessThanOrEqual(420);
 
     const timelinePrimaryBox = await timelinePrimaryRow.boundingBox();
     const timelineSecondaryBox = await timelineSecondaryRow.boundingBox();
@@ -821,13 +833,13 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
     await page.setViewportSize({ width: 1807, height: 900 });
     await openQaWorkspaceRoute(page, workspace, "gantt");
 
-    for (const width of [1807, 1728, 1536, 1366, 1280, 1100, 1065]) {
+    for (const width of [1807, 1728, 1536, 1366, 1280, 1100, 1065, 960, 900]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(250);
 
       const header = page.locator("header").first();
       const progressSummary = page.getByTestId("project-header-progress-summary");
-      const maxExpectedHeaderHeight = width >= 1360 ? 128 : 176;
+      const maxExpectedHeaderHeight = width >= 1024 ? 104 : 128;
       await expect(progressSummary).toBeVisible();
       await expect(progressSummary.getByText("Прогресс")).toBeVisible();
       await expect(progressSummary.getByText("Время")).toBeVisible();
