@@ -37,3 +37,19 @@ export const pinTasksToCurrentSchedule = (
     };
   });
 };
+
+export const pinTasksToOwnStartDates = (tasksData: Task[], taskIds: Set<string>) => {
+  if (taskIds.size === 0) return tasksData;
+
+  return tasksData.map(task => {
+    if (!taskIds.has(task.id) || task.isParent) return task;
+
+    const pinnedStartDate = cloneDate(task.startDate);
+
+    return {
+      ...task,
+      constraintType: "MSO" as const,
+      constraintDate: pinnedStartDate,
+    };
+  });
+};

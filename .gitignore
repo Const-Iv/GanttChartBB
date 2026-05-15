@@ -55,6 +55,8 @@ Docs/*
 !Docs/triz-usage-log.md
 !Docs/codex-code-review.md
 !Docs/superpowers/
+!Docs/superpowers/plans/
+!Docs/superpowers/plans/*.md
 !Docs/superpowers/specs/
 !Docs/superpowers/specs/*.md
 research/*.txt

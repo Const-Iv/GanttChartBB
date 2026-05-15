@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pinTasksToCurrentSchedule } from "@/lib/gantt/taskChainMove";
+import { pinTasksToCurrentSchedule, pinTasksToOwnStartDates } from "@/lib/gantt/taskChainMove";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import type { Task } from "@/lib/types";
 
@@ -83,5 +83,36 @@ describe("pinTasksToCurrentSchedule", () => {
     const scheduledSuccessor = scheduled.find(task => task.id === "successor");
 
     expect(scheduledSuccessor?.startDate).toEqual(new Date("2026-05-15T00:00:00"));
+  });
+});
+
+describe("pinTasksToOwnStartDates", () => {
+  it("pins successors without rewriting their existing load shape", () => {
+    const successor = buildTask({
+      id: "successor",
+      name: "Backend stream",
+      startDate: new Date("2026-05-15T00:00:00"),
+      duration: 5,
+      breakDates: ["2026-05-16"],
+      manualWorkingDates: ["2026-05-17"],
+      segments: [
+        {
+          id: "segment-successor-1",
+          startDate: new Date("2026-05-15T00:00:00"),
+          duration: 5,
+          status: "todo",
+        },
+      ],
+    });
+
+    const [pinned] = pinTasksToOwnStartDates([successor], new Set(["successor"]));
+
+    expect(pinned.startDate).toEqual(successor.startDate);
+    expect(pinned.duration).toBe(successor.duration);
+    expect(pinned.breakDates).toEqual(successor.breakDates);
+    expect(pinned.manualWorkingDates).toEqual(successor.manualWorkingDates);
+    expect(pinned.segments).toEqual(successor.segments);
+    expect(pinned.constraintType).toBe("MSO");
+    expect(pinned.constraintDate).toEqual(successor.startDate);
   });
 });
