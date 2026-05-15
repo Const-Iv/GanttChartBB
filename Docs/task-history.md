@@ -17732,6 +17732,26 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-112600-e31b-ruchnoy-perenos-tselogo-epika-dev-all.log
 - prepared_sha: b5be135572bcd63f8316fabb6f6fd672a35e144e
 
+### QA_REUSE — 2026-05-15 13:27:42
+- status: PASS
+- head_sha: b5be135572bcd63f8316fabb6f6fd672a35e144e
+- qa_last_pass_at: 2026-05-15 12:45:03
+
+### COMMIT_PUSH — 2026-05-15 13:27:45
+- qa_status: PASS
+- commit_sha: 1e4ab7bd92179dd1ea96a9706afbec9d3ae4196f
+- commit_message: Ver. 4.84 feat: implement task scope changes | билд прошел
+- changed_files: .gitignore, Docs/superpowers/plans/2026-05-15-epic-chain-drag-implementation.md, src/app/page.tsx, src/lib/gantt/epicChainMove.test.ts, src/lib/gantt/epicChainMove.ts, src/lib/gantt/taskChainMove.test.ts, src/lib/gantt/taskChainMove.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-15 13:27:49
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
+- merge_commit_sha: 2bd7162db77aabf02ff74cb1f91c45ed226c2f9c
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260515-112600-e31b -->
 
 ## Task 20260515-122451-5471 — отображение времени
@@ -17855,6 +17875,15 @@
 - status: SUCCESS
 - source_branch: codex/20260515-122451-5471-otobrazhenie-vremeni
 - merge_commit_sha: 65fc8fbd19bb44695fecd5231bd38263aee99588
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-05-15 13:27:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e261e32e8fd1ce0f73e4f80144e89f92688c2624
+- autocommit_applied: true
+- autocommit_sha: e261e32e8fd1ce0f73e4f80144e89f92688c2624
 - reason: -
 - resume_command: -
 

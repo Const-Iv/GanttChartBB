@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-15 12:39:03 — TRIZ_TRIGGER
+- Task ID: 20260515-112600-e31b
+- Branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
+- Title: ручной перенос целого эпика
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ручной","перенос","целого","эпика","superpowers","gantt","epicchainmovetest","epicchainmove"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+## 2026-05-15 12:59:20 — TRIZ_APPLIED
+- Task ID: 20260515-112600-e31b
+- Branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
+- Title: ручной перенос целого эпика
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Перенос эпика разделен на leaf-shift внутри исходного эпика и downstream-chain propagation через существующий confirm popup; parent-эпики в цепочке разворачиваются до leaf-задач для фактического сдвига.
+- Details: {"contradiction":"пользователь должен перетаскивать один parent-эпик как цельное плановое обещание, но фактическое расписание и нарушения живут на leaf-задачах и dependency graph может продолжаться через следующие эпики","principles":["1: сегментация (отделены leaf descendants исходного эпика, внешние downstream successors и parent-epic expansion)","24: посредник (переиспользован существующий popup dependent-chain вместо второго UI-контракта)","35: изменение параметров (only-epic path закрепляет leaf tasks и downstream successors через MSO, чтобы нарушения стали видимыми без скрытого автосдвига)","15: динамичность (chain path рекурсивно проходит successor graph, включая parent epic nodes и их leaf descendants)"],"resolved":"drag parent epic теперь дает выбор: сдвинуть только этот эпик с видимой подсветкой downstream-нарушений или сдвинуть всю рекурсивную цепочку leaf-задач без нарушения зависимостей"}
+
 ## 2026-05-15 12:43:51 — TRIZ_TRIGGER
 - Task ID: 20260515-122451-5471
 - Branch: codex/20260515-122451-5471-otobrazhenie-vremeni
