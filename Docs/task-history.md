@@ -17752,6 +17752,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-15 13:28:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d600c9e000dafec5682f0c631b31f540ec81297f
+- autocommit_applied: true
+- autocommit_sha: d600c9e000dafec5682f0c631b31f540ec81297f
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-15 13:29:18
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-15 13:29:18
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 1e4ab7bd92179dd1ea96a9706afbec9d3ae4196f
+- cleanup_status: done
+
 <!-- /TASK:20260515-112600-e31b -->
 
 ## Task 20260515-122451-5471 — отображение времени
@@ -17887,4 +17915,106 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-05-15 13:29:10
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-15 13:29:10
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 878311aefa08141ce4e96dab641cbce74d5f5acd
+- cleanup_status: done
+
 <!-- /TASK:20260515-122451-5471 -->
+
+## Task 20260515-153435-ffcb — header
+<!-- TASK:20260515-153435-ffcb -->
+- Task ID: `20260515-153435-ffcb`
+- Title: header
+- Branch: `codex/20260515-153435-ffcb-header`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260515-153435-ffcb/gantt-bb-header`
+- Created At: 2026-05-15 15:34:35
+- Base Ref: `origin/main`
+- Start SHA: `d600c9e000dafec5682f0c631b31f540ec81297f`
+
+### START — 2026-05-15 15:34:35
+- task_id: 20260515-153435-ffcb
+- title: header
+- branch: codex/20260515-153435-ffcb-header
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260515-153435-ffcb/gantt-bb-header
+- base_ref: origin/main
+- start_sha: d600c9e000dafec5682f0c631b31f540ec81297f
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: header Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKI...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-15 15:44:12
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-15 15:46:21
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["header","prsmokespec"],"matches":[{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"header"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"header"},{"source":"plans/2026-04-03-2255-gantt-hierarchy-drawer-ui.md","token":"header"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"header"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"header"}]}}
+
+### QA_CHECKPOINT — 2026-05-15 15:46:21
+- status: PASS
+- head_sha: d600c9e000dafec5682f0c631b31f540ec81297f
+- qa_last_pass_at: 2026-05-15 15:46:21
+
+### PREVIEW_READY — 2026-05-15 15:46:22
+- source: qa_cycle
+- status: RUNNING
+- pid: 42489
+- frontend_url: http://localhost:3215/gant
+- backend_url: http://localhost:4215/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-153435-ffcb-header-dev-all.log
+- prepared_sha: d600c9e000dafec5682f0c631b31f540ec81297f
+
+### TRIZ_APPLIED — 2026-05-15 12:55:13
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Сжатие Gantt/Timeline collapse controls через короткие видимые labels при сохранении полных aria-label/title и browser-guard ширины блока.
+
+### QA_REUSE — 2026-05-15 16:00:31
+- status: PASS
+- head_sha: d600c9e000dafec5682f0c631b31f540ec81297f
+- qa_last_pass_at: 2026-05-15 15:46:21
+
+### COMMIT_PUSH — 2026-05-15 16:00:34
+- qa_status: PASS
+- commit_sha: 5639e2c4d88ddd43852cd8c4450a76e2247a418c
+- commit_message: Ver. 4.86 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-15 16:00:37
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260515-153435-ffcb-header
+- merge_commit_sha: 505e41aaa44bdb302e1e1ae2c3ce360e693c6a47
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260515-153435-ffcb -->

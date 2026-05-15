@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-15 15:46:21 — TRIZ_TRIGGER
+- Task ID: 20260515-153435-ffcb
+- Branch: codex/20260515-153435-ffcb-header
+- Title: header
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["header","prsmokespec"],"matches":[{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"header"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"header"},{"source":"plans/2026-04-03-2255-gantt-hierarchy-drawer-ui.md","token":"header"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"header"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"header"}]}}
+
+## 2026-05-15 12:55:13 — TRIZ_APPLIED
+- Task ID: 20260515-153435-ffcb
+- Branch: codex/20260515-153435-ffcb-header
+- Title: header
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Сжатие Gantt/Timeline collapse controls через короткие видимые labels при сохранении полных aria-label/title и browser-guard ширины блока.
+- Details: {"contradiction":"Сильно сократить панель сворачивания, но оставить частые команды видимыми, кликабельными и доступными.","principles":["сегментация","локальное качество","асимметрия видимого текста и доступного имени"],"resolved":"Видимый блок сокращен до коротких labels; полные названия сохранены в aria-label/title; smoke guard проверяет ширину и клики.","applied_at":"2026-05-15 12:55:13"}
+
 ## 2026-05-15 12:39:03 — TRIZ_TRIGGER
 - Task ID: 20260515-112600-e31b
 - Branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
