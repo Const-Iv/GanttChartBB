@@ -13,6 +13,7 @@ import type {
   CrossWorkloadProjectEntry,
   CrossWorkloadTaskEntry,
 } from "@/lib/crossWorkload/types";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 const DAY_WIDTH = 32;
 const NAME_COL_WIDTH = 220;
@@ -31,8 +32,7 @@ const parseDateInput = (value: string): Date => {
 
 const formatHoursLabel = (hours: number): string => {
   if (hours <= 0) return "";
-  if (hours === Math.floor(hours)) return String(hours);
-  return hours.toFixed(1);
+  return formatWorkHours(hours);
 };
 
 const getLoadCellClass = (percent: number, hasHours: boolean, isAvailable: boolean): string => {

@@ -13,13 +13,14 @@ import {
 import { resolveTeamPlanRange, selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
 import { parseDateKey } from "@/lib/schedule/dates";
 import type { PeriodPlanKind, PeriodPlanVersion, PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 type TeamPlansPanelProps = {
   projectId?: string;
   reportingPeriods: ReportingPeriod[];
 };
 
-const formatHours = (value: number) => `${value.toFixed(1)} ч`;
+const formatHours = (value: number) => `${formatWorkHours(value)} ч`;
 const formatShortDate = (date: Date | null) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString("ru-RU");
@@ -401,7 +402,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                                   <td className="px-3 py-2 text-brand-black/70">{taskRow.dateLabel}</td>
                                   <td className="px-3 py-2 text-brand-black">{taskRow.taskLabel}</td>
                                   <td className="px-3 py-2 text-brand-black/70">{taskRow.groupLabel}</td>
-                                  <td className="px-3 py-2 text-right text-brand-black/70">{taskRow.plannedHours.toFixed(2)}</td>
+                                  <td className="px-3 py-2 text-right text-brand-black/70">{formatWorkHours(taskRow.plannedHours)}</td>
                                 </tr>
                               ))}
                             </tbody>
@@ -434,7 +435,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                         {visibleGroupRows.map((row) => (
                           <tr key={row.groupId} className="border-b border-brand-gray/60">
                             <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
-                            <td className="px-3 py-2 text-right text-brand-black/70">{row.plannedHours.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">{formatWorkHours(row.plannedHours)}</td>
                             <td className="px-3 py-2 text-right text-brand-black/70">
                               {row.plannedProgressStart === null ||
                               row.plannedProgressEnd === null ||
@@ -480,7 +481,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                               <td className="px-3 py-2 text-brand-black/70">{taskRow.dateLabel}</td>
                               <td className="px-3 py-2 text-brand-black">{taskRow.taskLabel}</td>
                               <td className="px-3 py-2 text-brand-black/70">{taskRow.groupLabel}</td>
-                              <td className="px-3 py-2 text-right text-brand-black/70">{taskRow.plannedHours.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right text-brand-black/70">{formatWorkHours(taskRow.plannedHours)}</td>
                             </tr>
                           ))}
                         </tbody>

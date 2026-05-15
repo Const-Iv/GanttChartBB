@@ -4,6 +4,7 @@ import { resolveReportingPeriodByIdOrDate } from "@/lib/reportingCalendar";
 import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment, WorkNorm } from "@/lib/types";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
 
@@ -443,7 +444,7 @@ const compareByGroupOrder = (
   return fallbackA.localeCompare(fallbackB, "ru", { sensitivity: "base" });
 };
 
-const formatHoursMarkdown = (value: number) => `${roundHours(value).toFixed(1)} ч`;
+const formatHoursMarkdown = (value: number) => `${formatWorkHours(value)} ч`;
 const formatMoneyMarkdown = (value: number) => `$${roundMoney(value).toFixed(1)}`;
 const formatCostPer1Markdown = (value: number | null) => (value === null ? "—" : `$${roundMoney(value).toFixed(2)}`);
 

@@ -21,6 +21,7 @@ import type {
   WeeklyReportNarrativeBlocks,
   WeeklyReportProfile,
 } from "@/lib/types";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 type WeeklyReportPanelProps = {
   projectId?: string;
@@ -557,12 +558,13 @@ export default function WeeklyReportPanel({
               <div className="rounded border border-brand-gray/60 bg-white p-3">
                 <div className="text-brand-black/60 mb-1">Неделя</div>
                 <div className="text-brand-black">
-                  План {previewEntry.snapshot.weeklyPlannedHours.toFixed(1)} ч / факт {previewEntry.snapshot.weeklyActualHours.toFixed(1)} ч
+                  План {formatWorkHours(previewEntry.snapshot.weeklyPlannedHours)} ч / факт{" "}
+                  {formatWorkHours(previewEntry.snapshot.weeklyActualHours)} ч
                 </div>
               </div>
               <div className="rounded border border-brand-gray/60 bg-white p-3">
                 <div className="text-brand-black/60 mb-1">Всего факт</div>
-                <div className="text-brand-black">{previewEntry.snapshot.totalActualHours.toFixed(1)} ч</div>
+                <div className="text-brand-black">{formatWorkHours(previewEntry.snapshot.totalActualHours)} ч</div>
               </div>
             </div>
 

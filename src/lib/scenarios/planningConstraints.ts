@@ -19,6 +19,7 @@ import {
   normalizeScenarioActiveBlockLimit,
   normalizeScenarioInterchangeableRoleIds,
 } from "@/lib/scenarios/scenarioSchedulingOrder";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 import type {
   DependencyType,
   ReportingPeriod,
@@ -1048,7 +1049,7 @@ const buildIdleWindowDiagnostics = (
         resourceId: resource.id,
         roleId: resource.roleId ?? null,
         date: firstSlot,
-        message: `${getResourceName(resource)} простаивает до первой задачи ${idleWorkingDays} раб. дн. (${idleHours.toFixed(1)} ч доступной мощности).`,
+        message: `${getResourceName(resource)} простаивает до первой задачи ${idleWorkingDays} раб. дн. (${formatWorkHours(idleHours)} ч доступной мощности).`,
       });
     });
   return diagnostics;
@@ -1514,7 +1515,7 @@ const calculateDeadlineDiagnostics = ({
       additionalWeeklyHours,
       currentWeeklyCapacityHours,
       requiredWeeklyCapacityHours,
-      message: `Добавить роль ${roleName} на ${additionalWeeklyHours} ч/нед.`,
+      message: `Добавить роль ${roleName} на ${formatWorkHours(additionalWeeklyHours)} ч/нед.`,
     });
   });
 
