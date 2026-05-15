@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-15 12:31:56 — TRIZ_TRIGGER
+- Task ID: 20260515-111959-afbd
+- Branch: codex/20260515-111959-afbd-import-td-uluchsheniya
+- Title: импорт ТД улучшения
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","улучшения","import","timedoctoractualwindowtest","timedoctoractualwindow","prsmokespec"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"улучшения"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
 ## 2026-05-15 12:06:57 — TRIZ_TRIGGER
 - Task ID: 20260515-112056-cd9d
 - Branch: codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import
