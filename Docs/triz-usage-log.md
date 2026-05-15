@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-15 12:06:57 — TRIZ_TRIGGER
+- Task ID: 20260515-112056-cd9d
+- Branch: codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import
+- Title: подтягивание задач из каталога в импорт
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["подтягивание","задач","каталога","импорт","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
 ## 2026-05-15 11:49:24 — TRIZ_TRIGGER
 - Task ID: 20260515-103443-10f9
 - Branch: codex/20260515-103443-10f9-bag-importa

@@ -17412,6 +17412,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-15 11:49:59
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- autocommit_applied: true
+- autocommit_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-15 11:52:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-15 11:52:20
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 9f06df0855031882ee6e3c03257cc2bb603c6e25
+- cleanup_status: done
+
 <!-- /TASK:20260515-103443-10f9 -->
 
 ## Task 20260515-111959-afbd — импорт ТД улучшения
@@ -17468,6 +17496,88 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-05-15 12:04:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-15 12:06:57
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["подтягивание","задач","каталога","импорт","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
+### QA_CHECKPOINT — 2026-05-15 12:06:57
+- status: PASS
+- head_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- qa_last_pass_at: 2026-05-15 12:06:57
+
+### PREVIEW_READY — 2026-05-15 12:06:57
+- source: qa_cycle
+- status: RUNNING
+- pid: 63844
+- frontend_url: http://localhost:3141/gant
+- backend_url: http://localhost:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import-dev-all.log
+- prepared_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+
+### QA_REUSE — 2026-05-15 12:26:15
+- status: PASS
+- head_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- qa_last_pass_at: 2026-05-15 12:06:57
+
+### COMMIT_PUSH — 2026-05-15 12:26:18
+- qa_status: PASS
+- commit_sha: e59672f60f57b80686e945f42f9bdfd3d1a747e1
+- commit_message: Ver. 4.83 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-15 12:26:21
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import -> main остановлен до real merge: preflight нашел ручные конфликты в src/lib/import/timeDoctorImportPlanner.test.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #2 — 2026-05-15 12:28:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-05-15 12:28:58
+- status: PASS
+- head_sha: 0cfb21a7670bf19e92bfa37e70b980a7e29a4d86
+- qa_last_pass_at: 2026-05-15 12:28:58
+
+### PREVIEW_READY — 2026-05-15 12:28:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 63844
+- frontend_url: http://localhost:3141/gant
+- backend_url: http://localhost:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import-dev-all.log
+- prepared_sha: 0cfb21a7670bf19e92bfa37e70b980a7e29a4d86
+
+### MERGE_MAIN — 2026-05-15 12:29:20
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import
+- merge_commit_sha: a52402e335e85f2ea9fc215045c16cbfb42a150b
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260515-112056-cd9d -->
 
 ## Task 20260515-112600-e31b — ручной перенос целого эпика
@@ -17497,3 +17607,31 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260515-112600-e31b -->
+
+## Task 20260515-122451-5471 — отображение времени
+<!-- TASK:20260515-122451-5471 -->
+- Task ID: `20260515-122451-5471`
+- Title: отображение времени
+- Branch: `codex/20260515-122451-5471-otobrazhenie-vremeni`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260515-122451-5471/gantt-bb-otobrazhenie-vremeni`
+- Created At: 2026-05-15 12:24:51
+- Base Ref: `origin/main`
+- Start SHA: `ff0038dceec0e004bb58f06a17ae6651a9a2c22d`
+
+### START — 2026-05-15 12:24:51
+- task_id: 20260515-122451-5471
+- title: отображение времени
+- branch: codex/20260515-122451-5471-otobrazhenie-vremeni
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260515-122451-5471/gantt-bb-otobrazhenie-vremeni
+- base_ref: origin/main
+- start_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: отображение времени Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260515-122451-5471 -->
