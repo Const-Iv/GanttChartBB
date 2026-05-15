@@ -17499,6 +17499,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-15 12:32:31
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 389f58150b7c195f1bc07b3f276b62445e8dd7ae
+- autocommit_applied: true
+- autocommit_sha: 389f58150b7c195f1bc07b3f276b62445e8dd7ae
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-15 12:35:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-15 12:35:19
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: f75129a930369b6ce2196d65b74cc9780b68f814
+- cleanup_status: done
+
 <!-- /TASK:20260515-111959-afbd -->
 
 ## Task 20260515-112056-cd9d — подтягивание задач из каталога в импорт
@@ -17665,6 +17693,45 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-05-15 12:36:53
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-15 12:39:03
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .gitignore, src/app/page.tsx, Docs/superpowers/plans/, src/lib/gantt/epicChainMove.test.ts, src/lib/gantt/epicChainMove.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ручной","перенос","целого","эпика","superpowers","gantt","epicchainmovetest","epicchainmove"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #2 — 2026-05-15 12:43:08
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-15 12:45:03
+- status: PASS
+- head_sha: b5be135572bcd63f8316fabb6f6fd672a35e144e
+- qa_last_pass_at: 2026-05-15 12:45:03
+
+### PREVIEW_READY — 2026-05-15 12:45:04
+- source: qa_cycle
+- status: RUNNING
+- pid: 7844
+- frontend_url: http://localhost:3329/gant
+- backend_url: http://localhost:4329/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-112600-e31b-ruchnoy-perenos-tselogo-epika-dev-all.log
+- prepared_sha: b5be135572bcd63f8316fabb6f6fd672a35e144e
+
 <!-- /TASK:20260515-112600-e31b -->
 
 ## Task 20260515-122451-5471 — отображение времени
@@ -17692,5 +17759,103 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-15 12:41:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-15 12:43:51
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/_components/CrossProjectWorkload.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/validateSchedule.ts, src/lib/workHoursFormat.test.ts, src/lib/workHoursFormat.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отображение","времени","components","crossprojectworkload","teamplanspanel","timedoctoreffectsummarypaneltest","weeklyreportpanel","reports","periodreports","weeklyreportstest","weeklyreports","scenarios","comparisonanalysis","planningconstraints","validateschedule","workhoursformattest","workhoursformat"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"времени"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-05-15 12:43:51
+- status: PASS
+- head_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- qa_last_pass_at: 2026-05-15 12:43:51
+
+### PREVIEW_READY — 2026-05-15 12:43:52
+- source: qa_cycle
+- status: RUNNING
+- pid: 5439
+- frontend_url: http://localhost:3465/gant
+- backend_url: http://localhost:4465/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-122451-5471-otobrazhenie-vremeni-dev-all.log
+- prepared_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+
+### QA_ATTEMPT #2 — 2026-05-15 13:12:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-15 13:14:38
+- status: PASS
+- head_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- qa_last_pass_at: 2026-05-15 13:14:38
+
+### PREVIEW_READY — 2026-05-15 13:14:38
+- source: qa_cycle
+- status: RUNNING
+- pid: 72859
+- frontend_url: http://localhost:3465/gant
+- backend_url: http://localhost:4465/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-122451-5471-otobrazhenie-vremeni-dev-all.log
+- prepared_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+
+### QA_ATTEMPT #3 — 2026-05-15 13:23:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-15 13:25:41
+- status: PASS
+- head_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- qa_last_pass_at: 2026-05-15 13:25:41
+
+### PREVIEW_READY — 2026-05-15 13:25:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 12220
+- frontend_url: http://localhost:3465/gant
+- backend_url: http://localhost:4465/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260515-122451-5471-otobrazhenie-vremeni-dev-all.log
+- prepared_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+
+### QA_REUSE — 2026-05-15 13:26:20
+- status: PASS
+- head_sha: ff0038dceec0e004bb58f06a17ae6651a9a2c22d
+- qa_last_pass_at: 2026-05-15 13:25:41
+
+### COMMIT_PUSH — 2026-05-15 13:26:23
+- qa_status: PASS
+- commit_sha: 878311aefa08141ce4e96dab641cbce74d5f5acd
+- commit_message: Ver. 4.85 feat: implement task scope changes | билд прошел
+- changed_files: src/app/_components/CrossProjectWorkload.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/validateSchedule.ts, src/lib/workHoursFormat.test.ts, src/lib/workHoursFormat.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-15 13:26:27
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260515-122451-5471-otobrazhenie-vremeni
+- merge_commit_sha: 65fc8fbd19bb44695fecd5231bd38263aee99588
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260515-122451-5471 -->

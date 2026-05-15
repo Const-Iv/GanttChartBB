@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-15 12:43:51 — TRIZ_TRIGGER
+- Task ID: 20260515-122451-5471
+- Branch: codex/20260515-122451-5471-otobrazhenie-vremeni
+- Title: отображение времени
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отображение","времени","components","crossprojectworkload","teamplanspanel","timedoctoreffectsummarypaneltest","weeklyreportpanel","reports","periodreports","weeklyreportstest","weeklyreports","scenarios","comparisonanalysis","planningconstraints","validateschedule","workhoursformattest","workhoursformat"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"времени"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
 ## 2026-05-15 12:31:56 — TRIZ_TRIGGER
 - Task ID: 20260515-111959-afbd
 - Branch: codex/20260515-111959-afbd-import-td-uluchsheniya
