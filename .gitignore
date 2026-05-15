@@ -54,6 +54,9 @@ Docs/*
 !Docs/change-ledger.md
 !Docs/triz-usage-log.md
 !Docs/codex-code-review.md
+!Docs/superpowers/
+!Docs/superpowers/specs/
+!Docs/superpowers/specs/*.md
 research/*.txt
 package (2).json
 src/app/page (*).tsx
