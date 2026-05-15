@@ -6264,7 +6264,12 @@ function ProjectApp() {
 
   const updateTimeDoctorDecision = (
     decisionId: string,
-    updates: Partial<Pick<TimeDoctorImportDecisionItem, "include" | "selectedTargetTaskId" | "collisionPolicy" | "completionAction">>
+    updates: Partial<
+      Pick<
+        TimeDoctorImportDecisionItem,
+        "include" | "selectedTargetTaskId" | "selectedCatalogTaskTypeId" | "collisionPolicy" | "completionAction"
+      >
+    >
   ) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
@@ -6274,7 +6279,7 @@ function ProjectApp() {
           ...decision,
           ...updates,
         };
-        if ("selectedTargetTaskId" in updates) {
+        if ("selectedTargetTaskId" in updates || "selectedCatalogTaskTypeId" in updates) {
           nextDecision.collisionPolicy = null;
         }
         const assessment = assessTimeDoctorDecision(nextDecision, prev);
@@ -6506,6 +6511,11 @@ function ProjectApp() {
           if (dateKeys.length === 0) return;
           const schedule = buildTaskScheduleFromDates(dateKeys, { respectWorkingDays: false });
           const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeys);
+          const catalogTaskType = decision.selectedCatalogTaskTypeId
+            ? taskTypes.find(taskType => taskType.id === decision.selectedCatalogTaskTypeId) || null
+            : null;
+          const taskTypeId = catalogTaskType?.id ?? null;
+          const workUnits = getDefaultWorkUnitsForTaskType(taskTypeId);
           const targetGroupName =
             decision.taskRuleMatch?.canonicalGroupName ||
             getMappedGroupName(decision.sourceTaskName) ||
@@ -6523,7 +6533,7 @@ function ProjectApp() {
           const isMarkDoneNew = decision.completionAction === "mark-done";
           const newTask: Task = {
             id: taskId,
-            name: decision.effectiveTaskName,
+            name: catalogTaskType?.name ?? decision.effectiveTaskName,
             startDate: schedule.startDate,
             duration: schedule.duration,
             dependencies: [],
@@ -6535,9 +6545,9 @@ function ProjectApp() {
             isCollapsed: false,
             level: 0,
             order: baseOrder,
-            taskTypeId: null,
-            workUnits: undefined,
-            work: totalHours > 0 ? totalHours : undefined,
+            taskTypeId,
+            workUnits,
+            work: taskTypeId ? undefined : totalHours > 0 ? totalHours : undefined,
             assignedResources: [resolvedResourceId],
             constraintType: "ASAP",
             constraintDate: new Date(schedule.startDate),
@@ -18549,8 +18559,33 @@ function ProjectApp() {
           query: deferredSearchValue,
           preview: timeDoctorPreview,
           searchIndex: timeDoctorTaskSearchIndex ?? undefined,
+          catalogTaskTypes: taskTypes,
         })
       : [];
+    const selectedCandidateValue = decision.selectedCatalogTaskTypeId
+      ? `catalog-task-type:${decision.selectedCatalogTaskTypeId}`
+      : decision.selectedTargetTaskId ?? "";
+    const selectTimeDoctorCandidate = (candidateId: string) => {
+      if (!candidateId) {
+        updateTimeDoctorDecision(decision.id, {
+          selectedTargetTaskId: null,
+          selectedCatalogTaskTypeId: null,
+        });
+        return;
+      }
+      const candidate = visibleCandidates.find(item => item.id === candidateId);
+      if (candidate?.scope === "catalog") {
+        updateTimeDoctorDecision(decision.id, {
+          selectedTargetTaskId: null,
+          selectedCatalogTaskTypeId: candidate.catalogTaskTypeId ?? null,
+        });
+        return;
+      }
+      updateTimeDoctorDecision(decision.id, {
+        selectedTargetTaskId: candidateId,
+        selectedCatalogTaskTypeId: null,
+      });
+    };
     const quickPickCandidates = visibleCandidates.slice(0, deferredSearchValue.trim().length > 0 ? 5 : 3);
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
@@ -18615,16 +18650,12 @@ function ProjectApp() {
                 {quickPickCandidates.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     {quickPickCandidates.map(candidate => {
-                      const isSelected = decision.selectedTargetTaskId === candidate.id;
+                      const isSelected = selectedCandidateValue === candidate.id;
                       return (
                         <button
                           key={`${decision.id}-quick-pick-${candidate.id}`}
                           type="button"
-                          onClick={() =>
-                            updateTimeDoctorDecision(decision.id, {
-                              selectedTargetTaskId: candidate.id,
-                            })
-                          }
+                          onClick={() => selectTimeDoctorCandidate(candidate.id)}
                           className={`rounded border px-2 py-1 text-[10px] transition-colors ${
                             isSelected
                               ? "border-brand-yellow bg-brand-yellow/20 text-brand-black"
@@ -18641,12 +18672,8 @@ function ProjectApp() {
               <div>
                 <div className="text-[10px] text-brand-black/60 mb-1">Склеить с задачей</div>
                 <select
-                  value={decision.selectedTargetTaskId ?? ""}
-                  onChange={(event) =>
-                    updateTimeDoctorDecision(decision.id, {
-                      selectedTargetTaskId: event.target.value || null,
-                    })
-                  }
+                  value={selectedCandidateValue}
+                  onChange={(event) => selectTimeDoctorCandidate(event.target.value)}
                   className="w-full text-xs border border-brand-gray rounded px-2 py-1"
                 >
                   <option value="">Создать новую задачу</option>
@@ -18655,6 +18682,7 @@ function ProjectApp() {
                       {candidate.label}
                       {candidate.kind === "exact" ? " (точно)" : candidate.kind === "similar" ? " (похоже)" : ""}
                       {candidate.scope === "project" ? " (в проекте)" : ""}
+                      {candidate.scope === "catalog" ? " (из каталога)" : ""}
                     </option>
                   ))}
                 </select>

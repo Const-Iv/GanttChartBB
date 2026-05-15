@@ -1,5 +1,5 @@
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
-import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment } from "@/lib/types";
+import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment, TaskType } from "@/lib/types";
 import { findEffectiveEntry } from "@/lib/dateUtils";
 import {
   hasBlockingColumnIssues,
@@ -63,7 +63,8 @@ export type TimeDoctorTaskMatchCandidate = {
   label: string;
   kind: "exact" | "similar" | "manual";
   score: number;
-  scope: "resource" | "project";
+  scope: "resource" | "project" | "catalog";
+  catalogTaskTypeId?: string;
 };
 
 export type TimeDoctorImportBlockedItem = {
@@ -91,6 +92,7 @@ export type TimeDoctorImportDecisionItem = {
   dateKeys: string[];
   totalHours: number;
   selectedTargetTaskId: string | null;
+  selectedCatalogTaskTypeId: string | null;
   targetCandidates: TimeDoctorTaskMatchCandidate[];
   include: boolean;
   canOverride: boolean;
@@ -600,6 +602,19 @@ const mergeUniqueTaskCandidates = (candidateGroups: TimeDoctorTaskMatchCandidate
   return merged;
 };
 
+const buildCatalogCandidateId = (taskTypeId: string) => `catalog-task-type:${taskTypeId}`;
+
+const buildCatalogTaskCandidate = (taskType: TaskType): TimeDoctorTaskMatchCandidate => ({
+  id: buildCatalogCandidateId(taskType.id),
+  taskName: taskType.name,
+  groupName: "Каталог",
+  label: `${taskType.name} • Каталог задач`,
+  kind: "manual",
+  score: 0,
+  scope: "catalog",
+  catalogTaskTypeId: taskType.id,
+});
+
 const createTimeDoctorImportProfile = ({
   resources,
   timeDoctorProjectName,
@@ -1009,11 +1024,13 @@ export const searchTimeDoctorTargetCandidates = ({
   query,
   preview,
   searchIndex,
+  catalogTaskTypes = [],
 }: {
   decision: TimeDoctorImportDecisionItem;
   query: string;
   preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "groupsSnapshot">;
   searchIndex?: TimeDoctorTaskSearchIndex;
+  catalogTaskTypes?: TaskType[];
 }): TimeDoctorTaskMatchCandidate[] => {
   const index = searchIndex || buildTimeDoctorTaskSearchIndex(preview);
   const searchKey = normalizeTaskMatchKey(query);
@@ -1037,9 +1054,18 @@ export const searchTimeDoctorTargetCandidates = ({
           scope: selectedTargetScope,
         })
       : null;
+  const selectedCatalogCandidate = decision.selectedCatalogTaskTypeId
+    ? catalogTaskTypes
+        .filter(taskType => taskType.id === decision.selectedCatalogTaskTypeId)
+        .map(buildCatalogTaskCandidate)[0] || null
+    : null;
 
   if (!searchKey) {
-    return mergeUniqueTaskCandidates([selectedTargetCandidate ? [selectedTargetCandidate] : [], decision.targetCandidates]);
+    return mergeUniqueTaskCandidates([
+      selectedTargetCandidate ? [selectedTargetCandidate] : [],
+      selectedCatalogCandidate ? [selectedCatalogCandidate] : [],
+      decision.targetCandidates,
+    ]);
   }
 
   const queryKeys = buildTimeDoctorSearchKeys({
@@ -1074,11 +1100,17 @@ export const searchTimeDoctorTargetCandidates = ({
       })
     )
     .sort(sortTaskCandidates);
+  const catalogMatches = catalogTaskTypes
+    .map(buildCatalogTaskCandidate)
+    .filter(candidate => matchesSearch(candidate.taskName, candidate.groupName))
+    .sort(sortTaskCandidates);
 
   return mergeUniqueTaskCandidates([
     selectedTargetCandidate ? [selectedTargetCandidate] : [],
+    selectedCatalogCandidate ? [selectedCatalogCandidate] : [],
     resourceMatches,
     projectMatches,
+    catalogMatches,
   ]);
 };
 
@@ -1416,11 +1448,12 @@ export const recomputeTimeDoctorDecisionForResource = ({
   });
   const selectedTargetExists =
     decision.selectedTargetTaskId && taskMatchIndex.tasksById.has(decision.selectedTargetTaskId);
+  const selectedCatalogTaskTypeId = decision.selectedCatalogTaskTypeId;
   const tasksById = taskMatchIndex.tasksById;
   const autoTargetOptions = { tasksById, dateKeys: decision.dateKeys };
   const resourceAutoTargetTaskId = pickAutoTargetTaskId(targetCandidates, autoTargetOptions);
   const projectWideCandidates =
-    selectedTargetExists || resourceAutoTargetTaskId
+    selectedCatalogTaskTypeId || selectedTargetExists || resourceAutoTargetTaskId
       ? []
       : buildProjectWideAutoTargetCandidates({
           sourceTaskName: decision.sourceTaskName,
@@ -1429,9 +1462,12 @@ export const recomputeTimeDoctorDecisionForResource = ({
           excludeTaskIds: new Set(targetCandidates.map(candidate => candidate.id)),
           taskMatchIndex,
         });
-  const nextSelectedTargetTaskId = selectedTargetExists
-    ? decision.selectedTargetTaskId
-    : resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
+  const nextSelectedTargetTaskId =
+    selectedCatalogTaskTypeId
+      ? null
+      : selectedTargetExists
+        ? decision.selectedTargetTaskId
+        : resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
 
   const groupsById = taskMatchIndex.groupsById;
   const nextGroupNameHint = nextSelectedTargetTaskId
@@ -1443,6 +1479,7 @@ export const recomputeTimeDoctorDecisionForResource = ({
     ...decision,
     targetCandidates,
     selectedTargetTaskId: nextSelectedTargetTaskId,
+    selectedCatalogTaskTypeId: selectedTargetChanged ? null : selectedCatalogTaskTypeId,
     collisionPolicy: selectedTargetChanged ? null : decision.collisionPolicy,
     groupNameHint: nextGroupNameHint,
   };
@@ -1529,6 +1566,14 @@ export const deriveTimeDoctorDecisionHeuristic = (
   }
 
   if (decision.selectedTargetTaskId === null) {
+    if (decision.selectedCatalogTaskTypeId) {
+      return {
+        suggestedInclude: true,
+        canOverride: true,
+        skipKind: null,
+        skipReason: null,
+      };
+    }
     const hasSimilarCandidates = decision.targetCandidates.some(candidate => candidate.kind === "similar");
     if (hasSimilarCandidates) {
       return {
@@ -1962,6 +2007,7 @@ export const buildTimeDoctorImportPreview = ({
         TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       ),
       selectedTargetTaskId,
+      selectedCatalogTaskTypeId: null,
       targetCandidates: candidates,
       include: !grouped.isForeignProject,
       canOverride: true,

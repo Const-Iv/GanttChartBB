@@ -997,3 +997,102 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     ).toBeVisible();
   });
 });
+
+test("PR smoke: time doctor import can create a task from catalog search", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") {
+      runtimeErrors.push(message.text());
+    }
+  });
+
+  await withQaWorkspace(page, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить QA state без projectId.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) {
+      throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor catalog smoke.");
+    }
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loadResponse = await request.get(stateUrl);
+    expect(loadResponse.ok()).toBe(true);
+    const payload = (await loadResponse.json()) as {
+      state?: Record<string, unknown>;
+      viewState?: Record<string, unknown> | null;
+    };
+    const state = payload.state ?? {};
+    const projectStartDate =
+      typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+        ? state.projectStartDate
+        : "2026-03-01";
+    const saveResponse = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...state,
+          taskTypes: [{ id: "qa-type-video-edit", name: "Монтаж 1 минуты видео", preferredRoleIds: [] }],
+          resources: [
+            {
+              id: "qa-resource-natalia",
+              firstName: "Наталья",
+              lastName: "Лаврик",
+              nickname: "",
+              telegramTag: "",
+              roleId: null,
+              color: "#FFD200",
+              maxUnits: 40,
+              hourlyRate: 100,
+              isActive: true,
+            },
+          ],
+          resourceLoads: [
+            {
+              id: "qa-load-natalia",
+              resourceId: "qa-resource-natalia",
+              effectiveDate: projectStartDate,
+              maxUnits: 40,
+            },
+          ],
+          resourceCalendars: [
+            {
+              resourceId: "qa-resource-natalia",
+              workingDays: [1, 2, 3, 4, 5],
+              workingHoursPerDay: 8,
+              exceptions: [],
+            },
+          ],
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saveResponse.ok()).toBe(true);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},External catalog work,Наталья Лаврик,2026-03-10,1:30`,
+    ].join("\n");
+
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-catalog-task.csv", csvText);
+
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+
+    await page.getByPlaceholder("Введите часть названия").fill("1 минуты");
+    await page.getByRole("button", { name: "Монтаж 1 минуты видео" }).click();
+
+    await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
+
+    await openTasksTab(page);
+    await expect(
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Монтаж 1 минуты видео" }).first()
+    ).toBeVisible();
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
