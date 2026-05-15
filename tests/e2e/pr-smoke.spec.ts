@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   closeTaskDrawer,
@@ -37,9 +37,55 @@ const formatDateInputValue = (value: Date) => {
   return `${year}-${month}-${day}`;
 };
 
+const formatPersistedDateKey = (value?: string | null) => {
+  if (!value) {
+    return "";
+  }
+  return formatDateInputValue(new Date(value));
+};
+
 const formatShortDateLabel = (value: string) => {
   const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
   return `${String(day || 1).padStart(2, "0")}.${String(month || 1).padStart(2, "0")}`;
+};
+
+type QaStateTask = {
+  id: string;
+  name: string;
+  startDate?: string | null;
+  duration?: number | null;
+  breakDates?: string[] | null;
+  manualWorkingDates?: string[] | null;
+  segments?: Array<{
+    startDate?: string | null;
+    duration?: number | null;
+    status?: string | null;
+  }>;
+};
+
+type QaStateAssignment = {
+  taskId: string;
+  actualDaily?: Record<string, number> | null;
+};
+
+type QaStatePayload = {
+  state?: {
+    tasksData?: QaStateTask[];
+    assignments?: QaStateAssignment[];
+  };
+};
+
+const loadQaProjectState = async (page: Page, projectId: string | null) => {
+  if (!projectId) {
+    throw new Error("QA projectId is required to load project state.");
+  }
+  const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+  if (!backendOrigin) {
+    throw new Error("QA_BACKEND_ORIGIN is required to load project state.");
+  }
+  const response = await page.request.get(`${backendOrigin}/api/state?projectId=${encodeURIComponent(projectId)}`);
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as QaStatePayload;
 };
 
 const hexToRgbCss = (value: string) => {
@@ -971,7 +1017,9 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
 
     const csvText = [
       "Project,Task,User,Date,Time",
-      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-03-10,1:30`,
+      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-05-18,1:00`,
+      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-05-19,1:00`,
+      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-05-21,1:00`,
     ].join("\n");
 
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-structured-unknown.csv", csvText);
@@ -995,6 +1043,48 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     await expect(
       page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6 Проверка ТЗ" }).first()
     ).toBeVisible();
+
+    let importedTask: QaStateTask | undefined;
+    await expect
+      .poll(async () => {
+        const payload = await loadQaProjectState(page, workspace.projectId);
+        importedTask = payload.state?.tasksData?.find(task => task.name === "Курс 17.6 Проверка ТЗ");
+        return importedTask?.segments?.length ?? 0;
+      }, { timeout: 30_000 })
+      .toBe(3);
+
+    expect(importedTask?.duration).toBe(3);
+    expect(importedTask?.breakDates).toEqual(["2026-05-20"]);
+    expect(importedTask?.segments?.map(segment => formatPersistedDateKey(segment.startDate))).toEqual([
+      "2026-05-18",
+      "2026-05-19",
+      "2026-05-21",
+    ]);
+    const payload = await loadQaProjectState(page, workspace.projectId);
+    const actualDaily = (payload.state?.assignments ?? [])
+      .filter(assignment => assignment.taskId === importedTask?.id)
+      .reduce<Record<string, number>>((daily, assignment) => {
+        Object.entries(assignment.actualDaily ?? {}).forEach(([dateKey, hours]) => {
+          daily[dateKey] = (daily[dateKey] ?? 0) + hours;
+        });
+        return daily;
+      }, {});
+    expect(actualDaily).toEqual({
+      "2026-05-18": 1,
+      "2026-05-19": 1,
+      "2026-05-21": 1,
+    });
+
+    await openGanttTab(page);
+    const ganttBars = page.locator(`[data-task-row-id='${importedTask?.id}'] [data-gantt-bar='true']`);
+    await expect(ganttBars).toHaveCount(3);
+
+    await openTimelineTab(page);
+    const timelineGroupRow = page
+      .locator("[data-timeline-helicopter-row-kind='group']")
+      .filter({ hasText: "Курс 17" })
+      .first();
+    await expect(timelineGroupRow).toContainText("18.05–21.05");
   });
 });
 

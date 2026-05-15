@@ -401,7 +401,11 @@ import {
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
 } from "@/lib/import/timeDoctorImportPlanner";
-import { applyTimeDoctorActualWindow } from "@/lib/import/timeDoctorActualWindow";
+import {
+  applyTimeDoctorActualSegments,
+  applyTimeDoctorActualWindow,
+  collectTaskActualDaily,
+} from "@/lib/import/timeDoctorActualWindow";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
 import {
   buildPaymentReconciliation,
@@ -6691,27 +6695,29 @@ function ProjectApp() {
       touchedActualWindowTaskIds.add(task.id);
     });
 
-    const actualDateKeysByTaskId = new Map<string, Set<string>>();
-    assignmentsNext.forEach(assignment => {
-      if (!assignment.actualDaily) return;
-      const actualDateKeys = Object.keys(assignment.actualDaily);
-      if (actualDateKeys.length === 0) return;
-      const existing = actualDateKeysByTaskId.get(assignment.taskId) ?? new Set<string>();
-      actualDateKeys.forEach(dateKey => existing.add(dateKey));
-      actualDateKeysByTaskId.set(assignment.taskId, existing);
+    const actualDailyByTaskId = new Map<string, Record<string, number>>();
+    tasksNext.forEach(task => {
+      const actualDaily = collectTaskActualDaily(task.id, assignmentsNext);
+      if (Object.keys(actualDaily).length === 0) return;
+      actualDailyByTaskId.set(task.id, actualDaily);
     });
 
     const tasksFinal = tasksNext.map(task => {
+      const actualDaily = actualDailyByTaskId.get(task.id);
+      const taskWithActualSegments = actualDaily
+        ? applyTimeDoctorActualSegments(task, actualDaily, {
+            preserveNullActualFinish: preserveNullActualFinishTaskIds.has(task.id),
+          })
+        : task;
+
       if (!touchedActualWindowTaskIds.has(task.id)) {
-        return autoProgressSkipIds.has(task.id) ? task : applyAutoProgressFromActual(task, assignmentsNext);
+        return autoProgressSkipIds.has(task.id)
+          ? taskWithActualSegments
+          : applyAutoProgressFromActual(taskWithActualSegments, assignmentsNext);
       }
-      const actualDateKeys = Array.from(actualDateKeysByTaskId.get(task.id) ?? []);
-      const taskWithActualWindow = preserveNullActualFinishTaskIds.has(task.id)
-        ? task
-        : applyTimeDoctorActualWindow(task, actualDateKeys);
       return autoProgressSkipIds.has(task.id)
-        ? taskWithActualWindow
-        : applyAutoProgressFromActual(taskWithActualWindow, assignmentsNext);
+        ? taskWithActualSegments
+        : applyAutoProgressFromActual(taskWithActualSegments, assignmentsNext);
     });
 
     setResources(resourcesFinal);
