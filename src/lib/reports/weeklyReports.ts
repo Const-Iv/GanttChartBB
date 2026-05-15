@@ -8,6 +8,7 @@ import {
 } from "@/lib/progress/projectProgress";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
+import { formatWorkHours, parseWorkHours } from "@/lib/workHoursFormat";
 import type {
   ProjectSnapshot,
   ReportingPeriod,
@@ -47,7 +48,7 @@ export const createEmptyWeeklyNarrative = (): WeeklyReportNarrativeBlocks => ({
 });
 
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
-const roundHours = (value: number) => Math.round(value * 10) / 10;
+const roundHours = (value: number) => Math.round(value * 60) / 60;
 
 const parseRuDate = (value: string): Date | null => {
   const match = String(value || "").trim().match(/^(\d{2})\.(\d{2})\.(\d{2}|\d{4})$/);
@@ -74,13 +75,7 @@ const formatShortYearDate = (date: Date | null) => {
   return `${day}.${month}.${year}`;
 };
 
-const formatCompactHours = (value: number) => {
-  const rounded = roundHours(value);
-  if (Math.abs(rounded - Math.round(rounded)) < 0.001) {
-    return String(Math.round(rounded));
-  }
-  return rounded.toFixed(1);
-};
+const formatCompactHours = (value: number) => formatWorkHours(value);
 
 const formatOverallPercent = (value: number) => roundPercent(value).toFixed(2);
 
@@ -256,6 +251,8 @@ const parseMetricNumber = (raw: string) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const WORK_HOURS_VALUE_PATTERN = "[+-]?\\d+(?::[0-5]\\d|[,.]\\d+)?";
+
 const parseLegacyLine = (line: string, index: number): WeeklyReportLineSnapshot | null => {
   const trimmed = line.trim();
   if (!trimmed) return null;
@@ -314,9 +311,9 @@ export const parseLegacyWeeklyArchive = (
       const finishLabelMatch = section.match(/🏁\*\*Финиш:\*\*\s*([\s\S]*?)\s*\*\*-\s*(\d{2}\.\d{2}\.\d{2,4})\*\*/u);
       const overallMatch = section.match(/\*\*([^*\n:]+):\s*([\d.]+)%\*\*/u);
       const elapsedMatch = section.match(/\*\*Прошло времени до дедлайна:\s*([\d.]+)%\*\*/u);
-      const weeklyPlanMatch = section.match(/Время за неделю:\s*([\d.,]+)\s*ч\s*\(план\)/u);
-      const weeklyFactMatch = section.match(/Время за неделю:\s*([\d.,]+)\s*ч\s*\(факт\)/gu);
-      const totalActualMatch = section.match(/🗓️Время всего:\s*([\d.,]+)\s*ч\s*\(факт\)/u);
+      const weeklyPlanMatch = section.match(new RegExp(`Время за неделю:\\s*(${WORK_HOURS_VALUE_PATTERN})\\s*ч\\s*\\(план\\)`, "u"));
+      const weeklyFactMatch = section.match(new RegExp(`Время за неделю:\\s*(${WORK_HOURS_VALUE_PATTERN})\\s*ч\\s*\\(факт\\)`, "gu"));
+      const totalActualMatch = section.match(new RegExp(`🗓️Время всего:\\s*(${WORK_HOURS_VALUE_PATTERN})\\s*ч\\s*\\(факт\\)`, "u"));
       const managerMatch = section.match(/🏄‍♂️Проджект:\s*([^\n]+)/u);
       const milestonesBlock = parseHeadingBlock(section, "Вехи:");
 
@@ -342,12 +339,12 @@ export const parseLegacyWeeklyArchive = (
         overallProgressLabel,
         overallProgressPercent: roundPercent(overallProgressPercent),
         elapsedToDeadlinePercent: elapsedMatch ? parseMetricNumber(elapsedMatch[1]) : null,
-        weeklyPlannedHours: weeklyPlanMatch ? roundHours(parseMetricNumber(weeklyPlanMatch[1])) : 0,
+        weeklyPlannedHours: weeklyPlanMatch ? roundHours(parseWorkHours(weeklyPlanMatch[1])) : 0,
         weeklyActualHours:
           weeklyFactMatch && weeklyFactMatch.length > 0
-            ? roundHours(parseMetricNumber(weeklyFactMatch[weeklyFactMatch.length - 1] || "0"))
+            ? roundHours(parseWorkHours(weeklyFactMatch[weeklyFactMatch.length - 1]?.match(new RegExp(WORK_HOURS_VALUE_PATTERN))?.[0] || "0"))
             : 0,
-        totalActualHours: totalActualMatch ? roundHours(parseMetricNumber(totalActualMatch[1])) : 0,
+        totalActualHours: totalActualMatch ? roundHours(parseWorkHours(totalActualMatch[1])) : 0,
         projectManagerName: managerMatch ? normalizeText(managerMatch[1]) : "",
         idealConceptLabel: "ИК",
         idealConceptUrl: extractLatestLink(section, "ИК"),

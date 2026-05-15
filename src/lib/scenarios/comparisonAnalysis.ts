@@ -19,6 +19,7 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 export type TopMetric = "balance" | "duration" | "budget" | "cost_per_percent";
 
@@ -407,8 +408,8 @@ const buildBottleneckInsights = (roleBreakdown: ScenarioRoleBreakdown[]): Scenar
       const kind: ScenarioBottleneckInsight["kind"] = isShortage ? "shortage" : "surplus";
       const deltaWeeklyHours = isShortage ? role.weeklyShortageHours : -role.weeklySurplusHours;
       const message = isShortage
-        ? `${role.roleName} ограничивает срок: не хватает ${role.weeklyShortageHours.toFixed(1)} ч/нед`
-        : `${role.roleName} имеет резерв ${role.weeklySurplusHours.toFixed(1)} ч/нед`;
+        ? `${role.roleName} ограничивает срок: не хватает ${formatWorkHours(role.weeklyShortageHours)} ч/нед`
+        : `${role.roleName} имеет резерв ${formatWorkHours(role.weeklySurplusHours)} ч/нед`;
       return {
         roleId: role.roleId,
         roleName: role.roleName,

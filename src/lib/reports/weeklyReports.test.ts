@@ -332,6 +332,41 @@ describe("weeklyReports", () => {
 
     expect(entry.snapshot?.weeklyPlannedHours).toBe(5);
     expect(entry.snapshot?.weeklyActualHours).toBe(0);
-    expect(entry.markdown).toContain("Время за неделю: 5 ч (план)");
+    expect(entry.markdown).toContain("Время за неделю: 5:00 ч (план)");
+  });
+
+  it("shows sub-hour actual work in minutes instead of decimal hours", () => {
+    const shortDailyTask: Task = {
+      ...tasks[0],
+      id: "task-short-daily",
+      work: 0,
+      workUnits: 0,
+      plannedDailyHours: {},
+    };
+    const shortDailyAssignment: TaskAssignment = {
+      taskId: shortDailyTask.id,
+      resourceId: "res-1",
+      units: 100,
+      actualHours: 7 / 60,
+      actualDaily: {
+        "2026-03-09": 7 / 60,
+      },
+    };
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      tasksData: [shortDailyTask],
+      assignments: [shortDailyAssignment],
+    };
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig: [{ id: "line-short", title: "Daily", sourceType: "group", sourceId: "group-a", order: 0 }],
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.markdown).toContain("Время за неделю: 0:07 ч (факт)");
   });
 });

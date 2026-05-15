@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 const summary = {
   totalHours: 12.5,
@@ -30,7 +31,7 @@ const renderPanel = (collapsed: boolean) =>
       summary,
       collapsed,
       onToggleCollapsed: () => undefined,
-      formatHoursValue: value => value.toFixed(1),
+      formatHoursValue: formatWorkHours,
       formatMoney: value => `$${value.toFixed(1)}`,
     })
   );
@@ -42,7 +43,7 @@ describe("TimeDoctorEffectSummaryPanel", () => {
     expect(markup).toContain('data-testid="time-doctor-effect-summary"');
     expect(markup).toContain('aria-expanded="false"');
     expect(markup).toContain("Показать сотрудников");
-    expect(markup).toContain("12.5");
+    expect(markup).toContain("12:30");
     expect(markup).toContain("$1250.0");
     expect(markup).not.toContain('data-testid="time-doctor-effect-row"');
     expect(markup).not.toContain("Анна Иванова");

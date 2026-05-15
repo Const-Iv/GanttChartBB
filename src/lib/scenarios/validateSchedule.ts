@@ -9,6 +9,7 @@ import type {
   ResourceLoadEntry,
 } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { formatWorkHours } from "@/lib/workHoursFormat";
 
 type ValidationContext = {
   projectStartDate: Date;
@@ -228,7 +229,7 @@ function validateResourceLoad(
           type: "overload",
           lineId: daySlots[0].lineId,
           resourceId,
-          message: `Перегрузка ресурса "${resourceName}" ${dateKey}: ${hours.toFixed(1)}ч вместо ${maxDailyHours.toFixed(1)}ч`,
+          message: `Перегрузка ресурса "${resourceName}" ${dateKey}: ${formatWorkHours(hours)} ч вместо ${formatWorkHours(maxDailyHours)} ч`,
           fixable: true, // Can be fixed by spreading work across days
           details: {
             actualDate: dateKey,

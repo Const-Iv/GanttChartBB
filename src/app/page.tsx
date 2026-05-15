@@ -296,6 +296,7 @@ import {
 } from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
+import { formatWorkHours, parseWorkHoursInput } from "@/lib/workHoursFormat";
 import {
   recalculateProject,
   type RecalculateProjectResult,
@@ -795,6 +796,7 @@ const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
 };
+const roundWorkHoursToMinute = (value: number) => Math.round(value * 60) / 60;
 const TIME_DOCTOR_IMPORTED_HOURS_PRECISION = 8;
 const buildDependencyOverlayKey = (
   successorId: string,
@@ -9789,7 +9791,7 @@ function ProjectApp() {
   };
 
   const updateTaskWorkHours = (taskId: string, value: number) => {
-    const hours = Math.max(0, roundTo(value, 1));
+    const hours = Math.max(0, roundWorkHoursToMinute(value));
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
@@ -9930,7 +9932,7 @@ function ProjectApp() {
   };
 
   const updateAssignmentActualHours = (taskId: string, resourceId: string, value: number) => {
-    const actualHours = Math.max(0, Math.round(value * 10) / 10);
+    const actualHours = Math.max(0, roundWorkHoursToMinute(value));
     setAssignments(prev => {
       const nextAssignments = prev.map(assignment =>
         assignment.taskId === taskId && assignment.resourceId === resourceId
@@ -10683,9 +10685,9 @@ function ProjectApp() {
   const applyLoadDraft = (resourceId: string) => {
     const draft = loadDrafts[resourceId];
     if (!draft) return;
-    const parsed = parseLocaleNumber(draft.load);
+    const parsed = parseWorkHoursInput(draft.load);
     if (parsed === null) return;
-    const maxUnits = roundUpTo(parsed, 2);
+    const maxUnits = Math.max(0, roundWorkHoursToMinute(parsed));
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
     if (isCrewEntryBackdatedForNew(resourceId, "load", effectiveDate)) {
       setCrewHistoryConfirm({
@@ -11573,11 +11575,7 @@ function ProjectApp() {
 
     if (violation.kind === "resource_overload") {
       const details = violation.details
-        .map(detail => {
-          const required = Math.round(detail.requiredHours * 10) / 10;
-          const available = Math.round(detail.availableHours * 10) / 10;
-          return `${detail.name}: нужно ${required.toFixed(1)}ч, доступно ${available.toFixed(1)}ч`;
-        })
+        .map(detail => `${detail.name}: нужно ${formatHoursValue(detail.requiredHours)} ч, доступно ${formatHoursValue(detail.availableHours)} ч`)
         .join("; ");
       return `Перегрузка ресурсов на ${formatShortDate(violation.date)}. ${details}.`;
     }
@@ -14004,21 +14002,19 @@ function ProjectApp() {
   ]);
 
   const formatHoursLabel = (hours: number) => {
-    const rounded = Math.round(hours * 10) / 10;
-    // Всегда показываем десятые (1 знак после запятой)
-    return `${rounded.toFixed(1)}ч`;
+    return formatWorkHours(hours);
   };
 
   const formatHoursValue = (hours: number) => {
-    const rounded = Math.round(hours * 10) / 10;
-    // Всегда показываем десятые (1 знак после запятой)
-    return rounded.toFixed(1);
+    return formatWorkHours(hours);
   };
 
   const formatLoadValue = (hours: number) => {
-    const rounded = Math.round(hours * 10) / 10;
-    // Загрузка ч/нед - всегда с десятыми (1 знак после запятой)
-    return rounded.toFixed(1);
+    return formatWorkHours(hours);
+  };
+
+  const formatWorkHoursInputValue = (hours: number | null | undefined) => {
+    return hours === null || hours === undefined || !Number.isFinite(hours) ? "" : formatWorkHours(hours);
   };
 
   const roundScenarioNumber = (value: number) => roundHoursValue(value, 1);
@@ -15895,17 +15891,27 @@ function ProjectApp() {
       getFilterValue: row => formatHoursValue(row.actualHours),
       render: row => (
         <input
-          type="number"
-          min="0"
-          step="0.5"
-          value={row.actualHours}
-          onChange={(event) =>
+          type="text"
+          inputMode="decimal"
+          defaultValue={formatWorkHoursInputValue(row.actualHours)}
+          key={`budget-actual-hours-${row.assignment.taskId}-${row.assignment.resourceId}-${row.actualHours}`}
+          onBlur={(event) => {
+            const parsed = parseWorkHoursInput(event.target.value);
+            if (parsed === null) {
+              event.target.value = formatWorkHoursInputValue(row.actualHours);
+              return;
+            }
             updateAssignmentActualHours(
               row.assignment.taskId,
               row.assignment.resourceId,
-              parseFloat(event.target.value) || 0
-            )
-          }
+              parsed
+            );
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              (event.target as HTMLInputElement).blur();
+            }
+          }}
           className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
         />
       ),
@@ -16621,11 +16627,20 @@ function ProjectApp() {
                             <input
                               type="text"
                               inputMode="decimal"
-                              value={formatDecimalInput(task.work ?? null, 1)}
-                              onChange={(e) => {
-                                const parsed = parseLocaleNumber(e.target.value);
-                                if (parsed === null) return;
+                              defaultValue={formatWorkHoursInputValue(task.work)}
+                              key={`task-work-hours-${task.id}-${task.work ?? ""}`}
+                              onBlur={(e) => {
+                                const parsed = parseWorkHoursInput(e.target.value);
+                                if (parsed === null) {
+                                  e.target.value = formatWorkHoursInputValue(task.work);
+                                  return;
+                                }
                                 updateTaskWorkHours(task.id, parsed);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  (e.target as HTMLInputElement).blur();
+                                }
                               }}
                               className="h-6 w-12 text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
                             />
@@ -16633,7 +16648,7 @@ function ProjectApp() {
                           </div>
                         )}
                         <span className="inline-flex items-center h-6 px-1.5 rounded-md bg-surface-muted text-[9px] text-brand-black/60">
-                          {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
+                          {taskWorkHours > 0 ? `${formatHoursValue(taskWorkHours)} ч` : "0:00 ч"}
                         </span>
                       </div>
                       <div className="text-[9px] leading-relaxed text-brand-black/45">
@@ -16888,7 +16903,9 @@ function ProjectApp() {
                               <div className="space-y-1">
                                 <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Часы</div>
                                 <div className="flex h-8 w-full items-center rounded-md border border-brand-gray bg-surface-muted px-2 text-[10px] text-brand-black/70">
-                                  {formatDecimalInput(segment.loadHours ?? null, 1) || "—"}
+                                  {segment.loadHours !== undefined && segment.loadHours !== null
+                                    ? formatHoursValue(segment.loadHours)
+                                    : "—"}
                                 </div>
                               </div>
                               <div className="space-y-1">
@@ -16996,17 +17013,26 @@ function ProjectApp() {
                             className="flex h-6 w-full items-center justify-center rounded-md border border-brand-gray bg-surface-muted px-1 text-[10px] text-brand-black/70"
                             title="Плановые часы рассчитываются по нормативу"
                           >
-                            {formatDecimalInput(task.work ?? null, 1) || "0"}
+                            {task.work !== undefined && task.work !== null ? formatHoursValue(task.work) : "0:00"}
                           </div>
                         ) : (
                           <input
                             type="text"
                             inputMode="decimal"
-                            value={formatDecimalInput(task.work ?? null, 1)}
-                            onChange={(e) => {
-                              const parsed = parseLocaleNumber(e.target.value);
-                              if (parsed === null) return;
+                            defaultValue={formatWorkHoursInputValue(task.work)}
+                            key={`task-plan-hours-${task.id}-${task.work ?? ""}`}
+                            onBlur={(e) => {
+                              const parsed = parseWorkHoursInput(e.target.value);
+                              if (parsed === null) {
+                                e.target.value = formatWorkHoursInputValue(task.work);
+                                return;
+                              }
                               updateTaskWorkHours(task.id, parsed);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                (e.target as HTMLInputElement).blur();
+                              }
                             }}
                             onMouseDown={stopMouseDown}
                             className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
@@ -17017,17 +17043,20 @@ function ProjectApp() {
                           <input
                             type="text"
                             inputMode="decimal"
-                            defaultValue={formatDecimalInput(getTaskActualHours(task.id), 1)}
+                            defaultValue={formatWorkHoursInputValue(getTaskActualHours(task.id))}
                             key={`actual-${task.id}-${getTaskActualHours(task.id)}`}
                             onBlur={(e) => {
-                              const parsed = parseLocaleNumber(e.target.value);
-                              if (parsed === null) return;
+                              const parsed = parseWorkHoursInput(e.target.value);
                               const currentActual = getTaskActualHours(task.id);
+                              if (parsed === null) {
+                                e.target.value = formatWorkHoursInputValue(currentActual);
+                                return;
+                              }
                               if (parsed === currentActual) return;
                               const firstAssignment = taskAssignments[0];
                               if (firstAssignment) {
                                 if (!window.confirm("Ручные правки фактических данных могут привести к ошибкам учёта. Продолжить?")) {
-                                  e.target.value = formatDecimalInput(currentActual, 1);
+                                  e.target.value = formatWorkHoursInputValue(currentActual);
                                   return;
                                 }
                                 updateAssignmentActualHours(task.id, firstAssignment.resourceId, parsed);
@@ -18097,7 +18126,7 @@ function ProjectApp() {
                       const barActualHrs = barPlanHrs > 0 ? getTaskActualHours(task.id, assignments) : 0;
                       return barPlanHrs > 0 && barActualHrs > 0 ? (
                         <span className="text-[9px] text-brand-black/50 whitespace-nowrap">
-                          {formatHoursValue(barActualHrs)}/{formatHoursValue(barPlanHrs)}ч
+                          {formatHoursValue(barActualHrs)}/{formatHoursValue(barPlanHrs)} ч
                         </span>
                       ) : null;
                     })()}
@@ -22145,7 +22174,7 @@ function ProjectApp() {
                               <div className="flex items-center gap-2">
                                 <span className="text-[10px] text-brand-black/60">Часы/день</span>
                                 <span className="text-[10px] font-semibold text-brand-black">
-                                  {calendar.workingHoursPerDay.toFixed(1)}
+                                  {formatLoadValue(calendar.workingHoursPerDay)}
                                 </span>
                               </div>
                               <div className="flex flex-wrap gap-2 mt-2">
@@ -22326,13 +22355,22 @@ function ProjectApp() {
                                                     <input
                                                       type="text"
                                                       inputMode="decimal"
-                                                      value={formatDecimalInput(entry.maxUnits ?? null, 2)}
-                                                      onChange={(e) => {
-                                                        const parsed = parseLocaleNumber(e.target.value);
-                                                        if (parsed === null) return;
+                                                      defaultValue={formatWorkHoursInputValue(entry.maxUnits)}
+                                                      key={`resource-load-${entry.id}-${entry.maxUnits}`}
+                                                      onBlur={(e) => {
+                                                        const parsed = parseWorkHoursInput(e.target.value);
+                                                        if (parsed === null) {
+                                                          e.target.value = formatWorkHoursInputValue(entry.maxUnits);
+                                                          return;
+                                                        }
                                                         requestCrewEntryUpdate("load", resource.id, entry.id, {
-                                                          maxUnits: roundUpTo(parsed, 2),
+                                                          maxUnits: Math.max(0, roundWorkHoursToMinute(parsed)),
                                                         });
+                                                      }}
+                                                      onKeyDown={(e) => {
+                                                        if (e.key === "Enter") {
+                                                          (e.target as HTMLInputElement).blur();
+                                                        }
                                                       }}
                                                       className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
                                                     />
@@ -26083,17 +26121,25 @@ function ProjectApp() {
                             </td>
                             <td className="py-2 px-2">
                               <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={effectiveAssigneeId ? effectiveAssigneeLoadHours : ""}
-                                onChange={(e) => {
+                                type="text"
+                                inputMode="decimal"
+                                defaultValue={effectiveAssigneeId ? formatWorkHoursInputValue(effectiveAssigneeLoadHours) : ""}
+                                key={`scenario-load-${line.id}-${effectiveAssigneeId}-${effectiveAssigneeLoadHours}`}
+                                onBlur={(e) => {
                                   if (!effectiveAssigneeId) return;
-                                  const parsed = parseFloat(e.target.value);
-                                  if (!Number.isFinite(parsed)) return;
-                                  const nextLoad = Math.max(0, roundScenarioNumber(parsed));
+                                  const parsed = parseWorkHoursInput(e.target.value);
+                                  if (parsed === null) {
+                                    e.target.value = formatWorkHoursInputValue(effectiveAssigneeLoadHours);
+                                    return;
+                                  }
+                                  const nextLoad = Math.max(0, roundWorkHoursToMinute(parsed));
                                   // Обновляем загрузку в каталоге (единый источник данных)
                                   upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    (e.target as HTMLInputElement).blur();
+                                  }
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                 disabled={!effectiveAssigneeId}
@@ -26166,21 +26212,29 @@ function ProjectApp() {
                             </td>
                             <td className="py-2 px-2">
                               <input
-                                type="number"
-                                min="0"
-                                step="0.1"
-                                value={line.customHoursPerUnit ?? ""}
-                                onChange={(e) => {
-                                  const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
-                                  if (!parsed) {
+                                type="text"
+                                inputMode="decimal"
+                                defaultValue={formatWorkHoursInputValue(line.customHoursPerUnit)}
+                                key={`scenario-hours-per-unit-${line.id}-${line.customHoursPerUnit ?? ""}`}
+                                onBlur={(e) => {
+                                  const parsed = parseWorkHoursInput(e.target.value);
+                                  if (parsed === null) {
                                     updateScenarioLine(line.id, { customHoursPerUnit: undefined });
                                     return;
                                   }
                                   const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
-                                  updateScenarioLine(line.id, { customHoursPerUnit: roundScenarioNumber(parsed), units: nextUnits });
+                                  updateScenarioLine(line.id, {
+                                    customHoursPerUnit: Math.max(0, roundWorkHoursToMinute(parsed)),
+                                    units: nextUnits,
+                                  });
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    (e.target as HTMLInputElement).blur();
+                                  }
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
+                                placeholder={hoursPerUnitFromNorm > 0 ? formatHoursValue(hoursPerUnitFromNorm) : "-"}
                                 title="Часы на 1 единицу (для этой строки)"
                               />
                             </td>
@@ -26203,7 +26257,7 @@ function ProjectApp() {
                                 title="Ставка за час - изменение обновит каталог ресурсов"
                               />
                             </td>
-                            <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
+                            <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? formatHoursValue(totalHours) : "-"}</td>
                             <td className="py-2 px-2 text-right text-brand-black font-medium">
                               {cost > 0 ? formatMoney(cost) : "-"}
                             </td>
@@ -26424,7 +26478,7 @@ function ProjectApp() {
                                         </div>
                                       </td>
                                       <td className="py-2 px-2 text-right text-xs font-medium text-brand-black">
-                                        {epicTotalHours > 0 ? epicTotalHours.toFixed(1) : "-"}
+                                        {epicTotalHours > 0 ? formatHoursValue(epicTotalHours) : "-"}
                                       </td>
                                       <td className="py-2 px-2 text-right text-xs font-semibold text-brand-black">
                                         {epicTotalCost > 0 ? formatMoney(epicTotalCost) : "-"}
@@ -26537,17 +26591,25 @@ function ProjectApp() {
                                           </td>
                                           <td className="py-2 px-2">
                                             <input
-                                              type="number"
-                                              min="0"
-                                              step="1"
-                                              value={effectiveAssigneeId ? effectiveAssigneeLoadHours : ""}
-                                              onChange={(e) => {
+                                              type="text"
+                                              inputMode="decimal"
+                                              defaultValue={effectiveAssigneeId ? formatWorkHoursInputValue(effectiveAssigneeLoadHours) : ""}
+                                              key={`scenario-epic-load-${line.id}-${effectiveAssigneeId}-${effectiveAssigneeLoadHours}`}
+                                              onBlur={(e) => {
                                                 if (!effectiveAssigneeId) return;
-                                                const parsed = parseFloat(e.target.value);
-                                                if (!Number.isFinite(parsed)) return;
-                                                const nextLoad = Math.max(0, roundScenarioNumber(parsed));
+                                                const parsed = parseWorkHoursInput(e.target.value);
+                                                if (parsed === null) {
+                                                  e.target.value = formatWorkHoursInputValue(effectiveAssigneeLoadHours);
+                                                  return;
+                                                }
+                                                const nextLoad = Math.max(0, roundWorkHoursToMinute(parsed));
                                                 // Обновляем загрузку в каталоге (единый источник данных)
                                                 upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
+                                              }}
+                                              onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                  (e.target as HTMLInputElement).blur();
+                                                }
                                               }}
                                               className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                               disabled={!effectiveAssigneeId}
@@ -26620,21 +26682,29 @@ function ProjectApp() {
                                           </td>
                                           <td className="py-2 px-2">
                                             <input
-                                              type="number"
-                                              min="0"
-                                              step="0.1"
-                                              value={line.customHoursPerUnit ?? ""}
-                                              onChange={(e) => {
-                                                const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
-                                                if (!parsed) {
+                                              type="text"
+                                              inputMode="decimal"
+                                              defaultValue={formatWorkHoursInputValue(line.customHoursPerUnit)}
+                                              key={`scenario-epic-hours-per-unit-${line.id}-${line.customHoursPerUnit ?? ""}`}
+                                              onBlur={(e) => {
+                                                const parsed = parseWorkHoursInput(e.target.value);
+                                                if (parsed === null) {
                                                   updateScenarioLine(line.id, { customHoursPerUnit: undefined });
                                                   return;
                                                 }
                                                 const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
-                                                updateScenarioLine(line.id, { customHoursPerUnit: roundScenarioNumber(parsed), units: nextUnits });
+                                                updateScenarioLine(line.id, {
+                                                  customHoursPerUnit: Math.max(0, roundWorkHoursToMinute(parsed)),
+                                                  units: nextUnits,
+                                                });
+                                              }}
+                                              onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                  (e.target as HTMLInputElement).blur();
+                                                }
                                               }}
                                               className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                              placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
+                                              placeholder={hoursPerUnitFromNorm > 0 ? formatHoursValue(hoursPerUnitFromNorm) : "-"}
                                               title="Часы на 1 единицу (для этой строки)"
                                             />
                                           </td>
@@ -26657,7 +26727,7 @@ function ProjectApp() {
                                               title="Ставка за час - изменение обновит каталог ресурсов"
                                             />
                                           </td>
-                                          <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
+                                          <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? formatHoursValue(totalHours) : "-"}</td>
                                           <td className="py-2 px-2 text-right text-brand-black font-medium">
                                             {cost > 0 ? formatMoney(cost) : "-"}
                                           </td>
@@ -26720,7 +26790,7 @@ function ProjectApp() {
                         <tr className="border-t-2 border-brand-black">
                           <td colSpan={8} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
                           <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                            {hasCurrentScenarioCalculation ? `${scenarioDraftMetrics.totalHours.toFixed(1)} ч` : "—"}
+                            {hasCurrentScenarioCalculation ? `${formatHoursValue(scenarioDraftMetrics.totalHours)} ч` : "—"}
                           </td>
                           <td className="py-2 px-2 text-right font-semibold text-brand-black">
                             {hasCurrentScenarioCalculation ? formatMoney(scenarioDraftMetrics.totalCost) : "—"}
