@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-15 11:49:24 — TRIZ_TRIGGER
+- Task ID: 20260515-103443-10f9
+- Branch: codex/20260515-103443-10f9-bag-importa
+- Title: баг импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
 ## 2026-05-14 20:02:31 — TRIZ_TRIGGER
 - Task ID: 20260513-190704-9c42
 - Branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet

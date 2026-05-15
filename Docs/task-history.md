@@ -17167,6 +17167,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-14 20:11:57
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- autocommit_applied: true
+- autocommit_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-14 20:47:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-14 20:47:45
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 6c231731c7828a273f867be11e77490520645f23
+- cleanup_status: done
+
 <!-- /TASK:20260513-190704-9c42 -->
 
 ## Task 20260513-190732-24a1 — скорость прода
@@ -17326,3 +17354,146 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260514-190647-52a2 -->
+
+## Task 20260515-103443-10f9 — баг импорта
+<!-- TASK:20260515-103443-10f9 -->
+- Task ID: `20260515-103443-10f9`
+- Title: баг импорта
+- Branch: `codex/20260515-103443-10f9-bag-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260515-103443-10f9/gantt-bb-bag-importa`
+- Created At: 2026-05-15 10:34:44
+- Base Ref: `origin/main`
+- Start SHA: `00ab8ccca2421308aa410d5c3f113d7dce0a7a6e`
+
+### START — 2026-05-15 10:34:44
+- task_id: 20260515-103443-10f9
+- title: баг импорта
+- branch: codex/20260515-103443-10f9-bag-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260515-103443-10f9/gantt-bb-bag-importa
+- base_ref: origin/main
+- start_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: баг импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-creat...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-15 11:49:24
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-15 11:49:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-15 11:49:26
+- qa_status: PASS
+- commit_sha: 9f06df0855031882ee6e3c03257cc2bb603c6e25
+- commit_message: Ver. 4.83 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-15 11:49:30
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260515-103443-10f9-bag-importa
+- merge_commit_sha: 01fd8e7a06cab88a44b0e8607ee17a2af1704529
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260515-103443-10f9 -->
+
+## Task 20260515-111959-afbd — импорт ТД улучшения
+<!-- TASK:20260515-111959-afbd -->
+- Task ID: `20260515-111959-afbd`
+- Title: импорт ТД улучшения
+- Branch: `codex/20260515-111959-afbd-import-td-uluchsheniya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260515-111959-afbd/gantt-bb-import-td-uluchsheniya`
+- Created At: 2026-05-15 11:19:59
+- Base Ref: `origin/main`
+- Start SHA: `00ab8ccca2421308aa410d5c3f113d7dce0a7a6e`
+
+### START — 2026-05-15 11:19:59
+- task_id: 20260515-111959-afbd
+- title: импорт ТД улучшения
+- branch: codex/20260515-111959-afbd-import-td-uluchsheniya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260515-111959-afbd/gantt-bb-import-td-uluchsheniya
+- base_ref: origin/main
+- start_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт ТД улучшения Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260515-111959-afbd -->
+
+## Task 20260515-112056-cd9d — подтягивание задач из каталога в импорт
+<!-- TASK:20260515-112056-cd9d -->
+- Task ID: `20260515-112056-cd9d`
+- Title: подтягивание задач из каталога в импорт
+- Branch: `codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260515-112056-cd9d/gantt-bb-podtyagivanie-zadach-iz-kataloga-v-import`
+- Created At: 2026-05-15 11:20:56
+- Base Ref: `origin/main`
+- Start SHA: `00ab8ccca2421308aa410d5c3f113d7dce0a7a6e`
+
+### START — 2026-05-15 11:20:56
+- task_id: 20260515-112056-cd9d
+- title: подтягивание задач из каталога в импорт
+- branch: codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260515-112056-cd9d/gantt-bb-podtyagivanie-zadach-iz-kataloga-v-import
+- base_ref: origin/main
+- start_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: подтягивание задач из каталога в импорт Задача пользователя: [$worktree-create](/Users/constantine.ivshin/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260515-112056-cd9d -->
+
+## Task 20260515-112600-e31b — ручной перенос целого эпика
+<!-- TASK:20260515-112600-e31b -->
+- Task ID: `20260515-112600-e31b`
+- Title: ручной перенос целого эпика
+- Branch: `codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260515-112600-e31b/gantt-bb-ruchnoy-perenos-tselogo-epika`
+- Created At: 2026-05-15 11:26:00
+- Base Ref: `origin/main`
+- Start SHA: `00ab8ccca2421308aa410d5c3f113d7dce0a7a6e`
+
+### START — 2026-05-15 11:26:00
+- task_id: 20260515-112600-e31b
+- title: ручной перенос целого эпика
+- branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260515-112600-e31b/gantt-bb-ruchnoy-perenos-tselogo-epika
+- base_ref: origin/main
+- start_sha: 00ab8ccca2421308aa410d5c3f113d7dce0a7a6e
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: ручной перенос целого эпика Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skill...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260515-112600-e31b -->
