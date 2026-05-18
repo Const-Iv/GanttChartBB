@@ -296,6 +296,17 @@ const sumDailyHours = (daily: Record<string, number>) =>
 const getAssignmentActualHoursValue = (assignment: Pick<TaskAssignment, "actualHours"> | null) =>
   Number.isFinite(assignment?.actualHours) ? assignment?.actualHours || 0 : 0;
 
+export const shouldApplyTimeDoctorRegularTargetDecision = ({
+  initialTargetStatus,
+  currentTargetStatus,
+}: {
+  initialTargetStatus?: Task["status"] | null;
+  currentTargetStatus?: Task["status"] | null;
+}) => {
+  if (!currentTargetStatus) return false;
+  return initialTargetStatus !== "done";
+};
+
 const getLegacyUndatedActualHours = (assignment: TaskAssignment | null, existingDaily: Record<string, number>) =>
   roundHoursValue(
     Math.max(0, getAssignmentActualHoursValue(assignment) - sumDailyHours(existingDaily)),
