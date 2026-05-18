@@ -11,6 +11,7 @@ import {
   getNextTimeDoctorImportStep,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
+  shouldApplyTimeDoctorRegularTargetDecision,
 } from "@/lib/import/timeDoctorImportPlanner";
 
 const PROJECT_NAME = "Разработка нового ББ";
@@ -1041,6 +1042,21 @@ describe("timeDoctorImportPlanner", () => {
     const assessments = buildTimeDoctorDecisionAssessments({ preview });
     expect(assessments.get("d-1")?.hasBlockingCollisionPolicy).toBe(false);
     expect(assessments.get("d-2")?.hasBlockingCollisionPolicy).toBe(true);
+  });
+
+  it("не отбрасывает следующие строки, если задача стала done внутри этого же импорта", () => {
+    expect(
+      shouldApplyTimeDoctorRegularTargetDecision({
+        initialTargetStatus: "in-progress",
+        currentTargetStatus: "done",
+      })
+    ).toBe(true);
+    expect(
+      shouldApplyTimeDoctorRegularTargetDecision({
+        initialTargetStatus: "done",
+        currentTargetStatus: "done",
+      })
+    ).toBe(false);
   });
 
   it("пересчитывает кандидатов склейки после remap нового сотрудника", () => {

@@ -399,6 +399,7 @@ import {
   getNextTimeDoctorImportStep,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
+  shouldApplyTimeDoctorRegularTargetDecision,
   type TimeDoctorCollisionPolicy,
   type TimeDoctorCompletedConflict,
   type TimeDoctorCompletedResolution,
@@ -6447,6 +6448,7 @@ function ProjectApp() {
       };
     });
     const tasksByIdNext = new Map(tasksNext.map(task => [task.id, task]));
+    const initialTaskStatusById = new Map(preview.tasksSnapshot.map(task => [task.id, task.status]));
 
     const assignmentByKey = new Map<string, TaskAssignment>();
     const assignmentsNext: TaskAssignment[] = [];
@@ -6588,7 +6590,14 @@ function ProjectApp() {
 
         const targetTask = tasksByIdNext.get(assessment.targetTask.id);
         if (!targetTask) return;
-        if (targetTask.status === "done") return;
+        if (
+          !shouldApplyTimeDoctorRegularTargetDecision({
+            initialTargetStatus: initialTaskStatusById.get(targetTask.id),
+            currentTargetStatus: targetTask.status,
+          })
+        ) {
+          return;
+        }
 
         const effectDateKeys = Object.keys(assessment.appliedDaily).sort();
         if (effectDateKeys.length === 0) return;

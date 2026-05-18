@@ -52,6 +52,7 @@ const formatShortDateLabel = (value: string) => {
 type QaStateTask = {
   id: string;
   name: string;
+  status?: string | null;
   startDate?: string | null;
   duration?: number | null;
   breakDates?: string[] | null;
@@ -1098,6 +1099,204 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
       .first();
     await expect(timelineGroupRow).toContainText("18.05–21.05");
   });
+});
+
+test("PR smoke: time doctor import keeps same-run rows after marking shared target done", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") {
+      runtimeErrors.push(message.text());
+    }
+  });
+
+  await withQaWorkspace(page, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить QA state без projectId.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) {
+      throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor same-run done smoke.");
+    }
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loadResponse = await request.get(stateUrl);
+    expect(loadResponse.ok()).toBe(true);
+    const payload = (await loadResponse.json()) as {
+      state?: Record<string, unknown>;
+      viewState?: Record<string, unknown> | null;
+    };
+    const state = payload.state ?? {};
+    const projectStartDate =
+      typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+        ? state.projectStartDate
+        : "2026-04-28T00:00:00.000Z";
+    const resourceIds = ["qa-res-darya", "qa-res-ekaterina", "qa-res-ilya"];
+    const saveResponse = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...state,
+          projectName: workspace.projectName,
+          groups: [
+            {
+              id: "qa-admin-group",
+              name: "Админка",
+              color: "#111827",
+              isCollapsed: false,
+              order: 0,
+            },
+          ],
+          resources: [
+            {
+              id: "qa-res-darya",
+              firstName: "Darya",
+              lastName: "Bulatova",
+              nickname: "Darya Bulatova",
+              roleId: null,
+              color: "#CC0000",
+              maxUnits: 40,
+              hourlyRate: 8,
+              isActive: true,
+            },
+            {
+              id: "qa-res-ekaterina",
+              firstName: "Ekaterina",
+              lastName: "Krugliak",
+              nickname: "Ekaterina Krugliak",
+              roleId: null,
+              color: "#FFD966",
+              maxUnits: 40,
+              hourlyRate: 25,
+              isActive: true,
+            },
+            {
+              id: "qa-res-ilya",
+              firstName: "Ilya",
+              lastName: "Chernyshov",
+              nickname: "Ilya Chernyshov",
+              roleId: null,
+              color: "#3C78D8",
+              maxUnits: 40,
+              hourlyRate: 6,
+              isActive: true,
+            },
+          ],
+          resourceRates: [
+            { id: "qa-rate-darya", resourceId: "qa-res-darya", effectiveDate: projectStartDate, hourlyRate: 8 },
+            { id: "qa-rate-ekaterina", resourceId: "qa-res-ekaterina", effectiveDate: projectStartDate, hourlyRate: 25 },
+            { id: "qa-rate-ilya", resourceId: "qa-res-ilya", effectiveDate: projectStartDate, hourlyRate: 6 },
+          ],
+          resourceLoads: resourceIds.map(resourceId => ({
+            id: `qa-load-${resourceId}`,
+            resourceId,
+            effectiveDate: projectStartDate,
+            maxUnits: 40,
+          })),
+          resourceCalendars: resourceIds.map(resourceId => ({
+            resourceId,
+            workingDays: [1, 2, 3, 4, 5],
+            workingHoursPerDay: 8,
+            exceptions: [],
+          })),
+          tasksData: [
+            {
+              id: "qa-admin-task",
+              name: "Админ",
+              startDate: projectStartDate,
+              duration: 1,
+              dependencies: [],
+              status: "in-progress",
+              groupId: "qa-admin-group",
+              parentId: null,
+              isParent: false,
+              isMilestone: false,
+              isCollapsed: false,
+              level: 0,
+              order: 0,
+              taskTypeId: null,
+              work: 2,
+              assignedResources: resourceIds,
+              constraintType: "ASAP",
+              constraintDate: null,
+              progress: 0,
+              actualStart: null,
+              actualFinish: null,
+              breakDates: [],
+              manualWorkingDates: [],
+              segments: [
+                {
+                  id: "qa-admin-segment",
+                  startDate: projectStartDate,
+                  duration: 1,
+                  status: "in-progress",
+                },
+              ],
+            },
+          ],
+          assignments: resourceIds.map(resourceId => ({
+            taskId: "qa-admin-task",
+            resourceId,
+            units: 100,
+            actualHours: 0,
+            actualDaily: {},
+          })),
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saveResponse.ok()).toBe(true);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const csvText = [
+      "Project,User,Task,Date,Time Tracked (Digital)",
+      `${workspace.projectName},Darya Bulatova,Админ,4/29/26,0:07:54`,
+      `${workspace.projectName},Ekaterina Krugliak,Админ,4/29/26,1:02:48`,
+      `${workspace.projectName},Ilya Chernyshov,Админ,4/29/26,0:00:30`,
+    ].join("\n");
+
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-same-run-done.csv", csvText);
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("1:11");
+    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+
+    const daryaCard = page
+      .getByText("Админ — Darya Bulatova")
+      .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
+    await daryaCard.getByLabel("Завершить задачу").check();
+    await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
+
+    await expect
+      .poll(async () => {
+        const nextPayload = await loadQaProjectState(page, workspace.projectId);
+        const task = nextPayload.state?.tasksData?.find(item => item.id === "qa-admin-task");
+        const actualSecondsByResource = Object.fromEntries(
+          (nextPayload.state?.assignments ?? [])
+            .filter(assignment => resourceIds.includes((assignment as QaStateAssignment & { resourceId?: string }).resourceId ?? ""))
+            .map(assignment => {
+              const resourceId = (assignment as QaStateAssignment & { resourceId?: string }).resourceId ?? "";
+              const seconds = Math.round(((assignment.actualDaily?.["2026-04-29"] ?? 0) as number) * 3600);
+              return [resourceId, seconds];
+            })
+        );
+        return {
+          status: task?.status ?? null,
+          darya: actualSecondsByResource["qa-res-darya"] ?? 0,
+          ekaterina: actualSecondsByResource["qa-res-ekaterina"] ?? 0,
+          ilya: actualSecondsByResource["qa-res-ilya"] ?? 0,
+        };
+      }, { timeout: 30_000 })
+      .toEqual({
+        status: "done",
+        darya: 474,
+        ekaterina: 3768,
+        ilya: 30,
+      });
+  });
+
+  expect(runtimeErrors).toEqual([]);
 });
 
 test("PR smoke: time doctor import can create a task from catalog search", async ({ page, request }) => {
