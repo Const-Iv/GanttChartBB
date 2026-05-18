@@ -10,6 +10,7 @@ import {
   normalizeScenarioActiveBlockLimit,
 } from "@/lib/scenarios/scenarioSchedulingOrder";
 import type {
+  ScenarioBudgetLimit,
   ScenarioCalculatedSchedule,
   ScenarioCalculatedSlot,
   ScenarioCalculationIteration,
@@ -33,6 +34,7 @@ type BudgetCycle = {
   startDate: Date;
   endDate: Date;
   isSynthetic: boolean;
+  budgetLimit: number | null;
 };
 
 type BudgetLedger = {
@@ -209,8 +211,27 @@ const buildBlockMetadataByUnitKey = (lines: ScenarioLine[]): Map<string, SlotBlo
   return result;
 };
 
+const budgetCycleFromLimit = (limit: ScenarioBudgetLimit): BudgetCycle | null => {
+  const startDate = parseDateKey(limit.startDate);
+  const endDate = parseDateKey(limit.endDate);
+  if (endDate.getTime() < startDate.getTime()) return null;
+  return {
+    id: limit.id,
+    label: limit.label,
+    startDate,
+    endDate,
+    isSynthetic: false,
+    budgetLimit: limit.budget,
+  };
+};
+
 const buildInitialCycles = (planningContext: ScenarioPlanningContext, startDate: Date): BudgetCycle[] => {
-  const cycles = planningContext.reportingPeriods
+  const constraint = normalizeScenarioPlanningConstraint(planningContext.planningConstraint);
+  const budgetLimitCycles = (constraint.budgetLimits ?? [])
+    .map(budgetCycleFromLimit)
+    .filter((cycle): cycle is BudgetCycle => cycle !== null)
+    .sort((left, right) => left.startDate.getTime() - right.startDate.getTime());
+  const cycles = (budgetLimitCycles.length > 0 ? budgetLimitCycles : planningContext.reportingPeriods
     .filter((period) => period.kind === "cycle")
     .map((period) => ({
       id: period.id,
@@ -218,9 +239,10 @@ const buildInitialCycles = (planningContext: ScenarioPlanningContext, startDate:
       startDate: normalizeDate(period.startDate),
       endDate: normalizeDate(period.endDate),
       isSynthetic: false,
+      budgetLimit: null,
     }))
     .filter((cycle) => cycle.endDate.getTime() >= cycle.startDate.getTime())
-    .sort((left, right) => left.startDate.getTime() - right.startDate.getTime());
+    .sort((left, right) => left.startDate.getTime() - right.startDate.getTime()));
 
   if (cycles.length === 0) {
     const start = normalizeDate(startDate);
@@ -231,6 +253,7 @@ const buildInitialCycles = (planningContext: ScenarioPlanningContext, startDate:
         startDate: start,
         endDate: addDays(start, SYNTHETIC_CYCLE_DAYS - 1),
         isSynthetic: true,
+        budgetLimit: null,
       },
     ];
   }
@@ -243,6 +266,7 @@ const buildInitialCycles = (planningContext: ScenarioPlanningContext, startDate:
       startDate: normalizedStart,
       endDate: addDays(cycles[0].startDate, -1),
       isSynthetic: true,
+      budgetLimit: null,
     });
   }
 
@@ -261,6 +285,7 @@ const ensureCycleForDate = (state: BudgetState, date: Date): BudgetLedger => {
       startDate: start,
       endDate: addDays(start, SYNTHETIC_CYCLE_DAYS - 1),
       isSynthetic: true,
+      budgetLimit: null,
     });
   }
 
@@ -277,7 +302,7 @@ const ensureCycleForDate = (state: BudgetState, date: Date): BudgetLedger => {
   const cycleDays = getCalendarDaySpanInclusive(cycle.startDate, cycle.endDate);
   const ledger = {
     cycle,
-    budgetLimit: state.budgetLimit,
+    budgetLimit: cycle.budgetLimit ?? state.budgetLimit,
     serviceCost: (state.monthlyServiceBase * cycleDays) / AVERAGE_MONTH_DAYS,
     laborCost: 0,
   };
@@ -292,15 +317,19 @@ const createBudgetState = (
   catalog: ScenarioCatalog
 ): BudgetState | null => {
   const constraint = normalizeScenarioPlanningConstraint(planningContext.planningConstraint);
+  const budgetLimits = constraint.budgetLimits ?? [];
   const hasBudget =
     (constraint.mode === "cycle_budget" || constraint.mode === "budget_deadline") &&
-    typeof constraint.cycleBudget === "number" &&
-    Number.isFinite(constraint.cycleBudget) &&
-    constraint.cycleBudget > 0;
+    (
+      (typeof constraint.cycleBudget === "number" &&
+        Number.isFinite(constraint.cycleBudget) &&
+        constraint.cycleBudget > 0) ||
+      budgetLimits.length > 0
+    );
   if (!hasBudget) return null;
 
   const state: BudgetState = {
-    budgetLimit: Math.max(0, constraint.cycleBudget ?? 0),
+    budgetLimit: Math.max(0, constraint.cycleBudget ?? budgetLimits[budgetLimits.length - 1]?.budget ?? 0),
     monthlyServiceBase: constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(planningContext.serviceExpenses),
     cycles: buildInitialCycles(planningContext, startDate),
     ledgers: new Map(),

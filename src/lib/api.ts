@@ -649,6 +649,44 @@ export type CreateProjectInput = {
   startDate: Date | null;
 };
 
+export type PeriodReplanSummary = {
+  id: string;
+  projectId: string;
+  createdAt: string;
+  appliedBy: string | null;
+  periodKind: string;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  freezeMode: string;
+  freezeBoundary: string | null;
+  budgetTotal: number;
+  oldDeadline: string | null;
+  newDeadline: string | null;
+  previewHash: string | null;
+  warnings: string[];
+  summary: Record<string, unknown>;
+  status: "applied" | "rolled_back";
+  rolledBackAt: string | null;
+};
+
+export type ApplyPeriodReplanInput = {
+  periodKind: string;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  freezeMode: string;
+  freezeBoundary: string | null;
+  budgetTotal: number;
+  oldDeadline: string | null;
+  newDeadline: string | null;
+  previewHash: string;
+  warnings: string[];
+  summary: Record<string, unknown>;
+  beforeSnapshot: ProjectSnapshot;
+  afterProjectState: ProjectSnapshot;
+};
+
 const buildProjectUrl = (path: string, projectId?: string) => {
   if (!projectId) return `${API_URL}${path}`;
   const query = new URLSearchParams({ projectId }).toString();
@@ -1219,6 +1257,65 @@ export const deletePeriodPlanVersion = async (id: string, projectId?: string): P
     console.warn("Не удалось удалить план команды.", error);
     return false;
   }
+};
+
+// ============ Period Replans ============
+
+const normalizePeriodReplan = (item: PeriodReplanSummary): PeriodReplanSummary => ({
+  ...item,
+  warnings: Array.isArray(item.warnings) ? item.warnings : [],
+  summary: item.summary && typeof item.summary === "object" ? item.summary : {},
+  status: item.status === "rolled_back" ? "rolled_back" : "applied",
+});
+
+export const listPeriodReplans = async (projectId?: string): Promise<PeriodReplanSummary[]> => {
+  try {
+    const response = await fetch(buildProjectUrl("/api/period-replans", projectId));
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.items)
+      ? (payload.items as PeriodReplanSummary[]).map(normalizePeriodReplan)
+      : [];
+  } catch (error) {
+    console.warn("Не удалось загрузить историю replanning.", error);
+    return [];
+  }
+};
+
+export const applyPeriodReplan = async (
+  input: ApplyPeriodReplanInput,
+  projectId?: string
+): Promise<PeriodReplanSummary> => {
+  const response = await fetch(buildProjectUrl("/api/period-replans/apply", projectId), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      ...input,
+      beforeSnapshot: serializeSnapshot(input.beforeSnapshot),
+      afterProjectState: serializeSnapshot(input.afterProjectState),
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await readApiErrorMessage(response, "Не удалось применить replan."));
+  }
+  const payload = await response.json();
+  return normalizePeriodReplan(payload.item as PeriodReplanSummary);
+};
+
+export const rollbackPeriodReplan = async (
+  id: string,
+  projectId?: string
+): Promise<PeriodReplanSummary> => {
+  const response = await fetch(buildProjectUrl(`/api/period-replans/${id}/rollback`, projectId), {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(await readApiErrorMessage(response, "Не удалось откатить replan."));
+  }
+  const payload = await response.json();
+  return normalizePeriodReplan(payload.item as PeriodReplanSummary);
 };
 
 // ============ Scenario Estimation Module ============

@@ -1,0 +1,71 @@
+<h2>Ключевой контракт: один общий движок планирования</h2>
+<p class="subtitle">«Планирование периода» использует ту же методологию и тот же engine, что и сценарии. Отдельного алгоритма быть не должно.</p>
+
+<div class="mockup">
+  <div class="mockup-header">Единая логика</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:14px;align-items:stretch">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Сценарии оценки</div>
+        <h3 style="margin:6px 0">Оценочный сценарий</h3>
+        <p>Пользователь собирает сценарий из задач, ролей, норм, бюджета, дедлайна и доступности.</p>
+      </div>
+
+      <div style="border:2px solid #facc15;border-radius:8px;padding:12px;background:#fefce8">
+        <div class="label">Единый источник истины</div>
+        <h3 style="margin:6px 0">Scenario Planning Engine</h3>
+        <ul style="margin:8px 0 0 18px">
+          <li>ресурсы и доступность;</li>
+          <li>бюджетные ограничения;</li>
+          <li>дедлайн и зависимости;</li>
+          <li>узкие места и рекомендации;</li>
+          <li>TOC/TRIZ-объяснения.</li>
+        </ul>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Планирование периода</div>
+        <h3 style="margin:6px 0">Проектный replan</h3>
+        <p>Система берёт часть проекта, превращает её во временный сценарий, считает тем же engine и применяет результат обратно.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">Как работает «Планирование периода»</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;background:#fff">
+        <div class="label">1. Выбор</div>
+        <strong>Период + правила фиксации</strong>
+        <p style="margin:6px 0 0">Неделя, цикл, квартал или даты.</p>
+      </div>
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;background:#fff">
+        <div class="label">2. Адаптер</div>
+        <strong>Project slice → Scenario input</strong>
+        <p style="margin:6px 0 0">Остатки задач становятся входом сценария.</p>
+      </div>
+      <div style="border:1px solid #facc15;border-radius:8px;padding:10px;background:#fefce8">
+        <div class="label">3. Расчёт</div>
+        <strong>Тот же engine</strong>
+        <p style="margin:6px 0 0">Без отдельной replan-логики.</p>
+      </div>
+      <div style="border:1px solid #fde68a;border-radius:8px;padding:10px;background:#fffbea">
+        <div class="label">4. Preview</div>
+        <strong>До / после</strong>
+        <p style="margin:6px 0 0">Срок, бюджет, дефицит, сдвиги.</p>
+      </div>
+      <div style="border:1px solid #bbf7d0;border-radius:8px;padding:10px;background:#f0fdf4">
+        <div class="label">5. Apply</div>
+        <strong>Scenario result → Project</strong>
+        <p style="margin:6px 0 0">Применить и сохранить snapshot.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Правило будущих изменений</h3>
+  <p>Если в будущем меняется логика сценариев, «Планирование периода» должно автоматически получить это поведение, потому что оно вызывает тот же engine и хранит только адаптеры входа/выхода.</p>
+</div>

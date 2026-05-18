@@ -1,0 +1,85 @@
+<h2>Планирование периода: доступность команды внутри периода</h2>
+<p class="subtitle">Отпуска, болезни и выходные вводятся прямо здесь. Каталог не используется для этого сценария.</p>
+
+<div class="mockup">
+  <div class="mockup-header">Вкладка «Планирование» → «Планирование периода»</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:300px 1fr;gap:16px">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Период</div>
+        <h3 style="margin:6px 0">Цикл 5</h3>
+        <p style="margin:0 0 12px;color:#6b7280">29 апреля - 26 мая</p>
+        <div style="display:grid;gap:8px">
+          <div style="border:1px solid #facc15;background:#fefce8;border-radius:6px;padding:8px;font-weight:700">Бюджет по неделям</div>
+          <div style="border:1px solid #facc15;background:#fefce8;border-radius:6px;padding:8px;font-weight:700">Доступность команды</div>
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">Preview replan</div>
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">История и откат</div>
+        </div>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Доступность команды</div>
+        <h3 style="margin:6px 0">Быстрый ввод отсутствий</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px">
+          <thead>
+            <tr style="color:#6b7280;text-align:left;border-bottom:1px solid #e5e7eb">
+              <th style="padding:6px">Сотрудник</th>
+              <th style="padding:6px">Тип</th>
+              <th style="padding:6px">Даты</th>
+              <th style="padding:6px;text-align:right">Доступно в периоде</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom:1px solid #f3f4f6">
+              <td style="padding:6px;font-weight:700">Анна</td>
+              <td style="padding:6px">Отпуск</td>
+              <td style="padding:6px">22-26 мая</td>
+              <td style="padding:6px;text-align:right;color:#b45309">16 ч</td>
+            </tr>
+            <tr style="border-bottom:1px solid #f3f4f6">
+              <td style="padding:6px;font-weight:700">Илья</td>
+              <td style="padding:6px">Выходной</td>
+              <td style="padding:6px">15 мая</td>
+              <td style="padding:6px;text-align:right;color:#047857">32 ч</td>
+            </tr>
+            <tr>
+              <td style="padding:6px;font-weight:700">Мария</td>
+              <td style="padding:6px">Болезнь</td>
+              <td style="padding:6px">7-9 мая</td>
+              <td style="padding:6px;text-align:right;color:#047857">24 ч</td>
+            </tr>
+          </tbody>
+        </table>
+        <button class="mock-button" style="margin-top:12px;background:#facc15;color:#111827;border-color:#eab308">Добавить отсутствие</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">Как это влияет на план</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;background:#fff">
+        <div class="label">1. Ввод</div>
+        <strong>Отсутствия периода</strong>
+        <p style="margin:6px 0 0">PM вводит отпуск, болезнь или выходной прямо здесь.</p>
+      </div>
+      <div style="border:1px solid #fde68a;border-radius:8px;padding:10px;background:#fffbea">
+        <div class="label">2. Расчёт</div>
+        <strong>Свободная емкость</strong>
+        <p style="margin:6px 0 0">Система исключает эти даты из доступного времени сотрудника.</p>
+      </div>
+      <div style="border:1px solid #bbf7d0;border-radius:8px;padding:10px;background:#f0fdf4">
+        <div class="label">3. Preview</div>
+        <strong>Новый план</strong>
+        <p style="margin:6px 0 0">Задачи распределяются с учетом бюджета и реальной доступности.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>UX-правило</h3>
+  <p>Каталог остаётся справочником команды, ролей, ставок и норм. Оперативные отсутствия для планирования вводятся в «Планировании периода».</p>
+</div>

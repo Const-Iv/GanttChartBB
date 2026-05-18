@@ -75,6 +75,15 @@ describe("Scenario planning constraint contract", () => {
     const createConstraint = {
       mode: "cycle_budget",
       cycleBudget: 50000,
+      budgetLimits: [
+        {
+          id: "week-1",
+          label: "Week 1",
+          startDate: "2026-03-10",
+          endDate: "2026-03-16",
+          budget: 25000,
+        },
+      ],
       cycleSource: "project_reporting_periods",
       includeServices: true,
       activeBlockLimitPerResource: 8,
@@ -104,6 +113,22 @@ describe("Scenario planning constraint contract", () => {
     const updateConstraint = {
       mode: "budget_deadline",
       cycleBudget: 75000,
+      budgetLimits: [
+        {
+          id: "cycle-1",
+          label: "Cycle 1",
+          startDate: "2026-03-10",
+          endDate: "2026-04-06",
+          budget: 75000,
+        },
+        {
+          id: "cycle-2",
+          label: "Cycle 2",
+          startDate: "2026-04-07",
+          endDate: "2026-05-04",
+          budget: 65000,
+        },
+      ],
       targetDeadline: "2026-04-15",
       cycleSource: "project_reporting_periods",
       includeServices: true,

@@ -1,0 +1,65 @@
+<h2>Как встроить rolling-перепланирование</h2>
+<p class="subtitle">Три варианта продукта. Рекомендация: начать с контролируемого preview поверх текущего проекта.</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">A. Минимальный preview</div>
+        <div class="mockup-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div style="background:#f3f4f6;border-radius:6px;padding:8px">Текущий план</div>
+            <div style="background:#fef3c7;border-radius:6px;padding:8px">Preview</div>
+          </div>
+          <div style="margin-top:10px;height:10px;background:#facc15;border-radius:2px;width:70%"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. Только preview + apply</h3>
+      <p>Быстрее всего: выбранная дата, бюджет цикла, чекбокс фиксации, preview до/после, кнопка применить.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">B. Режим перепланирования</div>
+        <div class="mockup-body">
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px;margin-bottom:8px">Граница + бюджет + статусная логика</div>
+          <div style="display:grid;grid-template-columns:30% 35% 35%;gap:4px">
+            <div style="background:#bbf7d0;padding:6px;border-radius:4px;font-size:12px">Fixed</div>
+            <div style="background:#fde68a;padding:6px;border-radius:4px;font-size:12px">Remainder</div>
+            <div style="background:#e5e7eb;padding:6px;border-radius:4px;font-size:12px">Todo</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. Отдельный режим replanning</h3>
+      <p>Более понятный рабочий поток: настройка границы, правила фиксации, сравнение, список сдвигов, безопасное применение.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">C. Версии плана</div>
+        <div class="mockup-body">
+          <div style="background:#f3f4f6;border-radius:6px;padding:8px;margin-bottom:6px">План v1</div>
+          <div style="background:#fef3c7;border-radius:6px;padding:8px;margin-bottom:6px">Draft v2</div>
+          <div style="background:#bbf7d0;border-radius:6px;padding:8px">Published v2</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. Полные версии плана</h3>
+      <p>Сильнее для аудита: каждый replan сохраняется как версия. Дороже по UX и реализации.</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Рекомендация</h3>
+  <p>Начать с B: отдельный режим replanning внутри проекта. Он даёт управляемый workflow без тяжёлой системы версий, но оставляет путь к версиям позже.</p>
+</div>

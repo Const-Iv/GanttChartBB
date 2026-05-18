@@ -469,6 +469,7 @@ export interface ScenarioLine {
   workNormId?: string; // ID конкретной нормы из каталога (если нужно выбрать не по taskTypeId)
   customHoursPerUnit?: number; // Часы на единицу для этой строки (если не хотим создавать норму)
   title?: string;
+  earliestStartDate?: string;
   assignments?: ScenarioAssignment[];
   dependencies?: ScenarioDependency[];
   epicId?: string; // ID эпика, к которому принадлежит строка (если есть)
@@ -505,9 +506,18 @@ export interface Scenario {
 
 export type ScenarioPlanningMode = "none" | "cycle_budget" | "deadline" | "budget_deadline";
 
+export interface ScenarioBudgetLimit {
+  id: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  budget: number;
+}
+
 export interface ScenarioPlanningConstraint {
   mode: ScenarioPlanningMode;
   cycleBudget?: number | null;
+  budgetLimits?: ScenarioBudgetLimit[];
   targetDeadline?: string | null;
   cycleSource?: "project_reporting_periods";
   includeServices?: boolean;

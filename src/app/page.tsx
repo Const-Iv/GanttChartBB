@@ -205,6 +205,7 @@ import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
+import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -558,7 +559,7 @@ type CrewHistoryKind = "load" | "rate" | "payment";
 
 type AppTab = HistoryTab;
 
-const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget"]);
+const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget", "planning"]);
 
 type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 
@@ -1990,6 +1991,7 @@ function ProjectApp() {
     { id: "timeline", label: "Таймлайн" },
     { id: "dict", label: "Каталог" },
     { id: "budget", label: "Бюджет" },
+    { id: "planning", label: "Планирование" },
     { id: "analytics", label: "Аналитика" },
   ] as const;
   const timelineSortOptions: Array<{ value: TimelineSortMode; label: string }> = [
@@ -23093,13 +23095,6 @@ function ProjectApp() {
                   className="hidden"
                   onChange={handlePaymentFileChange}
                 />
-                <button
-                  type="button"
-                  onClick={() => paymentFileInputRef.current?.click()}
-                  className="px-3 py-1.5 text-[10px] rounded-md border border-brand-black/60 text-brand-black hover:bg-brand-black/10"
-                >
-                  Импорт выплат CSV
-                </button>
                 <input
                   ref={timeDoctorFileInputRef}
                   type="file"
@@ -23474,6 +23469,21 @@ function ProjectApp() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {activeTab === "planning" && (
+        <div
+          className="order-35 flex-1 overflow-auto bg-white"
+          data-testid="project-panel-planning"
+          data-project-panel="planning"
+        >
+          <PeriodPlanningPanel
+            projectId={projectId}
+            snapshot={currentSnapshotForAnalytics}
+            onSnapshotApplied={applySnapshot}
+            disabled={isProjectArchived}
+          />
         </div>
       )}
 

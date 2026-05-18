@@ -1,0 +1,78 @@
+<h2>Планирование периода: бюджет + доступность команды</h2>
+<p class="subtitle">Бюджет раскладывается сверху вниз, а план учитывает рабочие дни, отпуска, больничные и выходные сотрудников.</p>
+
+<div class="mockup">
+  <div class="mockup-header">Правила распределения бюджета</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Квартал</div>
+        <h3 style="margin:6px 0">Сумма = сумма циклов</h3>
+        <p style="margin:0 0 10px;color:#6b7280">Изначально циклы распределены поровну, но каждый цикл редактируется вручную.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <tbody>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Цикл 4</td><td style="padding:6px;text-align:right">$1 000</td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Цикл 5</td><td style="padding:6px;text-align:right">$900</td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Цикл 6</td><td style="padding:6px;text-align:right">$1 100</td></tr>
+            <tr><td style="padding:6px;font-weight:700">Квартал total</td><td style="padding:6px;text-align:right;font-weight:700">$3 000</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Цикл</div>
+        <h3 style="margin:6px 0">Сумма = сумма недель</h3>
+        <p style="margin:0 0 10px;color:#6b7280">Изначально недели распределены поровну, но каждую неделю можно переопределить.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <tbody>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Неделя 1</td><td style="padding:6px;text-align:right">$225</td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Неделя 2</td><td style="padding:6px;text-align:right">$225</td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Неделя 3</td><td style="padding:6px;text-align:right">$225</td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Неделя 4</td><td style="padding:6px;text-align:right">$225</td></tr>
+            <tr><td style="padding:6px;font-weight:700">Цикл total</td><td style="padding:6px;text-align:right;font-weight:700">$900</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">Доступность сотрудников</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Ввод</div>
+        <h3 style="margin:6px 0">Календарь сотрудника</h3>
+        <p style="margin:0 0 10px;color:#6b7280">PM отмечает отпуск, больничный или выходной. Replan считает только свободное рабочее время.</p>
+        <div style="display:grid;gap:8px;font-size:13px">
+          <div style="border:1px solid #fde68a;background:#fffbea;border-radius:6px;padding:8px">Анна: отпуск 22-26 мая</div>
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">Илья: рабочие дни Пн-Ср-Пт</div>
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">Мария: 30 ч/нед с 1 июня</div>
+        </div>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Preview</div>
+        <h3 style="margin:6px 0">Свободная емкость периода</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr style="color:#6b7280;text-align:left;border-bottom:1px solid #e5e7eb">
+              <th style="padding:6px">Сотрудник</th><th style="padding:6px;text-align:right">Доступно</th><th style="padding:6px;text-align:right">План</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Анна</td><td style="padding:6px;text-align:right">16 ч</td><td style="padding:6px;text-align:right;color:#b45309">20 ч</td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6"><td style="padding:6px">Илья</td><td style="padding:6px;text-align:right">24 ч</td><td style="padding:6px;text-align:right;color:#047857">18 ч</td></tr>
+            <tr><td style="padding:6px">Мария</td><td style="padding:6px;text-align:right">30 ч</td><td style="padding:6px;text-align:right;color:#047857">28 ч</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Итоговое правило</h3>
+  <p>Replan должен учитывать бюджетный лимит периода и реальную доступность сотрудников: рабочие дни, ставки загрузки, отпуска, больничные и разовые выходные.</p>
+</div>

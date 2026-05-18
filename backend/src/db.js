@@ -908,6 +908,37 @@ const applyPeriodPlanVersionsMigration = () => {
   `);
 };
 
+const applyPeriodReplansMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS period_replans (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      applied_by TEXT,
+      period_kind TEXT NOT NULL,
+      period_label TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      freeze_mode TEXT NOT NULL,
+      freeze_boundary TEXT,
+      budget_total REAL NOT NULL,
+      old_deadline TEXT,
+      new_deadline TEXT,
+      preview_hash TEXT,
+      warnings_json TEXT NOT NULL DEFAULT '[]',
+      summary_json TEXT NOT NULL,
+      before_snapshot_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'applied',
+      rolled_back_at TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_period_replans_project_created
+      ON period_replans(project_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_period_replans_project_status_created
+      ON period_replans(project_id, status, created_at DESC);
+  `);
+};
+
 const applyPlanBaselinesProjectScopeRepairMigration = () => {
   ensurePlanBaselinesTableSchema();
 };
@@ -1052,6 +1083,11 @@ const MIGRATIONS = [
     id: "20260422_scenarios_planning_constraint",
     description: "Ensure scenarios.planning_constraint column exists for scenario planning constraints",
     apply: applyScenariosPlanningConstraintMigration,
+  },
+  {
+    id: "20260518_period_replans",
+    description: "Create period_replans table for period planning apply and rollback snapshots",
+    apply: applyPeriodReplansMigration,
   },
 ];
 
@@ -1471,6 +1507,148 @@ const deletePeriodPlanVersion = (id, projectId) => {
     .prepare("DELETE FROM period_plan_versions WHERE project_id = ? AND id = ?")
     .run(resolvedProjectId, id);
   return result.changes > 0;
+};
+
+const mapPeriodReplanRow = (row, projectId) => ({
+  id: row.id,
+  projectId,
+  createdAt: row.created_at,
+  appliedBy: row.applied_by ?? null,
+  periodKind: row.period_kind,
+  periodLabel: row.period_label,
+  startDate: row.start_date,
+  endDate: row.end_date,
+  freezeMode: row.freeze_mode,
+  freezeBoundary: row.freeze_boundary ?? null,
+  budgetTotal: row.budget_total,
+  oldDeadline: row.old_deadline ?? null,
+  newDeadline: row.new_deadline ?? null,
+  previewHash: row.preview_hash ?? null,
+  warnings: parseCriticalJsonField(row.warnings_json, [], {
+    table: "period_replans",
+    field: "warnings_json",
+    projectId,
+    rowId: row.id,
+  }),
+  summary: parseCriticalJsonField(row.summary_json, {}, {
+    table: "period_replans",
+    field: "summary_json",
+    projectId,
+    rowId: row.id,
+  }),
+  status: row.status,
+  rolledBackAt: row.rolled_back_at ?? null,
+});
+
+const listPeriodReplans = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db
+    .prepare("SELECT * FROM period_replans WHERE project_id = ? ORDER BY created_at DESC, id DESC")
+    .all(resolvedProjectId)
+    .map((row) => mapPeriodReplanRow(row, resolvedProjectId));
+};
+
+const loadPeriodReplan = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT * FROM period_replans WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  return row ? mapPeriodReplanRow(row, resolvedProjectId) : null;
+};
+
+const getLatestActivePeriodReplanId = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare(
+      "SELECT id FROM period_replans WHERE project_id = ? AND status = 'applied' ORDER BY created_at DESC, id DESC LIMIT 1"
+    )
+    .get(resolvedProjectId);
+  return row?.id ?? null;
+};
+
+const applyPeriodReplan = (input, projectId) => {
+  if (!input || typeof input !== "object") {
+    throw new Error("Missing period replan payload.");
+  }
+  if (!isProjectSnapshotPayload(input.beforeSnapshot) || !isProjectSnapshotPayload(input.afterProjectState)) {
+    throw new Error("Invalid period replan snapshot payload.");
+  }
+  assertProjectWritable(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const id = input.id || `period-replan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const createdAt = new Date().toISOString();
+  const budgetTotal = Number.isFinite(input.budgetTotal) ? input.budgetTotal : 0;
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO period_replans (
+        id, project_id, created_at, applied_by, period_kind, period_label,
+        start_date, end_date, freeze_mode, freeze_boundary, budget_total,
+        old_deadline, new_deadline, preview_hash, warnings_json, summary_json,
+        before_snapshot_json, status, rolled_back_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'applied', NULL)
+    `).run(
+      id,
+      resolvedProjectId,
+      createdAt,
+      input.appliedBy ?? null,
+      String(input.periodKind || ""),
+      String(input.periodLabel || ""),
+      normalizeDateString(input.startDate),
+      normalizeDateString(input.endDate),
+      String(input.freezeMode || ""),
+      normalizeDateString(input.freezeBoundary),
+      budgetTotal,
+      normalizeDateString(input.oldDeadline),
+      normalizeDateString(input.newDeadline),
+      input.previewHash ? String(input.previewHash) : null,
+      toJson(Array.isArray(input.warnings) ? input.warnings : [], []),
+      toJson(input.summary || {}, {}),
+      toJson(input.beforeSnapshot, {})
+    );
+    saveProjectState(input.afterProjectState, resolvedProjectId);
+  });
+  transaction();
+  return loadPeriodReplan(id, resolvedProjectId);
+};
+
+const rollbackPeriodReplan = (id, projectId) => {
+  if (!id) {
+    throw new Error("Missing period replan id.");
+  }
+  assertProjectWritable(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const latestActiveId = getLatestActivePeriodReplanId(resolvedProjectId);
+  if (latestActiveId !== id) {
+    throw new Error("Only latest active period replan can be rolled back.");
+  }
+  const row = db
+    .prepare("SELECT * FROM period_replans WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  if (!row) {
+    throw new Error("Period replan not found.");
+  }
+  const beforeSnapshot = parseCriticalJsonField(row.before_snapshot_json, null, {
+    table: "period_replans",
+    field: "before_snapshot_json",
+    projectId: resolvedProjectId,
+    rowId: id,
+  });
+  if (!isProjectSnapshotPayload(beforeSnapshot)) {
+    throw new Error("Invalid period replan rollback snapshot.");
+  }
+  const rolledBackAt = new Date().toISOString();
+  const transaction = db.transaction(() => {
+    saveProjectState(beforeSnapshot, resolvedProjectId);
+    db.prepare(`
+      UPDATE period_replans
+      SET status = 'rolled_back', rolled_back_at = ?
+      WHERE project_id = ? AND id = ?
+    `).run(rolledBackAt, resolvedProjectId, id);
+  });
+  transaction();
+  return loadPeriodReplan(id, resolvedProjectId);
 };
 
 const clearProjectData = (projectId) => {
@@ -3365,4 +3543,8 @@ module.exports = {
   loadPeriodPlanVersion,
   publishPeriodPlanVersion,
   deletePeriodPlanVersion,
+  // Period replans
+  listPeriodReplans,
+  applyPeriodReplan,
+  rollbackPeriodReplan,
 };
