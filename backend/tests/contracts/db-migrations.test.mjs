@@ -17,6 +17,7 @@ const PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID = "20260324_plan_baselines_projec
 const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
 const PROJECTS_VIEW_STATE_MIGRATION_ID = "20260313_projects_view_state";
 const RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID = "20260316_resources_telegram_tag_repair";
+const PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID = "20260518_projects_reporting_timezone";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -151,10 +152,12 @@ describe("DB migrations", () => {
       const hasWeeklyHistory = projectColumns.some((column) => column.name === "weekly_report_history");
       const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
       const hasViewState = projectColumns.some((column) => column.name === "view_state");
+      const hasReportingTimezone = projectColumns.some((column) => column.name === "reporting_timezone");
       assert.equal(hasWeeklyProfile, true, "projects.weekly_profile column should exist after initDb");
       assert.equal(hasWeeklyHistory, true, "projects.weekly_report_history column should exist after initDb");
       assert.equal(hasWeeklyLineConfig, true, "projects.weekly_report_line_config column should exist after initDb");
       assert.equal(hasViewState, true, "projects.view_state column should exist after initDb");
+      assert.equal(hasReportingTimezone, true, "projects.reporting_timezone column should exist after initDb");
 
       const migrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -204,6 +207,14 @@ describe("DB migrations", () => {
       assert.ok(
         resourcesTelegramTagRepairMigrationRow,
         "resources_telegram_tag_repair migration should be marked as applied"
+      );
+
+      const projectsReportingTimezoneMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID);
+      assert.ok(
+        projectsReportingTimezoneMigrationRow,
+        "projects_reporting_timezone migration should be marked as applied"
       );
     } finally {
       db.close();

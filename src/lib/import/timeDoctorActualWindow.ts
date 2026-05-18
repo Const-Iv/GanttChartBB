@@ -1,6 +1,6 @@
 import { buildTaskScheduleFromSegments } from "@/lib/gantt/segments";
 import type { Task, TaskAssignment, TaskSegment } from "@/lib/types";
-import { formatDateKey, parseDateKey } from "@/lib/schedule/dates";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 export type TimeDoctorActualWindow = {
   actualStart: Date | null;
@@ -19,6 +19,11 @@ const isDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 const defaultCreateActualSegmentId = (taskId: string, dateKey: string) =>
   `segment-${taskId}-actual-${dateKey}`;
 
+const getActualSegmentDateKey = (segmentId: string) => {
+  const match = /-actual-(\d{4}-\d{2}-\d{2})$/.exec(segmentId);
+  return match?.[1] ?? null;
+};
+
 export const buildTimeDoctorActualWindow = (dateKeys: string[]): TimeDoctorActualWindow => {
   const normalized = Array.from(new Set(dateKeys.filter(Boolean))).sort();
   if (normalized.length === 0) {
@@ -29,8 +34,8 @@ export const buildTimeDoctorActualWindow = (dateKeys: string[]): TimeDoctorActua
   }
 
   return {
-    actualStart: parseDateKey(normalized[0]),
-    actualFinish: parseDateKey(normalized[normalized.length - 1]),
+    actualStart: parseProjectDateKey(normalized[0]),
+    actualFinish: parseProjectDateKey(normalized[normalized.length - 1]),
   };
 };
 
@@ -81,11 +86,48 @@ export const buildTimeDoctorActualSegments = (
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([dateKey, hours], index) => ({
       id: createSegmentId(taskId, dateKey, index),
-      startDate: parseDateKey(dateKey),
+      startDate: parseProjectDateKey(dateKey),
       duration: 1,
       status: "in-progress" as const,
       loadHours: roundHoursValue(hours),
     }));
+
+export const normalizeTimeDoctorActualSegmentDates = (segments: TaskSegment[] | undefined) =>
+  segments?.map(segment => {
+    const dateKey = getActualSegmentDateKey(segment.id);
+    return dateKey && isDateKey(dateKey)
+      ? {
+          ...segment,
+          startDate: parseProjectDateKey(dateKey),
+        }
+      : segment;
+  });
+
+export const normalizeTimeDoctorActualTaskSchedule = (task: Task): Task => {
+  const segments = normalizeTimeDoctorActualSegmentDates(task.segments);
+  const actualDateKeys = (segments ?? [])
+    .map(segment => getActualSegmentDateKey(segment.id))
+    .filter((dateKey): dateKey is string => Boolean(dateKey && isDateKey(dateKey)));
+  if (!segments || actualDateKeys.length === 0) {
+    return task;
+  }
+
+  const schedule = buildTaskScheduleFromSegments(segments, task.manualWorkingDates);
+  const { actualStart, actualFinish } = buildTimeDoctorActualWindow(actualDateKeys);
+
+  return {
+    ...task,
+    startDate: schedule.startDate,
+    duration: schedule.duration,
+    breakDates: schedule.breakDates,
+    manualWorkingDates: schedule.manualWorkingDates,
+    segments: schedule.segments,
+    constraintType: "MSO",
+    constraintDate: new Date(schedule.startDate),
+    actualStart,
+    actualFinish: task.actualFinish === null ? null : actualFinish,
+  };
+};
 
 export const applyTimeDoctorActualSegments = (
   task: Task,
@@ -102,7 +144,10 @@ export const applyTimeDoctorActualSegments = (
   }
 
   const schedule = buildTaskScheduleFromSegments(segments, task.manualWorkingDates);
-  const actualDateKeys = segments.map(segment => formatDateKey(segment.startDate));
+  const actualDateKeys = Object.entries(actualDaily)
+    .filter(([dateKey, hours]) => isDateKey(dateKey) && Number.isFinite(hours) && hours > 0)
+    .map(([dateKey]) => dateKey)
+    .sort();
   const { actualStart, actualFinish } = buildTimeDoctorActualWindow(actualDateKeys);
 
   return {

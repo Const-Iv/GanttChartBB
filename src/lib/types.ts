@@ -424,6 +424,7 @@ export type ProjectSnapshot = {
   weeklyReportLineConfig: WeeklyReportLineConfig[];
   projectStartDate: Date;
   projectName: string;
+  reportingTimezone?: "Indian/Antananarivo";
 };
 
 export interface ProjectRollup {

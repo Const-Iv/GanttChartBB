@@ -34,6 +34,7 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 import type { PersistedProjectViewState } from "@/lib/projectViewState";
+import { DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZone";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
@@ -451,6 +452,7 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
   projectStartDate: toIso(snapshot.projectStartDate),
   projectName: snapshot.projectName,
+  reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
 });
 
 const deserializeWeeklyReportProfile = (
@@ -548,6 +550,7 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
   projectStartDate: fromIsoRequired(snapshot.projectStartDate),
   projectName: snapshot.projectName,
+  reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
 });
 
 const deserializePeriodPlanRange = (range: PeriodPlanRangeDto): PeriodPlanRange => ({
