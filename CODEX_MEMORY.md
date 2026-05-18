@@ -94,6 +94,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -102,6 +103,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-05-18
+  - Context: Time Doctor импорт x28/x29 показывал правильные часы и начисления сразу после apply, но после reload суммы падали, потому что hydration схлопывала назначения нескольких ресурсов на одной задаче.
+  - Root cause pattern: Assignment normalization keyed only by `taskId`, so legitimate same-task/different-resource facts were treated as duplicates and later lost from budget totals.
+  - Prevention rule: Assignment identity must include both `taskId` and `resourceId`; only duplicate records for the same task/resource may collapse during hydration.
+  - Verification check: `src/lib/assignments/normalizeAssignments.test.ts`, related Time Doctor/budget targeted tests, browser reload oracle on the user's x29 JSON, and full `npm run qa:agent` PASS.
 
 - 2026-05-07
   - Context: Пользователь указал, что UI-фичи не должны закрываться по коду, если агент сам не открыл браузер и не проверил реальное поведение; свежий пример — popup из drawer при переносе даты, где ошибки находил пользователь вручную.
@@ -1046,6 +1053,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1054,6 +1062,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-05-18
+  - Task: Fix Time Doctor reload losing multi-resource assignment facts.
+  - Decision: Added shared `normalizeTaskAssignments` and replaced UI hydration's task-only assignment cleanup with task/resource identity; duplicate same task/resource assignments still collapse to the latest copy.
+  - Impact: Imported Time Doctor totals now stay stable after refresh: x28 preserves `31:26`, and x29 browser oracle preserves `52:43 / $602.7` before and after reload.
+  - Follow-up: If future imports need assignment identity beyond resource/task, extend the shared normalizer first and keep reload parity covered by a focused test.
 
 - 2026-05-18
   - Task: Fix Time Doctor import losing later rows when a shared target is marked done during the same apply.

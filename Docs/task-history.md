@@ -18191,6 +18191,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 11:32:34
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0ff9046a722f368ec930baef545444ead42bf2b4
+- autocommit_applied: true
+- autocommit_sha: 0ff9046a722f368ec930baef545444ead42bf2b4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 11:34:26
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 11:34:26
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: a20717d69c5c00c851b073a3aed43180f0ac4898
+- cleanup_status: done
+
 <!-- /TASK:20260518-104707-477c -->
 
 ## Task 20260518-104854-642d — баги импорта
@@ -18218,6 +18246,37 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 11:38:39
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/assignments/
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","codexmemory","qaimplementationlog","trizusagelog","assignments"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"assignments"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"assignments"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 11:38:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 11:38:41
+- qa_status: PASS
+- commit_sha: d7ac0695095371de0ad9c38f9260c6113ae2f25c
+- commit_message: Ver. 4.90 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/assignments/normalizeAssignments.test.ts, src/lib/assignments/normalizeAssignments.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 11:38:44
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-104854-642d-bagi-importa
+- merge_commit_sha: 9989d725d230e7c43f681a3f8003aa260d6a997f
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260518-104854-642d -->
 

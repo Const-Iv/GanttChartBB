@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-18 11:36:00 — TRIZ_TRIGGER
+- Task ID: 20260518-104854-642d
+- Branch: codex/20260518-104854-642d-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Time Doctor reload discrepancy repeats the known import/persistence class: immediate totals were correct, but hydration collapsed same-task assignments for different resources after refresh.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md Time Doctor entries","CODEX_MEMORY.md Time Doctor import notes",".memory-bank actualDaily/import rules"]}}
+
+## 2026-05-18 11:36:00 — TRIZ_APPLIED
+- Task ID: 20260518-104854-642d
+- Branch: codex/20260518-104854-642d-bagi-importa
+- Title: баги импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Assignment hydration now deduplicates by `taskId + resourceId`, preserving legitimate multi-resource work on one task while still collapsing true duplicate records.
+- Details: {"contradiction":"Нужно чистить дубликаты assignment records при гидратации, но нельзя превращать одну задачу в единственного исполнителя и терять факты Time Doctor после reload.","principles":["1: сегментация — assignment identity разделена на taskId и resourceId","3: локальное качество — cleanup применяется только к true duplicate same task/resource records","24: посредник — общий normalizeTaskAssignments стал единым правилом между persisted state и UI hydration"],"resolved":"normalizeTaskAssignments preserves same-task assignments for different resources; project reload keeps x28/x29 hours/accrual stable. Добавлены unit guard, related import/budget regression checks, browser reload oracle и full qa:agent."}
+
+## 2026-05-18 11:38:39 — TRIZ_TRIGGER
+- Task ID: 20260518-104854-642d
+- Branch: codex/20260518-104854-642d-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","codexmemory","qaimplementationlog","trizusagelog","assignments"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"assignments"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"assignments"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"}]}}
+
 ## 2026-05-18 11:31:59 — TRIZ_TRIGGER
 - Task ID: 20260518-104707-477c
 - Branch: codex/20260518-104707-477c-daily

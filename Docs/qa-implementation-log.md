@@ -1,5 +1,111 @@
 # QA implementation log
 
+## 2026-05-18 11:36 MSK — Bugfix: Time Doctor reload preserves multi-resource assignments
+
+- Plan: Default-mode bugfix, explicit plan file was not requested.
+- Branch: `codex/20260518-104854-642d-bagi-importa`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/assignments/normalizeAssignments.ts`
+  - `src/lib/assignments/normalizeAssignments.test.ts`
+- Impact: `ui`, `core`
+- Intake:
+  - User provided x27 before-import JSON, x28/x29 Time Doctor import outputs, and screenshots where hours/accrual dropped after page reload.
+  - Reported expected immediate totals: x28 `31:26 / $312`, x29 `52:43 / $602`.
+
+### Defect class / invariant / shared seam
+
+- Defect class: hydrated task assignments were normalized by task only, so same-task assignments for different resources collapsed after reload.
+- Broken invariant: multiple resources assigned to the same task must survive save/reload; only duplicate assignments for the same `taskId + resourceId` identity may collapse.
+- Shared seam: `normalizeTaskAssignments` in `src/lib/assignments/normalizeAssignments.ts`, consumed by project hydration in `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - Time Doctor import showed correct totals immediately after apply, but after page reload totals dropped to the same values produced by the old task-only assignment normalizer.
+  - Reproduction over user artifacts matched the screenshots: x28 `31:26 -> 30:42`, x29 `52:43 -> 50:56`.
+- Task:
+  - Keep imported hours and accrual stable across save/reload when several resources work on one target task.
+- Action:
+  - Added a red-green normalization regression.
+  - Replaced task-only assignment identity with `taskId + resourceId`.
+  - Routed project hydration through the shared normalizer instead of local UI-only cleanup logic.
+  - Verified the real page with a QA project restored from the user's x29 JSON before and after browser reload.
+- Result:
+  - Same-task multi-resource assignments persist after hydration.
+  - Duplicate rows for the same task/resource still resolve to the latest assignment copy.
+- Profile data:
+  - `src/app/page.tsx`: large UI hydration surface; old local helper was a high-blast-radius reload path.
+  - New helper/test seam is small and reusable: `src/lib/assignments/normalizeAssignments.ts`.
+  - Dirty-tree signals: task branch contains only scoped UI/core/doc changes.
+  - Deterministic gate: full `npm run qa:agent` passed with warning-only lint baseline.
+- repo-RAG:
+  - Time Doctor import and actual-day preservation are recurring local domains in `.memory-bank/*`, `CODEX_MEMORY.md`, and prior QA/TRIZ logs.
+
+### TRIZ
+
+- Trigger: `historical_recurrence` + `cross_module_conflict`.
+- Contradiction: reload hydration must deduplicate stale duplicate assignment records, but must not erase legitimate multi-resource work on one task.
+- Applied principles:
+  - Segmentation: assignment identity split into task and resource dimensions.
+  - Local quality: duplicate cleanup is limited to same task/resource records.
+  - Mediator: shared `normalizeTaskAssignments` becomes the single hydration rule instead of local UI cleanup.
+- Result: documented in `Docs/triz-usage-log.md`.
+
+### Stage history
+
+1. Stage: artifact reproduction
+- Commands:
+  - JSON normalization scripts over `/Volumes/Mac Gvozdi/Yandex.Disk.localized/1. Загрузки/ПМС/*`
+- Result: `PASS`
+- Notes:
+  - Old task-only normalizer reproduced the user's post-reload drops.
+  - New task/resource normalizer preserved x28 `31:26` and x29 `52:43`.
+
+2. Stage: TDD red
+- Command: `npm run task:test -- --run src/lib/assignments/normalizeAssignments.test.ts`
+- Result: `FAIL` as expected.
+- Failure: missing `normalizeAssignments` module before implementation.
+
+3. Stage: targeted unit green
+- Command: `npm run task:test -- --run src/lib/assignments/normalizeAssignments.test.ts`
+- Result: `PASS`.
+
+4. Stage: related import/budget regression
+- Command: `npm run task:test -- --run src/lib/import/timeDoctorImportPlanner.test.ts src/lib/import/timeDoctorActualWindow.test.ts src/lib/budget/actualHours.test.ts src/lib/budget/paymentReconciliation.test.ts`
+- Result: `PASS` (`63/63`).
+
+5. Stage: isolated browser oracle
+- Runtime:
+  - Frontend: `http://localhost:3001/gant/`
+  - Backend health: `http://localhost:4001/api/health`
+- Result: `PASS`.
+- Oracle:
+  - Restored user x29 JSON into temporary project `qa-td-reload-1779092018529`.
+  - Before reload: `Факт, ч: 52:43`, `Начислено, $: $602.7`.
+  - After reload: `Факт, ч: 52:43`, `Начислено, $: $602.7`.
+  - Console/page errors: none captured.
+- Cleanup: temporary QA project `qa-td-reload-1779092018529` was deleted successfully.
+
+6. Stage: deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`.
+- Summary:
+  - lint initial `PASS` with warning-only baseline (`179` warnings, `0` errors);
+  - typecheck `PASS`;
+  - tests `PASS` (`105` files passed, `612` tests passed, `2` skipped);
+  - build `PASS`.
+
+### Rollback notes
+
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/assignments/normalizeAssignments.ts`, `src/lib/assignments/normalizeAssignments.test.ts`, and this operational log/TRIZ/CODEX_MEMORY note.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новых baseline-исключений не добавлялось.
+
 ## 2026-05-18 10:13 MSK — Bugfix: Time Doctor same-run completed target does not drop later rows
 
 - Plan: Default-mode bugfix, explicit plan file was not requested.
