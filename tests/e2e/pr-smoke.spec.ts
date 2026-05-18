@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   closeTaskDrawer,
@@ -87,6 +87,28 @@ const loadQaProjectState = async (page: Page, projectId: string | null) => {
   const response = await page.request.get(`${backendOrigin}/api/state?projectId=${encodeURIComponent(projectId)}`);
   expect(response.ok()).toBe(true);
   return (await response.json()) as QaStatePayload;
+};
+
+const expectLocatorCenterReachable = async (locator: Locator) => {
+  await expect
+    .poll(async () =>
+      locator.evaluate((element: HTMLElement) => {
+        const rect = element.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const hitElement = document.elementFromPoint(centerX, centerY);
+
+        return {
+          fullyInViewport:
+            rect.top >= 0 &&
+            rect.left >= 0 &&
+            rect.bottom <= window.innerHeight &&
+            rect.right <= window.innerWidth,
+          hitTarget: hitElement === element || Boolean(hitElement && element.contains(hitElement)),
+        };
+      })
+    )
+    .toEqual({ fullyInViewport: true, hitTarget: true });
 };
 
 const hexToRgbCss = (value: string) => {
@@ -1472,6 +1494,151 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
         ekaterina: 3768,
         ilya: 30,
       });
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: time doctor completed-task actions stay reachable in short viewport", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") {
+      runtimeErrors.push(message.text());
+    }
+  });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await withQaWorkspace(page, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить QA state без projectId.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) {
+      throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor completed action layout smoke.");
+    }
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loadResponse = await request.get(stateUrl);
+    expect(loadResponse.ok()).toBe(true);
+    const payload = (await loadResponse.json()) as {
+      state?: Record<string, unknown>;
+      viewState?: Record<string, unknown> | null;
+    };
+    const state = payload.state ?? {};
+    const projectStartDate =
+      typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+        ? state.projectStartDate
+        : "2026-04-28T00:00:00.000Z";
+    const resourceId = "qa-res-darya-layout";
+    const conflictTasks = Array.from({ length: 8 }, (_, index) => ({
+      id: `qa-done-layout-task-${index + 1}`,
+      name: `Админ ${index + 1}`,
+    }));
+    const saveResponse = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...state,
+          projectName: workspace.projectName,
+          groups: [
+            {
+              id: "qa-layout-group",
+              name: "Админка",
+              color: "#111827",
+              isCollapsed: false,
+              order: 0,
+            },
+          ],
+          resources: [
+            {
+              id: resourceId,
+              firstName: "Darya",
+              lastName: "Bulatova",
+              nickname: "Darya Bulatova",
+              roleId: null,
+              color: "#CC0000",
+              maxUnits: 40,
+              hourlyRate: 8,
+              isActive: true,
+            },
+          ],
+          resourceRates: [
+            { id: "qa-rate-darya-layout", resourceId, effectiveDate: projectStartDate, hourlyRate: 8 },
+          ],
+          resourceLoads: [
+            { id: "qa-load-darya-layout", resourceId, effectiveDate: projectStartDate, maxUnits: 40 },
+          ],
+          resourceCalendars: [
+            {
+              resourceId,
+              workingDays: [1, 2, 3, 4, 5],
+              workingHoursPerDay: 8,
+              exceptions: [],
+            },
+          ],
+          tasksData: conflictTasks.map((task, index) => ({
+            id: task.id,
+            name: task.name,
+            startDate: projectStartDate,
+            duration: 1,
+            dependencies: [],
+            status: "done",
+            groupId: "qa-layout-group",
+            parentId: null,
+            isParent: false,
+            isMilestone: false,
+            isCollapsed: false,
+            level: 0,
+            order: index,
+            taskTypeId: null,
+            work: 2,
+            assignedResources: [resourceId],
+            constraintType: "ASAP",
+            constraintDate: null,
+            progress: 100,
+            actualStart: projectStartDate,
+            actualFinish: projectStartDate,
+            breakDates: [],
+            manualWorkingDates: ["2026-04-28"],
+          })),
+          assignments: conflictTasks.map(task => ({
+            taskId: task.id,
+            resourceId,
+            units: 100,
+            actualHours: 0.5,
+            actualDaily: { "2026-04-28": 0.5 },
+          })),
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saveResponse.ok()).toBe(true);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const csvText = [
+      "Project,User,Task,Date,Time Tracked (Digital)",
+      ...conflictTasks.map(task => `${workspace.projectName},Darya Bulatova,${task.name},4/29/26,0:07:54`),
+    ].join("\n");
+
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-completed-layout.csv", csvText);
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+    await expect(page.getByText("Завершённые задачи (8)")).toBeVisible();
+
+    const importModal = page
+      .getByRole("heading", { name: "Импорт Time Doctor" })
+      .locator("xpath=ancestor::div[contains(@class, 'shadow-xl')][1]");
+    const backButton = importModal.getByRole("button", { name: "Назад" });
+    const confirmButton = importModal.getByRole("button", { name: "Подтвердить" });
+    await expect(backButton).toBeVisible();
+    await expect(confirmButton).toBeVisible();
+    await expectLocatorCenterReachable(backButton);
+    await expectLocatorCenterReachable(confirmButton);
   });
 
   expect(runtimeErrors).toEqual([]);
