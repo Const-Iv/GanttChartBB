@@ -18506,4 +18506,154 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 15:42:35
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4e6e48d1f8a8b94a0aed01c4354c74d115e5a0d7
+- autocommit_applied: true
+- autocommit_sha: 4e6e48d1f8a8b94a0aed01c4354c74d115e5a0d7
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-05-18 15:45:06
+- status: applied
+- reasons: historical_recurrence
+- summary: Segmentation/local quality: shared starter governance was separated from gantt-bb product/runtime behavior, and CODEX_MEMORY evidence was kept inside the existing Project Notes structure so operational-doc capture remains valid while product charter identity stays unchanged.
+
+### CLEANUP — 2026-05-18 15:54:30
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260518-111740-ef86
+
+### FINISH — 2026-05-18 15:54:30
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 25522f39dd229d35a41270a1a743fffaa3fe96e2
+- cleanup_status: done
+
 <!-- /TASK:20260518-141742-0aa9 -->
+
+## Task 20260518-161109-ae3e — импорт визкал
+<!-- TASK:20260518-161109-ae3e -->
+- Task ID: `20260518-161109-ae3e`
+- Title: импорт визкал
+- Branch: `codex/20260518-161109-ae3e-import-vizkal`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-161109-ae3e/gantt-bb-import-vizkal`
+- Created At: 2026-05-18 16:11:09
+- Base Ref: `origin/main`
+- Start SHA: `848493bab6b8c6b1e620a01f5428d53d11a7bb06`
+
+### START — 2026-05-18 16:11:09
+- task_id: 20260518-161109-ae3e
+- title: импорт визкал
+- branch: codex/20260518-161109-ae3e-import-vizkal
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-161109-ae3e/gantt-bb-import-vizkal
+- base_ref: origin/main
+- start_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт визкал Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cre...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 16:41:42
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","визкал","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 16:41:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 16:41:44
+- qa_status: PASS
+- commit_sha: 6f663b718e7161d8b781cfc7ca14b99e881d0f26
+- commit_message: Ver. 4.95 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 16:41:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-161109-ae3e-import-vizkal
+- merge_commit_sha: 5576746f218d6c641b75736848202fbf374f4a89
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260518-161109-ae3e -->
+
+## Task 20260518-161726-9cb3 — баги импорта
+<!-- TASK:20260518-161726-9cb3 -->
+- Task ID: `20260518-161726-9cb3`
+- Title: баги импорта
+- Branch: `codex/20260518-161726-9cb3-bagi-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-161726-9cb3/gantt-bb-bagi-importa`
+- Created At: 2026-05-18 16:17:26
+- Base Ref: `origin/main`
+- Start SHA: `848493bab6b8c6b1e620a01f5428d53d11a7bb06`
+
+### START — 2026-05-18 16:17:26
+- task_id: 20260518-161726-9cb3
+- title: баги импорта
+- branch: codex/20260518-161726-9cb3-bagi-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-161726-9cb3/gantt-bb-bagi-importa
+- base_ref: origin/main
+- start_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: баги импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-crea...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-18 16:29:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-18 16:31:57
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-05-18 16:31:57
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 16:31:57
+
+### PREVIEW_READY — 2026-05-18 16:31:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 81623
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+<!-- /TASK:20260518-161726-9cb3 -->
