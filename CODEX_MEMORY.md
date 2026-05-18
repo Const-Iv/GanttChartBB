@@ -93,6 +93,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1044,6 +1045,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1052,6 +1054,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-05-18
+  - Task: Fix Time Doctor import losing later rows when a shared target is marked done during the same apply.
+  - Decision: Added `shouldApplyTimeDoctorRegularTargetDecision` so `finalizeTimeDoctorImport` skips only targets that were already `done` at import-start; tasks that become `done` inside the same CSV apply no longer block later included rows. Added planner unit guard and isolated browser smoke for the exact same-run completion class.
+  - Impact: Time Doctor preview totals and final persisted `actualDaily` stay aligned for multi-resource rows targeting one task; completed-before-import tasks still use the resolve/completed-conflict path.
+  - Follow-up: The attached x28/x29/CSV evidence implies full CSV effect around `52:43 / $602.7`, while the user expected `52:24 / $599`; if that exact target must hold, clarify the intended exclusion/rounding source separately from the now-fixed row-drop bug.
 
 - 2026-05-07
   - Task: Make iterative delivery and UI browser verification default governance for Codex tasks.

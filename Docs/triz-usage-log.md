@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-18 10:13:15 — TRIZ_TRIGGER
+- Task ID: 20260518-095329-1b63
+- Branch: codex/20260518-095329-1b63-bagiimporta
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Time Doctor import discrepancy repeats the known decision-flow/final-apply class: preview counted included rows, but final apply could drop rows after a previous decision marked the shared target task as done.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-15-1331-systemic-bugfix-import-core.md","Docs/qa-implementation-log.md#2026-03-02","CODEX_MEMORY.md Time Doctor decision-flow notes","Docs/triz-usage-log.md 2026-05-11 TimeDoctor import"]}}
+
+## 2026-05-18 10:13:15 — TRIZ_APPLIED
+- Task ID: 20260518-095329-1b63
+- Branch: codex/20260518-095329-1b63-bagiimporta
+- Title: баги импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделён статус задачи на "завершена до импорта" и "завершена внутри текущего применения", чтобы same-run факты не терялись.
+- Details: {"contradiction":"Нужно разрешать пользователю завершить задачу прямо в Time Doctor import, но этот статус не должен превращаться в фильтр, который отбрасывает следующие строки того же CSV для этой же задачи.","principles":["1: сегментация — разделены initially-done задачи и задачи, ставшие done внутри same-run apply","10: предварительное действие — решение о completed-conflict остается привязанным к snapshot на старте импорта","24: посредник — общий helper shouldApplyTimeDoctorRegularTargetDecision стал правилом между planner assessment и UI finalizer"],"resolved":"finalizeTimeDoctorImport больше не использует мутирующий current status как единственный skip-condition; rows for the same target continue applying when the task became done earlier in the same import. Добавлены unit guard и isolated browser smoke."}
+
+## 2026-05-18 10:22:56 — TRIZ_TRIGGER
+- Task ID: 20260518-095329-1b63
+- Branch: codex/20260518-095329-1b63-bagiimporta
+- Title: багиимпорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["багиимпорта","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
 ## 2026-05-15 15:46:21 — TRIZ_TRIGGER
 - Task ID: 20260515-153435-ffcb
 - Branch: codex/20260515-153435-ffcb-header

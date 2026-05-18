@@ -1,5 +1,113 @@
 # QA implementation log
 
+## 2026-05-18 10:13 MSK — Bugfix: Time Doctor same-run completed target does not drop later rows
+
+- Plan: Default-mode bugfix, explicit plan file was not requested.
+- Branch: `codex/20260518-095329-1b63-bagiimporta`
+- Scope:
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `src/app/page.tsx`
+  - `tests/e2e/pr-smoke.spec.ts`
+- Impact: `ui`, `core`
+- Intake:
+  - User provided before/after JSON exports, Time Doctor CSV, and screenshots with expected/factual budget totals.
+  - Reported mismatch: expected around `599 $ / 52ч 24м`, actual `576.5 $ / 51ч 39м`.
+
+### Defect class / invariant / shared seam
+
+- Defect class: Time Doctor multi-row finalization used mutable task status from the same apply pass as a skip condition.
+- Broken invariant: included Time Doctor rows from one CSV must either all apply as facts or be explicitly blocked/visible in the import flow; a status change made by one included row must not silently drop later included rows.
+- Shared seam: `shouldApplyTimeDoctorRegularTargetDecision` in `src/lib/import/timeDoctorImportPlanner.ts`, consumed by `finalizeTimeDoctorImport`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - CSV preview counted `21:17 / $290.1`, but the after-state grew only by `20:13 / $263.84`.
+  - Diff of `x28 -> x29` showed missing `Админ` rows for `Ekaterina Krugliak` (`1:02:48`) and `Ilya Chernyshov` (`0:00:30`).
+- Task:
+  - Preserve all included actualDaily facts even when an earlier same-run decision marks the shared target task as `done`.
+- Action:
+  - Added a red-green regression around the status-routing invariant.
+  - Replaced the finalizer's current-status-only skip with a helper that skips only tasks that were already `done` in the import snapshot.
+  - Added isolated Playwright smoke that marks the first of three shared-target TD rows as `done` and verifies all three resource facts persist.
+- Result:
+  - Same-run rows are no longer dropped after a previous decision marks the target task done.
+  - Initially completed tasks still route through the existing completed-conflict/resolve path.
+- Profile data:
+  - `src/app/page.tsx`: 28381 lines, high-risk finalizer surface in a large UI module.
+  - `src/lib/import/timeDoctorImportPlanner.ts`: 2045 lines, existing planner/shared import seam.
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`: targeted guard now covers 48 planner tests.
+  - Lint status: `qa:agent` reported 0 errors and existing warning baseline.
+  - Dirty-tree signals: task branch contains only scoped import/UI/e2e/doc changes.
+- repo-RAG:
+  - Historical recurrence confirmed in `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `Docs/qa-implementation-log.md` Time Doctor decision-flow entries, `CODEX_MEMORY.md`, and `Docs/triz-usage-log.md`.
+
+### TRIZ
+
+- Trigger: `cross_module_conflict` + `historical_recurrence`.
+- Contradiction: user needs to complete a task during import, but completion must not act as a same-run data filter for later rows.
+- Applied principles:
+  - Segmentation: distinguish initially completed tasks from tasks completed during current apply.
+  - Preliminary action: keep completed-conflict routing tied to the import-start snapshot.
+  - Mediator: central helper bridges planner assessment and UI finalizer.
+- Result: documented in `Docs/triz-usage-log.md`.
+
+### Stage history
+
+1. Stage: artifact reproduction
+- Commands:
+  - JSON/CSV diff scripts over `/Volumes/Mac Gvozdi/Yandex.Disk.localized/1. Загрузки/ПМС/*`
+- Result: `PASS`
+- Notes:
+  - Confirmed current after-state missed `Ekaterina Krugliak / Админ / 1:02:48` and `Ilya Chernyshov / Админ / 0:00:30`.
+  - Full CSV effect is `21:17 / $290.06`; adding the missing rows to current after-state projects roughly `52:43 / $602.7`, so the user's `52:24 / $599` target needs a separate source-of-truth clarification if that exact number must be enforced.
+
+2. Stage: TDD red
+- Command: `npm run task:test -- --run src/lib/import/timeDoctorImportPlanner.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `FAIL` as expected.
+- Failure: `shouldApplyTimeDoctorRegularTargetDecision is not a function`.
+
+3. Stage: targeted unit green
+- Command: `npm run task:test -- --run src/lib/import/timeDoctorImportPlanner.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS` (`48/48`).
+
+4. Stage: typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`.
+
+5. Stage: isolated browser oracle
+- Command: `npm run qa:smoke:pr -- --grep "time doctor import keeps same-run rows"`
+- Result: `PASS` (`1/1`).
+- Runtime:
+  - Frontend: `http://127.0.0.1:49450`
+  - Backend: `http://127.0.0.1:49451`
+  - Isolated DB: `tmp/qa-db-runs/smoke-1779088303692-76701.sqlite`
+- Oracle:
+  - Existing `Админ` target starts `in-progress`.
+  - First TD row (`Darya Bulatova`) is marked `Завершить задачу`.
+  - Final backend state keeps facts for Darya (`474s`), Ekaterina (`3768s`), and Ilya (`30s`), and task status is `done`.
+- Cleanup: QA workspace cleanup completed; no working SQLite data was mutated.
+
+6. Stage: deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`.
+- Summary:
+  - lint initial `PASS` with warning-only baseline;
+  - typecheck `PASS`;
+  - tests `PASS` (`104` files passed, `610` tests passed, `2` skipped);
+  - build `PASS`.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`, `tests/e2e/pr-smoke.spec.ts`, and this operational log/TRIZ/CODEX_MEMORY note.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новых baseline-исключений не добавлялось.
+
 ## 2026-05-08T11:57:00.106Z - Rule-share baseline import
 
 - Starter source: /Users/constantine.ivshin/!AI/new-project-starter

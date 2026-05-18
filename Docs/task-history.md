@@ -18017,4 +18017,91 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-15 16:01:09
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9e22e2472335886447411aa3f30a744902504b3d
+- autocommit_applied: true
+- autocommit_sha: 9e22e2472335886447411aa3f30a744902504b3d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-15 16:02:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-15 16:02:37
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 5639e2c4d88ddd43852cd8c4450a76e2247a418c
+- cleanup_status: done
+
 <!-- /TASK:20260515-153435-ffcb -->
+
+## Task 20260518-095329-1b63 — багиимпорта
+<!-- TASK:20260518-095329-1b63 -->
+- Task ID: `20260518-095329-1b63`
+- Title: багиимпорта
+- Branch: `codex/20260518-095329-1b63-bagiimporta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-095329-1b63/gantt-bb-bagiimporta`
+- Created At: 2026-05-18 09:53:29
+- Base Ref: `origin/main`
+- Start SHA: `9e22e2472335886447411aa3f30a744902504b3d`
+
+### START — 2026-05-18 09:53:29
+- task_id: 20260518-095329-1b63
+- title: багиимпорта
+- branch: codex/20260518-095329-1b63-bagiimporta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-095329-1b63/gantt-bb-bagiimporta
+- base_ref: origin/main
+- start_sha: 9e22e2472335886447411aa3f30a744902504b3d
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: багиимпорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-creat...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 10:22:56
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["багиимпорта","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 10:22:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 10:22:59
+- qa_status: PASS
+- commit_sha: 7810b5a592a3499b27f1e916dffdfc68dcd29894
+- commit_message: Ver. 4.88 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 10:23:02
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-095329-1b63-bagiimporta
+- merge_commit_sha: 4f79d842fab5762533be8144b0f632391e87d1d4
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260518-095329-1b63 -->
