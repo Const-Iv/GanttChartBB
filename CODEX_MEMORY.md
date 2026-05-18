@@ -95,6 +95,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1054,6 +1055,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1062,6 +1064,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-05-18
+  - Task: Share approved starter baseline rules into gantt-bb.
+  - Decision: Synced reusable starter governance from starter HEAD `f5d6935464d521199b5a09900f4f739c1ed3cbbe` into local canonical and mirror surfaces without replacing gantt-bb product charter identity.
+  - Impact: Added shared guardrails for rule-sync ledger, current-run rule-share selection, publish evidence, external data verification, skill source link flow, full rule-import owner questions, unique project identity, concise responses, Russian final/English progress, and read-only subagent summaries.
+  - Follow-up: Keep project-specific runtime, deploy, UI, data, and product decisions in gantt-bb surfaces; future starter-rule-share runs must remain owner-selected and preserve downstream charter wording.
 
 - 2026-05-18
   - Task: Fix Time Doctor reload losing multi-resource assignment facts.

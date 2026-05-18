@@ -2,6 +2,20 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-18 — starter-rule-share
+
+- Project: gantt-bb.
+- TRIZ status: not applied yet; no trigger observed before deterministic QA.
+
+## 2026-05-18 14:28:28 — TRIZ_TRIGGER
+- Task ID: 20260518-141742-0aa9
+- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","contexthygiene"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
 ## 2026-05-18 12:08:17 — TRIZ_TRIGGER
 - Task ID: 20260518-105554-f744
 - Branch: codex/20260518-105554-f744-gruppy-importa
