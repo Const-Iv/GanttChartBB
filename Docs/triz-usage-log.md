@@ -5,7 +5,7 @@
 ## 2026-05-18 — starter-rule-share
 
 - Project: gantt-bb.
-- TRIZ status: not applied yet; no trigger observed before deterministic QA.
+- TRIZ status: applied after task QA reported historical recurrence.
 
 ## 2026-05-18 14:28:28 — TRIZ_TRIGGER
 - Task ID: 20260518-141742-0aa9
@@ -15,6 +15,15 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","contexthygiene"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-05-18 15:45:06 — TRIZ_APPLIED
+- Task ID: 20260518-141742-0aa9
+- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Segmentation/local quality: shared starter governance was separated from gantt-bb product/runtime behavior, and CODEX_MEMORY evidence was kept inside the existing Project Notes structure so operational-doc capture remains valid while product charter identity stays unchanged.
+- Details: {"applied_at":"2026-05-18 15:45:06"}
 
 ## 2026-05-18 12:08:17 — TRIZ_TRIGGER
 - Task ID: 20260518-105554-f744
