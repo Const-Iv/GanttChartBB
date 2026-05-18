@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { buildProjectRollupFromTasks } from "@/lib/schedule/recalculateProject";
 import { formatDateKey } from "@/lib/schedule/dates";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type { Task, TaskAssignment } from "@/lib/types";
 import {
   applyTimeDoctorActualSegments,
   applyTimeDoctorActualWindow,
   collectTaskActualDaily,
+  normalizeTimeDoctorActualSegmentDates,
+  normalizeTimeDoctorActualTaskSchedule,
 } from "@/lib/import/timeDoctorActualWindow";
 
 const makeTask = (overrides: Partial<Task> & Pick<Task, "id" | "name" | "startDate" | "duration">): Task => ({
@@ -180,6 +183,67 @@ describe("timeDoctorActualWindow", () => {
     expect(updatedTask.segments?.map(segment => segment.status)).toEqual(["done", "done"]);
   });
 
+  it("uses durable calendar dates for Time Doctor actual segments", () => {
+    const task = makeTask({
+      id: "task-durable",
+      name: "Durable task",
+      startDate: new Date("2026-05-01T00:00:00.000Z"),
+      duration: 1,
+    });
+
+    const updatedTask = applyTimeDoctorActualSegments(task, {
+      "2026-05-04": 1,
+    });
+
+    expect(formatProjectDateKey(updatedTask.startDate)).toBe("2026-05-04");
+    expect(formatProjectDateKey(updatedTask.actualStart!)).toBe("2026-05-04");
+    expect(updatedTask.segments?.map(segment => formatProjectDateKey(segment.startDate))).toEqual(["2026-05-04"]);
+    expect(updatedTask.segments?.[0]?.startDate.toISOString()).toBe("2026-05-04T12:00:00.000Z");
+  });
+
+  it("repairs persisted Time Doctor actual segments from their date-key id", () => {
+    const normalized = normalizeTimeDoctorActualSegmentDates([
+      {
+        id: "segment-task-durable-actual-2026-05-04",
+        startDate: new Date("2026-05-03T19:00:00.000Z"),
+        duration: 1,
+        status: "in-progress",
+      },
+    ]);
+
+    expect(normalized?.map(segment => formatProjectDateKey(segment.startDate))).toEqual(["2026-05-04"]);
+    expect(normalized?.[0]?.startDate.toISOString()).toBe("2026-05-04T12:00:00.000Z");
+  });
+
+  it("repairs the task schedule window before canonical sync can rebuild Time Doctor actual segments", () => {
+    const task = makeTask({
+      id: "task-durable",
+      name: "Durable task",
+      startDate: new Date("2026-05-03T19:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-05-03T19:00:00.000Z"),
+      segments: [
+        {
+          id: "segment-task-durable-actual-2026-05-04",
+          startDate: new Date("2026-05-03T19:00:00.000Z"),
+          duration: 1,
+          status: "in-progress",
+          loadHours: 1,
+        },
+      ],
+    });
+
+    const normalized = normalizeTimeDoctorActualTaskSchedule(task);
+
+    expect(formatProjectDateKey(normalized.startDate)).toBe("2026-05-04");
+    expect(normalized.duration).toBe(1);
+    expect(formatProjectDateKey(normalized.constraintDate!)).toBe("2026-05-04");
+    expect(formatProjectDateKey(normalized.actualStart!)).toBe("2026-05-04");
+    expect(normalized.segments?.map(segment => segment.id)).toEqual(["segment-task-durable-actual-2026-05-04"]);
+    expect(normalized.segments?.map(segment => formatProjectDateKey(segment.startDate))).toEqual(["2026-05-04"]);
+  });
+
   it("ignores invalid and zero daily values when deriving actual segments and window", () => {
     const task = makeTask({
       id: "task-filtered",
@@ -194,8 +258,8 @@ describe("timeDoctorActualWindow", () => {
       broken: 2,
     });
 
-    expect(formatDateKey(updatedTask.actualStart!)).toBe("2026-05-13");
-    expect(formatDateKey(updatedTask.actualFinish!)).toBe("2026-05-13");
-    expect(updatedTask.segments?.map(segment => formatDateKey(segment.startDate))).toEqual(["2026-05-13"]);
+    expect(formatProjectDateKey(updatedTask.actualStart!)).toBe("2026-05-13");
+    expect(formatProjectDateKey(updatedTask.actualFinish!)).toBe("2026-05-13");
+    expect(updatedTask.segments?.map(segment => formatProjectDateKey(segment.startDate))).toEqual(["2026-05-13"]);
   });
 });

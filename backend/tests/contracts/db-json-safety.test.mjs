@@ -213,6 +213,21 @@ after(() => {
 });
 
 describe("DB JSON safety", () => {
+  it("roundtrips the project reporting timezone through saved state", () => {
+    const projectId = "qa-reporting-timezone-roundtrip";
+    saveProjectState(
+      {
+        ...createProjectState("Reporting Timezone"),
+        reportingTimezone: "Indian/Antananarivo",
+      },
+      projectId,
+    );
+
+    const loaded = loadProjectState(projectId);
+
+    assert.equal(loaded.reportingTimezone, "Indian/Antananarivo");
+  });
+
   it("fails fast on malformed critical task JSON", () => {
     const projectId = "qa-json-critical-task";
     saveProjectState(createProjectState("Critical Task JSON"), projectId);

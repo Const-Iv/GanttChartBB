@@ -17100,6 +17100,36 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-05-18 12:56:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-18 12:59:06
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/index.js, backend/tests/contracts/route-parity.test.mjs, backend/tests/contracts/scenario-planning-constraint.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/history/moduleHistory.ts, src/lib/projectViewState.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/types.ts, .superpowers/, backend/src/routes/periodReplans.js, backend/tests/contracts/period-replans.test.mjs, plans/2026-05-18-1206-planirovanie-perioda.md, src/app/_components/PeriodPlanningPanel.tsx, src/lib/period-planning/
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["планирование","бюджету","contracts","routeparitytest","scenarioplanningconstrainttest","modulehistory","projectviewstate","scenarios","calculateresourcebasedschedule","planningconstraintstest","planningconstraints","scenarioiterationoptimizer","types","routes","periodreplans","periodreplanstest","202605181206planirovanieperioda","components","periodplanningpanel","periodplanning"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-05-18 12:59:06
+- status: PASS
+- head_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- qa_last_pass_at: 2026-05-18 12:59:06
+
+### PREVIEW_READY — 2026-05-18 12:59:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 94792
+- frontend_url: http://localhost:3447/gant
+- backend_url: http://localhost:4447/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190016-0229-planirovanie-po-byudzhetu-dev-all.log
+- prepared_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+
 <!-- /TASK:20260513-190016-0229 -->
 
 ## Task 20260513-190704-9c42 — Визуальные улучшения бюджет
@@ -18365,4 +18395,385 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 12:08:54
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- autocommit_applied: true
+- autocommit_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 12:12:39
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 12:12:39
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4ff2992c5bda621174c22991e6e4cb50e26e5549
+- cleanup_status: done
+
 <!-- /TASK:20260518-105554-f744 -->
+
+## Task 20260518-141742-0aa9 — Share starter rules with gantt-bb
+<!-- TASK:20260518-141742-0aa9 -->
+- Task ID: `20260518-141742-0aa9`
+- Title: Share starter rules with gantt-bb
+- Branch: `codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-141742-0aa9/gantt-bb-share-starter-rules-with-gantt-bb`
+- Created At: 2026-05-18 14:17:42
+- Base Ref: `origin/main`
+- Start SHA: `5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47`
+
+### START — 2026-05-18 14:17:42
+- task_id: 20260518-141742-0aa9
+- title: Share starter rules with gantt-bb
+- branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-141742-0aa9/gantt-bb-share-starter-rules-with-gantt-bb
+- base_ref: origin/main
+- start_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Share starter rules with gantt-bb Задача пользователя: Поделиться текущим baseline new-project-starter с п...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-18 14:28:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-05-18 14:28:28
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, README.md, .memory-bank/context-hygiene.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","contexthygiene"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+### QA_CHECKPOINT — 2026-05-18 14:28:28
+- status: PASS
+- head_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- qa_last_pass_at: 2026-05-18 14:28:28
+
+### PREVIEW_READY — 2026-05-18 14:28:29
+- source: qa_cycle
+- status: RUNNING
+- pid: 37057
+- frontend_url: http://localhost:3361/gant
+- backend_url: http://localhost:4361/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-141742-0aa9-share-starter-rules-with-gantt-bb-dev-all.log
+- prepared_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+
+### QA_REUSE — 2026-05-18 15:37:25
+- status: PASS
+- head_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- qa_last_pass_at: 2026-05-18 14:28:28
+
+### QA_REUSE — 2026-05-18 15:42:02
+- status: PASS
+- head_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- qa_last_pass_at: 2026-05-18 14:28:28
+
+### COMMIT_PUSH — 2026-05-18 15:42:04
+- qa_status: PASS
+- commit_sha: 25522f39dd229d35a41270a1a743fffaa3fe96e2
+- commit_message: Ver. 4.92 feat: share starter rules with gantt-bb | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/context-hygiene.md, .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 15:42:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- merge_commit_sha: 008db493a1e49ac36c0da2be73af92631077c1a7
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-05-18 15:42:35
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4e6e48d1f8a8b94a0aed01c4354c74d115e5a0d7
+- autocommit_applied: true
+- autocommit_sha: 4e6e48d1f8a8b94a0aed01c4354c74d115e5a0d7
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-05-18 15:45:06
+- status: applied
+- reasons: historical_recurrence
+- summary: Segmentation/local quality: shared starter governance was separated from gantt-bb product/runtime behavior, and CODEX_MEMORY evidence was kept inside the existing Project Notes structure so operational-doc capture remains valid while product charter identity stays unchanged.
+
+### CLEANUP — 2026-05-18 15:54:30
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260518-111740-ef86
+
+### FINISH — 2026-05-18 15:54:30
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 25522f39dd229d35a41270a1a743fffaa3fe96e2
+- cleanup_status: done
+
+<!-- /TASK:20260518-141742-0aa9 -->
+
+## Task 20260518-161109-ae3e — импорт визкал
+<!-- TASK:20260518-161109-ae3e -->
+- Task ID: `20260518-161109-ae3e`
+- Title: импорт визкал
+- Branch: `codex/20260518-161109-ae3e-import-vizkal`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-161109-ae3e/gantt-bb-import-vizkal`
+- Created At: 2026-05-18 16:11:09
+- Base Ref: `origin/main`
+- Start SHA: `848493bab6b8c6b1e620a01f5428d53d11a7bb06`
+
+### START — 2026-05-18 16:11:09
+- task_id: 20260518-161109-ae3e
+- title: импорт визкал
+- branch: codex/20260518-161109-ae3e-import-vizkal
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-161109-ae3e/gantt-bb-import-vizkal
+- base_ref: origin/main
+- start_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт визкал Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cre...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 16:41:42
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","визкал","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 16:41:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 16:41:44
+- qa_status: PASS
+- commit_sha: 6f663b718e7161d8b781cfc7ca14b99e881d0f26
+- commit_message: Ver. 4.95 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 16:41:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-161109-ae3e-import-vizkal
+- merge_commit_sha: 5576746f218d6c641b75736848202fbf374f4a89
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-05-18 16:42:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3e8d95cc5d373f4c8b5e8b03574bf5a7f34662ca
+- autocommit_applied: true
+- autocommit_sha: 3e8d95cc5d373f4c8b5e8b03574bf5a7f34662ca
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 16:50:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 16:50:20
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 6f663b718e7161d8b781cfc7ca14b99e881d0f26
+- cleanup_status: done
+
+<!-- /TASK:20260518-161109-ae3e -->
+
+## Task 20260518-161726-9cb3 — баги импорта
+<!-- TASK:20260518-161726-9cb3 -->
+- Task ID: `20260518-161726-9cb3`
+- Title: баги импорта
+- Branch: `codex/20260518-161726-9cb3-bagi-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-161726-9cb3/gantt-bb-bagi-importa`
+- Created At: 2026-05-18 16:17:26
+- Base Ref: `origin/main`
+- Start SHA: `848493bab6b8c6b1e620a01f5428d53d11a7bb06`
+
+### START — 2026-05-18 16:17:26
+- task_id: 20260518-161726-9cb3
+- title: баги импорта
+- branch: codex/20260518-161726-9cb3-bagi-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-161726-9cb3/gantt-bb-bagi-importa
+- base_ref: origin/main
+- start_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: баги импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-crea...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-18 16:29:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-18 16:31:57
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-05-18 16:31:57
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 16:31:57
+
+### PREVIEW_READY — 2026-05-18 16:31:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 81623
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_ATTEMPT #2 — 2026-05-18 16:41:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 16:43:31
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 16:43:31
+
+### PREVIEW_READY — 2026-05-18 16:43:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 28540
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_ATTEMPT #3 — 2026-05-18 17:01:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 17:03:28
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 17:03:28
+
+### PREVIEW_READY — 2026-05-18 17:03:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 69741
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_ATTEMPT #4 — 2026-05-18 17:15:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 17:17:59
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 17:17:59
+
+### PREVIEW_READY — 2026-05-18 17:17:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 96718
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_REUSE — 2026-05-18 17:25:36
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 17:17:59
+
+### COMMIT_PUSH — 2026-05-18 17:25:39
+- qa_status: PASS
+- commit_sha: 530e073850281b0f6ad3d156896bf9f4bfd0d3cc
+- commit_message: Ver. 4.95 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts, src/lib/initialState.test.ts, src/lib/initialState.ts, src/lib/schedule/projectTimeZone.test.ts, src/lib/schedule/projectTimeZone.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 17:25:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-161726-9cb3-bagi-importa
+- merge_commit_sha: 8541f454c38af14a2d76f9e8c4dac39d3cfbb820
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260518-161726-9cb3 -->

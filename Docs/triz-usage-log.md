@@ -2,6 +2,218 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-18 16:31:57 — TRIZ_TRIGGER
+- Task ID: 20260518-161726-9cb3
+- Branch: codex/20260518-161726-9cb3-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-05-18 16:41:42 — TRIZ_TRIGGER
+- Task ID: 20260518-161109-ae3e
+- Branch: codex/20260518-161109-ae3e-import-vizkal
+- Title: импорт визкал
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","визкал","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+## 2026-05-18 — starter-rule-share
+
+- Project: gantt-bb.
+- TRIZ status: applied after task QA reported historical recurrence.
+
+## 2026-05-18 14:28:28 — TRIZ_TRIGGER
+- Task ID: 20260518-141742-0aa9
+- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","contexthygiene"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-05-18 15:45:06 — TRIZ_APPLIED
+- Task ID: 20260518-141742-0aa9
+- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Segmentation/local quality: shared starter governance was separated from gantt-bb product/runtime behavior, and CODEX_MEMORY evidence was kept inside the existing Project Notes structure so operational-doc capture remains valid while product charter identity stays unchanged.
+- Details: {"applied_at":"2026-05-18 15:45:06"}
+
+## 2026-05-18 12:08:17 — TRIZ_TRIGGER
+- Task ID: 20260518-105554-f744
+- Branch: codex/20260518-105554-f744-gruppy-importa
+- Title: группы импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["группы","импорта","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"группы"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"группы"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"группы"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"группы"}]}}
+
+## 2026-05-18 11:36:00 — TRIZ_TRIGGER
+- Task ID: 20260518-104854-642d
+- Branch: codex/20260518-104854-642d-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Time Doctor reload discrepancy repeats the known import/persistence class: immediate totals were correct, but hydration collapsed same-task assignments for different resources after refresh.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md Time Doctor entries","CODEX_MEMORY.md Time Doctor import notes",".memory-bank actualDaily/import rules"]}}
+
+## 2026-05-18 11:36:00 — TRIZ_APPLIED
+- Task ID: 20260518-104854-642d
+- Branch: codex/20260518-104854-642d-bagi-importa
+- Title: баги импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Assignment hydration now deduplicates by `taskId + resourceId`, preserving legitimate multi-resource work on one task while still collapsing true duplicate records.
+- Details: {"contradiction":"Нужно чистить дубликаты assignment records при гидратации, но нельзя превращать одну задачу в единственного исполнителя и терять факты Time Doctor после reload.","principles":["1: сегментация — assignment identity разделена на taskId и resourceId","3: локальное качество — cleanup применяется только к true duplicate same task/resource records","24: посредник — общий normalizeTaskAssignments стал единым правилом между persisted state и UI hydration"],"resolved":"normalizeTaskAssignments preserves same-task assignments for different resources; project reload keeps x28/x29 hours/accrual stable. Добавлены unit guard, related import/budget regression checks, browser reload oracle и full qa:agent."}
+
+## 2026-05-18 11:38:39 — TRIZ_TRIGGER
+- Task ID: 20260518-104854-642d
+- Branch: codex/20260518-104854-642d-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","codexmemory","qaimplementationlog","trizusagelog","assignments"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"assignments"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"assignments"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"}]}}
+
+## 2026-05-18 11:31:59 — TRIZ_TRIGGER
+- Task ID: 20260518-104707-477c
+- Branch: codex/20260518-104707-477c-daily
+- Title: daily
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["daily","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-05-18 10:13:15 — TRIZ_TRIGGER
+- Task ID: 20260518-095329-1b63
+- Branch: codex/20260518-095329-1b63-bagiimporta
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Time Doctor import discrepancy repeats the known decision-flow/final-apply class: preview counted included rows, but final apply could drop rows after a previous decision marked the shared target task as done.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-15-1331-systemic-bugfix-import-core.md","Docs/qa-implementation-log.md#2026-03-02","CODEX_MEMORY.md Time Doctor decision-flow notes","Docs/triz-usage-log.md 2026-05-11 TimeDoctor import"]}}
+
+## 2026-05-18 10:13:15 — TRIZ_APPLIED
+- Task ID: 20260518-095329-1b63
+- Branch: codex/20260518-095329-1b63-bagiimporta
+- Title: баги импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделён статус задачи на "завершена до импорта" и "завершена внутри текущего применения", чтобы same-run факты не терялись.
+- Details: {"contradiction":"Нужно разрешать пользователю завершить задачу прямо в Time Doctor import, но этот статус не должен превращаться в фильтр, который отбрасывает следующие строки того же CSV для этой же задачи.","principles":["1: сегментация — разделены initially-done задачи и задачи, ставшие done внутри same-run apply","10: предварительное действие — решение о completed-conflict остается привязанным к snapshot на старте импорта","24: посредник — общий helper shouldApplyTimeDoctorRegularTargetDecision стал правилом между planner assessment и UI finalizer"],"resolved":"finalizeTimeDoctorImport больше не использует мутирующий current status как единственный skip-condition; rows for the same target continue applying when the task became done earlier in the same import. Добавлены unit guard и isolated browser smoke."}
+
+## 2026-05-18 10:22:56 — TRIZ_TRIGGER
+- Task ID: 20260518-095329-1b63
+- Branch: codex/20260518-095329-1b63-bagiimporta
+- Title: багиимпорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["багиимпорта","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-05-15 15:46:21 — TRIZ_TRIGGER
+- Task ID: 20260515-153435-ffcb
+- Branch: codex/20260515-153435-ffcb-header
+- Title: header
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["header","prsmokespec"],"matches":[{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"header"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"header"},{"source":"plans/2026-04-03-2255-gantt-hierarchy-drawer-ui.md","token":"header"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"header"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"header"}]}}
+
+## 2026-05-15 12:55:13 — TRIZ_APPLIED
+- Task ID: 20260515-153435-ffcb
+- Branch: codex/20260515-153435-ffcb-header
+- Title: header
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Сжатие Gantt/Timeline collapse controls через короткие видимые labels при сохранении полных aria-label/title и browser-guard ширины блока.
+- Details: {"contradiction":"Сильно сократить панель сворачивания, но оставить частые команды видимыми, кликабельными и доступными.","principles":["сегментация","локальное качество","асимметрия видимого текста и доступного имени"],"resolved":"Видимый блок сокращен до коротких labels; полные названия сохранены в aria-label/title; smoke guard проверяет ширину и клики.","applied_at":"2026-05-15 12:55:13"}
+
+## 2026-05-15 12:39:03 — TRIZ_TRIGGER
+- Task ID: 20260515-112600-e31b
+- Branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
+- Title: ручной перенос целого эпика
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ручной","перенос","целого","эпика","superpowers","gantt","epicchainmovetest","epicchainmove"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+## 2026-05-15 12:59:20 — TRIZ_APPLIED
+- Task ID: 20260515-112600-e31b
+- Branch: codex/20260515-112600-e31b-ruchnoy-perenos-tselogo-epika
+- Title: ручной перенос целого эпика
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Перенос эпика разделен на leaf-shift внутри исходного эпика и downstream-chain propagation через существующий confirm popup; parent-эпики в цепочке разворачиваются до leaf-задач для фактического сдвига.
+- Details: {"contradiction":"пользователь должен перетаскивать один parent-эпик как цельное плановое обещание, но фактическое расписание и нарушения живут на leaf-задачах и dependency graph может продолжаться через следующие эпики","principles":["1: сегментация (отделены leaf descendants исходного эпика, внешние downstream successors и parent-epic expansion)","24: посредник (переиспользован существующий popup dependent-chain вместо второго UI-контракта)","35: изменение параметров (only-epic path закрепляет leaf tasks и downstream successors через MSO, чтобы нарушения стали видимыми без скрытого автосдвига)","15: динамичность (chain path рекурсивно проходит successor graph, включая parent epic nodes и их leaf descendants)"],"resolved":"drag parent epic теперь дает выбор: сдвинуть только этот эпик с видимой подсветкой downstream-нарушений или сдвинуть всю рекурсивную цепочку leaf-задач без нарушения зависимостей"}
+
+## 2026-05-15 12:43:51 — TRIZ_TRIGGER
+- Task ID: 20260515-122451-5471
+- Branch: codex/20260515-122451-5471-otobrazhenie-vremeni
+- Title: отображение времени
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отображение","времени","components","crossprojectworkload","teamplanspanel","timedoctoreffectsummarypaneltest","weeklyreportpanel","reports","periodreports","weeklyreportstest","weeklyreports","scenarios","comparisonanalysis","planningconstraints","validateschedule","workhoursformattest","workhoursformat"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"времени"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-05-15 12:31:56 — TRIZ_TRIGGER
+- Task ID: 20260515-111959-afbd
+- Branch: codex/20260515-111959-afbd-import-td-uluchsheniya
+- Title: импорт ТД улучшения
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","улучшения","import","timedoctoractualwindowtest","timedoctoractualwindow","prsmokespec"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"улучшения"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+## 2026-05-15 12:06:57 — TRIZ_TRIGGER
+- Task ID: 20260515-112056-cd9d
+- Branch: codex/20260515-112056-cd9d-podtyagivanie-zadach-iz-kataloga-v-import
+- Title: подтягивание задач из каталога в импорт
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["подтягивание","задач","каталога","импорт","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
+## 2026-05-15 11:49:24 — TRIZ_TRIGGER
+- Task ID: 20260515-103443-10f9
+- Branch: codex/20260515-103443-10f9-bag-importa
+- Title: баг импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-05-14 20:02:31 — TRIZ_TRIGGER
+- Task ID: 20260513-190704-9c42
+- Branch: codex/20260513-190704-9c42-vizualnye-uluchsheniya-byudzhet
+- Title: Визуальные улучшения бюджет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуальные","улучшения","бюджет","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуальные"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"улучшения"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"бюджет"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"}]}}
+
+## 2026-05-14 19:43:25 — TRIZ_TRIGGER
+- Task ID: 20260513-190732-24a1
+- Branch: codex/20260513-190732-24a1-skorost-proda
+- Title: скорость прода
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["скорость","прода","pageperformancetest","tsconfig"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"tsconfig"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"tsconfig"},{"source":"Docs/qa-implementation-log.md","token":"tsconfig"}]}}
+
+## 2026-05-14 19:23:23 — TRIZ_TRIGGER
+- Task ID: 20260513-185119-9d6e
+- Branch: codex/20260513-185119-9d6e-import-time-doctor
+- Title: Импорт Time Doctor
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","doctor","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
 ## 2026-05-13 18:26:57 — TRIZ_TRIGGER
 - Task ID: 20260513-140614-776d
 - Branch: codex/20260513-140614-776d-oshibki-importa-td

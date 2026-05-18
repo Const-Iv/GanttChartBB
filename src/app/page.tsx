@@ -291,6 +291,16 @@ import {
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
 import {
+  DEFAULT_PROJECT_REPORTING_TIMEZONE,
+  formatProjectDateInput,
+  formatProjectDateTimeStamp,
+  formatProjectLongDate,
+  formatProjectShortDate,
+  formatProjectShortDateWithYear,
+  isProjectWeekendDateKey,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
+import {
   getReportingPeriodsForRange,
   getReportingPeriodsForYear,
   resolveReportingDateInfo,
@@ -416,6 +426,7 @@ import {
   applyTimeDoctorActualSegments,
   applyTimeDoctorActualWindow,
   collectTaskActualDaily,
+  normalizeTimeDoctorActualTaskSchedule,
 } from "@/lib/import/timeDoctorActualWindow";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
 import {
@@ -2202,6 +2213,7 @@ function ProjectApp() {
     weeklyReportLineConfig: cloneWeeklyReportLineConfig(weeklyReportLineConfig),
     projectStartDate: new Date(projectStartDate),
     projectName,
+    reportingTimezone: DEFAULT_PROJECT_REPORTING_TIMEZONE,
   }), [
     tasksData,
     groups,
@@ -2571,7 +2583,7 @@ function ProjectApp() {
       ? mergeEpicTemplates(snapshot.epicTemplates ?? [])
       : cloneEpicTemplates(snapshot.epicTemplates ?? []);
     const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext).map(task => {
-      const synced = syncTaskToCanonicalSchedule(task);
+      const synced = syncTaskToCanonicalSchedule(normalizeTimeDoctorActualTaskSchedule(task));
       return synced.task;
     });
     const resourcesNext = snapshot.resources.map(resource => {
@@ -2595,6 +2607,7 @@ function ProjectApp() {
       weeklyProfile: weeklyProfileNext,
       weeklyReportHistory: weeklyReportHistoryNext,
       weeklyReportLineConfig: weeklyReportLineConfigNext,
+      reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
     };
   }, [
     cloneWeeklyProfile,
@@ -2760,6 +2773,7 @@ function ProjectApp() {
         weeklyReportLineConfig: [],
         projectStartDate: now,
         projectName: name || "Новый проект",
+        reportingTimezone: DEFAULT_PROJECT_REPORTING_TIMEZONE,
       };
     },
     [cloneEpicTemplates, initialSnapshot]
@@ -7137,29 +7151,11 @@ function ProjectApp() {
   };
 
 
-  const formatDateInput = (date: Date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  };
+  const formatDateInput = (date: Date) => formatProjectDateInput(date);
 
-  const formatShortDateWithYear = (date: Date) => {
-    const day = String(date.getDate()).padStart(2, "0");
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const year = String(date.getFullYear()).slice(-2);
-    return `${day}.${month}.${year}`;
-  };
+  const formatShortDateWithYear = (date: Date) => formatProjectShortDateWithYear(date);
 
-  const formatDateTimeStamp = (date: Date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    const hours = String(date.getHours()).padStart(2, "0");
-    const minutes = String(date.getMinutes()).padStart(2, "0");
-    const seconds = String(date.getSeconds()).padStart(2, "0");
-    return `${year}.${month}.${day} ${hours}:${minutes}:${seconds}`;
-  };
+  const formatDateTimeStamp = (date: Date) => formatProjectDateTimeStamp(date);
 
   const formatFileTimestamp = (date: Date) => {
     const year = date.getFullYear();
@@ -7178,13 +7174,13 @@ function ProjectApp() {
       .replace(/_{2,}/g, "_")
       .slice(0, 64) || "Project";
 
-  const formatDateKeyForDisplay = (value: string) => formatShortDateWithYear(parseDateKey(value));
+  const formatDateKeyForDisplay = (value: string) => formatShortDateWithYear(parseProjectDateKey(value));
   const formatScenarioReductionDays = (days: number) =>
     days > 0 ? `-${days} дн.` : "0 дн.";
 
   const formatTimeDoctorGroupLabel = (date: Date) => {
-    const hours = String(date.getHours()).padStart(2, "0");
-    const minutes = String(date.getMinutes()).padStart(2, "0");
+    const [, time = ""] = formatProjectDateTimeStamp(date).split(" ");
+    const [hours = "00", minutes = "00"] = time.split(":");
     return `${TIME_DOCTOR_GROUP_PREFIX} ${formatShortDateWithYear(date)} ${hours}:${minutes}`;
   };
 
@@ -7192,13 +7188,15 @@ function ProjectApp() {
     dateKeys: string[],
     options?: { respectWorkingDays?: boolean }
   ) => {
-    const dateObjects = dateKeys.map(parseDateKey).sort((a, b) => a.getTime() - b.getTime());
+    const dateObjects = dateKeys.map(parseProjectDateKey).sort((a, b) => a.getTime() - b.getTime());
     const actualStart = dateObjects[0] ? new Date(dateObjects[0]) : new Date();
     const actualFinish = dateObjects[dateObjects.length - 1]
       ? new Date(dateObjects[dateObjects.length - 1])
       : new Date();
     const respectWorkingDays = options?.respectWorkingDays ?? true;
-    const workingDates = respectWorkingDays ? dateObjects.filter(date => isWorkingDay(date)) : dateObjects;
+    const workingDates = respectWorkingDays
+      ? dateObjects.filter(date => !isProjectWeekendDateKey(formatProjectDateInput(date)))
+      : dateObjects;
     if (workingDates.length === 0) {
       return {
         startDate: new Date(actualStart),
@@ -7209,19 +7207,19 @@ function ProjectApp() {
       };
     }
 
-    const workingDateKeys = new Set(workingDates.map(formatDateKey));
+    const workingDateKeys = new Set(workingDates.map(formatProjectDateInput));
     const startDate = new Date(workingDates[0]);
     const endDate = new Date(workingDates[workingDates.length - 1]);
     const breakDates: string[] = [];
     const cursor = new Date(startDate);
     while (cursor.getTime() <= endDate.getTime()) {
-      if (isWorkingDay(cursor)) {
-        const key = formatDateKey(cursor);
+      const key = formatProjectDateInput(cursor);
+      if (!isProjectWeekendDateKey(key)) {
         if (!workingDateKeys.has(key)) {
           breakDates.push(key);
         }
       }
-      cursor.setDate(cursor.getDate() + 1);
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
 
     return {
@@ -7237,7 +7235,7 @@ function ProjectApp() {
     existing: string[] | undefined,
     dateKeys: string[]
   ) => {
-    const weekendKeys = dateKeys.filter(key => !isWorkingDay(parseDateKey(key)));
+    const weekendKeys = dateKeys.filter(isProjectWeekendDateKey);
     if (weekendKeys.length === 0) return existing;
     const merged = new Set([...(existing ?? []), ...weekendKeys]);
     return Array.from(merged).sort();
@@ -7288,25 +7286,16 @@ function ProjectApp() {
       const [day, month, rawYear] = value.split(".").map((part) => Number(part));
       if (!day || !month || !rawYear) return new Date();
       const year = rawYear < 100 ? 2000 + rawYear : rawYear;
-      return new Date(year, month - 1, day);
+      return parseProjectDateKey(`${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
     }
     const [year, month, day] = value.split("-").map(Number);
     if (!year || !month || !day) return new Date();
-    return new Date(year, month - 1, day);
+    return parseProjectDateKey(`${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
   };
 
-  const formatShortDate = (date: Date) => {
-    const day = String(date.getDate()).padStart(2, "0");
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    return `${day}.${month}`;
-  };
+  const formatShortDate = (date: Date) => formatProjectShortDate(date);
 
-  const formatLongDate = (date: Date) => {
-    const day = String(date.getDate()).padStart(2, "0");
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const year = String(date.getFullYear()).padStart(4, "0");
-    return `${day}.${month}.${year}`;
-  };
+  const formatLongDate = (date: Date) => formatProjectLongDate(date);
 
   const formatProgressPercent = (value: number) => `${value.toFixed(1)}%`;
   const formatProgressDelta = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(1)} п.п.`;
@@ -20756,7 +20745,7 @@ function ProjectApp() {
             )}
 
             {timeDoctorImportStep === "resolve" && (
-              <div className="space-y-3 text-[11px]">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden text-[11px]">
                 {timeDoctorCompletedConflicts.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
                     Есть завершённые задачи с новыми часами. После проверки списка откроется шаг выбора действия.
@@ -20765,11 +20754,11 @@ function ProjectApp() {
 
                 {timeDoctorEffectSummaryPanel}
 
-                <div className="bb-panel">
-                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <div className="bb-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <div className="shrink-0 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Завершённые задачи ({timeDoctorCompletedConflicts.length})
                   </div>
-                  <div className="px-3 py-2 space-y-2 max-h-[420px] overflow-auto">
+                  <div className="min-h-0 flex-1 px-3 py-2 space-y-2 overflow-auto">
                     {timeDoctorCompletedConflicts.length === 0 && (
                       <div className="text-brand-black/40">Нет задач для сверки</div>
                     )}
@@ -20840,7 +20829,7 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+                <div className="shrink-0 flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
                   <button
                     onClick={backTimeDoctorResolve}
                     className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
