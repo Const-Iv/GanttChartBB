@@ -8,6 +8,8 @@ import {
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
+  getTimeDoctorDecisionReviewBucket,
+  getTimeDoctorDecisionReviewReason,
   getNextTimeDoctorImportStep,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
@@ -917,6 +919,114 @@ describe("timeDoctorImportPlanner", () => {
     );
     expect(withSum.hasBlockingCollisionPolicy).toBe(false);
     expect(withSum.mergedDaily["2026-03-02"]).toBe(3);
+  });
+
+  it("разносит Time Doctor строки по колонкам проверки, точных совпадений и пропуска", () => {
+    const exactPreview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-exact.csv",
+      tasks: [
+        createTask({
+          id: "t-exact",
+          name: "Проверка ТЗ",
+          startDate: new Date("2026-03-02T00:00:00.000Z"),
+          assignedResources: ["r-1"],
+        }),
+      ],
+      assignments: [createAssignment({ taskId: "t-exact", resourceId: "r-1" })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const exactAssessment = assessTimeDoctorDecision(exactPreview.decisions[0], exactPreview);
+    expect(getTimeDoctorDecisionReviewBucket(exactPreview.decisions[0], exactAssessment)).toBe("exact-match");
+
+    const dateMismatchPreview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "1:00"]]),
+      fileName: "td-date-mismatch.csv",
+      tasks: [
+        createTask({
+          id: "t-date-mismatch",
+          name: "Проверка ТЗ",
+          startDate: new Date("2026-03-02T00:00:00.000Z"),
+          assignedResources: ["r-1"],
+        }),
+      ],
+      assignments: [createAssignment({ taskId: "t-date-mismatch", resourceId: "r-1" })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const dateMismatchAssessment = assessTimeDoctorDecision(dateMismatchPreview.decisions[0], dateMismatchPreview);
+    expect(getTimeDoctorDecisionReviewBucket(dateMismatchPreview.decisions[0], dateMismatchAssessment)).toBe(
+      "needs-review"
+    );
+    expect(getTimeDoctorDecisionReviewReason(dateMismatchPreview.decisions[0], dateMismatchAssessment)).toBe(
+      "Дата не совпадает: Time Doctor 03.03.26, задача в проекте 02.03.26."
+    );
+
+    const resourceMismatchPreview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-resource-mismatch.csv",
+      tasks: [
+        createTask({
+          id: "t-resource-mismatch",
+          name: "Проверка ТЗ",
+          startDate: new Date("2026-03-02T00:00:00.000Z"),
+          assignedResources: ["r-2"],
+        }),
+      ],
+      assignments: [createAssignment({ taskId: "t-resource-mismatch", resourceId: "r-2" })],
+      groups: [baseGroup],
+      resources: [
+        createResource({ id: "r-1" }),
+        createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" }),
+      ],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const resourceMismatchAssessment = assessTimeDoctorDecision(
+      resourceMismatchPreview.decisions[0],
+      resourceMismatchPreview
+    );
+    expect(getTimeDoctorDecisionReviewBucket(resourceMismatchPreview.decisions[0], resourceMismatchAssessment)).toBe(
+      "needs-review"
+    );
+
+    const duplicatePreview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Daily", "Наталья Лаврик", "2026-04-24", "0:15"]]),
+      fileName: "td-duplicate.csv",
+      tasks: [
+        createTask({
+          id: "t-daily-same-day",
+          name: "Daily",
+          startDate: new Date("2026-04-24T00:00:00.000Z"),
+          status: "done",
+          assignedResources: ["r-1"],
+          progress: 100,
+        }),
+      ],
+      assignments: [
+        createAssignment({
+          taskId: "t-daily-same-day",
+          resourceId: "r-1",
+          actualHours: 0.25,
+          actualDaily: { "2026-04-24": 0.25 },
+        }),
+      ],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 24.04.2026",
+      getMappedGroupName: () => null,
+    });
+    const duplicateAssessment = assessTimeDoctorDecision(duplicatePreview.decisions[0], duplicatePreview);
+    expect(getTimeDoctorDecisionReviewBucket(duplicatePreview.decisions[0], duplicateAssessment)).toBe("skipped");
   });
 
   it("формирует completedConflict для done-задачи при включенном конфликте", () => {
