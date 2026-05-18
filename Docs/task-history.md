@@ -18278,6 +18278,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 11:39:15
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: cd6667306cebd25d68d89fa6f4aa32ee086d8496
+- autocommit_applied: true
+- autocommit_sha: cd6667306cebd25d68d89fa6f4aa32ee086d8496
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 11:42:34
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 11:42:34
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: d7ac0695095371de0ad9c38f9260c6113ae2f25c
+- cleanup_status: done
+
 <!-- /TASK:20260518-104854-642d -->
 
 ## Task 20260518-105554-f744 — группы импорта
@@ -18305,5 +18333,36 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 12:08:17
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["группы","импорта","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"группы"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"группы"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"группы"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"группы"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 12:08:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 12:08:20
+- qa_status: PASS
+- commit_sha: 4ff2992c5bda621174c22991e6e4cb50e26e5549
+- commit_message: Ver. 4.90 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 12:08:23
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-105554-f744-gruppy-importa
+- merge_commit_sha: b41626ef79c5b4cdb71d869931c838628dc6c7ef
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260518-105554-f744 -->

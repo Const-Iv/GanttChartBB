@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-18 12:08:17 — TRIZ_TRIGGER
+- Task ID: 20260518-105554-f744
+- Branch: codex/20260518-105554-f744-gruppy-importa
+- Title: группы импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["группы","импорта","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"группы"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"группы"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"группы"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"группы"}]}}
+
 ## 2026-05-18 11:36:00 — TRIZ_TRIGGER
 - Task ID: 20260518-104854-642d
 - Branch: codex/20260518-104854-642d-bagi-importa
