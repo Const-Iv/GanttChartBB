@@ -18598,6 +18598,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 16:42:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3e8d95cc5d373f4c8b5e8b03574bf5a7f34662ca
+- autocommit_applied: true
+- autocommit_sha: 3e8d95cc5d373f4c8b5e8b03574bf5a7f34662ca
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 16:50:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 16:50:20
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 6f663b718e7161d8b781cfc7ca14b99e881d0f26
+- cleanup_status: done
+
 <!-- /TASK:20260518-161109-ae3e -->
 
 ## Task 20260518-161726-9cb3 — баги импорта
@@ -18655,5 +18683,97 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
 - prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_ATTEMPT #2 — 2026-05-18 16:41:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 16:43:31
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 16:43:31
+
+### PREVIEW_READY — 2026-05-18 16:43:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 28540
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_ATTEMPT #3 — 2026-05-18 17:01:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 17:03:28
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 17:03:28
+
+### PREVIEW_READY — 2026-05-18 17:03:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 69741
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_ATTEMPT #4 — 2026-05-18 17:15:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 17:17:59
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 17:17:59
+
+### PREVIEW_READY — 2026-05-18 17:17:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 96718
+- frontend_url: http://localhost:3131/gant
+- backend_url: http://localhost:4131/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260518-161726-9cb3-bagi-importa-dev-all.log
+- prepared_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+
+### QA_REUSE — 2026-05-18 17:25:36
+- status: PASS
+- head_sha: 848493bab6b8c6b1e620a01f5428d53d11a7bb06
+- qa_last_pass_at: 2026-05-18 17:17:59
+
+### COMMIT_PUSH — 2026-05-18 17:25:39
+- qa_status: PASS
+- commit_sha: 530e073850281b0f6ad3d156896bf9f4bfd0d3cc
+- commit_message: Ver. 4.95 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts, src/lib/initialState.test.ts, src/lib/initialState.ts, src/lib/schedule/projectTimeZone.test.ts, src/lib/schedule/projectTimeZone.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 17:25:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-161726-9cb3-bagi-importa
+- merge_commit_sha: 8541f454c38af14a2d76f9e8c4dac39d3cfbb820
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260518-161726-9cb3 -->
