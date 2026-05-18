@@ -1,6 +1,7 @@
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment, TaskType } from "@/lib/types";
 import { findEffectiveEntry } from "@/lib/dateUtils";
+import { getTaskWorkingDates } from "@/lib/schedule/dates";
 import {
   hasBlockingColumnIssues,
   normalizeImportLookupKey as normalizeLookupKey,
@@ -166,6 +167,8 @@ export type TimeDoctorImportEffectSummary = {
   employeeCount: number;
   rows: TimeDoctorImportEffectSummaryRow[];
 };
+
+export type TimeDoctorDecisionReviewBucket = "needs-review" | "exact-match" | "skipped";
 
 export const getNextTimeDoctorImportStep = ({
   currentStep,
@@ -1630,6 +1633,61 @@ export const deriveTimeDoctorDecisionHeuristic = (
     skipKind: null,
     skipReason: null,
   };
+};
+
+export const getTimeDoctorDecisionReviewBucket = (
+  decision: TimeDoctorImportDecisionItem,
+  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask">
+): TimeDoctorDecisionReviewBucket => {
+  if (!decision.include) return "skipped";
+  if (!decision.selectedTargetTaskId || !assessment.targetTask) return "needs-review";
+
+  const selectedCandidate = decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId);
+  if (selectedCandidate?.kind !== "exact" || selectedCandidate.scope !== "resource") return "needs-review";
+  if (decision.sourceTaskName.trim() !== assessment.targetTask.name.trim()) return "needs-review";
+
+  const targetDateKeys = new Set(getTaskWorkingDates(assessment.targetTask).map(formatDateKey));
+  if (targetDateKeys.size === 0) return "needs-review";
+
+  return decision.dateKeys.every(dateKey => targetDateKeys.has(dateKey)) ? "exact-match" : "needs-review";
+};
+
+const formatReviewDateKey = (dateKey: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return dateKey;
+  const [, year, month, day] = match;
+  return `${day}.${month}.${year.slice(-2)}`;
+};
+
+const formatReviewDateKeys = (dateKeys: string[]) => {
+  const uniqueDateKeys = Array.from(new Set(dateKeys)).sort();
+  if (uniqueDateKeys.length === 0) return "нет даты";
+  if (uniqueDateKeys.length === 1) return formatReviewDateKey(uniqueDateKeys[0]);
+  return `${formatReviewDateKey(uniqueDateKeys[0])} - ${formatReviewDateKey(
+    uniqueDateKeys[uniqueDateKeys.length - 1]
+  )}`;
+};
+
+export const getTimeDoctorDecisionReviewReason = (
+  decision: TimeDoctorImportDecisionItem,
+  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask">
+) => {
+  if (getTimeDoctorDecisionReviewBucket(decision, assessment) !== "needs-review") return null;
+  if (!decision.selectedTargetTaskId || !assessment.targetTask) return "Не выбрана задача для склейки.";
+
+  const selectedCandidate = decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId);
+  if (selectedCandidate?.scope !== "resource") return "Исполнитель не совпадает с выбранной задачей.";
+
+  if (selectedCandidate.kind !== "exact" || decision.sourceTaskName.trim() !== assessment.targetTask.name.trim()) {
+    return `Название не совпадает: Time Doctor «${decision.sourceTaskName.trim()}», задача в проекте «${assessment.targetTask.name.trim()}».`;
+  }
+
+  const targetDateKeys = getTaskWorkingDates(assessment.targetTask).map(formatDateKey);
+  if (targetDateKeys.length === 0) return "У выбранной задачи нет даты в проекте.";
+
+  return `Дата не совпадает: Time Doctor ${formatReviewDateKeys(decision.dateKeys)}, задача в проекте ${formatReviewDateKeys(
+    targetDateKeys
+  )}.`;
 };
 
 export const deriveTimeDoctorCompletedConflicts = (
