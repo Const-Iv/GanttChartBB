@@ -11,6 +11,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `superpowers-routing.md` is the canonical routing memory for using the Superpowers plugin in GanttBB. It defines which Superpowers process skill to use per task type while preserving `AGENTS.md`, `.memory-bank/*`, task conveyor, QA playbook, and deploy conveyor as the project source of truth.
 
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+`eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
 
 ## Retrieval Rules
 
