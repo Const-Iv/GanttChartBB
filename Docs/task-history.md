@@ -18104,4 +18104,147 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 10:23:33
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f5412ce50f4314d6964bb0d90f968497b69eea47
+- autocommit_applied: true
+- autocommit_sha: f5412ce50f4314d6964bb0d90f968497b69eea47
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 10:24:48
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 10:24:48
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 7810b5a592a3499b27f1e916dffdfc68dcd29894
+- cleanup_status: done
+
 <!-- /TASK:20260518-095329-1b63 -->
+
+## Task 20260518-104707-477c — daily
+<!-- TASK:20260518-104707-477c -->
+- Task ID: `20260518-104707-477c`
+- Title: daily
+- Branch: `codex/20260518-104707-477c-daily`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-104707-477c/gantt-bb-daily`
+- Created At: 2026-05-18 10:47:07
+- Base Ref: `origin/main`
+- Start SHA: `f5412ce50f4314d6964bb0d90f968497b69eea47`
+
+### START — 2026-05-18 10:47:07
+- task_id: 20260518-104707-477c
+- title: daily
+- branch: codex/20260518-104707-477c-daily
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-104707-477c/gantt-bb-daily
+- base_ref: origin/main
+- start_sha: f5412ce50f4314d6964bb0d90f968497b69eea47
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: daily Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKIL...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 11:31:59
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["daily","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 11:31:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 11:32:02
+- qa_status: PASS
+- commit_sha: a20717d69c5c00c851b073a3aed43180f0ac4898
+- commit_message: Ver. 4.90 feat: implement task scope changes | билд прошел
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 11:32:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-104707-477c-daily
+- merge_commit_sha: 8fa039085ab9a36f6aa0713cfe70354a5fcfc055
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260518-104707-477c -->
+
+## Task 20260518-104854-642d — баги импорта
+<!-- TASK:20260518-104854-642d -->
+- Task ID: `20260518-104854-642d`
+- Title: баги импорта
+- Branch: `codex/20260518-104854-642d-bagi-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-104854-642d/gantt-bb-bagi-importa`
+- Created At: 2026-05-18 10:48:54
+- Base Ref: `origin/main`
+- Start SHA: `f5412ce50f4314d6964bb0d90f968497b69eea47`
+
+### START — 2026-05-18 10:48:54
+- task_id: 20260518-104854-642d
+- title: баги импорта
+- branch: codex/20260518-104854-642d-bagi-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-104854-642d/gantt-bb-bagi-importa
+- base_ref: origin/main
+- start_sha: f5412ce50f4314d6964bb0d90f968497b69eea47
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: баги импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-crea...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260518-104854-642d -->
+
+## Task 20260518-105554-f744 — группы импорта
+<!-- TASK:20260518-105554-f744 -->
+- Task ID: `20260518-105554-f744`
+- Title: группы импорта
+- Branch: `codex/20260518-105554-f744-gruppy-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-105554-f744/gantt-bb-gruppy-importa`
+- Created At: 2026-05-18 10:55:55
+- Base Ref: `origin/main`
+- Start SHA: `f5412ce50f4314d6964bb0d90f968497b69eea47`
+
+### START — 2026-05-18 10:55:55
+- task_id: 20260518-105554-f744
+- title: группы импорта
+- branch: codex/20260518-105554-f744-gruppy-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-105554-f744/gantt-bb-gruppy-importa
+- base_ref: origin/main
+- start_sha: f5412ce50f4314d6964bb0d90f968497b69eea47
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: группы импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260518-105554-f744 -->
