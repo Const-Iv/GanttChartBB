@@ -2026,7 +2026,7 @@ export const buildTimeDoctorImportPreview = ({
       autoSkipReason: null,
       collisionPolicy: null,
       groupNameHint: initialGroupName,
-      completionAction: "none",
+      completionAction: isRecurringTimeDoctorTaskName(grouped.taskName) ? "mark-done" : "none",
     };
 
     const assessment = buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);

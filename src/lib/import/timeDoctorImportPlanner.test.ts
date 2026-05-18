@@ -813,6 +813,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
     expect(preview.decisions[0].include).toBe(true);
     expect(preview.decisions[0].groupNameHint).toBe("Админка");
+    expect(preview.decisions[0].completionAction).toBe("mark-done");
   });
 
   it("создает русскоязычный recurring дейли в Админке без зависимости от карты названий", () => {

@@ -1101,6 +1101,184 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
   });
 });
 
+test("PR smoke: time doctor daily import defaults to new done task but stays editable", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") {
+      runtimeErrors.push(message.text());
+    }
+  });
+
+  await withQaWorkspace(page, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить QA state без projectId.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) {
+      throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor daily defaults smoke.");
+    }
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loadResponse = await request.get(stateUrl);
+    expect(loadResponse.ok()).toBe(true);
+    const payload = (await loadResponse.json()) as {
+      state?: Record<string, unknown>;
+      viewState?: Record<string, unknown> | null;
+    };
+    const state = payload.state ?? {};
+    const projectStartDate =
+      typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+        ? state.projectStartDate
+        : "2026-04-28T00:00:00.000Z";
+    const nataliaId = "qa-res-natalia";
+    const resources = Array.isArray(state.resources) ? state.resources : [];
+    const resourceRates = Array.isArray(state.resourceRates) ? state.resourceRates : [];
+    const resourceLoads = Array.isArray(state.resourceLoads) ? state.resourceLoads : [];
+    const resourceCalendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
+
+    const groups = Array.isArray(state.groups) ? state.groups : [];
+    const existingAdminGroup = groups.find(group => {
+      const item = group as { id?: string; name?: string };
+      return item.id && item.name === "Админка";
+    }) as { id: string } | undefined;
+    const adminGroup =
+      existingAdminGroup ?? {
+        id: "qa-admin-group",
+        name: "Админка",
+        color: "#111827",
+        isCollapsed: false,
+        order: groups.length,
+      };
+    const nextGroups = existingAdminGroup ? groups : [...groups, adminGroup];
+    const tasksData = Array.isArray(state.tasksData) ? state.tasksData : [];
+    const assignments = Array.isArray(state.assignments) ? state.assignments : [];
+
+    const saveResponse = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...state,
+          groups: nextGroups,
+          resources: [
+            ...resources.filter(resource => (resource as { id?: string }).id !== nataliaId),
+            {
+              id: nataliaId,
+              firstName: "Наталья",
+              lastName: "Лаврик",
+              nickname: "Nataliya Lavryk",
+              telegramTag: "",
+              roleId: null,
+              color: "#FFD200",
+              maxUnits: 40,
+              hourlyRate: 100,
+              isActive: true,
+            },
+          ],
+          resourceRates: [
+            ...resourceRates.filter(rate => (rate as { resourceId?: string }).resourceId !== nataliaId),
+            {
+              id: "qa-rate-natalia",
+              resourceId: nataliaId,
+              effectiveDate: projectStartDate,
+              hourlyRate: 100,
+            },
+          ],
+          resourceLoads: [
+            ...resourceLoads.filter(load => (load as { resourceId?: string }).resourceId !== nataliaId),
+            {
+              id: "qa-load-natalia",
+              resourceId: nataliaId,
+              effectiveDate: projectStartDate,
+              maxUnits: 40,
+            },
+          ],
+          resourceCalendars: [
+            ...resourceCalendars.filter(calendar => (calendar as { resourceId?: string }).resourceId !== nataliaId),
+            {
+              resourceId: nataliaId,
+              workingDays: [1, 2, 3, 4, 5],
+              workingHoursPerDay: 8,
+              exceptions: [],
+            },
+          ],
+          tasksData: [
+            ...tasksData,
+            {
+              id: "qa-daily-previous",
+              name: "Daily",
+              startDate: "2026-04-28T00:00:00.000Z",
+              duration: 1,
+              dependencies: [],
+              status: "todo",
+              groupId: adminGroup.id,
+              parentId: null,
+              isParent: false,
+              isMilestone: false,
+              isCollapsed: false,
+              level: 0,
+              order: tasksData.length,
+              progress: 0,
+              assignedResources: [nataliaId],
+              constraintType: "ASAP",
+              constraintDate: "2026-04-28T00:00:00.000Z",
+              actualStart: null,
+              actualFinish: null,
+              breakDates: [],
+              manualWorkingDates: ["2026-04-28"],
+            },
+          ],
+          assignments: [
+            ...assignments,
+            {
+              taskId: "qa-daily-previous",
+              resourceId: nataliaId,
+              units: 100,
+              actualHours: 0.25,
+              actualDaily: { "2026-04-28": 0.25 },
+            },
+          ],
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saveResponse.ok()).toBe(true);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},Daily,Nataliya Lavryk,2026-04-29,0:15`,
+    ].join("\n");
+
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-daily-defaults.csv", csvText);
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const dailyCard = page
+      .getByText("Daily — Наталья Лаврик")
+      .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
+    await expect(dailyCard).toBeVisible();
+
+    const targetSelect = dailyCard.locator("select").first();
+    await expect(targetSelect).toHaveValue("");
+    await expect
+      .poll(async () => targetSelect.locator("option").evaluateAll(options => options.map(option => option.textContent ?? "")))
+      .toContainEqual(expect.stringContaining("Daily"));
+
+    const completionCheckbox = dailyCard.getByLabel("Завершить задачу");
+    await expect(completionCheckbox).toBeChecked();
+    await completionCheckbox.uncheck();
+    await expect(completionCheckbox).not.toBeChecked();
+
+    await targetSelect.selectOption("qa-daily-previous");
+    await expect(targetSelect).toHaveValue("qa-daily-previous");
+    await targetSelect.selectOption("");
+    await expect(targetSelect).toHaveValue("");
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
 test("PR smoke: time doctor import keeps same-run rows after marking shared target done", async ({ page, request }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
