@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-18 21:24:16 — TRIZ_TRIGGER
+- Task ID: 20260518-185316-19da
+- Branch: codex/20260518-185316-19da-triz-metodiki
+- Title: ТРИЗ методики
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["методики","projectcontext","research","agentpromptv2","knowledgepack","evalspecs","triztoolkitlayering","unifiedpracticaltoolkit"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"research"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"методики"},{"source":"Docs/qa-implementation-log.md","token":"research"}]}}
+
 ## 2026-05-18 12:08:17 — TRIZ_TRIGGER
 - Task ID: 20260518-105554-f744
 - Branch: codex/20260518-105554-f744-gruppy-importa

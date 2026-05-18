@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-05-18 17:32:40
+- Created At: 2026-05-18 17:53:47
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1660,6 +1660,13 @@
 ### DB_PROD_MIGRATE — 2026-05-18 17:32:40
 - label: deploy-20260518-reporting-timezone
 - backup_path: /data/backups/deploy-20260518-reporting-timezone-2026-05-18T14-31-32-318Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-05-18 17:53:47
+- label: 20260518-period-replans
+- backup_path: /data/backups/20260518-period-replans-2026-05-18T14-52-41-835Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -17218,6 +17225,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 17:45:43
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 730808fa7808fe35fdf0d66178e4149ec6ed507a
+- autocommit_applied: true
+- autocommit_sha: 730808fa7808fe35fdf0d66178e4149ec6ed507a
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 17:49:24
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 17:49:24
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 9f32706fef785c9bc479c1023fb5c99ab4567f67
+- cleanup_status: done
+
 <!-- /TASK:20260513-190016-0229 -->
 
 ## Task 20260513-190704-9c42 — Визуальные улучшения бюджет
@@ -18893,3 +18928,62 @@
 - cleanup_status: done
 
 <!-- /TASK:20260518-161726-9cb3 -->
+
+## Task 20260518-185316-19da — ТРИЗ методики
+<!-- TASK:20260518-185316-19da -->
+- Task ID: `20260518-185316-19da`
+- Title: ТРИЗ методики
+- Branch: `codex/20260518-185316-19da-triz-metodiki`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-185316-19da/gantt-bb-triz-metodiki`
+- Created At: 2026-05-18 18:53:17
+- Base Ref: `origin/main`
+- Start SHA: `730808fa7808fe35fdf0d66178e4149ec6ed507a`
+
+### START — 2026-05-18 18:53:17
+- task_id: 20260518-185316-19da
+- title: ТРИЗ методики
+- branch: codex/20260518-185316-19da-triz-metodiki
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-185316-19da/gantt-bb-triz-metodiki
+- base_ref: origin/main
+- start_sha: 730808fa7808fe35fdf0d66178e4149ec6ed507a
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: ТРИЗ методики Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cre...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-18 21:24:16
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/index.md, .memory-bank/project-context.md, research/triz/agent-prompt-v2.md, research/triz/knowledge-pack.md, .memory-bank/eval-specs/triz-toolkit-layering.md, research/triz/unified-practical-toolkit.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["методики","projectcontext","research","agentpromptv2","knowledgepack","evalspecs","triztoolkitlayering","unifiedpracticaltoolkit"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"research"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"методики"},{"source":"Docs/qa-implementation-log.md","token":"research"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-18 21:24:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-18 21:24:19
+- qa_status: PASS
+- commit_sha: 17a9da18186488dda8ad75328cbaa65700739b02
+- commit_message: Ver. 4.94 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/eval-specs/triz-toolkit-layering.md, .memory-bank/index.md, .memory-bank/project-context.md, research/triz/agent-prompt-v2.md, research/triz/knowledge-pack.md, research/triz/unified-practical-toolkit.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 21:24:23
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-185316-19da-triz-metodiki
+- merge_commit_sha: 7fe499a7118d14fda7f8fc79bbfc6390ff7db90a
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260518-185316-19da -->
