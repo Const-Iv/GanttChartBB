@@ -16,5 +16,6 @@ describe("createInitialSnapshot", () => {
 
     expect(snapshot.projectName).toBeTruthy();
     expect(snapshot.projectStartDate instanceof Date).toBe(true);
+    expect(snapshot.reportingTimezone).toBe("Indian/Antananarivo");
   });
 });

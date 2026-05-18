@@ -119,6 +119,7 @@ describe("api method fallback", () => {
     const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(requestBody.viewState.activeTab).toBe("analytics");
     expect(requestBody.viewState.showCriticalPathVisuals).toBe(false);
+    expect(requestBody.state.reportingTimezone).toBe("Indian/Antananarivo");
   });
 
   it("creates project placeholder via POST before opening workspace", async () => {

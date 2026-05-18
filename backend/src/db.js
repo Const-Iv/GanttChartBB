@@ -36,6 +36,12 @@ const DB_STRICT_SCHEMA = parseBooleanEnv(process.env.DB_STRICT_SCHEMA, isProduct
 const SCHEMA_MIGRATIONS_TABLE = "schema_migrations";
 
 const DEFAULT_PROJECT_ID = "default";
+const DEFAULT_PROJECT_REPORTING_TIMEZONE = "Indian/Antananarivo";
+
+const normalizeProjectReportingTimezone = (value) =>
+  String(value || "").trim() === DEFAULT_PROJECT_REPORTING_TIMEZONE
+    ? DEFAULT_PROJECT_REPORTING_TIMEZONE
+    : DEFAULT_PROJECT_REPORTING_TIMEZONE;
 
 const resolveProjectId = (projectId) => {
   const normalized = typeof projectId === "string" ? projectId.trim() : "";
@@ -437,7 +443,8 @@ const applyLegacySchemaMigration = () => {
       view_state TEXT NOT NULL DEFAULT 'null',
       weekly_profile TEXT NOT NULL DEFAULT 'null',
       weekly_report_history TEXT NOT NULL DEFAULT '[]',
-      weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
+      weekly_report_line_config TEXT NOT NULL DEFAULT '[]',
+      reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}'
     );
 
     CREATE TABLE IF NOT EXISTS groups (
@@ -923,7 +930,8 @@ const applyProjectsWeeklyFieldsMigration = () => {
         view_state TEXT NOT NULL DEFAULT 'null',
         weekly_profile TEXT NOT NULL DEFAULT 'null',
         weekly_report_history TEXT NOT NULL DEFAULT '[]',
-        weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
+        weekly_report_line_config TEXT NOT NULL DEFAULT '[]',
+        reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}'
       );
     `);
     return;
@@ -964,7 +972,8 @@ const applyProjectsViewStateMigration = () => {
         view_state TEXT NOT NULL DEFAULT 'null',
         weekly_profile TEXT NOT NULL DEFAULT 'null',
         weekly_report_history TEXT NOT NULL DEFAULT '[]',
-        weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
+        weekly_report_line_config TEXT NOT NULL DEFAULT '[]',
+        reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}'
       );
     `);
     return;
@@ -978,6 +987,35 @@ const applyProjectsViewStateMigration = () => {
   db.prepare(
     "UPDATE projects SET view_state = 'null' WHERE view_state IS NULL OR TRIM(view_state) = ''"
   ).run();
+};
+
+const applyProjectsReportingTimezoneMigration = () => {
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (projectColumns.length === 0) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        start_date TEXT,
+        view_state TEXT NOT NULL DEFAULT 'null',
+        weekly_profile TEXT NOT NULL DEFAULT 'null',
+        weekly_report_history TEXT NOT NULL DEFAULT '[]',
+        weekly_report_line_config TEXT NOT NULL DEFAULT '[]',
+        reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}'
+      );
+    `);
+    return;
+  }
+
+  const hasReportingTimezone = projectColumns.some((column) => column.name === "reporting_timezone");
+  if (!hasReportingTimezone) {
+    db.prepare(
+      `ALTER TABLE projects ADD COLUMN reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}'`
+    ).run();
+  }
+  db.prepare(
+    "UPDATE projects SET reporting_timezone = ? WHERE reporting_timezone IS NULL OR TRIM(reporting_timezone) = ''"
+  ).run(DEFAULT_PROJECT_REPORTING_TIMEZONE);
 };
 
 const applyResourcesTelegramTagRepairMigration = () => {
@@ -1052,6 +1090,11 @@ const MIGRATIONS = [
     id: "20260422_scenarios_planning_constraint",
     description: "Ensure scenarios.planning_constraint column exists for scenario planning constraints",
     apply: applyScenariosPlanningConstraintMigration,
+  },
+  {
+    id: "20260518_projects_reporting_timezone",
+    description: "Persist project reporting timezone for date-only accounting",
+    apply: applyProjectsReportingTimezoneMigration,
   },
 ];
 
@@ -1235,12 +1278,13 @@ const createProject = (id, input = {}) => {
   const now = new Date().toISOString();
   const name = String(input.name || "Untitled project");
   const startDate = normalizeDateString(input.startDate) ?? now;
+  const reportingTimezone = normalizeProjectReportingTimezone(input.reportingTimezone);
   db.prepare(
     `
-      INSERT INTO projects (id, name, start_date, archived_at, updated_at)
-      VALUES (?, ?, ?, NULL, ?)
+      INSERT INTO projects (id, name, start_date, archived_at, updated_at, reporting_timezone)
+      VALUES (?, ?, ?, NULL, ?, ?)
     `
-  ).run(id, name, startDate, now);
+  ).run(id, name, startDate, now, reportingTimezone);
   return {
     id,
     name,
@@ -1512,6 +1556,7 @@ const saveProjectState = (state, projectId) => {
     : null;
   const projectName = String(statePayload.projectName || "Untitled project");
   const projectStartDate = normalizeDateString(statePayload.projectStartDate);
+  const reportingTimezone = normalizeProjectReportingTimezone(statePayload.reportingTimezone);
 
   const tasks = Array.isArray(statePayload.tasksData) ? statePayload.tasksData : [];
   const groups = Array.isArray(statePayload.groups) ? statePayload.groups : [];
@@ -1536,15 +1581,25 @@ const saveProjectState = (state, projectId) => {
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO projects (
+        id,
+        name,
+        start_date,
+        view_state,
+        weekly_profile,
+        weekly_report_history,
+        weekly_report_line_config,
+        reporting_timezone
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
         view_state = excluded.view_state,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
-        weekly_report_line_config = excluded.weekly_report_line_config
+        weekly_report_line_config = excluded.weekly_report_line_config,
+        reporting_timezone = excluded.reporting_timezone
     `).run(
       resolvedProjectId,
       projectName,
@@ -1552,7 +1607,8 @@ const saveProjectState = (state, projectId) => {
       toJson(viewState, null),
       toJson(weeklyProfile, null),
       toJson(weeklyReportHistory, []),
-      toJson(weeklyReportLineConfig, [])
+      toJson(weeklyReportLineConfig, []),
+      reportingTimezone
     );
 
     clearProjectData(resolvedProjectId);
@@ -1919,9 +1975,12 @@ const applyProjectChanges = (payload, projectId) => {
   const projectStartDate = normalizeDateString(project.startDate);
   const existingProjectRow = db
     .prepare(
-      "SELECT name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?"
+      "SELECT name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config, reporting_timezone FROM projects WHERE id = ?"
     )
     .get(resolvedProjectId);
+  const reportingTimezone = normalizeProjectReportingTimezone(
+    project.reportingTimezone ?? existingProjectRow?.reporting_timezone
+  );
 
   const currentViewState = existingProjectRow
     ? parseCriticalJsonField(existingProjectRow.view_state, null, {
@@ -1995,7 +2054,8 @@ const applyProjectChanges = (payload, projectId) => {
     existingProjectRow.view_state === toJson(nextViewState, null) &&
     existingProjectRow.weekly_profile === toJson(nextWeeklyProfile, null) &&
     existingProjectRow.weekly_report_history === toJson(nextWeeklyReportHistory, []) &&
-    existingProjectRow.weekly_report_line_config === toJson(nextWeeklyReportLineConfig, []);
+    existingProjectRow.weekly_report_line_config === toJson(nextWeeklyReportLineConfig, []) &&
+    existingProjectRow.reporting_timezone === reportingTimezone;
 
   if (isNoOpProjectPatch) {
     return;
@@ -2003,15 +2063,25 @@ const applyProjectChanges = (payload, projectId) => {
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO projects (
+        id,
+        name,
+        start_date,
+        view_state,
+        weekly_profile,
+        weekly_report_history,
+        weekly_report_line_config,
+        reporting_timezone
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
         view_state = excluded.view_state,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
-        weekly_report_line_config = excluded.weekly_report_line_config
+        weekly_report_line_config = excluded.weekly_report_line_config,
+        reporting_timezone = excluded.reporting_timezone
     `).run(
       resolvedProjectId,
       projectName,
@@ -2019,7 +2089,8 @@ const applyProjectChanges = (payload, projectId) => {
       toJson(nextViewState, null),
       toJson(nextWeeklyProfile, null),
       toJson(nextWeeklyReportHistory, []),
-      toJson(nextWeeklyReportLineConfig, [])
+      toJson(nextWeeklyReportLineConfig, []),
+      reportingTimezone
     );
 
     const groupsPatch = changes.groups || {};
@@ -2553,7 +2624,7 @@ const loadProjectViewState = (projectId) => {
 const loadProjectState = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const project = db
-    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?")
+    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config, reporting_timezone FROM projects WHERE id = ?")
     .get(resolvedProjectId);
 
   if (!project) {
@@ -2877,6 +2948,7 @@ const loadProjectState = (projectId) => {
     weeklyReportLineConfig,
     projectStartDate: project.start_date,
     projectName: project.name,
+    reportingTimezone: normalizeProjectReportingTimezone(project.reporting_timezone),
   };
 };
 
