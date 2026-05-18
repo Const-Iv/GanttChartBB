@@ -1,15 +1,5 @@
 # QA implementation log
 
-## 2026-05-18 — starter-rule-share from new-project-starter
-
-- Starter source: `/Users/constantine.ivshin/!AI/new-project-starter`.
-- Starter HEAD: `f5d6935464d521199b5a09900f4f739c1ed3cbbe`.
-- Approved project: gantt-bb.
-- Imported reusable rules: `starter.rule-sync.processed-report-ledger`, `starter.rule-share.project-selection-first`, `starter.publish-profile.result-evidence`, `starter.data.external-generated-verification`, `starter.skills.source-link-flow`, `starter.rule-import.full-question-before-choice`, `starter.product-charter.project-identity-unique`, `starter.context.concise-responses`, `starter.context.english-progress-russian-final`, `starter.agent.read-only-subagent-summary`, `starter.context.markdown-first-inputs`.
-- Skipped product-specific areas: downstream product charter identity, adapters, profiles, secrets, runtime state, private notes and user data.
-- Changed canonical files are limited to governance/docs/task-conveyor rule surfaces for the approved missing rules.
-- Deterministic QA result: PASS — rule-fragment self-check, targeted task-start tests where code changed, `npm run lint`, and full `npm run qa:agent`.
-
 ## 2026-05-18 11:36 MSK — Bugfix: Time Doctor reload preserves multi-resource assignments
 
 - Plan: Default-mode bugfix, explicit plan file was not requested.
@@ -223,6 +213,16 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новых baseline-исключений не добавлялось.
+
+## 2026-05-18 — starter-rule-share from new-project-starter
+
+- Starter source: `/Users/constantine.ivshin/!AI/new-project-starter`.
+- Starter HEAD: `f5d6935464d521199b5a09900f4f739c1ed3cbbe`.
+- Approved project: gantt-bb.
+- Imported reusable rules: `starter.rule-sync.processed-report-ledger`, `starter.rule-share.project-selection-first`, `starter.publish-profile.result-evidence`, `starter.data.external-generated-verification`, `starter.skills.source-link-flow`, `starter.rule-import.full-question-before-choice`, `starter.product-charter.project-identity-unique`, `starter.context.concise-responses`, `starter.context.english-progress-russian-final`, `starter.agent.read-only-subagent-summary`, `starter.context.markdown-first-inputs`.
+- Skipped product-specific areas: downstream product charter identity, adapters, profiles, secrets, runtime state, private notes and user data.
+- Changed canonical files are limited to governance/docs/task-conveyor rule surfaces for the approved missing rules.
+- Deterministic QA result: PASS — rule-fragment self-check, targeted task-start tests where code changed, `npm run lint`, and full `npm run qa:agent`.
 
 ## 2026-05-08T11:57:00.106Z - Rule-share baseline import
 

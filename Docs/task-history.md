@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-04-22 14:51:39
+- Created At: 2026-05-18 17:32:40
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1653,6 +1653,13 @@
 ### DB_PROD_MIGRATE — 2026-04-22 14:51:39
 - label: ver-4.35-scenarios-planning-constraint
 - backup_path: /data/backups/ver-4.35-scenarios-planning-constraint-2026-04-22T11-51-21-859Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-05-18 17:32:40
+- label: deploy-20260518-reporting-timezone
+- backup_path: /data/backups/deploy-20260518-reporting-timezone-2026-05-18T14-31-32-318Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -17130,6 +17137,87 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190016-0229-planirovanie-po-byudzhetu-dev-all.log
 - prepared_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
 
+### QA_ATTEMPT #2 — 2026-05-18 17:38:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 17:40:30
+- status: PASS
+- head_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- qa_last_pass_at: 2026-05-18 17:40:30
+
+### PREVIEW_READY — 2026-05-18 17:40:30
+- source: qa_cycle
+- status: RUNNING
+- pid: 94792
+- frontend_url: http://localhost:3447/gant
+- backend_url: http://localhost:4447/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190016-0229-planirovanie-po-byudzhetu-dev-all.log
+- prepared_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+
+### TRIZ_APPLIED — 2026-05-18 17:40:42
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделил противоречие rolling replanning: общий scenario seam сохранен, но period planning получил adapter/preview/apply/rollback слой; бюджетный дефицит вынесен в диагностику, а invalid/unfixable schedule блокирует apply. Для UI ожидания применен единый busy-state перед тяжелым расчетом.
+
+### QA_REUSE — 2026-05-18 17:40:42
+- status: PASS
+- head_sha: 5ccba57b4bf3e2d7e5c47688b9e1dab37fe01c47
+- qa_last_pass_at: 2026-05-18 17:40:30
+
+### COMMIT_PUSH — 2026-05-18 17:40:45
+- qa_status: PASS
+- commit_sha: 9f32706fef785c9bc479c1023fb5c99ab4567f67
+- commit_message: Ver. 4.92 feat: implement task scope changes | билд прошел
+- changed_files: .superpowers/brainstorm/36734-1778835397/content/freeze-boundary-modes.html, .superpowers/brainstorm/36734-1778835397/content/rolling-replan-approaches.html, .superpowers/brainstorm/36734-1778835397/state/server-stopped, .superpowers/brainstorm/36734-1778835397/state/server.pid, .superpowers/brainstorm/72816-1779093545/content/availability-persistence-rule.html, .superpowers/brainstorm/72816-1779093545/content/best-possible-plan-methodology.html, .superpowers/brainstorm/72816-1779093545/content/budget-breakdown-and-availability.html, .superpowers/brainstorm/72816-1779093545/content/period-planning-team-availability.html, .superpowers/brainstorm/72816-1779093545/content/planning-tab-period-planning.html, .superpowers/brainstorm/72816-1779093545/content/quarter-budget-by-cycles.html, .superpowers/brainstorm/72816-1779093545/content/replan-full-snapshot-rollback.html, .superpowers/brainstorm/72816-1779093545/content/replan-mode-with-rollback.html, .superpowers/brainstorm/72816-1779093545/content/rolling-replan-approaches.html, .superpowers/brainstorm/72816-1779093545/content/shared-scenario-engine-contract.html, .superpowers/brainstorm/72816-1779093545/state/server-stopped, .superpowers/brainstorm/72816-1779093545/state/server.pid, .superpowers/brainstorm/95781-1778775697/content/rolling-replan-flow.html, .superpowers/brainstorm/95781-1778775697/state/server-stopped, .superpowers/brainstorm/95781-1778775697/state/server.pid, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/index.js, backend/src/routes/periodReplans.js, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/route-parity.test.mjs, backend/tests/contracts/scenario-planning-constraint.test.mjs, plans/2026-05-18-1206-planirovanie-perioda.md, src/app/_components/PeriodPlanningPanel.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/history/moduleHistory.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/availabilityDrafts.test.ts, src/lib/period-planning/availabilityDrafts.ts, src/lib/period-planning/budgetBreakdown.test.ts, src/lib/period-planning/budgetBreakdown.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/freezePolicy.test.ts, src/lib/period-planning/freezePolicy.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/projectSliceAdapter.ts, src/lib/period-planning/types.ts, src/lib/projectViewState.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/types.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-18 17:40:48
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260513-190016-0229-planirovanie-po-byudzhetu
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260513-190016-0229-planirovanie-po-byudzhetu -> main остановлен до real merge: preflight нашел ручные конфликты в CODEX_MEMORY.md, backend/src/db.js.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #3 — 2026-05-18 17:44:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-05-18 17:44:36
+- status: PASS
+- head_sha: cd9b78f50d6717daea4df339da7257d9a4df3761
+- qa_last_pass_at: 2026-05-18 17:44:36
+
+### PREVIEW_READY — 2026-05-18 17:44:36
+- source: qa_cycle
+- status: RUNNING
+- pid: 94792
+- frontend_url: http://localhost:3447/gant
+- backend_url: http://localhost:4447/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260513-190016-0229-planirovanie-po-byudzhetu-dev-all.log
+- prepared_sha: cd9b78f50d6717daea4df339da7257d9a4df3761
+
+### MERGE_MAIN — 2026-05-18 17:45:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260513-190016-0229-planirovanie-po-byudzhetu
+- merge_commit_sha: 3829df91b847e06087e4ee996764a7647acaf953
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260513-190016-0229 -->
 
 ## Task 20260513-190704-9c42 — Визуальные улучшения бюджет
@@ -18775,5 +18863,33 @@
 - merge_commit_sha: 8541f454c38af14a2d76f9e8c4dac39d3cfbb820
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-18 17:26:18
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5bc367547cca4685605ef172315c04e99500332d
+- autocommit_applied: true
+- autocommit_sha: 5bc367547cca4685605ef172315c04e99500332d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 17:27:41
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 17:27:41
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: 530e073850281b0f6ad3d156896bf9f4bfd0d3cc
+- cleanup_status: done
 
 <!-- /TASK:20260518-161726-9cb3 -->

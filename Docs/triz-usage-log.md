@@ -2,47 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-05-18 16:31:57 — TRIZ_TRIGGER
-- Task ID: 20260518-161726-9cb3
-- Branch: codex/20260518-161726-9cb3-bagi-importa
-- Title: баги импорта
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
-
-## 2026-05-18 16:41:42 — TRIZ_TRIGGER
-- Task ID: 20260518-161109-ae3e
-- Branch: codex/20260518-161109-ae3e-import-vizkal
-- Title: импорт визкал
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","визкал","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
-
-## 2026-05-18 — starter-rule-share
-
-- Project: gantt-bb.
-- TRIZ status: applied after task QA reported historical recurrence.
-
-## 2026-05-18 14:28:28 — TRIZ_TRIGGER
-- Task ID: 20260518-141742-0aa9
-- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
-- Title: Share starter rules with gantt-bb
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","contexthygiene"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
-
-## 2026-05-18 15:45:06 — TRIZ_APPLIED
-- Task ID: 20260518-141742-0aa9
-- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
-- Title: Share starter rules with gantt-bb
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Segmentation/local quality: shared starter governance was separated from gantt-bb product/runtime behavior, and CODEX_MEMORY evidence was kept inside the existing Project Notes structure so operational-doc capture remains valid while product charter identity stays unchanged.
-- Details: {"applied_at":"2026-05-18 15:45:06"}
-
 ## 2026-05-18 12:08:17 — TRIZ_TRIGGER
 - Task ID: 20260518-105554-f744
 - Branch: codex/20260518-105554-f744-gruppy-importa
@@ -213,6 +172,65 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","doctor","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+## 2026-05-18 12:59:06 — TRIZ_TRIGGER
+- Task ID: 20260513-190016-0229
+- Branch: codex/20260513-190016-0229-planirovanie-po-byudzhetu
+- Title: планирование по бюджету
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["планирование","бюджету","contracts","routeparitytest","scenarioplanningconstrainttest","modulehistory","projectviewstate","scenarios","calculateresourcebasedschedule","planningconstraintstest","planningconstraints","scenarioiterationoptimizer","types","routes","periodreplans","periodreplanstest","202605181206planirovanieperioda","components","periodplanningpanel","periodplanning"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-05-18 17:40:42 — TRIZ_APPLIED
+- Task ID: 20260513-190016-0229
+- Branch: codex/20260513-190016-0229-planirovanie-po-byudzhetu
+- Title: планирование по бюджету
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделил противоречие rolling replanning: общий scenario seam сохранен, но period planning получил adapter/preview/apply/rollback слой; бюджетный дефицит вынесен в диагностику, а invalid/unfixable schedule блокирует apply. Для UI ожидания применен единый busy-state перед тяжелым расчетом.
+- Details: {"applied_at":"2026-05-18 17:40:42"}
+
+## 2026-05-18 16:31:57 — TRIZ_TRIGGER
+- Task ID: 20260518-161726-9cb3
+- Branch: codex/20260518-161726-9cb3-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-05-18 16:41:42 — TRIZ_TRIGGER
+- Task ID: 20260518-161109-ae3e
+- Branch: codex/20260518-161109-ae3e-import-vizkal
+- Title: импорт визкал
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","визкал","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+## 2026-05-18 — starter-rule-share
+
+- Project: gantt-bb.
+- TRIZ status: applied after task QA reported historical recurrence.
+
+## 2026-05-18 14:28:28 — TRIZ_TRIGGER
+- Task ID: 20260518-141742-0aa9
+- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","contexthygiene"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-05-18 15:45:06 — TRIZ_APPLIED
+- Task ID: 20260518-141742-0aa9
+- Branch: codex/20260518-141742-0aa9-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Segmentation/local quality: shared starter governance was separated from gantt-bb product/runtime behavior, and CODEX_MEMORY evidence was kept inside the existing Project Notes structure so operational-doc capture remains valid while product charter identity stays unchanged.
+- Details: {"applied_at":"2026-05-18 15:45:06"}
 
 ## 2026-05-13 18:26:57 — TRIZ_TRIGGER
 - Task ID: 20260513-140614-776d

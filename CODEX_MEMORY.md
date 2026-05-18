@@ -96,6 +96,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1056,6 +1057,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1064,12 +1066,6 @@ Template:
 - Follow-up:
 
 Entries:
-
-- 2026-05-18
-  - Task: Share approved starter baseline rules into gantt-bb.
-  - Decision: Synced reusable starter governance from starter HEAD `f5d6935464d521199b5a09900f4f739c1ed3cbbe` into local canonical and mirror surfaces without replacing gantt-bb product charter identity.
-  - Impact: Added shared guardrails for rule-sync ledger, current-run rule-share selection, publish evidence, external data verification, skill source link flow, full rule-import owner questions, unique project identity, concise responses, Russian final/English progress, and read-only subagent summaries.
-  - Follow-up: Keep project-specific runtime, deploy, UI, data, and product decisions in gantt-bb surfaces; future starter-rule-share runs must remain owner-selected and preserve downstream charter wording.
 
 - 2026-05-18
   - Task: Fix Time Doctor reload losing multi-resource assignment facts.
@@ -1082,6 +1078,12 @@ Entries:
   - Decision: Added `shouldApplyTimeDoctorRegularTargetDecision` so `finalizeTimeDoctorImport` skips only targets that were already `done` at import-start; tasks that become `done` inside the same CSV apply no longer block later included rows. Added planner unit guard and isolated browser smoke for the exact same-run completion class.
   - Impact: Time Doctor preview totals and final persisted `actualDaily` stay aligned for multi-resource rows targeting one task; completed-before-import tasks still use the resolve/completed-conflict path.
   - Follow-up: The attached x28/x29/CSV evidence implies full CSV effect around `52:43 / $602.7`, while the user expected `52:24 / $599`; if that exact target must hold, clarify the intended exclusion/rounding source separately from the now-fixed row-drop bug.
+
+- 2026-05-18
+  - Task: Share approved starter baseline rules into gantt-bb.
+  - Decision: Synced reusable starter governance from starter HEAD `f5d6935464d521199b5a09900f4f739c1ed3cbbe` into local canonical and mirror surfaces without replacing gantt-bb product charter identity.
+  - Impact: Added shared guardrails for rule-sync ledger, current-run rule-share selection, publish evidence, external data verification, skill source link flow, full rule-import owner questions, unique project identity, concise responses, Russian final/English progress, and read-only subagent summaries.
+  - Follow-up: Keep project-specific runtime, deploy, UI, data, and product decisions in gantt-bb surfaces; future starter-rule-share runs must remain owner-selected and preserve downstream charter wording.
 
 - 2026-05-07
   - Task: Make iterative delivery and UI browser verification default governance for Codex tasks.
