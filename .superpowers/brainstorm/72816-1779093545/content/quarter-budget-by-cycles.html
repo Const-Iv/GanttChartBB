@@ -1,0 +1,65 @@
+<h2>Планирование периода: квартал через циклы</h2>
+<p class="subtitle">Квартал выбирается как большая рамка, но бюджет задаётся и проверяется по циклам внутри него.</p>
+
+<div class="mockup">
+  <div class="mockup-header">Выбран период: Отчетный квартал</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:260px 1fr;gap:16px">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Период</div>
+        <h3 style="margin:6px 0">Q2 2026</h3>
+        <p style="margin:0 0 12px;color:#6b7280">1 апреля - 30 июня</p>
+        <div style="display:grid;gap:8px">
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">Отчетная неделя</div>
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">Отчетный цикл</div>
+          <div style="border:1px solid #facc15;background:#fefce8;border-radius:6px;padding:8px;font-weight:700">Отчетный квартал</div>
+          <div style="border:1px solid #e5e7eb;border-radius:6px;padding:8px">Произвольные даты</div>
+        </div>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">Бюджет квартала</div>
+        <h3 style="margin:6px 0">Лимиты по циклам</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px">
+          <thead>
+            <tr style="color:#6b7280;text-align:left;border-bottom:1px solid #e5e7eb">
+              <th style="padding:6px">Цикл</th>
+              <th style="padding:6px">Даты</th>
+              <th style="padding:6px;text-align:right">Бюджет</th>
+              <th style="padding:6px;text-align:right">Preview</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom:1px solid #f3f4f6">
+              <td style="padding:6px;font-weight:700">Цикл 4</td>
+              <td style="padding:6px">1-28 апр</td>
+              <td style="padding:6px;text-align:right">$900</td>
+              <td style="padding:6px;text-align:right;color:#047857">ok</td>
+            </tr>
+            <tr style="border-bottom:1px solid #f3f4f6">
+              <td style="padding:6px;font-weight:700">Цикл 5</td>
+              <td style="padding:6px">29 апр - 26 мая</td>
+              <td style="padding:6px;text-align:right">$850</td>
+              <td style="padding:6px;text-align:right;color:#b45309">+4 дня</td>
+            </tr>
+            <tr>
+              <td style="padding:6px;font-weight:700">Цикл 6</td>
+              <td style="padding:6px">27 мая - 23 июн</td>
+              <td style="padding:6px;text-align:right">$1100</td>
+              <td style="padding:6px;text-align:right;color:#047857">-2 дня</td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
+          <input type="checkbox" checked />
+          <span>Фиксировать всё до выбранной даты</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Правило расчёта</h3>
+  <p>Для недели бюджет применяется к неделе. Для цикла — к циклу. Для квартала — к каждому циклу внутри квартала. Для произвольных дат система показывает один custom-период, но позже его можно будет разложить, если диапазон совпадает с несколькими отчетными периодами.</p>
+</div>

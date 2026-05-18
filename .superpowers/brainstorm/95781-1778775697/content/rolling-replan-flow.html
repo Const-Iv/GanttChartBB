@@ -1,0 +1,49 @@
+<h2>Rolling-перепланирование проекта</h2>
+<p class="subtitle">Черновая рамка: прошлое не трогаем, будущее пересчитываем, изменения сначала показываем как preview.</p>
+
+<div class="mockup">
+  <div class="mockup-header">Схема пользовательского потока</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fafafa">
+        <div class="label">1. Текущее состояние</div>
+        <h3 style="margin:6px 0">Факт проекта</h3>
+        <p>Выполненные задачи и уже прошедшие части становятся якорями.</p>
+        <div style="display:flex;gap:4px;margin-top:12px">
+          <div style="height:10px;width:34%;background:#86efac;border-radius:2px"></div>
+          <div style="height:10px;width:22%;background:#fde68a;border-radius:2px"></div>
+          <div style="height:10px;width:44%;background:#e5e7eb;border-radius:2px"></div>
+        </div>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">2. Новый ввод</div>
+        <h3 style="margin:6px 0">Бюджет цикла</h3>
+        <p>Например: следующая неделя = $900 вместо $1000.</p>
+        <div style="margin-top:10px;border:1px solid #d1d5db;border-radius:6px;padding:8px;font-weight:700">$900</div>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fffef5">
+        <div class="label">3. Preview</div>
+        <h3 style="margin:6px 0">До / после</h3>
+        <p>Срок, бюджет по циклам, узкое место, задачи, которые сдвинутся.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;font-size:12px">
+          <div style="background:#f3f4f6;padding:6px;border-radius:4px">Финиш: 18 июн</div>
+          <div style="background:#fef3c7;padding:6px;border-radius:4px">Финиш: 24 июн</div>
+        </div>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#fff">
+        <div class="label">4. Применить</div>
+        <h3 style="margin:6px 0">Обновить план</h3>
+        <p>Только после подтверждения задачи реально переставляются в проекте.</p>
+        <button class="mock-button" style="margin-top:10px;background:#facc15;color:#111827;border-color:#eab308">Применить</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Главная развилка, которую нужно решить первой</h3>
+  <p>Что является границей перепланирования: дата/цикл, статус задач или выбранный пользователем набор задач?</p>
+</div>

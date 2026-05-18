@@ -5,6 +5,7 @@ export type HistoryScope =
   | "tasks"
   | "catalog"
   | "budget"
+  | "planning"
   | "analytics"
   | "scenarios";
 
@@ -27,6 +28,7 @@ export type HistoryTab =
   | "services"
   | "dict"
   | "budget"
+  | "planning"
   | "analytics"
   | "scenarios";
 
@@ -37,6 +39,7 @@ export const HISTORY_SCOPES = [
   "tasks",
   "catalog",
   "budget",
+  "planning",
   "analytics",
   "scenarios",
 ] as const satisfies readonly HistoryScope[];
@@ -99,6 +102,7 @@ export const createEmptyModuleHistoryByScope = (): Record<HistoryScope, ModuleHi
   tasks: createEmptyScopeHistory(),
   catalog: createEmptyScopeHistory(),
   budget: createEmptyScopeHistory(),
+  planning: createEmptyScopeHistory(),
   analytics: createEmptyScopeHistory(),
   scenarios: createEmptyScopeHistory(),
 });
@@ -114,6 +118,7 @@ export const resolveHistoryScopeByTab = (tab: HistoryTab): HistoryScope => {
     case "gantt":
     case "tasks":
     case "budget":
+    case "planning":
     case "analytics":
     case "scenarios":
       return tab;

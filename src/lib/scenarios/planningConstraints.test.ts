@@ -100,6 +100,45 @@ describe("normalizeScenarioPlanningConstraint scheduling policy", () => {
       interchangeableRoleIds: ["role-design", "role-montage"],
     });
   });
+
+  it("normalizes period budget limits while keeping zero-budget limits", () => {
+    const constraint = normalizeScenarioPlanningConstraint({
+      mode: "cycle_budget",
+      budgetLimits: [
+        {
+          id: "week-1",
+          label: "Week 1",
+          startDate: "2026-01-05",
+          endDate: "2026-01-11",
+          budget: 0,
+        },
+        {
+          id: "",
+          label: "",
+          startDate: "invalid",
+          endDate: "2026-01-11",
+          budget: 100,
+        },
+        {
+          id: "negative",
+          label: "Negative",
+          startDate: "2026-01-12",
+          endDate: "2026-01-18",
+          budget: -1,
+        },
+      ],
+    });
+
+    expect(constraint.budgetLimits).toEqual([
+      {
+        id: "week-1",
+        label: "Week 1",
+        startDate: "2026-01-05",
+        endDate: "2026-01-11",
+        budget: 0,
+      },
+    ]);
+  });
 });
 
 describe("applyScenarioPlanningConstraints cycle budget", () => {
@@ -140,6 +179,57 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
       "2026-01-12": 8,
     });
     expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.laborCost)).toEqual([800, 800]);
+  });
+
+  it("uses explicit period budget limits for diagnostics and scheduling", () => {
+    const startDate = new Date(2026, 0, 5);
+    const catalog = createCatalog();
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-1",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 16,
+        assignments: [{ resourceId: "res-dev" }],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: null,
+        budgetLimits: [
+          {
+            id: "limit-1",
+            label: "Week 1",
+            startDate: "2026-01-05",
+            endDate: "2026-01-05",
+            budget: 400,
+          },
+          {
+            id: "limit-2",
+            label: "Week 2",
+            startDate: "2026-01-06",
+            endDate: "2026-01-12",
+            budget: 1200,
+          },
+        ],
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: cycles,
+      serviceExpenses: [],
+    });
+
+    expect(schedule.forecastFinish).toBe("2026-01-07");
+    expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.cycleLabel)).toEqual(["Week 1", "Week 2"]);
+    expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.budgetLimit)).toEqual([400, 1200]);
+    expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.laborCost)).toEqual([400, 1200]);
   });
 
   it("prorates planned services by cycle and warns when services exceed the cycle budget", () => {

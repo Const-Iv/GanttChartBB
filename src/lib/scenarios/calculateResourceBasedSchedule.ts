@@ -42,6 +42,7 @@ type TaskUnit = {
   taskTypeId: string;
   resourceId: string | null;
   totalHours: number;
+  earliestStartDate: Date | null;
   dependencies: Array<{ predecessorLineId: string; type: DependencyType; lag: number }>;
   blockKey: string | null;
   blockOrder: number | null;
@@ -286,6 +287,7 @@ export const calculateResourceBasedSchedule = (
         taskTypeId: line.taskTypeId,
         resourceId: shouldUseRolePool ? defaultResourceId : resolvedResourceId,
         totalHours: hoursPerUnit,
+        earliestStartDate: line.earliestStartDate ? parseDateKey(line.earliestStartDate) : null,
         dependencies: (line.dependencies || []).map(dep => ({
           predecessorLineId: dep.predecessorLineId,
           type: dep.type,
@@ -333,7 +335,12 @@ export const calculateResourceBasedSchedule = (
 
   const calculateEarliestStartFromDependencies = (unit: TaskUnit): Date => {
     const getCalendarAt = (date: Date) => getCalendarForUnitAt(unit, date);
-    let earliestStartFromDeps = normalizeDate(projectStartDate);
+    let earliestStartFromDeps = unit.earliestStartDate
+      ? normalizeDate(unit.earliestStartDate)
+      : normalizeDate(projectStartDate);
+    if (earliestStartFromDeps.getTime() < normalizeDate(projectStartDate).getTime()) {
+      earliestStartFromDeps = normalizeDate(projectStartDate);
+    }
     
     for (const dep of unit.dependencies) {
       const predUnits = taskUnitsByLineId.get(dep.predecessorLineId);

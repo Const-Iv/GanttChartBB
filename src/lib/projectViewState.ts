@@ -74,6 +74,7 @@ const VALID_HISTORY_TABS = new Set<HistoryTab>([
   "services",
   "dict",
   "budget",
+  "planning",
   "analytics",
   "scenarios",
 ]);
