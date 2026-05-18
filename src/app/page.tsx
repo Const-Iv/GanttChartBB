@@ -20754,7 +20754,7 @@ function ProjectApp() {
             )}
 
             {timeDoctorImportStep === "resolve" && (
-              <div className="space-y-3 text-[11px]">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden text-[11px]">
                 {timeDoctorCompletedConflicts.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
                     Есть завершённые задачи с новыми часами. После проверки списка откроется шаг выбора действия.
@@ -20763,11 +20763,11 @@ function ProjectApp() {
 
                 {timeDoctorEffectSummaryPanel}
 
-                <div className="bb-panel">
-                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <div className="bb-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <div className="shrink-0 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Завершённые задачи ({timeDoctorCompletedConflicts.length})
                   </div>
-                  <div className="px-3 py-2 space-y-2 max-h-[420px] overflow-auto">
+                  <div className="min-h-0 flex-1 px-3 py-2 space-y-2 overflow-auto">
                     {timeDoctorCompletedConflicts.length === 0 && (
                       <div className="text-brand-black/40">Нет задач для сверки</div>
                     )}
@@ -20838,7 +20838,7 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+                <div className="shrink-0 flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
                   <button
                     onClick={backTimeDoctorResolve}
                     className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
