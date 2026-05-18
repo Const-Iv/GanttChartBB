@@ -118,6 +118,7 @@ import {
   getAssignmentActualCost as getAssignmentActualCostModel,
   getAssignmentActualHours as getAssignmentActualHoursModel,
 } from "@/lib/budget/actualHours";
+import { normalizeTaskAssignments } from "@/lib/assignments/normalizeAssignments";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
 import {
   getOrderedReportingPeriodsByKind,
@@ -778,15 +779,6 @@ const mixHexWithWhite = (hex: string, alpha: number) => {
   const mixedG = Math.round(255 * (1 - safeAlpha) + g * safeAlpha);
   const mixedB = Math.round(255 * (1 - safeAlpha) + b * safeAlpha);
   return `rgb(${mixedR}, ${mixedG}, ${mixedB})`;
-};
-const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
-  const lastIndexByTask = new Map<string, number>();
-  nextAssignments.forEach((assignment, index) => {
-    lastIndexByTask.set(assignment.taskId, index);
-  });
-  return nextAssignments.filter(
-    (assignment, index) => lastIndexByTask.get(assignment.taskId) === index
-  );
 };
 // formatDateKey / parseDateKey are imported from "@/lib/schedule/dates"
 const normalizeTextValue = (value: string) => value.trim().replace(/\s+/g, " ");
@@ -2619,7 +2611,7 @@ function ProjectApp() {
       effectiveDate: new Date(normalizedSnapshot.projectStartDate),
       maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
     }));
-    const normalizedAssignments = normalizeSingleAssignments(
+    const normalizedAssignments = normalizeTaskAssignments(
       normalizedSnapshot.assignments.map(assignment => ({
         ...assignment,
         actualHours: assignment.actualHours ?? 0,
@@ -9928,7 +9920,7 @@ function ProjectApp() {
   };
 
   const setTaskAssignments = (taskId: string, nextAssignments: TaskAssignment[]) => {
-    const normalizedAssignments = normalizeSingleAssignments(nextAssignments);
+    const normalizedAssignments = normalizeTaskAssignments(nextAssignments);
     setAssignments(normalizedAssignments);
     const assignedIds = normalizedAssignments
       .filter(assignment => assignment.taskId === taskId)
