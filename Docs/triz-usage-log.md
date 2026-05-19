@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-19 15:56:23 — TRIZ_TRIGGER
+- Task ID: 20260519-104521-2a24
+- Branch: codex/20260519-104521-2a24-tosstsenarii
+- Title: ТОСсценарии
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["тоссценарии","readme","scenarios","optimizertest","optimizer","scenariomethodologymbarusreport","scenarioplanningguide","202605191217optimalnayametodikastsenariev","methodologyprotocoltest","methodologyprotocol"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
 ## 2026-05-19 11:46:55 — TRIZ_TRIGGER
 - Task ID: 20260518-213704-c8eb
 - Branch: codex/20260518-213704-c8eb-perenos-linear-orkestratora
