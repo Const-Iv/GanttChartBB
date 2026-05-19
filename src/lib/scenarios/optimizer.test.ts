@@ -99,8 +99,11 @@ describe("optimizer", () => {
     });
 
     expect(result.frontier.candidates.length).toBeGreaterThan(0);
+    expect(result.methodology.baselineScopeHash).toBeTruthy();
+    expect(result.methodology.paretoIds).toContain(result.selectedCandidate?.id);
     expect(result.frontier.fastest).toBeTruthy();
     expect(result.selectedCandidate).toBeTruthy();
+    expect(result.selectedCandidate?.isParetoOptimal).toBe(true);
     expect(result.selectedCandidate?.row.durationDays).toBeLessThan(result.before.durationDays);
     expect(result.selectedCandidate?.changes.some(change => change.type === "assignment")).toBe(true);
   });
