@@ -18986,4 +18986,119 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-18 21:24:51
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 72be3eafdc7c20674ddd51bee8cd68aae3cdb085
+- autocommit_applied: true
+- autocommit_sha: 72be3eafdc7c20674ddd51bee8cd68aae3cdb085
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-18 21:31:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-18 21:31:45
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 17a9da18186488dda8ad75328cbaa65700739b02
+- cleanup_status: done
+
 <!-- /TASK:20260518-185316-19da -->
+
+## Task 20260518-213704-c8eb — перенос linear оркестратора
+<!-- TASK:20260518-213704-c8eb -->
+- Task ID: `20260518-213704-c8eb`
+- Title: перенос linear оркестратора
+- Branch: `codex/20260518-213704-c8eb-perenos-linear-orkestratora`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260518-213704-c8eb/gantt-bb-perenos-linear-orkestratora`
+- Created At: 2026-05-18 21:37:04
+- Base Ref: `origin/main`
+- Start SHA: `72be3eafdc7c20674ddd51bee8cd68aae3cdb085`
+
+### START — 2026-05-18 21:37:04
+- task_id: 20260518-213704-c8eb
+- title: перенос linear оркестратора
+- branch: codex/20260518-213704-c8eb-perenos-linear-orkestratora
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260518-213704-c8eb/gantt-bb-perenos-linear-orkestratora
+- base_ref: origin/main
+- start_sha: 72be3eafdc7c20674ddd51bee8cd68aae3cdb085
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: перенос linear оркестратора Задача пользователя: Перенести актуальные части Linear-оркестратора из старого...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260518-213704-c8eb -->
+
+## Task 20260519-100608-f26d — qa night
+<!-- TASK:20260519-100608-f26d -->
+- Task ID: `20260519-100608-f26d`
+- Title: qa night
+- Branch: `codex/20260519-100608-f26d-qa-night`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260519-100608-f26d/gantt-bb-qa-night`
+- Created At: 2026-05-19 10:06:08
+- Base Ref: `origin/main`
+- Start SHA: `72be3eafdc7c20674ddd51bee8cd68aae3cdb085`
+
+### START — 2026-05-19 10:06:08
+- task_id: 20260519-100608-f26d
+- title: qa night
+- branch: codex/20260519-100608-f26d-qa-night
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260519-100608-f26d/gantt-bb-qa-night
+- base_ref: origin/main
+- start_sha: 72be3eafdc7c20674ddd51bee8cd68aae3cdb085
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: qa night Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/S...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-19 10:29:35
+- status: required
+- reasons: historical_recurrence
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .memory-bank/qa-playbook.md, src/lib/perf/perf-critical.test.ts, src/lib/perf/perfMeasurement.test.ts, src/lib/perf/perfMeasurement.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["night","workflows","qanightly","qaplaybook","perfcriticaltest","perfmeasurementtest","perfmeasurement"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"night"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-19 10:29:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-19 10:29:37
+- qa_status: PASS
+- commit_sha: 2fb7b6d1c1eb7900cf72492d6e164ea08dd8bbac
+- commit_message: Ver. 4.96 feat: implement task scope changes | билд прошел
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .memory-bank/qa-playbook.md, src/lib/perf/perf-critical.test.ts, src/lib/perf/perfMeasurement.test.ts, src/lib/perf/perfMeasurement.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-19 10:29:41
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260519-100608-f26d-qa-night
+- merge_commit_sha: 47f2c16db9d5acd73d7c1b655d47a753e7348c56
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260519-100608-f26d -->

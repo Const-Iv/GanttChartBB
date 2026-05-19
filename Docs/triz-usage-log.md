@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-19 10:29:35 — TRIZ_TRIGGER
+- Task ID: 20260519-100608-f26d
+- Branch: codex/20260519-100608-f26d-qa-night
+- Title: qa night
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","workflows","qanightly","qaplaybook","perfcriticaltest","perfmeasurementtest","perfmeasurement"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"night"}]}}
+
 ## 2026-05-18 21:24:16 — TRIZ_TRIGGER
 - Task ID: 20260518-185316-19da
 - Branch: codex/20260518-185316-19da-triz-metodiki
