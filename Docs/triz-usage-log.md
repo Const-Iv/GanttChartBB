@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-19 11:46:55 — TRIZ_TRIGGER
+- Task ID: 20260518-213704-c8eb
+- Branch: codex/20260518-213704-c8eb-perenos-linear-orkestratora
+- Title: перенос linear оркестратора
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","linear","оркестратора","coderules","projectcontext","agents","package","linearorchestratorexample","workflow","202605051204linearorchestrator","linearorchestrator","linearorchestratortest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-05-19 10:29:35 — TRIZ_TRIGGER
 - Task ID: 20260519-100608-f26d
 - Branch: codex/20260519-100608-f26d-qa-night

@@ -19042,6 +19042,37 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-19 11:46:55
+- status: required
+- reasons: historical_recurrence
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, package.json, .codex/linear-orchestrator.example.json, WORKFLOW.md, plans/2026-05-05-1204-linear-orchestrator.md, scripts/linear-orchestrator.mjs, scripts/linear-orchestrator.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","linear","оркестратора","coderules","projectcontext","agents","package","linearorchestratorexample","workflow","202605051204linearorchestrator","linearorchestrator","linearorchestratortest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-19 11:46:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-19 11:46:58
+- qa_status: PASS
+- commit_sha: c54d6cbc6ffe6923dd24b2ea6a66b6ed41355b49
+- commit_message: Ver. 4.96 feat: implement task scope changes | билд прошел
+- changed_files: .codex/linear-orchestrator.example.json, .gitignore, .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, WORKFLOW.md, package.json, plans/2026-05-05-1204-linear-orchestrator.md, scripts/linear-orchestrator.mjs, scripts/linear-orchestrator.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-19 11:47:01
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260518-213704-c8eb-perenos-linear-orkestratora
+- merge_commit_sha: 690766c9aadf19612721c86e85cbaa374807dd2d
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260518-213704-c8eb -->
 
 ## Task 20260519-100608-f26d — qa night
@@ -19101,4 +19132,60 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-19 10:30:11
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 33cf9036d9121aa7b5a311f54c6f121879b4e4f2
+- autocommit_applied: true
+- autocommit_sha: 33cf9036d9121aa7b5a311f54c6f121879b4e4f2
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-19 10:33:53
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260518-183304-24b4
+
+### FINISH — 2026-05-19 10:33:53
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 2fb7b6d1c1eb7900cf72492d6e164ea08dd8bbac
+- cleanup_status: done
+
 <!-- /TASK:20260519-100608-f26d -->
+
+## Task 20260519-104521-2a24 — ТОСсценарии
+<!-- TASK:20260519-104521-2a24 -->
+- Task ID: `20260519-104521-2a24`
+- Title: ТОСсценарии
+- Branch: `codex/20260519-104521-2a24-tosstsenarii`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260519-104521-2a24/gantt-bb-tosstsenarii`
+- Created At: 2026-05-19 10:45:21
+- Base Ref: `origin/main`
+- Start SHA: `33cf9036d9121aa7b5a311f54c6f121879b4e4f2`
+
+### START — 2026-05-19 10:45:21
+- task_id: 20260519-104521-2a24
+- title: ТОСсценарии
+- branch: codex/20260519-104521-2a24-tosstsenarii
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260519-104521-2a24/gantt-bb-tosstsenarii
+- base_ref: origin/main
+- start_sha: 33cf9036d9121aa7b5a311f54c6f121879b4e4f2
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: ТОСсценарии Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-creat...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260519-104521-2a24 -->
