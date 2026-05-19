@@ -332,6 +332,10 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
 - `npm run task:ledger -- stable --limit N`: list stable versions (`main + билд прошел`).
 - `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`: show detailed ledger entry (`--patch` for full diff).
+- `npm run linear:agent:setup`: validate local Linear API access, team/status names, and trigger label without printing secrets.
+- `npm run linear:agent:once`: run one local Linear polling/dispatch cycle for `agent-ready` issues; v1 stops at review handoff.
+- `npm run linear:agent:watch`: run the local Linear polling daemon with bounded concurrency (`1` by default).
+- `npm run linear:agent:status`: show local Linear orchestration run/lock records from `.git/codex-task-pipeline/linear/`.
 - `npm run task:operational-docs:capture`: extract append-only operational-doc deltas from the current task worktree into runtime artifacts and normalize shared snapshots out of the task diff before commit.
 - `npm run task:operational-docs:migrate -- --task-id <id>|--branch <codex/*>`: normalize an existing task branch by moving legacy shared operational-doc edits into runtime artifacts via a follow-up commit.
 - `npm run task:finish:core -- --decision retry`: continue finish flow after retryable QA chunk decision.
