@@ -13,6 +13,11 @@ import {
 } from "@/lib/scenarios/comparisonAnalysis";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { getScenarioLineTotalHours } from "@/lib/scenarios/lineMath";
+import {
+  buildScenarioMethodologyFrontier,
+  buildScenarioMethodologyScopeFingerprint,
+  type ScenarioMethodologyFrontier,
+} from "@/lib/scenarios/methodologyProtocol";
 import type {
   Resource,
   ReportingPeriod,
@@ -118,6 +123,7 @@ export type ScenarioOptimizationResult = {
   improved: boolean;
   before: ScenarioComparisonRow;
   frontier: ScenarioOptimizationFrontier;
+  methodology: ScenarioMethodologyFrontier;
   selectedCandidate: ScenarioWhatIfAlternative | null;
   selectedAlternative: ScenarioWhatIfAlternative | null;
   fallbackMessage: string | null;
@@ -1021,16 +1027,24 @@ const sortWhatIfAlternatives = (
   return [...alternatives].sort(mode === "duration" ? byFinish : mode === "budget" ? byBudget : byBalance);
 };
 
-const markWhatIfPareto = (alternatives: ScenarioWhatIfAlternative[]): ScenarioWhatIfAlternative[] =>
-  alternatives.map(alternative => {
-    const isParetoOptimal = !alternatives.some(other =>
-      other.id !== alternative.id &&
-      other.row.durationDays <= alternative.row.durationDays &&
-      other.row.totalBudget <= alternative.row.totalBudget &&
-      (other.row.durationDays < alternative.row.durationDays || other.row.totalBudget < alternative.row.totalBudget)
-    );
-    return { ...alternative, isParetoOptimal };
+const markWhatIfPareto = (alternatives: ScenarioWhatIfAlternative[]): ScenarioWhatIfAlternative[] => {
+  const methodology = buildScenarioMethodologyFrontier({
+    candidates: alternatives.map(alternative => ({
+      id: alternative.id,
+      label: alternative.label,
+      scopeHash: buildScenarioMethodologyScopeFingerprint(alternative.lines).hash,
+      durationDays: alternative.row.durationDays,
+      totalBudget: alternative.row.totalBudget,
+      finishDate: alternative.row.finishDate,
+      balanceScore: alternative.row.balanceScore,
+    })),
   });
+  const decisionsById = new Map(methodology.candidates.map(candidate => [candidate.id, candidate]));
+  return alternatives.map(alternative => ({
+    ...alternative,
+    isParetoOptimal: Boolean(decisionsById.get(alternative.id)?.isParetoOptimal),
+  }));
+};
 
 const buildFallbackMessage = (
   mode: ScenarioOptimizationMode,
@@ -1172,9 +1186,23 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
     params.mode
   ).slice(0, 8);
 
-  const cheapest = [...filteredAlternatives].sort((a, b) => a.row.totalBudget - b.row.totalBudget || a.row.durationDays - b.row.durationDays)[0] ?? null;
-  const fastest = [...filteredAlternatives].sort((a, b) => a.row.finishDate.getTime() - b.row.finishDate.getTime() || a.row.totalBudget - b.row.totalBudget)[0] ?? null;
-  const balanced = [...filteredAlternatives].sort((a, b) => a.row.balanceScore - b.row.balanceScore || a.row.totalBudget - b.row.totalBudget)[0] ?? null;
+  const baselineScopeHash = buildScenarioMethodologyScopeFingerprint(params.scenario.lines).hash;
+  const methodology = buildScenarioMethodologyFrontier({
+    baselineScopeHash,
+    candidates: filteredAlternatives.map(alternative => ({
+      id: alternative.id,
+      label: alternative.label,
+      scopeHash: buildScenarioMethodologyScopeFingerprint(alternative.lines).hash,
+      durationDays: alternative.row.durationDays,
+      totalBudget: alternative.row.totalBudget,
+      finishDate: alternative.row.finishDate,
+      balanceScore: alternative.row.balanceScore,
+    })),
+  });
+  const filteredAlternativesById = new Map(filteredAlternatives.map(alternative => [alternative.id, alternative]));
+  const cheapest = methodology.cheapestId ? filteredAlternativesById.get(methodology.cheapestId) ?? null : null;
+  const fastest = methodology.fastestId ? filteredAlternativesById.get(methodology.fastestId) ?? null : null;
+  const balanced = methodology.balancedId ? filteredAlternativesById.get(methodology.balancedId) ?? null : null;
   const selectedCandidate =
     params.mode === "budget"
       ? cheapest
@@ -1195,6 +1223,7 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
       fastest,
       balanced,
     },
+    methodology,
     selectedCandidate: selectedCandidate ?? null,
     selectedAlternative: selectedCandidate ?? null,
     fallbackMessage: selectedCandidate ? null : buildFallbackMessage(params.mode, before),
