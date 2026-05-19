@@ -98,6 +98,8 @@ jobs:
 
       - name: Critical performance
         run: npm run qa:perf:critical
+        env:
+          PERF_ARTIFACT_PATH: tmp/perf-results/critical-perf.json
 
       - name: Upload Playwright artifacts
         if: always()
@@ -107,3 +109,4 @@ jobs:
           path: |
             playwright-report
             tmp/playwright-results
+            tmp/perf-results

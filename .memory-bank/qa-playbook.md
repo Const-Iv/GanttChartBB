@@ -30,6 +30,7 @@ Lint policy:
 Performance baseline guard is not part of `qa:agent`; run it only via explicit `npm run qa:perf:critical`.
 - Critical coverage gate must derive its seed tests from a per-target manifest; when a shared critical seam gains regression coverage through another test file, update that manifest in the same task instead of relying on a stale hardcoded list.
 - Performance baselines may be environment-specific; resolve overrides by runtime profile (`process.platform` + `process.arch`, plus `-gha` on GitHub Actions) instead of forcing one workstation baseline onto every CI runner.
+- Performance guard measurements must be stable: use multi-batch median-of-medians, log actual medians/allowed threshold per target, retry only a small `retryable` breach once inside the explicit perf gate, and upload the JSON artifact from `PERF_ARTIFACT_PATH` in CI.
 
 If any stage is non-recoverable:
 - return non-zero exit code;

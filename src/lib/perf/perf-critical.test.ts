@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -7,6 +7,11 @@ import {
   resolvePerfTargetBaselineMs,
   type PerfBaselineConfig,
 } from "@/lib/perf/perfBaseline";
+import {
+  evaluatePerfGate,
+  measureStableMedianMs,
+  type StablePerfMeasurement,
+} from "@/lib/perf/perfMeasurement";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import type {
@@ -32,19 +37,155 @@ const getAllowedTime = (baselineMs: number) =>
     baselineMs + perfBaseline.absoluteSlackMs,
   );
 
-const measureMedianMs = (fn: () => void, warmup = 5, iterations = 25) => {
-  for (let i = 0; i < warmup; i += 1) {
-    fn();
-  }
-  const times: number[] = [];
-  for (let i = 0; i < iterations; i += 1) {
-    const started = performance.now();
-    fn();
-    times.push(performance.now() - started);
-  }
-  times.sort((a, b) => a - b);
-  return times[Math.floor(times.length / 2)] ?? Number.POSITIVE_INFINITY;
+type PerfAttemptArtifact = {
+  attempt: number;
+  status: "pass" | "retryable" | "fail";
+  medianMs: number;
+  batchMediansMs: number[];
+  batchCount: number;
+  iterationsPerBatch: number;
+  warmup: number;
 };
+
+type PerfResultArtifact = {
+  target: string;
+  env: string;
+  baselineMs: number;
+  allowedMs: number;
+  retryCeilingMs: number;
+  passed: boolean;
+  attempts: PerfAttemptArtifact[];
+};
+
+const perfArtifactResults: PerfResultArtifact[] = [];
+
+const formatMs = (value: number) => Number(value.toFixed(3));
+
+const toAttemptArtifact = (
+  attempt: number,
+  measurement: StablePerfMeasurement,
+  status: "pass" | "retryable" | "fail",
+): PerfAttemptArtifact => ({
+  attempt,
+  status,
+  medianMs: formatMs(measurement.medianMs),
+  batchMediansMs: measurement.batchMedians.map(formatMs),
+  batchCount: measurement.batchCount,
+  iterationsPerBatch: measurement.iterationsPerBatch,
+  warmup: measurement.warmup,
+});
+
+const logPerfAttempt = ({
+  target,
+  allowed,
+  baseline,
+  retryCeiling,
+  attempt,
+}: {
+  target: string;
+  allowed: number;
+  baseline: number;
+  retryCeiling: number;
+  attempt: PerfAttemptArtifact;
+}) => {
+  console.info(
+    [
+      `[perf-critical] target=${target}`,
+      `env=${perfEnvironmentKey}`,
+      `attempt=${attempt.attempt}`,
+      `status=${attempt.status}`,
+      `medianMs=${attempt.medianMs}`,
+      `baselineMs=${formatMs(baseline)}`,
+      `allowedMs=${formatMs(allowed)}`,
+      `retryCeilingMs=${formatMs(retryCeiling)}`,
+      `batchMediansMs=${attempt.batchMediansMs.join(",")}`,
+    ].join(" "),
+  );
+};
+
+const measureCriticalTarget = ({
+  target,
+  baseline,
+  run,
+}: {
+  target: string;
+  baseline: number;
+  run: () => void;
+}) => {
+  const allowed = getAllowedTime(baseline);
+  const attempts: PerfAttemptArtifact[] = [];
+  let retryCeiling = allowed;
+
+  const measureAttempt = (attemptNumber: number) => {
+    const measurement = measureStableMedianMs(run);
+    const evaluation = evaluatePerfGate({ medianMs: measurement.medianMs, allowedMs: allowed });
+    retryCeiling = evaluation.retryCeilingMs;
+    const attempt = toAttemptArtifact(attemptNumber, measurement, evaluation.status);
+    attempts.push(attempt);
+    logPerfAttempt({
+      target,
+      allowed,
+      baseline,
+      retryCeiling,
+      attempt,
+    });
+    return evaluation.status;
+  };
+
+  let finalStatus = measureAttempt(1);
+  if (finalStatus === "retryable") {
+    console.warn(`[perf-critical] target=${target} retrying after retryable perf breach`);
+    finalStatus = measureAttempt(2);
+  }
+
+  const passed = finalStatus === "pass";
+  perfArtifactResults.push({
+    target,
+    env: perfEnvironmentKey,
+    baselineMs: formatMs(baseline),
+    allowedMs: formatMs(allowed),
+    retryCeilingMs: formatMs(retryCeiling),
+    passed,
+    attempts,
+  });
+
+  return {
+    passed,
+    message: [
+      `target=${target}`,
+      `env=${perfEnvironmentKey}`,
+      `baseline=${formatMs(baseline)}`,
+      `allowed=${formatMs(allowed)}`,
+      `attempts=${attempts
+        .map((attempt) => `${attempt.attempt}:${attempt.status}:${attempt.medianMs}`)
+        .join("|")}`,
+    ].join(" "),
+  };
+};
+
+afterAll(() => {
+  const artifactPath = process.env.PERF_ARTIFACT_PATH;
+  if (!artifactPath) {
+    return;
+  }
+  const resolvedArtifactPath = path.resolve(process.cwd(), artifactPath);
+  mkdirSync(path.dirname(resolvedArtifactPath), { recursive: true });
+  writeFileSync(
+    resolvedArtifactPath,
+    JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        env: perfEnvironmentKey,
+        githubSha: process.env.GITHUB_SHA || null,
+        githubRunId: process.env.GITHUB_RUN_ID || null,
+        results: perfArtifactResults,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  console.info(`[perf-critical] artifact=${artifactPath}`);
+});
 
 const buildScheduleFixture = (count: number): Task[] => {
   const tasks: Task[] = [];
@@ -133,22 +274,22 @@ perfGuardDescribe("critical performance baseline", () => {
       perfBaseline.targets.calculateSchedule,
       perfEnvironmentKey,
     );
-    const allowed = getAllowedTime(scheduleBaseline);
     const fixture = buildScheduleFixture(120);
 
-    const medianMs = measureMedianMs(() => {
-      const cloned = fixture.map((task) => ({
-        ...task,
-        startDate: new Date(task.startDate),
-        dependencies: task.dependencies.map((dep) => ({ ...dep })),
-      }));
-      calculateSchedule(cloned, new Date(2026, 0, 5));
+    const result = measureCriticalTarget({
+      target: "calculateSchedule",
+      baseline: scheduleBaseline,
+      run: () => {
+        const cloned = fixture.map((task) => ({
+          ...task,
+          startDate: new Date(task.startDate),
+          dependencies: task.dependencies.map((dep) => ({ ...dep })),
+        }));
+        calculateSchedule(cloned, new Date(2026, 0, 5));
+      },
     });
 
-    expect(
-      medianMs,
-      `env=${perfEnvironmentKey} baseline=${scheduleBaseline} allowed=${allowed}`,
-    ).toBeLessThanOrEqual(allowed);
+    expect(result.passed, result.message).toBe(true);
   });
 
   it("calculateScenarioMetrics should not degrade over 20% from baseline", () => {
@@ -156,16 +297,16 @@ perfGuardDescribe("critical performance baseline", () => {
       perfBaseline.targets.calculateScenarioMetrics,
       perfEnvironmentKey,
     );
-    const allowed = getAllowedTime(metricsBaseline);
     const lines = buildScenarioLinesFixture(35);
 
-    const medianMs = measureMedianMs(() => {
-      calculateScenarioMetrics(lines, scenarioContext);
+    const result = measureCriticalTarget({
+      target: "calculateScenarioMetrics",
+      baseline: metricsBaseline,
+      run: () => {
+        calculateScenarioMetrics(lines, scenarioContext);
+      },
     });
 
-    expect(
-      medianMs,
-      `env=${perfEnvironmentKey} baseline=${metricsBaseline} allowed=${allowed}`,
-    ).toBeLessThanOrEqual(allowed);
+    expect(result.passed, result.message).toBe(true);
   });
 });
