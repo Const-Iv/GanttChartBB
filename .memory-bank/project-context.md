@@ -49,6 +49,10 @@
 - Change ledger list: `npm run task:ledger -- list --limit 30`
 - Stable versions: `npm run task:ledger -- stable --limit 10`
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
+- Linear agent setup: `npm run linear:agent:setup` validates local Linear API access, team/status names, and trigger label.
+- Linear agent one-shot: `npm run linear:agent:once` runs one polling/dispatch cycle for issues labeled `agent-ready`.
+- Linear agent daemon: `npm run linear:agent:watch` polls Linear on the configured interval with v1 concurrency `1`.
+- Linear agent local status: `npm run linear:agent:status` prints local run/lock records from `.git/codex-task-pipeline/linear/`.
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends the effective seed message to the new chat; current chat cwd does not switch automatically.
 - Note: `task:start` wraps the seed message into a Goal Seed by default before sending it to the new chat. The effective seed starts with `/goal` and includes source-of-truth files, `Definition of Done`, impact zone, safety boundaries, checks, UI/governance rules when relevant, and stop conditions; use `--no-goal-seed` only for explicit raw seed fallback.
 - Note: managed task worktrees live under `~/.codex/worktrees/<taskId>/<project>-<task-slug>` so Codex Desktop shows a visually distinct workspace name per task.
@@ -71,6 +75,8 @@
 - Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> sync operational artifacts -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; generated docs and legacy preview-path `tsconfig.json` conflicts are auto-resolved on the shared seam, while governance/code conflicts stay blocking.
 - Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push and without DB auto-migrations.
 - Note: outbound starter baseline sharing is handled by `starter-rule-share`; imports into GanttBB must use managed task worktrees, preserve product-specific charter/docs/rules and SQLite/runtime state, and finish with deterministic QA evidence.
+- Note: Linear orchestration v1 is a local polling control plane over the existing task conveyor. It may create `codex/*` worktrees and run Codex/`task:qa:agent`, but it must stop at review handoff and must not auto-create PRs, merge to `main`, deploy, or apply DB migrations.
+- Note: Linear orchestration uses `LINEAR_API_KEY` and optional ignored `.codex/linear-orchestrator.local.json`; real tokens/team ids are local secrets and must not be committed or printed.
 - BMAD installation is versioned in `_bmad/`, while generated BMAD artifacts must stay in worktree-local `_bmad-output/` and remain uncommitted.
 - BMAD project context for this repo is this file itself: `.memory-bank/project-context.md`.
 - When using BMAD in this repo, always pair this file with `AGENTS.md`, `.memory-bank/index.md`, relevant memory files, and `CODEX_MEMORY.md`; BMAD must not bypass the existing task conveyor or QA gates.

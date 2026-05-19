@@ -1,0 +1,25 @@
+{
+  "teamKey": "ENG",
+  "teamId": "",
+  "triggerLabel": "agent-ready",
+  "pollIntervalMs": 60000,
+  "maxConcurrentAgents": 1,
+  "baseRef": "origin/main",
+  "workflowPath": "WORKFLOW.md",
+  "statuses": {
+    "inProgress": "In Progress",
+    "review": "In Review",
+    "blocked": "Blocked"
+  },
+  "codex": {
+    "command": "codex",
+    "model": "",
+    "sandbox": "workspace-write",
+    "approvalPolicy": "never",
+    "timeoutMs": 3600000
+  },
+  "linear": {
+    "apiUrl": "https://api.linear.app/graphql",
+    "issueLimit": 10
+  }
+}

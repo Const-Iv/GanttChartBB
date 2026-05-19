@@ -78,3 +78,6 @@ src/app/page (*).tsx
 .cursor/*
 !.cursor/skills/
 !.cursor/skills/**
+
+# Local Linear orchestration config (secrets/env-specific ids stay untracked)
+.codex/linear-orchestrator.local.json

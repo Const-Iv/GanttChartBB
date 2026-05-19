@@ -174,6 +174,9 @@
 - If deploy fails at any step, stop immediately, report `FAILED_STEP` + reason + resume command, and wait for explicit user decision.
 - In production runtime, `FRONTEND_ORIGIN` is mandatory and wildcard `*` is forbidden.
 - `task:start` must attempt to open a new Codex chat in created worktree and auto-send the effective seed message (Goal Seed by default, raw only with `--no-goal-seed`) on a best-effort basis. If automation fails, assistant must explicitly tell user to switch manually and resend message.
+- Linear-agent orchestration is a v1 review-handoff flow only: it may read Linear via GraphQL, create a managed `codex/*` worktree, run Codex non-interactively, and run `task:qa:agent`, but it must not create PRs, merge/publish `main`, deploy, or run production DB migrations.
+- Linear-agent tasks must be explicitly gated by the configured trigger label (`agent-ready` by default) and local active-run lock; never dispatch arbitrary backlog issues or blocked/review/completed/canceled issues.
+- Linear-agent credentials (`LINEAR_API_KEY`, local Linear config, OAuth tokens, webhook secrets) are secret-bearing local inputs: do not commit them, print them, or include them in Linear comments/log summaries.
 - For conveyor finish flow, first compare `HEAD` with `qaLastPassSha`: if equal, skip repeated QA and log `QA_REUSE`; otherwise classify the first `qa:agent` failure and retry only for `retryable_flake`.
 - `task:finish:core` must never create commit/push with failed task-QA; structured analysis and retry/fix are required before commit.
 - After `task:finish:core` commit/push, auto-merge task branch into local `main` and publish `origin/main` before cleanup confirmation.
