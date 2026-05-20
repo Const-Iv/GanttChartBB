@@ -27,6 +27,25 @@ GanttBB должен помогать пользователю безопасн�
 - commit/push/PR не создаются только потому, что skill предлагает это как общий шаг;
 - subagents используются только когда пользователь явно просит делегирование или параллельную агентную работу.
 
+## Matt Pocock skills adapter
+
+`mattpocock/skills` рассматривается как внешний набор инженерных практик, а не как новый source of truth для GanttBB. Его нельзя импортировать целиком, запускать `setup-matt-pocock-skills` как обязательный repo setup или копировать его структуру (`CONTEXT.md`, `docs/adr/`, issue labels, pre-commit hooks) поверх существующих правил без отдельного owner-approved task.
+
+Разрешённый полезный слой:
+
+- `diagnose`: использовать как усиление bugfix/perf-regression работы внутри локального `systematic-debugging` маршрута. Практическая добавка: сначала построить быстрый воспроизводимый feedback loop, затем записать 3-5 falsifiable hypotheses, использовать tagged temporary instrumentation и удалить его перед финалом. Это не заменяет browser oracle, defect class, shared seam guard, `qa:agent` и TRIZ triggers.
+- `grill-with-docs`: использовать только для уточнения high-impact product/architecture ambiguity. В GanttBB вопросы и решения должны идти через charter/JTBD/Job Story/User Stories и фиксироваться в `.memory-bank/*`, `plans/` или eval specs; `CONTEXT.md`/ADR из внешнего skill не создаются по умолчанию.
+- `improve-codebase-architecture`: использовать как read-only architecture review для повторяющихся дефектов, shallow modules, testability friction или больших hotspots. Кандидаты на refactor сначала показываются owner'у; implementation начинается отдельной задачей через managed worktree и локальные QA gates.
+- `to-issues`: использовать только после approved plan/spec, чтобы нарезать работу на вертикальные slices для Linear/agent-ready flow. Не вводить новый issue tracker, label vocabulary или GitHub Issues process, если это не согласовано отдельно.
+- `tdd`: брать только принцип vertical tracer bullet (`one behavior -> one test/check -> one implementation`). В свежем task worktree targeted проверки идут через `npm run task:test -- ...`; финальный gate остаётся `npm run qa:agent`.
+- `handoff`: использовать только для временного handoff вне task conveyor. Для новых Codex task chats source of truth остаётся Goal Seed из `task:start`.
+
+Не использовать без отдельного явного решения:
+
+- `setup-pre-commit`, `git-guardrails-claude-code`, `setup-matt-pocock-skills`: могут конфликтовать с текущим conveyor, локальными git gates и Codex Desktop workflow.
+- `to-prd` как прямой publish в issue tracker: для GanttBB product-facing specs сначала применяются локальные блоки `Связь с charter проекта`, `JTBD / проблема`, `Job Story`, `User Stories`, `Критерии приемки`, `Метрика успеха`, а shared plans живут в `plans/` на русском.
+- `triage` как замена `STAR + profile data + repo-RAG`, TRIZ triggers, `Docs/qa-baseline.md` classification или Linear orchestrator state.
+
 ## Маршрутная матрица
 
 | Ситуация | Основной Superpowers-навык | Локальное правило GanttBB | Ожидаемый результат |
@@ -52,6 +71,7 @@ GanttBB должен помогать пользователю безопасн�
 - Не поднимать frontend/backend preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач; preview/browser evidence нужен только когда это проверяет конкретное UI/API/runtime поведение.
 - Для UI-задач до кода определить browser oracle: пользовательский flow, ожидаемый видимый результат, состояние, failure symptoms, console/runtime status.
 - Для governance/agent-behavior изменений добавить или обновить eval spec в `.memory-bank/eval-specs/`.
+- При использовании идей Matt Pocock skills явно назвать локальный GanttBB flow, который остаётся главным, и не создавать внешние файлы/labels/hooks/config без отдельного owner-approved task.
 - Для deploy/support запросов Superpowers не должен обходить `deploy:agent`, ручной статус production migrations и preflight clean `main`.
 - Для секретов, SQLite, production данных и local `main` действуют stop conditions из `AGENTS.md`; Superpowers не ослабляет эти границы.
 
@@ -60,6 +80,7 @@ GanttBB должен помогать пользователю безопасн�
 - По типу запроса можно однозначно выбрать Superpowers-навык и локальный GanttBB flow.
 - Новые task-сессии получают Goal Seed с charter/JTBD, DoD, checks, stop conditions и fallback-смыслом как plain prompt.
 - Никакой Superpowers-навык не требует обходить `AGENTS.md`, `.memory-bank/*`, task conveyor или QA playbook.
+- Идеи Matt Pocock skills применяются только как точечные усилители диагностики, уточнения, architecture review, slicing или handoff; они не создают второй процесс управления проектом.
 - Для agent-behavior изменений существует eval spec с good answer, failure mode, edge cases, golden prompts, comparison method и minimum pass threshold.
 - Для UI/code changes финальный статус опирается на deterministic/browser evidence, а не на модельное рассуждение.
 
