@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
+
+describe("Budget tab UI contracts", () => {
+  it("groups summary metrics by hours, budget, then payments", () => {
+    const source = pageSource();
+
+    const summaryIndex = source.indexOf('data-testid="budget-domain-summary"');
+    const headerIndex = source.indexOf('"budget-comparison-date"');
+    const hoursIndex = source.indexOf('data-testid="budget-summary-hours"', summaryIndex);
+    const budgetIndex = source.indexOf('data-testid="budget-summary-budget"', summaryIndex);
+    const paymentsIndex = source.indexOf('data-testid="budget-summary-payments"', summaryIndex);
+    const groupSummaryIndex = source.indexOf("Свод по группам", summaryIndex);
+
+    expect(summaryIndex).toBeGreaterThanOrEqual(0);
+    expect(headerIndex).toBeGreaterThanOrEqual(0);
+    expect(headerIndex).toBeLessThan(summaryIndex);
+    expect(hoursIndex).toBeGreaterThan(summaryIndex);
+    expect(budgetIndex).toBeGreaterThan(hoursIndex);
+    expect(paymentsIndex).toBeGreaterThan(budgetIndex);
+    expect(paymentsIndex).toBeLessThan(groupSummaryIndex);
+    expect(source.indexOf(">План всего проекта<", hoursIndex)).toBeLessThan(budgetIndex);
+    expect(source.indexOf(">План на дату<", hoursIndex)).toBeLessThan(budgetIndex);
+    expect(source.indexOf(">Факт на дату<", hoursIndex)).toBeLessThan(budgetIndex);
+    expect(source.indexOf(">Дельта<", hoursIndex)).toBeLessThan(budgetIndex);
+    expect(source.indexOf(">План всего проекта<", budgetIndex)).toBeLessThan(paymentsIndex);
+    expect(source.indexOf(">План на дату<", budgetIndex)).toBeLessThan(paymentsIndex);
+    expect(source.indexOf(">Начислено на дату<", budgetIndex)).toBeLessThan(paymentsIndex);
+    expect(source.indexOf(">Дельта<", budgetIndex)).toBeLessThan(paymentsIndex);
+    expect(source.indexOf(">К выплате<", paymentsIndex)).toBeGreaterThan(paymentsIndex);
+    expect(source.indexOf(">Выплачено<", paymentsIndex)).toBeGreaterThan(paymentsIndex);
+    expect(source.indexOf(">Сальдо<", paymentsIndex)).toBeGreaterThan(paymentsIndex);
+  });
+
+  it("keeps team plans in the planning tab instead of the budget tab", () => {
+    const source = pageSource();
+
+    const budgetTabIndex = source.indexOf('data-project-panel="budget"');
+    const planningTabIndex = source.indexOf('data-project-panel="planning"');
+    const analyticsTabIndex = source.indexOf('{activeTab === "analytics" && (', planningTabIndex);
+    const teamPlansIndex = source.indexOf("<TeamPlansPanel");
+
+    expect(budgetTabIndex).toBeGreaterThanOrEqual(0);
+    expect(planningTabIndex).toBeGreaterThan(budgetTabIndex);
+    expect(analyticsTabIndex).toBeGreaterThan(planningTabIndex);
+    expect(teamPlansIndex).toBeGreaterThan(planningTabIndex);
+    expect(teamPlansIndex).toBeLessThan(analyticsTabIndex);
+  });
+
+  it("uses a date-range filter and multi-value filters in the budget detail table", () => {
+    const source = pageSource();
+    const columnsStart = source.indexOf("const budgetDetailColumns");
+    const rowsStart = source.indexOf("const budgetDetailRows", columnsStart);
+    const columnsBlock = source.slice(columnsStart, rowsStart);
+
+    expect(columnsBlock).toContain('filterVariant: "dateRange"');
+    expect(columnsBlock.match(/filterVariant: "multi"/g)?.length ?? 0).toBeGreaterThanOrEqual(8);
+    expect(source).toContain('"budget-date-range-filter"');
+    expect(source).toContain('"budget-multi-value-filter"');
+  });
+});

@@ -27,6 +27,7 @@ type InlineDatePickerProps = {
   textClassName?: string;
   iconClassName?: string;
   clearButtonClassName?: string;
+  popoverClassName?: string;
   showIcon?: boolean;
   stopPropagation?: boolean;
   clearable?: boolean;
@@ -50,6 +51,7 @@ export default function InlineDatePicker({
   textClassName = "",
   iconClassName = "",
   clearButtonClassName = "",
+  popoverClassName = "",
   showIcon = false,
   stopPropagation = true,
   clearable = false,
@@ -202,6 +204,7 @@ export default function InlineDatePicker({
           actions={defaultActions}
           onMouseDown={stopEvent}
           style={{ top: popupPosition.top, left: popupPosition.left }}
+          className={popoverClassName}
           dayKeyPrefix={dayKeyPrefix}
         />,
         document.body

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getAssignmentActualCost, getAssignmentActualHours } from "@/lib/budget/actualHours";
+import {
+  getAssignmentActualCost,
+  getAssignmentActualCostUntil,
+  getAssignmentActualHours,
+  getAssignmentActualHoursUntil,
+} from "@/lib/budget/actualHours";
 
 describe("budget actual hours", () => {
   it("uses actualDaily as the authoritative source when daily values exist", () => {
@@ -52,5 +57,43 @@ describe("budget actual hours", () => {
     );
 
     expect(cost).toBe(24);
+  });
+
+  it("limits actualDaily hours and cost by an inclusive cutoff date", () => {
+    const assignment = {
+      actualHours: 10,
+      actualDaily: {
+        "2026-04-23": 1,
+        "2026-04-24": 2,
+        "2026-04-25": 3,
+      },
+    };
+
+    expect(getAssignmentActualHoursUntil(assignment, new Date(2026, 3, 24))).toBe(3);
+
+    expect(
+      getAssignmentActualCostUntil(assignment, {
+        cutoffDate: new Date(2026, 3, 24),
+        fallbackDate: new Date(2026, 3, 30),
+        getHourlyRateForDate: date => (date.getDate() === 23 ? 5 : 10),
+      })
+    ).toBe(25);
+  });
+
+  it("uses fallback actualHours only when the fallback date is within the cutoff", () => {
+    const assignment = {
+      actualHours: 2,
+    };
+
+    expect(getAssignmentActualHoursUntil(assignment, new Date(2026, 3, 23), new Date(2026, 3, 24))).toBe(0);
+    expect(getAssignmentActualHoursUntil(assignment, new Date(2026, 3, 24), new Date(2026, 3, 24))).toBe(2);
+
+    expect(
+      getAssignmentActualCostUntil(assignment, {
+        cutoffDate: new Date(2026, 3, 23),
+        fallbackDate: new Date(2026, 3, 24),
+        getHourlyRateForDate: () => 12,
+      })
+    ).toBe(0);
   });
 });

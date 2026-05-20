@@ -251,4 +251,55 @@ describe("buildPaymentReconciliation", () => {
     expect(summary.totalPaidAmount).toBe(0);
     expect(summary.totalDeltaAmount).toBe(0);
   });
+
+  it("не включает родительские задачи в начислено к выплате", () => {
+    const summary = buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments: [],
+      tasks: [
+        ...tasks,
+        {
+          id: "task-parent",
+          name: "Parent",
+          startDate: new Date(2026, 2, 10),
+          duration: 1,
+          dependencies: [],
+          status: "todo",
+          groupId: "group-1",
+          parentId: null,
+          isParent: true,
+          isCollapsed: false,
+          level: 0,
+          order: 0,
+          progress: 0,
+          breakDates: [],
+          manualWorkingDates: [],
+        },
+      ],
+      assignments: [
+        {
+          taskId: "task-parent",
+          resourceId: "res-1",
+          units: 100,
+          actualHours: 1,
+          actualDaily: {
+            "2026-03-10": 1,
+          },
+        },
+        {
+          taskId: "task-1",
+          resourceId: "res-1",
+          units: 100,
+          actualHours: 2,
+          actualDaily: {
+            "2026-03-10": 2,
+          },
+        },
+      ],
+    });
+
+    expect(summary.totalHours).toBe(2);
+    expect(summary.totalAccruedAmount).toBe(200);
+  });
 });
