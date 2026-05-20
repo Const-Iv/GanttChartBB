@@ -89,20 +89,95 @@ const request: PeriodPlanningRequest = {
   availabilityDrafts: [],
 };
 
+const fittingBudgetRequest: PeriodPlanningRequest = {
+  ...request,
+  budgetRows: [
+    {
+      ...request.budgetRows[0],
+      budget: 2000,
+    },
+  ],
+};
+
 describe("period planning preview and apply adapter", () => {
-  it("builds preview through shared scenario seam and keeps deficit applicable", () => {
-    const preview = calculatePeriodPlanPreview({ snapshot: snapshot(), request });
+  it("builds preview through shared scenario seam while treating the period budget as a scheduling constraint", () => {
+    const base = snapshot();
+    base.tasksData[0] = {
+      ...base.tasksData[0],
+      duration: 10,
+    };
+    const preview = calculatePeriodPlanPreview({ snapshot: base, request });
 
     expect(preview.newDeadline).toBeTruthy();
     expect(preview.budgetDiagnostics[0]).toMatchObject({
       id: "limit-1",
       budgetLimit: 100,
     });
-    expect(preview.warnings.join(" ")).toContain("Дефицит бюджета");
+    expect(preview.budgetDiagnostics[0].totalCost).toBeLessThanOrEqual(100);
+    expect(preview.budgetDiagnostics[0].remainingBudget).toBeGreaterThanOrEqual(0);
+    expect(preview.taskChanges[0].previousEndDate).toBe("2026-05-27");
+    expect(preview.taskChanges[0].nextEndDate).not.toBe("2026-05-19");
+    expect(preview.taskChanges[0].nextEndDate).toBeTruthy();
+    expect(preview.deadlineExplanation).toMatchObject({
+      status: "extended",
+      oldDeadline: "2026-05-27",
+      movedEarlierCount: 0,
+      movedLaterCount: 1,
+      unchangedCount: 0,
+      recalculatedTaskCount: 1,
+    });
+    expect(preview.deadlineExplanation.topDelayedTasks[0]).toMatchObject({
+      taskId: "task-1",
+      previousEndDate: "2026-05-27",
+      scope: "full",
+      taskStatus: "todo",
+      workHours: 16,
+      dependencyCount: 0,
+      resourceName: "Ivan Ivanov",
+    });
+    expect(preview.deadlineExplanation.topDelayedTasks[0].explanation).toContain(
+      "Задача была полностью свободна для пересчета"
+    );
+    expect(preview.deadlineExplanation.topDelayedTasks[0].explanation).toContain(
+      "Старые даты используются только как база сравнения"
+    );
+    expect(preview.deadlineExplanation.deadlineHolderTasks[0]).toMatchObject({
+      taskId: "task-1",
+    });
+    expect(preview.warnings.join(" ")).not.toContain("Бюджет Limit превышен");
+    expect(preview.decisionReview.items.map((item) => item.id)).toEqual(["deadline", "budget", "scope"]);
+    expect(preview.decisionReview.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "deadline",
+          label: "Дедлайн",
+          status: "warning",
+          detail: expect.stringContaining("стал позже"),
+        }),
+        expect.objectContaining({
+          id: "budget",
+          label: "Бюджет",
+          status: "ok",
+          detail: expect.stringContaining("Прогноз укладывается в заданные бюджетные лимиты"),
+        }),
+        expect.objectContaining({
+          id: "scope",
+          label: "Объем изменений",
+          status: "ok",
+          detail: expect.stringContaining("Пересчитано 1 задач"),
+        }),
+      ])
+    );
+    const budgetReview = preview.decisionReview.items.find((item) => item.id === "budget");
+    expect(budgetReview?.detail).toContain("Прогноз укладывается");
+    expect(preview.decisionReview.agreementText).toContain("preview ничего не меняет");
+    expect(preview.decisionReview.agreementText).toContain("Apply только сохраняет показанный preview");
     expect(preview.applyAllowed).toBe(true);
+    expect(preview.applyBlockedReason).toBeNull();
+    expect(preview.application?.changedTaskIds).toEqual(["task-1"]);
   });
 
-  it("keeps large zero-budget previews on the fast single-pass path", () => {
+  it("blocks large zero-budget previews while making large-slice audit explicit", () => {
     const taskCount = PERIOD_PLANNING_ITERATIVE_OPTIMIZATION_LINE_LIMIT + 1;
     const base = snapshot();
     const largeSnapshot: ProjectSnapshot = {
@@ -136,17 +211,45 @@ describe("period planning preview and apply adapter", () => {
       request: zeroBudgetRequest,
     });
 
-    expect(calculation.optimizationMode).toBe("single_pass_large_slice");
+    expect(calculation.calculationMode).toBe("large_slice");
     expect(calculation.result?.schedule.slots).toHaveLength(taskCount);
-    expect(preview.applyAllowed).toBe(true);
+    expect(preview.calculationMode).toBe("large_slice");
+    expect(preview.calculationLineCount).toBe(taskCount);
+    expect(preview.decisionReview.agreementText).toContain("Apply только сохраняет показанный preview");
+    expect(preview.decisionReview.items.find((item) => item.id === "scope")?.detail).toContain(
+      "рассчитаны по всему срезу"
+    );
+    expect(preview.applyAllowed).toBe(false);
+    expect(preview.applyBlockedReason).toContain("Бюджет Limit превышен");
     expect(preview.warnings.join(" ")).toContain("Большой срез");
-    expect(preview.warnings.join(" ")).toContain("Дефицит бюджета");
+    expect(preview.warnings.join(" ")).not.toContain("быстром режиме");
+    expect(preview.warnings.join(" ")).not.toContain("без дополнительной итерационной оптимизации");
+    expect(preview.warnings.join(" ")).toContain("Бюджет Limit превышен");
+    expect(preview.warnings.join(" ")).toContain("блокирует применение");
+  });
+
+  it("returns an exact application snapshot for applicable previews", () => {
+    const base = snapshot();
+    const preview = calculatePeriodPlanPreview({ snapshot: base, request: fittingBudgetRequest });
+
+    expect(preview.applyAllowed).toBe(true);
+    expect(preview.application?.changedTaskIds).toEqual(["task-1"]);
+    expect(preview.application?.afterProjectState.tasksData[0].plannedDailyHours).toEqual({
+      "2026-05-18": 8,
+      "2026-05-19": 8,
+    });
+    expect(preview.application?.manifest.previewHash).toBe(preview.previewHash);
+    expect(preview.application?.manifest.budgetConstraints[0]).toMatchObject({
+      id: "limit-1",
+      budgetLimit: 2000,
+      totalCost: 1600,
+    });
   });
 
   it("applies schedule to a new snapshot without mutating the original", () => {
     const base = snapshot();
     const slice = adaptProjectSliceToScenarioInput({ snapshot: base, request });
-    const preview = calculatePeriodPlanPreview({ snapshot: base, request });
+    const preview = calculatePeriodPlanPreview({ snapshot: base, request: fittingBudgetRequest });
     expect(preview.applyAllowed).toBe(true);
     const schedule = {
       calculatedAt: new Date().toISOString(),
@@ -180,5 +283,77 @@ describe("period planning preview and apply adapter", () => {
     expect(base.tasksData[0].startDate.toISOString().slice(0, 10)).toBe("2026-05-18");
     expect(formatDateKey(result.snapshot.tasksData[0].startDate)).toBe("2026-05-20");
     expect(result.snapshot.tasksData[0].plannedDailyHours).toEqual({ "2026-05-20": 16 });
+  });
+
+  it("keeps planned time before boundary when applying a remainder schedule", () => {
+    const base = snapshot();
+    base.tasksData[0] = {
+      ...base.tasksData[0],
+      startDate: new Date("2026-05-16T00:00:00.000Z"),
+      duration: 4,
+      work: 32,
+    };
+    const boundaryRequest: PeriodPlanningRequest = {
+      ...request,
+      freezeMode: "boundary",
+      freezeBoundary: "2026-05-18",
+    };
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: base, request: boundaryRequest });
+    expect(slice.taskMap[0]).toMatchObject({
+      scope: "remainder",
+      remainingHours: 16,
+    });
+    const schedule = {
+      calculatedAt: new Date().toISOString(),
+      inputHash: "manual",
+      slots: [
+        {
+          lineId: slice.taskMap[0].lineId,
+          unitIndex: 0,
+          resourceId: "res-1",
+          startDate: "2026-05-20",
+          endDate: "2026-05-20",
+          hoursPerDay: { "2026-05-20": 16 },
+          totalHours: 16,
+        },
+      ],
+      totalDurationDays: 1,
+      totalCalendarDays: 1,
+      forecastStart: "2026-05-20",
+      forecastFinish: "2026-05-20",
+    };
+
+    const result = applyPeriodPlanScheduleToSnapshot({
+      snapshot: base,
+      slice,
+      schedule,
+      freezeBoundary: boundaryRequest.freezeBoundary,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.snapshot.tasksData[0].plannedDailyHours).toEqual({
+      "2026-05-16": 8,
+      "2026-05-17": 8,
+      "2026-05-20": 16,
+    });
+    expect(
+      result.snapshot.tasksData[0].segments?.map((segment) => ({
+        startDate: formatDateKey(segment.startDate),
+        duration: segment.duration,
+        loadHours: segment.loadHours,
+      }))
+    ).toEqual([
+      {
+        startDate: "2026-05-16",
+        duration: 2,
+        loadHours: 16,
+      },
+      {
+        startDate: "2026-05-20",
+        duration: 1,
+        loadHours: 16,
+      },
+    ]);
   });
 });

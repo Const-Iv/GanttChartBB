@@ -1,5 +1,6 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
-import type { ReportingPeriod } from "@/lib/types";
+import { buildPeriodPlanReport, type PeriodReportRange } from "@/lib/reports/periodReports";
+import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 import type {
   PeriodPlanningBudgetRow,
   PeriodPlanningKind,
@@ -8,6 +9,7 @@ import type {
 } from "@/lib/period-planning/types";
 
 type Clock = () => Date;
+export type PeriodPlanningBudgetSource = "manual" | "planned";
 
 const formatDateKey = (date: Date): string => {
   const normalized = normalizeToLocalMidnight(date);
@@ -133,19 +135,61 @@ const rowFromPeriod = (period: ReportingPeriod, budget: number): PeriodPlanningB
   budget,
 });
 
+const roundMoney = (value: number): number => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
+
+const toPeriodReportRange = (
+  period: ReportingPeriod & { kind: Exclude<ReportingPeriod["kind"], "year"> },
+): PeriodReportRange => ({
+  id: period.id,
+  kind: period.kind,
+  label: period.label,
+  startDate: new Date(period.startDate),
+  endDate: new Date(period.endDate),
+});
+
+const toCustomPeriodReportRange = (range: PeriodPlanningRange): PeriodReportRange => ({
+  id: range.id,
+  kind: "day",
+  label: range.label,
+  startDate: parseDateKey(range.startDate),
+  endDate: parseDateKey(range.endDate),
+});
+
+const getPlannedBudgetForPeriod = (snapshot: ProjectSnapshot, period: ReportingPeriod): number => {
+  if (period.kind === "year") return 0;
+  const report = buildPeriodPlanReport({
+    baseline: snapshot,
+    range: toPeriodReportRange({
+      ...period,
+      kind: period.kind as Exclude<ReportingPeriod["kind"], "year">,
+    }),
+  });
+  return roundMoney(report.summary.plannedCost);
+};
+
+const getPlannedBudgetForCustomRange = (snapshot: ProjectSnapshot, range: PeriodPlanningRange): number => {
+  const report = buildPeriodPlanReport({ baseline: snapshot, range: toCustomPeriodReportRange(range) });
+  return roundMoney(report.summary.plannedCost);
+};
+
 export const createPeriodPlanningBudgetRows = ({
   kind,
   selectedPeriod,
   reportingPeriods,
   totalBudget,
   customRange,
+  budgetSource = "manual",
+  snapshot,
 }: {
   kind: PeriodPlanningKind;
   selectedPeriod?: ReportingPeriod | null;
   reportingPeriods: ReportingPeriod[];
   totalBudget: number;
   customRange?: PeriodPlanningRange | null;
+  budgetSource?: PeriodPlanningBudgetSource;
+  snapshot?: ProjectSnapshot | null;
 }): PeriodPlanningBudgetRow[] => {
+  const usePlannedBudget = budgetSource === "planned" && snapshot;
   if (kind === "custom") {
     const range = customRange ?? createCustomPeriodPlanningRange();
     return [{
@@ -153,19 +197,30 @@ export const createPeriodPlanningBudgetRows = ({
       label: range.label,
       startDate: range.startDate,
       endDate: range.endDate,
-      budget: Math.max(0, Number.isFinite(totalBudget) ? totalBudget : 0),
+      budget: usePlannedBudget
+        ? getPlannedBudgetForCustomRange(snapshot, range)
+        : Math.max(0, Number.isFinite(totalBudget) ? totalBudget : 0),
     }];
   }
 
   if (!selectedPeriod) return [];
 
   if (kind === "week") {
-    return [rowFromPeriod(selectedPeriod, Math.max(0, Number.isFinite(totalBudget) ? totalBudget : 0))];
+    return [
+      rowFromPeriod(
+        selectedPeriod,
+        usePlannedBudget
+          ? getPlannedBudgetForPeriod(snapshot, selectedPeriod)
+          : Math.max(0, Number.isFinite(totalBudget) ? totalBudget : 0),
+      ),
+    ];
   }
 
   const childKind = kind === "cycle" ? "week" : "cycle";
   const children = findChildPeriods(reportingPeriods, selectedPeriod, childKind);
-  const budgets = splitBudgetEvenly(totalBudget, children.length);
+  const budgets = usePlannedBudget
+    ? children.map((period) => getPlannedBudgetForPeriod(snapshot, period))
+    : splitBudgetEvenly(totalBudget, children.length);
   return children.map((period, index) => rowFromPeriod(period, budgets[index] ?? 0));
 };
 

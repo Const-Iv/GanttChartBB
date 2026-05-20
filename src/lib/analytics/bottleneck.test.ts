@@ -267,6 +267,59 @@ describe("buildBottleneckAnalysis", () => {
     expect(result.deadlineImpactRows[1].taskId).toBe("task-2");
   });
 
+  it("строит Top-3 deadline-impact для большого критического пути без неограниченных пересчетов CPM", () => {
+    const resource = makeResource({ id: "res-1", maxUnits: 40 });
+    const projectStartDate = new Date("2026-01-05T00:00:00");
+    const tasks = Array.from({ length: 260 }, (_, index) =>
+      makeTask({
+        id: `critical-${index + 1}`,
+        name: `Critical ${index + 1}`,
+        startDate: projectStartDate,
+        duration: 120,
+        work: index + 1,
+        isCritical: true,
+        order: index + 1,
+        assignedResources: ["res-1"],
+      })
+    );
+    const baseline = calculateSchedule(tasks.map((task) => ({ ...task })), projectStartDate);
+    const baselineDeadline = new Date(
+      Math.max(...baseline.map((task) => (task.earlyFinish ? task.earlyFinish.getTime() : task.startDate.getTime())))
+    );
+
+    const startedAt = Date.now();
+    const result = buildBottleneckAnalysis({
+      mode: "hybrid_forecast",
+      pastPeriodKind: "week",
+      selectedPastPeriodId: "week-1",
+      reportingPeriods,
+      analyticsIntervalStart: projectStartDate,
+      analyticsIntervalEnd: baselineDeadline,
+      tasks,
+      tasksForSchedule: tasks,
+      assignments: [],
+      resources: [resource],
+      resourceCalendars: [makeCalendar(resource.id)],
+      resourceLoads: [],
+      projectStartDate,
+      projectDeadline: baselineDeadline,
+      resourceLoadMap: toDailyMap({ "res-1": {} }),
+      taskResourceLoadMap: toTaskResourceLoadMap({}),
+      resourceActualDailyMap: toDailyMap({ "res-1": {} }),
+      now: new Date("2026-02-12T00:00:00"),
+      getTaskWorkHours: (inputTask) => inputTask.work || 0,
+    });
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(elapsedMs).toBeLessThan(1_000);
+    expect(result.deadlineImpactRows.map((row) => row.taskId)).toEqual([
+      "critical-260",
+      "critical-259",
+      "critical-258",
+    ]);
+    expect(result.deadlineImpactRows.every((row) => row.deadlineShiftDays > 0)).toBe(true);
+  });
+
   it("в режиме past_fact скрывает backlog/top3 и берет heatmap только из факта", () => {
     const resource = makeResource({ id: "res-1", maxUnits: 10 });
 

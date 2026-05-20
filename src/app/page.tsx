@@ -14,6 +14,7 @@ import {
   Loader2,
   GripVertical,
   Filter,
+  Save,
 } from "lucide-react";
 import {
   useState,
@@ -90,6 +91,7 @@ import {
   saveProjectChanges,
   saveProjectState,
   listPeriodPlanVersions,
+  createPeriodPlanSnapshotVersion,
   listScenarios,
   getScenario,
   createScenario,
@@ -391,6 +393,7 @@ import {
 } from "@/lib/gantt/taskTimingChangeFlow";
 import { pinTasksToCurrentSchedule, pinTasksToOwnStartDates } from "@/lib/gantt/taskChainMove";
 import { buildTimelineTaskRows, type TimelineSortMode } from "@/lib/gantt/timelineView";
+import { computeVisibleTimelineRange } from "@/lib/gantt/visibleTimelineRange";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
   applyHistoryEntryWithConflictSkip,
@@ -1450,6 +1453,7 @@ function ProjectApp() {
   // Scenarios state
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const [scenarioPlanVersionNotice, setScenarioPlanVersionNotice] = useState<string | null>(null);
   const [scenarioUnfixableErrors, setScenarioUnfixableErrors] = useState<ScheduleValidationError[]>([]);
   const [scenarioGroupBuilderError, setScenarioGroupBuilderError] = useState<string | null>(null);
   const [scenarioEpicBuilderError, setScenarioEpicBuilderError] = useState<string | null>(null);
@@ -5624,9 +5628,91 @@ function ProjectApp() {
       { assignments: 0, constraints: 0, flow: 0 }
     );
 
+  const getSnapshotPlanVersionRange = (snapshot: ProjectSnapshot) => {
+    const leafTasks = (snapshot.tasksData || []).filter(task => !task.isParent);
+    const startDates = leafTasks
+      .map(task => (task.startDate instanceof Date ? task.startDate : new Date(task.startDate)))
+      .filter(date => Number.isFinite(date.getTime()))
+      .sort((left, right) => left.getTime() - right.getTime());
+    const endDates = leafTasks
+      .map(task => {
+        const startDate = task.startDate instanceof Date ? task.startDate : new Date(task.startDate);
+        if (!Number.isFinite(startDate.getTime())) return null;
+        return addCalendarDays(startDate, Math.max(1, Math.round(Number(task.duration) || 1)) - 1);
+      })
+      .filter((date): date is Date => Boolean(date && Number.isFinite(date.getTime())))
+      .sort((left, right) => left.getTime() - right.getTime());
+    const fallbackStart = snapshot.projectStartDate instanceof Date
+      ? snapshot.projectStartDate
+      : new Date(snapshot.projectStartDate);
+    const fallback = Number.isFinite(fallbackStart.getTime()) ? fallbackStart : projectStartDate;
+    return {
+      startDate: formatDateKey(startDates[0] ?? fallback),
+      endDate: formatDateKey(endDates[endDates.length - 1] ?? startDates[0] ?? fallback),
+    };
+  };
+
+  const saveSnapshotAsPeriodPlanVersion = async ({
+    snapshot,
+    label,
+    rangeId,
+    source,
+    versionKind,
+    manifest,
+  }: {
+    snapshot: ProjectSnapshot;
+    label: string;
+    rangeId: string;
+    source: "manual_snapshot" | "scenario_snapshot";
+    versionKind: "manual" | "scenario";
+    manifest: Record<string, unknown> | null;
+  }) => {
+    const range = getSnapshotPlanVersionRange(snapshot);
+    const item = await createPeriodPlanSnapshotVersion(
+      {
+        kind: "custom",
+        rangeId,
+        label,
+        startDate: range.startDate,
+        endDate: range.endDate,
+        source,
+        versionKind,
+        manifest,
+        snapshot,
+      },
+      projectId
+    );
+    if (!item) {
+      setScenarioError("Не удалось сохранить версию плана.");
+      return null;
+    }
+    setScenarioError(null);
+    return item;
+  };
+
+  const handleSaveCurrentProjectAsPlanVersion = () => {
+    void runWithBusy("scenarios-save-current-plan", async () => {
+      setScenarioPlanVersionNotice(null);
+      const item = await saveSnapshotAsPeriodPlanVersion({
+        snapshot: currentSnapshotForAnalytics,
+        label: `Текущий план: ${projectName} ${formatDateTimeStamp(new Date())}`,
+        rangeId: `current-project:${Date.now()}`,
+        source: "manual_snapshot",
+        versionKind: "manual",
+        manifest: {
+          savedFrom: "current_project_state",
+          projectName,
+        },
+      });
+      if (item) {
+        setScenarioPlanVersionNotice("Текущее состояние проекта сохранено как версия плана.");
+      }
+    });
+  };
+
   const convertScenarioToProject = async (
     scenarioId: string,
-    options?: { saveAsPlan?: boolean }
+    options?: { saveAsPlan?: boolean; saveOnly?: boolean }
   ): Promise<boolean> => {
     const scenario = await getScenario(scenarioId, projectId, { includeSchedule: false });
     if (!scenario) {
@@ -6039,30 +6125,54 @@ function ProjectApp() {
     const tasksNext = newTasks;
     const assignmentsNext = newAssignments;
 
+    const scenarioSnapshot: ProjectSnapshot = {
+      tasksData: tasksNext,
+      groups: groupsNext,
+      roles: projectCatalog.roles,
+      taskTypes: projectCatalog.taskTypes,
+      workNorms: projectCatalog.workNorms,
+      epicTemplates,
+      resources: projectCatalog.resources,
+      resourceRates: projectCatalog.resourceRates,
+      resourceLoads: projectCatalog.resourceLoads,
+      resourcePayments: projectCatalog.resourcePayments,
+      serviceExpenses,
+      assignments: assignmentsNext,
+      resourceCalendars: projectCatalog.resourceCalendars,
+      reportingPeriods: canonicalReportingPeriods,
+      weeklyProfile,
+      weeklyReportHistory,
+      weeklyReportLineConfig,
+      projectStartDate: convertedProjectStartDate,
+      projectName,
+    };
+
     if (options?.saveAsPlan) {
+      const savedVersion = await saveSnapshotAsPeriodPlanVersion({
+        snapshot: scenarioSnapshot,
+        label: `Сценарий: ${scenario.name}`,
+        rangeId: `scenario:${scenario.id}:${conversionSchedule.inputHash || Date.now()}`,
+        source: "scenario_snapshot",
+        versionKind: "scenario",
+        manifest: {
+          savedFrom: "scenario",
+          scenarioId: scenario.id,
+          scenarioName: scenario.name,
+          scheduleInputHash: conversionSchedule.inputHash,
+          forecastStart: conversionSchedule.forecastStart,
+          forecastFinish: conversionSchedule.forecastFinish,
+          planningMode: conversionSchedule.planningMode ?? "none",
+        },
+      });
+      if (!savedVersion) return false;
+
+      if (options.saveOnly) {
+        setScenarioPlanVersionNotice(`Сценарий «${scenario.name}» сохранен как версия плана.`);
+        return true;
+      }
+
       const baselineName = `Plan (Scenario) ${scenario.name} ${formatDateTimeStamp(new Date())}`;
-      const baselineSnapshot: ProjectSnapshot = {
-        tasksData: tasksNext,
-        groups: groupsNext,
-        roles: projectCatalog.roles,
-        taskTypes: projectCatalog.taskTypes,
-        workNorms: projectCatalog.workNorms,
-        epicTemplates,
-        resources: projectCatalog.resources,
-        resourceRates: projectCatalog.resourceRates,
-        resourceLoads: projectCatalog.resourceLoads,
-        resourcePayments: projectCatalog.resourcePayments,
-        serviceExpenses,
-        assignments: assignmentsNext,
-        resourceCalendars: projectCatalog.resourceCalendars,
-        reportingPeriods: canonicalReportingPeriods,
-        weeklyProfile,
-        weeklyReportHistory,
-        weeklyReportLineConfig,
-        projectStartDate: convertedProjectStartDate,
-        projectName,
-      };
-      await createPlanBaseline(baselineName, baselineSnapshot, projectId);
+      await createPlanBaseline(baselineName, scenarioSnapshot, projectId);
       await refreshPlanBaselines();
     }
 
@@ -15840,18 +15950,21 @@ function ProjectApp() {
   const updateVisibleDayRange = useCallback(() => {
     const container = ganttScrollRef.current;
     if (!container) return;
-    const viewportWidth = Math.max(0, container.clientWidth - TASK_NAME_WIDTH);
-    const start = Math.max(0, Math.floor(container.scrollLeft / DAY_WIDTH) - 6);
-    const end = Math.min(
-      Math.max(0, totalTimelineColumns - 1),
-      Math.ceil((container.scrollLeft + viewportWidth) / DAY_WIDTH) + 6
-    );
+    const nextRange = computeVisibleTimelineRange({
+      totalColumns: totalTimelineColumns,
+      scrollLeft: container.scrollLeft,
+      containerClientWidth: container.clientWidth,
+      stickyWidth: TASK_NAME_WIDTH,
+      columnWidth: DAY_WIDTH,
+    });
+    if (!nextRange) return;
     setVisibleDayRange(prev =>
-      prev.start === start && prev.end === end ? prev : { start, end }
+      prev.start === nextRange.start && prev.end === nextRange.end ? prev : nextRange
     );
   }, [totalTimelineColumns]);
 
   useEffect(() => {
+    if (activeTab !== "gantt" && activeTab !== "timeline") return;
     updateVisibleDayRange();
     const container = ganttScrollRef.current;
     if (!container) return;
@@ -15864,15 +15977,19 @@ function ProjectApp() {
     };
     container.addEventListener('scroll', handleUpdate);
     window.addEventListener('resize', handleUpdate);
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(handleUpdate);
+    resizeObserver?.observe(container);
+    handleUpdate();
     return () => {
       container.removeEventListener('scroll', handleUpdate);
       window.removeEventListener('resize', handleUpdate);
+      resizeObserver?.disconnect();
       if (visibleRangeRafRef.current) {
         cancelAnimationFrame(visibleRangeRafRef.current);
       }
       visibleRangeRafRef.current = null;
     };
-  }, [updateVisibleDayRange]);
+  }, [activeTab, updateVisibleDayRange]);
 
   const visibleTimelineColumns = useMemo(() => {
     const start = Math.max(0, visibleDayRange.start);
@@ -25799,22 +25916,43 @@ function ProjectApp() {
           <div className="space-y-4 p-4 xl:p-6">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Сценарии оценки</h3>
-              <button
-                onClick={() => {
-                  refreshScenarios();
-                  handleCreateNewScenario();
-                }}
-                disabled={isProjectArchived}
-                className="inline-flex items-center gap-1 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
-              >
-                <Plus className="w-3 h-3" />
-                Новый сценарий
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentProjectAsPlanVersion}
+                  disabled={isProjectArchived || isActionBusy("scenarios-save-current-plan")}
+                  aria-busy={isActionBusy("scenarios-save-current-plan")}
+                  className={`inline-flex items-center gap-1 rounded border border-brand-gray bg-white px-3 py-1 text-xs text-brand-black hover:bg-surface-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy("scenarios-save-current-plan"))}`}
+                >
+                  {isActionBusy("scenarios-save-current-plan") ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Save className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  Текущий проект как план
+                </button>
+                <button
+                  onClick={() => {
+                    refreshScenarios();
+                    handleCreateNewScenario();
+                  }}
+                  disabled={isProjectArchived}
+                  className="inline-flex items-center gap-1 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
+                >
+                  <Plus className="w-3 h-3" />
+                  Новый сценарий
+                </button>
+              </div>
             </div>
 
             {scenarioError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-600">
                 {scenarioError}
+              </div>
+            )}
+            {scenarioPlanVersionNotice && (
+              <div className="p-3 bg-green-50 border border-green-200 rounded text-xs text-green-700">
+                {scenarioPlanVersionNotice}
               </div>
             )}
 
@@ -27473,6 +27611,25 @@ function ProjectApp() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void runWithBusy(`scenarios-save-plan:${scenario.id}`, async () => {
+                                await convertScenarioToProject(scenario.id, { saveAsPlan: true, saveOnly: true });
+                              });
+                            }}
+                            disabled={isProjectArchived || isActionBusy(`scenarios-save-plan:${scenario.id}`)}
+                            aria-busy={isActionBusy(`scenarios-save-plan:${scenario.id}`)}
+                            className={`inline-flex items-center gap-2 px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy(`scenarios-save-plan:${scenario.id}`))}`}
+                            title="Сохранить сценарий как версию плана без замены задач проекта"
+                          >
+                            {isActionBusy(`scenarios-save-plan:${scenario.id}`) ? (
+                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Save className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            <span>Сохранить как план</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {

@@ -22,11 +22,13 @@ const task = (overrides: Partial<Task>): Task => ({
 });
 
 describe("period planning freeze policy", () => {
-  it("fixes tasks strictly before boundary", () => {
+  it("fixes done tasks strictly before boundary", () => {
     const result = classifyTaskForPeriodPlanning({
       task: task({
         startDate: new Date("2026-05-01T00:00:00.000Z"),
         duration: 3,
+        status: "done",
+        progress: 100,
       }),
       freezeMode: "boundary",
       freezeBoundary: new Date("2026-05-04T00:00:00.000Z"),
@@ -34,6 +36,59 @@ describe("period planning freeze policy", () => {
 
     expect(result.scope).toBe("fixed");
     expect(result.fixedReason).toBe("before_boundary");
+  });
+
+  it("keeps fully planned todo tasks before boundary fixed", () => {
+    const result = classifyTaskForPeriodPlanning({
+      task: task({
+        startDate: new Date("2026-05-01T00:00:00.000Z"),
+        duration: 3,
+        status: "todo",
+        work: 24,
+      }),
+      freezeMode: "boundary",
+      freezeBoundary: new Date("2026-05-04T00:00:00.000Z"),
+    });
+
+    expect(result.scope).toBe("fixed");
+    expect(result.remainingHours).toBe(0);
+    expect(result.fixedReason).toBe("before_boundary");
+  });
+
+  it("replans only the part of a planned task after boundary", () => {
+    const result = classifyTaskForPeriodPlanning({
+      task: task({
+        startDate: new Date("2026-05-01T00:00:00.000Z"),
+        duration: 4,
+        status: "todo",
+        work: 32,
+      }),
+      freezeMode: "boundary",
+      freezeBoundary: new Date("2026-05-03T00:00:00.000Z"),
+    });
+
+    expect(result.scope).toBe("remainder");
+    expect(result.remainingHours).toBe(16);
+    expect(result.fixedReason).toBe(null);
+  });
+
+  it("keeps actual and planned time before boundary while replanning in-progress remainder", () => {
+    const result = classifyTaskForPeriodPlanning({
+      task: task({
+        startDate: new Date("2026-05-01T00:00:00.000Z"),
+        duration: 4,
+        status: "in-progress",
+        work: 32,
+        progress: 10,
+      }),
+      freezeMode: "boundary",
+      freezeBoundary: new Date("2026-05-03T00:00:00.000Z"),
+      assignments: [{ taskId: "task-1", resourceId: "res-1", units: 100, actualHours: 4 }],
+    });
+
+    expect(result.scope).toBe("remainder");
+    expect(result.remainingHours).toBe(16);
+    expect(result.fixedReason).toBe(null);
   });
 
   it("includes boundary date in recalculation", () => {

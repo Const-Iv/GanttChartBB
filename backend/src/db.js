@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
+const { buildPeriodPlanPayload } = require("./periodPlans");
 
 const {
   normalizePlannedDailyHours: normalizeSharedPlannedDailyHours,
@@ -1493,6 +1494,62 @@ const createPeriodPlanVersion = (input, projectId) => {
   return loadPeriodPlanVersion(id, projectId);
 };
 
+const normalizePeriodPlanVersionKind = (value) => {
+  const normalized = String(value || "").trim();
+  return ["day", "week", "cycle", "quarter", "custom"].includes(normalized) ? normalized : "custom";
+};
+
+const createPeriodReplanVersion = ({
+  id,
+  projectId,
+  snapshot,
+  input,
+  source,
+  versionKind,
+  baselineVersionId,
+  createdAt,
+}) => {
+  const kind = normalizePeriodPlanVersionKind(input.periodKind);
+  const startDate = normalizeDateString(input.startDate);
+  const endDate = normalizeDateString(input.endDate);
+  const range = {
+    id: String(input.rangeId || `${kind}:${startDate}:${endDate}`),
+    kind,
+    label: String(input.periodLabel || "Period plan"),
+    startDate,
+    endDate,
+  };
+  const payload = {
+    ...buildPeriodPlanPayload({ snapshot, range, generatedAt: new Date(createdAt) }),
+    snapshot,
+    versionKind,
+    baselineVersionId: baselineVersionId || null,
+    manifest: isPlainObject(input.manifest) ? input.manifest : null,
+  };
+  db.prepare(`
+    INSERT INTO period_plan_versions (
+      id, project_id, kind, range_id, label, status, baseline_id, source,
+      start_date, end_date, payload, markdown, created_at, updated_at, published_at
+    )
+    VALUES (?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    projectId,
+    kind,
+    range.id,
+    range.label,
+    baselineVersionId || id,
+    source,
+    normalizeDateString(payload.range.startDate),
+    normalizeDateString(payload.range.endDate),
+    toJson(payload, {}),
+    String(payload.markdown || ""),
+    createdAt,
+    createdAt,
+    createdAt
+  );
+};
+
 const loadPeriodPlanVersion = (id, projectId) => {
   if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
@@ -1611,6 +1668,28 @@ const getLatestActivePeriodReplanId = (projectId) => {
   return row?.id ?? null;
 };
 
+const assertPeriodReplanManifestIsApplicable = (input) => {
+  if (!isPlainObject(input.manifest)) return;
+  if (input.previewHash && input.manifest.previewHash && String(input.previewHash) !== String(input.manifest.previewHash)) {
+    throw new Error("Period replan preview hash does not match manifest.");
+  }
+  const budgetConstraints = Array.isArray(input.manifest.budgetConstraints)
+    ? input.manifest.budgetConstraints
+    : [];
+  const exceededBudget = budgetConstraints.find((constraint) => {
+    if (!isPlainObject(constraint)) return false;
+    const remainingBudget = Number(constraint.remainingBudget);
+    if (Number.isFinite(remainingBudget)) return remainingBudget < -0.005;
+    const budgetLimit = Number(constraint.budgetLimit);
+    const totalCost = Number(constraint.totalCost);
+    return Number.isFinite(budgetLimit) && Number.isFinite(totalCost) && totalCost - budgetLimit > 0.005;
+  });
+  if (exceededBudget) {
+    const label = String(exceededBudget.label || exceededBudget.id || "period");
+    throw new Error(`Period budget constraint exceeded for ${label}.`);
+  }
+};
+
 const applyPeriodReplan = (input, projectId) => {
   if (!input || typeof input !== "object") {
     throw new Error("Missing period replan payload.");
@@ -1618,12 +1697,45 @@ const applyPeriodReplan = (input, projectId) => {
   if (!isProjectSnapshotPayload(input.beforeSnapshot) || !isProjectSnapshotPayload(input.afterProjectState)) {
     throw new Error("Invalid period replan snapshot payload.");
   }
+  assertPeriodReplanManifestIsApplicable(input);
   assertProjectWritable(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const id = input.id || `period-replan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const budgetTotal = Number.isFinite(input.budgetTotal) ? input.budgetTotal : 0;
+  const beforeVersionId = `${id}-before`;
+  const afterVersionId = `${id}-after`;
+  const baselineVersionId = typeof input.baselineVersionId === "string" && input.baselineVersionId.trim()
+    ? input.baselineVersionId.trim()
+    : beforeVersionId;
+  const summary = {
+    ...(isPlainObject(input.summary) ? input.summary : {}),
+    beforeVersionId,
+    afterVersionId,
+    baselineVersionId,
+    manifest: isPlainObject(input.manifest) ? input.manifest : null,
+  };
   const transaction = db.transaction(() => {
+    createPeriodReplanVersion({
+      id: beforeVersionId,
+      projectId: resolvedProjectId,
+      snapshot: input.beforeSnapshot,
+      input,
+      source: "period_replan_before",
+      versionKind: "before_replan",
+      baselineVersionId,
+      createdAt,
+    });
+    createPeriodReplanVersion({
+      id: afterVersionId,
+      projectId: resolvedProjectId,
+      snapshot: input.afterProjectState,
+      input,
+      source: "period_replan_after",
+      versionKind: "after_replan",
+      baselineVersionId,
+      createdAt,
+    });
     db.prepare(`
       INSERT INTO period_replans (
         id, project_id, created_at, applied_by, period_kind, period_label,
@@ -1648,7 +1760,7 @@ const applyPeriodReplan = (input, projectId) => {
       normalizeDateString(input.newDeadline),
       input.previewHash ? String(input.previewHash) : null,
       toJson(Array.isArray(input.warnings) ? input.warnings : [], []),
-      toJson(input.summary || {}, {}),
+      toJson(summary, {}),
       toJson(input.beforeSnapshot, {})
     );
     saveProjectState(input.afterProjectState, resolvedProjectId);

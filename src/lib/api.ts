@@ -167,6 +167,10 @@ type PeriodPlanVersionDto = PeriodPlanVersionSummaryDto & {
     dateRows: PeriodPlanDateRowDto[];
     groupRows: PeriodPlanGroupRowDto[];
     markdown: string;
+    snapshot?: ProjectSnapshotDto;
+    versionKind?: PeriodPlanVersion["payload"]["versionKind"];
+    baselineVersionId?: string | null;
+    manifest?: Record<string, unknown> | null;
   };
   markdown: string;
 };
@@ -228,7 +232,21 @@ type ProjectWorkspacePlanBaselineDto = {
   state: ProjectSnapshotDto;
 };
 
-const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
+const parseDateKeyString = (value: string): Date => {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, (month || 1) - 1, day || 1);
+};
+
+const toIso = (value?: Date | string | number | null) => {
+  if (!value) return null;
+  const date =
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? parseDateKeyString(value)
+      : value instanceof Date
+        ? value
+        : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+};
 const fromIso = (value?: string | null) => (value ? new Date(value) : null);
 const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
 const normalizeSegmentStatus = (value: string | null | undefined): TaskSegment["status"] => {
@@ -575,6 +593,8 @@ const deserializePeriodPlanVersion = (item: PeriodPlanVersionDto): PeriodPlanVer
   payload: {
     ...item.payload,
     range: deserializePeriodPlanRange(item.payload.range),
+    snapshot: item.payload.snapshot ? deserializeSnapshot(item.payload.snapshot) : undefined,
+    manifest: item.payload.manifest ?? undefined,
   },
   markdown: item.markdown,
 });
@@ -674,6 +694,7 @@ export type PeriodReplanSummary = {
 };
 
 export type ApplyPeriodReplanInput = {
+  baselineVersionId?: string | null;
   periodKind: string;
   periodLabel: string;
   startDate: string;
@@ -686,6 +707,7 @@ export type ApplyPeriodReplanInput = {
   previewHash: string;
   warnings: string[];
   summary: Record<string, unknown>;
+  manifest?: Record<string, unknown> | null;
   beforeSnapshot: ProjectSnapshot;
   afterProjectState: ProjectSnapshot;
 };
@@ -1186,12 +1208,12 @@ export const deletePlanBaseline = async (id: string, projectId?: string): Promis
 // ============ Period Plan Versions ============
 
 export const listPeriodPlanVersions = async (
-  kind: PeriodPlanKind,
+  kind?: PeriodPlanKind,
   projectId?: string
 ): Promise<PeriodPlanVersionSummary[]> => {
   try {
     const url = buildProjectUrl(`/api/period-plans`, projectId);
-    const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}kind=${encodeURIComponent(kind)}`);
+    const response = await fetch(kind ? `${url}${url.includes("?") ? "&" : "?"}kind=${encodeURIComponent(kind)}` : url);
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items)
@@ -1200,6 +1222,42 @@ export const listPeriodPlanVersions = async (
   } catch (error) {
     console.warn("Не удалось загрузить версии планов команды.", error);
     return [];
+  }
+};
+
+export const createPeriodPlanSnapshotVersion = async (
+  input: {
+    kind: PeriodPlanKind;
+    rangeId: string;
+    label: string;
+    startDate: string;
+    endDate: string;
+    baselineVersionId?: string | null;
+    snapshot?: ProjectSnapshot;
+    source?: "manual_snapshot" | "scenario_snapshot";
+    versionKind?: string;
+    manifest?: Record<string, unknown> | null;
+  },
+  projectId?: string
+): Promise<PeriodPlanVersion | null> => {
+  try {
+    const { snapshot, ...rest } = input;
+    const response = await fetch(buildProjectUrl("/api/period-plans/snapshot", projectId), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...rest,
+        snapshot: snapshot ? serializeSnapshot(snapshot) : undefined,
+      }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.item ? deserializePeriodPlanVersion(payload.item as PeriodPlanVersionDto) : null;
+  } catch (error) {
+    console.warn("Не удалось сохранить версию текущего плана.", error);
+    return null;
   }
 };
 

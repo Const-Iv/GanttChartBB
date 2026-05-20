@@ -102,7 +102,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
 
   const refreshVersions = useCallback(
     async (preferredId?: string) => {
-      const items = await listPeriodPlanVersions(kind, projectId);
+      const items = (await listPeriodPlanVersions(kind, projectId)).filter((item) => item.source === "generated");
       setVersions(items);
 
       const nextSummary =

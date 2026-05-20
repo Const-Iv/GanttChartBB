@@ -210,7 +210,7 @@ export type TaskViolation =
 
 export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";
 
-export type PeriodPlanKind = "day" | "week" | "cycle" | "quarter";
+export type PeriodPlanKind = "day" | "week" | "cycle" | "quarter" | "custom";
 
 export type PeriodPlanVersionStatus = "draft" | "published" | "archived";
 
@@ -310,6 +310,10 @@ export interface PeriodPlanVersion extends PeriodPlanVersionSummary {
     dateRows: PeriodPlanDateRow[];
     groupRows: PeriodPlanGroupRow[];
     markdown: string;
+    snapshot?: ProjectSnapshot;
+    versionKind?: "manual" | "initial" | "before_replan" | "after_replan" | string;
+    baselineVersionId?: string | null;
+    manifest?: Record<string, unknown>;
   };
   markdown: string;
 }

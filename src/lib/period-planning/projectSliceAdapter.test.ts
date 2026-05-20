@@ -114,6 +114,53 @@ describe("period planning project slice adapter", () => {
     ]);
   });
 
+  it("keeps planned time before boundary and only includes unfinished remainders", () => {
+    const result = adaptProjectSliceToScenarioInput({
+      snapshot: snapshot([
+        task({
+          id: "before-todo",
+          name: "Before todo",
+          startDate: new Date("2026-05-10T00:00:00.000Z"),
+          duration: 2,
+          status: "todo",
+          order: 1,
+        }),
+        task({
+          id: "split-todo",
+          name: "Split todo",
+          startDate: new Date("2026-05-16T00:00:00.000Z"),
+          duration: 4,
+          status: "todo",
+          work: 32,
+          order: 2,
+        }),
+        task({
+          id: "done-before",
+          name: "Done before",
+          startDate: new Date("2026-05-12T00:00:00.000Z"),
+          duration: 2,
+          status: "done",
+          progress: 100,
+          order: 3,
+        }),
+      ]),
+      request: {
+        ...request,
+        freezeMode: "boundary",
+        freezeBoundary: "2026-05-18",
+      },
+    });
+
+    expect(result.lines.map((line) => line.id)).toEqual(["period-task-split-todo"]);
+    expect(result.lines[0]).toMatchObject({
+      id: "period-task-split-todo",
+      customHoursPerUnit: 16,
+    });
+    expect(result.freezeResults.find((item) => item.taskId === "before-todo")?.scope).toBe("fixed");
+    expect(result.freezeResults.find((item) => item.taskId === "split-todo")?.scope).toBe("remainder");
+    expect(result.freezeResults.find((item) => item.taskId === "done-before")?.scope).toBe("fixed");
+  });
+
   it("keeps dependency from fixed predecessor as earliest start constraint", () => {
     const result = adaptProjectSliceToScenarioInput({
       snapshot: snapshot([

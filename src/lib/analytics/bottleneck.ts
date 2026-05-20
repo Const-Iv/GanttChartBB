@@ -13,6 +13,8 @@ import type {
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 const DEFAULT_WEEKLY_HOURS = 40;
+const DEADLINE_IMPACT_ROW_LIMIT = 3;
+const DEADLINE_IMPACT_EXACT_SIMULATION_LIMIT = 40;
 
 type DailyHoursMap = Map<string, Record<string, number>>;
 
@@ -256,6 +258,90 @@ const cloneTaskForSimulation = (task: Task): Task => ({
     startDate: new Date(segment.startDate),
   })),
 });
+
+const compareDeadlineImpactRows = (
+  left: BottleneckDeadlineImpactRow,
+  right: BottleneckDeadlineImpactRow
+) => {
+  if (right.deadlineShiftDays !== left.deadlineShiftDays) {
+    return right.deadlineShiftDays - left.deadlineShiftDays;
+  }
+  if (right.taskWorkHours !== left.taskWorkHours) {
+    return right.taskWorkHours - left.taskWorkHours;
+  }
+  return left.order - right.order;
+};
+
+const estimateCriticalTaskDeadlineShiftDays = (task: Task) => {
+  const currentFinish = getTaskFinishDate(task);
+  const extendedFinish = getTaskFinishDate({
+    ...task,
+    earlyFinish: undefined,
+    duration: Math.max(1, (task.duration || 1) + 1),
+  });
+  const shiftDays = Math.round(
+    (normalizeDate(extendedFinish).getTime() - normalizeDate(currentFinish).getTime()) / ONE_DAY_MS
+  );
+  return Math.max(1, shiftDays);
+};
+
+const buildEstimatedDeadlineImpactRows = (
+  candidates: Task[],
+  getTaskWorkHours: (task: Task) => number
+) =>
+  candidates
+    .map((candidate) => ({
+      taskId: candidate.id,
+      taskName: candidate.name,
+      deadlineShiftDays: estimateCriticalTaskDeadlineShiftDays(candidate),
+      taskWorkHours: round2(getTaskWorkHours(candidate)),
+      order: candidate.order,
+    }))
+    .sort(compareDeadlineImpactRows)
+    .slice(0, DEADLINE_IMPACT_ROW_LIMIT);
+
+const buildExactDeadlineImpactRows = (params: {
+  candidates: Task[];
+  tasksForSchedule: Task[];
+  projectStartDate: Date;
+  baselineDeadline: Date;
+  getTaskWorkHours: (task: Task) => number;
+}) => {
+  const {
+    candidates,
+    tasksForSchedule,
+    projectStartDate,
+    baselineDeadline,
+    getTaskWorkHours,
+  } = params;
+  const rows: BottleneckDeadlineImpactRow[] = [];
+
+  candidates.forEach((candidate) => {
+    const simulationInput = tasksForSchedule.map(cloneTaskForSimulation);
+    const target = simulationInput.find((task) => task.id === candidate.id);
+    if (!target) return;
+    target.duration = Math.max(1, (target.duration || 1) + 1);
+
+    const simulated = calculateSchedule(simulationInput, projectStartDate);
+    if (simulated.length === 0) return;
+    const simulatedDeadlineMs = Math.max(
+      ...simulated.map((task) => normalizeDate(getTaskFinishDate(task)).getTime())
+    );
+    const simulatedDeadline = new Date(simulatedDeadlineMs);
+    const shiftDays = Math.round((simulatedDeadline.getTime() - baselineDeadline.getTime()) / ONE_DAY_MS);
+    if (shiftDays <= 0) return;
+
+    rows.push({
+      taskId: candidate.id,
+      taskName: candidate.name,
+      deadlineShiftDays: shiftDays,
+      taskWorkHours: round2(getTaskWorkHours(candidate)),
+      order: candidate.order,
+    });
+  });
+
+  return rows.sort(compareDeadlineImpactRows).slice(0, DEADLINE_IMPACT_ROW_LIMIT);
+};
 
 const getDefaultTaskWorkHours = (task: Task) => {
   if (typeof task.work === "number" && task.work > 0) return task.work;
@@ -664,7 +750,7 @@ export const buildBottleneckAnalysis = (
     });
   }
 
-  const deadlineImpactRows: BottleneckDeadlineImpactRow[] = [];
+  let deadlineImpactRows: BottleneckDeadlineImpactRow[] = [];
   if (mode === "hybrid_forecast") {
     const candidates = tasks
       .filter((task) => !task.isParent)
@@ -672,40 +758,16 @@ export const buildBottleneckAnalysis = (
       .filter((task) => task.status !== "done" && (task.progress || 0) < 100);
 
     const baselineDeadline = normalizeDate(projectDeadline);
-
-    candidates.forEach((candidate) => {
-      const simulationInput = tasksForSchedule.map(cloneTaskForSimulation);
-      const target = simulationInput.find((task) => task.id === candidate.id);
-      if (!target) return;
-      target.duration = Math.max(1, (target.duration || 1) + 1);
-
-      const simulated = calculateSchedule(simulationInput, projectStartDate);
-      if (simulated.length === 0) return;
-      const simulatedDeadlineMs = Math.max(
-        ...simulated.map((task) => normalizeDate(getTaskFinishDate(task)).getTime())
-      );
-      const simulatedDeadline = new Date(simulatedDeadlineMs);
-      const shiftDays = Math.round((simulatedDeadline.getTime() - baselineDeadline.getTime()) / ONE_DAY_MS);
-      if (shiftDays <= 0) return;
-
-      deadlineImpactRows.push({
-        taskId: candidate.id,
-        taskName: candidate.name,
-        deadlineShiftDays: shiftDays,
-        taskWorkHours: round2(getTaskWorkHours(candidate)),
-        order: candidate.order,
-      });
-    });
-
-    deadlineImpactRows.sort((left, right) => {
-      if (right.deadlineShiftDays !== left.deadlineShiftDays) {
-        return right.deadlineShiftDays - left.deadlineShiftDays;
-      }
-      if (right.taskWorkHours !== left.taskWorkHours) {
-        return right.taskWorkHours - left.taskWorkHours;
-      }
-      return left.order - right.order;
-    });
+    deadlineImpactRows =
+      candidates.length > DEADLINE_IMPACT_EXACT_SIMULATION_LIMIT
+        ? buildEstimatedDeadlineImpactRows(candidates, getTaskWorkHours)
+        : buildExactDeadlineImpactRows({
+            candidates,
+            tasksForSchedule,
+            projectStartDate,
+            baselineDeadline,
+            getTaskWorkHours,
+          });
   }
 
   const heatmapColumns = buildHeatmapColumns({ reportingPeriods, analysisRange });
@@ -789,7 +851,7 @@ export const buildBottleneckAnalysis = (
     cpWindowEnd,
     cpRows,
     backlogRows,
-    deadlineImpactRows: mode === "hybrid_forecast" ? deadlineImpactRows.slice(0, 3) : [],
+    deadlineImpactRows: mode === "hybrid_forecast" ? deadlineImpactRows : [],
     heatmapColumns,
     heatmapRows,
   };

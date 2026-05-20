@@ -1,17 +1,18 @@
 "use client";
 
-import { Check, Loader2, Play, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Loader2, Play, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
+import PeriodPlanningPreviewDialog from "@/app/_components/PeriodPlanningPreviewDialog";
 import {
   applyPeriodReplan,
+  createPeriodPlanSnapshotVersion,
   listPeriodReplans,
-  loadProjectState,
-  rollbackPeriodReplan,
+  listPeriodPlanVersions,
+  loadPeriodPlanVersion,
   type PeriodReplanSummary,
 } from "@/lib/api";
-import { applyPeriodPlanScheduleToSnapshot, type ApplyPeriodPlanResult } from "@/lib/period-planning/applyPeriodPlan";
 import {
   createCustomPeriodPlanningRange,
   createPeriodPlanningBudgetRows,
@@ -19,19 +20,22 @@ import {
   getPeriodPlanningRangeDurationDays,
   resolvePeriodPlanningReportingPeriods,
   updatePeriodPlanningBudgetRow,
+  type PeriodPlanningBudgetSource,
 } from "@/lib/period-planning/budgetBreakdown";
 import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
-import { calculatePeriodPlanScenarioSchedule } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
+import { compareCurrentPlanToVersion } from "@/lib/period-planning/planVersionComparison";
 import type {
   PeriodPlanningAvailabilityDraft,
   PeriodPlanningAvailabilityType,
   PeriodPlanningBudgetRow,
+  PeriodPlanningDecisionReviewItemStatus,
+  PeriodPlanningDeadlineDriver,
   PeriodPlanningFreezeMode,
   PeriodPlanningKind,
   PeriodPlanningPreview,
   PeriodPlanningRequest,
 } from "@/lib/period-planning/types";
-import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
+import type { PeriodPlanKind, PeriodPlanVersion, PeriodPlanVersionSummary, ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 
 type PeriodPlanningPanelProps = {
   projectId?: string;
@@ -39,10 +43,6 @@ type PeriodPlanningPanelProps = {
   onSnapshotApplied: (snapshot: ProjectSnapshot) => void;
   disabled?: boolean;
 };
-
-type PeriodPlanningApplyCalculation =
-  | { ok: true; result: Extract<ApplyPeriodPlanResult, { ok: true }> }
-  | { ok: false; reason: string };
 
 const PERIOD_KIND_OPTIONS: Array<{ value: PeriodPlanningKind; label: string }> = [
   { value: "week", label: "Отчетная неделя" },
@@ -84,9 +84,103 @@ const formatMoney = (value: number): string =>
 const formatNumberInput = (value: number): string =>
   Number.isFinite(value) ? String(Number(value.toFixed(2))) : "0";
 
+const formatCalendarDays = (value: number): string => `${Math.abs(value)} календ. дн.`;
+
+const formatSignedCalendarDays = (value: number | null): string => {
+  if (value === null) return "—";
+  return `${value > 0 ? "+" : ""}${value} дн.`;
+};
+
+const formatSignedMoney = (value: number): string => {
+  const formatted = formatMoney(Math.abs(value));
+  if (value > 0) return `+${formatted}`;
+  if (value < 0) return `-${formatted}`;
+  return formatted;
+};
+
+const formatWorkHours = (value: number): string =>
+  `${new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  }).format(Number.isFinite(value) ? Math.max(0, value) : 0)} ч`;
+
+const getDeadlineExplanationSummary = (preview: PeriodPlanningPreview): string => {
+  const explanation = preview.deadlineExplanation;
+  const moveSummary = `${explanation.movedEarlierCount} раньше, ${explanation.movedLaterCount} позже, ${explanation.unchangedCount} без изменения`;
+  if (explanation.status === "shortened") {
+    return `Дедлайн стал раньше на ${formatCalendarDays(explanation.savedCalendarDays)}: пересчитано ${explanation.recalculatedTaskCount} задач (${moveSummary}).`;
+  }
+  if (explanation.status === "extended") {
+    return `Дедлайн стал позже на ${formatCalendarDays(explanation.delayedCalendarDays)}: пересчитано ${explanation.recalculatedTaskCount} задач (${moveSummary}).`;
+  }
+  if (explanation.status === "unchanged") {
+    return `Дедлайн не изменился: пересчитано ${explanation.recalculatedTaskCount} задач (${moveSummary}).`;
+  }
+  return "Недостаточно данных, чтобы сравнить старый дедлайн с новым прогнозом.";
+};
+
+const getDeadlineDriverDeltaLabel = (driver: PeriodPlanningDeadlineDriver): string => {
+  if (driver.savedCalendarDays > 0) return `сократило на ${formatCalendarDays(driver.savedCalendarDays)}`;
+  if (driver.delayedCalendarDays > 0) return `увеличило на ${formatCalendarDays(driver.delayedCalendarDays)}`;
+  return "без сдвига";
+};
+
+const getDeadlineDriverScopeLabel = (driver: PeriodPlanningDeadlineDriver): string => {
+  if (driver.scope === "remainder") return "пересчитан остаток";
+  if (driver.scope === "full") return "пересчитана целиком";
+  return "зафиксирована";
+};
+
+const getDeadlineDriverStatusLabel = (driver: PeriodPlanningDeadlineDriver): string => {
+  if (driver.taskStatus === "done") return "завершена";
+  if (driver.taskStatus === "in-progress") return "в работе";
+  return "не начата";
+};
+
+const getCalculationModeDetail = (preview: PeriodPlanningPreview): string => {
+  if (preview.calculationMode === "large_slice") {
+    return `Учтены все ${preview.calculationLineCount} задач. Сводки выше и apply строятся по полному срезу; таблица изменений ниже ограничена первыми 20 строками только для аудита.`;
+  }
+  if (preview.calculationMode === "standard") {
+    const iterationText = preview.calculationIterationCount
+      ? ` Итераций расчета: ${preview.calculationIterationCount}.`
+      : "";
+    return `Учтены все ${preview.calculationLineCount} задач.${iterationText}`;
+  }
+  return "В выбранном периоде не найдено будущих задач для пересчета.";
+};
+
+const getDecisionReviewItemClassName = (status: PeriodPlanningDecisionReviewItemStatus): string => {
+  if (status === "blocked") return "border-red-200 bg-red-50 text-red-800";
+  if (status === "warning") return "border-amber-200 bg-amber-50 text-amber-800";
+  if (status === "ok") return "border-green-200 bg-green-50 text-green-800";
+  return "border-brand-gray bg-white text-brand-black/70";
+};
+
+const getDecisionReviewStatusLabel = (status: PeriodPlanningDecisionReviewItemStatus): string => {
+  if (status === "blocked") return "Блокер";
+  if (status === "warning") return "Риск";
+  if (status === "ok") return "OK";
+  return "Инфо";
+};
+
 const normalizeBudgetInput = (value: string): number => {
   const parsed = Number(value);
   return Math.max(0, Number.isFinite(parsed) ? parsed : 0);
+};
+
+const getBudgetRowsTotal = (rows: PeriodPlanningBudgetRow[]): number =>
+  Number(rows.reduce((sum, row) => sum + row.budget, 0).toFixed(2));
+
+const getPreviewBudgetDeficit = (preview: PeriodPlanningPreview): number =>
+  preview.budgetDiagnostics.reduce((sum, diagnostic) => sum + Math.max(0, -diagnostic.remainingBudget), 0);
+
+const getVerifiedPreviewSummary = (preview: PeriodPlanningPreview): string => {
+  const delta = formatSignedCalendarDays(preview.deadlineExplanation.deltaCalendarDays);
+  const deficit = getPreviewBudgetDeficit(preview);
+  const deficitText = deficit > 0 ? `дефицит ${formatMoney(deficit)}` : "дефицита бюджета нет";
+  const driverCount = preview.deadlineExplanation.deadlineHolderTasks.length;
+  return `Preview проверен: дедлайн ${formatDateLabel(preview.oldDeadline)} → ${formatDateLabel(preview.newDeadline)} (${delta}), ${deficitText}, ${driverCount} задач держат дедлайн.`;
 };
 
 const waitForUiPaint = () =>
@@ -98,37 +192,6 @@ const waitForUiPaint = () =>
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
   });
 
-const calculatePeriodPlanApplication = (
-  snapshot: ProjectSnapshot,
-  request: PeriodPlanningRequest,
-): PeriodPlanningApplyCalculation => {
-  const { slice, result } = calculatePeriodPlanScenarioSchedule({ snapshot, request });
-
-  if (!result) {
-    return { ok: false, reason: "Scenario engine не вернул расписание для применения." };
-  }
-
-  const unfixableErrors = result.unfixableErrors.length > 0
-    ? result.unfixableErrors
-    : result.schedule.unfixableErrors ?? [];
-  if (unfixableErrors.length > 0) {
-    return { ok: false, reason: unfixableErrors[0]?.message ?? "Расчет содержит неисправимые ошибки." };
-  }
-
-  const applyResult = applyPeriodPlanScheduleToSnapshot({
-    snapshot,
-    slice,
-    schedule: result.schedule,
-    freezeBoundary: request.freezeBoundary,
-  });
-
-  if (!applyResult.ok) {
-    return { ok: false, reason: applyResult.reason };
-  }
-
-  return { ok: true, result: applyResult };
-};
-
 const getReportingPeriodLabel = (period: ReportingPeriod): string =>
   `${period.label} · ${formatDateLabel(formatDateKey(period.startDate))}-${formatDateLabel(formatDateKey(period.endDate))}`;
 
@@ -137,6 +200,17 @@ const getResourceLabel = (resource: ProjectSnapshot["resources"][number] | undef
   const fullName = `${resource.firstName} ${resource.lastName}`.trim();
   return resource.nickname || fullName || fallback;
 };
+
+const getPlanVersionKindLabel = (version: PeriodPlanVersionSummary): string => {
+  if (version.source === "manual_snapshot") return "Слепок";
+  if (version.source === "scenario_snapshot") return "Сценарий";
+  if (version.source === "period_replan_before") return "До replan";
+  if (version.source === "period_replan_after") return "После replan";
+  return "План";
+};
+
+const toPeriodPlanKind = (kind: PeriodPlanningKind): PeriodPlanKind =>
+  kind === "custom" ? "custom" : kind;
 
 export default function PeriodPlanningPanel({
   projectId,
@@ -152,6 +226,7 @@ export default function PeriodPlanningPanel({
   const [budgetTotal, setBudgetTotal] = useState(0);
   const budgetTotalRef = useRef(budgetTotal);
   const [budgetRows, setBudgetRows] = useState<PeriodPlanningBudgetRow[]>([]);
+  const [budgetSource, setBudgetSource] = useState<PeriodPlanningBudgetSource>("planned");
   const [freezeMode, setFreezeMode] = useState<PeriodPlanningFreezeMode>("boundary");
   const [availabilityDrafts, setAvailabilityDrafts] = useState<PeriodPlanningAvailabilityDraft[]>([]);
   const [draftResourceId, setDraftResourceId] = useState("");
@@ -160,12 +235,28 @@ export default function PeriodPlanningPanel({
   const [draftType, setDraftType] = useState<PeriodPlanningAvailabilityType>("vacation");
   const [preview, setPreview] = useState<PeriodPlanningPreview | null>(null);
   const [previewFingerprint, setPreviewFingerprint] = useState("");
+  const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
+  const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [history, setHistory] = useState<PeriodReplanSummary[]>([]);
+  const [planVersions, setPlanVersions] = useState<PeriodPlanVersionSummary[]>([]);
+  const [selectedBaselineVersionId, setSelectedBaselineVersionId] = useState("");
+  const [selectedBaselineVersion, setSelectedBaselineVersion] = useState<PeriodPlanVersion | null>(null);
   const [isPreviewBusy, setIsPreviewBusy] = useState(false);
   const [isApplyBusy, setIsApplyBusy] = useState(false);
-  const [isRollbackBusy, setIsRollbackBusy] = useState(false);
+  const [isSnapshotBusy, setIsSnapshotBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPreview(null);
+    setPreviewFingerprint("");
+    setPreviewDialogOpen(false);
+    setReviewConfirmed(false);
+  }, [snapshot]);
+
+  useEffect(() => {
+    if (!preview) setPreviewDialogOpen(false);
+  }, [preview]);
 
   const activeResources = useMemo(
     () => snapshot.resources.filter((resource) => resource.isActive !== false),
@@ -216,24 +307,38 @@ export default function PeriodPlanningPanel({
   }, [currentRange]);
 
   const buildBudgetRows = useCallback(
-    (totalBudget: number) =>
+    (totalBudget: number, source: PeriodPlanningBudgetSource) =>
       createPeriodPlanningBudgetRows({
         kind,
         selectedPeriod,
         reportingPeriods: snapshot.reportingPeriods,
         totalBudget,
         customRange: currentRange,
+        budgetSource: source,
+        snapshot,
       }),
-    [currentRange, kind, selectedPeriod, snapshot.reportingPeriods],
+    [currentRange, kind, selectedPeriod, snapshot],
   );
 
-  const budgetStructureKey = `${kind}:${currentRange?.id ?? ""}:${currentRange?.startDate ?? ""}:${currentRange?.endDate ?? ""}:${selectedPeriod?.id ?? ""}:${snapshot.reportingPeriods.length}`;
+  const applyBudgetRows = useCallback(
+    (rows: PeriodPlanningBudgetRow[], source: PeriodPlanningBudgetSource) => {
+      const nextTotal = getBudgetRowsTotal(rows);
+      budgetTotalRef.current = nextTotal;
+      setBudgetRows(rows);
+      setBudgetTotal(nextTotal);
+      setBudgetSource(source);
+      setPreview(null);
+      setPreviewFingerprint("");
+      setReviewConfirmed(false);
+    },
+    [],
+  );
+
+  const budgetStructureKey = `${kind}:${currentRange?.id ?? ""}:${currentRange?.startDate ?? ""}:${currentRange?.endDate ?? ""}:${selectedPeriod?.id ?? ""}:${snapshot.reportingPeriods.length}:${snapshot.tasksData.length}:${snapshot.serviceExpenses.length}:${snapshot.resourceRates.length}`;
 
   useEffect(() => {
-    setBudgetRows(buildBudgetRows(budgetTotalRef.current));
-    setPreview(null);
-    setPreviewFingerprint("");
-  }, [budgetStructureKey, buildBudgetRows]);
+    applyBudgetRows(buildBudgetRows(budgetTotalRef.current, "planned"), "planned");
+  }, [budgetStructureKey, buildBudgetRows, applyBudgetRows]);
 
   const currentRequest = useMemo<PeriodPlanningRequest | null>(() => {
     if (!currentRange || !rangeIsValid) return null;
@@ -252,19 +357,18 @@ export default function PeriodPlanningPanel({
     [currentRequest],
   );
   const previewIsStale = Boolean(preview && previewFingerprint !== requestFingerprint);
-  const latestActiveReplanId = useMemo(
-    () => history.find((item) => item.status === "applied")?.id ?? null,
-    [history],
-  );
+  useEffect(() => {
+    if (previewIsStale) setReviewConfirmed(false);
+  }, [previewIsStale]);
   const freezeBoundaryLabel = currentRange ? formatDateLabel(currentRange.startDate) : "выбранной даты";
   const freezeModeTitle =
     freezeMode === "boundary" ? "Сейчас включена фиксация по дате." : "Сейчас включена фиксация по статусам.";
   const freezeModeExplanationItems =
     freezeMode === "boundary"
       ? [
-          `До ${freezeBoundaryLabel}: завершенные раньше работы не меняются.`,
-          `С ${freezeBoundaryLabel} и позже: план пересчитывается с учетом бюджета и отсутствий.`,
-          "Начатые раньше: прошлое сохраняется, пересчитывается остаток.",
+          `Завершенные до ${freezeBoundaryLabel}: не меняются.`,
+          `Запланированные до ${freezeBoundaryLabel}: факт и план до даты сохраняются.`,
+          `Остаток с ${freezeBoundaryLabel}: пересчитывается с учетом бюджета и отсутствий сотрудников.`,
         ]
       : [
           "done: не меняются.",
@@ -272,7 +376,7 @@ export default function PeriodPlanningPanel({
           "todo: пересчитываются целиком.",
         ];
   const totalBudgetFromRows = useMemo(
-    () => Number(budgetRows.reduce((sum, row) => sum + row.budget, 0).toFixed(2)),
+    () => getBudgetRowsTotal(budgetRows),
     [budgetRows],
   );
 
@@ -285,22 +389,89 @@ export default function PeriodPlanningPanel({
     void refreshHistory();
   }, [refreshHistory]);
 
+  const refreshPlanVersions = useCallback(
+    async (preferredId?: string) => {
+      const items = await listPeriodPlanVersions(undefined, projectId);
+      setPlanVersions(items);
+      const nextId =
+        preferredId ||
+        (selectedBaselineVersionId && items.some((item) => item.id === selectedBaselineVersionId)
+          ? selectedBaselineVersionId
+          : items[0]?.id ?? "");
+      setSelectedBaselineVersionId(nextId);
+      if (!nextId) {
+        setSelectedBaselineVersion(null);
+        return;
+      }
+      setSelectedBaselineVersion(await loadPeriodPlanVersion(nextId, projectId));
+    },
+    [projectId, selectedBaselineVersionId],
+  );
+
+  useEffect(() => {
+    void refreshPlanVersions();
+  }, [refreshPlanVersions]);
+
+  const planComparison = useMemo(
+    () =>
+      selectedBaselineVersion
+        ? compareCurrentPlanToVersion({
+            baselineVersion: selectedBaselineVersion,
+            currentSnapshot: snapshot,
+          })
+        : null,
+    [selectedBaselineVersion, snapshot],
+  );
+
   const handleBudgetTotalChange = (value: string) => {
     const nextTotal = normalizeBudgetInput(value);
-    budgetTotalRef.current = nextTotal;
-    setBudgetTotal(nextTotal);
-    setBudgetRows(buildBudgetRows(nextTotal));
-    setPreview(null);
-    setPreviewFingerprint("");
+    applyBudgetRows(buildBudgetRows(nextTotal, "manual"), "manual");
   };
 
   const handleBudgetRowChange = (rowId: string, value: string) => {
     const updated = updatePeriodPlanningBudgetRow(budgetRows, rowId, normalizeBudgetInput(value));
-    budgetTotalRef.current = updated.totalBudget;
-    setBudgetRows(updated.rows);
-    setBudgetTotal(updated.totalBudget);
-    setPreview(null);
-    setPreviewFingerprint("");
+    applyBudgetRows(updated.rows, "manual");
+  };
+
+  const handleSelectBaselineVersion = async (id: string) => {
+    setSelectedBaselineVersionId(id);
+    setErrorMessage(null);
+    if (!id) {
+      setSelectedBaselineVersion(null);
+      return;
+    }
+    setSelectedBaselineVersion(await loadPeriodPlanVersion(id, projectId));
+  };
+
+  const handleSavePlanVersion = async () => {
+    if (!currentRange) {
+      setErrorMessage("Выберите период перед сохранением версии плана.");
+      return;
+    }
+    setIsSnapshotBusy(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const item = await createPeriodPlanSnapshotVersion(
+        {
+          kind: toPeriodPlanKind(currentRange.kind),
+          rangeId: currentRange.id,
+          label: `Слепок: ${currentRange.label}`,
+          startDate: currentRange.startDate,
+          endDate: currentRange.endDate,
+          baselineVersionId: selectedBaselineVersionId || null,
+        },
+        projectId,
+      );
+      if (!item) {
+        setErrorMessage("Не удалось сохранить версию текущего плана.");
+        return;
+      }
+      setNoticeMessage("Версия текущего плана сохранена для сравнения.");
+      await refreshPlanVersions(item.id);
+    } finally {
+      setIsSnapshotBusy(false);
+    }
   };
 
   const handleAddAvailabilityDraft = () => {
@@ -328,6 +499,7 @@ export default function PeriodPlanningPanel({
     setNoticeMessage(null);
     setPreview(null);
     setPreviewFingerprint("");
+    setReviewConfirmed(false);
   };
 
   const handleBuildPreview = async () => {
@@ -343,9 +515,12 @@ export default function PeriodPlanningPanel({
       const nextPreview = calculatePeriodPlanPreview({ snapshot, request: currentRequest });
       setPreview(nextPreview);
       setPreviewFingerprint(requestFingerprint);
+      setReviewConfirmed(false);
+      setPreviewDialogOpen(true);
     } catch (error) {
       setPreview(null);
       setPreviewFingerprint("");
+      setReviewConfirmed(false);
       setErrorMessage(error instanceof Error ? error.message : "Не удалось построить preview.");
     } finally {
       setIsPreviewBusy(false);
@@ -362,18 +537,22 @@ export default function PeriodPlanningPanel({
       setErrorMessage(preview.applyBlockedReason ?? "Этот preview нельзя применить.");
       return;
     }
+    if (!reviewConfirmed) {
+      setErrorMessage("Перед применением подтвердите PM-проверку preview.");
+      return;
+    }
+    if (!preview.application) {
+      setErrorMessage("Preview не содержит готового результата apply. Пересчитайте preview.");
+      return;
+    }
     setIsApplyBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
     try {
       await waitForUiPaint();
-      const calculation = calculatePeriodPlanApplication(snapshot, currentRequest);
-      if (!calculation.ok) {
-        setErrorMessage(`Нельзя применить: ${calculation.reason}`);
-        return;
-      }
       await applyPeriodReplan(
         {
+          baselineVersionId: selectedBaselineVersionId || null,
           periodKind: currentRequest.kind,
           periodLabel: currentRequest.range.label,
           startDate: currentRequest.range.startDate,
@@ -386,21 +565,26 @@ export default function PeriodPlanningPanel({
           previewHash: preview.previewHash,
           warnings: preview.warnings,
           summary: {
-            changedTaskIds: calculation.result.changedTaskIds,
+            changedTaskIds: preview.application.changedTaskIds,
             taskChanges: preview.taskChanges,
             budgetDiagnostics: preview.budgetDiagnostics,
+            baselineVersionId: selectedBaselineVersionId || null,
+            comparison: planComparison,
           },
+          manifest: { ...preview.application.manifest },
           beforeSnapshot: snapshot,
-          afterProjectState: calculation.result.snapshot,
+          afterProjectState: preview.application.afterProjectState,
         },
         projectId,
       );
-      onSnapshotApplied(calculation.result.snapshot);
+      onSnapshotApplied(preview.application.afterProjectState);
       setAvailabilityDrafts([]);
       setPreview(null);
       setPreviewFingerprint("");
+      setReviewConfirmed(false);
       setNoticeMessage("Replan применен и сохранен.");
       await refreshHistory();
+      await refreshPlanVersions();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Не удалось применить replan.");
     } finally {
@@ -408,49 +592,30 @@ export default function PeriodPlanningPanel({
     }
   };
 
-  const handleRollback = async (item: PeriodReplanSummary) => {
-    if (item.id !== latestActiveReplanId) return;
-    const confirmed = window.confirm(
-      "Откат восстановит проект к состоянию до этого replan. Ручные изменения после replan будут потеряны. Продолжить?",
-    );
-    if (!confirmed) return;
-    setIsRollbackBusy(true);
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    try {
-      await rollbackPeriodReplan(item.id, projectId);
-      const bundle = await loadProjectState(projectId);
-      if (bundle?.state) {
-        onSnapshotApplied(bundle.state);
-      }
-      setPreview(null);
-      setPreviewFingerprint("");
-      setNoticeMessage("Последний replan откачен, состояние проекта восстановлено.");
-      await refreshHistory();
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Не удалось откатить replan.");
-    } finally {
-      setIsRollbackBusy(false);
-    }
+  const handlePreviewConfirmed = () => {
+    setReviewConfirmed(true);
+    setPreviewDialogOpen(false);
+    setNoticeMessage("Preview проверен. Теперь можно применить replan на основной панели.");
   };
 
   return (
     <div className="space-y-4 p-4 xl:p-6" data-testid="period-planning-panel">
+      {preview && currentRequest && (
+        <PeriodPlanningPreviewDialog
+          open={previewDialogOpen}
+          snapshot={snapshot}
+          preview={preview}
+          request={currentRequest}
+          previewIsStale={previewIsStale}
+          onClose={() => setPreviewDialogOpen(false)}
+          onConfirm={handlePreviewConfirmed}
+        />
+      )}
+
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-brand-black">Планирование периода</h3>
-          <div className="mt-1 text-[10px] text-brand-black/60">
-            Пересчет будущей части проекта через общий scenario planning engine.
-          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshHistory()}
-          className="inline-flex items-center gap-1 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-surface-muted"
-        >
-          <RefreshCw className="h-3 w-3" />
-          История
-        </button>
       </div>
 
       {(errorMessage || noticeMessage) && (
@@ -594,11 +759,86 @@ export default function PeriodPlanningPanel({
       </div>
 
       <div className="bb-panel">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-[240px] flex-1">
+            <div className="text-xs font-semibold text-brand-black">Версия плана для сравнения</div>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <select
+                value={selectedBaselineVersionId}
+                onChange={(event) => void handleSelectBaselineVersion(event.target.value)}
+                className="h-8 min-w-[260px] rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
+                data-testid="period-planning-baseline-version"
+              >
+                <option value="">Не выбрана</option>
+                {planVersions.map((version) => (
+                  <option key={version.id} value={version.id}>
+                    {getPlanVersionKindLabel(version)} · {version.label} · {new Date(version.createdAt).toLocaleString("ru-RU")}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleSavePlanVersion()}
+                disabled={!currentRange || isSnapshotBusy || disabled}
+                className="inline-flex items-center gap-1 rounded border border-brand-black px-3 py-1.5 text-xs text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
+                data-testid="period-planning-save-version"
+              >
+                {isSnapshotBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                {isSnapshotBusy ? "Сохраняю…" : "Сохранить текущий план"}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid min-w-[280px] flex-1 gap-2 sm:grid-cols-3">
+            <div className="rounded border border-brand-gray/60 px-2 py-1.5">
+              <div className="text-[10px] text-brand-black/50">Сдвиг дедлайна</div>
+              <div className="text-xs font-semibold text-brand-black">
+                {formatSignedCalendarDays(planComparison?.deadlineDeltaDays ?? null)}
+              </div>
+            </div>
+            <div className="rounded border border-brand-gray/60 px-2 py-1.5">
+              <div className="text-[10px] text-brand-black/50">Изменено задач</div>
+              <div className="text-xs font-semibold text-brand-black">{planComparison?.changedTaskCount ?? "—"}</div>
+            </div>
+            <div className="rounded border border-brand-gray/60 px-2 py-1.5">
+              <div className="text-[10px] text-brand-black/50">Сдвиг бюджета</div>
+              <div
+                className={`text-xs font-semibold ${
+                  (planComparison?.plannedCostDelta ?? 0) > 0
+                    ? "text-red-700"
+                    : (planComparison?.plannedCostDelta ?? 0) < 0
+                      ? "text-green-700"
+                      : "text-brand-black"
+                }`}
+              >
+                {planComparison ? formatSignedMoney(planComparison.plannedCostDelta) : "—"}
+              </div>
+            </div>
+          </div>
+        </div>
+        {planComparison && planComparison.taskDeltas.length > 0 && (
+          <div className="border-t border-brand-gray/60 px-4 py-2 text-[11px] text-brand-black/65">
+            Больше всего сдвинулись:{" "}
+            {planComparison.taskDeltas
+              .slice(0, 3)
+              .map((delta) => `${delta.taskName} (${formatSignedCalendarDays(delta.endDeltaDays)})`)
+              .join(", ")}
+          </div>
+        )}
+      </div>
+
+      <div className="bb-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-gray/60 px-4 py-3">
           <div>
             <div className="text-xs font-semibold text-brand-black">Бюджет периода</div>
             <div className="text-[10px] text-brand-black/55">
-              Для цикла сумма раскладывается по неделям, для квартала — по циклам.
+              {budgetSource === "planned"
+                ? "Авто: подставлен текущий плановый бюджет; для цикла он разложен по неделям, для квартала — по циклам."
+                : "Ручной бюджет: сумма раскладывается по неделям или циклам после вашего ввода."}
             </div>
           </div>
           <label className="flex items-center gap-2 text-[10px] text-brand-black/60">
@@ -666,77 +906,79 @@ export default function PeriodPlanningPanel({
       </div>
 
       <div className="bb-panel">
-        <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]">
-          <div className="space-y-3">
-            <div>
-              <div className="text-xs font-semibold text-brand-black">Отсутствия сотрудников</div>
-              <div className="mt-1 text-[10px] text-brand-black/55">
-                Draft-отсутствия попадут в календарь только после apply.
-              </div>
+        <div className="space-y-3 p-4">
+          <div>
+            <div className="text-xs font-semibold text-brand-black">Отсутствия сотрудников</div>
+            <div className="mt-1 text-[10px] text-brand-black/55">
+              Draft-отсутствия попадут в календарь только после apply.
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-              <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
-                Сотрудник
-                <select
-                  value={draftResourceId}
-                  onChange={(event) => setDraftResourceId(event.target.value)}
-                  className="rounded border border-brand-gray bg-white px-2 py-2 text-xs text-brand-black"
-                  disabled={activeResources.length === 0}
-                  data-testid="period-planning-absence-resource"
-                >
-                  {activeResources.length === 0 && <option value="">Нет активных сотрудников</option>}
-                  {activeResources.map((resource) => (
-                    <option key={resource.id} value={resource.id}>
-                      {getResourceLabel(resource, resource.id)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
-                Тип
-                <select
-                  value={draftType}
-                  onChange={(event) => setDraftType(event.target.value as PeriodPlanningAvailabilityType)}
-                  className="rounded border border-brand-gray bg-white px-2 py-2 text-xs text-brand-black"
-                  data-testid="period-planning-absence-type"
-                >
-                  {ABSENCE_TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
-                С
-                <InlineDatePicker
-                  value={draftStartDate}
-                  onChange={setDraftStartDate}
-                  showIcon
-                  ariaLabel="Дата начала отсутствия"
-                  triggerClassName="h-9 min-w-[150px]"
-                  dayKeyPrefix="period-planning-absence-start"
-                  triggerProps={{ "data-testid": "period-planning-absence-start" }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
-                По
-                <InlineDatePicker
-                  value={draftEndDate}
-                  onChange={setDraftEndDate}
-                  showIcon
-                  ariaLabel="Дата окончания отсутствия"
-                  triggerClassName="h-9 min-w-[150px]"
-                  dayKeyPrefix="period-planning-absence-end"
-                  triggerProps={{ "data-testid": "period-planning-absence-end" }}
-                />
-              </label>
-            </div>
+          </div>
+
+          <div
+            className="grid items-end gap-2 md:grid-cols-2 xl:grid-cols-[minmax(180px,1.5fr)_minmax(120px,0.8fr)_minmax(132px,0.7fr)_minmax(132px,0.7fr)_auto]"
+            data-testid="period-planning-absence-form"
+          >
+            <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+              Сотрудник
+              <select
+                value={draftResourceId}
+                onChange={(event) => setDraftResourceId(event.target.value)}
+                className="h-9 w-full rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
+                disabled={activeResources.length === 0}
+                data-testid="period-planning-absence-resource"
+              >
+                {activeResources.length === 0 && <option value="">Нет активных сотрудников</option>}
+                {activeResources.map((resource) => (
+                  <option key={resource.id} value={resource.id}>
+                    {getResourceLabel(resource, resource.id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+              Тип
+              <select
+                value={draftType}
+                onChange={(event) => setDraftType(event.target.value as PeriodPlanningAvailabilityType)}
+                className="h-9 w-full rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
+                data-testid="period-planning-absence-type"
+              >
+                {ABSENCE_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+              С
+              <InlineDatePicker
+                value={draftStartDate}
+                onChange={setDraftStartDate}
+                showIcon
+                ariaLabel="Дата начала отсутствия"
+                triggerClassName="h-9 w-full min-w-[132px] justify-start"
+                dayKeyPrefix="period-planning-absence-start"
+                triggerProps={{ "data-testid": "period-planning-absence-start" }}
+              />
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+              По
+              <InlineDatePicker
+                value={draftEndDate}
+                onChange={setDraftEndDate}
+                showIcon
+                ariaLabel="Дата окончания отсутствия"
+                triggerClassName="h-9 w-full min-w-[132px] justify-start"
+                dayKeyPrefix="period-planning-absence-end"
+                triggerProps={{ "data-testid": "period-planning-absence-end" }}
+              />
+            </label>
             <button
               type="button"
               onClick={handleAddAvailabilityDraft}
               disabled={!draftResourceId || disabled}
-              className="inline-flex items-center gap-1 rounded border border-brand-black px-3 py-1.5 text-xs text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded border border-brand-black px-3 text-xs text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="period-planning-add-absence"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -772,6 +1014,7 @@ export default function PeriodPlanningPanel({
                             setAvailabilityDrafts((drafts) => drafts.filter((item) => item.id !== draft.id));
                             setPreview(null);
                             setPreviewFingerprint("");
+                            setReviewConfirmed(false);
                           }}
                           className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-gray text-brand-black hover:bg-surface-muted"
                           aria-label="Удалить draft-отсутствие"
@@ -784,7 +1027,11 @@ export default function PeriodPlanningPanel({
                 })}
                 {availabilityDrafts.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-3 py-4 text-center text-brand-black/45">
+                    <td
+                      colSpan={4}
+                      className="px-3 py-3 text-center text-brand-black/45"
+                      data-testid="period-planning-absence-empty-row"
+                    >
                       Пока нет draft-отсутствий.
                     </td>
                   </tr>
@@ -800,7 +1047,7 @@ export default function PeriodPlanningPanel({
           <div>
             <div className="text-xs font-semibold text-brand-black">Preview</div>
             <div className="text-[10px] text-brand-black/55">
-              Дефицит бюджета не блокирует apply, но invalid/unfixable schedule блокирует.
+              Бюджет периода — жесткое ограничение: дефицит блокирует apply так же, как invalid/unfixable schedule.
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -825,7 +1072,7 @@ export default function PeriodPlanningPanel({
             <button
               type="button"
               onClick={() => void handleApply()}
-              disabled={!preview || previewIsStale || !preview.applyAllowed || isApplyBusy || disabled}
+              disabled={!preview || previewIsStale || !preview.applyAllowed || !reviewConfirmed || isApplyBusy || disabled}
               aria-busy={isApplyBusy}
               className={`inline-flex items-center gap-1 rounded bg-brand-black px-3 py-1.5 text-xs text-white hover:bg-brand-black/80 disabled:cursor-not-allowed disabled:opacity-50 ${
                 isApplyBusy ? "cursor-wait opacity-60" : ""
@@ -859,17 +1106,212 @@ export default function PeriodPlanningPanel({
               </div>
               <div className="rounded border border-brand-gray/60 px-3 py-2">
                 <div className="text-[10px] text-brand-black/50">Статус apply</div>
-                <div className={preview.applyAllowed ? "text-sm font-semibold text-green-700" : "text-sm font-semibold text-red-700"}>
-                  {preview.applyAllowed ? "Доступен" : "Заблокирован"}
+                <div
+                  className={
+                    !preview.applyAllowed || previewIsStale
+                      ? "text-sm font-semibold text-red-700"
+                      : reviewConfirmed
+                        ? "text-sm font-semibold text-green-700"
+                        : "text-sm font-semibold text-amber-700"
+                  }
+                >
+                  {!preview.applyAllowed
+                    ? "Заблокирован"
+                    : previewIsStale
+                      ? "Preview устарел"
+                      : reviewConfirmed
+                        ? "Готов к apply"
+                        : "Нужно подтверждение"}
                 </div>
               </div>
             </div>
+
+            {reviewConfirmed && !previewIsStale && (
+              <div
+                className="rounded border border-green-200 bg-green-50 px-3 py-2 text-xs font-medium text-green-800"
+                data-testid="period-planning-verified-summary"
+              >
+                {getVerifiedPreviewSummary(preview)}
+              </div>
+            )}
 
             {preview.applyBlockedReason && (
               <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                 {preview.applyBlockedReason}
               </div>
             )}
+
+            <div
+              className="rounded border border-brand-gray/60 bg-white px-3 py-3 text-xs text-brand-black"
+              data-testid="period-planning-decision-review"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold">PM-проверка перед apply</div>
+                  <div className="mt-1 text-brand-black/65">{preview.decisionReview.agreementText}</div>
+                </div>
+                <span
+                  className={`rounded border px-2 py-1 text-[11px] font-semibold ${
+                    reviewConfirmed
+                      ? "border-green-200 bg-green-50 text-green-700"
+                      : "border-amber-200 bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {reviewConfirmed ? "Согласовано" : "Ждет проверки"}
+                </span>
+              </div>
+
+              <div className="mt-3 grid gap-2 md:grid-cols-3">
+                {preview.decisionReview.items.map((item) => (
+                  <div key={item.id} className={`rounded border px-2 py-2 ${getDecisionReviewItemClassName(item.status)}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-semibold">{item.label}</div>
+                      <div className="text-[10px] font-semibold uppercase tracking-normal">
+                        {getDecisionReviewStatusLabel(item.status)}
+                      </div>
+                    </div>
+                    <div className="mt-1 leading-snug">{item.detail}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 rounded border border-brand-gray/60 bg-white px-2 py-2 text-[11px] text-brand-black/70">
+                <span className="font-semibold text-brand-black">Расчет:</span> {getCalculationModeDetail(preview)}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded border border-brand-gray/60 bg-surface-muted/30 px-2 py-2 text-[11px] text-brand-black">
+                <span>
+                  Проверка выполняется в readonly Gantt-preview. После кнопки «Проверено» apply включится здесь.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDialogOpen(true)}
+                  disabled={disabled}
+                  className="inline-flex items-center gap-1 rounded border border-brand-black px-2 py-1 text-[11px] text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  data-testid="period-planning-open-preview-dialog"
+                >
+                  <Play className="h-3 w-3" />
+                  Открыть Gantt-preview
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="rounded border border-sky-200 bg-sky-50/60 px-3 py-3 text-xs text-brand-black"
+              data-testid="period-planning-deadline-explanation"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold">За счет чего изменился дедлайн</div>
+                  <div className="mt-1 text-brand-black/70">{getDeadlineExplanationSummary(preview)}</div>
+                  <div className="mt-1 text-[11px] leading-snug text-brand-black/60">
+                    Слева показаны задачи, которые сильнее всего подвинули прогноз. Справа показан новый хвост проекта:
+                    задачи, которые теперь заканчиваются последними и держат итоговый дедлайн.
+                  </div>
+                </div>
+                {preview.deadlineExplanation.deltaCalendarDays !== null && (
+                  <div
+                    className={`rounded border px-2 py-1 text-[11px] font-semibold ${
+                      preview.deadlineExplanation.status === "shortened"
+                        ? "border-green-200 bg-green-50 text-green-700"
+                        : preview.deadlineExplanation.status === "extended"
+                          ? "border-red-200 bg-red-50 text-red-700"
+                          : "border-brand-gray bg-white text-brand-black/70"
+                    }`}
+                  >
+                    Δ {preview.deadlineExplanation.deltaCalendarDays > 0 ? "+" : ""}
+                    {preview.deadlineExplanation.deltaCalendarDays} дн.
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                <div>
+                  <div className="mb-1 font-semibold text-brand-black">
+                    {preview.deadlineExplanation.status === "extended" ? "Главные причины задержки" : "Главные причины ускорения"}
+                  </div>
+                  <div className="mb-2 text-[10px] leading-snug text-brand-black/55">
+                    В каждой карточке показано, почему старая дата не удержала задачу на месте: фиксация, зависимости,
+                    исполнитель и объем работ.
+                  </div>
+                  {(preview.deadlineExplanation.status === "extended"
+                    ? preview.deadlineExplanation.topDelayedTasks
+                    : preview.deadlineExplanation.topEarlierTasks
+                  ).length > 0 ? (
+                    <div className="space-y-1.5">
+                      {(preview.deadlineExplanation.status === "extended"
+                        ? preview.deadlineExplanation.topDelayedTasks
+                        : preview.deadlineExplanation.topEarlierTasks
+                      ).map((driver) => (
+                        <div
+                          key={`deadline-driver-${driver.taskId}`}
+                          className="rounded border border-sky-200 bg-white px-2 py-1.5"
+                        >
+                          <div className="font-medium text-brand-black">{driver.taskName}</div>
+                          <div className="mt-0.5 text-[11px] text-brand-black/65">
+                            Было {formatDateLabel(driver.previousEndDate)} → стало {formatDateLabel(driver.nextEndDate)} ·{" "}
+                            {getDeadlineDriverDeltaLabel(driver)}
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-brand-black/50">{driver.reason}</div>
+                          <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] text-brand-black/55">
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Статус: {getDeadlineDriverStatusLabel(driver)}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Фиксация: {getDeadlineDriverScopeLabel(driver)}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Объем: {formatWorkHours(driver.workHours)}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Зависимости: {driver.dependencyCount}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">
+                              Исполнитель: {driver.resourceName ?? "не назначен"}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[11px] leading-snug text-brand-black/70">{driver.explanation}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded border border-sky-200 bg-white px-2 py-2 text-brand-black/55">
+                      Нет отдельных задач с таким сдвигом.
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="mb-1 font-semibold text-brand-black">Что теперь держит новый дедлайн</div>
+                  <div className="mb-2 text-[10px] leading-snug text-brand-black/55">
+                    Это задачи с самой поздней датой окончания после пересчета. Именно их нужно смотреть как текущий
+                    критический хвост.
+                  </div>
+                  {preview.deadlineExplanation.deadlineHolderTasks.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {preview.deadlineExplanation.deadlineHolderTasks.map((driver) => (
+                        <div
+                          key={`deadline-holder-${driver.taskId}`}
+                          className="rounded border border-sky-200 bg-white px-2 py-1.5"
+                        >
+                          <div className="font-medium text-brand-black">{driver.taskName}</div>
+                          <div className="mt-0.5 text-[11px] text-brand-black/65">
+                            Заканчивается {formatDateLabel(driver.nextEndDate)} · было {formatDateLabel(driver.previousEndDate)}
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-brand-black/50">{driver.reason}</div>
+                          <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] text-brand-black/55">
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Статус: {getDeadlineDriverStatusLabel(driver)}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Фиксация: {getDeadlineDriverScopeLabel(driver)}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Объем: {formatWorkHours(driver.workHours)}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Зависимости: {driver.dependencyCount}</span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5">
+                              Исполнитель: {driver.resourceName ?? "не назначен"}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[11px] leading-snug text-brand-black/70">{driver.explanation}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded border border-sky-200 bg-white px-2 py-2 text-brand-black/55">
+                      Новый дедлайн не привязан к отдельной задаче из текущего среза.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
 
             {(preview.warnings.length > 0 || preview.bottleneck || preview.recommendations.length > 0) && (
               <div className="grid gap-3 xl:grid-cols-3">
@@ -991,9 +1433,17 @@ export default function PeriodPlanningPanel({
           <div>
             <div className="text-xs font-semibold text-brand-black">История replan</div>
             <div className="text-[10px] text-brand-black/55">
-              Rollback доступен только для последнего активного replan.
+              Replan хранит операцию и связанные версии плана; восстановление состояния остается в общем save/load.
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void refreshHistory()}
+            className="inline-flex items-center gap-1 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-surface-muted"
+          >
+            <RefreshCw className="h-3 w-3" />
+            История
+          </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -1004,13 +1454,10 @@ export default function PeriodPlanningPanel({
                 <th className="px-3 py-2 text-right">Бюджет</th>
                 <th className="px-3 py-2 text-left">Дедлайн</th>
                 <th className="px-3 py-2 text-left">Статус</th>
-                <th className="px-3 py-2 text-right">Rollback</th>
               </tr>
             </thead>
             <tbody>
-              {history.map((item) => {
-                const canRollback = item.id === latestActiveReplanId && item.status === "applied";
-                return (
+              {history.map((item) => (
                   <tr key={item.id} className="border-b border-brand-gray/50">
                     <td className="px-3 py-2 text-brand-black/65">
                       {new Date(item.createdAt).toLocaleString("ru-RU")}
@@ -1026,26 +1473,13 @@ export default function PeriodPlanningPanel({
                       {formatDateLabel(item.oldDeadline)} → {formatDateLabel(item.newDeadline)}
                     </td>
                     <td className="px-3 py-2 text-brand-black/65">
-                      {item.status === "rolled_back" ? "Откатан" : canRollback ? "Последний активный" : "Только просмотр"}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleRollback(item)}
-                        disabled={!canRollback || isRollbackBusy || disabled}
-                        className="inline-flex items-center gap-1 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
-                        data-testid={`period-planning-rollback-${item.id}`}
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        Откатить
-                      </button>
+                      {item.status === "rolled_back" ? "Откатан через legacy rollback" : "Применен"}
                     </td>
                   </tr>
-                );
-              })}
+                ))}
               {history.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-3 py-4 text-center text-brand-black/45">
+                  <td colSpan={5} className="px-3 py-4 text-center text-brand-black/45">
                     История replan пока пуста.
                   </td>
                 </tr>
