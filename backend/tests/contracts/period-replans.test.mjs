@@ -10,7 +10,13 @@ const dbPath = path.resolve(process.cwd(), "tmp", `qa-period-replans-${Date.now(
 process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
 
-const { initDb, saveProjectState, loadProjectState } = require("../../src/db");
+const {
+  initDb,
+  saveProjectState,
+  loadProjectState,
+  listPeriodPlanVersions,
+  loadPeriodPlanVersion,
+} = require("../../src/db");
 const { createApp } = require("../../src/index");
 
 let server;
@@ -139,6 +145,7 @@ const fetchJson = async (route, init = {}) => {
 
 const applyPayload = (id, beforeSnapshot, afterProjectState) => ({
   id,
+  baselineVersionId: "manual-baseline",
   periodKind: "custom",
   periodLabel: "Custom",
   startDate: "2026-05-18",
@@ -151,6 +158,10 @@ const applyPayload = (id, beforeSnapshot, afterProjectState) => ({
   previewHash: `hash-${id}`,
   warnings: ["deficit warning"],
   summary: { changedTaskIds: ["task-1"] },
+  manifest: {
+    previewHash: `hash-${id}`,
+    budgetConstraints: [{ id: "limit-1", budgetLimit: 1000, totalCost: 800 }],
+  },
   beforeSnapshot,
   afterProjectState,
 });
@@ -173,6 +184,75 @@ after(() => {
 });
 
 describe("period replans API", () => {
+  it("saves current project state as a period plan version snapshot", async () => {
+    const response = await fetchJson(`/api/period-plans/snapshot?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "custom",
+        rangeId: "current-week",
+        label: "Manual current plan",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.item.source, "manual_snapshot");
+    assert.equal(response.body.item.payload.versionKind, "manual");
+    assert.equal(response.body.item.payload.snapshot.tasksData[0].name, "Original task");
+  });
+
+  it("saves a provided scenario snapshot as a period plan version without changing the project", async () => {
+    const response = await fetchJson(`/api/period-plans/snapshot?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "custom",
+        rangeId: "scenario:qa:hash",
+        label: "Scenario plan",
+        source: "scenario_snapshot",
+        versionKind: "scenario",
+        snapshot: afterState,
+        manifest: {
+          scenarioId: "scenario-qa",
+          scenarioName: "Scenario QA",
+          scheduleInputHash: "hash",
+        },
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.item.source, "scenario_snapshot");
+    assert.equal(response.body.item.payload.versionKind, "scenario");
+    assert.equal(response.body.item.payload.manifest.scenarioId, "scenario-qa");
+    assert.equal(response.body.item.payload.snapshot.tasksData[0].name, "Replanned task");
+    assert.equal(loadProjectState(projectId).tasksData[0].name, "Original task");
+  });
+
+  it("rejects apply when preview manifest contains exceeded hard budget", async () => {
+    const payload = applyPayload("replan-budget-blocked", baseState, afterState);
+    payload.manifest.budgetConstraints = [
+      {
+        id: "limit-1",
+        label: "Limit",
+        budgetLimit: 100,
+        totalCost: 800,
+        remainingBudget: -700,
+      },
+    ];
+
+    const response = await fetchJson(`/api/period-replans/apply?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    assert.equal(response.status, 400);
+    assert.match(response.body.error, /budget/i);
+    assert.equal(loadProjectState(projectId).tasksData[0].name, "Original task");
+  });
+
   it("applies, lists, rejects older rollback, and restores latest snapshot", async () => {
     const firstApply = await fetchJson(`/api/period-replans/apply?projectId=${projectId}`, {
       method: "POST",
@@ -181,8 +261,24 @@ describe("period replans API", () => {
     });
     assert.equal(firstApply.status, 201);
     assert.equal(firstApply.body.item.id, "replan-1");
+    assert.equal(firstApply.body.item.summary.beforeVersionId, "replan-1-before");
+    assert.equal(firstApply.body.item.summary.afterVersionId, "replan-1-after");
     assert.equal(loadProjectState(projectId).tasksData[0].name, "Replanned task");
     assert.equal(loadProjectState(projectId).resourceCalendars[0].exceptions.length, 1);
+
+    const versionsAfterFirstApply = listPeriodPlanVersions(projectId);
+    assert.ok(versionsAfterFirstApply.some((item) => item.id === "replan-1-before"));
+    assert.ok(versionsAfterFirstApply.some((item) => item.id === "replan-1-after"));
+    const beforeVersion = loadPeriodPlanVersion("replan-1-before", projectId);
+    const afterVersion = loadPeriodPlanVersion("replan-1-after", projectId);
+    assert.equal(beforeVersion.source, "period_replan_before");
+    assert.equal(afterVersion.source, "period_replan_after");
+    assert.equal(beforeVersion.payload.versionKind, "before_replan");
+    assert.equal(afterVersion.payload.versionKind, "after_replan");
+    assert.equal(beforeVersion.payload.snapshot.tasksData[0].name, "Original task");
+    assert.equal(afterVersion.payload.snapshot.tasksData[0].name, "Replanned task");
+    assert.equal(afterVersion.payload.baselineVersionId, "manual-baseline");
+    assert.equal(afterVersion.payload.manifest.previewHash, "hash-replan-1");
 
     const secondApply = await fetchJson(`/gant/api/period-replans/apply?projectId=${projectId}`, {
       method: "POST",

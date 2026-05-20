@@ -13,10 +13,22 @@ const parseDateKey = (value: string): Date => {
 const formatDateKey = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
+const addDays = (date: Date, days: number): Date =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+
 const getDurationDays = (startDate: Date, endDate: Date): number => {
   const start = Date.UTC(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
   const end = Date.UTC(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
   return Math.max(1, Math.floor((end - start) / (24 * 60 * 60 * 1000)) + 1);
+};
+
+const getTaskWorkHours = (task: Task): number => {
+  if (typeof task.work === "number" && Number.isFinite(task.work)) return Math.max(0, task.work);
+  if (typeof task.workUnits === "number" && Number.isFinite(task.workUnits)) return Math.max(0, task.workUnits);
+  return (task.segments ?? []).reduce(
+    (sum, segment) => sum + (typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours) ? Math.max(0, segment.loadHours) : 0),
+    0
+  );
 };
 
 const cloneTask = (task: Task): Task => ({
@@ -57,10 +69,66 @@ const buildSegmentFromSlot = (taskId: string, slot: ScenarioCalculatedSlot): Tas
 
 const keepPastSegments = (task: Task, freezeBoundary: string): TaskSegment[] => {
   const boundary = parseDateKey(freezeBoundary).getTime();
-  return (task.segments ?? []).filter((segment) => segment.startDate.getTime() < boundary);
+  if (task.segments?.length) {
+    return task.segments.flatMap((segment) => {
+      const duration = Math.max(1, Math.round(segment.duration || 1));
+      const loadHours = typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours)
+        ? Math.max(0, segment.loadHours)
+        : 0;
+      const dailyHours = loadHours / duration;
+      let daysBeforeBoundary = 0;
+      for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
+        if (addDays(segment.startDate, dayIndex).getTime() < boundary) {
+          daysBeforeBoundary += 1;
+        }
+      }
+      if (daysBeforeBoundary <= 0) return [];
+      return [{
+        ...segment,
+        duration: daysBeforeBoundary,
+        loadHours: dailyHours * daysBeforeBoundary,
+      }];
+    });
+  }
+
+  const duration = Math.max(1, Math.round(task.duration || 1));
+  const dailyHours = getTaskWorkHours(task) / duration;
+  let daysBeforeBoundary = 0;
+  for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
+    if (addDays(task.startDate, dayIndex).getTime() < boundary) {
+      daysBeforeBoundary += 1;
+    }
+  }
+  if (daysBeforeBoundary <= 0) return [];
+  return [{
+    id: `period-plan-fixed-${task.id}-${formatDateKey(task.startDate)}`,
+    startDate: new Date(task.startDate),
+    duration: daysBeforeBoundary,
+    status: task.status === "done" ? "done" : task.status === "in-progress" ? "in-progress" : "todo",
+    loadHours: dailyHours * daysBeforeBoundary,
+  }];
 };
 
 const keepPastPlannedDailyHours = (task: Task, freezeBoundary: string): Record<string, number> => {
+  if (!task.plannedDailyHours || Object.keys(task.plannedDailyHours).length === 0) {
+    const fromSegments: Record<string, number> = {};
+    const segments = task.segments?.length ? task.segments : keepPastSegments(task, freezeBoundary);
+    const boundary = parseDateKey(freezeBoundary).getTime();
+    segments.forEach((segment) => {
+      const duration = Math.max(1, Math.round(segment.duration || 1));
+      const loadHours = typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours)
+        ? Math.max(0, segment.loadHours)
+        : 0;
+      const dailyHours = loadHours / duration;
+      for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
+        const day = addDays(segment.startDate, dayIndex);
+        if (day.getTime() < boundary) {
+          fromSegments[formatDateKey(day)] = (fromSegments[formatDateKey(day)] ?? 0) + dailyHours;
+        }
+      }
+    });
+    return fromSegments;
+  }
   const result: Record<string, number> = {};
   Object.entries(task.plannedDailyHours ?? {}).forEach(([dateKey, hours]) => {
     if (parseDateKey(dateKey).getTime() < parseDateKey(freezeBoundary).getTime()) {

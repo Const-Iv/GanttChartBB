@@ -81,6 +81,8 @@ export const resolveTeamPlanRange = (params: {
     if (canonical) return createRangeFromReportingPeriod(kind, canonical);
   }
 
+  if (kind === "custom") return null;
+
   const canonicalById = periodId ? resolveReportingPeriodByIdOrDate({ kind, periodId }) : null;
   if (canonicalById) return createRangeFromReportingPeriod(kind, canonicalById);
 

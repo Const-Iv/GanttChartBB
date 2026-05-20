@@ -7,7 +7,7 @@ import {
   resolvePeriodPlanningReportingPeriods,
   updatePeriodPlanningBudgetRow,
 } from "@/lib/period-planning/budgetBreakdown";
-import type { ReportingPeriod } from "@/lib/types";
+import type { ProjectSnapshot, ReportingPeriod, Task } from "@/lib/types";
 
 const period = (
   id: string,
@@ -34,6 +34,77 @@ const reportingPeriods: ReportingPeriod[] = [
   period("week-1", "week", "Week 1", "2026-01-01", "2026-01-07", 1, "cycle-1"),
   period("week-2", "week", "Week 2", "2026-01-08", "2026-01-14", 2, "cycle-1"),
 ];
+
+const task = (id: string, dateKey: string, plannedHours: number): Task => ({
+  id,
+  name: id,
+  startDate: new Date(`${dateKey}T00:00:00.000Z`),
+  duration: 1,
+  dependencies: [],
+  status: "todo",
+  groupId: "group-1",
+  parentId: null,
+  isParent: false,
+  isCollapsed: false,
+  level: 0,
+  order: 1,
+  taskTypeId: null,
+  work: plannedHours,
+  assignedResources: ["res-1"],
+  progress: 0,
+  plannedDailyHours: {
+    [dateKey]: plannedHours,
+  },
+});
+
+const plannedBudgetSnapshot = (): ProjectSnapshot => ({
+  tasksData: [
+    task("task-week-1", "2026-01-01", 2),
+    task("task-week-2", "2026-01-08", 3),
+    task("task-cycle-2", "2026-01-29", 7),
+  ],
+  groups: [{ id: "group-1", name: "Group", color: "#000", isCollapsed: false, order: 1 }],
+  roles: [],
+  taskTypes: [],
+  workNorms: [],
+  epicTemplates: [],
+  resources: [
+    {
+      id: "res-1",
+      firstName: "Ivan",
+      lastName: "Ivanov",
+      roleId: null,
+      color: "#000",
+      maxUnits: 40,
+      hourlyRate: 100,
+      isActive: true,
+    },
+  ],
+  resourceRates: [],
+  resourceLoads: [],
+  resourcePayments: [],
+  serviceExpenses: [
+    {
+      id: "service-week-2",
+      name: "Service",
+      date: new Date("2026-01-08T00:00:00.000Z"),
+      amount: 50,
+      kind: "plan",
+    },
+  ],
+  assignments: [
+    { taskId: "task-week-1", resourceId: "res-1", units: 100, actualHours: 0 },
+    { taskId: "task-week-2", resourceId: "res-1", units: 100, actualHours: 0 },
+    { taskId: "task-cycle-2", resourceId: "res-1", units: 100, actualHours: 0 },
+  ],
+  resourceCalendars: [],
+  reportingPeriods,
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
+  projectStartDate: new Date("2026-01-01T00:00:00.000Z"),
+  projectName: "Project",
+});
 
 describe("period planning budget breakdown", () => {
   it("creates one budget row for week", () => {
@@ -67,6 +138,20 @@ describe("period planning budget breakdown", () => {
     expect(rows.map((row) => row.budget)).toEqual([500, 500]);
   });
 
+  it("seeds cycle budget rows from current planned weekly budget", () => {
+    const rows = createPeriodPlanningBudgetRows({
+      kind: "cycle",
+      selectedPeriod: reportingPeriods[1],
+      reportingPeriods,
+      totalBudget: 0,
+      budgetSource: "planned",
+      snapshot: plannedBudgetSnapshot(),
+    });
+
+    expect(rows.map((row) => row.id)).toEqual(["week-1", "week-2"]);
+    expect(rows.map((row) => row.budget)).toEqual([200, 350]);
+  });
+
   it("creates cycle rows for quarter", () => {
     const rows = createPeriodPlanningBudgetRows({
       kind: "quarter",
@@ -77,6 +162,20 @@ describe("period planning budget breakdown", () => {
 
     expect(rows.map((row) => row.id)).toEqual(["cycle-1", "cycle-2"]);
     expect(rows.map((row) => row.budget)).toEqual([500.01, 500]);
+  });
+
+  it("seeds quarter budget rows from current planned cycle budget", () => {
+    const rows = createPeriodPlanningBudgetRows({
+      kind: "quarter",
+      selectedPeriod: reportingPeriods[0],
+      reportingPeriods,
+      totalBudget: 0,
+      budgetSource: "planned",
+      snapshot: plannedBudgetSnapshot(),
+    });
+
+    expect(rows.map((row) => row.id)).toEqual(["cycle-1", "cycle-2"]);
+    expect(rows.map((row) => row.budget)).toEqual([550, 700]);
   });
 
   it("returns empty state when reporting periods are absent for selected kind", () => {
