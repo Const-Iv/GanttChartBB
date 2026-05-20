@@ -12,6 +12,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
 `eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
+`eval-specs/complexity-optimizer-routing.md` checks that `$complexity-optimizer` is invoked only for performance/scale/hot-path requests, stays report-first by default, and never replaces QA.
 
 ## Retrieval Rules
 
@@ -28,6 +29,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
 | Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance; include eval evidence for agent/process behavior changes |
 | Superpowers plugin routing or agent process choice | `superpowers-routing.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md`, `product-charter.md` | Use Superpowers as a process layer without bypassing local conveyor, QA, eval, safety, or Plan-mode rules |
+| Performance/complexity audit | `project-context.md`, `architecture-map.md`, `code-rules.md`, `eval-specs/complexity-optimizer-routing.md` | `superpowers-routing.md`, `qa-playbook.md` | Use `$complexity-optimizer` report-first for perf/scale/hot-path requests; no code changes without explicit implementation request |
 | Goal Seed or `/goal` task handoff behavior | `project-context.md`, `code-rules.md`, `qa-playbook.md`, `eval-specs/goal-seed.md` | `superpowers-routing.md`, `product-charter.md` | New task chats receive a self-sufficient Goal Seed without bypassing conveyor, QA, safety, or eval rules |
 | Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |

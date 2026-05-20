@@ -79,6 +79,18 @@ These instructions apply only to the `gantt-bb` project directory.
   - confirm no mandatory rule remains only in `.cursorrules`,
   - record this check in the plan QA results.
 
+## Complexity Optimizer Routing (Mandatory)
+
+- `$complexity-optimizer` is an optional Codex skill for read-only complexity/performance audit first, not an auto-refactor engine.
+- Automatically consider and use `$complexity-optimizer` when the request explicitly mentions performance or scale signals: `тормозит`, `медленно`, `ускорь`, `оптимизируй`, `performance`, `perf`, `perf-critical`, `qa perf`, `сложность`, `большой проект`, `3000 задач`, `импорт долго`, Time Doctor import slowness, Gantt row/render slowness, planned-load/heatmap slowness, bottleneck analytics slowness, scenario optimizer/metrics slowness, or similar wording.
+- Automatically consider and use `$complexity-optimizer` before choosing a fix path when the task touches a known hot path with performance implications: `src/app/page.tsx`, `src/lib/scenarios/*`, `src/lib/schedule/*`, planned resource allocation/load maps, `src/lib/analytics/bottleneck.ts`, Time Doctor/import planners, period/team reports, `backend/src/db.js`, or `backend/src/periodPlans.js`.
+- Default behavior is report-first and read-only: identify scope, filter generated/low-signal paths (`node_modules`, `.next`, `.agents`, `.cursor`, broad test fixtures unless tests are the target), inspect surrounding code, rank top findings by user impact, and state that no files were modified.
+- Treat the scanner output as leads, not proof. Validate each candidate with GanttBB context, profile data, repo-RAG, existing tests, data size, ordering/mutability semantics, and product correctness before recommending a change.
+- Do not invoke `$complexity-optimizer` automatically for docs-only, governance-only, deploy/conveyor, cosmetic UI copy, routine cleanup, or small bugfix requests unless the user explicitly asks for complexity/performance analysis or the request has a clear scale/perf trigger.
+- Do not edit files from a complexity report unless the user explicitly asks to implement/apply/fix/optimize a specific recommendation. Implementation must stay surgical, preserve contracts, add or reuse focused guards, run targeted checks after each logical batch, and run `qa:agent` before completion; if a tracked perf seam is touched, also run the relevant `qa:perf:critical` or narrower perf target.
+- If `$complexity-optimizer` is not installed or not discoverable, say so briefly and follow the same report-first protocol manually rather than silently skipping performance triage.
+- Eval coverage: `.memory-bank/eval-specs/complexity-optimizer-routing.md`.
+
 ## Default Goal Loop (Mandatory)
 
 - For any implementation, bugfix, refactor, governance, QA, or deploy-support task in Default mode, Codex must treat iterative delivery as the default behavior. The user does not need to say "доведи до результата" or "итерируй".
