@@ -1047,6 +1047,31 @@ test.fixme("PR smoke: time doctor import blocks fallback mapping until manual ov
 
 test("PR smoke: time doctor import normalizes structured unknown title and applies import", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить QA state без projectId.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) {
+      throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor structured import smoke.");
+    }
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loadResponse = await page.request.get(stateUrl);
+    expect(loadResponse.ok()).toBe(true);
+    const initialPayload = (await loadResponse.json()) as {
+      state?: Record<string, unknown>;
+      viewState?: Record<string, unknown> | null;
+    };
+    const saveResponse = await page.request.put(stateUrl, {
+      data: {
+        state: {
+          ...(initialPayload.state ?? {}),
+          projectStartDate: "2026-05-18T00:00:00.000Z",
+        },
+        viewState: initialPayload.viewState ?? null,
+      },
+    });
+    expect(saveResponse.ok()).toBe(true);
+
     await switchProjectTabForQa(page, workspace, "budget");
     await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
 

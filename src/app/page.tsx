@@ -409,8 +409,9 @@ import {
   buildPaymentImportPreview,
   buildPaymentImportResult,
   getPaymentImportSkipSuggestion,
+  type PaymentImportRateAction,
+  type PaymentImportRoleAction,
   type PaymentImportMode,
-  type PaymentImportPerson,
   type PaymentImportPreview,
 } from "@/lib/import/paymentImportPlanner";
 import {
@@ -495,7 +496,38 @@ const safeDateToMs = (value: unknown): number => {
 };
 
 const buildPaymentImportPersonOverrides = (preview: PaymentImportPreview) =>
-  Object.fromEntries(preview.people.map((person) => [person.id, person.matchedResourceId]));
+  Object.fromEntries(
+    preview.people.map((person) => [
+      person.id,
+      {
+        matchedResourceId: person.matchedResourceId,
+        createResource: person.createResource,
+        roleId: person.roleId,
+      },
+    ]),
+  );
+
+const buildPaymentImportRateActionOverrides = (preview: PaymentImportPreview) =>
+  Object.fromEntries(
+    preview.entries
+      .filter((entry) => entry.rateDecision)
+      .map((entry) => [entry.importId, entry.rateDecision!.action]),
+  );
+
+const buildPaymentImportRoleActionOverrides = (preview: PaymentImportPreview) =>
+  Object.fromEntries(
+    preview.people
+      .filter((person) => person.roleDecision)
+      .map((person) => [person.id, person.roleDecision!.action]),
+  );
+
+const formatPaymentImportRate = (value: number | null) =>
+  value === null
+    ? "—"
+    : value.toLocaleString("ru-RU", {
+        minimumFractionDigits: Number.isInteger(value) ? 0 : 1,
+        maximumFractionDigits: 2,
+      });
 
 const createScenarioCalcContextFingerprint = (context: {
   projectStartDate: Date;
@@ -1733,7 +1765,7 @@ function ProjectApp() {
     Record<string, TimeDoctorCompletedResolution>
   >({});
   const [paymentImportPreview, setPaymentImportPreview] = useState<PaymentImportPreview | null>(null);
-  const [paymentImportStep, setPaymentImportStep] = useState<"projects" | "staff" | "summary">("projects");
+  const [paymentImportStep, setPaymentImportStep] = useState<"projects" | "summary">("projects");
   const [paymentImportMode, setPaymentImportMode] = useState<PaymentImportMode>("append");
   const [paymentImportShowColumnMapping, setPaymentImportShowColumnMapping] = useState(false);
   const [paymentReconciliationPeriodMode, setPaymentReconciliationPeriodMode] =
@@ -6309,6 +6341,8 @@ function ProjectApp() {
         },
         prev.selectedProjectKeys,
         buildPaymentImportPersonOverrides(prev),
+        buildPaymentImportRoleActionOverrides(prev),
+        buildPaymentImportRateActionOverrides(prev),
       );
     });
   };
@@ -6398,19 +6432,45 @@ function ProjectApp() {
         prev.columnOverrides,
         Array.from(selected),
         buildPaymentImportPersonOverrides(prev),
+        buildPaymentImportRoleActionOverrides(prev),
+        buildPaymentImportRateActionOverrides(prev),
       );
     });
   };
 
-  const updatePaymentImportPerson = (personId: string, updates: Partial<PaymentImportPerson>) => {
+  const updatePaymentImportRoleAction = (personId: string, action: PaymentImportRoleAction) => {
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
-      const people = prev.people.map((person) => (person.id === personId ? { ...person, ...updates } : person));
-      return {
-        ...prev,
-        people,
-        hasBlockingPeople: people.some((person) => !person.matchedResourceId),
-      };
+      return buildPaymentImportPreviewModel(
+        prev.rawCsvText,
+        prev.fileName,
+        prev.columnOverrides,
+        prev.selectedProjectKeys,
+        buildPaymentImportPersonOverrides(prev),
+        {
+          ...buildPaymentImportRoleActionOverrides(prev),
+          [personId]: action,
+        },
+        buildPaymentImportRateActionOverrides(prev),
+      );
+    });
+  };
+
+  const updatePaymentImportRateAction = (importId: string, action: PaymentImportRateAction) => {
+    setPaymentImportPreview(prev => {
+      if (!prev) return prev;
+      return buildPaymentImportPreviewModel(
+        prev.rawCsvText,
+        prev.fileName,
+        prev.columnOverrides,
+        prev.selectedProjectKeys,
+        buildPaymentImportPersonOverrides(prev),
+        buildPaymentImportRoleActionOverrides(prev),
+        {
+          ...buildPaymentImportRateActionOverrides(prev),
+          [importId]: action,
+        },
+      );
     });
   };
 
@@ -6896,18 +6956,13 @@ function ProjectApp() {
     if (!paymentImportPreview) return;
     if (paymentImportPreview.hasBlockingColumnIssues) return;
     if (paymentImportPreview.selectedProjectKeys.length === 0) return;
-    setPaymentImportStep("staff");
-  };
-
-  const confirmPaymentImportStaff = () => {
-    if (!paymentImportPreview) return;
-    if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
     setPaymentImportStep("summary");
   };
 
   const confirmPaymentImport = () => {
     if (!paymentImportPreview) return;
     if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
+    if (paymentImportPreview.rowsImportable === 0) return;
     void runWithBusy(
       "payment-import-apply",
       async () => {
@@ -6915,7 +6970,18 @@ function ProjectApp() {
           preview: paymentImportPreview,
           existingPayments: resourcePayments,
           mode: paymentImportMode,
+          resources,
+          roles,
+          resourceRates,
+          resourceLoads,
+          resourceCalendars,
+          hoursPerDay: HOURS_PER_DAY,
         });
+        setRoles(result.rolesNext);
+        setResources(result.resourcesNext);
+        setResourceRates(result.resourceRatesNext);
+        setResourceLoads(result.resourceLoadsNext);
+        setResourceCalendars(result.resourceCalendarsNext);
         setResourcePayments(result.resourcePaymentsNext);
         setPaymentImportPreview(null);
         setPaymentImportStep("projects");
@@ -7310,17 +7376,24 @@ function ProjectApp() {
       fileName: string,
       columnOverrides?: Partial<Record<ImportColumnRole, number | null>>,
       selectedProjectKeys?: string[],
-      personOverrides?: Record<string, string | null>,
+      personOverrides?: Parameters<typeof buildPaymentImportPreview>[0]["personOverrides"],
+      roleActionOverrides?: Parameters<typeof buildPaymentImportPreview>[0]["roleActionOverrides"],
+      rateActionOverrides?: Parameters<typeof buildPaymentImportPreview>[0]["rateActionOverrides"],
     ): PaymentImportPreview =>
       buildPaymentImportPreview({
         csvText,
         fileName,
         columnOverrides,
         resources,
+        roles,
+        resourceRates,
+        currentProjectName: projectName,
         selectedProjectKeys,
         personOverrides,
+        roleActionOverrides,
+        rateActionOverrides,
       }),
-    [resources]
+    [projectName, resourceRates, resources, roles]
   );
 
   const parseDateInput = (value: string) => {
@@ -18806,10 +18879,13 @@ function ProjectApp() {
     return {
       rowsTotal: paymentImportPreview.rowsTotal,
       rowsSelected: paymentImportPreview.rowsSelected,
-      importableRows: paymentImportPreview.entries.length,
+      importableRows: paymentImportPreview.rowsImportable,
       peopleCount: paymentImportPreview.people.length,
       projectCount: paymentImportPreview.selectedProjectKeys.length,
       skippedCount: paymentImportPreview.skipped.length,
+      roleDecisionCount: paymentImportPreview.roleDecisionCount,
+      rateDecisionCount: paymentImportPreview.rateDecisionCount,
+      skippedByRateCount: paymentImportPreview.skippedByRateCount,
       totalAmount: paymentImportPreview.totalAmount,
     };
   }, [paymentImportPreview]);
@@ -18827,12 +18903,29 @@ function ProjectApp() {
         preview: paymentImportPreview,
         existingPayments: resourcePayments,
         mode: paymentImportMode,
+        resources,
+        roles,
+        resourceRates,
+        resourceLoads,
+        resourceCalendars,
+        hoursPerDay: HOURS_PER_DAY,
       });
     } catch (error) {
       console.warn("Не удалось построить превью результата импорта выплат.", error);
       return null;
     }
-  }, [paymentImportHasBlockingPeople, paymentImportMode, paymentImportPreview, paymentImportStep, resourcePayments]);
+  }, [
+    paymentImportHasBlockingPeople,
+    paymentImportMode,
+    paymentImportPreview,
+    paymentImportStep,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    roles,
+  ]);
   const importRoleLabel: Record<ImportColumnRole, string> = {
     project: "Проект",
     task: "Задача",
@@ -21528,7 +21621,7 @@ function ProjectApp() {
               </div>
               <div className="text-[10px] text-brand-black/60">
                 Шаг{" "}
-                {paymentImportStep === "projects" ? "1/3" : paymentImportStep === "staff" ? "2/3" : "3/3"}
+                {paymentImportStep === "projects" ? "1/2" : "2/2"}
               </div>
             </div>
 
@@ -21540,7 +21633,7 @@ function ProjectApp() {
                     {renderImportColumnResolutionPanel({
                       title: "Сопоставление колонок выплат CSV",
                       preview: paymentImportPreview,
-                      roles: ["user", "role", "projectCode", "period", "projectName", "amount"],
+                      roles: ["user", "role", "period", "projectCode", "projectName", "rate", "time", "amount"],
                       onChange: updatePaymentColumnOverride,
                     })}
                     {!paymentImportHasColumnWarnings && (
@@ -21569,7 +21662,7 @@ function ProjectApp() {
                     </button>
                   </div>
                 )}
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
                   <div className="border border-brand-gray rounded-md p-3">
                     <div className="text-[10px] text-brand-black/60">Строк до фильтра</div>
                     <div className="text-sm font-semibold text-brand-black">{paymentImportPreview.rowsTotal}</div>
@@ -21582,6 +21675,12 @@ function ProjectApp() {
                     <div className="text-[10px] text-brand-black/60">Проектных групп выбрано</div>
                     <div className="text-sm font-semibold text-brand-black">
                       {paymentImportPreview.selectedProjectKeys.length}
+                    </div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Общее время</div>
+                    <div className="text-sm font-semibold text-brand-black">
+                      {paymentImportPreview.totalHours === null ? "—" : formatWorkHours(paymentImportPreview.totalHours)}
                     </div>
                   </div>
                   <div className="border border-brand-gray rounded-md p-3">
@@ -21639,119 +21738,107 @@ function ProjectApp() {
                 )}
 
                 <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
-                  Для выплат используется только колонка <span className="font-semibold text-brand-black">Сумма оплаты</span>.
-                  Колонка <span className="font-semibold text-brand-black">Сумма в дол</span> в импорт не входит.
+                  Выплата берется из колонки <span className="font-semibold text-brand-black">Сумма в дол</span>.
+                  <span className="font-semibold text-brand-black"> Ставка в час</span> используется только для проверки изменения ставки с начала ФОТ-периода.
                 </div>
-              </div>
-            )}
-
-            {paymentImportStep === "staff" && (
-              <div className="space-y-3 text-[11px]">
-                {paymentImportHasBlockingPeople && (
-                  <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">
-                    Есть несопоставленные сотрудники. Пока это не исправлено, импорт применить нельзя.
-                  </div>
-                )}
-                <div className="bb-panel">
-                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                    Сотрудники ({paymentImportPreview.people.length})
-                  </div>
-                  <div className="px-3 py-2 space-y-2 max-h-[340px] overflow-auto">
-                    {paymentImportPreview.people.length === 0 && (
-                      <div className="text-brand-black/40">Нет сотрудников для импорта</div>
-                    )}
-                    {paymentImportPreview.people.map((person) => {
-                      const matchedResource = person.matchedResourceId
-                        ? resourceById.get(person.matchedResourceId) || null
-                        : null;
-                      return (
-                        <div key={person.id} className="border border-brand-gray/60 rounded p-2">
-                          <div className="text-[10px] text-brand-black/60 mb-2">
-                            CSV: {person.sourceName} · {person.roleName || "Без роли"} · {person.rowCount} строк •{" "}
-                            {formatMoney(person.totalAmount)}
-                          </div>
-                          {person.matchCandidates.length > 0 && (
-                            <div className="mb-2 text-[10px] text-brand-black/50">
-                              Подсказки:{" "}
-                              {person.matchCandidates
-                                .map((candidate) => `${candidate.label}${candidate.kind === "similar" ? " (похоже)" : ""}`)
-                                .join(", ")}
-                            </div>
-                          )}
-                          <div className="grid grid-cols-1 xl:grid-cols-3 gap-2 items-start">
-                            <div>
-                              <div className="text-[10px] text-brand-black/60 mb-1">Сопоставление</div>
-                              <select
-                                value={person.matchedResourceId ?? ""}
-                                onChange={(e) =>
-                                  updatePaymentImportPerson(person.id, { matchedResourceId: e.target.value || null })
-                                }
-                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
-                              >
-                                <option value="">Не сопоставлено</option>
-                                {sortedResources.map(resource => (
-                                  <option key={resource.id} value={resource.id}>
-                                    {getResourceDisplayName(resource)}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div className="space-y-1 text-[10px]">
-                              {matchedResource && (
-                                <div className="text-brand-black/60">
-                                  Выбрано: {getResourceDisplayName(matchedResource)}
-                                </div>
-                              )}
-                              {!matchedResource && (
-                                <div className="text-red-600">Нужно сопоставить сотрудника перед импортом.</div>
-                              )}
-                              {person.conflicts.length > 0 && (
-                                <div className="text-red-600">
-                                  {person.conflicts.join(", ")}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                {paymentImportPreview.skipped.length > 0 && (
-                  <div className="bg-red-50 border border-red-200 rounded p-3 text-[10px] text-red-600">
-                    Пропущено строк: {paymentImportPreview.skipped.length}. Причины и рекомендации будут на следующем шаге.
-                  </div>
-                )}
               </div>
             )}
 
             {paymentImportStep === "summary" && paymentImportSummary && (
               <div className="space-y-3 text-[11px]">
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                  <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-[10px] text-brand-black/60">Строк до фильтра</div>
-                    <div className="text-sm font-semibold text-brand-black">{paymentImportSummary.rowsTotal}</div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-brand-gray bg-surface-muted/30 px-3 py-2">
+                  <span>
+                    К импорту: <span className="font-semibold text-brand-black">{paymentImportSummary.importableRows}</span>{" "}
+                    строк
+                  </span>
+                  <span>
+                    Сотрудников:{" "}
+                    <span className="font-semibold text-brand-black">
+                      {paymentImportPreview.employeeSummaries.length || paymentImportSummary.peopleCount}
+                    </span>
+                  </span>
+                  <span>
+                    Сумма:{" "}
+                    <span className="font-semibold text-brand-black">{formatMoney(paymentImportSummary.totalAmount)}</span>
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-brand-black/60">
+                    Проект:{" "}
+                    {paymentImportSelectedProjectOptions.map((option) => option.projectName || "Без названия").join(", ") ||
+                      "не выбран"}
+                  </span>
+                  {paymentImportSummary.skippedCount > 0 && (
+                    <span className="text-red-600">Пропущено: {paymentImportSummary.skippedCount}</span>
+                  )}
+                </div>
+
+                {paymentImportHasBlockingPeople && (
+                  <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">
+                    Есть несопоставленные сотрудники. Пока это не исправлено, импорт применить нельзя.
                   </div>
-                  <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-[10px] text-brand-black/60">Сотрудников</div>
-                    <div className="text-sm font-semibold text-brand-black">{paymentImportSummary.peopleCount}</div>
+                )}
+
+                {paymentImportPreview.newRoles.length > 0 && (
+                  <div className="rounded border border-yellow-200 bg-yellow-50 px-3 py-2 text-[10px] text-yellow-800">
+                    Будут созданы должности: {paymentImportPreview.newRoles.map((role) => role.name).join(", ")}.
                   </div>
-                  <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-[10px] text-brand-black/60">Строк к импорту</div>
-                    <div className="text-sm font-semibold text-brand-black">{paymentImportSummary.importableRows}</div>
-                  </div>
-                  <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-[10px] text-brand-black/60">Сумма оплаты</div>
-                    <div className="text-sm font-semibold text-brand-black">
-                      {formatMoney(paymentImportSummary.totalAmount)}
+                )}
+
+                <div className="bb-panel overflow-hidden">
+                  <div className="flex items-center justify-between gap-3 bg-surface-muted px-3 py-2">
+                    <div className="text-xs font-semibold text-brand-black">
+                      Выплаты по сотрудникам ({paymentImportPreview.employeeSummaries.length})
                     </div>
+                    <div className="text-[10px] text-brand-black/50">
+                      Свод по выбранным проектным строкам
+                    </div>
+                  </div>
+                  <div className="max-h-[270px] overflow-auto">
+                    <table className="min-w-full table-fixed border-collapse text-[11px]">
+                      <thead className="sticky top-0 z-10 bg-[#D8E9F8] text-brand-black">
+                        <tr className="[&>th]:border [&>th]:border-brand-gray [&>th]:px-2 [&>th]:py-1.5">
+                          <th className="w-[28%] text-left">ФИО сотрудника</th>
+                          <th className="w-[30%] text-left">Должность</th>
+                          <th className="w-[14%] text-right">Ставка в час</th>
+                          <th className="w-[12%] text-right">Время</th>
+                          <th className="w-[16%] text-right">Сумма в дол</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paymentImportPreview.employeeSummaries.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="border border-brand-gray px-2 py-3 text-center text-brand-black/50">
+                              Нет строк для импорта по выбранным проектам.
+                            </td>
+                          </tr>
+                        )}
+                        {paymentImportPreview.employeeSummaries.map((summary) => (
+                          <tr key={summary.id} className="bg-white odd:bg-white even:bg-surface-muted/20">
+                            <td className="truncate border border-brand-gray px-2 py-1.5 font-medium text-brand-black">
+                              {summary.sourceName}
+                            </td>
+                            <td className="truncate border border-brand-gray px-2 py-1.5 text-brand-black">
+                              {summary.roleName || "—"}
+                            </td>
+                            <td className="border border-brand-gray px-2 py-1.5 text-right text-brand-black">
+                              {formatPaymentImportRate(summary.csvRate)}
+                            </td>
+                            <td className="border border-brand-gray px-2 py-1.5 text-right text-brand-black">
+                              {summary.hours === null ? "—" : formatWorkHours(summary.hours)}
+                            </td>
+                            <td className="border border-brand-gray px-2 py-1.5 text-right font-semibold text-brand-black">
+                              {formatMoney(summary.totalAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
 
-                <div className="border border-brand-gray rounded-md p-3">
+                <div className="border border-brand-gray rounded-md px-3 py-2">
                   <div className="text-xs font-semibold text-brand-black mb-1">Режим повторного импорта</div>
-                  <div className="space-y-2">
-                    <label className="flex items-start gap-2">
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+                    <label className="flex items-start gap-2 rounded border border-brand-gray/60 px-2 py-1.5">
                       <input
                         type="radio"
                         name="payment-import-mode"
@@ -21765,7 +21852,7 @@ function ProjectApp() {
                         </span>
                       </span>
                     </label>
-                    <label className="flex items-start gap-2">
+                    <label className="flex items-start gap-2 rounded border border-brand-gray/60 px-2 py-1.5">
                       <input
                         type="radio"
                         name="payment-import-mode"
@@ -21782,50 +21869,142 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="border border-brand-gray rounded-md p-3">
-                  <div className="text-xs font-semibold text-brand-black mb-1">Выбранные проектные группы</div>
-                  {paymentImportSelectedProjectOptions.length === 0 && (
-                    <div className="text-[10px] text-brand-black/50">Ничего не выбрано.</div>
-                  )}
-                  {paymentImportSelectedProjectOptions.length > 0 && (
-                    <div className="space-y-2 max-h-[220px] overflow-auto pr-1">
-                      {paymentImportSelectedProjectOptions.map((option) => (
-                        <div key={`payment-selected-${option.key}`} className="rounded border border-brand-gray/60 p-2">
-                          <div className="text-[11px] font-semibold text-brand-black">
-                            {option.projectCode || "—"} · {option.projectName || "Без названия"}
-                          </div>
-                          <div className="text-[10px] text-brand-black/60">
-                            Строк: {option.rowsCount} • Выплаты: {formatMoney(option.totalAmount)}
-                          </div>
-                          <div className="text-[10px] text-brand-black/50">
-                            Периоды: {option.periodLabels.join(", ") || "—"}
-                          </div>
-                        </div>
-                      ))}
+                {paymentImportPreview.roleDecisionCount > 0 && (
+                  <div className="border border-yellow-200 bg-yellow-50 rounded-md p-3">
+                    <div className="text-xs font-semibold text-brand-black mb-1">Изменения должностей</div>
+                    <div className="text-[10px] text-brand-black/60 mb-2">
+                      Если должность в CSV отличается от должности сотрудника в проекте, можно обновить должность в проекте или игнорировать значение из CSV.
                     </div>
-                  )}
-                </div>
+                    <div className="space-y-2 max-h-[220px] overflow-auto pr-1">
+                      {paymentImportPreview.people
+                        .filter((person) => person.roleDecision)
+                        .map((person) => {
+                          const decision = person.roleDecision!;
+                          return (
+                            <div key={`payment-role-${person.id}`} className="rounded border border-yellow-200 bg-white/80 p-2">
+                              <div className="text-[11px] font-semibold text-brand-black">{person.sourceName}</div>
+                              <div className="text-[10px] text-brand-black/60">
+                                В проекте: {decision.currentRoleName} · CSV: {decision.csvRoleName}
+                              </div>
+                              <div className="mt-2 space-y-1 text-[10px]">
+                                <label className="flex items-start gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`payment-role-${person.id}`}
+                                    checked={decision.action === "update-role"}
+                                    onChange={() => updatePaymentImportRoleAction(person.id, "update-role")}
+                                  />
+                                  <span>Обновить должность в проекте и импортировать выплату</span>
+                                </label>
+                                <label className="flex items-start gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`payment-role-${person.id}`}
+                                    checked={decision.action === "ignore-role"}
+                                    onChange={() => updatePaymentImportRoleAction(person.id, "ignore-role")}
+                                  />
+                                  <span>Игнорировать должность из CSV</span>
+                                </label>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
+                {paymentImportPreview.rateDecisionCount > 0 && (
+                  <div className="border border-yellow-200 bg-yellow-50 rounded-md p-3">
+                    <div className="text-xs font-semibold text-brand-black mb-1">Изменения ставок</div>
+                    <div className="text-[10px] text-brand-black/60 mb-2">
+                      Если ставка в CSV отличается от ставки проекта на начало ФОТ-периода, можно обновить ставку с этой даты или не импортировать конкретную выплату.
+                    </div>
+                    <div className="space-y-2 max-h-[260px] overflow-auto pr-1">
+                      {paymentImportPreview.entries
+                        .filter((entry) => entry.rateDecision)
+                        .map((entry) => {
+                          const person = paymentImportPreview.people.find((item) => item.id === entry.personId);
+                          const decision = entry.rateDecision!;
+                          return (
+                            <div key={`payment-rate-${entry.importId}`} className="rounded border border-yellow-200 bg-white/80 p-2">
+                              <div className="text-[11px] font-semibold text-brand-black">
+                                {person?.sourceName || entry.sourceName} · {entry.periodLabel}
+                              </div>
+                              <div className="text-[10px] text-brand-black/60">
+                                Проект: {entry.projectName} · ставка в проекте {formatMoney(decision.currentRate)}/ч · CSV{" "}
+                                {formatMoney(decision.csvRate)}/ч · с {formatShortDateWithYear(decision.effectiveDate)}
+                              </div>
+                              <div className="mt-2 space-y-1 text-[10px]">
+                                <label className="flex items-start gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`payment-rate-${entry.importId}`}
+                                    checked={decision.action === "update-rate"}
+                                    onChange={() => updatePaymentImportRateAction(entry.importId, "update-rate")}
+                                  />
+                                  <span>Изменить ставку в проекте с начала ФОТ-периода и импортировать выплату</span>
+                                </label>
+                                <label className="flex items-start gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`payment-rate-${entry.importId}`}
+                                    checked={decision.action === "skip-payment"}
+                                    onChange={() => updatePaymentImportRateAction(entry.importId, "skip-payment")}
+                                  />
+                                  <span>Не импортировать эту выплату</span>
+                                </label>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
 
                 {paymentImportResultPreview && (
-                  <div className="border border-brand-gray rounded-md p-3">
+                  <div className="border border-brand-gray rounded-md px-3 py-2">
                     <div className="text-xs font-semibold text-brand-black mb-1">Что будет применено</div>
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-                      <div>
+                    <div className="grid grid-cols-2 xl:grid-cols-7 gap-2">
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
                         <div className="text-[10px] text-brand-black/60">Платежей будет записано</div>
-                        <div className="text-sm font-semibold text-brand-black">
+                        <div className="text-xs font-semibold text-brand-black">
                           {paymentImportResultPreview.importedCount}
                         </div>
                       </div>
-                      <div>
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
                         <div className="text-[10px] text-brand-black/60">Будет заменено</div>
-                        <div className="text-sm font-semibold text-brand-black">
+                        <div className="text-xs font-semibold text-brand-black">
                           {paymentImportResultPreview.replacedCount}
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] text-brand-black/60">Всего выплат в проекте после импорта</div>
-                        <div className="text-sm font-semibold text-brand-black">
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
+                        <div className="text-[10px] text-brand-black/60">Всего выплат после импорта</div>
+                        <div className="text-xs font-semibold text-brand-black">
                           {paymentImportResultPreview.resourcePaymentsNext.length}
+                        </div>
+                      </div>
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
+                        <div className="text-[10px] text-brand-black/60">Новых сотрудников</div>
+                        <div className="text-xs font-semibold text-brand-black">
+                          {paymentImportResultPreview.createdResourceCount}
+                        </div>
+                      </div>
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
+                        <div className="text-[10px] text-brand-black/60">Новых должностей</div>
+                        <div className="text-xs font-semibold text-brand-black">
+                          {paymentImportResultPreview.createdRoleCount}
+                        </div>
+                      </div>
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
+                        <div className="text-[10px] text-brand-black/60">Изменений должностей</div>
+                        <div className="text-xs font-semibold text-brand-black">
+                          {paymentImportResultPreview.roleUpdateCount}
+                        </div>
+                      </div>
+                      <div className="rounded bg-surface-muted/40 px-2 py-1">
+                        <div className="text-[10px] text-brand-black/60">Изменений ставок</div>
+                        <div className="text-xs font-semibold text-brand-black">
+                          {paymentImportResultPreview.rateUpdateCount}
                         </div>
                       </div>
                     </div>
@@ -21860,7 +22039,9 @@ function ProjectApp() {
                 )}
 
                 <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
-                  Будут изменены только записи выплат сотрудников. План, задачи, ставки и часы этот импорт не меняет.
+                  {paymentImportResultPreview?.roleUpdateCount || paymentImportSummary.rateDecisionCount > paymentImportSummary.skippedByRateCount
+                    ? "Будут записаны выплаты; новые сотрудники и должности будут созданы при необходимости. Выбранные изменения должностей и ставок применятся к сотрудникам проекта. План, задачи и часы импорт не меняет."
+                    : "Будут записаны выплаты; новые сотрудники и должности будут созданы при необходимости. План, задачи, ставки и часы импорт не меняет."}
                 </div>
               </div>
             )}
@@ -21876,9 +22057,7 @@ function ProjectApp() {
               </button>
               {paymentImportStep !== "projects" && (
                 <button
-                  onClick={() =>
-                    setPaymentImportStep(paymentImportStep === "summary" ? "staff" : "projects")
-                  }
+                  onClick={() => setPaymentImportStep("projects")}
                   className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
                 >
                   Назад
@@ -21893,22 +22072,13 @@ function ProjectApp() {
                   Подтвердить проекты
                 </button>
               )}
-              {paymentImportStep === "staff" && (
-                <button
-                  onClick={confirmPaymentImportStaff}
-                  disabled={paymentImportHasBlockingColumnIssues || paymentImportHasBlockingPeople}
-                  className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
-                >
-                  Подтвердить сотрудников
-                </button>
-              )}
               {paymentImportStep === "summary" && (
                 <button
                   onClick={confirmPaymentImport}
                   disabled={
                     isActionBusy("payment-import-apply") ||
                     paymentImportHasBlockingPeople ||
-                    paymentImportPreview.entries.length === 0
+                    paymentImportPreview.rowsImportable === 0
                   }
                   aria-busy={isActionBusy("payment-import-apply")}
                   className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("payment-import-apply"))}`}
@@ -23556,6 +23726,13 @@ function ProjectApp() {
                 />
                 <button
                   type="button"
+                  onClick={() => paymentFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] rounded-md border border-brand-gray text-brand-black hover:bg-surface-muted"
+                >
+                  Импорт выплат
+                </button>
+                <button
+                  type="button"
                   onClick={() => timeDoctorFileInputRef.current?.click()}
                   disabled={timeDoctorImportParsing}
                   aria-busy={timeDoctorImportParsing}
@@ -23566,7 +23743,7 @@ function ProjectApp() {
                 </button>
                 <span className="text-[10px] text-brand-black/60">
                   Начислено считается по фактическим часам и ставкам на дату, выплачено — по карточкам выплат и CSV{" "}
-                  <span className="font-medium text-brand-black">Сумма оплаты</span>
+                  <span className="font-medium text-brand-black">Сумма в дол</span>
                 </span>
               </div>
             </div>
