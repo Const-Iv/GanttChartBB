@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-20 17:46:58 — TRIZ_TRIGGER
+- Task ID: 20260520-161511-449e
+- Branch: codex/20260520-161511-449e-byudzhet-vkladka
+- Title: бюджет вкладка
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["бюджет","вкладка","components","inlinedatepicker","budget","actualhourstest","actualhours","paymentreconciliationtest","paymentreconciliation","pagebudgetuitest","tablefilterstest","tablefilters"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"вкладка"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"вкладка"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"вкладка"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"бюджет"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"budget"}]}}
+
 ## 2026-05-20 15:54:04 — TRIZ_TRIGGER
 - Task ID: 20260520-143952-d937
 - Branch: codex/20260520-143952-d937-thariq

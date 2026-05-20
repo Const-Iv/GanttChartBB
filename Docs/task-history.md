@@ -19591,4 +19591,91 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-20 15:57:28
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 447da4b5c27c7498aa6fd89ab4db6c3ecf169c03
+- autocommit_applied: true
+- autocommit_sha: 447da4b5c27c7498aa6fd89ab4db6c3ecf169c03
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-20 15:59:52
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 15:59:52
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 5322a8be5bd4b57a4b7704afb177e36af97633b9
+- cleanup_status: done
+
 <!-- /TASK:20260520-143952-d937 -->
+
+## Task 20260520-161511-449e — бюджет вкладка
+<!-- TASK:20260520-161511-449e -->
+- Task ID: `20260520-161511-449e`
+- Title: бюджет вкладка
+- Branch: `codex/20260520-161511-449e-byudzhet-vkladka`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260520-161511-449e/gantt-bb-byudzhet-vkladka`
+- Created At: 2026-05-20 16:15:12
+- Base Ref: `origin/main`
+- Start SHA: `447da4b5c27c7498aa6fd89ab4db6c3ecf169c03`
+
+### START — 2026-05-20 16:15:12
+- task_id: 20260520-161511-449e
+- title: бюджет вкладка
+- branch: codex/20260520-161511-449e-byudzhet-vkladka
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260520-161511-449e/gantt-bb-byudzhet-vkladka
+- base_ref: origin/main
+- start_sha: 447da4b5c27c7498aa6fd89ab4db6c3ecf169c03
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: бюджет вкладка Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-20 17:46:58
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/_components/InlineDatePicker.tsx, src/app/page.tsx, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/app/page.budget-ui.test.ts, src/lib/tableFilters.test.ts, src/lib/tableFilters.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["бюджет","вкладка","components","inlinedatepicker","budget","actualhourstest","actualhours","paymentreconciliationtest","paymentreconciliation","pagebudgetuitest","tablefilterstest","tablefilters"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"вкладка"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"вкладка"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"вкладка"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"бюджет"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"budget"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-20 17:46:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-20 17:47:01
+- qa_status: PASS
+- commit_sha: dc813513659745cabf028b6a4c5a38c581fb1d35
+- commit_message: Ver. 5.02 feat: implement task scope changes | билд прошел
+- changed_files: src/app/_components/InlineDatePicker.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/tableFilters.test.ts, src/lib/tableFilters.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-20 17:47:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260520-161511-449e-byudzhet-vkladka
+- merge_commit_sha: 5ea3fc46e997fd266ef72ce6c7779ce9c1f6d579
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260520-161511-449e -->
