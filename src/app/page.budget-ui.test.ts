@@ -50,6 +50,45 @@ describe("Budget tab UI contracts", () => {
     expect(teamPlansIndex).toBeLessThan(analyticsTabIndex);
   });
 
+  it("shows payment import before Time Doctor import in the budget header", () => {
+    const source = pageSource();
+    const budgetTabIndex = source.indexOf('data-project-panel="budget"');
+    const paymentImportIndex = source.indexOf("Импорт выплат", budgetTabIndex);
+    const timeDoctorImportIndex = source.indexOf("Импорт Time Doctor", budgetTabIndex);
+
+    expect(paymentImportIndex).toBeGreaterThan(budgetTabIndex);
+    expect(timeDoctorImportIndex).toBeGreaterThan(paymentImportIndex);
+  });
+
+  it("keeps payment import to project selection and compact employee summary steps", () => {
+    const source = pageSource();
+    const paymentModalIndex = source.indexOf("Импорт выплат CSV");
+    const paymentModalEndIndex = source.indexOf('{activeTab === "dict" &&', paymentModalIndex);
+    const paymentModalSource = source.slice(paymentModalIndex, paymentModalEndIndex);
+    const employeeTableIndex = source.indexOf("ФИО сотрудника", paymentModalIndex);
+    const repeatModeIndex = source.indexOf("Режим повторного импорта", paymentModalIndex);
+    const resultPreviewIndex = source.indexOf("Что будет применено", paymentModalIndex);
+
+    expect(paymentModalIndex).toBeGreaterThanOrEqual(0);
+    expect(source).toContain('paymentImportStep === "projects" ? "1/2" : "2/2"');
+    expect(source).not.toContain('paymentImportStep === "staff"');
+    expect(paymentModalEndIndex).toBeGreaterThan(paymentModalIndex);
+    expect(paymentModalSource).not.toContain("Подтвердить сотрудников");
+    expect(source.indexOf("Общее время", paymentModalIndex)).toBeGreaterThan(
+      source.indexOf("Проектных групп выбрано", paymentModalIndex)
+    );
+    expect(source.indexOf("Общее время", paymentModalIndex)).toBeLessThan(
+      source.indexOf("Сумма оплаты", paymentModalIndex)
+    );
+    expect(employeeTableIndex).toBeGreaterThan(paymentModalIndex);
+    expect(source.indexOf("Должность", employeeTableIndex)).toBeGreaterThan(employeeTableIndex);
+    expect(source.indexOf("Ставка в час", employeeTableIndex)).toBeGreaterThan(employeeTableIndex);
+    expect(source.indexOf("Время", employeeTableIndex)).toBeGreaterThan(employeeTableIndex);
+    expect(source.indexOf("Сумма в дол", employeeTableIndex)).toBeGreaterThan(employeeTableIndex);
+    expect(repeatModeIndex).toBeGreaterThan(employeeTableIndex);
+    expect(resultPreviewIndex).toBeGreaterThan(repeatModeIndex);
+  });
+
   it("uses a date-range filter and multi-value filters in the budget detail table", () => {
     const source = pageSource();
     const columnsStart = source.indexOf("const budgetDetailColumns");
