@@ -142,6 +142,8 @@ export const buildPaymentReconciliation = (params: {
   };
 
   params.assignments.forEach((assignment) => {
+    const task = taskById.get(assignment.taskId);
+    if (task?.isParent) return;
     const dailyMap = buildActualDailyMap(assignment, taskById);
     if (dailyMap.size === 0) return;
     const row = ensureRow(assignment.resourceId);

@@ -116,7 +116,9 @@ import {
 } from "@/lib/reconciliation";
 import {
   getAssignmentActualCost as getAssignmentActualCostModel,
+  getAssignmentActualCostUntil as getAssignmentActualCostUntilModel,
   getAssignmentActualHours as getAssignmentActualHoursModel,
+  getAssignmentActualHoursUntil as getAssignmentActualHoursUntilModel,
 } from "@/lib/budget/actualHours";
 import { normalizeTaskAssignments } from "@/lib/assignments/normalizeAssignments";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
@@ -322,6 +324,17 @@ import {
   getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
+import {
+  buildTableMultiFilterOptions,
+  decodeTableFilter,
+  encodeTableDateRangeFilter,
+  encodeTableMultiFilter,
+  filterTableMultiFilterOptions,
+  getTableDateRangeFilter,
+  getTableMultiFilterValues,
+  matchesTableFilterValue,
+  toggleTableMultiFilterValue,
+} from "@/lib/tableFilters";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
 import { buildTaskRenderSegments as buildTaskRenderSegmentsModel } from "@/lib/gantt/renderSegments";
@@ -594,13 +607,27 @@ type TableSortState = {
 
 type TableFiltersState = Record<string, string>;
 
+type TableFilterVariant = "text" | "multi" | "dateRange";
+
 type TableColumn<T> = {
   key: string;
   label: string;
   align?: "left" | "center" | "right";
+  filterVariant?: TableFilterVariant;
   getSortValue?: (row: T) => string | number | Date | null;
   getFilterValue?: (row: T) => string;
   render: (row: T) => React.ReactNode;
+};
+
+type BudgetTableFilterPopoverState = {
+  columnKey: string;
+  columnLabel: string;
+  variant: Exclude<TableFilterVariant, "text">;
+  anchor: HTMLElement;
+  search: string;
+  draftValues: string[];
+  draftDateStart: string | null;
+  draftDateEnd: string | null;
 };
 
 type PlanFactPeriodSortKey = "period" | "entity" | "planned" | "actual" | "delta";
@@ -639,6 +666,8 @@ type BudgetSummaryGroupRow = {
 };
 
 type BudgetSummary = {
+  totalProjectPlan: number;
+  totalProjectPlanHours: number;
   totalPlan: number;
   totalActual: number;
   totalPlanHours: number;
@@ -648,6 +677,8 @@ type BudgetSummary = {
 };
 
 const createEmptyBudgetSummary = (): BudgetSummary => ({
+  totalProjectPlan: 0,
+  totalProjectPlanHours: 0,
   totalPlan: 0,
   totalActual: 0,
   totalPlanHours: 0,
@@ -663,6 +694,12 @@ const createEmptyPaymentReconciliationSummary = (): PaymentReconciliationSummary
   totalDeltaAmount: 0,
   rows: [],
 });
+
+const createDefaultBudgetComparisonDate = () => {
+  const date = normalizeToLocalMidnight(new Date());
+  date.setDate(date.getDate() - 1);
+  return date;
+};
 
 type ScenarioOptimizerDialogState = {
   scenarioId: string;
@@ -1704,7 +1741,12 @@ function ProjectApp() {
   const [paymentReconciliationStartDate, setPaymentReconciliationStartDate] = useState<Date | null>(null);
   const [paymentReconciliationEndDate, setPaymentReconciliationEndDate] = useState<Date | null>(null);
   const [paymentReconciliationPeriodId, setPaymentReconciliationPeriodId] = useState("");
+  const [budgetComparisonDate, setBudgetComparisonDate] = useState<Date>(() => createDefaultBudgetComparisonDate());
   const [budgetDetailVisibleCount, setBudgetDetailVisibleCount] = useState(BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE);
+  const [budgetTableFilterPopover, setBudgetTableFilterPopover] = useState<BudgetTableFilterPopoverState | null>(
+    null
+  );
+  const budgetTableFilterPopoverRef = useRef<HTMLDivElement>(null);
   const [ganttGroupedRowRenderLimit, setGanttGroupedRowRenderLimit] = useState(
     GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT
   );
@@ -12731,6 +12773,22 @@ function ProjectApp() {
     };
   }, [teamDatePickerOpen]);
 
+  useEffect(() => {
+    if (!budgetTableFilterPopover) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (budgetTableFilterPopover.anchor.contains(target)) return;
+      if (budgetTableFilterPopoverRef.current?.contains(target)) return;
+      setBudgetTableFilterPopover(null);
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [budgetTableFilterPopover]);
+
   // Закрытие календаря задачи при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -14049,6 +14107,11 @@ function ProjectApp() {
     return formatWorkHours(hours);
   };
 
+  const formatDeltaHoursValue = (hours: number) => {
+    const formatted = formatHoursValue(hours);
+    return hours > 0 && formatted !== "0:00" ? `+${formatted}` : formatted;
+  };
+
   const formatLoadValue = (hours: number) => {
     return formatWorkHours(hours);
   };
@@ -14132,8 +14195,6 @@ function ProjectApp() {
     return "justify-start";
   };
 
-  const normalizeTableFilterValue = (value: unknown) => String(value ?? "").trim().toLowerCase();
-
   const compareTableValues = (left: unknown, right: unknown) => {
     if (left instanceof Date && right instanceof Date) {
       return left.getTime() - right.getTime();
@@ -14163,7 +14224,7 @@ function ProjectApp() {
             : column.getSortValue
             ? column.getSortValue(row)
             : "";
-          return normalizeTableFilterValue(rawValue).includes(normalizeTableFilterValue(value));
+          return matchesTableFilterValue(rawValue, value);
         })
       );
     }
@@ -14214,6 +14275,98 @@ function ProjectApp() {
     }));
   };
 
+  const getTableFilterButtonLabel = (value: string) => {
+    const decoded = decodeTableFilter(value);
+    if (decoded.kind === "multi") return `Выбрано: ${decoded.values.length}`;
+    if (decoded.kind === "dateRange") {
+      return `${formatDateKeyForDisplay(decoded.start)} — ${formatDateKeyForDisplay(decoded.end)}`;
+    }
+    if (decoded.kind === "text") return decoded.query;
+    return "Фильтр";
+  };
+
+  const isTableFilterActive = (value: string) => decodeTableFilter(value).kind !== "empty";
+
+  const openBudgetTableFilterPopover = <T,>(
+    tableId: string,
+    column: TableColumn<T>,
+    event: React.MouseEvent<HTMLElement>
+  ) => {
+    if (tableId !== "budgetAssignments" || !column.filterVariant || column.filterVariant === "text") return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const currentValue = tableFilters[tableId]?.[column.key] ?? "";
+    const dateRange = getTableDateRangeFilter(currentValue);
+    const firstDate = dateRange?.start ?? null;
+    setBudgetTableFilterPopover({
+      columnKey: column.key,
+      columnLabel: column.label,
+      variant: column.filterVariant,
+      anchor: event.currentTarget,
+      search: "",
+      draftValues: getTableMultiFilterValues(currentValue),
+      draftDateStart: firstDate,
+      draftDateEnd: dateRange?.end ?? null,
+    });
+
+    if (column.filterVariant === "dateRange") {
+      setCalendarDate(firstDate ? parseDateKey(firstDate) : new Date());
+    }
+  };
+
+  const toggleBudgetTableFilterDraftValue = (value: string) => {
+    setBudgetTableFilterPopover(prev => {
+      if (!prev || prev.variant !== "multi") return prev;
+      return {
+        ...prev,
+        draftValues: toggleTableMultiFilterValue(prev.draftValues, value),
+      };
+    });
+  };
+
+  const applyBudgetTableMultiFilter = () => {
+    if (!budgetTableFilterPopover || budgetTableFilterPopover.variant !== "multi") return;
+    updateTableFilter(
+      "budgetAssignments",
+      budgetTableFilterPopover.columnKey,
+      encodeTableMultiFilter(budgetTableFilterPopover.draftValues)
+    );
+    setBudgetTableFilterPopover(null);
+  };
+
+  const clearBudgetTableFilter = () => {
+    if (!budgetTableFilterPopover) return;
+    updateTableFilter("budgetAssignments", budgetTableFilterPopover.columnKey, "");
+    setBudgetTableFilterPopover(null);
+  };
+
+  const selectBudgetTableDateFilter = (date: Date) => {
+    if (!budgetTableFilterPopover || budgetTableFilterPopover.variant !== "dateRange") return;
+    const nextDateKey = formatDateKey(date);
+    setCalendarDate(date);
+
+    if (!budgetTableFilterPopover.draftDateStart || budgetTableFilterPopover.draftDateEnd) {
+      setBudgetTableFilterPopover(prev =>
+        prev
+          ? {
+              ...prev,
+              draftDateStart: nextDateKey,
+              draftDateEnd: null,
+            }
+          : prev
+      );
+      return;
+    }
+
+    updateTableFilter(
+      "budgetAssignments",
+      budgetTableFilterPopover.columnKey,
+      encodeTableDateRangeFilter(budgetTableFilterPopover.draftDateStart, nextDateKey)
+    );
+    setBudgetTableFilterPopover(null);
+  };
+
   const renderTableHead = <T,>(tableId: string, columns: TableColumn<T>[]) => {
     const filters = tableFilters[tableId] ?? {};
     const sortState = tableSorts[tableId] ?? null;
@@ -14248,6 +14401,41 @@ function ProjectApp() {
           {columns.map(column => {
             const alignClass = getTableAlignClass(column.align);
             const value = filters[column.key] ?? "";
+            const isAdvancedBudgetFilter =
+              tableId === "budgetAssignments" && column.filterVariant && column.filterVariant !== "text";
+            const hasActiveFilter = isTableFilterActive(value);
+
+            if (isAdvancedBudgetFilter) {
+              return (
+                <th key={`${tableId}-${column.key}-filter`} className={`px-3 py-1 ${alignClass}`}>
+                  <button
+                    type="button"
+                    data-testid={
+                      column.filterVariant === "dateRange"
+                        ? "budget-date-range-filter"
+                        : "budget-multi-value-filter"
+                    }
+                    data-budget-filter-column={column.key}
+                    onMouseDown={stopMouseDown}
+                    onClick={(event) => openBudgetTableFilterPopover(tableId, column, event)}
+                    className={[
+                      "flex min-h-[24px] w-full items-center justify-between gap-1 rounded border px-2 py-1 text-[9px] transition-colors",
+                      alignClass,
+                      hasActiveFilter
+                        ? "border-brand-yellow bg-brand-yellow/15 text-brand-black"
+                        : "border-brand-gray/60 bg-white text-brand-black/45 hover:border-brand-yellow/70 hover:text-brand-black",
+                    ].join(" ")}
+                    title={column.label}
+                  >
+                    <span className="min-w-0 truncate">
+                      {getTableFilterButtonLabel(value)}
+                    </span>
+                    <Filter className="h-3 w-3 shrink-0 text-brand-black/45" />
+                  </button>
+                </th>
+              );
+            }
+
             return (
               <th key={`${tableId}-${column.key}-filter`} className={`px-3 py-1 ${alignClass}`}>
                 <input
@@ -14262,6 +14450,140 @@ function ProjectApp() {
           })}
         </tr>
       </thead>
+    );
+  };
+
+  const renderBudgetTableFilterPopover = () => {
+    if (!budgetTableFilterPopover) return null;
+    const position = getCalendarPopoverPosition(budgetTableFilterPopover.anchor, 6);
+    if (!position) return null;
+
+    if (budgetTableFilterPopover.variant === "dateRange") {
+      const selectedDate = budgetTableFilterPopover.draftDateStart
+        ? parseDateKey(budgetTableFilterPopover.draftDateStart)
+        : null;
+
+      return createPortal(
+        <CalendarPopover
+          ref={budgetTableFilterPopoverRef}
+          onMouseDown={stopMouseDown}
+          calendarDate={calendarDate}
+          rows={calendarRows}
+          selectedDate={selectedDate}
+          onPrevMonth={prevMonth}
+          onNextMonth={nextMonth}
+          onSelectDate={selectBudgetTableDateFilter}
+          actions={[
+            {
+              id: "budget-detail-date-clear",
+              label: "Очистить",
+              variant: "secondary",
+              onClick: clearBudgetTableFilter,
+            },
+          ]}
+          style={{ top: position.top, left: position.left }}
+          className="w-[min(18rem,calc(100vw-24px))] rounded-xl p-3 [&>div:first-child]:mb-2 [&>div:first-child>div]:text-sm [&>div:nth-child(2)]:mb-2 [&>div:nth-child(2)]:gap-y-1 [&>div:nth-child(2)_div]:text-[10px] [&>div:nth-child(3)]:gap-y-1 [&>div:nth-child(3)_div]:text-[10px] [&_[data-calendar-nav]]:h-7 [&_[data-calendar-nav]]:w-7 [&_[data-calendar-nav]_svg]:h-4 [&_[data-calendar-nav]_svg]:w-4 [&_[data-calendar-day-key]]:h-7 [&_[data-calendar-day-key]]:rounded-md [&_[data-calendar-day-key]]:text-[11px] [&>div:last-child]:mt-3 [&>div:last-child_button]:min-h-8 [&>div:last-child_button]:rounded-md [&>div:last-child_button]:text-xs"
+          dayKeyPrefix="budget-detail-range"
+        />,
+        document.body
+      );
+    }
+
+    const options = filterTableMultiFilterOptions(
+      budgetDetailFilterOptionsByColumn[budgetTableFilterPopover.columnKey] ?? [],
+      budgetTableFilterPopover.search
+    );
+    const selectedValues = budgetTableFilterPopover.draftValues;
+
+    return createPortal(
+      <div
+        ref={budgetTableFilterPopoverRef}
+        data-testid="budget-multi-value-popover"
+        onMouseDown={stopMouseDown}
+        className="fixed z-[2100] w-[min(20rem,calc(100vw-24px))] rounded-xl border border-brand-gray/80 bg-white p-3 text-xs shadow-[0_14px_38px_rgba(15,23,42,0.16)]"
+        style={{ top: position.top, left: position.left }}
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="min-w-0 truncate text-[11px] font-semibold text-brand-black">
+            {budgetTableFilterPopover.columnLabel}
+          </div>
+          <div className="shrink-0 text-[10px] text-brand-black/50">
+            {selectedValues.length ? `Выбрано: ${selectedValues.length}` : "Нет выбора"}
+          </div>
+        </div>
+        <input
+          type="text"
+          data-testid="budget-multi-value-search"
+          value={budgetTableFilterPopover.search}
+          onChange={(event) =>
+            setBudgetTableFilterPopover(prev =>
+              prev ? { ...prev, search: event.target.value } : prev
+            )
+          }
+          placeholder="Поиск"
+          className="mb-2 w-full rounded-md border border-brand-gray/70 px-2 py-1.5 text-[11px] text-brand-black outline-none focus:border-brand-yellow"
+        />
+        {selectedValues.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1">
+            {selectedValues.slice(0, 4).map(value => (
+              <span
+                key={`selected-budget-filter-${value}`}
+                className="max-w-full truncate rounded-sm bg-brand-yellow/20 px-1.5 py-0.5 text-[10px] text-brand-black"
+              >
+                {value}
+              </span>
+            ))}
+            {selectedValues.length > 4 && (
+              <span className="rounded-sm bg-surface-muted px-1.5 py-0.5 text-[10px] text-brand-black/55">
+                +{selectedValues.length - 4}
+              </span>
+            )}
+          </div>
+        )}
+        <div className="max-h-48 overflow-y-auto rounded-md border border-brand-gray/60">
+          {options.map(option => {
+            const checked = selectedValues.includes(option);
+            return (
+              <label
+                key={`budget-filter-option-${budgetTableFilterPopover.columnKey}-${option}`}
+                className="flex cursor-pointer items-start gap-2 border-b border-brand-gray/50 px-2 py-1.5 last:border-b-0 hover:bg-surface-muted/70"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleBudgetTableFilterDraftValue(option)}
+                  className="mt-0.5 h-3.5 w-3.5 rounded border-brand-gray text-brand-yellow"
+                />
+                <span className="min-w-0 flex-1 text-left text-[11px] leading-snug text-brand-black">
+                  {option}
+                </span>
+              </label>
+            );
+          })}
+          {options.length === 0 && (
+            <div className="px-2 py-4 text-center text-[11px] text-brand-black/45">
+              Нет значений
+            </div>
+          )}
+        </div>
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={clearBudgetTableFilter}
+            className="rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black hover:bg-surface-muted"
+          >
+            Очистить
+          </button>
+          <button
+            type="button"
+            onClick={applyBudgetTableMultiFilter}
+            className="rounded-md border border-brand-yellow bg-brand-yellow px-2 py-1 text-[11px] font-medium text-brand-black hover:bg-brand-yellow/85"
+          >
+            Применить
+          </button>
+        </div>
+      </div>,
+      document.body
     );
   };
 
@@ -15781,31 +16103,96 @@ function ProjectApp() {
     });
   }, [assignments, resourceById, tasksById, groups, taskTypes, workNorms, resourceRatesByResource, isBudgetTabActive]);
 
+  const budgetComparisonCutoffDate = useMemo(
+    () => normalizeDate(budgetComparisonDate),
+    [budgetComparisonDate]
+  );
+
+  const budgetComparisonPaymentDateRange = useMemo(
+    () => ({
+      startDate: new Date(1970, 0, 1),
+      endDate: budgetComparisonCutoffDate,
+    }),
+    [budgetComparisonCutoffDate]
+  );
+
   const budgetSummary = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyBudgetSummary();
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
+    const cutoffTime = budgetComparisonCutoffDate.getTime();
+    const isOnOrBeforeCutoff = (date: Date) => normalizeDate(date).getTime() <= cutoffTime;
+    const getPlannedHoursToDate = (row: BudgetDetailRow) => {
+      const resourceLoad = taskResourceLoadMap.get(row.task.id)?.get(row.resource.id);
+      if (!resourceLoad || Object.keys(resourceLoad).length === 0) {
+        return isOnOrBeforeCutoff(row.date) ? row.plannedHours : 0;
+      }
+      return Object.entries(resourceLoad).reduce((sum, [dateKey, hours]) => {
+        if (!Number.isFinite(hours) || hours <= 0) return sum;
+        return isOnOrBeforeCutoff(parseDateKey(dateKey)) ? sum + hours : sum;
+      }, 0);
+    };
+    const getPlannedCostToDate = (row: BudgetDetailRow) => {
+      const resourceLoad = taskResourceLoadMap.get(row.task.id)?.get(row.resource.id);
+      if (!resourceLoad || Object.keys(resourceLoad).length === 0) {
+        return isOnOrBeforeCutoff(row.date) ? row.plannedCost : 0;
+      }
+      return Object.entries(resourceLoad).reduce((sum, [dateKey, hours]) => {
+        if (!Number.isFinite(hours) || hours <= 0) return sum;
+        const date = parseDateKey(dateKey);
+        return isOnOrBeforeCutoff(date) ? sum + hours * getResourceRateForDate(row.resource.id, date) : sum;
+      }, 0);
+    };
+    let totalProjectPlan = 0;
+    let totalProjectPlanHours = 0;
     let totalPlan = 0;
     let totalActual = 0;
     let totalPlanHours = 0;
     let totalActualHours = 0;
 
     budgetRows.forEach(row => {
-      totalPlan += row.plannedCost;
-      totalActual += row.actualCost;
-      totalPlanHours += row.plannedHours;
-      totalActualHours += row.actualHours;
+      const plannedHoursToDate = getPlannedHoursToDate(row);
+      const plannedCostToDate = getPlannedCostToDate(row);
+      const actualHoursToDate = getAssignmentActualHoursUntilModel(
+        row.assignment,
+        budgetComparisonCutoffDate,
+        row.date
+      );
+      const actualCostToDate = getAssignmentActualCostUntilModel(row.assignment, {
+        cutoffDate: budgetComparisonCutoffDate,
+        fallbackDate: row.date,
+        getHourlyRateForDate: date => getResourceRateForDate(row.resource.id, date),
+      });
+
+      totalProjectPlan += row.plannedCost;
+      totalProjectPlanHours += row.plannedHours;
+      totalPlan += plannedCostToDate;
+      totalActual += actualCostToDate;
+      totalPlanHours += plannedHoursToDate;
+      totalActualHours += actualHoursToDate;
       if (!totalsByGroup.has(row.task.groupId)) {
         totalsByGroup.set(row.task.groupId, { plan: 0, actual: 0, planHours: 0, actualHours: 0 });
       }
       const groupTotal = totalsByGroup.get(row.task.groupId)!;
-      groupTotal.plan += row.plannedCost;
-      groupTotal.actual += row.actualCost;
-      groupTotal.planHours += row.plannedHours;
-      groupTotal.actualHours += row.actualHours;
+      groupTotal.plan += plannedCostToDate;
+      groupTotal.actual += actualCostToDate;
+      groupTotal.planHours += plannedHoursToDate;
+      groupTotal.actualHours += actualHoursToDate;
     });
 
-    totalPlan += serviceTotals.plan;
-    totalActual += serviceTotals.actual;
+    let servicePlanToDate = 0;
+    let serviceActualToDate = 0;
+    serviceExpenses.forEach(expense => {
+      if (expense.kind === "plan") {
+        totalProjectPlan += expense.amount;
+        if (isOnOrBeforeCutoff(expense.date)) {
+          servicePlanToDate += expense.amount;
+        }
+      } else if (isOnOrBeforeCutoff(expense.date)) {
+        serviceActualToDate += expense.amount;
+      }
+    });
+    totalPlan += servicePlanToDate;
+    totalActual += serviceActualToDate;
 
     const groupRows = groups
       .slice()
@@ -15823,7 +16210,7 @@ function ProjectApp() {
       })
       .filter(row => row.plan > 0 || row.actual > 0);
 
-    if (serviceTotals.plan > 0 || serviceTotals.actual > 0) {
+    if (servicePlanToDate > 0 || serviceActualToDate > 0) {
       const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
       groupRows.push({
         group: {
@@ -15833,15 +16220,17 @@ function ProjectApp() {
           isCollapsed: false,
           order: maxOrder + 1,
         },
-        plan: serviceTotals.plan,
-        actual: serviceTotals.actual,
+        plan: servicePlanToDate,
+        actual: serviceActualToDate,
         planHours: 0,
         actualHours: 0,
-        variance: serviceTotals.actual - serviceTotals.plan,
+        variance: serviceActualToDate - servicePlanToDate,
       });
     }
 
     return {
+      totalProjectPlan,
+      totalProjectPlanHours,
       totalPlan,
       totalActual,
       totalPlanHours,
@@ -15849,7 +16238,18 @@ function ProjectApp() {
       totalVariance: totalActual - totalPlan,
       groupRows,
     };
-  }, [budgetRows, groups, serviceTotals, isBudgetTabActive]);
+  }, [
+    budgetComparisonCutoffDate,
+    budgetRows,
+    groups,
+    isBudgetTabActive,
+    resourceById,
+    resourceRatesByResource,
+    serviceExpenses,
+    taskResourceLoadMap,
+  ]);
+
+  const budgetSummaryHoursDelta = budgetSummary.totalActualHours - budgetSummary.totalPlanHours;
 
   const paymentReconciliation = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
@@ -15859,8 +16259,17 @@ function ProjectApp() {
       resourcePayments,
       tasks,
       assignments,
+      dateRange: budgetComparisonPaymentDateRange,
     });
-  }, [assignments, isBudgetTabActive, resourcePayments, resourceRates, resources, tasks]);
+  }, [
+    assignments,
+    budgetComparisonPaymentDateRange,
+    isBudgetTabActive,
+    resourcePayments,
+    resourceRates,
+    resources,
+    tasks,
+  ]);
 
   const filteredPaymentReconciliation = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
@@ -15887,14 +16296,16 @@ function ProjectApp() {
       key: "date",
       label: "Дата",
       align: "left",
+      filterVariant: "dateRange",
       getSortValue: row => row.date,
-      getFilterValue: row => formatShortDateWithYear(row.date),
+      getFilterValue: row => formatDateKey(row.date),
       render: row => formatShortDateWithYear(row.date),
     },
     {
       key: "task",
       label: "Задача",
       align: "left",
+      filterVariant: "multi",
       getSortValue: row => row.task.name,
       getFilterValue: row => row.task.name,
       render: row => row.task.name,
@@ -15903,6 +16314,7 @@ function ProjectApp() {
       key: "resource",
       label: "Сотрудник",
       align: "left",
+      filterVariant: "multi",
       getSortValue: row => getResourceDisplayName(row.resource),
       getFilterValue: row => getResourceDisplayName(row.resource),
       render: row => getResourceDisplayName(row.resource),
@@ -15911,6 +16323,7 @@ function ProjectApp() {
       key: "units",
       label: "%",
       align: "center",
+      filterVariant: "multi",
       getSortValue: row => row.assignment.units,
       getFilterValue: row => `${row.assignment.units}%`,
       render: row => `${row.assignment.units}%`,
@@ -15919,6 +16332,7 @@ function ProjectApp() {
       key: "plannedHours",
       label: "План, ч",
       align: "right",
+      filterVariant: "multi",
       getSortValue: row => row.plannedHours,
       getFilterValue: row => formatHoursValue(row.plannedHours),
       render: row => formatHoursValue(row.plannedHours),
@@ -15927,6 +16341,7 @@ function ProjectApp() {
       key: "actualHours",
       label: "Факт, ч",
       align: "right",
+      filterVariant: "multi",
       getSortValue: row => row.actualHours,
       getFilterValue: row => formatHoursValue(row.actualHours),
       render: row => (
@@ -15960,6 +16375,7 @@ function ProjectApp() {
       key: "plannedCost",
       label: "План, $",
       align: "right",
+      filterVariant: "multi",
       getSortValue: row => row.plannedCost,
       getFilterValue: row => formatMoney(row.plannedCost),
       render: row => formatMoney(row.plannedCost),
@@ -15968,6 +16384,7 @@ function ProjectApp() {
       key: "actualCost",
       label: "Начислено, $",
       align: "right",
+      filterVariant: "multi",
       getSortValue: row => row.actualCost,
       getFilterValue: row => formatMoney(row.actualCost),
       render: row => formatMoney(row.actualCost),
@@ -15976,6 +16393,7 @@ function ProjectApp() {
       key: "variance",
       label: "Δ",
       align: "right",
+      filterVariant: "multi",
       getSortValue: row => row.variance,
       getFilterValue: row => formatMoney(row.variance),
       render: row => (
@@ -15993,6 +16411,21 @@ function ProjectApp() {
       ),
     },
   ];
+
+  const budgetDetailFilterOptionsByColumn = useMemo<Record<string, string[]>>(() => {
+    if (!isBudgetTabActive) return {} as Record<string, string[]>;
+    const options: Record<string, string[]> = {
+      task: buildTableMultiFilterOptions(budgetRows.map(row => row.task.name)),
+      resource: buildTableMultiFilterOptions(budgetRows.map(row => getResourceDisplayName(row.resource))),
+      units: buildTableMultiFilterOptions(budgetRows.map(row => `${row.assignment.units}%`)),
+      plannedHours: buildTableMultiFilterOptions(budgetRows.map(row => formatHoursValue(row.plannedHours))),
+      actualHours: buildTableMultiFilterOptions(budgetRows.map(row => formatHoursValue(row.actualHours))),
+      plannedCost: buildTableMultiFilterOptions(budgetRows.map(row => formatMoney(row.plannedCost))),
+      actualCost: buildTableMultiFilterOptions(budgetRows.map(row => formatMoney(row.actualCost))),
+      variance: buildTableMultiFilterOptions(budgetRows.map(row => formatMoney(row.variance))),
+    };
+    return options;
+  }, [budgetRows, isBudgetTabActive]);
 
   const budgetDetailRows = useMemo(
     () => {
@@ -19076,6 +19509,7 @@ function ProjectApp() {
                 Подтвердить
               </button>
             </div>
+
           </div>
         </div>
       )}
@@ -23074,7 +23508,35 @@ function ProjectApp() {
         >
           <div className="space-y-4 p-4 xl:p-6">
             <div className="flex items-center justify-between gap-4">
-              <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
+                <div className="flex items-center gap-1.5 text-[10px] text-brand-black/55">
+                  <span>Срез на</span>
+                  <InlineDatePicker
+                    value={budgetComparisonDate}
+                    onChange={(date) => {
+                      if (date) setBudgetComparisonDate(normalizeDate(date));
+                    }}
+                    placeholder="Дата"
+                    ariaLabel="Дата среза бюджета"
+                    showIcon
+                    triggerClassName="h-7 rounded-md px-2 py-1 text-[10px]"
+                    textClassName="tabular-nums"
+                    iconClassName="h-3.5 w-3.5"
+                    dayKeyPrefix="budget-comparison-date"
+                    getRowLabel={getWeekCycleLabelByDate}
+                    popoverClassName="!w-[min(18rem,calc(100vw-24px))] !rounded-xl !p-3 [&_button[data-calendar-day-key]]:h-8 [&_button[data-calendar-day-key]]:rounded-lg [&_button[data-calendar-day-key]]:text-xs [&_button[data-calendar-nav]]:h-7 [&_button[data-calendar-nav]]:w-7 [&_button[data-calendar-nav]_svg]:h-4 [&_button[data-calendar-nav]_svg]:w-4 [&_div.mb-5]:mb-3 [&_div.text-lg]:text-sm [&_div.py-1]:text-xs [&_div.mt-5]:mt-3 [&_div.mt-5_button]:min-h-8 [&_div.mt-5_button]:rounded-lg [&_div.mt-5_button]:text-xs"
+                    actions={[
+                      {
+                        id: "yesterday",
+                        label: "Вчера",
+                        onClick: () => setBudgetComparisonDate(createDefaultBudgetComparisonDate()),
+                      },
+                    ]}
+                    triggerProps={{ "data-testid": "budget-comparison-date" }}
+                  />
+                </div>
+              </div>
               <div className="flex items-center gap-3">
                 <input
                   ref={paymentFileInputRef}
@@ -23109,84 +23571,115 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7 gap-3">
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">План, ч</div>
-                <div className="bb-kpi-value">
-                  {formatHoursValue(budgetSummary.totalPlanHours)}
+            <div
+              className="grid grid-cols-1 gap-3 xl:grid-cols-3"
+              data-testid="budget-domain-summary"
+            >
+              <div className="bb-kpi-card px-4 py-3" data-testid="budget-summary-hours">
+                <div className="flex items-center justify-between gap-3 border-b border-brand-gray/70 pb-2">
+                  <div className="text-xs font-semibold text-brand-black">Часы</div>
+                  <div className="text-[10px] leading-tight text-brand-black/50">План всего / план на дату / факт на дату / отклонение</div>
                 </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  Что было запланировано
-                </div>
-              </div>
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Факт, ч</div>
-                <div className="bb-kpi-value">
-                  {formatHoursValue(budgetSummary.totalActualHours)}
-                </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  Что реально отработано
-                </div>
-              </div>
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">План, $</div>
-                <div className="bb-kpi-value">
-                  {formatMoney(budgetSummary.totalPlan)}
-                </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  Бюджет по плану
-                </div>
-              </div>
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Начислено, $</div>
-                <div className="bb-kpi-value">
-                  {formatMoney(budgetSummary.totalActual)}
-                </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  По факту часов и ставок
-                </div>
-              </div>
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Отклонение плана</div>
-                <div
-                  className={`text-lg font-semibold ${
-                    budgetSummary.totalVariance > 0
-                      ? "text-red-600"
-                      : budgetSummary.totalVariance < 0
-                      ? "text-green-600"
-                      : "text-brand-black"
-                  }`}
-                >
-                  {formatMoney(budgetSummary.totalVariance)}
-                </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  + выше плана, - ниже плана
+                <div className="divide-y divide-brand-gray/70">
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">План всего проекта</div>
+                    <div className="bb-kpi-value text-right">{formatHoursValue(budgetSummary.totalProjectPlanHours)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">План на дату</div>
+                    <div className="bb-kpi-value text-right">{formatHoursValue(budgetSummary.totalPlanHours)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">Факт на дату</div>
+                    <div className="bb-kpi-value text-right">{formatHoursValue(budgetSummary.totalActualHours)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div>
+                      <div className="text-[10px] text-brand-black/60">Дельта</div>
+                      <div className="mt-0.5 text-[10px] leading-tight text-brand-black/50">Факт − план</div>
+                    </div>
+                    <div
+                      className={`text-right text-lg font-semibold ${
+                        budgetSummaryHoursDelta > 0
+                          ? "text-red-600"
+                          : budgetSummaryHoursDelta < 0
+                            ? "text-green-600"
+                            : "text-brand-black"
+                      }`}
+                    >
+                      {formatDeltaHoursValue(budgetSummaryHoursDelta)}
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Выплачено, $</div>
-                <div className="bb-kpi-value">
-                  {formatMoney(paymentReconciliation.totalPaidAmount)}
+              <div className="bb-kpi-card px-4 py-3" data-testid="budget-summary-budget">
+                <div className="flex items-center justify-between gap-3 border-b border-brand-gray/70 pb-2">
+                  <div className="text-xs font-semibold text-brand-black">Бюджет</div>
+                  <div className="text-[10px] leading-tight text-brand-black/50">План всего / план на дату / начислено на дату / отклонение</div>
                 </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  Что реально выплатили
+                <div className="divide-y divide-brand-gray/70">
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">План всего проекта</div>
+                    <div className="bb-kpi-value text-right">{formatMoney(budgetSummary.totalProjectPlan)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">План на дату</div>
+                    <div className="bb-kpi-value text-right">{formatMoney(budgetSummary.totalPlan)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">Начислено на дату</div>
+                    <div className="bb-kpi-value text-right">{formatMoney(budgetSummary.totalActual)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div>
+                      <div className="text-[10px] text-brand-black/60">Дельта</div>
+                      <div className="mt-0.5 text-[10px] leading-tight text-brand-black/50">Начислено − план</div>
+                    </div>
+                    <div
+                      className={`text-right text-lg font-semibold ${
+                        budgetSummary.totalVariance > 0
+                          ? "text-red-600"
+                          : budgetSummary.totalVariance < 0
+                            ? "text-green-600"
+                            : "text-brand-black"
+                      }`}
+                    >
+                      {formatMoney(budgetSummary.totalVariance)}
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="bb-kpi-card px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Сальдо выплат</div>
-                <div
-                  className={`text-lg font-semibold ${
-                    paymentReconciliation.totalDeltaAmount > 0
-                      ? "text-red-600"
-                      : paymentReconciliation.totalDeltaAmount < 0
-                        ? "text-amber-600"
-                        : "text-brand-black"
-                  }`}
-                >
-                  {formatMoney(paymentReconciliation.totalDeltaAmount)}
+              <div className="bb-kpi-card px-4 py-3" data-testid="budget-summary-payments">
+                <div className="flex items-center justify-between gap-3 border-b border-brand-gray/70 pb-2">
+                  <div className="text-xs font-semibold text-brand-black">Выплаты</div>
+                  <div className="text-[10px] leading-tight text-brand-black/50">К выплате / выплачено / сальдо</div>
                 </div>
-                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
-                  + долг, - переплата
+                <div className="divide-y divide-brand-gray/70">
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">К выплате</div>
+                    <div className="bb-kpi-value text-right">{formatMoney(paymentReconciliation.totalAccruedAmount)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="text-[10px] text-brand-black/60">Выплачено</div>
+                    <div className="bb-kpi-value text-right">{formatMoney(paymentReconciliation.totalPaidAmount)}</div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <div>
+                      <div className="text-[10px] text-brand-black/60">Сальдо</div>
+                      <div className="mt-0.5 text-[10px] leading-tight text-brand-black/50">+ долг, - переплата</div>
+                    </div>
+                    <div
+                      className={`text-right text-lg font-semibold ${
+                        paymentReconciliation.totalDeltaAmount > 0
+                          ? "text-red-600"
+                          : paymentReconciliation.totalDeltaAmount < 0
+                            ? "text-amber-600"
+                            : "text-brand-black"
+                      }`}
+                    >
+                      {formatMoney(paymentReconciliation.totalDeltaAmount)}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -23194,7 +23687,7 @@ function ProjectApp() {
             {budgetSummary.groupRows.length > 0 && (
               <div className="bb-panel">
                 <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                  Свод по группам (план / начислено)
+                  Свод по группам (план на дату / начислено)
                 </div>
                 <div className="divide-y divide-brand-gray/60">
                   {budgetSummary.groupRows.map(row => (
@@ -23374,12 +23867,6 @@ function ProjectApp() {
               </div>
             </div>
 
-            <TeamPlansPanel
-              key={`${projectId || "default"}:${teamPlansPanelRevision}`}
-              projectId={projectId}
-              reportingPeriods={canonicalReportingPeriods}
-            />
-
             <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 Детализация начисления по назначениям
@@ -23457,6 +23944,7 @@ function ProjectApp() {
                 </div>
               )}
             </div>
+            {renderBudgetTableFilterPopover()}
           </div>
         </div>
       )}
@@ -23473,6 +23961,13 @@ function ProjectApp() {
             onSnapshotApplied={applySnapshot}
             disabled={isProjectArchived}
           />
+          <div className="px-4 pb-4 xl:px-6 xl:pb-6">
+            <TeamPlansPanel
+              key={`${projectId || "default"}:${teamPlansPanelRevision}`}
+              projectId={projectId}
+              reportingPeriods={canonicalReportingPeriods}
+            />
+          </div>
         </div>
       )}
 
