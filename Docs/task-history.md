@@ -19331,6 +19331,45 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-20 15:03:03
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/superpowers-routing.md, AGENTS.md, .memory-bank/eval-specs/complexity-optimizer-routing.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["codex","complexity","optimizer","coderules","superpowersrouting","agents","evalspecs","complexityoptimizerrouting"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-20 15:03:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-20 15:03:05
+- qa_status: PASS
+- commit_sha: 7f12abd7e295ad50bf121a530881265b8ad2dec9
+- commit_message: Ver. 5.00 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/complexity-optimizer-routing.md, .memory-bank/index.md, .memory-bank/superpowers-routing.md, AGENTS.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-20 15:03:09
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260520-143717-d7e1-codex-complexity-optimizer
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260520-143717-d7e1-codex-complexity-optimizer -> main остановлен до real merge: preflight нашел ручные конфликты в .memory-bank/index.md, .memory-bank/superpowers-routing.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-05-20 15:06:52
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260520-143717-d7e1-codex-complexity-optimizer
+- merge_commit_sha: 681289ad1417f12eebfd19f2c288159c7cc32bdb
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260520-143717-d7e1 -->
 
 ## Task 20260520-143914-a1b8 — CloakBrowser
@@ -19428,6 +19467,34 @@
 - merge_commit_sha: 823a7e7ad59eee3a07c972d968d8aa6f34e915ac
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-20 14:49:43
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1ef32ee70ebce395c67ff9956da1c9637eefb9e1
+- autocommit_applied: true
+- autocommit_sha: 1ef32ee70ebce395c67ff9956da1c9637eefb9e1
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-20 15:01:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 15:01:19
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 710045820658d8b34e0ac6bc976dc183863c6c3c
+- cleanup_status: done
 
 <!-- /TASK:20260520-143930-85ff -->
 
