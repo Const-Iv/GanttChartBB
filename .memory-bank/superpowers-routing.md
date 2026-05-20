@@ -27,6 +27,25 @@ GanttBB должен помогать пользователю безопасн�
 - commit/push/PR не создаются только потому, что skill предлагает это как общий шаг;
 - subagents используются только когда пользователь явно просит делегирование или параллельную агентную работу.
 
+## Matt Pocock skills adapter
+
+`mattpocock/skills` рассматривается как внешний набор инженерных практик, а не как новый source of truth для GanttBB. Его нельзя импортировать целиком, запускать `setup-matt-pocock-skills` как обязательный repo setup или копировать его структуру (`CONTEXT.md`, `docs/adr/`, issue labels, pre-commit hooks) поверх существующих правил без отдельного owner-approved task.
+
+Разрешённый полезный слой:
+
+- `diagnose`: использовать как усиление bugfix/perf-regression работы внутри локального `systematic-debugging` маршрута. Практическая добавка: сначала построить быстрый воспроизводимый feedback loop, затем записать 3-5 falsifiable hypotheses, использовать tagged temporary instrumentation и удалить его перед финалом. Это не заменяет browser oracle, defect class, shared seam guard, `qa:agent` и TRIZ triggers.
+- `grill-with-docs`: использовать только для уточнения high-impact product/architecture ambiguity. В GanttBB вопросы и решения должны идти через charter/JTBD/Job Story/User Stories и фиксироваться в `.memory-bank/*`, `plans/` или eval specs; `CONTEXT.md`/ADR из внешнего skill не создаются по умолчанию.
+- `improve-codebase-architecture`: использовать как read-only architecture review для повторяющихся дефектов, shallow modules, testability friction или больших hotspots. Кандидаты на refactor сначала показываются owner'у; implementation начинается отдельной задачей через managed worktree и локальные QA gates.
+- `to-issues`: использовать только после approved plan/spec, чтобы нарезать работу на вертикальные slices для Linear/agent-ready flow. Не вводить новый issue tracker, label vocabulary или GitHub Issues process, если это не согласовано отдельно.
+- `tdd`: брать только принцип vertical tracer bullet (`one behavior -> one test/check -> one implementation`). В свежем task worktree targeted проверки идут через `npm run task:test -- ...`; финальный gate остаётся `npm run qa:agent`.
+- `handoff`: использовать только для временного handoff вне task conveyor. Для новых Codex task chats source of truth остаётся Goal Seed из `task:start`.
+
+Не использовать без отдельного явного решения:
+
+- `setup-pre-commit`, `git-guardrails-claude-code`, `setup-matt-pocock-skills`: могут конфликтовать с текущим conveyor, локальными git gates и Codex Desktop workflow.
+- `to-prd` как прямой publish в issue tracker: для GanttBB product-facing specs сначала применяются локальные блоки `Связь с charter проекта`, `JTBD / проблема`, `Job Story`, `User Stories`, `Критерии приемки`, `Метрика успеха`, а shared plans живут в `plans/` на русском.
+- `triage` как замена `STAR + profile data + repo-RAG`, TRIZ triggers, `Docs/qa-baseline.md` classification или Linear orchestrator state.
+
 ## Маршрутная матрица
 
 | Ситуация | Основной Superpowers-навык | Локальное правило GanttBB | Ожидаемый результат |
@@ -35,6 +54,7 @@ GanttBB должен помогать пользователю безопасн�
 | Многошаговая реализация с уже понятными требованиями | `writing-plans` | В Default mode план опционален; в Plan mode план обязателен в `plans/` | Порядок работ, checks и риск-контроль без лишней архитектуры |
 | Старт изолированной работы | `using-git-worktrees` | Использовать только `npm run task:start`; dirty source tree блокирует старт | Managed `codex/*` worktree с task state/history |
 | Баг, регрессия, QA failure, неожиданный runtime/UI симптом | `systematic-debugging` | `reproduce -> fix -> verify`; искать defect class, invariant и shared seam | Исправлен класс дефекта, добавлен guard или явно отмечена exception |
+| Производительность, масштаб данных, complexity/perf hotspot | `$complexity-optimizer` как соседний Codex skill; при баге дополнительно `systematic-debugging` | Автозапуск только по perf/scale триггерам или hot-path изменениям; режим по умолчанию read-only report-first, без правок кода | Top findings с риском, сложностью, безопасной рекомендацией и нужными проверками |
 | Фича или bugfix с кодом | `test-driven-development` | TDD preferred when practical; targeted baseline через `npm run task:test -- ...` | Минимальный тест/guard перед или вместе с fix |
 | Реализация утверждённого плана | `executing-plans` | После каждого логического batch запускать релевантный deterministic check | Инкрементальная реализация с проверками, не “big bang” |
 | Независимые подзадачи | `dispatching-parallel-agents` или `subagent-driven-development` | Разрешено только при явном запросе пользователя на subagents/delegation | Параллельная работа без пересечения файлов и без дублирования |
@@ -47,11 +67,14 @@ GanttBB должен помогать пользователю безопасн�
 
 - При явном вызове плагина или навыка сначала определить, какой локальный GanttBB flow является source of truth.
 - Если задача только консультационная, отвечать без мутаций и без Goal Loop implementation.
+- Если запрос явно или по смыслу связан с производительностью, масштабом данных, `perf-critical`, большими проектами, Time Doctor import slowness, Gantt/scenario/planned-load/report hot paths, сначала использовать `$complexity-optimizer` как read-only audit. Не запускать его автоматически для docs/governance/deploy/conveyor/cosmetic-only задач без perf-сигнала.
 - Если задача исполнима в Default mode, агент сам выводит цель, Definition of Done, impact zone, safety boundaries и проверки.
 - Если задача передается в новый task worktree, `task:start` должен авто-сформировать Goal Seed из исходного запроса: `/goal` допускается как transport command, но seed обязан оставаться полноценным обычным prompt при недоступности slash-команды.
 - Не поднимать frontend/backend preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач; preview/browser evidence нужен только когда это проверяет конкретное UI/API/runtime поведение.
 - Для UI-задач до кода определить browser oracle: пользовательский flow, ожидаемый видимый результат, состояние, failure symptoms, console/runtime status.
 - Для governance/agent-behavior изменений добавить или обновить eval spec в `.memory-bank/eval-specs/`.
+- Для `$complexity-optimizer` scanner output считать leads, а не доказательством: фильтровать generated/low-signal paths, проверять контекст GanttBB, существующие tests и product correctness до рекомендации. Код менять только по явному запросу на конкретную optimization recommendation.
+- При использовании идей Matt Pocock skills явно назвать локальный GanttBB flow, который остаётся главным, и не создавать внешние файлы/labels/hooks/config без отдельного owner-approved task.
 - Для BMAD Quick Dev реализаций фиксировать нетривиальные решения в `## Implementation Notes` текущего spec-файла: только неоднозначности, отклонения, tradeoff и follow-up risks; не создавать отдельный `implementation-notes.*` и не дублировать QA/task history.
 - Для deploy/support запросов Superpowers не должен обходить `deploy:agent`, ручной статус production migrations и preflight clean `main`.
 - Для секретов, SQLite, production данных и local `main` действуют stop conditions из `AGENTS.md`; Superpowers не ослабляет эти границы.
@@ -61,8 +84,10 @@ GanttBB должен помогать пользователю безопасн�
 - По типу запроса можно однозначно выбрать Superpowers-навык и локальный GanttBB flow.
 - Новые task-сессии получают Goal Seed с charter/JTBD, DoD, checks, stop conditions и fallback-смыслом как plain prompt.
 - Никакой Superpowers-навык не требует обходить `AGENTS.md`, `.memory-bank/*`, task conveyor или QA playbook.
+- Идеи Matt Pocock skills применяются только как точечные усилители диагностики, уточнения, architecture review, slicing или handoff; они не создают второй процесс управления проектом.
 - Для agent-behavior изменений существует eval spec с good answer, failure mode, edge cases, golden prompts, comparison method и minimum pass threshold.
 - BMAD Quick Dev notes живут в spec-файле и остаются decision-log, а не progress-log или QA-log.
+- `$complexity-optimizer` запускается автоматически только для perf/scale/hot-path запросов и остается report-first, если пользователь не просит внедрить конкретную рекомендацию.
 - Для UI/code changes финальный статус опирается на deterministic/browser evidence, а не на модельное рассуждение.
 
 ## Метрика успеха

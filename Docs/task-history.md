@@ -19247,4 +19247,281 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-19 15:57:02
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- autocommit_applied: true
+- autocommit_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-19 15:59:22
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: true
+- worktree_direct_path_removal: true
+- worktree_registration_missing: true
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260518-195323-74bb
+
+### FINISH — 2026-05-19 15:59:22
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 9432a39fe98f78c4b0735d9204293e1dc0d4a77c
+- cleanup_status: done
+
 <!-- /TASK:20260519-104521-2a24 -->
+
+## Task 20260519-164248-fe68 — планирование периода
+<!-- TASK:20260519-164248-fe68 -->
+- Task ID: `20260519-164248-fe68`
+- Title: планирование периода
+- Branch: `codex/20260519-164248-fe68-planirovanie-perioda`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260519-164248-fe68/gantt-bb-planirovanie-perioda`
+- Created At: 2026-05-19 16:42:48
+- Base Ref: `origin/main`
+- Start SHA: `c61771572cfe644b7e5a77db050df2454467e9b0`
+
+### START — 2026-05-19 16:42:48
+- task_id: 20260519-164248-fe68
+- title: планирование периода
+- branch: codex/20260519-164248-fe68-planirovanie-perioda
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260519-164248-fe68/gantt-bb-planirovanie-perioda
+- base_ref: origin/main
+- start_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: планирование периода Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/workt...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260519-164248-fe68 -->
+
+## Task 20260520-143717-d7e1 — codex-complexity-optimizer
+<!-- TASK:20260520-143717-d7e1 -->
+- Task ID: `20260520-143717-d7e1`
+- Title: codex-complexity-optimizer
+- Branch: `codex/20260520-143717-d7e1-codex-complexity-optimizer`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260520-143717-d7e1/gantt-bb-codex-complexity-optimizer`
+- Created At: 2026-05-20 14:37:17
+- Base Ref: `origin/main`
+- Start SHA: `c61771572cfe644b7e5a77db050df2454467e9b0`
+
+### START — 2026-05-20 14:37:17
+- task_id: 20260520-143717-d7e1
+- title: codex-complexity-optimizer
+- branch: codex/20260520-143717-d7e1-codex-complexity-optimizer
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260520-143717-d7e1/gantt-bb-codex-complexity-optimizer
+- base_ref: origin/main
+- start_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: codex-complexity-optimizer Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-20 15:03:03
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/superpowers-routing.md, AGENTS.md, .memory-bank/eval-specs/complexity-optimizer-routing.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["codex","complexity","optimizer","coderules","superpowersrouting","agents","evalspecs","complexityoptimizerrouting"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-20 15:03:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-20 15:03:05
+- qa_status: PASS
+- commit_sha: 7f12abd7e295ad50bf121a530881265b8ad2dec9
+- commit_message: Ver. 5.00 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/complexity-optimizer-routing.md, .memory-bank/index.md, .memory-bank/superpowers-routing.md, AGENTS.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-20 15:03:09
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260520-143717-d7e1-codex-complexity-optimizer
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260520-143717-d7e1-codex-complexity-optimizer -> main остановлен до real merge: preflight нашел ручные конфликты в .memory-bank/index.md, .memory-bank/superpowers-routing.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-05-20 15:06:52
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260520-143717-d7e1-codex-complexity-optimizer
+- merge_commit_sha: 681289ad1417f12eebfd19f2c288159c7cc32bdb
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260520-143717-d7e1 -->
+
+## Task 20260520-143914-a1b8 — CloakBrowser
+<!-- TASK:20260520-143914-a1b8 -->
+- Task ID: `20260520-143914-a1b8`
+- Title: CloakBrowser
+- Branch: `codex/20260520-143914-a1b8-cloakbrowser`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260520-143914-a1b8/gantt-bb-cloakbrowser`
+- Created At: 2026-05-20 14:39:14
+- Base Ref: `origin/main`
+- Start SHA: `c61771572cfe644b7e5a77db050df2454467e9b0`
+
+### START — 2026-05-20 14:39:14
+- task_id: 20260520-143914-a1b8
+- title: CloakBrowser
+- branch: codex/20260520-143914-a1b8-cloakbrowser
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260520-143914-a1b8/gantt-bb-cloakbrowser
+- base_ref: origin/main
+- start_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: CloakBrowser Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-crea...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### CLEANUP — 2026-05-20 14:49:12
+- decision: yes
+- cleanup_status: done
+- cleanup_reason: cleanup_only_no_changes
+- worktree_removed: true
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 14:49:12
+- qa_attempts: 0
+- qa_final_status: not_run_no_changes
+- commit_sha: -
+- cleanup_status: done
+
+<!-- /TASK:20260520-143914-a1b8 -->
+
+## Task 20260520-143930-85ff — mattpocock
+<!-- TASK:20260520-143930-85ff -->
+- Task ID: `20260520-143930-85ff`
+- Title: mattpocock
+- Branch: `codex/20260520-143930-85ff-mattpocock`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260520-143930-85ff/gantt-bb-mattpocock`
+- Created At: 2026-05-20 14:39:31
+- Base Ref: `origin/main`
+- Start SHA: `c61771572cfe644b7e5a77db050df2454467e9b0`
+
+### START — 2026-05-20 14:39:31
+- task_id: 20260520-143930-85ff
+- title: mattpocock
+- branch: codex/20260520-143930-85ff-mattpocock
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260520-143930-85ff/gantt-bb-mattpocock
+- base_ref: origin/main
+- start_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: mattpocock Задача пользователя: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skill...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-20 14:49:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-20 14:49:10
+- qa_status: PASS
+- commit_sha: 710045820658d8b34e0ac6bc976dc183863c6c3c
+- commit_message: Ver. 5.00 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/eval-specs/matt-pocock-skills-routing.md, .memory-bank/index.md, .memory-bank/superpowers-routing.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-20 14:49:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260520-143930-85ff-mattpocock
+- merge_commit_sha: 823a7e7ad59eee3a07c972d968d8aa6f34e915ac
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-05-20 14:49:43
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1ef32ee70ebce395c67ff9956da1c9637eefb9e1
+- autocommit_applied: true
+- autocommit_sha: 1ef32ee70ebce395c67ff9956da1c9637eefb9e1
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-20 15:01:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 15:01:19
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 710045820658d8b34e0ac6bc976dc183863c6c3c
+- cleanup_status: done
+
+<!-- /TASK:20260520-143930-85ff -->
+
+## Task 20260520-143952-d937 — Thariq
+<!-- TASK:20260520-143952-d937 -->
+- Task ID: `20260520-143952-d937`
+- Title: Thariq
+- Branch: `codex/20260520-143952-d937-thariq`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260520-143952-d937/gantt-bb-thariq`
+- Created At: 2026-05-20 14:39:52
+- Base Ref: `origin/main`
+- Start SHA: `c61771572cfe644b7e5a77db050df2454467e9b0`
+
+### START — 2026-05-20 14:39:52
+- task_id: 20260520-143952-d937
+- title: Thariq
+- branch: codex/20260520-143952-d937-thariq
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260520-143952-d937/gantt-bb-thariq
+- base_ref: origin/main
+- start_sha: c61771572cfe644b7e5a77db050df2454467e9b0
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Thariq Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKI...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260520-143952-d937 -->
