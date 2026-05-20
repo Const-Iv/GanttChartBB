@@ -75,6 +75,7 @@ GanttBB должен помогать пользователю безопасн�
 - Для governance/agent-behavior изменений добавить или обновить eval spec в `.memory-bank/eval-specs/`.
 - Для `$complexity-optimizer` scanner output считать leads, а не доказательством: фильтровать generated/low-signal paths, проверять контекст GanttBB, существующие tests и product correctness до рекомендации. Код менять только по явному запросу на конкретную optimization recommendation.
 - При использовании идей Matt Pocock skills явно назвать локальный GanttBB flow, который остаётся главным, и не создавать внешние файлы/labels/hooks/config без отдельного owner-approved task.
+- Для BMAD Quick Dev реализаций фиксировать нетривиальные решения в `## Implementation Notes` текущего spec-файла: только неоднозначности, отклонения, tradeoff и follow-up risks; не создавать отдельный `implementation-notes.*` и не дублировать QA/task history.
 - Для deploy/support запросов Superpowers не должен обходить `deploy:agent`, ручной статус production migrations и preflight clean `main`.
 - Для секретов, SQLite, production данных и local `main` действуют stop conditions из `AGENTS.md`; Superpowers не ослабляет эти границы.
 
@@ -85,6 +86,7 @@ GanttBB должен помогать пользователю безопасн�
 - Никакой Superpowers-навык не требует обходить `AGENTS.md`, `.memory-bank/*`, task conveyor или QA playbook.
 - Идеи Matt Pocock skills применяются только как точечные усилители диагностики, уточнения, architecture review, slicing или handoff; они не создают второй процесс управления проектом.
 - Для agent-behavior изменений существует eval spec с good answer, failure mode, edge cases, golden prompts, comparison method и minimum pass threshold.
+- BMAD Quick Dev notes живут в spec-файле и остаются decision-log, а не progress-log или QA-log.
 - `$complexity-optimizer` запускается автоматически только для perf/scale/hot-path запросов и остается report-first, если пользователь не просит внедрить конкретную рекомендацию.
 - Для UI/code changes финальный статус опирается на deterministic/browser evidence, а не на модельное рассуждение.
 

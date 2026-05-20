@@ -30,6 +30,21 @@ Hand `{spec_file}` to a sub-agent/task and let it implement. If no sub-agents ar
 
 **Path formatting rule:** Any markdown links written into `{spec_file}` must use paths relative to `{spec_file}`'s directory so they are clickable in VS Code. Any file paths displayed in terminal/conversation output must use CWD-relative format with `:line` notation (e.g., `src/path/file.ts:42`) for terminal clickability. No leading `/` in either case.
 
+### Implementation Notes
+
+Maintain `## Implementation Notes` inside `{spec_file}` while implementing.
+
+Append a concise bullet only when execution forces a non-trivial decision outside the frozen spec:
+
+- underspecified behavior you had to choose;
+- a necessary deviation from the original approach;
+- a tradeoff between two valid implementation paths;
+- a compatibility, rollback, or follow-up risk the reviewer should know.
+
+Do not log routine progress, completed tasks, file lists, QA output, or restatements of the spec.
+Do not create separate implementation-notes HTML or markdown files; the spec file is the single review artifact.
+If a later review loop invalidates a note, append a new bullet marked `Superseded:` instead of deleting history.
+
 ### Self-Check
 
 Before leaving this step, verify every task in the `## Tasks & Acceptance` section of `{spec_file}` is complete. Mark each finished task `[x]`. If any task is not done, finish it before proceeding.

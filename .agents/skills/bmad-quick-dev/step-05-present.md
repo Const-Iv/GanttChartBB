@@ -14,6 +14,8 @@
 
 Read `{baseline_commit}` from `{spec_file}` frontmatter and construct the diff of all changes since that commit.
 
+Read `## Implementation Notes` from `{spec_file}`. Use these notes to frame reviewer attention when they explain a non-obvious implementation choice, but do not duplicate them inside `## Suggested Review Order`.
+
 Append the review order as a `## Suggested Review Order` section to `{spec_file}` **after the last existing section**. Do not modify the Code Map.
 
 Build the trail as an ordered sequence of **stops** — clickable `path:line` references with brief framing — optimized for a human reviewer reading top-down to understand the change:
@@ -57,6 +59,7 @@ When there is only one concern, omit the bold label — just list the stops dire
    - If `code` is not available (command fails), skip gracefully and tell the user the spec file path instead.
 4. Display summary of your work to the user, including the commit hash if one was created. Any file paths shown in conversation/terminal output must use CWD-relative format (no leading `/`) with `:line` notation (e.g., `src/path/file.ts:42`) for terminal clickability — the goal is to make paths clickable in terminal emulators. Include:
    - A note that the spec is open in their editor (or the file path if it couldn't be opened). Mention that `{spec_file}` now contains a Suggested Review Order.
+   - A note to summarize whether any notes were added in `## Implementation Notes`; this does not replace verification or QA evidence.
    - **Navigation tip:** "Ctrl+click (Cmd+click on macOS) the links in the Suggested Review Order to jump to each stop."
    - Offer to push and/or create a pull request.
 

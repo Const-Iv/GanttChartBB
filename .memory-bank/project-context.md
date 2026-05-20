@@ -81,6 +81,7 @@
 - BMAD project context for this repo is this file itself: `.memory-bank/project-context.md`.
 - When using BMAD in this repo, always pair this file with `AGENTS.md`, `.memory-bank/index.md`, relevant memory files, and `CODEX_MEMORY.md`; BMAD must not bypass the existing task conveyor or QA gates.
 - Recommended BMAD routing: use `bmad-help` to orient, `bmad-quick-dev` for small scoped changes, and PRD/architecture/story workflows for multi-module or architecture-impacting work.
+- BMAD Quick Dev implementation notes belong inside the active spec file under `## Implementation Notes`; use them only for decisions outside the approved spec, not for progress, QA output, file lists, or separate `implementation-notes.*` artifacts.
 - Final shared plans still belong in `plans/` (Russian only) or committed repo docs, not in `_bmad-output/`.
 
 ## Environment Notes

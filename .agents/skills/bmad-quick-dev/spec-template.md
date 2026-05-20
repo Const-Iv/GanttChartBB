@@ -69,6 +69,13 @@ context: [] # optional: `{project-root}/`-prefixed paths to project-wide standar
      the amendment avoids, and any KEEP instructions (what worked well and must survive re-derivation).
      Empty until the first bad_spec loopback. -->
 
+## Implementation Notes
+
+<!-- Append-only. Populated during implementation only for decisions outside the frozen spec:
+     underspecified choices, necessary deviations, tradeoffs, follow-up risks, or compatibility constraints.
+     Do not log routine progress, completed tasks, QA output, or restatements of the spec.
+     Empty until the first non-trivial implementation decision. -->
+
 ## Design Notes
 
 <!-- If the approach is straightforward, DELETE THIS ENTIRE SECTION. Do not write "N/A" or "None". -->
