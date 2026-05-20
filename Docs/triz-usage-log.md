@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-20 15:54:04 — TRIZ_TRIGGER
+- Task ID: 20260520-143952-d937
+- Branch: codex/20260520-143952-d937-thariq
+- Title: Thariq
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["thariq","skills","bmadquickdev","spectemplate","step03implement","step05present","projectcontext","superpowersrouting","agents","codexmemory","evalspecs","implementationnotes","bmadquickdevnotestest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-05-20 15:03:03 — TRIZ_TRIGGER
 - Task ID: 20260520-143717-d7e1
 - Branch: codex/20260520-143717-d7e1-codex-complexity-optimizer

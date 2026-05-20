@@ -97,6 +97,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1058,6 +1059,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1066,6 +1068,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-05-20
+  - Task: Add BMAD Quick Dev Implementation Notes behavior.
+  - Decision: Embedded `## Implementation Notes` into the active BMAD Quick Dev spec artifact and guarded it with `.memory-bank/eval-specs/implementation-notes.md` plus a focused markdown contract test.
+  - Impact: Agents can record underspecified decisions, tradeoffs, deviations, and follow-up risks without creating a separate `implementation-notes.*` source of truth or duplicating QA/task history.
+  - Follow-up: Keep these notes sparse; if they start becoming progress logs, tighten `scripts/bmad-quick-dev-notes.test.ts` and the eval spec.
 
 - 2026-05-18
   - Task: Fix Time Doctor reload losing multi-resource assignment facts.
