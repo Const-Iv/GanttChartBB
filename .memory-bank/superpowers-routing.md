@@ -52,6 +52,7 @@ GanttBB должен помогать пользователю безопасн�
 - Не поднимать frontend/backend preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач; preview/browser evidence нужен только когда это проверяет конкретное UI/API/runtime поведение.
 - Для UI-задач до кода определить browser oracle: пользовательский flow, ожидаемый видимый результат, состояние, failure symptoms, console/runtime status.
 - Для governance/agent-behavior изменений добавить или обновить eval spec в `.memory-bank/eval-specs/`.
+- Для BMAD Quick Dev реализаций фиксировать нетривиальные решения в `## Implementation Notes` текущего spec-файла: только неоднозначности, отклонения, tradeoff и follow-up risks; не создавать отдельный `implementation-notes.*` и не дублировать QA/task history.
 - Для deploy/support запросов Superpowers не должен обходить `deploy:agent`, ручной статус production migrations и preflight clean `main`.
 - Для секретов, SQLite, production данных и local `main` действуют stop conditions из `AGENTS.md`; Superpowers не ослабляет эти границы.
 
@@ -61,6 +62,7 @@ GanttBB должен помогать пользователю безопасн�
 - Новые task-сессии получают Goal Seed с charter/JTBD, DoD, checks, stop conditions и fallback-смыслом как plain prompt.
 - Никакой Superpowers-навык не требует обходить `AGENTS.md`, `.memory-bank/*`, task conveyor или QA playbook.
 - Для agent-behavior изменений существует eval spec с good answer, failure mode, edge cases, golden prompts, comparison method и minimum pass threshold.
+- BMAD Quick Dev notes живут в spec-файле и остаются decision-log, а не progress-log или QA-log.
 - Для UI/code changes финальный статус опирается на deterministic/browser evidence, а не на модельное рассуждение.
 
 ## Метрика успеха

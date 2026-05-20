@@ -106,6 +106,7 @@ These instructions apply only to the `gantt-bb` project directory.
 - In parallel work, run BMAD inside the task-specific worktree created by `task:start` and prefer a fresh chat/context per workflow so each worktree keeps its own isolated artifact trail.
 - BMAD augments but never overrides this repo's mandatory conveyor gates: Plan-mode approval rules, `qa:agent`, `task:qa:agent` when checkpoint/preview is relevant, `task:finish:core`, merge/publish, deploy safety, and operational-doc capture remain authoritative.
 - Scope routing for this repo: prefer BMAD Quick Flow (`bmad-quick-dev`) for bugfixes or small isolated features, and escalate to PRD/architecture/story workflows before implementation when the change spans multiple modules, contracts, or architectural seams.
+- In BMAD Quick Dev, record non-trivial implementation decisions in the active spec file's `## Implementation Notes` section only; do not create separate `implementation-notes.*` artifacts or use notes as a substitute for QA evidence.
 
 ## Mandatory Workflow (Plan Mode Only): Plan -> Approval -> Implementation
 

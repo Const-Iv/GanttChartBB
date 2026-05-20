@@ -11,6 +11,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `superpowers-routing.md` is the canonical routing memory for using the Superpowers plugin in GanttBB. It defines which Superpowers process skill to use per task type while preserving `AGENTS.md`, `.memory-bank/*`, task conveyor, QA playbook, and deploy conveyor as the project source of truth.
 
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+`eval-specs/implementation-notes.md` checks that BMAD Quick Dev keeps decision notes inside the active spec file and does not create a parallel progress/QA journal.
 `eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
 
 ## Retrieval Rules
@@ -28,6 +29,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
 | Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance; include eval evidence for agent/process behavior changes |
 | Superpowers plugin routing or agent process choice | `superpowers-routing.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md`, `product-charter.md` | Use Superpowers as a process layer without bypassing local conveyor, QA, eval, safety, or Plan-mode rules |
+| BMAD Quick Dev implementation-note behavior | `project-context.md`, `superpowers-routing.md`, `eval-specs/implementation-notes.md` | `code-rules.md`, `qa-playbook.md` | Keep non-trivial implementation decisions in the active spec artifact without duplicating QA/task history |
 | Goal Seed or `/goal` task handoff behavior | `project-context.md`, `code-rules.md`, `qa-playbook.md`, `eval-specs/goal-seed.md` | `superpowers-routing.md`, `product-charter.md` | New task chats receive a self-sufficient Goal Seed without bypassing conveyor, QA, safety, or eval rules |
 | Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
