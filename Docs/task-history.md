@@ -19303,6 +19303,37 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-20 19:19:52
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-replans.test.mjs, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/page.tsx, src/lib/analytics/bottleneck.test.ts, src/lib/analytics/bottleneck.ts, src/lib/api.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/budgetBreakdown.test.ts, src/lib/period-planning/budgetBreakdown.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/freezePolicy.test.ts, src/lib/period-planning/freezePolicy.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/types.ts, src/lib/periodPlans.ts, src/lib/types.ts, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/lib/api.snapshotSerialization.test.ts, src/lib/gantt/visibleTimelineRange.test.ts, src/lib/gantt/visibleTimelineRange.ts, src/lib/period-planning/planVersionComparison.test.ts, src/lib/period-planning/planVersionComparison.ts, src/lib/period-planning/visualPreview.test.ts, src/lib/period-planning/visualPreview.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["планирование","периода","routes","periodplans","contracts","periodreplanstest","components","periodplanningpanel","teamplanspanel","analytics","bottlenecktest","bottleneck","periodplanning","applyperiodplan","budgetbreakdowntest","budgetbreakdown","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","freezepolicytest","freezepolicy","projectsliceadaptertest","types","periodplanningpaneltest","periodplanningpreviewdialogtest","periodplanningpreviewdialog","apisnapshotserializationtest","gantt","visibletimelinerangetest","visibletimelinerange"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-20 19:19:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-20 19:19:55
+- qa_status: PASS
+- commit_sha: 2e69b47f1bbbdba3d3070f56dd7f3d5cab2b6ffd
+- commit_message: Ver. 5.00 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-replans.test.mjs, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/page.tsx, src/lib/analytics/bottleneck.test.ts, src/lib/analytics/bottleneck.ts, src/lib/api.snapshotSerialization.test.ts, src/lib/api.ts, src/lib/gantt/visibleTimelineRange.test.ts, src/lib/gantt/visibleTimelineRange.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/budgetBreakdown.test.ts, src/lib/period-planning/budgetBreakdown.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/freezePolicy.test.ts, src/lib/period-planning/freezePolicy.ts, src/lib/period-planning/planVersionComparison.test.ts, src/lib/period-planning/planVersionComparison.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/types.ts, src/lib/period-planning/visualPreview.test.ts, src/lib/period-planning/visualPreview.ts, src/lib/periodPlans.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-20 19:19:59
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260519-164248-fe68-planirovanie-perioda
+- merge_commit_sha: 7d010081cffd8b3a484180791b8e0903eb8e3ef8
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260519-164248-fe68 -->
 
 ## Task 20260520-143717-d7e1 — codex-complexity-optimizer
@@ -19678,4 +19709,123 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-20 17:47:38
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- autocommit_applied: true
+- autocommit_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-20 17:49:17
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 17:49:17
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: dc813513659745cabf028b6a4c5a38c581fb1d35
+- cleanup_status: done
+
 <!-- /TASK:20260520-161511-449e -->
+
+## Task 20260520-175950-7aa3 — импорт выплат
+<!-- TASK:20260520-175950-7aa3 -->
+- Task ID: `20260520-175950-7aa3`
+- Title: импорт выплат
+- Branch: `codex/20260520-175950-7aa3-import-vyplat`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260520-175950-7aa3/gantt-bb-import-vyplat`
+- Created At: 2026-05-20 17:59:51
+- Base Ref: `origin/main`
+- Start SHA: `5e523f4f7a8d5b9758223205daefa073a103ad1b`
+
+### START — 2026-05-20 17:59:51
+- task_id: 20260520-175950-7aa3
+- title: импорт выплат
+- branch: codex/20260520-175950-7aa3-import-vyplat
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260520-175950-7aa3/gantt-bb-import-vyplat
+- base_ref: origin/main
+- start_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт выплат Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cre...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-20 18:34:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-20 18:37:31
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","выплат","pagebudgetuitest","import","paymentimportplannertest","paymentimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #2 — 2026-05-20 18:40:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-20 18:43:31
+- status: PASS
+- head_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- qa_last_pass_at: 2026-05-20 18:43:31
+
+### PREVIEW_READY — 2026-05-20 18:43:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 19499
+- frontend_url: http://localhost:3193/gant
+- backend_url: http://localhost:4193/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260520-175950-7aa3-import-vyplat-dev-all.log
+- prepared_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+
+### QA_ATTEMPT #3 — 2026-05-20 18:54:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-20 18:56:35
+- status: PASS
+- head_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- qa_last_pass_at: 2026-05-20 18:56:35
+
+### PREVIEW_READY — 2026-05-20 18:56:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 45563
+- frontend_url: http://localhost:3193/gant
+- backend_url: http://localhost:4193/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260520-175950-7aa3-import-vyplat-dev-all.log
+- prepared_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+
+<!-- /TASK:20260520-175950-7aa3 -->

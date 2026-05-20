@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-20 19:19:52 — TRIZ_TRIGGER
+- Task ID: 20260519-164248-fe68
+- Branch: codex/20260519-164248-fe68-planirovanie-perioda
+- Title: планирование периода
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["планирование","периода","routes","periodplans","contracts","periodreplanstest","components","periodplanningpanel","teamplanspanel","analytics","bottlenecktest","bottleneck","periodplanning","applyperiodplan","budgetbreakdowntest","budgetbreakdown","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","freezepolicytest","freezepolicy","projectsliceadaptertest","types","periodplanningpaneltest","periodplanningpreviewdialogtest","periodplanningpreviewdialog","apisnapshotserializationtest","gantt","visibletimelinerangetest","visibletimelinerange"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
 ## 2026-05-20 17:46:58 — TRIZ_TRIGGER
 - Task ID: 20260520-161511-449e
 - Branch: codex/20260520-161511-449e-byudzhet-vkladka
