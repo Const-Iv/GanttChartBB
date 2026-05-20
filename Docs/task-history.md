@@ -19334,6 +19334,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-20 19:20:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 797b601bd63f9b2662d5d8440f17f1b6911affd4
+- autocommit_applied: true
+- autocommit_sha: 797b601bd63f9b2662d5d8440f17f1b6911affd4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-20 19:22:17
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 19:22:17
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 2e69b47f1bbbdba3d3070f56dd7f3d5cab2b6ffd
+- cleanup_status: done
+
 <!-- /TASK:20260519-164248-fe68 -->
 
 ## Task 20260520-143717-d7e1 — codex-complexity-optimizer
@@ -19827,5 +19855,97 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260520-175950-7aa3-import-vyplat-dev-all.log
 - prepared_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+
+### QA_ATTEMPT #4 — 2026-05-20 19:30:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-20 19:33:27
+- status: PASS
+- head_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- qa_last_pass_at: 2026-05-20 19:33:27
+
+### PREVIEW_READY — 2026-05-20 19:33:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 1346
+- frontend_url: http://localhost:3193/gant
+- backend_url: http://localhost:4193/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260520-175950-7aa3-import-vyplat-dev-all.log
+- prepared_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+
+### QA_ATTEMPT #5 — 2026-05-20 19:57:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-20 19:59:49
+- status: PASS
+- head_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- qa_last_pass_at: 2026-05-20 19:59:49
+
+### PREVIEW_READY — 2026-05-20 19:59:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 30938
+- frontend_url: http://localhost:3193/gant
+- backend_url: http://localhost:4193/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260520-175950-7aa3-import-vyplat-dev-all.log
+- prepared_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+
+### QA_ATTEMPT #6 — 2026-05-20 20:20:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-20 20:23:25
+- status: PASS
+- head_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- qa_last_pass_at: 2026-05-20 20:23:25
+
+### PREVIEW_READY — 2026-05-20 20:23:25
+- source: qa_cycle
+- status: RUNNING
+- pid: 56294
+- frontend_url: http://localhost:3193/gant
+- backend_url: http://localhost:4193/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260520-175950-7aa3-import-vyplat-dev-all.log
+- prepared_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+
+### QA_REUSE — 2026-05-20 20:30:14
+- status: PASS
+- head_sha: 5e523f4f7a8d5b9758223205daefa073a103ad1b
+- qa_last_pass_at: 2026-05-20 20:23:25
+
+### COMMIT_PUSH — 2026-05-20 20:30:16
+- qa_status: PASS
+- commit_sha: 55c362b255fc65da3fb993f4949cfda8639ed2ed
+- commit_message: Ver. 5.04 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-20 20:30:20
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260520-175950-7aa3-import-vyplat
+- merge_commit_sha: 3e9c278efcc9511c6cd227017aa50cf961f24d6a
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260520-175950-7aa3 -->

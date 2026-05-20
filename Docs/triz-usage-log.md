@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-20 18:37:31 — TRIZ_TRIGGER
+- Task ID: 20260520-175950-7aa3
+- Branch: codex/20260520-175950-7aa3-import-vyplat
+- Title: импорт выплат
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","выплат","pagebudgetuitest","import","paymentimportplannertest","paymentimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
 ## 2026-05-20 19:19:52 — TRIZ_TRIGGER
 - Task ID: 20260519-164248-fe68
 - Branch: codex/20260519-164248-fe68-planirovanie-perioda
