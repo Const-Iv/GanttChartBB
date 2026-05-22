@@ -153,6 +153,14 @@ import {
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
 import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
+import {
+  analyzeTaskMoveContextDependencyImpact,
+  analyzeTaskRemovalDependencyImpact,
+  applyTaskMoveContextDependencyDecision,
+  applyTaskRemovalDependencyDecision,
+  type DependencyMoveContextImpact,
+  type DependencyRemovalImpact,
+} from "@/lib/gantt/dependencyTopology";
 import { duplicateLeafTaskForResources } from "@/lib/gantt/taskBulkDuplicate";
 import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
@@ -632,6 +640,44 @@ type CrewHistoryConfirm = {
 };
 
 type GroupDeleteAction = "delete" | "ungroup" | "move";
+
+type DependencyGuardPrompt =
+  | {
+      kind: "delete-task";
+      taskId: string;
+      deleteChildren: boolean;
+      removedTaskIds: string[];
+      impact: DependencyRemovalImpact;
+    }
+  | {
+      kind: "delete-group";
+      groupId: string;
+      groupName: string;
+      removedTaskIds: string[];
+      impact: DependencyRemovalImpact;
+    }
+  | {
+      kind: "move-task-context";
+      taskId: string;
+      target: TaskDropTarget;
+      movedTaskIds: string[];
+      nextTasks: Task[];
+      impact: DependencyMoveContextImpact;
+    }
+  | {
+      kind: "delete-scenario-lines";
+      title: string;
+      removedLineIds: string[];
+      epicId?: string;
+      labelsById: Record<string, string>;
+      impact: DependencyRemovalImpact;
+    };
+
+type TaskDropTarget = {
+  taskId: string | null;
+  position: "before" | "after" | "child" | "group";
+  groupId?: string;
+};
 
 type TableSortDirection = "asc" | "desc";
 
@@ -1853,6 +1899,7 @@ function ProjectApp() {
   const [groupDeleteAction, setGroupDeleteAction] = useState<GroupDeleteAction>("delete");
   const [groupDeleteConfirmChecked, setGroupDeleteConfirmChecked] = useState(false);
   const [groupDeleteTargetId, setGroupDeleteTargetId] = useState("");
+  const [dependencyGuardPrompt, setDependencyGuardPrompt] = useState<DependencyGuardPrompt | null>(null);
 
   // State для блокировки переноса по зависимостям
   const [moveBlockedInfo, setMoveBlockedInfo] = useState<{
@@ -1934,11 +1981,7 @@ function ProjectApp() {
 
   // State для drag-and-drop
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
-  const [dropTarget, setDropTarget] = useState<{
-    taskId: string | null;
-    position: 'before' | 'after' | 'child' | 'group';
-    groupId?: string;
-  } | null>(null);
+  const [dropTarget, setDropTarget] = useState<TaskDropTarget | null>(null);
   const [draggedScenarioLineId, setDraggedScenarioLineId] = useState<string | null>(null);
   const [scenarioDropTarget, setScenarioDropTarget] = useState<{
     lineId: string;
@@ -4600,16 +4643,85 @@ function ProjectApp() {
     };
   };
 
+  const buildScenarioLineLabels = (lines: ScenarioLine[]) =>
+    Object.fromEntries(lines.map(line => [line.id, normalizeTextValue(line.title ?? "") || line.id]));
+
+  const buildScenarioTopologyTasks = (lines: ScenarioLine[]): Task[] =>
+    lines.map((line, index) => ({
+      id: line.id,
+      name: normalizeTextValue(line.title ?? "") || line.id,
+      startDate: new Date(projectStartDate),
+      duration: 1,
+      dependencies: (line.dependencies ?? []).map((dependency): Dependency => ({
+        predecessorId: dependency.predecessorLineId,
+        type: dependency.type,
+        lag: dependency.lag || 0,
+      })),
+      status: "todo",
+      groupId: line.epicGroupId || "scenario",
+      parentId: line.epicId || null,
+      isParent: false,
+      isMilestone: line.isMilestone === true,
+      isCollapsed: false,
+      level: line.epicId ? 1 : 0,
+      order: index,
+      taskTypeId: line.taskTypeId || null,
+      workUnits: line.units,
+      work: line.customHoursPerUnit,
+      assignedResources: line.assignments?.map(assignment => assignment.resourceId) ?? [],
+      constraintType: "ASAP",
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+    }));
+
+  const performDeleteScenarioLines = (
+    removedLineIds: Iterable<string>,
+    dependencyDecision: "remove" | "bridge" = "remove",
+    epicId?: string
+  ) => {
+    const removedIds = new Set([...removedLineIds]);
+    const topologyTasks = buildScenarioTopologyTasks(scenarioLines);
+    const nextTopologyTasks = applyTaskRemovalDependencyDecision(topologyTasks, removedIds, dependencyDecision);
+    const dependencyByLineId = new Map(
+      nextTopologyTasks.map(task => [
+        task.id,
+        task.dependencies.map(dependency => ({
+          predecessorLineId: dependency.predecessorId,
+          type: dependency.type,
+          lag: dependency.lag || 0,
+        })),
+      ])
+    );
+
+    if (epicId) {
+      setScenarioEpics(prev => prev.filter(epic => epic.id !== epicId));
+    }
+    setScenarioLines(prev =>
+      prev
+        .filter(line => !removedIds.has(line.id))
+        .map(line => ({
+          ...line,
+          dependencies: dependencyByLineId.get(line.id) ?? [],
+        }))
+    );
+  };
+
   const deleteScenarioLine = (lineId: string) => {
-    setScenarioLines(prev => {
-      const remaining = prev.filter(line => line.id !== lineId);
-      // Clean dependencies referencing deleted line
-      return remaining.map(line => {
-        const deps = Array.isArray(line.dependencies) ? line.dependencies : [];
-        const cleaned = deps.filter(dep => dep.predecessorLineId !== lineId);
-        return cleaned.length === deps.length ? line : { ...line, dependencies: cleaned };
+    const impact = analyzeTaskRemovalDependencyImpact(buildScenarioTopologyTasks(scenarioLines), [lineId]);
+    if (impact.hasRisk) {
+      setDependencyGuardPrompt({
+        kind: "delete-scenario-lines",
+        title: `сценарной строки «${buildScenarioLineLabels(scenarioLines)[lineId] ?? lineId}»`,
+        removedLineIds: [lineId],
+        labelsById: buildScenarioLineLabels(scenarioLines),
+        impact,
       });
-    });
+      return;
+    }
+    performDeleteScenarioLines([lineId], "remove");
   };
 
   const insertScenarioLineAt = (afterLineId: string | null) => {
@@ -4856,18 +4968,21 @@ function ProjectApp() {
   };
 
   const deleteScenarioEpic = (epicId: string) => {
-    // Удаляем эпик и все его строки
-    setScenarioEpics(prev => prev.filter(epic => epic.id !== epicId));
-    setScenarioLines(prev => {
-      const remaining = prev.filter(line => line.epicId !== epicId);
-      // Очищаем зависимости на удалённые строки
-      const deletedIds = new Set(prev.filter(line => line.epicId === epicId).map(line => line.id));
-      return remaining.map(line => {
-        const deps = Array.isArray(line.dependencies) ? line.dependencies : [];
-        const cleaned = deps.filter(dep => !deletedIds.has(dep.predecessorLineId));
-        return cleaned.length === deps.length ? line : { ...line, dependencies: cleaned };
+    const removedLineIds = scenarioLines.filter(line => line.epicId === epicId).map(line => line.id);
+    const impact = analyzeTaskRemovalDependencyImpact(buildScenarioTopologyTasks(scenarioLines), removedLineIds);
+    if (impact.hasRisk) {
+      const epic = scenarioEpics.find(item => item.id === epicId);
+      setDependencyGuardPrompt({
+        kind: "delete-scenario-lines",
+        title: `сценарного эпика «${epic?.name ?? epicId}»`,
+        removedLineIds,
+        epicId,
+        labelsById: buildScenarioLineLabels(scenarioLines),
+        impact,
       });
-    });
+      return;
+    }
+    performDeleteScenarioLines(removedLineIds, "remove", epicId);
   };
 
   const renameScenarioEpic = (epicId: string, name: string) => {
@@ -11515,40 +11630,121 @@ function ProjectApp() {
     }
   }, [draggedGroupId, groupDropTarget, draggedTask, handleDrop, reorderGroups]);
 
-  // Функция перемещения задачи
-  const moveTask = useCallback((taskId: string, target: typeof dropTarget) => {
-    if (!target) return;
-    
-    setTasksData(prevTasks => {
-      const tasks = [...prevTasks];
-      const taskIndex = tasks.findIndex(t => t.id === taskId);
-      if (taskIndex === -1) return prevTasks;
-      
-      const task = { ...tasks[taskIndex] };
-      
-      if (target.position === 'group' && target.groupId) {
+  const buildMovedTaskSnapshot = useCallback((prevTasks: Task[], taskId: string, target: TaskDropTarget | null) => {
+    if (!target) return prevTasks;
+
+    const tasks = [...prevTasks];
+    const taskIndex = tasks.findIndex(t => t.id === taskId);
+    if (taskIndex === -1) return prevTasks;
+
+    const task = { ...tasks[taskIndex] };
+
+    if (target.position === 'group' && target.groupId) {
+      if (!task.isParent) {
+        return moveLeafTaskToParent({
+          tasks: prevTasks,
+          taskId,
+          targetGroupId: target.groupId,
+          targetParentId: null,
+        });
+      }
+      // Перемещение в группу (в конец)
+      const groupTasks = tasks.filter(t => t.groupId === target.groupId && t.parentId === null);
+      const maxOrder = groupTasks.length > 0 ? Math.max(...groupTasks.map(t => t.order)) + 1 : 0;
+
+      task.groupId = target.groupId;
+      task.parentId = null;
+      task.level = 0;
+      task.order = maxOrder;
+
+      // Если задача была родителем, обновляем детей
+      const updateChildrenGroup = (parentId: string) => {
+        tasks.forEach((t, i) => {
+          if (t.parentId === parentId) {
+            tasks[i] = { ...t, groupId: target.groupId! };
+            updateChildrenGroup(t.id);
+          }
+        });
+      };
+      if (task.isParent) {
+        updateChildrenGroup(taskId);
+      }
+    } else if (target.taskId) {
+      const targetIndex = tasks.findIndex(t => t.id === target.taskId);
+      if (targetIndex === -1) return prevTasks;
+
+      const targetTask = tasks[targetIndex];
+
+      if (target.position === 'child') {
+        // Ограничение: не позволяем вложенность глубже 2 уровней (Epic -> Subtask)
+        // Если целевая задача уже является подзадачей (имеет parentId), отменяем операцию
+        if (targetTask.parentId !== null) {
+          return prevTasks; // Не разрешаем вложение в подзадачу
+        }
+
         if (!task.isParent) {
           return moveLeafTaskToParent({
             tasks: prevTasks,
             taskId,
-            targetGroupId: target.groupId,
-            targetParentId: null,
+            targetGroupId: targetTask.groupId,
+            targetParentId: targetTask.id,
           });
         }
-        // Перемещение в группу (в конец)
-        const groupTasks = tasks.filter(t => t.groupId === target.groupId && t.parentId === null);
-        const maxOrder = groupTasks.length > 0 ? Math.max(...groupTasks.map(t => t.order)) + 1 : 0;
-        
-        task.groupId = target.groupId;
-        task.parentId = null;
-        task.level = 0;
+
+        // Сделать подзадачей
+        const siblings = tasks.filter(t => t.parentId === target.taskId);
+        const maxOrder = siblings.length > 0 ? Math.max(...siblings.map(t => t.order)) + 1 : 0;
+
+        task.parentId = target.taskId;
+        task.groupId = targetTask.groupId;
+        task.level = targetTask.level + 1;
         task.order = maxOrder;
-        
-        // Если задача была родителем, обновляем детей
+
+        // Обновляем целевую задачу как родителя
+        tasks[targetIndex] = { ...targetTask, isParent: true, isMilestone: false };
+
+        // Обновляем детей перемещаемой задачи - при 2-уровневом ограничении детей быть не должно
+        // но оставляем логику на случай если перетаскиваем задачу с детьми
+        const updateChildrenLevel = (parentId: string, levelDiff: number) => {
+          tasks.forEach((t, i) => {
+            if (t.parentId === parentId) {
+              tasks[i] = { ...t, level: t.level + levelDiff, groupId: targetTask.groupId };
+              updateChildrenLevel(t.id, levelDiff);
+            }
+          });
+        };
+        if (task.isParent) {
+          const levelDiff = targetTask.level + 1 - (task.level);
+          updateChildrenLevel(taskId, levelDiff);
+        }
+      } else {
+        // before или after - вставить рядом
+        const siblings = tasks.filter(t =>
+          t.groupId === targetTask.groupId && t.parentId === targetTask.parentId
+        ).sort((a, b) => a.order - b.order);
+
+        const targetOrder = targetTask.order;
+        const siblingIndex = siblings.findIndex(s => s.id === target.taskId);
+
+        let newOrder: number;
+        if (target.position === 'before') {
+          const prevSibling = siblings[siblingIndex - 1];
+          newOrder = prevSibling ? (prevSibling.order + targetOrder) / 2 : targetOrder - 1;
+        } else {
+          const nextSibling = siblings[siblingIndex + 1];
+          newOrder = nextSibling ? (targetOrder + nextSibling.order) / 2 : targetOrder + 1;
+        }
+
+        task.parentId = targetTask.parentId;
+        task.groupId = targetTask.groupId;
+        task.level = targetTask.level;
+        task.order = newOrder;
+
+        // Обновляем детей если есть
         const updateChildrenGroup = (parentId: string) => {
           tasks.forEach((t, i) => {
             if (t.parentId === parentId) {
-              tasks[i] = { ...t, groupId: target.groupId! };
+              tasks[i] = { ...t, groupId: targetTask.groupId };
               updateChildrenGroup(t.id);
             }
           });
@@ -11556,113 +11752,64 @@ function ProjectApp() {
         if (task.isParent) {
           updateChildrenGroup(taskId);
         }
-        
-      } else if (target.taskId) {
-        const targetIndex = tasks.findIndex(t => t.id === target.taskId);
-        if (targetIndex === -1) return prevTasks;
-        
-        const targetTask = tasks[targetIndex];
-        
-        if (target.position === 'child') {
-          // Ограничение: не позволяем вложенность глубже 2 уровней (Epic -> Subtask)
-          // Если целевая задача уже является подзадачей (имеет parentId), отменяем операцию
-          if (targetTask.parentId !== null) {
-            return prevTasks; // Не разрешаем вложение в подзадачу
-          }
+      }
+    }
 
-          if (!task.isParent) {
-            return moveLeafTaskToParent({
-              tasks: prevTasks,
-              taskId,
-              targetGroupId: targetTask.groupId,
-              targetParentId: targetTask.id,
-            });
-          }
-          
-          // Сделать подзадачей
-          const siblings = tasks.filter(t => t.parentId === target.taskId);
-          const maxOrder = siblings.length > 0 ? Math.max(...siblings.map(t => t.order)) + 1 : 0;
-          
-          task.parentId = target.taskId;
-          task.groupId = targetTask.groupId;
-          task.level = targetTask.level + 1;
-          task.order = maxOrder;
-          
-          // Обновляем целевую задачу как родителя
-          tasks[targetIndex] = { ...targetTask, isParent: true, isMilestone: false };
-          
-          // Обновляем детей перемещаемой задачи - при 2-уровневом ограничении детей быть не должно
-          // но оставляем логику на случай если перетаскиваем задачу с детьми
-          const updateChildrenLevel = (parentId: string, levelDiff: number) => {
-            tasks.forEach((t, i) => {
-              if (t.parentId === parentId) {
-                tasks[i] = { ...t, level: t.level + levelDiff, groupId: targetTask.groupId };
-                updateChildrenLevel(t.id, levelDiff);
-              }
-            });
-          };
-          if (task.isParent) {
-            const levelDiff = targetTask.level + 1 - (task.level);
-            updateChildrenLevel(taskId, levelDiff);
-          }
-          
-        } else {
-          // before или after - вставить рядом
-          const siblings = tasks.filter(t => 
-            t.groupId === targetTask.groupId && t.parentId === targetTask.parentId
-          ).sort((a, b) => a.order - b.order);
-          
-          const targetOrder = targetTask.order;
-          const siblingIndex = siblings.findIndex(s => s.id === target.taskId);
-          
-          let newOrder: number;
-          if (target.position === 'before') {
-            const prevSibling = siblings[siblingIndex - 1];
-            newOrder = prevSibling ? (prevSibling.order + targetOrder) / 2 : targetOrder - 1;
-          } else {
-            const nextSibling = siblings[siblingIndex + 1];
-            newOrder = nextSibling ? (targetOrder + nextSibling.order) / 2 : targetOrder + 1;
-          }
-          
-          task.parentId = targetTask.parentId;
-          task.groupId = targetTask.groupId;
-          task.level = targetTask.level;
-          task.order = newOrder;
-          
-          // Обновляем детей если есть
-          const updateChildrenGroup = (parentId: string) => {
-            tasks.forEach((t, i) => {
-              if (t.parentId === parentId) {
-                tasks[i] = { ...t, groupId: targetTask.groupId };
-                updateChildrenGroup(t.id);
-              }
-            });
-          };
-          if (task.isParent) {
-            updateChildrenGroup(taskId);
+    tasks[taskIndex] = task;
+
+    // Проверяем, остались ли дети у старого родителя
+    if (tasks[taskIndex].parentId !== task.parentId) {
+      const oldParentId = prevTasks[taskIndex].parentId;
+      if (oldParentId) {
+        const hasChildren = tasks.some(t => t.parentId === oldParentId && t.id !== taskId);
+        if (!hasChildren) {
+          const oldParentIndex = tasks.findIndex(t => t.id === oldParentId);
+          if (oldParentIndex >= 0) {
+            tasks[oldParentIndex] = { ...tasks[oldParentIndex], isParent: false };
           }
         }
       }
-      
-      tasks[taskIndex] = task;
-      
-      // Проверяем, остались ли дети у старого родителя
-      if (tasks[taskIndex].parentId !== task.parentId) {
-        const oldParentId = prevTasks[taskIndex].parentId;
-        if (oldParentId) {
-          const hasChildren = tasks.some(t => t.parentId === oldParentId && t.id !== taskId);
-          if (!hasChildren) {
-            const oldParentIndex = tasks.findIndex(t => t.id === oldParentId);
-            if (oldParentIndex >= 0) {
-              tasks[oldParentIndex] = { ...tasks[oldParentIndex], isParent: false };
-            }
-          }
-        }
-      }
-      
-      return tasks;
-    });
+    }
+
+    return tasks;
   }, []);
+
+  const collectTaskMoveScopeIds = useCallback((snapshot: Task[], taskId: string) => {
+    const movedIds = new Set([taskId]);
+    const collectChildren = (parentId: string) => {
+      snapshot.forEach(task => {
+        if (task.parentId === parentId) {
+          movedIds.add(task.id);
+          collectChildren(task.id);
+        }
+      });
+    };
+    collectChildren(taskId);
+    return movedIds;
+  }, []);
+
+  const moveTask = useCallback((taskId: string, target: TaskDropTarget | null) => {
+    if (!target) return;
+
+    const nextTasks = buildMovedTaskSnapshot(tasksData, taskId, target);
+    if (nextTasks === tasksData) return;
+
+    const movedTaskIds = collectTaskMoveScopeIds(tasksData, taskId);
+    const impact = analyzeTaskMoveContextDependencyImpact(tasksData, nextTasks, movedTaskIds);
+    if (impact.hasRisk) {
+      setDependencyGuardPrompt({
+        kind: "move-task-context",
+        taskId,
+        target,
+        movedTaskIds: [...movedTaskIds],
+        nextTasks,
+        impact,
+      });
+      return;
+    }
+
+    setTasksData(nextTasks);
+  }, [buildMovedTaskSnapshot, collectTaskMoveScopeIds, tasksData]);
 
   const moveTaskToParentContext = useCallback((taskId: string, targetGroupId: string, targetParentId: string | null) => {
     const task = tasksById.get(taskId);
@@ -11686,51 +11833,57 @@ function ProjectApp() {
     moveTask(taskId, { taskId: null, position: "group", groupId: targetGroupId });
   }, [moveTask, tasksById]);
 
+  const collectTaskAndDescendantIds = (taskId: string) => {
+    const toDelete = new Set([taskId]);
+    const findChildren = (id: string) => {
+      tasksData.forEach(t => {
+        if (t.parentId === id) {
+          toDelete.add(t.id);
+          findChildren(t.id);
+        }
+      });
+    };
+    findChildren(taskId);
+    return toDelete;
+  };
+
+  const performDeleteTask = (
+    taskId: string,
+    deleteChildren: boolean = true,
+    dependencyDecision: "remove" | "bridge" = "remove"
+  ) => {
+    const removedTaskIds = deleteChildren ? collectTaskAndDescendantIds(taskId) : new Set([taskId]);
+    const sourceTasks = deleteChildren
+      ? tasksData
+      : tasksData.map(t =>
+          t.parentId === taskId
+            ? { ...t, parentId: null, level: 0 }
+            : t
+        );
+
+    setTasksData(applyTaskRemovalDependencyDecision(sourceTasks, removedTaskIds, dependencyDecision));
+    setAssignments(prev => prev.filter(assignment => !removedTaskIds.has(assignment.taskId)));
+    setTaskToDelete(null);
+  };
+
   // Функция для удаления задачи
   const deleteTask = (taskId: string, deleteChildren: boolean = true) => {
-    if (deleteChildren) {
-      // Каскадное удаление - удаляем задачу и все её подзадачи
-      const toDelete = new Set([taskId]);
-      const findChildren = (id: string) => {
-        tasksData.forEach(t => {
-          if (t.parentId === id) {
-            toDelete.add(t.id);
-            findChildren(t.id); // Рекурсивно ищем потомков
-          }
-        });
-      };
-      findChildren(taskId);
-      
-      const updatedTasks = tasksData.filter(t => !toDelete.has(t.id));
-      
-      // Очищаем зависимости в других задачах
-      const cleaned = updatedTasks.map(t => ({
-        ...t,
-        dependencies: t.dependencies.filter(dep => !toDelete.has(dep.predecessorId))
-      }));
-      
-      setTasksData(cleaned);
-      setAssignments(prev => prev.filter(assignment => !toDelete.has(assignment.taskId)));
-    } else {
-      // Делаем детей корневыми задачами
-      const updatedTasks = tasksData
-        .filter(t => t.id !== taskId)
-        .map(t => t.parentId === taskId 
-          ? { ...t, parentId: null, level: 0 } 
-          : t
-        );
-      
-      // Очищаем зависимости
-      const cleaned = updatedTasks.map(t => ({
-        ...t,
-        dependencies: t.dependencies.filter(dep => dep.predecessorId !== taskId)
-      }));
-      
-      setTasksData(cleaned);
-      setAssignments(prev => prev.filter(assignment => assignment.taskId !== taskId));
+    const removedTaskIds = deleteChildren ? collectTaskAndDescendantIds(taskId) : new Set([taskId]);
+    const impact = analyzeTaskRemovalDependencyImpact(tasksData, removedTaskIds);
+
+    if (impact.hasRisk) {
+      setTaskToDelete(null);
+      setDependencyGuardPrompt({
+        kind: "delete-task",
+        taskId,
+        deleteChildren,
+        removedTaskIds: [...removedTaskIds],
+        impact,
+      });
+      return;
     }
-    
-    setTaskToDelete(null);
+
+    performDeleteTask(taskId, deleteChildren, "remove");
   };
 
   // Получить всех потомков задачи
@@ -11752,6 +11905,41 @@ function ProjectApp() {
   const getDependentTasks = (taskId: string): Task[] => {
     return tasksData.filter(t => t.dependencies.some(dep => dep.predecessorId === taskId));
   };
+
+  const confirmDependencyGuard = (dependencyDecision: "remove" | "bridge" | "keep") => {
+    if (!dependencyGuardPrompt) return;
+    const prompt = dependencyGuardPrompt;
+    setDependencyGuardPrompt(null);
+
+    if (prompt.kind === "move-task-context") {
+      setTasksData(
+        applyTaskMoveContextDependencyDecision(
+          prompt.nextTasks,
+          prompt.impact,
+          dependencyDecision === "remove" ? "remove" : "keep"
+        )
+      );
+      return;
+    }
+
+    if (prompt.kind === "delete-scenario-lines") {
+      performDeleteScenarioLines(
+        prompt.removedLineIds,
+        dependencyDecision === "bridge" ? "bridge" : "remove",
+        prompt.epicId
+      );
+      return;
+    }
+
+    if (prompt.kind === "delete-task") {
+      performDeleteTask(prompt.taskId, prompt.deleteChildren, dependencyDecision === "bridge" ? "bridge" : "remove");
+      return;
+    }
+
+    deleteGroupAndTasks(prompt.groupId, dependencyDecision === "bridge" ? "bridge" : "remove");
+  };
+
+  const getTaskDisplayName = (taskId: string) => tasksById.get(taskId)?.name || taskId;
 
   // Проверка на циклические зависимости
   const wouldCreateCycle = (taskId: string, newDepId: string): boolean => {
@@ -12103,13 +12291,12 @@ function ProjectApp() {
     return map;
   };
 
-  const deleteGroupAndTasks = (groupId: string) => {
+  const deleteGroupAndTasks = (
+    groupId: string,
+    dependencyDecision: "remove" | "bridge" = "remove"
+  ) => {
     const groupTaskIds = new Set(tasksData.filter(task => task.groupId === groupId).map(task => task.id));
-    const remainingTasks = tasksData.filter(task => !groupTaskIds.has(task.id));
-    const cleanedTasks = remainingTasks.map(task => ({
-      ...task,
-      dependencies: task.dependencies.filter(dep => !groupTaskIds.has(dep.predecessorId)),
-    }));
+    const cleanedTasks = applyTaskRemovalDependencyDecision(tasksData, groupTaskIds, dependencyDecision);
 
     setTasksData(cleanedTasks);
     setAssignments(prev => prev.filter(assignment => !groupTaskIds.has(assignment.taskId)));
@@ -12168,7 +12355,20 @@ function ProjectApp() {
 
     if (groupDeleteAction === "delete") {
       if (!groupDeleteConfirmChecked) return;
-      deleteGroupAndTasks(groupDeletePrompt.id);
+      const groupTaskIds = new Set(tasksData.filter(task => task.groupId === groupDeletePrompt.id).map(task => task.id));
+      const impact = analyzeTaskRemovalDependencyImpact(tasksData, groupTaskIds);
+      if (impact.hasRisk) {
+        setDependencyGuardPrompt({
+          kind: "delete-group",
+          groupId: groupDeletePrompt.id,
+          groupName: groupDeletePrompt.name,
+          removedTaskIds: [...groupTaskIds],
+          impact,
+        });
+        closeGroupDeletePrompt();
+        return;
+      }
+      deleteGroupAndTasks(groupDeletePrompt.id, "remove");
       closeGroupDeletePrompt();
       return;
     }
@@ -19780,7 +19980,7 @@ function ProjectApp() {
             {getDependentTasks(taskToDelete.id).length > 0 && (
               <p className="text-sm text-red-600 mb-4">
                 ⚠️ Внимание: {getDependentTasks(taskToDelete.id).length} задач(и) зависят от этой задачи. 
-                Зависимости будут автоматически удалены.
+                Перед удалением нужно будет выбрать, связать цепочку дальше или удалить эти зависимости.
               </p>
             )}
 
@@ -19804,6 +20004,142 @@ function ProjectApp() {
           </div>
         </div>
       )}
+
+      {dependencyGuardPrompt && (() => {
+        if (dependencyGuardPrompt.kind === "move-task-context") {
+          const impact = dependencyGuardPrompt.impact;
+          const edgePreview = impact.crossContextEdges.slice(0, 5);
+          const hiddenEdgeCount = Math.max(0, impact.crossContextEdges.length - edgePreview.length);
+
+          return (
+            <div
+              className="fixed inset-0 bg-black/40 z-[1400] flex items-center justify-center"
+              data-testid="dependency-guard-dialog"
+            >
+              <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg">
+                <h3 className="text-lg font-semibold text-brand-black mb-2">
+                  Зависимости станут межконтекстными
+                </h3>
+                <p className="text-sm text-brand-black/70 mb-3">
+                  После переноса «{getTaskDisplayName(dependencyGuardPrompt.taskId)}» часть связей уйдёт между разными группами или эпиками. Такие связи сохраняются в расчёте, но могут быть менее очевидны в Ганте.
+                </p>
+                <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4">
+                  <p className="text-sm text-brand-black font-medium mb-2">
+                    Затронутые связи:
+                  </p>
+                  <ul className="space-y-1 text-xs text-brand-black/70">
+                    {edgePreview.map((edge) => (
+                      <li key={`${edge.predecessorId}-${edge.successorId}`}>
+                        «{getTaskDisplayName(edge.predecessorId)}» -&gt; «{getTaskDisplayName(edge.successorId)}»
+                      </li>
+                    ))}
+                    {hiddenEdgeCount > 0 && (
+                      <li>и ещё {hiddenEdgeCount}</li>
+                    )}
+                  </ul>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button
+                    data-testid="dependency-guard-keep"
+                    onClick={() => confirmDependencyGuard("keep")}
+                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                  >
+                    Оставить связи
+                  </button>
+                  <button
+                    data-testid="dependency-guard-remove"
+                    onClick={() => confirmDependencyGuard("remove")}
+                    className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+                  >
+                    Удалить эти связи
+                  </button>
+                  <button
+                    onClick={() => setDependencyGuardPrompt(null)}
+                    className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                  >
+                    Отменить
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        const impact = dependencyGuardPrompt.impact;
+        const bridgePreview = impact.bridgeProposals.slice(0, 5);
+        const hiddenBridgeCount = Math.max(0, impact.bridgeProposals.length - bridgePreview.length);
+        const removedDependencyCount = impact.removedDependencyEdges.length;
+        const getGuardItemName = (id: string) =>
+          dependencyGuardPrompt.kind === "delete-scenario-lines"
+            ? dependencyGuardPrompt.labelsById[id] ?? id
+            : getTaskDisplayName(id);
+        const targetLabel =
+          dependencyGuardPrompt.kind === "delete-group"
+            ? `группы «${dependencyGuardPrompt.groupName}»`
+            : dependencyGuardPrompt.kind === "delete-scenario-lines"
+            ? dependencyGuardPrompt.title
+            : `задачи «${getTaskDisplayName(dependencyGuardPrompt.taskId)}»`;
+
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[1400] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg" data-testid="dependency-guard-dialog">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Зависимости могут разорваться
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                После удаления {targetLabel} будет удалено связей: {removedDependencyCount}. Выберите, что сделать с цепочкой.
+              </p>
+
+              {impact.canBridge ? (
+                <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4">
+                  <p className="text-sm text-brand-black font-medium mb-2">
+                    Можно сохранить цепочку такими связями:
+                  </p>
+                  <ul className="space-y-1 text-xs text-brand-black/70">
+                    {bridgePreview.map((proposal) => (
+                      <li key={`${proposal.predecessorId}-${proposal.successorId}`}>
+                        «{getGuardItemName(proposal.predecessorId)}» -&gt; «{getGuardItemName(proposal.successorId)}»
+                      </li>
+                    ))}
+                    {hiddenBridgeCount > 0 && (
+                      <li>и ещё {hiddenBridgeCount}</li>
+                    )}
+                  </ul>
+                </div>
+              ) : (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-sm text-red-600">
+                  Безопасной автосшивки нет: связь не простая FS без lag или есть риск цикла. Можно только удалить зависимость и проверить план вручную.
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2">
+                {impact.canBridge && (
+                  <button
+                    data-testid="dependency-guard-bridge"
+                    onClick={() => confirmDependencyGuard("bridge")}
+                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                  >
+                    Связать предыдущие и последующие задачи
+                  </button>
+                )}
+                <button
+                  data-testid="dependency-guard-remove"
+                  onClick={() => confirmDependencyGuard("remove")}
+                  className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+                >
+                  Удалить зависимости
+                </button>
+                <button
+                  onClick={() => setDependencyGuardPrompt(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отменить
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {groupDeletePrompt && (() => {
         const groupTaskCount = tasksData.filter(task => task.groupId === groupDeletePrompt.id).length;
