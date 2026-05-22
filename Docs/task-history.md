@@ -19948,4 +19948,91 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-20 20:31:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 74bb4a31db94879d3e504646b36b2f8db2f39cf8
+- autocommit_applied: true
+- autocommit_sha: 74bb4a31db94879d3e504646b36b2f8db2f39cf8
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-20 20:37:39
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-20 20:37:39
+- qa_attempts: 6
+- qa_final_status: pass
+- commit_sha: 55c362b255fc65da3fb993f4949cfda8639ed2ed
+- cleanup_status: done
+
 <!-- /TASK:20260520-175950-7aa3 -->
+
+## Task 20260522-101029-44f3 — баг импорта
+<!-- TASK:20260522-101029-44f3 -->
+- Task ID: `20260522-101029-44f3`
+- Title: баг импорта
+- Branch: `codex/20260522-101029-44f3-bag-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260522-101029-44f3/gantt-bb-bag-importa`
+- Created At: 2026-05-22 10:10:29
+- Base Ref: `origin/main`
+- Start SHA: `74bb4a31db94879d3e504646b36b2f8db2f39cf8`
+
+### START — 2026-05-22 10:10:29
+- task_id: 20260522-101029-44f3
+- title: баг импорта
+- branch: codex/20260522-101029-44f3-bag-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260522-101029-44f3/gantt-bb-bag-importa
+- base_ref: origin/main
+- start_sha: 74bb4a31db94879d3e504646b36b2f8db2f39cf8
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: баг импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-creat...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-22 11:20:41
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорта"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"импорта"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-22 11:20:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-22 11:20:44
+- qa_status: PASS
+- commit_sha: aaadbeb270dfffd07b9be6562fcf5cacf10c8a95
+- commit_message: Ver. 5.06 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-22 11:20:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260522-101029-44f3-bag-importa
+- merge_commit_sha: a0aa6d027d1d11a669aeac048923416e38ebb036
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260522-101029-44f3 -->
