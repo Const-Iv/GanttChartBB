@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-22 12:27:46 — TRIZ_TRIGGER
+- Task ID: 20260522-115012-218d
+- Branch: codex/20260522-115012-218d-guard-zavisimostey-pri-udalenii-i-perenose
+- Title: guard зависимостей при удалении и переносе
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["guard","зависимостей","удалении","переносе","gantt","dependencytopologytest","dependencytopology"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"guard"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"переносе"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"зависимостей"}]}}
+
 ## 2026-05-22 11:20:41 — TRIZ_TRIGGER
 - Task ID: 20260522-101029-44f3
 - Branch: codex/20260522-101029-44f3-bag-importa
