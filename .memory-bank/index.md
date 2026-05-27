@@ -10,7 +10,10 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `superpowers-routing.md` is the canonical routing memory for using process skills in GanttBB. It defines which Superpowers process skill to use per task type and how to adapt selected Matt Pocock skills ideas without importing a second workflow, while preserving `AGENTS.md`, `.memory-bank/*`, task conveyor, QA playbook, and deploy conveyor as the project source of truth.
 
+`codex-operating-playbook.md` is the canonical adaptation of OpenAI's Codex operating practices for GanttBB. It defines Ask/recon mode, issue-style Goal Seeds, task-queue follow-ups, environment hardening, test coverage scouting, performance routing, and Best-of-N usage without duplicating QA/smoke gates.
+
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+`eval-specs/codex-operating-playbook.md` checks that OpenAI Codex practices are applied as a thin operating layer, not as a competing source of truth for QA, preview, conveyor, or data safety.
 `eval-specs/implementation-notes.md` checks that BMAD Quick Dev keeps decision notes inside the active spec file and does not create a parallel progress/QA journal.
 `eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
 `eval-specs/complexity-optimizer-routing.md` checks that `$complexity-optimizer` is invoked only for performance/scale/hot-path requests, stays report-first by default, and never replaces QA.
@@ -30,6 +33,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist only in `Plan` mode; otherwise direct implementation with QA evidence |
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
 | Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance; include eval evidence for agent/process behavior changes |
+| OpenAI Codex operating practice import | `codex-operating-playbook.md`, `code-rules.md`, `qa-playbook.md`, `superpowers-routing.md` | `product-charter.md`, `project-context.md` | Adapt OpenAI practices into existing GanttBB source ownership; do not create duplicate QA/smoke/conveyor rules |
 | Superpowers plugin routing or agent process choice | `superpowers-routing.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md`, `product-charter.md` | Use Superpowers as a process layer without bypassing local conveyor, QA, eval, safety, or Plan-mode rules |
 | Performance/complexity audit | `project-context.md`, `architecture-map.md`, `code-rules.md`, `eval-specs/complexity-optimizer-routing.md` | `superpowers-routing.md`, `qa-playbook.md` | Use `$complexity-optimizer` report-first for perf/scale/hot-path requests; no code changes without explicit implementation request |
 | BMAD Quick Dev implementation-note behavior | `project-context.md`, `superpowers-routing.md`, `eval-specs/implementation-notes.md` | `code-rules.md`, `qa-playbook.md` | Keep non-trivial implementation decisions in the active spec artifact without duplicating QA/task history |

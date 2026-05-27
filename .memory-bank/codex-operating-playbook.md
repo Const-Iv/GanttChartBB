@@ -1,0 +1,138 @@
+# Codex Operating Playbook for GanttBB
+
+## Purpose
+
+This playbook adapts the OpenAI document `How OpenAI uses Codex` to GanttBB. It is an operating layer for how Codex should work in this repository. It does not replace the local source of truth:
+
+- `AGENTS.md` for mandatory Codex routing and safety gates.
+- `.memory-bank/code-rules.md` for coding, governance, and process rules.
+- `.memory-bank/qa-playbook.md` for QA, smoke, preview, browser oracle, and evidence rules.
+- `.memory-bank/superpowers-routing.md` for skill routing.
+- `CODEX_MEMORY.md` for operational notes.
+
+OpenAI practices are adopted only when they improve GanttBB's charter outcome: safe planning, stable saved state, reliable API/SQLite contracts, and verified changes.
+
+## What To Adopt
+
+### 1. Start broad or risky work in Ask/recon mode
+
+Use a read-only recon pass before implementation when a task is broad, risky, systemic, or touches governance, architecture, migrations, shared scheduling/import/scenario seams, or multiple zones.
+
+Recon should answer:
+
+- Where is the core logic?
+- What data flow or API contract is affected?
+- What existing tests or browser smoke cover this behavior?
+- Where did the same class of issue appear before?
+- What is the smallest safe implementation slice?
+
+For small, clear Default-mode tasks, this is not a plan gate. Keep moving once the seam and check are clear.
+
+### 2. Write task prompts like focused issues
+
+When creating a Goal Seed, plan, or handoff, structure it like a good issue:
+
+- user problem and expected result;
+- link to product charter/JTBD when product-facing;
+- affected route, module, component, data file, or command when known;
+- example of the existing pattern to follow;
+- Definition of Done;
+- deterministic checks and browser oracle when relevant;
+- stop conditions and safety boundaries.
+
+Do not convert a short user command into speculative requirements. Preserve the user's literal request, then add only the context needed to execute safely.
+
+### 3. Use the task queue as a scoped backlog, not scope creep
+
+If a task reveals same-class bugs, debt, or follow-up ideas, create a follow-up task seed or note instead of silently expanding the current task.
+
+Follow-up seeds should include:
+
+- why the follow-up exists;
+- affected seam;
+- risk if ignored;
+- suggested first check;
+- whether the follow-up is product, QA, performance, governance, or cleanup.
+
+The current task remains bounded by its Definition of Done.
+
+### 4. Improve the Codex environment when failures repeat
+
+Repeated setup, dependency, preview, port, SQLite, route-origin, or smoke-runner failures should become environment hardening work, not recurring one-off fixes.
+
+Examples:
+
+- missing root/backend dependencies in fresh worktrees -> update shared dependency preflight;
+- shared `.next` locks in smoke -> keep isolated `distDir`;
+- repeated preview port conflicts -> task-scoped preview allocation;
+- unclear task state -> improve task conveyor diagnostics.
+
+Record durable environment rules in `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, or task conveyor scripts, depending on ownership.
+
+### 5. Treat tests as edge-case scouts
+
+For bugfixes and refactors, use Codex to search for boundary conditions and adjacent failure paths:
+
+- empty or partial input;
+- max/min dates, durations, segments, and loads;
+- invalid but possible persisted state;
+- route parity between `/api/*` and `/gant/api/*`;
+- UI state after reload/focus/navigation;
+- same-class import or scheduling variant.
+
+This reinforces the existing GanttBB rule: a bug is closed by a reusable guard on the shared seam, or by an explicit `Exception` with reason and follow-up.
+
+### 6. Route performance work through report-first analysis
+
+Use `$complexity-optimizer` only for performance, scale, or known hot-path work according to `.memory-bank/eval-specs/complexity-optimizer-routing.md`.
+
+Default mode is report-first and read-only. Scanner output is a lead, not proof. Validate findings against product correctness, ordering semantics, mutability, existing tests, and data sizes before recommending or implementing a change.
+
+### 7. Use Best-of-N thinking only for high-impact choices
+
+For architecture, governance, migrations, AI/agent behavior, risky UX flows, or multi-module contracts, compare 2-3 plausible approaches before selecting the fix path.
+
+Use the comparison to choose the smallest solution that preserves:
+
+- GanttBB product charter;
+- user data safety;
+- API/SQLite contracts;
+- deterministic QA evidence;
+- browser oracle requirements for UI changes.
+
+Do not use Best-of-N as ceremony for one-line or low-risk work.
+
+## What Not To Adopt Literally
+
+- Do not treat rough stubs, placeholders, or `TODO later` as completed work.
+- Do not replace GanttBB's local conveyor with generic PR/merge habits.
+- Do not start frontend/backend preview for governance, docs, scripts-only, or other non-runtime tasks.
+- Do not add duplicate QA/smoke rules outside `.memory-bank/qa-playbook.md`; reference the QA playbook instead.
+- Do not use subagents unless the user explicitly asks for delegation or parallel agent work.
+- Do not let OpenAI's generic examples override GanttBB data safety, secret handling, production migration, local `main`, or SQLite rules.
+
+## Source Ownership
+
+| Topic | Primary file |
+| --- | --- |
+| User-facing product framing | `.memory-bank/product-charter.md`, `plans/_template.md` |
+| Codex task routing and conveyor commands | `AGENTS.md`, `.memory-bank/code-rules.md` |
+| QA, smoke, preview, browser oracle, cleanup evidence | `.memory-bank/qa-playbook.md` |
+| Skill selection and plugin adaptation | `.memory-bank/superpowers-routing.md` |
+| OpenAI Codex operating habits | `.memory-bank/codex-operating-playbook.md` |
+| AI/agent behavior regression checks | `.memory-bank/eval-specs/*` |
+
+When a rule would fit multiple files, update the primary file and add only a short pointer elsewhere.
+
+## Regular Checklist
+
+Use this checklist at task intake for non-trivial work:
+
+- Is the task small and clear enough to implement directly, or does it need Ask/recon first?
+- What is the Definition of Done?
+- What source of truth owns the rule or behavior?
+- What is the closest deterministic check?
+- If UI is affected, what is the browser oracle?
+- If performance is affected, does `$complexity-optimizer` apply?
+- If the task reveals adjacent work, should it become a follow-up seed instead of current scope?
+- If behavior of the agent/rules changes, what eval spec covers it?

@@ -2,6 +2,10 @@
 
 ## Agent QA Gate (Mandatory)
 
+This file is the source of truth for QA, smoke, preview, browser oracle, isolated runner, and cleanup evidence. `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/superpowers-routing.md`, and `.memory-bank/codex-operating-playbook.md` may summarize when QA applies, but should not duplicate detailed smoke steps or create a competing QA gate.
+
+OpenAI's Codex testing advice maps here as coverage scouting: for bugfixes and refactors, ask Codex to identify edge cases and likely failure paths, then add or reuse the closest deterministic guard. It does not add extra mandatory preview/smoke stages beyond the impact-based rules below.
+
 Primary deterministic gate:
 
 1. `npm run qa:agent`
@@ -302,11 +306,6 @@ Mandatory order for nightly pipeline:
   2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
   3. `npm run deploy:agent`
 
-## Shared Starter Baseline Rules
+## Shared Starter Baseline Pointer
 
-- `starter.qa.ui-browser-oracle`: Для user-visible UI behavior change или UI bugfix ассистент должен до реализации определить browser oracle: точный пользовательский сценарий, ожидаемый видимый результат, релевантные данные/состояния, признаки сбоя и console/runtime status. Перед завершением нужно проверить реальный интерфейс доступным browser-инструментом. Если browser verification падает и агент может это воспроизвести, он диагностирует, исправляет, повторяет deterministic checks и снова прогоняет browser oracle, а не просит владельца искать UI-ошибки вручную.
-
-## Shared Starter Baseline Rules — synced 2026-05-18
-
-- `starter.publish-profile.result-evidence`: Если downstream-проект добавляет свой профиль публикации, завершение задачи, которое затрагивает этот профиль, должно явно сообщать владельцу: что пытались опубликовать, куда это должно попасть, было ли действие выполнено или пропущено, какой результат вернула площадка публикации, и прошла ли короткая проверка доступности или видимого результата, если её можно выполнить. Сам факт отправки изменений в основной проект не считается доказательством, что публикация уже завершилась. Названия площадок, команды и ссылки конкретного проекта остаются в его профиле, а не в starter core.
-- `starter.data.external-generated-verification`: Если downstream-проект использует внешний, исследовательский или сгенерированный набор данных в пользовательском результате, перед использованием нужно зафиксировать источник, степень проверки, известные ограничения и воспроизводимую проверку, которая подтверждает пригодность данных для выбранного сценария. Если данные проверены частично или с ограничениями, это должно быть видно в продукте или отчёте там, где пользователь может принять решение на основе этих данных. Неполностью проверенные данные нельзя показывать как точный факт, единственно верный ответ или лучшую рекомендацию. Конкретные источники, форматы данных и способы проверки остаются в downstream-проекте.
+Shared starter baseline rule text is indexed in `.memory-bank/code-rules.md` and `.memory-bank/starter-rule-registry.json`. This playbook keeps the operational QA translation only, so QA/smoke procedures do not drift into duplicate baseline-rule copies.
