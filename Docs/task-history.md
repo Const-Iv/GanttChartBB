@@ -20335,6 +20335,53 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-27 16:30:07
+- status: required
+- reasons: historical_recurrence
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/index.md, package.json, .agent-optimization/, .memory-bank/eval-specs/project-skill-optimizer.md, scripts/project-skill-optimizer.mjs, scripts/project-skill-optimizer.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["codex","coderules","codexoperatingplaybook","package","evalspecs","projectskilloptimizer","projectskilloptimizertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-27 16:30:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-27 16:30:10
+- qa_status: PASS
+- commit_sha: eab1271ba019e9a8a0691a359ed07e9e7827d121
+- commit_message: Ver. 5.12 feat: implement task scope changes | билд прошел
+- changed_files: .agent-optimization/configs/ganttbb-codex-behavior.json, .agent-optimization/datasets/codex-behavior/test/items.json, .agent-optimization/datasets/codex-behavior/train/items.json, .agent-optimization/datasets/codex-behavior/val/items.json, .agent-optimization/schema/dataset-schema.md, .agent-optimization/skills/initial_skill.md, .gitignore, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/eval-specs/project-skill-optimizer.md, .memory-bank/index.md, package.json, scripts/project-skill-optimizer.mjs, scripts/project-skill-optimizer.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-27 16:30:13
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260527-133955-4331-codex-pro
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260527-133955-4331-codex-pro -> main остановлен до real merge: preflight нашел ручные конфликты в .memory-bank/codex-operating-playbook.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-05-27 16:32:13
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260527-133955-4331-codex-pro
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260527-133955-4331-codex-pro -> main остановлен до real merge: preflight нашел ручные конфликты в .memory-bank/codex-operating-playbook.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-05-27 16:33:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260527-133955-4331-codex-pro
+- merge_commit_sha: 5f60dcc6d0a7a189b35b518e2d456b3293b9ef9e
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260527-133955-4331 -->
 
 ## Task 20260527-134508-a53c — CodeGraph
@@ -20388,4 +20435,89 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-27 15:10:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0b4e19a6aa66d12924f00e3f6ea3b57057c892dc
+- autocommit_applied: true
+- autocommit_sha: 0b4e19a6aa66d12924f00e3f6ea3b57057c892dc
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-27 15:16:25
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-27 15:16:25
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 1f1a5a13d126f6caad60103d8ffc6affa56adb22
+- cleanup_status: done
+
 <!-- /TASK:20260527-134508-a53c -->
+
+## Task 20260527-151752-3ac5 — Webright
+<!-- TASK:20260527-151752-3ac5 -->
+- Task ID: `20260527-151752-3ac5`
+- Title: Webright
+- Branch: `codex/20260527-151752-3ac5-webright`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260527-151752-3ac5/gantt-bb-webright`
+- Created At: 2026-05-27 15:17:53
+- Base Ref: `origin/main`
+- Start SHA: `0b4e19a6aa66d12924f00e3f6ea3b57057c892dc`
+
+### START — 2026-05-27 15:17:53
+- task_id: 20260527-151752-3ac5
+- title: Webright
+- branch: codex/20260527-151752-3ac5-webright
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260527-151752-3ac5/gantt-bb-webright
+- base_ref: origin/main
+- start_sha: 0b4e19a6aa66d12924f00e3f6ea3b57057c892dc
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Webright Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/S...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-27 15:26:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### CLEANUP — 2026-05-27 15:33:35
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-27 15:33:35
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: -
+- cleanup_status: done
+
+<!-- /TASK:20260527-151752-3ac5 -->
