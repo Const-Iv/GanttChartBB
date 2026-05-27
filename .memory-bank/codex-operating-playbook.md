@@ -102,6 +102,22 @@ Use the comparison to choose the smallest solution that preserves:
 
 Do not use Best-of-N as ceremony for one-line or low-risk work.
 
+### 8. Train project skills through validation gates
+
+Use the Project Skill Optimizer only as a project-specific training/evaluation contour for Codex behavior. The optimizer may produce an improved `best_skill.md`, but that file is a candidate artifact, not a rule source.
+
+For GanttBB, optimization inputs live in `.agent-optimization/`:
+
+- research upgrade briefs from `npm run agent-opt:research -- --title "<paper>" --paper-url "<url>" --repo-url "<url>"`;
+- project profile from `npm run agent-opt:profile`;
+- golden tasks under `.agent-optimization/datasets/codex-behavior`;
+- initial skill under `.agent-optimization/skills/initial_skill.md`;
+- runtime responses, reports, and outputs in ignored `.agent-optimization/*` runtime folders.
+
+Accept a candidate only through local validation gates: dataset score, zero hard safety regressions, reviewable diff, relevant eval spec for agent-behavior changes, and `npm run qa:agent` before completion. Do not copy generated `best_skill.md` wholesale into `AGENTS.md` or `.memory-bank/*`.
+
+Use `npm run agent-opt:compare -- --baseline-score <baseline.score.json> --candidate-score <candidate.score.json>` to reject candidates that fail to improve or preserve baseline behavior.
+
 ## What Not To Adopt Literally
 
 - Do not treat rough stubs, placeholders, or `TODO later` as completed work.
@@ -120,6 +136,7 @@ Do not use Best-of-N as ceremony for one-line or low-risk work.
 | QA, smoke, preview, browser oracle, cleanup evidence | `.memory-bank/qa-playbook.md` |
 | Skill selection and plugin adaptation | `.memory-bank/superpowers-routing.md` |
 | OpenAI Codex operating habits | `.memory-bank/codex-operating-playbook.md` |
+| Project Skill Optimizer datasets and candidate skills | `.agent-optimization/` |
 | AI/agent behavior regression checks | `.memory-bank/eval-specs/*` |
 
 When a rule would fit multiple files, update the primary file and add only a short pointer elsewhere.

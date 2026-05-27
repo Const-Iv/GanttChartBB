@@ -66,6 +66,12 @@ package (2).json
 src/app/page (*).tsx
 /_bmad-output/
 
+# Project Skill Optimizer runtime artifacts
+.agent-optimization/profile/
+.agent-optimization/outputs/
+.agent-optimization/reports/
+.agent-optimization/responses/
+
 # Codex skills (keep BMAD entrypoints versioned)
 !.agents/
 !.agents/skills/
