@@ -20279,4 +20279,113 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-27 12:25:39
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ed22f1ec073533bc8be495d44b303846b59cf203
+- autocommit_applied: true
+- autocommit_sha: ed22f1ec073533bc8be495d44b303846b59cf203
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-27 12:27:28
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-27 12:27:28
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4f813d910bee82b34da0d904f849c863975c23b9
+- cleanup_status: done
+
 <!-- /TASK:20260527-114401-174d -->
+
+## Task 20260527-133955-4331 — Codex Pro
+<!-- TASK:20260527-133955-4331 -->
+- Task ID: `20260527-133955-4331`
+- Title: Codex Pro
+- Branch: `codex/20260527-133955-4331-codex-pro`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260527-133955-4331/gantt-bb-codex-pro`
+- Created At: 2026-05-27 13:39:55
+- Base Ref: `origin/main`
+- Start SHA: `ed22f1ec073533bc8be495d44b303846b59cf203`
+
+### START — 2026-05-27 13:39:55
+- task_id: 20260527-133955-4331
+- title: Codex Pro
+- branch: codex/20260527-133955-4331-codex-pro
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260527-133955-4331/gantt-bb-codex-pro
+- base_ref: origin/main
+- start_sha: ed22f1ec073533bc8be495d44b303846b59cf203
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Codex Pro Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260527-133955-4331 -->
+
+## Task 20260527-134508-a53c — CodeGraph
+<!-- TASK:20260527-134508-a53c -->
+- Task ID: `20260527-134508-a53c`
+- Title: CodeGraph
+- Branch: `codex/20260527-134508-a53c-codegraph`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260527-134508-a53c/gantt-bb-codegraph`
+- Created At: 2026-05-27 13:45:08
+- Base Ref: `origin/main`
+- Start SHA: `ed22f1ec073533bc8be495d44b303846b59cf203`
+
+### START — 2026-05-27 13:45:08
+- task_id: 20260527-134508-a53c
+- title: CodeGraph
+- branch: codex/20260527-134508-a53c-codegraph
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260527-134508-a53c/gantt-bb-codegraph
+- base_ref: origin/main
+- start_sha: ed22f1ec073533bc8be495d44b303846b59cf203
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: CodeGraph Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-27 15:09:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-27 15:09:08
+- qa_status: PASS
+- commit_sha: 1f1a5a13d126f6caad60103d8ffc6affa56adb22
+- commit_message: Ver. 5.12 feat: implement task scope changes | билд прошел
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/eval-specs/codegraph-routing.md, .memory-bank/index.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-27 15:09:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260527-134508-a53c-codegraph
+- merge_commit_sha: cd9b42080ac847065d8e8e16aad43a61c15aca25
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260527-134508-a53c -->
