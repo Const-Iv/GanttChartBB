@@ -28,6 +28,25 @@ Recon should answer:
 
 For small, clear Default-mode tasks, this is not a plan gate. Keep moving once the seam and check are clear.
 
+### 1a. Use CodeGraph as a structural recon accelerator
+
+When CodeGraph is initialized for the current task worktree, use it during read-only recon for architecture, trace, where-is, impact-radius, and broad hot-path questions before falling back to raw `rg` / file reads.
+
+Use CodeGraph for:
+
+- mapping relevant symbols, callers, callees, and entry points;
+- checking impact radius before editing shared seams;
+- finding the first likely files for large modules such as scheduling, scenarios, import planners, backend routes, and `src/app/page.tsx`;
+- reducing repeated project-structure rediscovery in fresh Codex chats.
+
+Keep the boundary strict:
+
+- CodeGraph output is a lead and map, not proof of correctness.
+- `codegraph affected` is not an authoritative test selector for GanttBB unless separately validated against the repo's import/test patterns.
+- Deterministic checks, `qa:agent`, `qa:perf:critical` when relevant, and UI browser oracle rules remain mandatory.
+- Do not write global Codex MCP config or mutate `~/.codex/*` without explicit owner approval for that exact change.
+- Keep `.codegraph/` local and ignored; do not commit index databases.
+
 ### 2. Write task prompts like focused issues
 
 When creating a Goal Seed, plan, or handoff, structure it like a good issue:
@@ -120,6 +139,7 @@ Do not use Best-of-N as ceremony for one-line or low-risk work.
 | QA, smoke, preview, browser oracle, cleanup evidence | `.memory-bank/qa-playbook.md` |
 | Skill selection and plugin adaptation | `.memory-bank/superpowers-routing.md` |
 | OpenAI Codex operating habits | `.memory-bank/codex-operating-playbook.md` |
+| CodeGraph routing and limits | `.memory-bank/codex-operating-playbook.md`, `.memory-bank/eval-specs/codegraph-routing.md` |
 | AI/agent behavior regression checks | `.memory-bank/eval-specs/*` |
 
 When a rule would fit multiple files, update the primary file and add only a short pointer elsewhere.
@@ -129,6 +149,7 @@ When a rule would fit multiple files, update the primary file and add only a sho
 Use this checklist at task intake for non-trivial work:
 
 - Is the task small and clear enough to implement directly, or does it need Ask/recon first?
+- If CodeGraph is initialized and the task needs structural recon, did you use it as a map before broad file reads?
 - What is the Definition of Done?
 - What source of truth owns the rule or behavior?
 - What is the closest deterministic check?
