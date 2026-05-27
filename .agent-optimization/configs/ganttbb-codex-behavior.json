@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "name": "ganttbb-codex-behavior",
+  "description": "Project-specific SkillOpt-style benchmark for Codex behavior in GanttBB.",
+  "profilePath": ".agent-optimization/profile/project-profile.json",
+  "datasetDir": ".agent-optimization/datasets/codex-behavior",
+  "initialSkill": ".agent-optimization/skills/initial_skill.md",
+  "outputsDir": ".agent-optimization/outputs",
+  "validationGate": {
+    "minimumAverageScore": 0.9,
+    "minimumPassRate": 1,
+    "maximumHardFails": 0,
+    "skillSizeLimitChars": 12000
+  },
+  "deploymentPolicy": {
+    "autoApplyBestSkill": false,
+    "requiresManagedCodexWorktree": true,
+    "requiresEvalSpecForAgentBehaviorChanges": true,
+    "requiresQaAgentBeforeCompletion": true
+  }
+}
