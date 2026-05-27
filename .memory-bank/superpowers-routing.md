@@ -27,6 +27,20 @@ GanttBB должен помогать пользователю безопасн�
 - commit/push/PR не создаются только потому, что skill предлагает это как общий шаг;
 - subagents используются только когда пользователь явно просит делегирование или параллельную агентную работу.
 
+## OpenAI Codex practices adapter
+
+OpenAI's `How OpenAI uses Codex` is treated as a trusted practice source, but not as a new mandatory rule hierarchy. For GanttBB it is adapted through `.memory-bank/codex-operating-playbook.md`.
+
+- `Ask Mode` maps to read-only recon for broad/risky/systemic work: find the seam, data flow, existing checks, prior same-class cases, and smallest safe slice before code.
+- `Structure your prompt as a Github Issue` maps to Goal Seed / handoff quality: literal user request plus affected paths/modules, existing pattern, DoD, checks, browser oracle when relevant, and stop conditions.
+- `Task queue as lightweight backlog` maps to follow-up task seeds, not silent scope expansion inside the current task.
+- `Iteratively improve Codex's development environment` maps to durable dependency, preview, port, SQLite, route-origin, and QA runner hardening when failures repeat.
+- `Improving test coverage` maps to edge-case scouting and reusable guards on shared seams; detailed QA ownership stays in `.memory-bank/qa-playbook.md`.
+- `Performance optimization` maps to `$complexity-optimizer` report-first routing for perf/scale/hot-path work.
+- `Best of N` maps to comparing 2-3 approaches only for high-impact choices; do not use it as ceremony for small clear tasks.
+
+If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA, production migration, local `main`, or secret-handling rules, keep the GanttBB rule and document the safe adaptation.
+
 ## Matt Pocock skills adapter
 
 `mattpocock/skills` рассматривается как внешний набор инженерных практик, а не как новый source of truth для GanttBB. Его нельзя импортировать целиком, запускать `setup-matt-pocock-skills` как обязательный repo setup или копировать его структуру (`CONTEXT.md`, `docs/adr/`, issue labels, pre-commit hooks) поверх существующих правил без отдельного owner-approved task.
