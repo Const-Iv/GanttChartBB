@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-27 12:24:59 — TRIZ_TRIGGER
+- Task ID: 20260527-114401-174d
+- Branch: codex/20260527-114401-174d-kodeks
+- Title: кодекс
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["кодекс","coderules","projectcontext","qaplaybook","superpowersrouting","agents","codexoperatingplaybook","evalspecs","202605271153openaicodexrulesaudit"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-05-22 12:27:46 — TRIZ_TRIGGER
 - Task ID: 20260522-115012-218d
 - Branch: codex/20260522-115012-218d-guard-zavisimostey-pri-udalenii-i-perenose
