@@ -20607,6 +20607,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-01 14:02:56
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- autocommit_applied: true
+- autocommit_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-01 14:05:52
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260505-115102-2d82, 20260518-141222-2c16, 20260524-083819-c9a0, 20260601-084641-2520, 20260601-085959-864b, 20260601-110033-316d
+
+### FINISH — 2026-06-01 14:05:52
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: d5de988e610f77af06f5eadbc75f24f148c9fc5d
+- cleanup_status: done
+
 <!-- /TASK:20260601-105725-0d48 -->
 
 ## Task 20260601-110033-316d — Skill Cleaner
@@ -20830,3 +20858,202 @@
 - cleanup_status: done
 
 <!-- /TASK:20260601-124259-ca9d -->
+
+## Task 20260601-143114-87a5 — Webright
+<!-- TASK:20260601-143114-87a5 -->
+- Task ID: `20260601-143114-87a5`
+- Title: Webright
+- Branch: `codex/20260601-143114-87a5-webright`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-143114-87a5/gantt-bb-webright`
+- Created At: 2026-06-01 14:31:14
+- Base Ref: `origin/main`
+- Start SHA: `05bb93792bb429d09b1917616870e9d8781fb389`
+
+### START — 2026-06-01 14:31:14
+- task_id: 20260601-143114-87a5
+- title: Webright
+- branch: codex/20260601-143114-87a5-webright
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-143114-87a5/gantt-bb-webright
+- base_ref: origin/main
+- start_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Webright Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/S...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-01 15:33:23
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agent-optimization/skills/initial_skill.md, .memory-bank/eval-specs/project-skill-optimizer.md, .memory-bank/qa-playbook.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["webright","skills","initialskill","evalspecs","projectskilloptimizer","qaplaybook"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-01 15:33:23
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-01 15:33:26
+- qa_status: PASS
+- commit_sha: 88f984cf467c18e8f9b7449113eee1c428a38dec
+- commit_message: Ver. 5.19 feat: implement task scope changes | билд прошел
+- changed_files: .agent-optimization/skills/initial_skill.md, .memory-bank/eval-specs/project-skill-optimizer.md, .memory-bank/qa-playbook.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-01 15:33:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260601-143114-87a5-webright
+- merge_commit_sha: faaa3060e34ac32f70d9cb17a37b16f9e92d4f27
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260601-143114-87a5 -->
+
+## Task 20260601-143235-c855 — Skill Cleaner
+<!-- TASK:20260601-143235-c855 -->
+- Task ID: `20260601-143235-c855`
+- Title: Skill Cleaner
+- Branch: `codex/20260601-143235-c855-skill-cleaner`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-143235-c855/gantt-bb-skill-cleaner`
+- Created At: 2026-06-01 14:32:36
+- Base Ref: `origin/main`
+- Start SHA: `05bb93792bb429d09b1917616870e9d8781fb389`
+
+### START — 2026-06-01 14:32:36
+- task_id: 20260601-143235-c855
+- title: Skill Cleaner
+- branch: codex/20260601-143235-c855-skill-cleaner
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-143235-c855/gantt-bb-skill-cleaner
+- base_ref: origin/main
+- start_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Skill Cleaner Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cre...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-143235-c855 -->
+
+## Task 20260601-145451-3a2f — Auto Open Smoke
+<!-- TASK:20260601-145451-3a2f -->
+- Task ID: `20260601-145451-3a2f`
+- Title: Auto Open Smoke
+- Branch: `codex/20260601-145451-3a2f-auto-open-smoke`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-145451-3a2f/gantt-bb-open-chat-harness-auto-open-smoke`
+- Created At: 2026-06-01 14:54:51
+- Base Ref: `origin/main`
+- Start SHA: `05bb93792bb429d09b1917616870e9d8781fb389`
+
+### START — 2026-06-01 14:54:51
+- task_id: 20260601-145451-3a2f
+- title: Auto Open Smoke
+- branch: codex/20260601-145451-3a2f-auto-open-smoke
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-145451-3a2f/gantt-bb-open-chat-harness-auto-open-smoke
+- base_ref: origin/main
+- start_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Auto Open Smoke Задача пользователя: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKI...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-145451-3a2f -->
+
+## Task 20260601-150214-4aaa — Auto Open Smoke Final
+<!-- TASK:20260601-150214-4aaa -->
+- Task ID: `20260601-150214-4aaa`
+- Title: Auto Open Smoke Final
+- Branch: `codex/20260601-150214-4aaa-auto-open-smoke-final`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-150214-4aaa/gantt-bb-open-chat-harness-auto-open-smoke-final`
+- Created At: 2026-06-01 15:02:15
+- Base Ref: `origin/main`
+- Start SHA: `05bb93792bb429d09b1917616870e9d8781fb389`
+
+### START — 2026-06-01 15:02:15
+- task_id: 20260601-150214-4aaa
+- title: Auto Open Smoke Final
+- branch: codex/20260601-150214-4aaa-auto-open-smoke-final
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-150214-4aaa/gantt-bb-open-chat-harness-auto-open-smoke-final
+- base_ref: origin/main
+- start_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Auto Open Smoke Final Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/work...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-150214-4aaa -->
+
+## Task 20260601-150610-8e88 — auto open smoke app-server
+<!-- TASK:20260601-150610-8e88 -->
+- Task ID: `20260601-150610-8e88`
+- Title: auto open smoke app-server
+- Branch: `codex/20260601-150610-8e88-auto-open-smoke-app-server`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-150610-8e88/gantt-bb-open-chat-harness-auto-open-smoke-app-server`
+- Created At: 2026-06-01 15:06:10
+- Base Ref: `origin/main`
+- Start SHA: `05bb93792bb429d09b1917616870e9d8781fb389`
+
+### START — 2026-06-01 15:06:10
+- task_id: 20260601-150610-8e88
+- title: auto open smoke app-server
+- branch: codex/20260601-150610-8e88-auto-open-smoke-app-server
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-150610-8e88/gantt-bb-open-chat-harness-auto-open-smoke-app-server
+- base_ref: origin/main
+- start_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: auto open smoke app-server Задача пользователя: [\$worktree-create] auto open smoke app-server Контекст и ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-150610-8e88 -->
+
+## Task 20260601-152432-496c — auto open smoke exec fallback
+<!-- TASK:20260601-152432-496c -->
+- Task ID: `20260601-152432-496c`
+- Title: auto open smoke exec fallback
+- Branch: `codex/20260601-152432-496c-auto-open-smoke-exec-fallback`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-152432-496c/gantt-bb-open-chat-harness-auto-open-smoke-exec-fallback`
+- Created At: 2026-06-01 15:24:32
+- Base Ref: `origin/main`
+- Start SHA: `05bb93792bb429d09b1917616870e9d8781fb389`
+
+### START — 2026-06-01 15:24:32
+- task_id: 20260601-152432-496c
+- title: auto open smoke exec fallback
+- branch: codex/20260601-152432-496c-auto-open-smoke-exec-fallback
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-152432-496c/gantt-bb-open-chat-harness-auto-open-smoke-exec-fallback
+- base_ref: origin/main
+- start_sha: 05bb93792bb429d09b1917616870e9d8781fb389
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: auto open smoke exec fallback Задача пользователя: Тест автозапуска worktree-create. Ничего не меняй в фай...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-152432-496c -->

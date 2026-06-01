@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-01 15:33:23 — TRIZ_TRIGGER
+- Task ID: 20260601-143114-87a5
+- Branch: codex/20260601-143114-87a5-webright
+- Title: Webright
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["webright","skills","initialskill","evalspecs","projectskilloptimizer","qaplaybook"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
+
 ## 2026-06-01 11:19:28 — TRIZ_APPLIED
 - Task ID: 20260601-110423-0383
 - Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
