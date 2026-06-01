@@ -424,5 +424,6 @@ Canonical long-lived knowledge lives in `.memory-bank/`.
 Shared starter baseline rules are long-lived reusable knowledge and must stay in `.memory-bank/*`, not duplicated in `AGENTS.md`.
 
 - Primary current registry: `.memory-bank/code-rules.md` and `.memory-bank/starter-rule-registry.json`.
+- `starter.conveyor.codex-open-readback`: `task:start` и shared `$worktree-create` не должны считать запуск `codex app <worktreePath>` доказательством открытого Codex-чата. `openedChat=true` допустим только после read-back локального Codex thread state с exact `cwd` нового worktree; при отсутствии matching thread нужно сохранять и показывать `openAttempted`, `openStatus=unverified|failed|skipped`, `openDiagnostics`, `openCommand` и не выдавать успешный статус открытия.
 - Product identity and GanttBB-local adaptations remain in `.memory-bank/product-charter.md`, `.memory-bank/project-context.md`, and task-specific plans/eval specs.
 - If starter baseline rules change, update the Codex-primary memory source and keep `AGENTS.md` as a pointer unless a short routing-level rule is required for Codex startup behavior.
