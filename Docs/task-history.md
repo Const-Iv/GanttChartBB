@@ -20668,4 +20668,106 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-01 11:22:02
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4389901c2c39ec80112ac8aac63efeae2599f3e5
+- autocommit_applied: true
+- autocommit_sha: 4389901c2c39ec80112ac8aac63efeae2599f3e5
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-01 11:24:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-01 11:24:20
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 77693acf6f9c63f2bfd878e266277c81b90d8801
+- cleanup_status: done
+
 <!-- /TASK:20260601-110423-0383 -->
+
+## Task 20260601-124259-ca9d — Share starter rules with gantt-bb
+<!-- TASK:20260601-124259-ca9d -->
+- Task ID: `20260601-124259-ca9d`
+- Title: Share starter rules with gantt-bb
+- Branch: `codex/20260601-124259-ca9d-share-starter-rules-with-gantt-bb`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-124259-ca9d/gantt-bb-share-starter-rules-with-gantt-bb`
+- Created At: 2026-06-01 12:42:59
+- Base Ref: `origin/main`
+- Start SHA: `4389901c2c39ec80112ac8aac63efeae2599f3e5`
+
+### START — 2026-06-01 12:42:59
+- task_id: 20260601-124259-ca9d
+- title: Share starter rules with gantt-bb
+- branch: codex/20260601-124259-ca9d-share-starter-rules-with-gantt-bb
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-124259-ca9d/gantt-bb-share-starter-rules-with-gantt-bb
+- base_ref: origin/main
+- start_sha: 4389901c2c39ec80112ac8aac63efeae2599f3e5
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Share starter rules with gantt-bb Задача пользователя: Поделиться текущим baseline new-project-starter с п...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-01 13:05:00
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, README.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","projectcontext","starterruleregistry","agents","claude","codexmemory","readme","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-01 13:05:00
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: a4276e1d14fbc8d1
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### QA_ATTEMPT #2 — 2026-06-01 13:08:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_REUSE — 2026-06-01 13:09:32
+- status: PASS
+- head_sha: 4389901c2c39ec80112ac8aac63efeae2599f3e5
+- qa_last_pass_at: 2026-06-01 13:08:44
+
+### COMMIT_PUSH — 2026-06-01 13:09:35
+- qa_status: PASS
+- commit_sha: 158edb6ca46d0ec4b7fcc86e635761fb4509b468
+- commit_message: Ver. 5.17 feat: share starter rules with gantt-bb | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-01 13:09:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260601-124259-ca9d-share-starter-rules-with-gantt-bb
+- merge_commit_sha: d89f565a7ecdc81ab1a8d74ae8f5fdf3bd975c68
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260601-124259-ca9d -->
