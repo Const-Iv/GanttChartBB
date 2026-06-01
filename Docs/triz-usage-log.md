@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-01 16:34:26 — TRIZ_APPLIED
+- Task ID: 20260601-161013-c5a1
+- Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- Title: починить автооткрытие codex чата для worktree
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: TRIZ-pass: противоречие между требованием открывать ровно созданный managed worktree в Codex Desktop и тем, что app-level fallback может создать второй worktree или оставить владельца в ручном выборе папки. Выбраны принципы сегментации и посредника: repo conveyor отвечает за branch/task state, `codex://new?path=<exact worktreePath>` регистрирует/выбирает точную папку в Desktop, а read-back остаётся единственным доказательством доставки seed.
+- Details: {"contradiction":"нужно автоматическое открытие нового чата без ручного поиска папки, но нельзя подменять task-state вторым unmanaged worktree","principles":["1: сегментация (создание worktree остаётся в repo conveyor, открытие чата вынесено в Desktop handoff)","24: посредник (deep link регистрирует exact path перед thread fallback)","23: обратная связь (verified только после persisted read-back exact cwd/seed)"],"resolved":"fallback больше не ведёт к ручному поиску папки или второму worktree; проверка остаётся read-back based"}
+
+## 2026-06-01 16:44:44 — TRIZ_TRIGGER
+- Task ID: 20260601-161013-c5a1
+- Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- Title: починить автооткрытие codex чата для worktree
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["починить","автооткрытие","codex","worktree","coderules","evalspecs","goalseed","codexmemory","trizusagelog","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
 ## 2026-06-01 16:42:40 — TRIZ_TRIGGER
 - Task ID: 20260601-163927-1ffe
 - Branch: codex/20260601-163927-1ffe-testovyy-worktree-autoopen

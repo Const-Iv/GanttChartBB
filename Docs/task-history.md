@@ -21266,6 +21266,37 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-06-01 16:44:44
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/goal-seed.md, CODEX_MEMORY.md, Docs/triz-usage-log.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["починить","автооткрытие","codex","worktree","coderules","evalspecs","goalseed","codexmemory","trizusagelog","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-01 16:44:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-01 16:44:47
+- qa_status: PASS
+- commit_sha: aecdf9eee9d04afd1057b6c95ea175f08dc6cb79
+- commit_message: Ver. 5.21 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/goal-seed.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-01 16:44:50
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- merge_commit_sha: 27e37176d3329b413000d5f05d8c9d932c2b7089
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260601-161013-c5a1 -->
 
 ## Task 20260601-163927-1ffe — тестовый worktree autoopen
@@ -21324,5 +21355,33 @@
 - merge_commit_sha: be4bef6a4e55a7aac24ddd0f704ff5ffdad6e755
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-06-01 16:43:15
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 6daba813d8f16a4fc1eb935df337bd95a7e1f13f
+- autocommit_applied: true
+- autocommit_sha: 6daba813d8f16a4fc1eb935df337bd95a7e1f13f
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-01 16:43:31
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-01 16:43:31
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 483ca5547d28ebfe6c726f2b998986536b5f4dca
+- cleanup_status: done
 
 <!-- /TASK:20260601-163927-1ffe -->

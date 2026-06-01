@@ -99,6 +99,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1068,6 +1069,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1076,6 +1078,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-06-01
+  - Task: Restore automatic Codex chat handoff for managed worktree creation.
+  - Decision: Added the `codex://new?path=<exact worktreePath>` Desktop handoff to `task:start`, kept exact read-back as the success proof, and updated the shared `$worktree-create` skill fallback to create/read back a local thread only after registering the same managed path.
+  - Impact: Новый task worktree снова открывается в Codex Desktop без ручного поиска папки, while task state, branch, DB bootstrap, and Goal Seed delivery stay tied to the one conveyor-created worktree.
+  - Follow-up: If Codex exposes a stable native API that both registers a project path and submits the prompt into a visible Desktop thread, replace the GUI/deep-link handoff with that API while preserving exact cwd/seed read-back.
 
 - 2026-06-01
   - Task: Add local Skill Cleaner audit for Codex/OpenClaw skills.
