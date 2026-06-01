@@ -98,6 +98,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -106,6 +107,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-06-01
+  - Context: `task:start` создал worktree и сообщил `seedMessageSent=true`, но Codex state не содержал нового thread с exact `cwd` и первым сообщением seed; на текущем Codex Desktop `Cmd+N` больше не является безопасным `New Chat` action.
+  - Root cause pattern: UI automation and app-server stdout can look successful without creating a persisted Desktop-visible state row; only exact Codex state read-back proves handoff delivery.
+  - Prevention rule: Start conveyor must trigger explicit `File -> New Chat`, separate `seedMessageAttempted` from `seedMessageSent`, and set `seedMessageSent=true` only after read-back by exact worktree `cwd` plus exact `first_user_message`; `codex exec` persisted rows are not valid Desktop-open proof because they do not appear as visible Codex App threads.
+  - Verification check: `scripts/worktree-start.test.ts` covers New Chat menu usage, seed attempt vs sent, seeded read-back filtering, and app-server fallback. Manual check showed `codex exec` can create `source=exec` state rows that are not visible in Codex Desktop, so it must remain `unverified` for open semantics.
 
 - 2026-05-18
   - Context: Time Doctor импорт x28/x29 показывал правильные часы и начисления сразу после apply, но после reload суммы падали, потому что hydration схлопывала назначения нескольких ресурсов на одной задаче.
@@ -1060,6 +1067,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1068,6 +1076,18 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-06-01
+  - Task: Add local Skill Cleaner audit for Codex/OpenClaw skills.
+  - Decision: Added `npm run agent-skills:audit` backed by `scripts/skill-cleaner.mjs`, default no-log reporting, ignored `.agent-optimization/reports/` output, trust cards, routing docs, and eval coverage.
+  - Impact: GanttBB can inspect duplicate skills, prompt-budget pressure, long descriptions, trust-card coverage, roots, and explicit-log unused candidates without mutating personal Codex skill roots or plugin config.
+  - Follow-up: Cleanup actions remain manual and should review kept copy/source-of-truth before deleting or disabling any skill.
+
+- 2026-06-01
+  - Task: Stabilize Codex Desktop new-chat verification for `task:start`.
+  - Decision: Replaced the ambiguous `Cmd+N` automation with explicit `File -> New Chat`, extended read-back to match exact seed `first_user_message`, and kept only Desktop/app-server paths as valid open verification.
+  - Impact: Conveyor no longer reports seed delivery based only on keystrokes, fallback stdout, or `source=exec` state rows; a created task worktree is verified only when Codex state confirms a Desktop-visible handoff for the intended cwd and seed.
+  - Follow-up: If Codex exposes a stable native create-thread API that writes the same Desktop-visible state contract, replace UI automation with that API.
 
 - 2026-05-20
   - Task: Add BMAD Quick Dev Implementation Notes behavior.

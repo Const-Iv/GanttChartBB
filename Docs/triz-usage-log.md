@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-01 15:49:47 — TRIZ_TRIGGER
+- Task ID: 20260601-143235-c855
+- Branch: codex/20260601-143235-c855-skill-cleaner
+- Title: Skill Cleaner
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["skill","cleaner","coderules","evalspecs","goalseed","superpowersrouting","codexmemory","package","worktreestart","worktreestarttest","readme","skillcardtemplate","skillcards","skillcleanerrouting","skillcleaner","skillcleanertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-06-01 15:53:02 — TRIZ_APPLIED
+- Task ID: 20260601-143235-c855
+- Branch: codex/20260601-143235-c855-skill-cleaner
+- Title: Skill Cleaner
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: TRIZ-pass: противоречие между строгим persisted read-back автозапуска Codex и нестабильным parallel-test симптомом. Выбран принцип обратной связи и предварительного действия: не менять рабочую логику без устойчивой репродукции, подтвердить узкий и полный тестовый проход, затем продолжить штатный conveyor.
+- Details: {"applied_at":"2026-06-01 15:53:02"}
+
 ## 2026-06-01 15:33:23 — TRIZ_TRIGGER
 - Task ID: 20260601-143114-87a5
 - Branch: codex/20260601-143114-87a5-webright
