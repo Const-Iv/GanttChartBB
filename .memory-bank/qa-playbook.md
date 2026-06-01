@@ -59,6 +59,15 @@ If any stage is non-recoverable:
 - If the browser cannot start, first run dependency/runtime recovery. If the browser still cannot run, record the concrete blocker and leave the task not done.
 - If browser QA creates temporary entities, use isolated DB/current-run QA-managed data only and clean them up before marking the oracle `PASS`.
 
+### Automatic Webright-Style Artifact Contract
+
+- The owner does not need to request Webright or mention an artifact contract. Codex must automatically apply a Webright-style artifact contract when a browser task is complex enough that ordinary notes/screenshots would be easy to lose or misread: long multi-step UI flows, popup/drawer/modal/calendar/date-transfer flows, flaky visual behavior, external web automation, data extraction, or any browser flow likely to become a reusable script.
+- This is an escalation of the existing browser oracle, not a separate QA conveyor. Do not install, vendor, or invoke the Webright plugin by default, and do not add a second mandatory browser QA lane.
+- The automatic artifact contract requires numbered critical points before browser work; each critical point must be provable by a screenshot, log line, API response, Playwright assertion, or equivalent browser evidence.
+- Store generated plans, scripts, screenshots, and logs only in ignored runtime storage, preferably `.agent-optimization/outputs/browser-oracles/<task-or-run>/` with `plan.md`, `final_runs/run_<id>/final_script.*`, screenshots, and an action log.
+- Self-verify every critical point against cited artifacts before claiming the browser oracle passed. Ambiguous, stale, hidden, or occluded UI evidence is not sufficient.
+- If the generated browser script proves useful repeatedly, promote only the narrow stable path into the existing `tests/e2e/*` or `scripts/qa-e2e-isolated.mjs` seams. `npm run qa:agent`, `npm run task:qa:agent`, `npm run qa:smoke:pr`, preview isolation, and cleanup rules remain authoritative.
+
 ## TRIZ Trigger Integration
 
 - Conveyor must auto-check TRIZ triggers during QA/finish flow:
