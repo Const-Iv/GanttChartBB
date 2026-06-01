@@ -262,7 +262,6 @@ import {
   type ScenarioEpicGroupMeta,
 } from "@/lib/scenarios/scenarioEpicTransfer";
 import {
-  createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
   type GanttPresentationMode,
   type GanttTimelineScale,
@@ -288,7 +287,6 @@ import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
   alignToTaskWorkingDayForward,
-  alignToWorkingDayBackward,
   alignToWorkingDayForward,
   countTaskWorkingDaysBetween,
   formatDateKey,
@@ -372,7 +370,6 @@ import {
   deriveTaskStatusFromProgress,
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex as mergeOverlappingSegmentsFromIndexModel,
-  nextSegmentStatus,
   normalizeSegmentMetricValue,
   normalizeSegmentDuration as normalizeSegmentDurationModel,
   normalizeSegmentStatus,
@@ -380,7 +377,6 @@ import {
   rebalanceSegmentMetricTotal,
   removeTaskSegment as removeTaskSegmentModel,
   shiftSegmentsByDays as shiftSegmentsByDaysModel,
-  getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
 import {
   applyPreviewSegments,
@@ -960,6 +956,391 @@ const hasQueuedEntityChanges = (changes: ProjectChangesInput["changes"]) =>
   );
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
+const normalizeDate = normalizeToLocalMidnight;
+
+const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
+
+const cloneTask = (task: Task): Task => ({
+  ...task,
+  startDate: new Date(task.startDate),
+  dependencies: task.dependencies.map(dep => ({ ...dep })),
+  assignedResources: task.assignedResources ? [...task.assignedResources] : undefined,
+  earlyStart: cloneDate(task.earlyStart) ?? undefined,
+  earlyFinish: cloneDate(task.earlyFinish) ?? undefined,
+  lateStart: cloneDate(task.lateStart) ?? undefined,
+  lateFinish: cloneDate(task.lateFinish) ?? undefined,
+  constraintDate: cloneDate(task.constraintDate),
+  actualStart: cloneDate(task.actualStart),
+  actualFinish: cloneDate(task.actualFinish),
+  breakDates: task.breakDates ? [...task.breakDates] : undefined,
+  manualWorkingDates: task.manualWorkingDates ? [...task.manualWorkingDates] : undefined,
+  plannedDailyHours: task.plannedDailyHours ? { ...task.plannedDailyHours } : undefined,
+  segments: task.segments
+    ? task.segments.map(segment => ({
+        ...segment,
+        startDate: new Date(segment.startDate),
+        status: normalizeSegmentStatus(segment.status),
+      }))
+    : undefined,
+});
+
+const cloneEpicTemplates = (templates: EpicTemplate[]) =>
+  templates.map(template => ({
+    ...template,
+    tasks: template.tasks.map(task => ({ ...task })),
+  }));
+
+const cloneResourceCalendars = (calendars: ResourceCalendar[]) =>
+  calendars.map(calendar => ({
+    ...calendar,
+    exceptions: calendar.exceptions.map(exception => ({
+      ...exception,
+      startDate: new Date(exception.startDate),
+      endDate: new Date(exception.endDate),
+    })),
+  }));
+
+const cloneResourceRates = (entries: ResourceRateEntry[]) =>
+  entries.map(entry => ({
+    ...entry,
+    effectiveDate: new Date(entry.effectiveDate),
+  }));
+
+const cloneResourceLoads = (entries: ResourceLoadEntry[]) =>
+  entries.map(entry => ({
+    ...entry,
+    effectiveDate: new Date(entry.effectiveDate),
+  }));
+
+const cloneResourcePayments = (payments: ResourcePayment[]) =>
+  payments.map(payment => ({
+    ...payment,
+    date: new Date(payment.date),
+  }));
+
+const cloneServiceExpenses = (expenses: ServiceExpense[]) =>
+  expenses.map(expense => ({
+    ...expense,
+    date: new Date(expense.date),
+    kind: expense.kind || "actual",
+  }));
+
+const cloneReportingPeriods = (periods: ReportingPeriod[]) =>
+  periods.map(period => ({
+    ...period,
+    startDate: new Date(period.startDate),
+    endDate: new Date(period.endDate),
+  }));
+
+const cloneWeeklyProfile = (profile: WeeklyReportProfile | null | undefined): WeeklyReportProfile | null => {
+  if (!profile) return null;
+  return {
+    ...profile,
+    kickoffDate: profile.kickoffDate ? new Date(profile.kickoffDate) : null,
+    deadlineDate: profile.deadlineDate ? new Date(profile.deadlineDate) : null,
+  };
+};
+
+const cloneWeeklyReportHistory = (history: WeeklyReportHistoryEntry[]) =>
+  history.map((entry) => ({
+    ...entry,
+    rangeStartDate: new Date(entry.rangeStartDate),
+    rangeEndDate: new Date(entry.rangeEndDate),
+    generatedAt: new Date(entry.generatedAt),
+    updatedAt: new Date(entry.updatedAt),
+    snapshot: entry.snapshot
+      ? {
+          ...entry.snapshot,
+          rangeStartDate: new Date(entry.snapshot.rangeStartDate),
+          rangeEndDate: new Date(entry.snapshot.rangeEndDate),
+          kickoffDate: entry.snapshot.kickoffDate ? new Date(entry.snapshot.kickoffDate) : null,
+          deadlineDate: entry.snapshot.deadlineDate ? new Date(entry.snapshot.deadlineDate) : null,
+          groupRollups: entry.snapshot.groupRollups.map((rollup) => ({ ...rollup })),
+          milestoneRollups: entry.snapshot.milestoneRollups.map((rollup) => ({ ...rollup })),
+          lineSnapshots: entry.snapshot.lineSnapshots.map((line) => ({ ...line })),
+        }
+      : null,
+    recommendations: { ...entry.recommendations },
+    narrative: { ...entry.narrative },
+  }));
+
+const cloneWeeklyReportLineConfig = (config: WeeklyReportLineConfig[]) =>
+  config.map((line) => ({ ...line }));
+
+const buildDefaultTaskTypes = () =>
+  DEFAULT_TASK_TYPES.map(taskType => ({
+    ...taskType,
+    preferredRoleIds: [...taskType.preferredRoleIds],
+  }));
+
+const buildDefaultWorkNorms = () => DEFAULT_WORK_NORMS.map(norm => ({ ...norm }));
+
+const buildDefaultEpicTemplates = () => cloneEpicTemplates(DEFAULT_EPIC_TEMPLATES);
+
+const calculateWorkHoursFromNorm = (task: Task, norm: WorkNorm | null) => {
+  return calculateTaskWorkHoursFromNormModel(task, norm);
+};
+
+const mergeTaskTypes = (current: TaskType[]) => {
+  const next = current.map(taskType => ({
+    ...taskType,
+    preferredRoleIds: [...taskType.preferredRoleIds],
+  }));
+  const defaults = buildDefaultTaskTypes();
+  defaults.forEach(defaultType => {
+    const index = next.findIndex(taskType => taskType.id === defaultType.id);
+    if (index >= 0) {
+      next[index] = defaultType;
+    } else {
+      next.push(defaultType);
+    }
+  });
+  return next;
+};
+
+const mergeWorkNorms = (current: WorkNorm[]) => {
+  const next = current.map(norm => ({ ...norm }));
+  const defaults = buildDefaultWorkNorms();
+  defaults.forEach(defaultNorm => {
+    const index = next.findIndex(norm => norm.taskTypeId === defaultNorm.taskTypeId);
+    if (index >= 0) {
+      next[index] = { ...defaultNorm, id: next[index].id };
+    } else {
+      next.push(defaultNorm);
+    }
+  });
+  return next;
+};
+
+const mergeEpicTemplates = (current: EpicTemplate[]) => {
+  const next = cloneEpicTemplates(current ?? []);
+  const defaults = buildDefaultEpicTemplates();
+  defaults.forEach(defaultTemplate => {
+    if (!next.some(template => template.id === defaultTemplate.id)) {
+      next.push(defaultTemplate);
+    }
+  });
+  return next;
+};
+
+const lockCompletedTasksWork = (taskList: Task[], norms: WorkNorm[]) => {
+  const normByTypeId = new Map(norms.map(norm => [norm.taskTypeId, norm]));
+  return taskList.map(task => {
+    if (task.status !== "done") return task;
+    if (typeof task.work === "number" && task.work > 0) return task;
+    const norm = task.taskTypeId ? normByTypeId.get(task.taskTypeId) ?? null : null;
+    const work = calculateWorkHoursFromNorm(task, norm);
+    if (work > 0) {
+      return { ...task, work };
+    }
+    return task;
+  });
+};
+
+const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
+
+const createSegmentUid = (taskId: string) => {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `segment-${taskId}-${crypto.randomUUID()}`;
+  }
+  return `segment-${taskId}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
+
+const normalizeBreakDates = (breakDates: string[]) =>
+  Array.from(new Set(breakDates)).sort();
+
+const shiftBreakDatesByDays = (breakDates: string[], shiftDays: number) =>
+  normalizeBreakDates(
+    breakDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
+  );
+
+const normalizeManualWorkingDates = (manualWorkingDates: string[]) =>
+  Array.from(new Set(manualWorkingDates)).sort();
+
+const collectWeekendKeysForDuration = (
+  startDate: Date,
+  duration: number,
+  breakDates: string[]
+) => {
+  if (duration <= 0) return [];
+  const breakSet = new Set(breakDates);
+  const weekendKeys: string[] = [];
+  const cursor = new Date(startDate);
+  let workingCount = 0;
+  let safety = 0;
+  while (workingCount < duration && safety < 10000) {
+    const key = formatDateKey(cursor);
+    if (!breakSet.has(key)) {
+      if (!isWorkingDay(cursor)) {
+        weekendKeys.push(key);
+      }
+      workingCount += 1;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+    safety += 1;
+  }
+  return weekendKeys;
+};
+
+const ensureWeekendWorkDates = (
+  manualWorkingDates: string[],
+  startDate: Date,
+  duration: number,
+  breakDates: string[]
+) => {
+  const weekendKeys = collectWeekendKeysForDuration(startDate, duration, breakDates);
+  if (weekendKeys.length === 0) return manualWorkingDates;
+  return normalizeManualWorkingDates([...manualWorkingDates, ...weekendKeys]);
+};
+
+const ensureManualWorkingDatesForDate = (
+  manualWorkingDates: string[] | undefined,
+  date: Date
+) => {
+  if (isWorkingDay(date)) return manualWorkingDates;
+  const next = manualWorkingDates ? [...manualWorkingDates] : [];
+  const key = formatDateKey(date);
+  if (next.includes(key)) return manualWorkingDates ?? next;
+  return normalizeManualWorkingDates([...next, key]);
+};
+
+const shiftManualWorkingDatesByDays = (manualWorkingDates: string[], shiftDays: number) =>
+  normalizeManualWorkingDates(
+    manualWorkingDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
+  );
+
+const normalizeSegmentDuration = (value: number) => normalizeSegmentDurationModel(value);
+
+const normalizeTaskSegments = (taskId: string, segments: TaskSegment[]) =>
+  normalizeTaskSegmentsModel(taskId, segments, createSegmentId);
+
+const buildSegmentsFromWorkingDates = (taskId: string, workingDates: Date[]) =>
+  buildSegmentsFromWorkingDatesModel(taskId, workingDates, createSegmentId);
+
+const buildTaskScheduleFromSegments = (
+  segments: TaskSegment[],
+  existingManualWorkingDates: string[] | undefined
+) => buildTaskScheduleFromSegmentsModel(segments, existingManualWorkingDates);
+
+const shiftSegmentsByDays = (segments: TaskSegment[], deltaDays: number) =>
+  shiftSegmentsByDaysModel(segments, deltaDays);
+
+const mergeOverlappingSegmentsFromIndex = (
+  segments: TaskSegment[],
+  startIndex: number,
+  manualWorkingDates: string[]
+) => mergeOverlappingSegmentsFromIndexModel(segments, startIndex, manualWorkingDates);
+
+const buildSegmentsAfterMove = (
+  task: Task,
+  segments: TaskSegment[],
+  movedIndex: number,
+  proposedStartDate: Date,
+  allowWeekend: boolean
+) =>
+  buildSegmentsAfterMoveModel({
+    manualWorkingDates: task.manualWorkingDates ?? [],
+    segments,
+    movedIndex,
+    proposedStartDate,
+    allowWeekend,
+  });
+
+const buildSegmentsAfterSplitShift = (
+  task: Task,
+  segments: TaskSegment[],
+  segmentIndex: number,
+  splitOffset: number,
+  offsetDays: number,
+  allowWeekend: boolean
+) =>
+  buildSegmentsAfterSplitShiftModel({
+    taskId: task.id,
+    manualWorkingDates: task.manualWorkingDates ?? [],
+    segments,
+    segmentIndex,
+    splitOffset,
+    offsetDays,
+    allowWeekend,
+    createSegmentUid,
+  });
+
+const normalizeSegmentMetricInput = (value: unknown) => normalizeSegmentMetricValue(value);
+
+const hasSegmentMetric = (segments: TaskSegment[], field: "loadHours" | "unitCount") =>
+  segments.some(segment => normalizeSegmentMetricInput(segment[field]) !== undefined);
+
+const roundTo = (value: number, decimals: number) => {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+};
+
+const distributeSegmentMetricByDuration = (
+  segments: TaskSegment[],
+  totalValue: number | undefined,
+  field: "loadHours" | "unitCount"
+) => {
+  const normalizedTotal = normalizeSegmentMetricInput(totalValue);
+  if (normalizedTotal === undefined || segments.length === 0) return segments;
+  if (hasSegmentMetric(segments, field)) return segments;
+  const getSafeDuration = (value: number) => Math.max(1, Math.floor(value || 1));
+  const totalDuration = segments.reduce((sum, segment) => sum + getSafeDuration(segment.duration), 0);
+  if (totalDuration <= 0) return segments;
+  let distributed = 0;
+  return segments.map((segment, index) => {
+    const duration = getSafeDuration(segment.duration);
+    const isLast = index === segments.length - 1;
+    const raw = isLast
+      ? normalizedTotal - distributed
+      : roundTo((normalizedTotal * duration) / totalDuration, 1);
+    const value = roundTo(Math.max(0, raw), 1);
+    distributed = roundTo(distributed + value, 1);
+    if (field === "loadHours") {
+      return { ...segment, loadHours: value };
+    }
+    return { ...segment, unitCount: value };
+  });
+};
+
+const distributeSegmentMetricAcrossAllSegments = (
+  segments: TaskSegment[],
+  totalValue: number | undefined,
+  field: "loadHours" | "unitCount"
+) => distributeSegmentMetricTotalByDurationModel(segments, field, totalValue);
+
+const getNormHoursForUnits = (unitCount: number | undefined, norm: WorkNorm | null) => {
+  if (!norm) return undefined;
+  const normalizedUnits = normalizeSegmentMetricInput(unitCount);
+  if (normalizedUnits === undefined) return undefined;
+  return roundTo(
+    calculateTaskWorkHoursFromNormModel(
+      { workUnits: normalizedUnits, work: undefined },
+      norm
+    ),
+    1
+  );
+};
+
+const getNormUnitsForHours = (loadHours: number | undefined, norm: WorkNorm | null) => {
+  if (!norm || norm.minutesPerUnit <= 0) return undefined;
+  const normalizedHours = normalizeSegmentMetricInput(loadHours);
+  if (normalizedHours === undefined) return undefined;
+  return calculateTaskWorkUnitsFromHoursModel(normalizedHours, norm);
+};
+
+const normalizeDragStartDate = (
+  date: Date,
+  offsetDays: number,
+  allowWeekend: boolean,
+  breakSet: Set<string>,
+  manualSet: Set<string>
+) => {
+  if (allowWeekend) return date;
+  return offsetDays >= 0
+    ? alignToTaskWorkingDayForward(date, breakSet, manualSet)
+    : alignToTaskWorkingDayBackward(date, breakSet, manualSet);
+};
+
 function ProjectApp() {
   const initialSnapshotRef = useRef<ProjectSnapshot | null>(null);
   if (!initialSnapshotRef.current) {
@@ -1185,9 +1566,6 @@ function ProjectApp() {
   const setResourceCalendars = useCallback((value: React.SetStateAction<ResourceCalendar[]>) => {
     updateWorkspaceDomainField("resourceCalendars", value);
   }, [updateWorkspaceDomainField]);
-  const setReportingPeriods = useCallback((value: React.SetStateAction<ReportingPeriod[]>) => {
-    updateWorkspaceDomainField("reportingPeriods", value);
-  }, [updateWorkspaceDomainField]);
   const setWeeklyProfile = useCallback((value: React.SetStateAction<WeeklyReportProfile | null>) => {
     updateWorkspaceDomainField("weeklyProfile", value);
   }, [updateWorkspaceDomainField]);
@@ -1341,7 +1719,6 @@ function ProjectApp() {
   const {
     activeTab,
     dictTab,
-    taskFilters,
     ganttGroupFilterIds,
     ganttGroupFilterImplicitAll,
     ganttResourceFilterIds,
@@ -1355,7 +1732,6 @@ function ProjectApp() {
     showCriticalPathVisuals,
     showDependencyArrows,
     inactiveHeatmapExpanded,
-    expandedTaskSegments,
     expandedResourceId,
     teamIntervalStart,
     teamIntervalEnd,
@@ -1392,16 +1768,6 @@ function ProjectApp() {
   }, [startViewTransition, updateWorkspaceViewField]);
   const setDictTab = useCallback((value: React.SetStateAction<DictTab>) => {
     updateWorkspaceViewField("dictTab", value);
-  }, [updateWorkspaceViewField]);
-  const setTaskFilters = useCallback((
-    value: React.SetStateAction<{
-      name: string;
-      groupId: string;
-      status: string;
-      taskTypeId: string;
-    }>
-  ) => {
-    updateWorkspaceViewField("taskFilters", value);
   }, [updateWorkspaceViewField]);
   const setGanttGroupFilterIds = useCallback((value: React.SetStateAction<string[]>) => {
     updateWorkspaceViewField("ganttGroupFilterIds", value);
@@ -1445,9 +1811,6 @@ function ProjectApp() {
   }, [updateWorkspaceViewField]);
   const setInactiveHeatmapExpanded = useCallback((value: React.SetStateAction<boolean>) => {
     updateWorkspaceViewField("inactiveHeatmapExpanded", value);
-  }, [updateWorkspaceViewField]);
-  const setExpandedTaskSegments = useCallback((value: React.SetStateAction<string[]>) => {
-    updateWorkspaceViewField("expandedTaskSegments", value);
   }, [updateWorkspaceViewField]);
   const setExpandedResourceId = useCallback((value: React.SetStateAction<string | null>) => {
     updateWorkspaceViewField("expandedResourceId", value);
@@ -1843,14 +2206,6 @@ function ProjectApp() {
     resourceId: string;
     exceptionId: string;
   } | null>(null);
-  const [scenarioCrewHistoryConfirm, setScenarioCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
-  const [scenarioResourceDeletePrompt, setScenarioResourceDeletePrompt] = useState<{ resourceId: string } | null>(
-    null
-  );
-  const [scenarioCalendarExceptionDeletePrompt, setScenarioCalendarExceptionDeletePrompt] = useState<{
-    resourceId: string;
-    exceptionId: string;
-  } | null>(null);
 
   // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1887,11 +2242,6 @@ function ProjectApp() {
   const [rateDrafts, setRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
   const [loadDrafts, setLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>({});
-  const [scenarioRateDrafts, setScenarioRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
-  const [scenarioLoadDrafts, setScenarioLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
-  const [scenarioPaymentDrafts, setScenarioPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>(
-    {}
-  );
 
   // State для popup удаления
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
@@ -2098,10 +2448,6 @@ function ProjectApp() {
     resourceId: string;
     type: "load" | "rate" | "payment";
   } | null>(null);
-  const [scenarioResourceHistoryOpen, setScenarioResourceHistoryOpen] = useState<{
-    resourceId: string;
-    type: CrewHistoryKind;
-  } | null>(null);
   const [analyticsDatePickerOpen, setAnalyticsDatePickerOpen] = useState<"start" | "end" | null>(null);
   const [analyticsDatePickerAnchor, setAnalyticsDatePickerAnchor] = useState<HTMLElement | null>(null);
   const analyticsDatePickerRef = useRef<HTMLDivElement>(null);
@@ -2152,141 +2498,6 @@ function ProjectApp() {
       setEpicTemplateToCreateId(epicTemplates[0].id);
     }
   }, [epicTemplates, epicTemplateToCreateId]);
-
-  const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
-
-  const cloneTask = (task: Task): Task => ({
-    ...task,
-    startDate: new Date(task.startDate),
-    dependencies: task.dependencies.map(dep => ({ ...dep })),
-    assignedResources: task.assignedResources ? [...task.assignedResources] : undefined,
-    earlyStart: cloneDate(task.earlyStart) ?? undefined,
-    earlyFinish: cloneDate(task.earlyFinish) ?? undefined,
-    lateStart: cloneDate(task.lateStart) ?? undefined,
-    lateFinish: cloneDate(task.lateFinish) ?? undefined,
-    constraintDate: cloneDate(task.constraintDate),
-    actualStart: cloneDate(task.actualStart),
-    actualFinish: cloneDate(task.actualFinish),
-    breakDates: task.breakDates ? [...task.breakDates] : undefined,
-    manualWorkingDates: task.manualWorkingDates ? [...task.manualWorkingDates] : undefined,
-    plannedDailyHours: task.plannedDailyHours ? { ...task.plannedDailyHours } : undefined,
-    segments: task.segments
-      ? task.segments.map(segment => ({
-          ...segment,
-          startDate: new Date(segment.startDate),
-          status: normalizeSegmentStatus(segment.status),
-        }))
-      : undefined,
-  });
-
-  const cloneEpicTemplates = (templates: EpicTemplate[]) =>
-    templates.map(template => ({
-      ...template,
-      tasks: template.tasks.map(task => ({ ...task })),
-    }));
-
-  const cloneResourceCalendars = (calendars: ResourceCalendar[]) =>
-    calendars.map(calendar => ({
-      ...calendar,
-      exceptions: calendar.exceptions.map(exception => ({
-        ...exception,
-        startDate: new Date(exception.startDate),
-        endDate: new Date(exception.endDate),
-      })),
-    }));
-
-  const cloneResourceRates = (entries: ResourceRateEntry[]) =>
-    entries.map(entry => ({
-      ...entry,
-      effectiveDate: new Date(entry.effectiveDate),
-    }));
-
-  const cloneResourceLoads = (entries: ResourceLoadEntry[]) =>
-    entries.map(entry => ({
-      ...entry,
-      effectiveDate: new Date(entry.effectiveDate),
-    }));
-
-  const cloneResourcePayments = (payments: ResourcePayment[]) =>
-    payments.map(payment => ({
-      ...payment,
-      date: new Date(payment.date),
-    }));
-
-  const cloneServiceExpenses = (expenses: ServiceExpense[]) =>
-    expenses.map(expense => ({
-      ...expense,
-      date: new Date(expense.date),
-      kind: expense.kind || "actual",
-    }));
-
-  const cloneReportingPeriods = (periods: ReportingPeriod[]) =>
-    periods.map(period => ({
-      ...period,
-      startDate: new Date(period.startDate),
-      endDate: new Date(period.endDate),
-    }));
-
-  const cloneWeeklyProfile = (profile: WeeklyReportProfile | null | undefined): WeeklyReportProfile | null => {
-    if (!profile) return null;
-    return {
-      ...profile,
-      kickoffDate: profile.kickoffDate ? new Date(profile.kickoffDate) : null,
-      deadlineDate: profile.deadlineDate ? new Date(profile.deadlineDate) : null,
-    };
-  };
-
-  const cloneWeeklyReportHistory = (history: WeeklyReportHistoryEntry[]) =>
-    history.map((entry) => ({
-      ...entry,
-      rangeStartDate: new Date(entry.rangeStartDate),
-      rangeEndDate: new Date(entry.rangeEndDate),
-      generatedAt: new Date(entry.generatedAt),
-      updatedAt: new Date(entry.updatedAt),
-      snapshot: entry.snapshot
-        ? {
-            ...entry.snapshot,
-            rangeStartDate: new Date(entry.snapshot.rangeStartDate),
-            rangeEndDate: new Date(entry.snapshot.rangeEndDate),
-            kickoffDate: entry.snapshot.kickoffDate ? new Date(entry.snapshot.kickoffDate) : null,
-            deadlineDate: entry.snapshot.deadlineDate ? new Date(entry.snapshot.deadlineDate) : null,
-            groupRollups: entry.snapshot.groupRollups.map((rollup) => ({ ...rollup })),
-            milestoneRollups: entry.snapshot.milestoneRollups.map((rollup) => ({ ...rollup })),
-            lineSnapshots: entry.snapshot.lineSnapshots.map((line) => ({ ...line })),
-          }
-        : null,
-      recommendations: { ...entry.recommendations },
-      narrative: { ...entry.narrative },
-    }));
-
-  const cloneWeeklyReportLineConfig = (config: WeeklyReportLineConfig[]) =>
-    config.map((line) => ({ ...line }));
-
-  const applyPersistedViewState = useCallback(
-    (value: PersistedProjectViewState | null, snapshotProjectStartDate?: Date | null) => {
-      const nextViewState = hydrateWorkspaceViewState(
-        value,
-        snapshotProjectStartDate ?? projectStartDate
-      );
-      const activeTabNext = requestedProjectTab ?? (nextViewState.activeTab as AppTab);
-
-      dispatchWorkspaceCommand({
-        type: "update-view",
-        updater: () => ({
-          ...nextViewState,
-          activeTab: activeTabNext,
-        }),
-      });
-
-      setGanttGroupFilterDraftIds([...nextViewState.ganttGroupFilterIds]);
-      setGanttGroupFilterDraftImplicitAll(nextViewState.ganttGroupFilterImplicitAll);
-      setGanttResourceFilterDraftIds([...nextViewState.ganttResourceFilterIds]);
-      setGanttResourceFilterDraftImplicitAll(nextViewState.ganttResourceFilterImplicitAll);
-      setGanttIncludeUnassignedDraft(nextViewState.ganttIncludeUnassigned);
-      setTaskViewShowCompletedDraft(nextViewState.taskViewShowCompleted);
-    },
-    [projectStartDate, requestedProjectTab]
-  );
 
   const currentPersistedViewState = useMemo<PersistedProjectViewState>(
     () => serializeWorkspaceViewState(workspaceStore.view, projectStartDate),
@@ -2342,7 +2553,6 @@ function ProjectApp() {
     taskTypes,
     workNorms,
     epicTemplates,
-    cloneEpicTemplates,
     resources,
     resourceRates,
     resourceLoads,
@@ -2626,76 +2836,6 @@ function ProjectApp() {
     isApplyingHistoryRef.current = false;
   }, []);
 
-  const buildDefaultTaskTypes = () =>
-    DEFAULT_TASK_TYPES.map(taskType => ({
-      ...taskType,
-      preferredRoleIds: [...taskType.preferredRoleIds],
-    }));
-
-  const buildDefaultWorkNorms = () => DEFAULT_WORK_NORMS.map(norm => ({ ...norm }));
-
-  const buildDefaultEpicTemplates = () => cloneEpicTemplates(DEFAULT_EPIC_TEMPLATES);
-
-  const calculateWorkHoursFromNorm = (task: Task, norm: WorkNorm | null) => {
-    return calculateTaskWorkHoursFromNormModel(task, norm);
-  };
-
-  const mergeTaskTypes = (current: TaskType[]) => {
-    const next = current.map(taskType => ({
-      ...taskType,
-      preferredRoleIds: [...taskType.preferredRoleIds],
-    }));
-    const defaults = buildDefaultTaskTypes();
-    defaults.forEach(defaultType => {
-      const index = next.findIndex(taskType => taskType.id === defaultType.id);
-      if (index >= 0) {
-        next[index] = defaultType;
-      } else {
-        next.push(defaultType);
-      }
-    });
-    return next;
-  };
-
-  const mergeWorkNorms = (current: WorkNorm[]) => {
-    const next = current.map(norm => ({ ...norm }));
-    const defaults = buildDefaultWorkNorms();
-    defaults.forEach(defaultNorm => {
-      const index = next.findIndex(norm => norm.taskTypeId === defaultNorm.taskTypeId);
-      if (index >= 0) {
-        next[index] = { ...defaultNorm, id: next[index].id };
-      } else {
-        next.push(defaultNorm);
-      }
-    });
-    return next;
-  };
-
-  const mergeEpicTemplates = (current: EpicTemplate[]) => {
-    const next = cloneEpicTemplates(current ?? []);
-    const defaults = buildDefaultEpicTemplates();
-    defaults.forEach(defaultTemplate => {
-      if (!next.some(template => template.id === defaultTemplate.id)) {
-        next.push(defaultTemplate);
-      }
-    });
-    return next;
-  };
-
-  const lockCompletedTasksWork = (taskList: Task[], norms: WorkNorm[]) => {
-    const normByTypeId = new Map(norms.map(norm => [norm.taskTypeId, norm]));
-    return taskList.map(task => {
-      if (task.status !== "done") return task;
-      if (typeof task.work === "number" && task.work > 0) return task;
-      const norm = task.taskTypeId ? normByTypeId.get(task.taskTypeId) ?? null : null;
-      const work = calculateWorkHoursFromNorm(task, norm);
-      if (work > 0) {
-        return { ...task, work };
-      }
-      return task;
-    });
-  };
-
   const normalizeSnapshot = useCallback((snapshot: ProjectSnapshot): ProjectSnapshot => {
     const shouldApplyDefaults = snapshot.projectName === TIME_DOCTOR_PROJECT_NAME;
     const taskTypesNext = shouldApplyDefaults ? mergeTaskTypes(snapshot.taskTypes) : snapshot.taskTypes;
@@ -2730,17 +2870,7 @@ function ProjectApp() {
       weeklyReportLineConfig: weeklyReportLineConfigNext,
       reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
     };
-  }, [
-    cloneWeeklyProfile,
-    cloneWeeklyReportHistory,
-    cloneWeeklyReportLineConfig,
-    cloneEpicTemplates,
-    defaultNicknameByKey,
-    lockCompletedTasksWork,
-    mergeEpicTemplates,
-    mergeTaskTypes,
-    mergeWorkNorms,
-  ]);
+  }, [defaultNicknameByKey]);
 
   const hydrateWorkspaceDomainSnapshot = useCallback((snapshot: ProjectSnapshot): WorkspaceDomainState => {
     const normalizedSnapshot = normalizeSnapshot(snapshot);
@@ -2799,7 +2929,7 @@ function ProjectApp() {
       projectStartDate: new Date(normalizedSnapshot.projectStartDate),
       projectName: normalizedSnapshot.projectName,
     };
-  }, [cloneEpicTemplates, cloneReportingPeriods, cloneResourceCalendars, cloneResourceLoads, cloneResourcePayments, cloneResourceRates, cloneServiceExpenses, cloneWeeklyProfile, cloneWeeklyReportHistory, cloneWeeklyReportLineConfig, normalizeSnapshot]);
+  }, [normalizeSnapshot]);
 
   const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
     const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
@@ -2897,7 +3027,7 @@ function ProjectApp() {
         reportingTimezone: DEFAULT_PROJECT_REPORTING_TIMEZONE,
       };
     },
-    [cloneEpicTemplates, initialSnapshot]
+    []
   );
 
   const applyWorkspaceStateRef = useRef(applyWorkspaceState);
@@ -3024,7 +3154,7 @@ function ProjectApp() {
   useEffect(() => {
     if (!isStateReady || !requestedProjectTab) return;
     setActiveTab((current) => (current === requestedProjectTab ? current : requestedProjectTab));
-  }, [isStateReady, requestedProjectTab]);
+  }, [isStateReady, requestedProjectTab, setActiveTab]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -3296,7 +3426,7 @@ function ProjectApp() {
     if (validRoleIds.length !== analyticsRoleIds.length) {
       setAnalyticsRoleIds(validRoleIds);
     }
-  }, [analyticsRoleIds, roles]);
+  }, [analyticsRoleIds, roles, setAnalyticsRoleIds]);
 
   useEffect(() => {
     if (resources.length === 0) {
@@ -3315,11 +3445,11 @@ function ProjectApp() {
     if (validResourceIds.length !== analyticsResourceIds.length) {
       setAnalyticsResourceIds(validResourceIds);
     }
-  }, [analyticsResourceIds, resources]);
+  }, [analyticsResourceIds, resources, setAnalyticsResourceIds]);
 
   useEffect(() => {
     setBottleneckPastPeriodId("");
-  }, [bottleneckPastPeriodKind]);
+  }, [bottleneckPastPeriodKind, setBottleneckPastPeriodId]);
 
   useEffect(() => {
     if (groups.length === 0) {
@@ -3354,6 +3484,8 @@ function ProjectApp() {
     ganttGroupFilterIds,
     ganttGroupFilterImplicitAll,
     groups,
+    setGanttGroupFilterIds,
+    setGanttGroupFilterImplicitAll,
   ]);
 
   useEffect(() => {
@@ -3397,6 +3529,9 @@ function ProjectApp() {
     ganttResourceFilterIds,
     ganttResourceFilterImplicitAll,
     resources,
+    setGanttIncludeUnassigned,
+    setGanttResourceFilterIds,
+    setGanttResourceFilterImplicitAll,
   ]);
 
   useEffect(() => {
@@ -3415,31 +3550,40 @@ function ProjectApp() {
   }, [groups, timelineCreateTaskGroupId, timelineCreateTaskOpen]);
 
 
-  const getRoleById = (roleId: string | null) => roles.find(role => role.id === roleId) || null;
-  const getRoleName = (roleId: string | null) => getRoleById(roleId)?.name || "Без роли";
-  const getRoleColor = (roleId: string | null) => getRoleById(roleId)?.color || "#E5E7EB";
+  const getRoleById = useCallback(
+    (roleId: string | null) => roles.find(role => role.id === roleId) || null,
+    [roles]
+  );
+  const getRoleName = useCallback(
+    (roleId: string | null) => getRoleById(roleId)?.name || "Без роли",
+    [getRoleById]
+  );
 
 
-  const getTaskTypeById = (taskTypeId: string | null | undefined) =>
-    taskTypes.find(taskType => taskType.id === taskTypeId) || null;
+  const getTaskTypeById = useCallback(
+    (taskTypeId: string | null | undefined) => taskTypes.find(taskType => taskType.id === taskTypeId) || null,
+    [taskTypes]
+  );
 
-  const getWorkNormForTaskType = (taskTypeId: string | null | undefined) =>
-    workNorms.find(norm => norm.taskTypeId === taskTypeId) || null;
+  const getWorkNormForTaskType = useCallback(
+    (taskTypeId: string | null | undefined) => workNorms.find(norm => norm.taskTypeId === taskTypeId) || null,
+    [workNorms]
+  );
 
-  const getDefaultResourceForTaskType = (taskTypeId: string | null | undefined) => {
+  const getDefaultResourceForTaskType = useCallback((taskTypeId: string | null | undefined) => {
     const taskType = getTaskTypeById(taskTypeId ?? null);
     if (!taskType || taskType.preferredRoleIds.length === 0) return null;
     return activeResources.find(resource => taskType.preferredRoleIds.includes(resource.roleId ?? "")) || null;
-  };
+  }, [activeResources, getTaskTypeById]);
 
-  const getResourceDisplayName = (resource: Resource) => {
+  const getResourceDisplayName = useCallback((resource: Resource) => {
     const firstName = resource.firstName?.trim();
     const lastInitial = resource.lastName?.trim().charAt(0);
     if (firstName && lastInitial) return `${firstName} ${lastInitial}.`;
     if (firstName) return firstName;
     if (resource.nickname) return resource.nickname;
     return "Без имени";
-  };
+  }, []);
 
   const formatTelegramTag = (value?: string | null) => {
     const normalized = (value || "").trim();
@@ -4101,10 +4245,7 @@ function ProjectApp() {
     taskTypes: scenarioTaskTypesView,
     workNorms: scenarioWorkNormsView,
     resources: scenarioResourcesView,
-    resourceRates: scenarioResourceRatesView,
     resourceLoads: scenarioResourceLoadsView,
-    resourcePayments: scenarioResourcePaymentsView,
-    resourceCalendars: scenarioResourceCalendarsView,
   } = scenarioCatalogView;
 
   const scenarioRoleResourceCounts = useMemo(() => {
@@ -5306,7 +5447,6 @@ function ProjectApp() {
       buildScenarioCatalogSnapshot,
       cloneScenarioCatalog,
       getScenarioCalcContextFingerprint,
-      normalizeScenarioLines,
       projectId,
       projectStartDate,
       runScenarioMetrics,
@@ -5330,7 +5470,12 @@ function ProjectApp() {
     }
     if (comparisonData.some(item => item.scenario.id === comparisonBaselineScenarioId)) return;
     setComparisonBaselineScenarioId(comparisonData[0].scenario.id);
-  }, [comparisonBaselineScenarioId, comparisonData]);
+  }, [
+    comparisonBaselineScenarioId,
+    comparisonData,
+    setComparisonBaselineScenarioId,
+    setComparisonExpandedRoleRows,
+  ]);
 
   const comparisonRows = useMemo<ScenarioComparisonRow[]>(() => {
     if (comparisonData.length === 0) return [];
@@ -5376,7 +5521,7 @@ function ProjectApp() {
       });
       return changed ? next : prev;
     });
-  }, [comparisonRows]);
+  }, [comparisonRows, setComparisonExpandedRoleRows]);
 
   const evaluateScenarioOptimization = useCallback(
     (
@@ -7432,12 +7577,12 @@ function ProjectApp() {
   );
 
 
-  const normalizeDate = normalizeToLocalMidnight;
+  const isDateBeforeToday = useCallback(
+    (date: Date) => normalizeDate(date).getTime() < normalizeDate(new Date()).getTime(),
+    []
+  );
 
-  const isDateBeforeToday = (date: Date) =>
-    normalizeDate(date).getTime() < normalizeDate(new Date()).getTime();
-
-  const getDayIndexFromDate = (date: Date) => {
+  const getDayIndexFromDate = useCallback((date: Date) => {
     const normalizedDate = normalizeDate(date);
     const normalizedStart = normalizeDate(projectStartDate);
     const dayIndex = Math.max(
@@ -7445,7 +7590,7 @@ function ProjectApp() {
       getCalendarDaySpanInclusive(normalizedStart, normalizedDate) - 1
     );
     return dayIndex;
-  };
+  }, [projectStartDate]);
 
   const scrollToDayIndex = (dayIndex: number, behavior: ScrollBehavior = 'smooth') => {
     const container = ganttScrollRef.current;
@@ -7455,14 +7600,14 @@ function ProjectApp() {
     container.scrollTo({ left, behavior });
   };
 
-  const isDateInRange = (date: Date, start: Date, end: Date) => {
+  const isDateInRange = useCallback((date: Date, start: Date, end: Date) => {
     const normalizedDate = normalizeDate(date).getTime();
     const normalizedStart = normalizeDate(start).getTime();
     const normalizedEnd = normalizeDate(end).getTime();
     return normalizedDate >= normalizedStart && normalizedDate <= normalizedEnd;
-  };
+  }, []);
 
-  const isResourceAvailableOnDate = (resourceId: string, date: Date) => {
+  const isResourceAvailableOnDate = useCallback((resourceId: string, date: Date) => {
     const resource = resources.find(item => item.id === resourceId);
     if (!resource || resource.isActive === false) return false;
     const calendar = getResourceCalendar(resourceId, date);
@@ -7472,16 +7617,16 @@ function ProjectApp() {
     const hasException = calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
     const result = !hasException;
     return result;
-  };
+  }, [getResourceCalendar, isDateInRange, resources]);
 
 
-  const isResourceWorkingOnDate = (resourceId: string, date: Date) => {
+  const isResourceWorkingOnDate = useCallback((resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId, date);
     const dayOfWeek = date.getDay();
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
     if (!isWorkingDay) return false;
     return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
-  };
+  }, [getResourceCalendar, isDateInRange]);
 
 
   const formatDateInput = (date: Date) => formatProjectDateInput(date);
@@ -7511,11 +7656,11 @@ function ProjectApp() {
   const formatScenarioReductionDays = (days: number) =>
     days > 0 ? `-${days} дн.` : "0 дн.";
 
-  const formatTimeDoctorGroupLabel = (date: Date) => {
+  const formatTimeDoctorGroupLabel = useCallback((date: Date) => {
     const [, time = ""] = formatProjectDateTimeStamp(date).split(" ");
     const [hours = "00", minutes = "00"] = time.split(":");
     return `${TIME_DOCTOR_GROUP_PREFIX} ${formatShortDateWithYear(date)} ${hours}:${minutes}`;
-  };
+  }, []);
 
   const buildTaskScheduleFromDates = (
     dateKeys: string[],
@@ -7592,7 +7737,7 @@ function ProjectApp() {
         importGroupLabel: formatTimeDoctorGroupLabel(new Date()),
         getMappedGroupName,
       }),
-    [assignments, groups, projectName, resources, tasksData]
+    [assignments, formatTimeDoctorGroupLabel, groups, projectName, resources, tasksData]
   );
 
   const buildPaymentImportPreviewModel = useCallback(
@@ -7665,55 +7810,7 @@ function ProjectApp() {
     return trimmed.replace(".", ",");
   };
 
-  const normalizeSegmentMetricInput = (value: unknown) => normalizeSegmentMetricValue(value);
-
-  const hasSegmentMetric = (segments: TaskSegment[], field: "loadHours" | "unitCount") =>
-    segments.some(segment => normalizeSegmentMetricInput(segment[field]) !== undefined);
-
-  const getSegmentMetricSum = (
-    segments: TaskSegment[],
-    field: "loadHours" | "unitCount"
-  ): number | undefined => {
-    let hasValue = false;
-    let sum = 0;
-    segments.forEach(segment => {
-      const value = normalizeSegmentMetricInput(segment[field]);
-      if (value === undefined) return;
-      hasValue = true;
-      sum += value;
-    });
-    if (!hasValue) return undefined;
-    return roundTo(sum, 1);
-  };
-
-  const distributeSegmentMetricByDuration = (
-    segments: TaskSegment[],
-    totalValue: number | undefined,
-    field: "loadHours" | "unitCount"
-  ) => {
-    const normalizedTotal = normalizeSegmentMetricInput(totalValue);
-    if (normalizedTotal === undefined || segments.length === 0) return segments;
-    if (hasSegmentMetric(segments, field)) return segments;
-    const getSafeDuration = (value: number) => Math.max(1, Math.floor(value || 1));
-    const totalDuration = segments.reduce((sum, segment) => sum + getSafeDuration(segment.duration), 0);
-    if (totalDuration <= 0) return segments;
-    let distributed = 0;
-    return segments.map((segment, index) => {
-      const duration = getSafeDuration(segment.duration);
-      const isLast = index === segments.length - 1;
-      const raw = isLast
-        ? normalizedTotal - distributed
-        : roundTo((normalizedTotal * duration) / totalDuration, 1);
-      const value = roundTo(Math.max(0, raw), 1);
-      distributed = roundTo(distributed + value, 1);
-      if (field === "loadHours") {
-        return { ...segment, loadHours: value };
-      }
-      return { ...segment, unitCount: value };
-    });
-  };
-
-  const hydrateSegmentMetricsFromTask = (task: Task, segments: TaskSegment[]) => {
+  const hydrateSegmentMetricsFromTask = useCallback((task: Task, segments: TaskSegment[]) => {
     const taskLoadModel = resolveTaskLoadModelModel(task, {
       norm: getWorkNormForTaskType(task.taskTypeId ?? null),
       getWorkingDateKeys: (taskWindow) =>
@@ -7729,13 +7826,7 @@ function ProjectApp() {
     });
     const withLoadHours = distributeSegmentMetricByDuration(segments, taskLoadModel.totalHours, "loadHours");
     return distributeSegmentMetricByDuration(withLoadHours, taskLoadModel.totalUnits, "unitCount");
-  };
-
-  const distributeSegmentMetricAcrossAllSegments = (
-    segments: TaskSegment[],
-    totalValue: number | undefined,
-    field: "loadHours" | "unitCount"
-  ) => distributeSegmentMetricTotalByDurationModel(segments, field, totalValue);
+  }, [getWorkNormForTaskType]);
 
   const getTaskNormDerivedHours = (
     taskTypeId: string | null | undefined,
@@ -7750,7 +7841,7 @@ function ProjectApp() {
     return roundTo(Math.max(0, hours), 1);
   };
 
-  const getTaskLoadModel = (task: Task) =>
+  const getTaskLoadModel = useCallback((task: Task) =>
     resolveTaskLoadModelModel(task, {
       norm: getWorkNormForTaskType(task.taskTypeId ?? null),
       getWorkingDateKeys: (taskWindow) =>
@@ -7763,29 +7854,11 @@ function ProjectApp() {
             segment.startDate instanceof Date ? segment.startDate : new Date(segment.startDate ?? new Date())
           )
         ).map((date) => formatDateKey(date)),
-    });
+    }),
+    [getWorkNormForTaskType]
+  );
 
-  const getNormHoursForUnits = (unitCount: number | undefined, norm: WorkNorm | null) => {
-    if (!norm) return undefined;
-    const normalizedUnits = normalizeSegmentMetricInput(unitCount);
-    if (normalizedUnits === undefined) return undefined;
-    return roundTo(
-      calculateTaskWorkHoursFromNormModel(
-        { workUnits: normalizedUnits, work: undefined },
-        norm
-      ),
-      1
-    );
-  };
-
-  const getNormUnitsForHours = (loadHours: number | undefined, norm: WorkNorm | null) => {
-    if (!norm || norm.minutesPerUnit <= 0) return undefined;
-    const normalizedHours = normalizeSegmentMetricInput(loadHours);
-    if (normalizedHours === undefined) return undefined;
-    return calculateTaskWorkUnitsFromHoursModel(normalizedHours, norm);
-  };
-
-  const syncSegmentMetricsWithTask = (
+  const syncSegmentMetricsWithTask = useCallback((
     task: Task,
     segments: TaskSegment[],
     metricMode: "preserve" | "redistribute" = "preserve"
@@ -7892,9 +7965,9 @@ function ProjectApp() {
       ...segment,
       loadHours: getNormHoursForUnits(segment.unitCount, norm),
     }));
-  };
+  }, [getTaskLoadModel, getWorkNormForTaskType, hydrateSegmentMetricsFromTask]);
 
-  const applyTaskMetricTotals = (
+  const applyTaskMetricTotals = useCallback((
     task: Task,
     changes: Partial<Pick<Task, "work" | "workUnits">>
   ): Task => {
@@ -7922,7 +7995,7 @@ function ProjectApp() {
           segments: nextSegments,
         }
       : nextTask;
-  };
+  }, []);
 
   const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6, offsetX = 0) => {
     if (!trigger) return null;
@@ -7933,9 +8006,9 @@ function ProjectApp() {
     };
   };
 
-  const openTaskDrawer = (taskId: string) => {
+  const openTaskDrawer = useCallback((taskId: string) => {
     setTaskPopupOpenId(taskId);
-  };
+  }, []);
 
   const toggleTaskDrawer = (taskId: string) => {
     setTaskPopupOpenId(prev => (prev === taskId ? null : taskId));
@@ -8045,20 +8118,23 @@ function ProjectApp() {
     [assignmentsByTaskIdMap]
   );
 
-  const getAssignmentActualHours = (assignment: TaskAssignment) => getAssignmentActualHoursModel(assignment);
+  const getAssignmentActualHours = useCallback(
+    (assignment: TaskAssignment) => getAssignmentActualHoursModel(assignment),
+    []
+  );
 
-  const getTaskActualHours = (taskId: string, list: TaskAssignment[] = assignments) => {
+  const getTaskActualHours = useCallback((taskId: string, list: TaskAssignment[] = assignments) => {
     const total = list
       .filter(assignment => assignment.taskId === taskId)
       .reduce((sum, assignment) => sum + getAssignmentActualHours(assignment), 0);
     return roundHoursValue(total, 4);
-  };
+  }, [assignments, getAssignmentActualHours]);
 
-  const getTaskWorkHours = (task: Task) => {
+  const getTaskWorkHours = useCallback((task: Task) => {
     return getTaskWorkHoursModel(task, workNorms);
-  };
+  }, [workNorms]);
 
-  const getTaskDailyCapacityHours = (taskId: string, date?: Date) => {
+  const getTaskDailyCapacityHours = useCallback((taskId: string, date?: Date) => {
     const taskAssignments = getTaskAssignments(taskId);
     if (taskAssignments.length === 0) return 0;
     const task = rawTaskById.get(taskId);
@@ -8069,7 +8145,7 @@ function ProjectApp() {
       const calendar = getResourceCalendar(resource.id, targetDate);
       return sum + (assignment.units / 100) * calendar.workingHoursPerDay;
     }, 0);
-  };
+  }, [getResourceCalendar, getTaskAssignments, rawTaskById, resourceById]);
 
   const schedulePreview = useMemo<RecalculateProjectResult>(
     () =>
@@ -8095,10 +8171,11 @@ function ProjectApp() {
       assignmentsByTaskIdMap,
       groups,
       projectStartDate,
-      resourceCalendars,
-      resourceLoads,
+      getResourceCalendar,
+      getTaskDailyCapacityHours,
+      getTaskWorkHours,
+      isResourceAvailableOnDate,
       resourceById,
-      resources,
       shouldUseLightweightResourceCalcs,
       tasksData,
     ]
@@ -8362,7 +8439,7 @@ function ProjectApp() {
 
   const todayDayIndex = useMemo(() => {
     return getDayIndexFromDate(new Date());
-  }, [projectStartDate]);
+  }, [getDayIndexFromDate]);
 
   const yesterdayDayIndex = Math.max(0, todayDayIndex - 1);
   const dayBeforeYesterdayIndex = Math.max(0, todayDayIndex - 2);
@@ -8420,7 +8497,9 @@ function ProjectApp() {
     collapseOlderPeriod,
     lastWeekStartDayIndex,
     dayBeforeYesterdayIndex,
+    getDayIndexFromDate,
     shouldBuildGanttLayout,
+    yesterdayDayIndex,
   ]);
 
   const visibleGroupIds = useMemo(
@@ -8695,14 +8774,14 @@ function ProjectApp() {
 
   const sortedResources = useMemo(() => {
     return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
-  }, [resources]);
+  }, [getResourceDisplayName, resources]);
   const activeResourcesByFirstName = useMemo(
     () => [...activeResources].sort((a, b) => a.firstName.localeCompare(b.firstName, "ru")),
     [activeResources]
   );
   const activeResourcesByDisplayName = useMemo(
     () => [...activeResources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru")),
-    [activeResources]
+    [activeResources, getResourceDisplayName]
   );
   const groupColorById = useMemo(
     () => new Map(groups.map(group => [group.id, group.color])),
@@ -8732,7 +8811,7 @@ function ProjectApp() {
       map.set(resource.id, getResourceDisplayName(resource));
     });
     return map;
-  }, [sortedResources]);
+  }, [getResourceDisplayName, sortedResources]);
   const shouldBuildFlatGanttRows = activeTab === "gantt" && ganttPresentationMode === "flat";
   const timelineTaskRows = useMemo(() => {
     if (!shouldBuildFlatGanttRows) return [];
@@ -8903,34 +8982,19 @@ function ProjectApp() {
     );
   };
 
-  const scenarioResourceById = useMemo(
-    () => new Map(scenarioResourcesView.map(resource => [resource.id, resource])),
-    [scenarioResourcesView]
-  );
-  const scenarioSortedResources = useMemo(() => {
-    return [...scenarioResourcesView].sort((a, b) =>
-      getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru")
-    );
-  }, [scenarioResourcesView]);
-
-  const getResourceNameById = (resourceId: string) => {
+  const getResourceNameById = useCallback((resourceId: string) => {
     const resource = resourceById.get(resourceId);
     return resource ? getResourceDisplayName(resource) : "—";
-  };
-
-  const getScenarioResourceNameById = (resourceId: string) => {
-    const resource = scenarioResourceById.get(resourceId);
-    return resource ? getResourceDisplayName(resource) : "—";
-  };
+  }, [getResourceDisplayName, resourceById]);
 
   const analyticsRoleSelectionLabel = useMemo(
     () => formatSelectionLabel(analyticsRoleIds, getRoleName),
-    [analyticsRoleIds, roles]
+    [analyticsRoleIds, getRoleName]
   );
 
   const analyticsResourceSelectionLabel = useMemo(
     () => formatSelectionLabel(analyticsResourceIds, getResourceNameById),
-    [analyticsResourceIds, resourceById]
+    [analyticsResourceIds, getResourceNameById]
   );
 
   const sortedGroupsForGanttFilter = useMemo(
@@ -9034,20 +9098,6 @@ function ProjectApp() {
     return map;
   }, [resourcePayments]);
 
-  const scenarioResourceRatesByResource = useMemo(() => {
-    const map = new Map<string, ResourceRateEntry[]>();
-    scenarioResourceRatesView.forEach(entry => {
-      if (!map.has(entry.resourceId)) {
-        map.set(entry.resourceId, []);
-      }
-      map.get(entry.resourceId)!.push(entry);
-    });
-    map.forEach(entries => {
-      entries.sort((a, b) => normalizeDate(a.effectiveDate).getTime() - normalizeDate(b.effectiveDate).getTime());
-    });
-    return map;
-  }, [scenarioResourceRatesView]);
-
   const scenarioResourceLoadsByResource = useMemo(() => {
     const map = new Map<string, ResourceLoadEntry[]>();
     scenarioResourceLoadsView.forEach(entry => {
@@ -9061,20 +9111,6 @@ function ProjectApp() {
     });
     return map;
   }, [scenarioResourceLoadsView]);
-
-  const scenarioResourcePaymentsByResource = useMemo(() => {
-    const map = new Map<string, ResourcePayment[]>();
-    scenarioResourcePaymentsView.forEach(entry => {
-      if (!map.has(entry.resourceId)) {
-        map.set(entry.resourceId, []);
-      }
-      map.get(entry.resourceId)!.push(entry);
-    });
-    map.forEach(entries => {
-      entries.sort((a, b) => normalizeDate(a.date).getTime() - normalizeDate(b.date).getTime());
-    });
-    return map;
-  }, [scenarioResourcePaymentsView]);
 
   // Получить эффективную загрузку (ч/нед) сотрудника из каталога проекта на заданную дату
   const getScenarioResourceEffectiveLoad = useCallback(
@@ -9118,7 +9154,7 @@ function ProjectApp() {
       });
       return changed ? next : prev;
     });
-  }, [resourceLoadsByResource, resourceRatesByResource]);
+  }, [resourceLoadsByResource, resourceRatesByResource, setResources]);
 
   // Удалён useEffect для scenarioResources - сценарии теперь используют каталог проекта
 
@@ -9167,7 +9203,7 @@ function ProjectApp() {
     return map;
   }, [tasksData]);
 
-  const getCalendarDayDiff = (dateA: Date, dateB: Date) => {
+  const getCalendarDayDiff = useCallback((dateA: Date, dateB: Date) => {
     const normalizedA = normalizeDate(dateA);
     const normalizedB = normalizeDate(dateB);
     const utcA = Date.UTC(
@@ -9181,9 +9217,9 @@ function ProjectApp() {
       normalizedB.getDate()
     );
     return Math.round((utcA - utcB) / DAY_MS);
-  };
+  }, []);
 
-  const getDependencyRequiredStart = (task: Task, dep: Dependency, predecessor: Task) => {
+  const getDependencyRequiredStart = useCallback((task: Task, dep: Dependency, predecessor: Task) => {
     const depES = new Date(predecessor.startDate);
     const depEF = getTaskFinishDateByDuration(predecessor);
     const lagDays = dep.lag || 0;
@@ -9208,7 +9244,13 @@ function ProjectApp() {
       default:
         return shiftWorkingDays(depEF, lagDays);
     }
-  };
+  }, []);
+
+  const getMoveViolationsForStartRef = useRef<(
+    task: Task,
+    proposedStart: Date,
+    overrides?: Partial<Pick<Task, "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">>
+  ) => TaskViolation[]>(() => []);
 
   const getMoveViolationsForStart = (
     task: Task,
@@ -9271,8 +9313,9 @@ function ProjectApp() {
 
     return violations;
   };
+  getMoveViolationsForStartRef.current = getMoveViolationsForStart;
 
-  const getTaskViolations = (task: Task) => {
+  const getTaskViolations = useCallback((task: Task) => {
     const violations: TaskViolation[] = [];
     const actualStart = new Date(task.startDate);
     const actualFinish = getTaskFinishDateByDuration(task);
@@ -9317,7 +9360,7 @@ function ProjectApp() {
     }
 
     return violations;
-  };
+  }, [getDependencyRequiredStart, tasksById]);
 
   const violationsByTaskId = useMemo(() => {
     const map = new Map<string, TaskViolation[]>();
@@ -9328,24 +9371,7 @@ function ProjectApp() {
       }
     });
     return map;
-  }, [tasks, tasksById]);
-
-
-
-  // Функция для увеличения длительности задачи
-  const increaseDuration = (taskId: string) => {
-    const task = tasks.find(item => item.id === taskId);
-    if (!task) return;
-    applyTaskTimingChange(taskId, { duration: task.duration + 1 }, "manual-duration");
-  };
-
-  // Функция для уменьшения длительности задачи (минимум 1 день)
-  const decreaseDuration = (taskId: string) => {
-    const task = tasks.find(item => item.id === taskId);
-    if (!task) return;
-    const nextDuration = Math.max(1, task.duration - 1);
-    applyTaskTimingChange(taskId, { duration: nextDuration }, "manual-duration");
-  };
+  }, [getTaskViolations, tasks]);
 
   // Функция для обновления длительности задачи (при ручном вводе)
   const updateDuration = (taskId: string, newDuration: number) => {
@@ -9373,12 +9399,6 @@ function ProjectApp() {
           ? { ...task, name: nextName }
           : task
       )
-    );
-  };
-
-  const toggleTaskSegments = (taskId: string) => {
-    setExpandedTaskSegments(prev =>
-      prev.includes(taskId) ? prev.filter(id => id !== taskId) : [...prev, taskId]
     );
   };
 
@@ -9476,86 +9496,7 @@ function ProjectApp() {
     updateTaskSegments(taskId, nextSegments);
   };
 
-  const normalizeBreakDates = (breakDates: string[]) =>
-    Array.from(new Set(breakDates)).sort();
-
-  const shiftBreakDatesByDays = (breakDates: string[], shiftDays: number) =>
-    normalizeBreakDates(
-      breakDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
-    );
-
-  const normalizeManualWorkingDates = (manualWorkingDates: string[]) =>
-    Array.from(new Set(manualWorkingDates)).sort();
-
-  const collectWeekendKeysForDuration = (
-    startDate: Date,
-    duration: number,
-    breakDates: string[]
-  ) => {
-    if (duration <= 0) return [];
-    const breakSet = new Set(breakDates);
-    const weekendKeys: string[] = [];
-    const cursor = new Date(startDate);
-    let workingCount = 0;
-    let safety = 0;
-    while (workingCount < duration && safety < 10000) {
-      const key = formatDateKey(cursor);
-      if (!breakSet.has(key)) {
-        if (!isWorkingDay(cursor)) {
-          weekendKeys.push(key);
-        }
-        workingCount += 1;
-      }
-      cursor.setDate(cursor.getDate() + 1);
-      safety += 1;
-    }
-    return weekendKeys;
-  };
-
-  const ensureWeekendWorkDates = (
-    manualWorkingDates: string[],
-    startDate: Date,
-    duration: number,
-    breakDates: string[]
-  ) => {
-    const weekendKeys = collectWeekendKeysForDuration(startDate, duration, breakDates);
-    if (weekendKeys.length === 0) return manualWorkingDates;
-    return normalizeManualWorkingDates([...manualWorkingDates, ...weekendKeys]);
-  };
-
-  const ensureManualWorkingDatesForDate = (
-    manualWorkingDates: string[] | undefined,
-    date: Date
-  ) => {
-    if (isWorkingDay(date)) return manualWorkingDates;
-    const next = manualWorkingDates ? [...manualWorkingDates] : [];
-    const key = formatDateKey(date);
-    if (next.includes(key)) return manualWorkingDates ?? next;
-    return normalizeManualWorkingDates([...next, key]);
-  };
-
-  const shiftManualWorkingDatesByDays = (manualWorkingDates: string[], shiftDays: number) =>
-    normalizeManualWorkingDates(
-      manualWorkingDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
-    );
-
-  const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
-  const createSegmentUid = (taskId: string) => {
-    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-      return `segment-${taskId}-${crypto.randomUUID()}`;
-    }
-    return `segment-${taskId}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  };
-
-  const normalizeSegmentDuration = (value: number) => normalizeSegmentDurationModel(value);
-
-  const normalizeTaskSegments = (taskId: string, segments: TaskSegment[]) =>
-    normalizeTaskSegmentsModel(taskId, segments, createSegmentId);
-
-  const buildSegmentsFromWorkingDates = (taskId: string, workingDates: Date[]) =>
-    buildSegmentsFromWorkingDatesModel(taskId, workingDates, createSegmentId);
-
-  const getTaskSegments = (task: Task) => {
+  const getTaskSegments = useCallback((task: Task) => {
     if (task.segments && task.segments.length > 0) {
       const normalized = normalizeTaskSegments(task.id, task.segments);
       return syncSegmentMetricsWithTask(task, normalized);
@@ -9576,108 +9517,9 @@ function ProjectApp() {
     ];
     const byProgress = distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
     return syncSegmentMetricsWithTask(task, byProgress);
-  };
+  }, [syncSegmentMetricsWithTask]);
 
-  const getSegmentEndDate = (
-    segment: TaskSegment,
-    manualWorkingDates: string[],
-    allowWeekend: boolean
-  ) => getSegmentEndDateModel(segment, manualWorkingDates, allowWeekend);
-
-  function buildTaskScheduleFromSegments(
-    segments: TaskSegment[],
-    existingManualWorkingDates: string[] | undefined
-  ) {
-    return buildTaskScheduleFromSegmentsModel(segments, existingManualWorkingDates);
-  }
-
-  const shiftSegmentsByDays = (segments: TaskSegment[], deltaDays: number) =>
-    shiftSegmentsByDaysModel(segments, deltaDays);
-
-  const mergeOverlappingSegmentsFromIndex = (
-    segments: TaskSegment[],
-    startIndex: number,
-    manualWorkingDates: string[]
-  ) => mergeOverlappingSegmentsFromIndexModel(segments, startIndex, manualWorkingDates);
-
-  const buildSegmentsAfterMove = (
-    task: Task,
-    segments: TaskSegment[],
-    movedIndex: number,
-    proposedStartDate: Date,
-    allowWeekend: boolean
-  ) =>
-    buildSegmentsAfterMoveModel({
-      manualWorkingDates: task.manualWorkingDates ?? [],
-      segments,
-      movedIndex,
-      proposedStartDate,
-      allowWeekend,
-    });
-
-  const buildSegmentsAfterSplitShift = (
-    task: Task,
-    segments: TaskSegment[],
-    segmentIndex: number,
-    splitOffset: number,
-    offsetDays: number,
-    allowWeekend: boolean
-  ) =>
-    buildSegmentsAfterSplitShiftModel({
-      taskId: task.id,
-      manualWorkingDates: task.manualWorkingDates ?? [],
-      segments,
-      segmentIndex,
-      splitOffset,
-      offsetDays,
-      allowWeekend,
-      createSegmentUid,
-    });
-
-  const adjustBreaksForBoundary = (
-    breakSet: Set<string>,
-    leftEndDate: Date,
-    offsetDays: number,
-    manualSet: Set<string>
-  ) => {
-    if (offsetDays === 0) return;
-    if (offsetDays > 0) {
-      const cursor = new Date(leftEndDate);
-      let added = 0;
-      while (added < offsetDays && added < 5000) {
-        cursor.setDate(cursor.getDate() + 1);
-        if (!isTaskWorkingDate(cursor, breakSet, manualSet)) continue;
-        const key = formatDateKey(cursor);
-        if (breakSet.has(key)) continue;
-        breakSet.add(key);
-        added += 1;
-      }
-      return;
-    }
-    const candidates = Array.from(breakSet)
-      .map(key => ({ key, date: parseDateKey(key) }))
-      .filter(item =>
-        item.date.getTime() > leftEndDate.getTime() &&
-        (isWorkingDay(item.date) || manualSet.has(item.key))
-      )
-      .sort((a, b) => b.date.getTime() - a.date.getTime());
-    const removeCount = Math.min(candidates.length, Math.abs(offsetDays));
-    for (let i = 0; i < removeCount; i += 1) {
-      breakSet.delete(candidates[i].key);
-    }
-  };
-
-  const updateTaskBreakDates = (taskId: string, breakDates: string[]) => {
-    const normalized = normalizeBreakDates(breakDates);
-    setTasksData(prevTasks =>
-      prevTasks.map(task => {
-        if (task.id !== taskId) return task;
-        return syncTaskToCanonicalSchedule({ ...task, breakDates: normalized }).task;
-      })
-    );
-  };
-
-  const updateTaskTiming = (
+  const updateTaskTiming = useCallback((
     taskId: string,
     changes: Partial<
       Pick<
@@ -9699,9 +9541,9 @@ function ProjectApp() {
         return syncTaskToCanonicalSchedule(next).task;
       })
     );
-  };
+  }, [setTasksData]);
 
-  const updateTaskSegments = (
+  const updateTaskSegments = useCallback((
     taskId: string,
     segments: TaskSegment[],
     options?: { metricMode?: "preserve" | "redistribute" }
@@ -9761,7 +9603,14 @@ function ProjectApp() {
         };
       })
     );
-  };
+  }, [
+    getTaskActualHours,
+    getTaskLoadModel,
+    getTaskWorkHours,
+    getWorkNormForTaskType,
+    setTasksData,
+    syncSegmentMetricsWithTask,
+  ]);
 
   const applyPendingTaskTimingChange = useCallback((
     taskId: string,
@@ -9783,48 +9632,7 @@ function ProjectApp() {
     updateTaskSegments(taskId, nextSegments);
   };
 
-  const cycleTaskSegmentStatus = (taskId: string, segmentIndex: number) => {
-    const task = tasksData.find((item) => item.id === taskId);
-    if (!task) return;
-    const segments = getTaskSegments(task);
-    const nextSegments = segments.map((segment, index) =>
-      index === segmentIndex
-        ? { ...segment, status: nextSegmentStatus(normalizeSegmentStatus(segment.status)) }
-        : segment
-    );
-    updateTaskSegments(taskId, nextSegments);
-  };
-
-  const getSegmentStatusLabel = (status: TaskSegmentStatus) => {
-    if (status === "done") return "Готово";
-    if (status === "in-progress") return "В работе";
-    return "Не начато";
-  };
-
-  const getSegmentStatusMark = (status: TaskSegmentStatus) => {
-    if (status === "done") return "✓";
-    if (status === "in-progress") return "−";
-    return "";
-  };
-
-  function getTaskFinishDate(task: Task) {
-    return getTaskFinishDateByDuration(task);
-  }
-
-  const normalizeDragStartDate = (
-    date: Date,
-    offsetDays: number,
-    allowWeekend: boolean,
-    breakSet: Set<string>,
-    manualSet: Set<string>
-  ) => {
-    if (allowWeekend) return date;
-    return offsetDays >= 0
-      ? alignToTaskWorkingDayForward(date, breakSet, manualSet)
-      : alignToTaskWorkingDayBackward(date, breakSet, manualSet);
-  };
-
-  const getDragPreview = (
+  const getDragPreview = useCallback((
     task: Task,
     interaction: NonNullable<typeof ganttInteraction>,
     offsetDays: number,
@@ -9879,7 +9687,7 @@ function ProjectApp() {
         dragBreakSet,
         manualSet
       );
-      const finishDate = getTaskFinishDate(task);
+      const finishDate = getTaskFinishDateByDuration(task);
       const duration = Math.max(
         1,
         countTaskWorkingDaysBetween(alignedStart, finishDate, dragBreakSet, manualSet)
@@ -9899,7 +9707,7 @@ function ProjectApp() {
     }
 
     const manualSet = new Set(manualWorkingDates);
-    const finishDate = getTaskFinishDate(task);
+    const finishDate = getTaskFinishDateByDuration(task);
     const newFinishDate = addCalendarDays(finishDate, offsetDays);
     const duration = Math.max(
       1,
@@ -9911,7 +9719,7 @@ function ProjectApp() {
       breakDates: interaction.originBreakDates,
       manualWorkingDates,
     };
-  };
+  }, [getTaskSegments]);
 
   const getSuccessorIds = useCallback((taskId: string) => {
     const visited = new Set<string>();
@@ -9997,7 +9805,7 @@ function ProjectApp() {
     const finishDeltaDays = getCalendarDayDiff(newFinish, oldFinish);
     const successors = getSuccessorIds(taskId);
     const violations =
-      startDeltaDays < 0 ? getMoveViolationsForStart(task, nextStart, changes) : [];
+      startDeltaDays < 0 ? getMoveViolationsForStartRef.current(task, nextStart, changes) : [];
     const flowDecision = resolveTaskTimingChangeFlow({
       mode,
       startDeltaDays,
@@ -10059,7 +9867,6 @@ function ProjectApp() {
   }, [
     applyPendingTaskTimingChange,
     getCalendarDayDiff,
-    getMoveViolationsForStart,
     getSuccessorIds,
     shiftTasksByDelta,
     tasks,
@@ -10100,7 +9907,6 @@ function ProjectApp() {
     pinTasksToCurrentStartDates,
     setTasksData,
     shiftTasksByDelta,
-    tasks,
   ]);
 
   const updateTaskType = (taskId: string, taskTypeId: string | null) => {
@@ -10175,13 +9981,13 @@ function ProjectApp() {
     );
   };
 
-  const isAutoDurationTask = (task: Task) => {
+  const isAutoDurationTask = useCallback((task: Task) => {
     const workHours = getTaskWorkHours(task);
     const hasAssignments = getTaskAssignments(task.id).length > 0;
     return !task.isParent && workHours > 0 && hasAssignments;
-  };
+  }, [getTaskAssignments, getTaskWorkHours]);
 
-  const updateTaskAutoDuration = (taskId: string, targetDuration: number) => {
+  const updateTaskAutoDuration = useCallback((taskId: string, targetDuration: number) => {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
@@ -10224,7 +10030,7 @@ function ProjectApp() {
         });
       })
     );
-  };
+  }, [applyTaskMetricTotals, getTaskDailyCapacityHours, getWorkNormForTaskType, setTasksData]);
 
   const adjustTaskDurationByDelta = (task: Task, delta: number, isAutoDuration: boolean) => {
     if (delta === 0) return;
@@ -10322,6 +10128,8 @@ function ProjectApp() {
       return nextAssignments;
     });
   };
+  const updateAssignmentActualHoursRef = useRef(updateAssignmentActualHours);
+  updateAssignmentActualHoursRef.current = updateAssignmentActualHours;
 
   const openTaskBulkDuplicatePrompt = (taskId: string) => {
     setTaskBulkDuplicatePrompt({
@@ -10871,22 +10679,6 @@ function ProjectApp() {
     ]);
   };
 
-  const addScenarioResource = () => {
-    const newResource: Resource = {
-      id: `res-${Date.now()}`,
-      firstName: "Новый",
-      lastName: "Сотрудник",
-      nickname: "",
-      telegramTag: "",
-      roleId: null,
-      color: "#E5E7EB",
-      maxUnits: 40,
-      hourlyRate: 0,
-      isActive: true,
-    };
-    // Функция addScenarioResource удалена - сценарии используют каталог проекта
-  };
-
   const updateResource = (resourceId: string, updates: Partial<Resource>) => {
     setResources(prev =>
       prev.map(resource => {
@@ -11009,27 +10801,6 @@ function ProjectApp() {
 
   const updatePaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
     setPaymentDrafts(prev => {
-      const base = prev[resourceId] || { amount: "", date: formatShortDateWithYear(new Date()) };
-      return { ...prev, [resourceId]: { ...base, ...updates } };
-    });
-  };
-
-  const updateScenarioRateDraft = (resourceId: string, updates: Partial<{ rate: string; date: string }>) => {
-    setScenarioRateDrafts(prev => {
-      const base = prev[resourceId] || { rate: "", date: formatShortDateWithYear(new Date()) };
-      return { ...prev, [resourceId]: { ...base, ...updates } };
-    });
-  };
-
-  const updateScenarioLoadDraft = (resourceId: string, updates: Partial<{ load: string; date: string }>) => {
-    setScenarioLoadDrafts(prev => {
-      const base = prev[resourceId] || { load: "", date: formatShortDateWithYear(new Date()) };
-      return { ...prev, [resourceId]: { ...base, ...updates } };
-    });
-  };
-
-  const updateScenarioPaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
-    setScenarioPaymentDrafts(prev => {
       const base = prev[resourceId] || { amount: "", date: formatShortDateWithYear(new Date()) };
       return { ...prev, [resourceId]: { ...base, ...updates } };
     });
@@ -11378,42 +11149,6 @@ function ProjectApp() {
   // Функции addScenarioCalendarException, updateScenarioCalendarException, deleteScenarioCalendarException удалены
   // Сценарии теперь используют каталог проекта
 
-  // Функция для добавления новой задачи (в конец первой группы)
-  const addTask = () => {
-    const firstGroup = groups[0];
-    const groupTasks = tasksData.filter(t => t.groupId === firstGroup.id && t.parentId === null);
-    const maxOrder = groupTasks.length > 0 ? Math.max(...groupTasks.map(t => t.order)) + 1 : 0;
-    
-    const newTask: Task = {
-      id: `task-${Date.now()}`,
-      name: "Новая задача",
-      startDate: new Date(projectStartDate),
-      duration: 1,
-      dependencies: [],
-      status: "todo",
-      groupId: firstGroup.id,
-      parentId: null,
-      isParent: false,
-      isMilestone: false,
-      isCollapsed: false,
-      level: 0,
-      order: maxOrder,
-      taskTypeId: null,
-      workUnits: undefined,
-      work: undefined,
-      assignedResources: [],
-      constraintType: 'ASAP',
-      constraintDate: null,
-      progress: 0,
-      actualStart: null,
-      actualFinish: null,
-      breakDates: [],
-    };
-    setTasksData([...tasksData, newTask]);
-    // Автоматически начинаем редактирование названия
-    setTimeout(() => setEditingNameId(newTask.id), 0);
-  };
-
   // Функция для вставки задачи в определенную позицию
   const insertTaskAt = useCallback((
     afterTaskId: string | null,
@@ -11480,7 +11215,7 @@ function ProjectApp() {
     
     // Автоматически начинаем редактирование названия
     setTimeout(() => setEditingNameId(newTask.id), 0);
-  }, [tasksData, projectStartDate]);
+  }, [projectStartDate, setTasksData, tasksData]);
 
   const reorderGroups = useCallback((sourceGroupId: string, targetGroupId: string, position: "before" | "after") => {
     setGroups(prevGroups => {
@@ -11497,7 +11232,7 @@ function ProjectApp() {
 
       return ordered.map((group, index) => ({ ...group, order: index }));
     });
-  }, []);
+  }, [setGroups]);
 
 
   // === Drag-and-Drop обработчики ===
@@ -11514,6 +11249,7 @@ function ProjectApp() {
     setDraggedTask(null);
     setDropTarget(null);
   }, []);
+  const moveTaskRef = useRef<(taskId: string, target: TaskDropTarget | null) => void>(() => {});
 
   // Перетаскивание над задачей - определяем позицию drop
   const handleDragOver = useCallback((e: React.DragEvent, targetTask: Task) => {
@@ -11568,7 +11304,7 @@ function ProjectApp() {
   }, [draggedTask]);
 
   // Drop на задачу
-  const handleDrop = useCallback((e: React.DragEvent, targetTask: Task | null, groupId?: string) => {
+  const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     
@@ -11577,9 +11313,9 @@ function ProjectApp() {
       return;
     }
     
-    moveTask(draggedTask.id, dropTarget);
+    moveTaskRef.current(draggedTask.id, dropTarget);
     handleDragEnd();
-  }, [draggedTask, dropTarget]);
+  }, [draggedTask, dropTarget, handleDragEnd]);
 
   const handleGroupDragStart = useCallback((event: React.DragEvent, groupId: string) => {
     event.dataTransfer.effectAllowed = "move";
@@ -11626,7 +11362,7 @@ function ProjectApp() {
     }
 
     if (draggedTask) {
-      handleDrop(event, null, groupId);
+      handleDrop(event);
     }
   }, [draggedGroupId, groupDropTarget, draggedTask, handleDrop, reorderGroups]);
 
@@ -11809,7 +11545,8 @@ function ProjectApp() {
     }
 
     setTasksData(nextTasks);
-  }, [buildMovedTaskSnapshot, collectTaskMoveScopeIds, tasksData]);
+  }, [buildMovedTaskSnapshot, collectTaskMoveScopeIds, setTasksData, tasksData]);
+  moveTaskRef.current = moveTask;
 
   const moveTaskToParentContext = useCallback((taskId: string, targetGroupId: string, targetParentId: string | null) => {
     const task = tasksById.get(taskId);
@@ -12543,6 +12280,7 @@ function ProjectApp() {
     collapseOlderPeriod,
     dayBeforeYesterdayIndexForPositions,
     ganttTimelineScale,
+    getDayIndexFromDate,
     lastWeekStartDayIndexForPositions,
     timelineScalePeriodsForPositions,
     totalProjectDays,
@@ -12550,7 +12288,7 @@ function ProjectApp() {
   ]);
 
   // Функция для вычисления колонки таймлайна с учетом сворачивания периодов
-  const getTimelineColumnIndexFromDate = (taskStartDate: Date): number => {
+  const getTimelineColumnIndexFromDate = useCallback((taskStartDate: Date): number => {
     if (!taskStartDate || isNaN(taskStartDate.getTime())) return 0;
     if (!projectStartDate || isNaN(projectStartDate.getTime())) return 0;
 
@@ -12564,7 +12302,7 @@ function ProjectApp() {
     );
     const clampedDayIndex = Math.min(totalProjectDays - 1, days);
     return dayIndexToColumnIndexForPositions[clampedDayIndex] ?? clampedDayIndex;
-  };
+  }, [dayIndexToColumnIndexForPositions, projectStartDate, totalProjectDays]);
 
   type RenderSegment = {
     left: number;
@@ -12575,7 +12313,7 @@ function ProjectApp() {
     segmentId: string;
   };
 
-  const buildRenderSegments = (
+  const buildRenderSegments = useCallback((
     task: Task,
     segments: TaskSegment[],
     manualWorkingDates: string[]
@@ -12592,9 +12330,9 @@ function ProjectApp() {
         segmentId: segment.segmentId,
       };
     });
-  };
+  }, [getTimelineColumnIndexFromDate]);
 
-  const getTaskRenderSegments = (
+  const getTaskRenderSegments = useCallback((
     task: Task,
     segmentsOverride?: TaskSegment[],
     manualOverride?: string[]
@@ -12639,15 +12377,15 @@ function ProjectApp() {
         segmentId: createSegmentId(task.id, 0),
       },
     ];
-  };
+  }, [buildRenderSegments, getTaskSegments, getTimelineColumnIndexFromDate]);
 
-  const buildTimelineRangeBar = (startDate: Date, finishDate: Date) => {
+  const buildTimelineRangeBar = useCallback((startDate: Date, finishDate: Date) => {
     const startColumnIndex = getTimelineColumnIndexFromDate(startDate);
     const finishColumnIndex = getTimelineColumnIndexFromDate(finishDate);
     const left = startColumnIndex * DAY_WIDTH;
     const width = (Math.max(startColumnIndex, finishColumnIndex) - startColumnIndex + 1) * DAY_WIDTH;
     return { left, width };
-  };
+  }, [getTimelineColumnIndexFromDate]);
 
   type TimelineSummaryBar = {
     left: number;
@@ -12656,16 +12394,16 @@ function ProjectApp() {
     rangeLabel: string;
   };
 
-  const buildTimelineSummaryBar = (startDate: Date, finishDate: Date): TimelineSummaryBar => {
+  const buildTimelineSummaryBar = useCallback((startDate: Date, finishDate: Date): TimelineSummaryBar => {
     const position = buildTimelineRangeBar(startDate, finishDate);
     return {
       ...position,
       days: getTaskDateWindowCalendarDays({ start: startDate, finish: finishDate }),
       rangeLabel: `${formatShortDate(startDate)}–${formatShortDate(finishDate)}`,
     };
-  };
+  }, [buildTimelineRangeBar]);
 
-  const getTaskTimelineBounds = (task: Task, renderSegments?: RenderSegment[]) => {
+  const getTaskTimelineBounds = useCallback((task: Task, renderSegments?: RenderSegment[]) => {
     const segments = renderSegments && renderSegments.length > 0 ? renderSegments : getTaskRenderSegments(task);
     const firstSegment = segments[0];
     const lastSegment = segments[segments.length - 1];
@@ -12676,7 +12414,7 @@ function ProjectApp() {
       left: firstSegment.left,
       right: lastSegment.left + lastSegment.width,
     };
-  };
+  }, [getTaskRenderSegments]);
 
   const visibleTasksById = useMemo(
     () => new Map(visibleTasks.map(task => [task.id, task])),
@@ -12702,12 +12440,7 @@ function ProjectApp() {
     });
     return map;
   }, [
-    collapseLastWeek,
-    collapseOlderPeriod,
-    ganttTimelineScale,
-    projectStartDate,
-    timelineScalePeriodsForPositions,
-    totalProjectDays,
+    getTaskRenderSegments,
     visibleTasks,
   ]);
 
@@ -12721,14 +12454,9 @@ function ProjectApp() {
     });
     return map;
   }, [
-    collapseLastWeek,
-    collapseOlderPeriod,
+    buildTimelineSummaryBar,
     ganttRenderableGroups,
-    ganttTimelineScale,
-    projectStartDate,
     taskViewFilteredTasksByGroupId,
-    timelineScalePeriodsForPositions,
-    totalProjectDays,
   ]);
 
   const violatedDependencyKeys = useMemo(() => {
@@ -12822,6 +12550,7 @@ function ProjectApp() {
     ganttPresentationMode,
     showDependencyArrows,
     dependencyTaskYPositions,
+    getTaskTimelineBounds,
     taskRenderSegmentsById,
     violatedDependencyKeys,
     visibleTasks,
@@ -13358,6 +13087,9 @@ function ProjectApp() {
     };
   }, [taskPopupOpenId]);
 
+  const getPointerDayIndexRef = useRef<(clientX: number, timelineLeft: number) => number>(() => 0);
+  const getDateFromDayIndexRef = useRef<(dayIndex: number) => Date>(() => new Date(projectStartDate));
+
   useEffect(() => {
     if (!ganttDragState) return;
 
@@ -13384,10 +13116,10 @@ function ProjectApp() {
       }
       const task = tasks.find(item => item.id === ganttDragState.taskId);
       if (!task) return;
-      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttDragState.timelineLeft);
+      const pointerDayIndex = getPointerDayIndexRef.current(event.clientX, ganttDragState.timelineLeft);
       if (ganttDragState.mode === "segment-move") {
         const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
-        const newStartDate = getDateFromDayIndex(newStartDayIndex);
+        const newStartDate = getDateFromDayIndexRef.current(newStartDayIndex);
         const allowWeekend = event.altKey || isAltPressedRef.current;
         const moveResult = buildSegmentsAfterMove(
           task,
@@ -13433,10 +13165,10 @@ function ProjectApp() {
         ganttDragMovedRef.current = false;
         return;
       }
-      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttDragState.timelineLeft);
+      const pointerDayIndex = getPointerDayIndexRef.current(event.clientX, ganttDragState.timelineLeft);
       if (ganttDragState.mode === "segment-move") {
         const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
-        const newStartDate = getDateFromDayIndex(newStartDayIndex);
+        const newStartDate = getDateFromDayIndexRef.current(newStartDayIndex);
         const allowWeekend = event.altKey || isAltPressedRef.current;
         const moveResult = buildSegmentsAfterMove(
           task,
@@ -13538,12 +13270,7 @@ function ProjectApp() {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [
-    buildSegmentsAfterMove,
-    buildSegmentsAfterSplitShift,
-    buildTaskScheduleFromSegments,
     ganttDragState,
-    getPointerDayIndex,
-    getDateFromDayIndex,
     openTaskDrawer,
     tasks,
     updateTaskSegments,
@@ -13563,7 +13290,7 @@ function ProjectApp() {
       }
       const task = tasks.find(item => item.id === ganttInteraction.taskId);
       if (!task) return;
-      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
+      const pointerDayIndex = getPointerDayIndexRef.current(event.clientX, ganttInteraction.timelineLeft);
       const offsetDays = pointerDayIndex - ganttInteraction.startPointerDayIndex;
       const allowWeekend = ganttInteraction.mode === "move" ? event.altKey || isAltPressedRef.current : false;
       const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
@@ -13597,7 +13324,7 @@ function ProjectApp() {
         ganttInteractionMovedRef.current = false;
         return;
       }
-      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
+      const pointerDayIndex = getPointerDayIndexRef.current(event.clientX, ganttInteraction.timelineLeft);
       const offsetDays = pointerDayIndex - ganttInteraction.startPointerDayIndex;
       const allowWeekend = ganttInteraction.mode === "move" ? event.altKey || isAltPressedRef.current : false;
       const computedPreview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
@@ -13702,7 +13429,6 @@ function ProjectApp() {
     applyTaskTimingChange,
     ganttInteraction,
     getDragPreview,
-    getPointerDayIndex,
     isAutoDurationTask,
     openTaskDrawer,
     tasks,
@@ -14116,9 +13842,11 @@ function ProjectApp() {
 
   const toggleTaskDatePicker = (task: Task, event?: React.MouseEvent) => {
     event?.stopPropagation();
-    taskDatePickerOpenId === task.id
-      ? setTaskDatePickerOpenId(null)
-      : openTaskDatePicker(task);
+    if (taskDatePickerOpenId === task.id) {
+      setTaskDatePickerOpenId(null);
+      return;
+    }
+    openTaskDatePicker(task);
   };
 
   const updateTaskStartDateInline = (task: Task, value: string) => {
@@ -14205,9 +13933,13 @@ function ProjectApp() {
     analyticsIntervalEnd,
     analyticsIntervalIsDefault,
     analyticsIntervalStart,
-    cloneWeeklyProfile,
     projectRollup.deadlineDate,
     projectStartChangeConfirm,
+    setAnalyticsIntervalEnd,
+    setAnalyticsIntervalStart,
+    setProjectStartDate,
+    setTeamIntervalStart,
+    setWeeklyProfile,
     teamIntervalStart,
     weeklyProfile,
   ]);
@@ -14270,6 +14002,8 @@ function ProjectApp() {
     analyticsIntervalIsDefault,
     projectRollup.deadlineDate,
     projectStartDate,
+    setAnalyticsIntervalEnd,
+    setAnalyticsIntervalStart,
   ]);
 
   const deadlineDayIndex = useMemo(() => {
@@ -14300,7 +14034,12 @@ function ProjectApp() {
   const plannedResourceLoad = plannedResourceLoadState.allocation ?? emptyPlannedResourceLoad;
   const resourceLoadMap = plannedResourceLoad.resourceLoadMap;
   const taskResourceLoadMap = plannedResourceLoad.taskResourceLoadMap;
-  const plannedSpilloverByTaskId = plannedResourceLoad.spilloverByTaskId;
+  const getResourceMaxUnitsForDate = useCallback((resourceId: string, date: Date) => {
+    const entries = resourceLoadsByResource.get(resourceId) || [];
+    const defaultUnits = resourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
+    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+    return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultUnits;
+  }, [resourceById, resourceLoadsByResource]);
 
   const resourceActualDailyMap = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
@@ -14356,9 +14095,9 @@ function ProjectApp() {
     });
 
     return load;
-  }, [assignments, resourceById, resourceCalendars, resourceLoads, resources, tasksById]);
+  }, [assignments, getResourceCalendar, isResourceWorkingOnDate, resourceById, resources, tasksById]);
 
-  const getResourceLoadForDate = (resourceId: string, date: Date) => {
+  const getResourceLoadForDate = useCallback((resourceId: string, date: Date) => {
     const dailyCapacity = getResourceMaxUnitsForDate(resourceId, date) / 5;
     if (dailyCapacity <= 0) return { totalHours: 0, percent: 0 };
     const dateKey = formatDateKey(date);
@@ -14370,12 +14109,14 @@ function ProjectApp() {
       totalHours,
       percent: (totalHours / dailyCapacity) * 100,
     };
-  };
+  }, [getResourceMaxUnitsForDate, resourceActualDailyMap, resourceLoadMap]);
 
-  const getResourceLoadPercent = (resourceId: string, date: Date) =>
-    getResourceLoadForDate(resourceId, date).percent;
+  const getResourceLoadPercent = useCallback(
+    (resourceId: string, date: Date) => getResourceLoadForDate(resourceId, date).percent,
+    [getResourceLoadForDate]
+  );
 
-  const getTaskAssignmentRequiredHoursOnDate = (
+  const getTaskAssignmentRequiredHoursOnDate = useCallback((
     task: Task,
     assignment: TaskAssignment,
     date: Date,
@@ -14410,11 +14151,11 @@ function ProjectApp() {
       return assignmentDailyCapacity;
     }
     return 0;
-  };
+  }, [getResourceCalendar, getTaskAssignments, getTaskWorkHours, resourceById]);
 
   // Проверяет, есть ли у исполнителей задачи свободное время в указанный день
   // с учетом того, что собственная нагрузка этой задачи не должна считаться "чужой" занятостью.
-  const getResourceFreeTimeOnDate = (task: Task, date: Date): {
+  const getResourceFreeTimeOnDate = useCallback((task: Task, date: Date): {
     hasFreeTime: boolean;
     details: Array<{ resourceId: string; name: string; available: number; required: number }>;
   } => {
@@ -14442,7 +14183,15 @@ function ProjectApp() {
 
     const hasFreeTime = details.every(d => d.required <= 0 || d.available + 0.0001 >= d.required);
     return { hasFreeTime, details };
-  };
+  }, [
+    getResourceCalendar,
+    getResourceLoadForDate,
+    getTaskAssignmentRequiredHoursOnDate,
+    getTaskAssignments,
+    isResourceAvailableOnDate,
+    resourceById,
+    taskResourceLoadMap,
+  ]);
 
   // Проверка перегрузки ресурса в текущем стартовом дне задачи.
   // Этот useMemo должен быть после getResourceFreeTimeOnDate
@@ -14470,15 +14219,10 @@ function ProjectApp() {
     });
     return map;
   }, [
-    assignmentsByTaskIdMap,
-    resourceActualDailyMap,
-    resourceById,
-    resourceCalendars,
-    resourceLoads,
-    resourceLoadMap,
-    resources,
+    getResourceFreeTimeOnDate,
+    getTaskAssignments,
+    getTaskWorkHours,
     shouldBuildGanttLayout,
-    taskResourceLoadMap,
     tasks,
   ]);
 
@@ -14486,9 +14230,9 @@ function ProjectApp() {
     return formatWorkHours(hours);
   };
 
-  const formatHoursValue = (hours: number) => {
+  const formatHoursValue = useCallback((hours: number) => {
     return formatWorkHours(hours);
-  };
+  }, []);
 
   const formatDeltaHoursValue = (hours: number) => {
     const formatted = formatHoursValue(hours);
@@ -14499,13 +14243,13 @@ function ProjectApp() {
     return formatWorkHours(hours);
   };
 
-  const formatWorkHoursInputValue = (hours: number | null | undefined) => {
+  const formatWorkHoursInputValue = useCallback((hours: number | null | undefined) => {
     return hours === null || hours === undefined || !Number.isFinite(hours) ? "" : formatWorkHours(hours);
-  };
+  }, []);
 
   const roundScenarioNumber = (value: number) => roundHoursValue(value, 1);
 
-  const formatMoney = (value: number) => {
+  const formatMoney = useCallback((value: number) => {
     const rounded = roundMoneyForDisplay(value || 0, 1);
     // Всегда показываем десятые (1 знак после запятой)
     return new Intl.NumberFormat("en-US", {
@@ -14514,7 +14258,7 @@ function ProjectApp() {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(rounded);
-  };
+  }, []);
 
   const formatTimelineBudgetBadge = (value: number) => {
     const amount = Math.round((value || 0) * 10) / 10;
@@ -14578,7 +14322,7 @@ function ProjectApp() {
     return "justify-start";
   };
 
-  const compareTableValues = (left: unknown, right: unknown) => {
+  const compareTableValues = useCallback((left: unknown, right: unknown) => {
     if (left instanceof Date && right instanceof Date) {
       return left.getTime() - right.getTime();
     }
@@ -14586,9 +14330,9 @@ function ProjectApp() {
       return left - right;
     }
     return String(left ?? "").localeCompare(String(right ?? ""), "ru", { sensitivity: "base" });
-  };
+  }, []);
 
-  const applyTableSortAndFilter = <T,>(
+  const applyTableSortAndFilter = useCallback(<T,>(
     rows: T[],
     columns: TableColumn<T>[],
     sortState: TableSortState,
@@ -14633,7 +14377,7 @@ function ProjectApp() {
     }
 
     return nextRows;
-  };
+  }, [compareTableValues]);
 
   const toggleTableSort = (tableId: string, columnKey: string) => {
     setTableSorts(prev => {
@@ -14970,33 +14714,12 @@ function ProjectApp() {
     );
   };
 
-  function getResourceMaxUnitsForDate(resourceId: string, date: Date) {
-    const entries = resourceLoadsByResource.get(resourceId) || [];
-    const defaultUnits = resourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
-    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
-    return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultUnits;
-  }
-
-  function getScenarioResourceMaxUnitsForDate(resourceId: string, date: Date) {
-    const entries = scenarioResourceLoadsByResource.get(resourceId) || [];
-    const defaultUnits = scenarioResourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
-    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
-    return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultUnits;
-  }
-
-  function getResourceRateForDate(resourceId: string, date: Date) {
+  const getResourceRateForDate = useCallback((resourceId: string, date: Date) => {
     const entries = resourceRatesByResource.get(resourceId) || [];
     const defaultRate = resourceById.get(resourceId)?.hourlyRate ?? 0;
     const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
     return typeof matched?.hourlyRate === "number" ? matched.hourlyRate : defaultRate;
-  }
-
-  function getScenarioResourceRateForDate(resourceId: string, date: Date) {
-    const entries = scenarioResourceRatesByResource.get(resourceId) || [];
-    const defaultRate = scenarioResourceById.get(resourceId)?.hourlyRate ?? 0;
-    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
-    return typeof matched?.hourlyRate === "number" ? matched.hourlyRate : defaultRate;
-  }
+  }, [resourceById, resourceRatesByResource]);
 
   const reportingWeekPeriods = useMemo(
     () =>
@@ -15162,7 +14885,7 @@ function ProjectApp() {
     if (!hasSelected) {
       setPeriodReportPeriodId(periodReportPeriods[0].id);
     }
-  }, [periodReportKind, periodReportPeriodId, periodReportPeriods]);
+  }, [periodReportKind, periodReportPeriodId, periodReportPeriods, setPeriodReportPeriodId]);
 
   const selectedPeriodReportRange = useMemo<PeriodReportRange | null>(() => {
     const dayDate = parsePeriodReportDayValue(periodReportDay);
@@ -15197,7 +14920,7 @@ function ProjectApp() {
       map.set(resourceId, entries);
     });
     return map;
-  }, [isAnalyticsTabActive, resourceActualDailyMap, resources, resourceById, resourceRatesByResource]);
+  }, [getResourceRateForDate, isAnalyticsTabActive, resourceActualDailyMap, resources]);
 
   const resourcePlannedEntries = useMemo(() => {
     if (!isAnalyticsTabActive) return new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
@@ -15231,7 +14954,7 @@ function ProjectApp() {
     return lastTime !== null ? new Date(lastTime) : null;
   }, [isAnalyticsTabActive, resourceActualEntries]);
 
-  const isPeriodInAnalyticsRange = (period: ReportingPeriod) => {
+  const isPeriodInAnalyticsRange = useCallback((period: ReportingPeriod) => {
     const start = analyticsIntervalStart ? normalizeDate(analyticsIntervalStart) : null;
     const end = analyticsIntervalEnd ? normalizeDate(analyticsIntervalEnd) : null;
     const periodStart = normalizeDate(new Date(period.startDate));
@@ -15239,9 +14962,9 @@ function ProjectApp() {
     if (start && periodEnd < start) return false;
     if (end && periodStart > end) return false;
     return true;
-  };
+  }, [analyticsIntervalEnd, analyticsIntervalStart]);
 
-  const buildPeriodMetrics = (periods: ReportingPeriod[], resourceIds: string[]) =>
+  const buildPeriodMetrics = useCallback((periods: ReportingPeriod[], resourceIds: string[]) =>
     periods.filter(isPeriodInAnalyticsRange).map(period => {
       let actualHours = 0;
       let actualCost = 0;
@@ -15283,14 +15006,20 @@ function ProjectApp() {
         cycleWeekLabel: weekCode,
         hasPlan,
       };
-    });
+    }), [
+      isDateInRange,
+      isPeriodInAnalyticsRange,
+      lastActualDate,
+      resourceActualEntries,
+      resourcePlannedEntries,
+    ]);
 
   const analyticsWeekTotals = useMemo(
     () =>
       isAnalyticsTabActive
         ? buildPeriodMetrics(reportingWeekPeriods, resources.map(resource => resource.id))
         : [],
-    [isAnalyticsTabActive, reportingWeekPeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    [buildPeriodMetrics, isAnalyticsTabActive, reportingWeekPeriods, resources]
   );
 
   const analyticsCycleTotals = useMemo(
@@ -15298,7 +15027,7 @@ function ProjectApp() {
       isAnalyticsTabActive
         ? buildPeriodMetrics(reportingCyclePeriods, resources.map(resource => resource.id))
         : [],
-    [isAnalyticsTabActive, reportingCyclePeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    [buildPeriodMetrics, isAnalyticsTabActive, reportingCyclePeriods, resources]
   );
 
   const analyticsRoleResources = useMemo(
@@ -15315,9 +15044,7 @@ function ProjectApp() {
       analyticsRoleResources,
       isAnalyticsTabActive,
       reportingWeekPeriods,
-      resourceActualEntries,
-      resourcePlannedEntries,
-      lastActualDate,
+      buildPeriodMetrics,
     ]
   );
 
@@ -15330,20 +15057,18 @@ function ProjectApp() {
       analyticsRoleResources,
       isAnalyticsTabActive,
       reportingCyclePeriods,
-      resourceActualEntries,
-      resourcePlannedEntries,
-      lastActualDate,
+      buildPeriodMetrics,
     ]
   );
 
   const analyticsResourceWeekTotals = useMemo(
     () => (isAnalyticsTabActive ? buildPeriodMetrics(reportingWeekPeriods, analyticsResourceIds) : []),
-    [analyticsResourceIds, isAnalyticsTabActive, reportingWeekPeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    [analyticsResourceIds, buildPeriodMetrics, isAnalyticsTabActive, reportingWeekPeriods]
   );
 
   const analyticsResourceCycleTotals = useMemo(
     () => (isAnalyticsTabActive ? buildPeriodMetrics(reportingCyclePeriods, analyticsResourceIds) : []),
-    [analyticsResourceIds, isAnalyticsTabActive, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    [analyticsResourceIds, buildPeriodMetrics, isAnalyticsTabActive, reportingCyclePeriods]
   );
 
   const bottleneckAnalysis = useMemo(() => {
@@ -15904,82 +15629,17 @@ function ProjectApp() {
     });
 
     return metrics;
-  }, [resourceActualDailyMap, resourcePayments, resourceRatesByResource, resources, teamIntervalRange]);
-
-  const scenarioResourceMetrics = useMemo(() => {
-    const metrics = new Map<
-      string,
-      {
-        totalHours: number;
-        totalCost: number;
-        intervalHours: number;
-        intervalCost: number;
-        intervalPaid: number;
-        intervalDelta: number;
-      }
-    >();
-    const { start, end } = teamIntervalRange;
-
-    scenarioResourcesView.forEach(resource => {
-      metrics.set(resource.id, {
-        totalHours: 0,
-        totalCost: 0,
-        intervalHours: 0,
-        intervalCost: 0,
-        intervalPaid: 0,
-        intervalDelta: 0,
-      });
-    });
-
-    scenarioLines.forEach(line => {
-      const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
-      const norm = taskType ? scenarioWorkNormsView.find(wn => wn.taskTypeId === taskType.id) || null : null;
-      const hours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
-      if (hours <= 0) return;
-      const explicitAssigneeId = line.assignments?.[0]?.resourceId ?? null;
-      const preferredRoleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
-      const defaultResourceId = preferredRoleId
-        ? scenarioResourcesView.find(r => r.roleId === preferredRoleId && r.isActive)?.id ?? null
-        : null;
-      const resolvedResourceId = explicitAssigneeId || defaultResourceId;
-      if (!resolvedResourceId) return;
-      const resource = scenarioResourcesView.find(r => r.id === resolvedResourceId) || null;
-      if (!resource) return;
-      // Ставка теперь всегда берется из каталога (resource.hourlyRate)
-      const rate = resource.hourlyRate ?? 0;
-      const cost = hours * rate;
-      const entry = metrics.get(resource.id);
-      if (!entry) return;
-      entry.totalHours += hours;
-      entry.totalCost += cost;
-      entry.intervalHours += hours;
-      entry.intervalCost += cost;
-    });
-
-    scenarioResourcePaymentsView.forEach(payment => {
-      const entry = metrics.get(payment.resourceId);
-      if (!entry) return;
-      if (isDateInRange(payment.date, start, end)) {
-        entry.intervalPaid += payment.amount || 0;
-      }
-    });
-
-    metrics.forEach(entry => {
-      entry.intervalDelta = entry.intervalCost - entry.intervalPaid;
-    });
-
-    return metrics;
   }, [
-    scenarioLines,
-    scenarioResourcePaymentsView,
-    scenarioResourcesView,
-    scenarioTaskTypesView,
-    scenarioWorkNormsView,
+    getResourceRateForDate,
+    isDateInRange,
+    resourceActualDailyMap,
+    resourcePayments,
+    resources,
     teamIntervalRange,
   ]);
 
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
-  const getTimelineDate = (dayIndex: number): string => {
+  const getTimelineDate = useCallback((dayIndex: number): string => {
     const date = new Date(projectStartDate);
     date.setDate(date.getDate() + dayIndex);
     
@@ -15987,16 +15647,16 @@ function ProjectApp() {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     
     return `${day}.${month}`;
-  };
+  }, [projectStartDate]);
 
   // Функция для получения дня недели (двухбуквенное обозначение)
-  const getDayOfWeek = (dayIndex: number): string => {
+  const getDayOfWeek = useCallback((dayIndex: number): string => {
     const date = new Date(projectStartDate);
     date.setDate(date.getDate() + dayIndex);
     
     const days = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
     return days[date.getDay()];
-  };
+  }, [projectStartDate]);
 
   const milestoneMarkers = useMemo(() => {
     return buildMilestoneMarkers({
@@ -16055,7 +15715,15 @@ function ProjectApp() {
         milestoneTitle: milestoneDay.milestoneTitle,
       };
     });
-  }, [projectStartDate, totalProjectDays, deadlineDayIndex, todayDayIndex, milestoneMarkers]);
+  }, [
+    deadlineDayIndex,
+    getDayOfWeek,
+    getTimelineDate,
+    milestoneMarkers,
+    projectStartDate,
+    todayDayIndex,
+    totalProjectDays,
+  ]);
 
   const isTimelineDayHidden = useCallback(
     (dayIndex: number) => {
@@ -16075,6 +15743,13 @@ function ProjectApp() {
       dayBeforeYesterdayIndex,
     ]
   );
+
+  const getDateFromDayIndex = useCallback((dayIndex: number) => {
+    const clampedIndex = Math.max(0, Math.min(dayIndex, totalProjectDays - 1));
+    const date = new Date(projectStartDate);
+    date.setDate(date.getDate() + clampedIndex);
+    return date;
+  }, [projectStartDate, totalProjectDays]);
 
   const { timelineColumns, dayIndexToColumnIndex } = useMemo(() => {
     const columns: Array<
@@ -16180,6 +15855,8 @@ function ProjectApp() {
   }, [
     deadlineDayIndex,
     ganttTimelineScale,
+    getDateFromDayIndex,
+    getDayIndexFromDate,
     isTimelineDayHidden,
     milestoneMarkers,
     timelineDays,
@@ -16189,13 +15866,6 @@ function ProjectApp() {
   ]);
 
   const totalTimelineColumns = timelineColumns.length;
-
-  function getDateFromDayIndex(dayIndex: number) {
-    const clampedIndex = Math.max(0, Math.min(dayIndex, totalProjectDays - 1));
-    const date = new Date(projectStartDate);
-    date.setDate(date.getDate() + clampedIndex);
-    return date;
-  }
 
   function getTimelineLeftOffset() {
     const container = ganttScrollRef.current;
@@ -16207,7 +15877,7 @@ function ProjectApp() {
     return rect.left + TASK_NAME_WIDTH;
   }
 
-  function getPointerDayIndex(clientX: number, timelineLeft: number) {
+  const getPointerDayIndex = useCallback((clientX: number, timelineLeft: number) => {
     const container = ganttScrollRef.current;
     if (!container) return 0;
     const rawX = clientX - timelineLeft + container.scrollLeft;
@@ -16218,7 +15888,9 @@ function ProjectApp() {
     const column = timelineColumns[columnIndex];
     if (!column) return 0;
     return column.kind === "day" ? column.day.index : column.startIndex;
-  }
+  }, [timelineColumns, totalTimelineColumns]);
+  getDateFromDayIndexRef.current = getDateFromDayIndex;
+  getPointerDayIndexRef.current = getPointerDayIndex;
 
   const updateVisibleDayRange = useCallback(() => {
     const container = ganttScrollRef.current;
@@ -16402,7 +16074,13 @@ function ProjectApp() {
 
     overview.averageLoadPercent = totalWorkDays > 0 ? totalPercent / totalWorkDays : 0;
     return overview;
-  }, [activeResources, activeTab, timelineDays, resourceCalendars, resourceLoadMap]);
+  }, [
+    activeResources,
+    activeTab,
+    getResourceLoadPercent,
+    isResourceAvailableOnDate,
+    timelineDays,
+  ]);
 
   const serviceExpensesByKind = useMemo(() => {
     const plan: ServiceExpense[] = [];
@@ -16491,7 +16169,15 @@ function ProjectApp() {
       if (a.task.order !== b.task.order) return a.task.order - b.task.order;
       return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
     });
-  }, [assignments, resourceById, tasksById, groups, taskTypes, workNorms, resourceRatesByResource, isBudgetTabActive]);
+  }, [
+    assignments,
+    getTaskWorkHours,
+    groups,
+    isBudgetTabActive,
+    resourceById,
+    resourceRatesByResource,
+    tasksById,
+  ]);
 
   const budgetComparisonCutoffDate = useMemo(
     () => normalizeDate(budgetComparisonDate),
@@ -16632,9 +16318,8 @@ function ProjectApp() {
     budgetComparisonCutoffDate,
     budgetRows,
     groups,
+    getResourceRateForDate,
     isBudgetTabActive,
-    resourceById,
-    resourceRatesByResource,
     serviceExpenses,
     taskResourceLoadMap,
   ]);
@@ -16681,7 +16366,7 @@ function ProjectApp() {
     tasks,
   ]);
 
-  const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
+  const budgetDetailColumns = useMemo<TableColumn<BudgetDetailRow>[]>(() => [
     {
       key: "date",
       label: "Дата",
@@ -16746,7 +16431,7 @@ function ProjectApp() {
               event.target.value = formatWorkHoursInputValue(row.actualHours);
               return;
             }
-            updateAssignmentActualHours(
+            updateAssignmentActualHoursRef.current(
               row.assignment.taskId,
               row.assignment.resourceId,
               parsed
@@ -16800,7 +16485,12 @@ function ProjectApp() {
         </span>
       ),
     },
-  ];
+  ], [
+    formatHoursValue,
+    formatMoney,
+    formatWorkHoursInputValue,
+    getResourceDisplayName,
+  ]);
 
   const budgetDetailFilterOptionsByColumn = useMemo<Record<string, string[]>>(() => {
     if (!isBudgetTabActive) return {} as Record<string, string[]>;
@@ -16815,7 +16505,7 @@ function ProjectApp() {
       variance: buildTableMultiFilterOptions(budgetRows.map(row => formatMoney(row.variance))),
     };
     return options;
-  }, [budgetRows, isBudgetTabActive]);
+  }, [budgetRows, formatHoursValue, formatMoney, getResourceDisplayName, isBudgetTabActive]);
 
   const budgetDetailRows = useMemo(
     () => {
@@ -16827,7 +16517,14 @@ function ProjectApp() {
         tableFilters.budgetAssignments
       );
     },
-    [budgetRows, budgetDetailColumns, tableFilters.budgetAssignments, tableSorts.budgetAssignments, isBudgetTabActive]
+    [
+      applyTableSortAndFilter,
+      budgetRows,
+      budgetDetailColumns,
+      isBudgetTabActive,
+      tableFilters.budgetAssignments,
+      tableSorts.budgetAssignments,
+    ]
   );
 
   useEffect(() => {
@@ -17113,7 +16810,7 @@ function ProjectApp() {
           } ${isDone ? 'bg-neutral-700/50' : ''}`}
           style={{ height: `${ROW_HEIGHT}px` }}
           onDragOver={allowVerticalReorder ? (e) => handleDragOver(e, task) : undefined}
-          onDrop={allowVerticalReorder ? (e) => handleDrop(e, task) : undefined}
+          onDrop={allowVerticalReorder ? (e) => handleDrop(e) : undefined}
           onDragLeave={allowVerticalReorder ? () => setDropTarget(null) : undefined}
         >
           {allowVerticalReorder && (
@@ -19185,7 +18882,6 @@ function ProjectApp() {
     if (index < 0) return "1/1";
     return `${index + 1}/${timeDoctorSteps.length}`;
   }, [timeDoctorImportStep, timeDoctorSteps]);
-  const hasTimeDoctorPreview = Boolean(timeDoctorPreview);
   const paymentImportHasBlockingColumnIssues = paymentImportPreview?.hasBlockingColumnIssues ?? false;
   const paymentImportHasBlockingPeople = paymentImportPreview?.hasBlockingPeople ?? false;
   const paymentImportHasColumnWarnings = (paymentImportPreview?.columnIssues.length ?? 0) > 0;
@@ -19439,25 +19135,10 @@ function ProjectApp() {
     return entries.find(entry => entry.id === crewHistoryConfirm.entryId) || null;
   }, [crewHistoryConfirm, resourceLoadsByResource, resourcePaymentsByResource, resourceRatesByResource]);
 
-  const scenarioCrewHistoryEntry = useMemo(() => {
-    if (!scenarioCrewHistoryConfirm) return null;
-    const entries =
-      scenarioCrewHistoryConfirm.kind === "rate"
-        ? scenarioResourceRatesByResource.get(scenarioCrewHistoryConfirm.resourceId) || []
-        : scenarioCrewHistoryConfirm.kind === "load"
-        ? scenarioResourceLoadsByResource.get(scenarioCrewHistoryConfirm.resourceId) || []
-        : scenarioResourcePaymentsByResource.get(scenarioCrewHistoryConfirm.resourceId) || [];
-    return entries.find(entry => entry.id === scenarioCrewHistoryConfirm.entryId) || null;
-  }, [
-    scenarioCrewHistoryConfirm,
-    scenarioResourceLoadsByResource,
-    scenarioResourcePaymentsByResource,
-    scenarioResourceRatesByResource,
-  ]);
   const isTaskDeleteBackdated = useMemo(() => {
     if (!taskToDelete) return false;
     return isDateBeforeToday(taskToDelete.startDate);
-  }, [taskToDelete]);
+  }, [isDateBeforeToday, taskToDelete]);
 
   const renderTimeDoctorDecisionCard = (
     decision: TimeDoctorImportDecisionItem,
@@ -19932,7 +19613,7 @@ function ProjectApp() {
               Удалить задачу?
             </h3>
             <p className="text-sm text-brand-black/70 mb-2">
-              Задача "{taskToDelete.name}".
+              Задача &quot;{taskToDelete.name}&quot;.
             </p>
             {isTaskDeleteBackdated ? (
               <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
@@ -20170,7 +19851,7 @@ function ProjectApp() {
                 Удалить группу?
               </h3>
               <p className="text-sm text-brand-black/70 mb-3">
-                Группа "{groupDeletePrompt.name}". Внутри {groupTaskCount} задач(и).
+                Группа &quot;{groupDeletePrompt.name}&quot;. Внутри {groupTaskCount} задач(и).
               </p>
 
               <div className="flex flex-col gap-2 mb-4">
@@ -20233,7 +19914,7 @@ function ProjectApp() {
 
               {isUngroupAction && (
                 <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4 text-xs text-brand-black/70">
-                  Будет создана новая группа "{ungroupPreviewName}" и все задачи будут перенесены туда.
+                  Будет создана новая группа &quot;{ungroupPreviewName}&quot; и все задачи будут перенесены туда.
                 </div>
               )}
 
@@ -20288,7 +19969,7 @@ function ProjectApp() {
               Нельзя переместить задачу
             </h3>
             <p className="text-sm text-brand-black/70 mb-3">
-              Задача "{moveBlockedTask.name}" не может быть перенесена на более раннюю дату.
+              Задача &quot;{moveBlockedTask.name}&quot; не может быть перенесена на более раннюю дату.
             </p>
             <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
               <div className="text-[11px] font-semibold text-red-600 mb-2">Причины:</div>
@@ -20324,7 +20005,7 @@ function ProjectApp() {
                 Предупреждение о перегрузке
               </h3>
               <p className="text-sm text-brand-black/70 mb-3">
-                Задача "{warningTask.name}" будет перенесена на дату, когда у исполнителей недостаточно свободного времени.
+                Задача &quot;{warningTask.name}&quot; будет перенесена на дату, когда у исполнителей недостаточно свободного времени.
               </p>
               <div className="bg-amber-50 border border-amber-200 rounded p-3 mb-4">
                 <div className="text-[11px] font-semibold text-amber-700 mb-2">Загрузка сотрудников:</div>
@@ -20386,7 +20067,7 @@ function ProjectApp() {
               Сегменты пересекаются
             </h3>
             <p className="text-sm text-brand-black/70 mb-4">
-              Сегмент задачи "{segmentOverlapTask.name}" пересёкся с последующими сегментами. Что сделать?
+              Сегмент задачи &quot;{segmentOverlapTask.name}&quot; пересёкся с последующими сегментами. Что сделать?
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -20487,7 +20168,7 @@ function ProjectApp() {
               Есть зависимые задачи
             </h3>
             <p className="text-sm text-brand-black/70 mb-4">
-              От {chainMovePrompt.scope === "epic" ? "эпика" : "задачи"} "{chainMoveTask.name}" зависят другие задачи. Что сделать?
+              От {chainMovePrompt.scope === "epic" ? "эпика" : "задачи"} &quot;{chainMoveTask.name}&quot; зависят другие задачи. Что сделать?
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -23494,7 +23175,6 @@ function ProjectApp() {
                           <tr>
                             <td colSpan={15} className="px-2 py-3 border-t border-brand-gray/40">
                               {(() => {
-                                const today = normalizeDate(new Date()).getTime();
                                 if (openHistoryType === "load") {
                                   const entries = resourceLoadsByResource.get(resource.id) || [];
                                   const hasBackdated = entries.some(entry =>
@@ -25077,7 +24757,7 @@ function ProjectApp() {
                             )
                           ) : (
                             <>
-                              Для {planFactPeriodKindLabel} в разрезе "{planFactDimensionLabel.toLowerCase()}" пока нет
+                              Для {planFactPeriodKindLabel} в разрезе &quot;{planFactDimensionLabel.toLowerCase()}&quot; пока нет
                               данных по трудозатратам. Проверьте выбранный baseline и назначения с часами.
                             </>
                           )}
@@ -25285,8 +24965,8 @@ function ProjectApp() {
                               {planFactPeriodTableState.rows.length === 0 && (
                                 <tr>
                                   <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
-                                    Нет данных для {planFactPeriodKindLabel} в разрезе "{planFactDimensionLabel.toLowerCase()}
-                                    ". Проверьте baseline и наличие часов в назначениях.
+                                    Нет данных для {planFactPeriodKindLabel} в разрезе &quot;{planFactDimensionLabel.toLowerCase()}&quot;.
+                                    Проверьте baseline и наличие часов в назначениях.
                                   </td>
                                 </tr>
                               )}
@@ -25295,7 +24975,7 @@ function ProjectApp() {
                         </div>
 
                         <div className="text-[10px] text-brand-black/50">
-                          Сортировка по колонкам применяется внутри периода; строка "Итого по периоду" закреплена
+                          Сортировка по колонкам применяется внутри периода; строка &quot;Итого по периоду&quot; закреплена
                           первой.
                         </div>
 

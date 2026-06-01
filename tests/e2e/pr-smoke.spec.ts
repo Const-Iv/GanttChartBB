@@ -45,7 +45,7 @@ const formatPersistedDateKey = (value?: string | null) => {
 };
 
 const formatShortDateLabel = (value: string) => {
-  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
+  const [, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
   return `${String(day || 1).padStart(2, "0")}.${String(month || 1).padStart(2, "0")}`;
 };
 

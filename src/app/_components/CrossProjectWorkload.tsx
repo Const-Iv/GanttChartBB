@@ -61,10 +61,6 @@ const enumerateDays = (from: string, to: string): string[] => {
   return days;
 };
 
-const getDayOfWeek = (dateKey: string): number => {
-  return new Date(dateKey + "T00:00:00").getDay();
-};
-
 const DAY_NAMES_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 const MONTH_NAMES_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
