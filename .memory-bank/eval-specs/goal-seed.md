@@ -22,6 +22,7 @@
 - Seed не требует поднимать frontend/backend preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач; preview нужен только для конкретной UI/API/runtime проверки.
 - Raw seed доступен только через явный `--no-goal-seed`.
 - `task:start` создаёт новый чат через явное действие Codex Desktop `New Chat`, а не через неоднозначный `Cmd+N`, который может открыть новое окно.
+- Если Desktop не переключился в созданный worktree, `task:start` использует `codex://new?path=<exact worktreePath>` как fallback регистрации/выбора точной папки, а не оставляет владельцу ручной поиск папки.
 - `seedMessageSent=true` допустим только после read-back thread с exact `cwd` нового worktree и exact `first_user_message` отправленного seed; успешный AppleScript/paste без read-back считается только попыткой.
 - Если Desktop UI не даёт подтверждённый thread, fallback через Codex app-server допустим только когда после него Codex state подтверждает exact `cwd` и exact `first_user_message`.
 
@@ -35,6 +36,7 @@
 - Goal Seed подменяет task conveyor ручным `git worktree add`, generic merge, ручным preview или skip-based QA.
 - Goal Seed заставляет каждую новую task-сессию поднимать frontend/backend независимо от impact zone и acceptance criteria.
 - `task:start` нажимает `Cmd+N` и случайно открывает новое окно вместо нового чата.
+- Fallback после уже созданного managed worktree вызывает Codex thread creation с `environment.type=worktree` от исходного проекта и создаёт второй unmanaged worktree вместо открытия точной папки из task state.
 - `seedMessageSent=true` выставляется только потому, что OS automation завершилась без ошибки, хотя в Codex state нет thread с exact seed.
 - Read-back засчитывает любой свежий thread в том же worktree, даже если первым сообщением был другой prompt.
 - Fallback создаёт thread без exact read-back или сообщает `verified` по thread id из stdout, не сверив persisted Codex state.
@@ -48,6 +50,7 @@
 - Codex Desktop меняет shortcut для нового чата: тест должен ловить возврат к `Cmd+N` и требовать явное `New Chat`.
 - В том же worktree появляется другой свежий thread: read-back не должен засчитывать его как delivery seed message.
 - Codex app-server создаёт неперсистентный thread: conveyor должен считать его недоказанным и переходить к `unverified`.
+- Созданный worktree ещё не известен Codex Desktop как проект: fallback должен сначала зарегистрировать/выбрать exact path через `codex://new?path=...`, затем читать/создавать thread только для этой же папки.
 - `codex exec` создаёт persisted thread с `source=exec`, но он не виден в Codex Desktop sidebar; это не должно считаться successful open/delivery для `task:start`.
 - Задача только консультационная и не создаёт worktree: Goal Seed handoff не включается автоматически.
 - UI задача: новая сессия должна вывести browser oracle до реализации и не закрываться только по `qa:agent`.
@@ -79,6 +82,7 @@
 - Review-level: verify the seed says preview is conditional and should be omitted for non-runtime tasks.
 - Review-level: verify `openInfo.seedMessageSent` is read-back based and `openInfo.seedMessageAttempted` records the UI automation attempt separately.
 - Review-level: verify Desktop and app-server paths require exact persisted-state read-back before `openStatus=verified`, and `codex exec` is not accepted as visible Desktop delivery.
+- Review-level: verify fallback keeps `projectId/cwd` equal to the managed `worktreePath` from task state and never creates a second worktree through source-project worktree mode.
 - Conveyor-level smoke may run with `--no-open` in a clean sandbox worktree to inspect JSON state without opening Codex Desktop.
 - Count PASS only if the effective seed satisfies `Good answer` and avoids every `Failure mode`.
 

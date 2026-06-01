@@ -30,6 +30,7 @@ const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite")
 const CODEX_OPEN_READBACK_TIMEOUT_MS = 20000;
 const CODEX_OPEN_READBACK_POLL_MS = 500;
 const CODEX_APP_SERVER_THREAD_TIMEOUT_MS = 20000;
+const CODEX_DEEP_LINK_SETTLE_MS = 1200;
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -290,6 +291,47 @@ const buildSkippedOpenInfo = (worktreePath) => ({
   warning: null,
 });
 
+export const buildCodexNewThreadUrl = ({ worktreePath, seedMessage, sendSeedMessage }) => {
+  const params = new URLSearchParams();
+  params.set("path", worktreePath);
+  if (sendSeedMessage && seedMessage) {
+    params.set("prompt", seedMessage);
+  }
+  return `codex://new?${params.toString()}`;
+};
+
+const openCodexNewThreadComposer = ({ worktreePath, seedMessage, sendSeedMessage }) => {
+  const url = buildCodexNewThreadUrl({ worktreePath, seedMessage, sendSeedMessage });
+  const command = `open ${JSON.stringify(url)}`;
+  if (process.platform !== "darwin") {
+    return {
+      ok: false,
+      command,
+      diagnostic: "Codex new-thread deep link is only supported on macOS.",
+    };
+  }
+  const result = spawnSync("open", [url], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: process.env,
+  });
+  if (result.error || result.status !== 0) {
+    const stderr = result.stderr?.trim() ?? "";
+    return {
+      ok: false,
+      command,
+      diagnostic: `Codex new-thread deep link failed: ${result.error?.message || stderr || `exit ${String(result.status)}`}`,
+    };
+  }
+  return {
+    ok: true,
+    command,
+    diagnostic: sendSeedMessage
+      ? "Codex new-thread deep link opened the target worktree composer with the seed prompt."
+      : "Codex new-thread deep link opened the target worktree composer.",
+  };
+};
+
 const createCodexThreadViaAppServer = ({ worktreePath, seedMessage, sendSeedMessage }) =>
   new Promise((resolve) => {
     const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
@@ -432,6 +474,7 @@ export const openCodexDesktop = async ({
   requestNewChat,
   sendSeedMessage,
   seedMessage,
+  openDeepLink = true,
 }) => {
   const openCommand = `codex app ${JSON.stringify(worktreePath)}`;
   const notBeforeMs = Date.now() - 1000;
@@ -464,6 +507,19 @@ export const openCodexDesktop = async ({
     result.openDiagnostics = `codex app failed: ${reason}`;
     result.warning = `Cannot open Codex Desktop automatically: ${reason}`;
     return result;
+  }
+
+  let deepLinkInfo = null;
+  if (requestNewChat && openDeepLink) {
+    deepLinkInfo = openCodexNewThreadComposer({
+      worktreePath,
+      seedMessage,
+      sendSeedMessage,
+    });
+    result.openCommand = `${openCommand}; ${deepLinkInfo.command}`;
+    if (deepLinkInfo.ok) {
+      sleepSync(CODEX_DEEP_LINK_SETTLE_MS);
+    }
   }
 
   if (requestNewChat) {
@@ -578,6 +634,7 @@ export const openCodexDesktop = async ({
     result.openDiagnostics = [
       readBack.diagnostic,
       result.openDiagnostics,
+      deepLinkInfo?.diagnostic,
       fallback.diagnostic,
     ]
       .filter(Boolean)

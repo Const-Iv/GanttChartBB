@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
   buildDirtyTreeGuardLines,
+  buildCodexNewThreadUrl,
   buildGoalSeedMessage,
   buildRetryTaskStartCommand,
   bootstrapWorktreeDb,
@@ -58,6 +59,16 @@ describe("worktree-start db bootstrap helpers", () => {
     expect(goalSeed).toContain("/goal");
     expect(goalSeed).toContain("Короткая задача");
     expect(rawSeed).toBe("Короткая задача");
+  });
+
+  it("builds a Codex new-thread deep link for the exact worktree path and seed", () => {
+    const url = buildCodexNewThreadUrl({
+      worktreePath: "/tmp/worktrees/task repo",
+      seedMessage: "/goal Проверка",
+      sendSeedMessage: true,
+    });
+
+    expect(url).toBe("codex://new?path=%2Ftmp%2Fworktrees%2Ftask+repo&prompt=%2Fgoal+%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0");
   });
 
   it("parses worktree porcelain output including main branch", () => {
@@ -251,6 +262,7 @@ describe("worktree-start db bootstrap helpers", () => {
         requestNewChat: false,
         sendSeedMessage: false,
         seedMessage: "Seed",
+        openDeepLink: false,
       });
 
       expect(result.openAttempted).toBe(true);
@@ -301,6 +313,7 @@ describe("worktree-start db bootstrap helpers", () => {
         requestNewChat: true,
         sendSeedMessage: true,
         seedMessage: "Unique seed",
+        openDeepLink: false,
       });
 
       expect(result.newChatTriggered).toBe(true);
@@ -362,6 +375,7 @@ describe("worktree-start db bootstrap helpers", () => {
         requestNewChat: true,
         sendSeedMessage: false,
         seedMessage: null,
+        openDeepLink: false,
       });
 
       expect(result.openStatus).toBe("unverified");
@@ -445,6 +459,7 @@ describe("worktree-start db bootstrap helpers", () => {
         requestNewChat: true,
         sendSeedMessage: true,
         seedMessage: expectedSeed,
+        openDeepLink: false,
       });
 
       expect(result.openStatus).toBe("verified");
