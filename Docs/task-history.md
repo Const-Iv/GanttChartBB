@@ -20382,6 +20382,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-27 16:34:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f9a22e675a73ecbbed2584b7ec539177231ae217
+- autocommit_applied: true
+- autocommit_sha: f9a22e675a73ecbbed2584b7ec539177231ae217
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-27 16:37:43
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-27 16:37:43
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: eab1271ba019e9a8a0691a359ed07e9e7827d121
+- cleanup_status: done
+
 <!-- /TASK:20260527-133955-4331 -->
 
 ## Task 20260527-134508-a53c — CodeGraph
@@ -20521,3 +20549,123 @@
 - cleanup_status: done
 
 <!-- /TASK:20260527-151752-3ac5 -->
+
+## Task 20260601-105725-0d48 — Webright
+<!-- TASK:20260601-105725-0d48 -->
+- Task ID: `20260601-105725-0d48`
+- Title: Webright
+- Branch: `codex/20260601-105725-0d48-webright`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-105725-0d48/gantt-bb-webright`
+- Created At: 2026-06-01 10:57:25
+- Base Ref: `origin/main`
+- Start SHA: `f9a22e675a73ecbbed2584b7ec539177231ae217`
+
+### START — 2026-06-01 10:57:25
+- task_id: 20260601-105725-0d48
+- title: Webright
+- branch: codex/20260601-105725-0d48-webright
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-105725-0d48/gantt-bb-webright
+- base_ref: origin/main
+- start_sha: f9a22e675a73ecbbed2584b7ec539177231ae217
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Webright Задача пользователя: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-105725-0d48 -->
+
+## Task 20260601-110033-316d — Skill Cleaner
+<!-- TASK:20260601-110033-316d -->
+- Task ID: `20260601-110033-316d`
+- Title: Skill Cleaner
+- Branch: `codex/20260601-110033-316d-skill-cleaner`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-110033-316d/gantt-bb-skill-cleaner`
+- Created At: 2026-06-01 11:00:34
+- Base Ref: `origin/main`
+- Start SHA: `f9a22e675a73ecbbed2584b7ec539177231ae217`
+
+### START — 2026-06-01 11:00:34
+- task_id: 20260601-110033-316d
+- title: Skill Cleaner
+- branch: codex/20260601-110033-316d-skill-cleaner
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-110033-316d/gantt-bb-skill-cleaner
+- base_ref: origin/main
+- start_sha: f9a22e675a73ecbbed2584b7ec539177231ae217
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Skill Cleaner Задача пользователя: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-110033-316d -->
+
+## Task 20260601-110423-0383 — Fix npm audit vulnerabilities
+<!-- TASK:20260601-110423-0383 -->
+- Task ID: `20260601-110423-0383`
+- Title: Fix npm audit vulnerabilities
+- Branch: `codex/20260601-110423-0383-fix-npm-audit-vulnerabilities`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-110423-0383/gantt-bb-fix-npm-audit-vulnerabilities`
+- Created At: 2026-06-01 11:04:23
+- Base Ref: `origin/main`
+- Start SHA: `f9a22e675a73ecbbed2584b7ec539177231ae217`
+
+### START — 2026-06-01 11:04:23
+- task_id: 20260601-110423-0383
+- title: Fix npm audit vulnerabilities
+- branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-110423-0383/gantt-bb-fix-npm-audit-vulnerabilities
+- base_ref: origin/main
+- start_sha: f9a22e675a73ecbbed2584b7ec539177231ae217
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Fix npm audit vulnerabilities Задача пользователя: Исправить npm audit vulnerabilities в GanttBB безопасно...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-06-01 11:19:28
+- status: applied
+- reasons: -
+- summary: Применены принципы сегментации и обратной связи: audit fixes внесены только в package manifests/locks, generated backend/node_modules использован для runtime smoke и затем откатан из diff.
+
+### TRIZ_TRIGGER — 2026-06-01 11:19:51
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, backend/package-lock.json, backend/package.json, package-lock.json, package.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["audit","vulnerabilities","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"audit"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"audit"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-01 11:19:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-01 11:19:54
+- qa_status: PASS
+- commit_sha: 77693acf6f9c63f2bfd878e266277c81b90d8801
+- commit_message: Ver. 5.15 fix: fix npm audit vulnerabilities | билд прошел
+- changed_files: backend/package-lock.json, backend/package.json, package-lock.json, package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-01 11:19:57
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
+- merge_commit_sha: 45ee469f87954d68f0c0a39bd53eda7a894b2d0c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260601-110423-0383 -->
