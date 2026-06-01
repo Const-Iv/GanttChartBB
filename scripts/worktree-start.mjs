@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
   buildTaskWorktreePath,
@@ -27,8 +27,9 @@ import {
 const EXIT_DIRTY_TREE = 21;
 const EXIT_UNSUPPORTED_ALLOW_DIRTY = 22;
 const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
-const CODEX_OPEN_READBACK_TIMEOUT_MS = 5000;
+const CODEX_OPEN_READBACK_TIMEOUT_MS = 20000;
 const CODEX_OPEN_READBACK_POLL_MS = 500;
+const CODEX_APP_SERVER_THREAD_TIMEOUT_MS = 20000;
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -183,11 +184,21 @@ const findCodexStateDb = (codexHome = getCodexHome()) => {
 
 const sqliteQuote = (value) => `'${String(value).replace(/'/g, "''")}'`;
 
+/**
+ * @param {{
+ *   cwd: string,
+ *   codexHome?: string,
+ *   worktreePath: string,
+ *   notBeforeMs: number,
+ *   expectedFirstUserMessage?: string | null,
+ * }} params
+ */
 export const findCodexThreadForWorktree = ({
   cwd,
   codexHome = getCodexHome(),
   worktreePath,
   notBeforeMs,
+  expectedFirstUserMessage = null,
 }) => {
   const dbPath = findCodexStateDb(codexHome);
   if (!dbPath) {
@@ -196,11 +207,15 @@ export const findCodexThreadForWorktree = ({
       diagnostic: `No Codex thread was observed for cwd ${worktreePath}: Codex state db was not found.`,
     };
   }
+  const seedFilter =
+    expectedFirstUserMessage === null
+      ? ""
+      : ` and first_user_message = ${sqliteQuote(expectedFirstUserMessage)}`;
   const query = [
     "select id from threads",
-    `where archived = 0 and cwd = ${sqliteQuote(worktreePath)} and coalesce(created_at_ms, created_at * 1000) >= ${Math.floor(
+    `where archived = 0 and source <> 'exec' and cwd = ${sqliteQuote(worktreePath)} and coalesce(created_at_ms, created_at * 1000) >= ${Math.floor(
       notBeforeMs,
-    )}`,
+    )}${seedFilter}`,
     "order by coalesce(created_at_ms, created_at * 1000) desc limit 1;",
   ].join(" ");
   const result = spawnSync("sqlite3", [dbPath, query], {
@@ -225,16 +240,28 @@ const sleepSync = (ms) => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
-const waitForCodexThread = ({ cwd, worktreePath, notBeforeMs }) => {
-  const deadline = Date.now() + CODEX_OPEN_READBACK_TIMEOUT_MS;
+const waitForCodexThread = ({
+  cwd,
+  worktreePath,
+  notBeforeMs,
+  expectedFirstUserMessage = null,
+  breakOnMissingStateDb = true,
+  timeoutMs = CODEX_OPEN_READBACK_TIMEOUT_MS,
+}) => {
+  const deadline = Date.now() + timeoutMs;
   let lastDiagnostic = null;
   do {
-    const result = findCodexThreadForWorktree({ cwd, worktreePath, notBeforeMs });
+    const result = findCodexThreadForWorktree({
+      cwd,
+      worktreePath,
+      notBeforeMs,
+      expectedFirstUserMessage,
+    });
     if (result.threadId) {
       return result;
     }
     lastDiagnostic = result.diagnostic;
-    if (lastDiagnostic?.includes("state db was not found")) {
+    if (breakOnMissingStateDb && lastDiagnostic?.includes("state db was not found")) {
       break;
     }
     sleepSync(CODEX_OPEN_READBACK_POLL_MS);
@@ -243,7 +270,7 @@ const waitForCodexThread = ({ cwd, worktreePath, notBeforeMs }) => {
     threadId: null,
     diagnostic:
       lastDiagnostic ??
-      `No Codex thread was observed for cwd ${worktreePath} within ${CODEX_OPEN_READBACK_TIMEOUT_MS}ms.`,
+      `No Codex thread was observed for cwd ${worktreePath}${expectedFirstUserMessage === null ? "" : " with matching first user message"} within ${timeoutMs}ms.`,
   };
 };
 
@@ -258,11 +285,149 @@ const buildSkippedOpenInfo = (worktreePath) => ({
   newChatRequested: false,
   newChatTriggered: false,
   seedMessageRequested: false,
+  seedMessageAttempted: false,
   seedMessageSent: false,
   warning: null,
 });
 
-export const openCodexDesktop = ({
+const createCodexThreadViaAppServer = ({ worktreePath, seedMessage, sendSeedMessage }) =>
+  new Promise((resolve) => {
+    const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+      env: process.env,
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let threadId = null;
+
+    const finish = (value) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeout);
+      if (!child.killed) {
+        child.kill("SIGTERM");
+      }
+      resolve(value);
+    };
+
+    const send = (message) => {
+      child.stdin.write(`${JSON.stringify(message)}\n`);
+    };
+
+    const timeout = setTimeout(() => {
+      finish({
+        threadId: null,
+        diagnostic: `Codex app-server fallback timed out after ${CODEX_APP_SERVER_THREAD_TIMEOUT_MS}ms.`,
+      });
+    }, CODEX_APP_SERVER_THREAD_TIMEOUT_MS);
+
+    const handleLine = (line) => {
+      if (!line.trim()) {
+        return;
+      }
+      let message = null;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (message.id === 1 && message.result) {
+        send({
+          method: "thread/start",
+          id: 2,
+          params: {
+            cwd: worktreePath,
+            experimentalRawEvents: false,
+            persistExtendedHistory: true,
+          },
+        });
+        return;
+      }
+      if (message.id === 2 && message.result?.thread?.id) {
+        threadId = message.result.thread.id;
+        if (sendSeedMessage) {
+          send({
+            method: "turn/start",
+            id: 3,
+            params: {
+              threadId,
+              input: [
+                {
+                  type: "text",
+                  text: seedMessage ?? "",
+                  text_elements: [],
+                },
+              ],
+            },
+          });
+          return;
+        }
+        finish({
+          threadId,
+          diagnostic: "Codex app-server fallback created a thread for the worktree.",
+        });
+        return;
+      }
+      if (message.id === 3 && message.result?.turn) {
+        finish({
+          threadId,
+          diagnostic: "Codex app-server fallback created a thread and started the seed turn.",
+        });
+      }
+      if (message.error) {
+        finish({
+          threadId: null,
+          diagnostic: `Codex app-server fallback failed: ${JSON.stringify(message.error)}`,
+        });
+      }
+    };
+
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+      const lines = stdout.split(/\r?\n/);
+      stdout = lines.pop() ?? "";
+      for (const line of lines) {
+        handleLine(line);
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on("error", (error) => {
+      finish({
+        threadId: null,
+        diagnostic: `Codex app-server fallback failed: ${error.message}`,
+      });
+    });
+    child.on("close", () => {
+      if (!settled) {
+        finish({
+          threadId: null,
+          diagnostic: `Codex app-server fallback exited before creating a thread.${stderr ? ` stderr: ${stderr.trim()}` : ""}`,
+        });
+      }
+    });
+
+    send({
+      method: "initialize",
+      id: 1,
+      params: {
+        clientInfo: {
+          name: "gantt-bb-worktree-start",
+          version: "1",
+        },
+        capabilities: {
+          experimentalApi: true,
+        },
+      },
+    });
+  });
+
+export const openCodexDesktop = async ({
   worktreePath,
   requestNewChat,
   sendSeedMessage,
@@ -288,6 +453,7 @@ export const openCodexDesktop = ({
     newChatRequested: requestNewChat,
     newChatTriggered: false,
     seedMessageRequested: sendSeedMessage && requestNewChat,
+    seedMessageAttempted: false,
     seedMessageSent: false,
     warning: null,
   };
@@ -310,8 +476,9 @@ export const openCodexDesktop = ({
       'tell application "System Events"',
       '  if exists process "Codex" then',
       '    tell process "Codex"',
-      '      keystroke "n" using {command down}',
-      "      delay 0.45",
+      "      set frontmost to true",
+      '      click menu item "New Chat" of menu "File" of menu bar 1',
+      "      delay 0.7",
       "      if shouldSend then",
       "        set previousClipboard to the clipboard",
       "        set the clipboard to seedText",
@@ -346,7 +513,7 @@ export const openCodexDesktop = ({
     const triggerOk = !newChatTrigger.error && newChatTrigger.status === 0;
     result.newChatTriggered = triggerOk;
     if (triggerOk && sendSeedMessage) {
-      result.seedMessageSent = true;
+      result.seedMessageAttempted = true;
     }
     if (!triggerOk) {
       const stderr = newChatTrigger.stderr?.trim() ?? "";
@@ -361,19 +528,66 @@ export const openCodexDesktop = ({
     cwd: process.cwd(),
     worktreePath,
     notBeforeMs,
+    expectedFirstUserMessage:
+      requestNewChat && sendSeedMessage && result.seedMessageAttempted ? seedMessage ?? "" : null,
   });
   if (readBack.threadId) {
     result.openStatus = "verified";
     result.openedChat = true;
     result.opened = true;
     result.openThreadId = readBack.threadId;
-    result.openDiagnostics = "Codex thread read-back matched the created worktree cwd.";
+    if (result.seedMessageAttempted) {
+      result.seedMessageSent = true;
+    }
+    result.openDiagnostics = result.seedMessageAttempted
+      ? "Codex thread read-back matched the created worktree cwd and first user message."
+      : "Codex thread read-back matched the created worktree cwd.";
     return result;
+  }
+
+  if (requestNewChat) {
+    const fallback = await createCodexThreadViaAppServer({
+      worktreePath,
+      seedMessage,
+      sendSeedMessage,
+    });
+    if (fallback.threadId) {
+      const fallbackReadBack = waitForCodexThread({
+        cwd: process.cwd(),
+        worktreePath,
+        notBeforeMs,
+        expectedFirstUserMessage:
+          sendSeedMessage ? seedMessage ?? "" : null,
+        breakOnMissingStateDb: false,
+        timeoutMs: 5000,
+      });
+      if (fallbackReadBack.threadId) {
+        result.openStatus = "verified";
+        result.openedChat = true;
+        result.opened = openOk;
+        result.openThreadId = fallbackReadBack.threadId;
+        result.seedMessageAttempted = result.seedMessageAttempted || sendSeedMessage;
+        result.seedMessageSent = Boolean(sendSeedMessage);
+        result.openDiagnostics =
+          "Codex thread read-back matched the created worktree cwd after app-server fallback.";
+        result.warning = null;
+        return result;
+      }
+      result.openDiagnostics = fallbackReadBack.diagnostic ?? fallback.diagnostic;
+    }
+    result.openDiagnostics = [
+      readBack.diagnostic,
+      result.openDiagnostics,
+      fallback.diagnostic,
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 
   result.openStatus = "unverified";
   result.openDiagnostics =
-    readBack.diagnostic ??
+    result.openDiagnostics ||
+    readBack.diagnostic ||
     `No Codex thread was observed for cwd ${worktreePath} after a successful codex app launch attempt.`;
   result.warning =
     result.warning ??
@@ -679,7 +893,7 @@ const buildDependencyBootstrapRecord = (dependencyBootstrap, timestamp) => {
   };
 };
 
-const run = () => {
+const run = async () => {
   const args = parseArgs(process.argv.slice(2));
   if (process.env.STARTER_NO_OPEN === "1") {
     args.open = false;
@@ -893,7 +1107,7 @@ const run = () => {
   }
 
   const openInfo = args.open
-    ? openCodexDesktop({
+    ? await openCodexDesktop({
       worktreePath,
       requestNewChat: args.newChat,
       sendSeedMessage: args.sendSeedMessage,
@@ -946,7 +1160,7 @@ const run = () => {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    run();
+    await run();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[worktree-start] ${message}`);

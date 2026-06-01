@@ -55,7 +55,10 @@
     "agent-opt:validate": "node scripts/project-skill-optimizer.mjs validate-dataset --dataset .agent-optimization/datasets/codex-behavior",
     "agent-opt:score": "node scripts/project-skill-optimizer.mjs score --dataset .agent-optimization/datasets/codex-behavior",
     "agent-opt:compare": "node scripts/project-skill-optimizer.mjs compare --config .agent-optimization/configs/ganttbb-codex-behavior.json",
-    "agent-opt:capture": "node scripts/project-skill-optimizer.mjs capture-codex --dataset .agent-optimization/datasets/codex-behavior --score"
+    "agent-opt:capture": "node scripts/project-skill-optimizer.mjs capture-codex --dataset .agent-optimization/datasets/codex-behavior --score",
+    "agent-skills:audit": "node scripts/skill-cleaner.mjs",
+    "agent-skills:health": "node scripts/skill-cleaner.mjs --write-cards --health --state .agent-optimization/state/skill-health-state.json --out .agent-optimization/reports/skill-health.md",
+    "agent-skills:monitor": "node scripts/skill-cleaner.mjs --health --only-changed --state .agent-optimization/state/skill-monitor-state.json --out .agent-optimization/reports/skill-monitor.md"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

@@ -1,12 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
   buildDirtyTreeGuardLines,
   buildGoalSeedMessage,
   buildRetryTaskStartCommand,
   bootstrapWorktreeDb,
+  findCodexThreadForWorktree,
   openCodexDesktop,
   parseWorktreePorcelain,
   resolveTaskSeedMessage,
@@ -225,7 +227,7 @@ describe("worktree-start db bootstrap helpers", () => {
     expect(lines).toContain("[worktree-start] Рабочее дерево уже чистое; повторите команду без --allow-dirty.");
   });
 
-  it("reports Codex open attempt separately from verified chat creation", () => {
+  it("reports Codex open attempt separately from verified chat creation", async () => {
     const tempRoot = makeTempDir("worktree-start-codex-open-");
     const fakeBin = path.join(tempRoot, "bin");
     const fakeCodexHome = path.join(tempRoot, "codex-home");
@@ -244,7 +246,7 @@ describe("worktree-start db bootstrap helpers", () => {
       process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
       process.env.CODEX_HOME = fakeCodexHome;
 
-      const result = openCodexDesktop({
+      const result = await openCodexDesktop({
         worktreePath,
         requestNewChat: false,
         sendSeedMessage: false,
@@ -270,5 +272,280 @@ describe("worktree-start db bootstrap helpers", () => {
       }
       fs.rmSync(tempRoot, { recursive: true, force: true });
     }
+  });
+
+  it("does not report a seed message as sent without matching thread read-back", async () => {
+    const tempRoot = makeTempDir("worktree-start-seed-readback-");
+    const fakeBin = path.join(tempRoot, "bin");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const previousPath = process.env.PATH;
+    const previousCodexHome = process.env.CODEX_HOME;
+
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+    const fakeCodex = path.join(fakeBin, "codex");
+    fs.writeFileSync(fakeCodex, "#!/bin/sh\nexit 0\n", "utf8");
+    fs.chmodSync(fakeCodex, 0o755);
+    const fakeOsascript = path.join(fakeBin, "osascript");
+    fs.writeFileSync(fakeOsascript, "#!/bin/sh\nexit 0\n", "utf8");
+    fs.chmodSync(fakeOsascript, 0o755);
+
+    try {
+      process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
+      process.env.CODEX_HOME = fakeCodexHome;
+
+      const result = await openCodexDesktop({
+        worktreePath,
+        requestNewChat: true,
+        sendSeedMessage: true,
+        seedMessage: "Unique seed",
+      });
+
+      expect(result.newChatTriggered).toBe(true);
+      expect(result.seedMessageAttempted).toBe(true);
+      expect(result.seedMessageSent).toBe(false);
+      expect(result.openedChat).toBe(false);
+      expect(result.openStatus).toBe("unverified");
+      expect(result.openDiagnostics).toContain("Codex state db was not found");
+    } finally {
+      if (previousPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = previousPath;
+      }
+      if (previousCodexHome === undefined) {
+        delete process.env.CODEX_HOME;
+      } else {
+        process.env.CODEX_HOME = previousCodexHome;
+      }
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("does not use exec fallback when no seed message was requested", async () => {
+    const tempRoot = makeTempDir("worktree-start-no-seed-exec-");
+    const fakeBin = path.join(tempRoot, "bin");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const execMarker = path.join(tempRoot, "exec-called");
+    const previousPath = process.env.PATH;
+    const previousCodexHome = process.env.CODEX_HOME;
+
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+    const fakeCodex = path.join(fakeBin, "codex");
+    fs.writeFileSync(
+      fakeCodex,
+      [
+        "#!/bin/sh",
+        "if [ \"$1\" = \"app\" ]; then exit 0; fi",
+        "if [ \"$1\" = \"exec\" ]; then touch \"$EXEC_MARKER\"; exit 0; fi",
+        "exit 1",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(fakeCodex, 0o755);
+    const fakeOsascript = path.join(fakeBin, "osascript");
+    fs.writeFileSync(fakeOsascript, "#!/bin/sh\nexit 0\n", "utf8");
+    fs.chmodSync(fakeOsascript, 0o755);
+
+    try {
+      process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
+      process.env.CODEX_HOME = fakeCodexHome;
+      process.env.EXEC_MARKER = execMarker;
+
+      const result = await openCodexDesktop({
+        worktreePath,
+        requestNewChat: true,
+        sendSeedMessage: false,
+        seedMessage: null,
+      });
+
+      expect(result.openStatus).toBe("unverified");
+      expect(result.seedMessageAttempted).toBe(false);
+      expect(result.seedMessageSent).toBe(false);
+      expect(fs.existsSync(execMarker)).toBe(false);
+    } finally {
+      if (previousPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = previousPath;
+      }
+      if (previousCodexHome === undefined) {
+        delete process.env.CODEX_HOME;
+      } else {
+        process.env.CODEX_HOME = previousCodexHome;
+      }
+      delete process.env.EXEC_MARKER;
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("uses app-server fallback when Desktop automation does not create a matching thread", async () => {
+    const tempRoot = makeTempDir("worktree-start-app-server-fallback-");
+    const fakeBin = path.join(tempRoot, "bin");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const expectedSeed = "/goal App server fallback seed";
+    const previousPath = process.env.PATH;
+    const previousCodexHome = process.env.CODEX_HOME;
+
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+    const fakeCodex = path.join(fakeBin, "codex");
+    fs.writeFileSync(
+      fakeCodex,
+      [
+        "#!/usr/bin/env node",
+        "const fs = require('fs');",
+        "const cp = require('child_process');",
+        "const path = require('path');",
+        "const readline = require('readline');",
+        "const args = process.argv.slice(2);",
+        "if (args[0] === 'app') process.exit(0);",
+        "if (args[0] !== 'app-server') process.exit(1);",
+        "const q = (value) => `'${String(value).replace(/'/g, \"''\")}'`;",
+        "let cwd = null;",
+        "const rl = readline.createInterface({ input: process.stdin });",
+        "rl.on('line', (line) => {",
+        "  const message = JSON.parse(line);",
+        "  if (message.id === 1) { console.log(JSON.stringify({ id: 1, result: {} })); return; }",
+        "  if (message.id === 2) { cwd = message.params.cwd; console.log(JSON.stringify({ id: 2, result: { thread: { id: 'fallback-thread' } } })); return; }",
+        "  if (message.id === 3) {",
+        "    const prompt = message.params.input[0].text;",
+        "    const codexHome = process.env.CODEX_HOME;",
+        "    fs.mkdirSync(codexHome, { recursive: true });",
+        "    const dbPath = path.join(codexHome, 'state_1.sqlite');",
+        "    const sql = [",
+        "      'create table if not exists threads (id text, archived integer, source text, cwd text, created_at_ms integer, created_at integer, first_user_message text);',",
+        "      `insert into threads values ('fallback-thread', 0, 'vscode', ${q(cwd)}, ${Date.now()}, ${Math.floor(Date.now() / 1000)}, ${q(prompt)});`,",
+        "    ].join(' ');",
+        "    cp.spawnSync('sqlite3', [dbPath, sql]);",
+        "    console.log(JSON.stringify({ id: 3, result: { turn: { id: 'turn-1' } } }));",
+        "  }",
+        "});",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(fakeCodex, 0o755);
+    const fakeOsascript = path.join(fakeBin, "osascript");
+    fs.writeFileSync(fakeOsascript, "#!/bin/sh\nexit 0\n", "utf8");
+    fs.chmodSync(fakeOsascript, 0o755);
+
+    try {
+      process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
+      process.env.CODEX_HOME = fakeCodexHome;
+
+      const result = await openCodexDesktop({
+        worktreePath,
+        requestNewChat: true,
+        sendSeedMessage: true,
+        seedMessage: expectedSeed,
+      });
+
+      expect(result.openStatus).toBe("verified");
+      expect(result.openedChat).toBe(true);
+      expect(result.openThreadId).toBe("fallback-thread");
+      expect(result.seedMessageAttempted).toBe(true);
+      expect(result.seedMessageSent).toBe(true);
+      expect(result.openDiagnostics).toContain("app-server fallback");
+    } finally {
+      if (previousPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = previousPath;
+      }
+      if (previousCodexHome === undefined) {
+        delete process.env.CODEX_HOME;
+      } else {
+        process.env.CODEX_HOME = previousCodexHome;
+      }
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("matches seeded handoff read-back by cwd and first user message", () => {
+    const tempRoot = makeTempDir("worktree-start-thread-readback-");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const dbPath = path.join(fakeCodexHome, "state_1.sqlite");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const expectedSeed = "/goal Expected seed";
+    const otherSeed = "/goal Other seed";
+
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+
+    try {
+      const createSql = [
+        "create table threads (id text, archived integer, source text, cwd text, created_at_ms integer, created_at integer, first_user_message text);",
+        `insert into threads values ('expected-seed', 0, 'vscode', '${worktreePath.replace(/'/g, "''")}', 3000, 3, '${expectedSeed.replace(/'/g, "''")}');`,
+        `insert into threads values ('wrong-seed', 0, 'vscode', '${worktreePath.replace(/'/g, "''")}', 4000, 4, '${otherSeed.replace(/'/g, "''")}');`,
+      ].join(" ");
+      const sqliteResult = spawnSync("sqlite3", [dbPath, createSql], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(sqliteResult.status).toBe(0);
+
+      const result = findCodexThreadForWorktree({
+        cwd: tempRoot,
+        codexHome: fakeCodexHome,
+        worktreePath,
+        notBeforeMs: 1000,
+        expectedFirstUserMessage: expectedSeed,
+      });
+
+      expect(result.threadId).toBe("expected-seed");
+    } finally {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("does not treat codex exec state rows as visible Desktop handoff", () => {
+    const tempRoot = makeTempDir("worktree-start-thread-source-");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const dbPath = path.join(fakeCodexHome, "state_1.sqlite");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const expectedSeed = "/goal Expected seed";
+
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+
+    try {
+      const escapedWorktreePath = worktreePath.replace(/'/g, "''");
+      const escapedSeed = expectedSeed.replace(/'/g, "''");
+      const createSql = [
+        "create table threads (id text, archived integer, source text, cwd text, created_at_ms integer, created_at integer, first_user_message text);",
+        `insert into threads values ('exec-thread', 0, 'exec', '${escapedWorktreePath}', 3000, 3, '${escapedSeed}');`,
+      ].join(" ");
+      const sqliteResult = spawnSync("sqlite3", [dbPath, createSql], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(sqliteResult.status).toBe(0);
+
+      const result = findCodexThreadForWorktree({
+        cwd: tempRoot,
+        codexHome: fakeCodexHome,
+        worktreePath,
+        notBeforeMs: 1000,
+        expectedFirstUserMessage: expectedSeed,
+      });
+
+      expect(result.threadId).toBeNull();
+    } finally {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("uses the Codex New Chat menu item instead of Cmd+N", () => {
+    const source = fs.readFileSync(new URL("./worktree-start.mjs", import.meta.url), "utf8");
+
+    expect(source).toContain('click menu item "New Chat"');
+    expect(source).not.toContain('keystroke "n" using {command down}');
   });
 });

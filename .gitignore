@@ -72,6 +72,7 @@ src/app/page (*).tsx
 .agent-optimization/outputs/
 .agent-optimization/reports/
 .agent-optimization/responses/
+.agent-optimization/state/
 
 # Codex skills (keep BMAD entrypoints versioned)
 !.agents/
