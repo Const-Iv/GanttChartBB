@@ -60,6 +60,30 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 - `to-prd` как прямой publish в issue tracker: для GanttBB product-facing specs сначала применяются локальные блоки `Связь с charter проекта`, `JTBD / проблема`, `Job Story`, `User Stories`, `Критерии приемки`, `Метрика успеха`, а shared plans живут в `plans/` на русском.
 - `triage` как замена `STAR + profile data + repo-RAG`, TRIZ triggers, `Docs/qa-baseline.md` classification или Linear orchestrator state.
 
+## OpenClaw Skill Cleaner adapter
+
+`steipete/agent-scripts/skills/skill-cleaner` используется в GanttBB только как read-only hygiene audit для локальной Codex/OpenClaw skill-среды. Локальный вход: `npm run agent-skills:audit`; он пишет advisory report в ignored `.agent-optimization/reports/` и не удаляет skills, не редактирует `~/.codex/config.toml`, не меняет plugin cache и не применяет suggested descriptions автоматически.
+
+Разрешённый полезный слой:
+
+- `Skill Budget`: оценить стартовую цену model-visible skill list и увидеть, сколько места занимают descriptions.
+- `Description Candidates`: найти длинные descriptions и получить короткие candidate-формулировки для ручного review.
+- `Duplicates`: найти одинаковые names/body hash между личными Codex skills, plugin cache и repo-local `.agents/skills`.
+- `Unused Candidates`: включать только через явный `--include-logs`, потому что чтение локальных Codex/OpenClaw logs является приватным heuristic evidence, а не доказательством disposable skill.
+- `Trust Cards`: проверить, что все найденные skills имеют review-карточки в `.agent-optimization/skill-cards/`; high-attention targets остаются отдельным счетчиком риска.
+- `--write-cards`: создать только недостающие карточки со статусом `generated-review`, не перезаписывая ручные карточки и не меняя исходные skill roots.
+- `agent-skills:monitor`: постоянный read-only контроль после установки или обновления skills/plugins; смотрит изменение инвентаря, coverage и missing-счетчики без чтения session logs и без tracked-мутаций.
+- `agent-skills:health`: task-worktree режим, который дополнительно создает недостающие карточки.
+- `Root Summary`: понять, откуда именно загрузились skills и какие roots стоит проверить вручную.
+
+Не использовать без отдельного явного решения:
+
+- авто-delete/disable skills;
+- bulk edits в `~/.codex/skills`, `.codex/plugins/cache`, `.agents/skills` или `~/.codex/config.toml`;
+- публикацию полного отчета наружу, если он построен с `--include-logs`;
+- трактовку trust card как доказательства абсолютной безопасности или разрешение обходить eval/QA/owner review;
+- перенос upstream `SKILL.md` как mandatory GanttBB workflow без локального eval/spec покрытия.
+
 ## Маршрутная матрица
 
 | Ситуация | Основной Superpowers-навык | Локальное правило GanttBB | Ожидаемый результат |

@@ -20,6 +20,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/complexity-optimizer-routing.md` checks that `$complexity-optimizer` is invoked only for performance/scale/hot-path requests, stays report-first by default, and never replaces QA.
 `eval-specs/matt-pocock-skills-routing.md` checks that Matt Pocock skills are used only as a thin adapter layer and never replace the GanttBB conveyor, QA, Plan-mode, BMAD, Superpowers, TRIZ, or memory-bank rules.
 `eval-specs/project-skill-optimizer.md` checks that SkillOpt-style project skill optimization remains project-specific, validation-gated, and never auto-applies generated `best_skill.md` into GanttBB rules.
+`eval-specs/skill-cleaner-routing.md` checks that local skill audits and trust cards stay advisory, privacy-safe, and never become automatic delete/install/governance decisions.
 
 ## Retrieval Rules
 
@@ -42,6 +43,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | BMAD Quick Dev implementation-note behavior | `project-context.md`, `superpowers-routing.md`, `eval-specs/implementation-notes.md` | `code-rules.md`, `qa-playbook.md` | Keep non-trivial implementation decisions in the active spec artifact without duplicating QA/task history |
 | Goal Seed or `/goal` task handoff behavior | `project-context.md`, `code-rules.md`, `qa-playbook.md`, `eval-specs/goal-seed.md` | `superpowers-routing.md`, `product-charter.md` | New task chats receive a self-sufficient Goal Seed without bypassing conveyor, QA, safety, or eval rules |
 | SkillOpt-style project skill optimization | `codex-operating-playbook.md`, `code-rules.md`, `eval-specs/project-skill-optimizer.md` | `product-charter.md`, `project-context.md` | Optimize project-specific skill artifacts through local datasets and validation gates; do not auto-apply `best_skill.md` to governance rules |
+| Skill audit / trust-card review | `superpowers-routing.md`, `eval-specs/skill-cleaner-routing.md`, `.agent-optimization/README.md` | `code-rules.md`, `project-context.md` | Use advisory audit and trust cards for review; do not auto-delete skills or promote skills into governance |
 | Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
