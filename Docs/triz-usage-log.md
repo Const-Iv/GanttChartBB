@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-01 16:42:40 — TRIZ_TRIGGER
+- Task ID: 20260601-163927-1ffe
+- Branch: codex/20260601-163927-1ffe-testovyy-worktree-autoopen
+- Title: тестовый worktree autoopen
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["тестовый","worktree","autoopen"],"matches":[{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"тестовый"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"тестовый"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
 ## 2026-06-01 15:49:47 — TRIZ_TRIGGER
 - Task ID: 20260601-143235-c855
 - Branch: codex/20260601-143235-c855-skill-cleaner

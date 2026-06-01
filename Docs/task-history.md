@@ -21018,6 +21018,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-01 15:54:02
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9cb315027b86a11c6ca13f97e3ee470e50554967
+- autocommit_applied: true
+- autocommit_sha: 9cb315027b86a11c6ca13f97e3ee470e50554967
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-01 16:00:04
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-01 16:00:04
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: a843b9282a8a3ac7704aa86b2be68a6b393b756f
+- cleanup_status: done
+
 <!-- /TASK:20260601-143235-c855 -->
 
 ## Task 20260601-145451-3a2f — Auto Open Smoke
@@ -21130,4 +21158,171 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### CLEANUP — 2026-06-01 16:06:03
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+- empty_task_cleanup: true
+
+### FINISH — 2026-06-01 16:06:03
+- qa_attempts: 0
+- qa_final_status: -
+- commit_sha: -
+- cleanup_status: done
+- empty_task_cleanup: true
+
 <!-- /TASK:20260601-152432-496c -->
+
+## Task 20260601-155729-6277 — тест
+<!-- TASK:20260601-155729-6277 -->
+- Task ID: `20260601-155729-6277`
+- Title: тест
+- Branch: `codex/20260601-155729-6277-test`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-155729-6277/gantt-bb-skill-cleaner-test`
+- Created At: 2026-06-01 15:57:29
+- Base Ref: `origin/main`
+- Start SHA: `9cb315027b86a11c6ca13f97e3ee470e50554967`
+
+### START — 2026-06-01 15:57:29
+- task_id: 20260601-155729-6277
+- title: тест
+- branch: codex/20260601-155729-6277-test
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-155729-6277/gantt-bb-skill-cleaner-test
+- base_ref: origin/main
+- start_sha: 9cb315027b86a11c6ca13f97e3ee470e50554967
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: тест Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-06-01 16:00:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### CLEANUP — 2026-06-01 16:02:31
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+- empty_task_cleanup: true
+
+### FINISH — 2026-06-01 16:02:31
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: -
+- cleanup_status: done
+- empty_task_cleanup: true
+
+<!-- /TASK:20260601-155729-6277 -->
+
+## Task 20260601-161013-c5a1 — починить автооткрытие codex чата для worktree
+<!-- TASK:20260601-161013-c5a1 -->
+- Task ID: `20260601-161013-c5a1`
+- Title: починить автооткрытие codex чата для worktree
+- Branch: `codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-161013-c5a1/gantt-bb-pochinit-avtootkrytie-codex-chata-dlya-worktree`
+- Created At: 2026-06-01 16:10:14
+- Base Ref: `origin/main`
+- Start SHA: `9cb315027b86a11c6ca13f97e3ee470e50554967`
+
+### START — 2026-06-01 16:10:14
+- task_id: 20260601-161013-c5a1
+- title: починить автооткрытие codex чата для worktree
+- branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-161013-c5a1/gantt-bb-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- base_ref: origin/main
+- start_sha: 9cb315027b86a11c6ca13f97e3ee470e50554967
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: починить автооткрытие codex чата для worktree Задача пользователя: /goal реши проблему, Я хочу, чтобы было...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260601-161013-c5a1 -->
+
+## Task 20260601-163927-1ffe — тестовый worktree autoopen
+<!-- TASK:20260601-163927-1ffe -->
+- Task ID: `20260601-163927-1ffe`
+- Title: тестовый worktree autoopen
+- Branch: `codex/20260601-163927-1ffe-testovyy-worktree-autoopen`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260601-163927-1ffe/gantt-bb-testovyy-worktree-autoopen`
+- Created At: 2026-06-01 16:39:28
+- Base Ref: `origin/main`
+- Start SHA: `9cb315027b86a11c6ca13f97e3ee470e50554967`
+
+### START — 2026-06-01 16:39:28
+- task_id: 20260601-163927-1ffe
+- title: тестовый worktree autoopen
+- branch: codex/20260601-163927-1ffe-testovyy-worktree-autoopen
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260601-163927-1ffe/gantt-bb-testovyy-worktree-autoopen
+- base_ref: origin/main
+- start_sha: 9cb315027b86a11c6ca13f97e3ee470e50554967
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: тестовый worktree autoopen Задача пользователя: давай проверим [$worktree-create](/Users/constantine.ivshi...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-01 16:42:40
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["тестовый","worktree","autoopen"],"matches":[{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"тестовый"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"тестовый"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-01 16:42:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-01 16:42:43
+- qa_status: PASS
+- commit_sha: 483ca5547d28ebfe6c726f2b998986536b5f4dca
+- commit_message: Ver. 5.21 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-01 16:42:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260601-163927-1ffe-testovyy-worktree-autoopen
+- merge_commit_sha: be4bef6a4e55a7aac24ddd0f704ff5ffdad6e755
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260601-163927-1ffe -->
