@@ -69,7 +69,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^4.1.7",
     "babel-plugin-react-compiler": "1.0.0",
     "concurrently": "^9.1.2",
     "eslint": "^9",
@@ -77,6 +77,17 @@
     "playwright": "^1.58.2",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^2.1.6"
+    "vitest": "^4.1.7"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "9.0.8"
+    },
+    "ajv": "6.14.0",
+    "flatted": "3.4.2",
+    "minimatch": "3.1.5",
+    "picomatch": "4.0.4",
+    "postcss": "8.5.10",
+    "vite": "7.3.3"
   }
 }
