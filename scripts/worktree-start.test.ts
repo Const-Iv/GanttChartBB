@@ -7,6 +7,7 @@ import {
   buildGoalSeedMessage,
   buildRetryTaskStartCommand,
   bootstrapWorktreeDb,
+  openCodexDesktop,
   parseWorktreePorcelain,
   resolveTaskSeedMessage,
   resolveMainWorktreeDbPath,
@@ -222,5 +223,52 @@ describe("worktree-start db bootstrap helpers", () => {
 
     expect(lines[0]).toContain("--allow-dirty");
     expect(lines).toContain("[worktree-start] Рабочее дерево уже чистое; повторите команду без --allow-dirty.");
+  });
+
+  it("reports Codex open attempt separately from verified chat creation", () => {
+    const tempRoot = makeTempDir("worktree-start-codex-open-");
+    const fakeBin = path.join(tempRoot, "bin");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const previousPath = process.env.PATH;
+    const previousCodexHome = process.env.CODEX_HOME;
+
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+    const fakeCodex = path.join(fakeBin, "codex");
+    fs.writeFileSync(fakeCodex, "#!/bin/sh\nexit 0\n", "utf8");
+    fs.chmodSync(fakeCodex, 0o755);
+
+    try {
+      process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
+      process.env.CODEX_HOME = fakeCodexHome;
+
+      const result = openCodexDesktop({
+        worktreePath,
+        requestNewChat: false,
+        sendSeedMessage: false,
+        seedMessage: "Seed",
+      });
+
+      expect(result.openAttempted).toBe(true);
+      expect(result.openStatus).toBe("unverified");
+      expect(result.opened).toBe(false);
+      expect(result.openedChat).toBe(false);
+      expect(result.openThreadId).toBeNull();
+      expect(result.openDiagnostics).toContain("Codex state db was not found");
+    } finally {
+      if (previousPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = previousPath;
+      }
+      if (previousCodexHome === undefined) {
+        delete process.env.CODEX_HOME;
+      } else {
+        process.env.CODEX_HOME = previousCodexHome;
+      }
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 });

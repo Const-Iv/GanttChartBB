@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -26,6 +27,8 @@ import {
 const EXIT_DIRTY_TREE = 21;
 const EXIT_UNSUPPORTED_ALLOW_DIRTY = 22;
 const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
+const CODEX_OPEN_READBACK_TIMEOUT_MS = 5000;
+const CODEX_OPEN_READBACK_POLL_MS = 500;
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -153,12 +156,120 @@ const saveTaskState = (commonDir, branch, payload) => {
   return statePath;
 };
 
-const openCodexDesktop = ({
+const getCodexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+
+const findCodexStateDb = (codexHome = getCodexHome()) => {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(codexHome);
+  } catch {
+    return null;
+  }
+  const candidates = [];
+  for (const entry of entries) {
+    if (!/^state_\d+\.sqlite$/.test(entry)) {
+      continue;
+    }
+    const candidate = path.join(codexHome, entry);
+    try {
+      candidates.push({ path: candidate, mtimeMs: fs.statSync(candidate).mtimeMs });
+    } catch {
+      // Ignore files that disappear while Codex state is being updated.
+    }
+  }
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || b.path.localeCompare(a.path));
+  return candidates[0]?.path ?? null;
+};
+
+const sqliteQuote = (value) => `'${String(value).replace(/'/g, "''")}'`;
+
+export const findCodexThreadForWorktree = ({
+  cwd,
+  codexHome = getCodexHome(),
+  worktreePath,
+  notBeforeMs,
+}) => {
+  const dbPath = findCodexStateDb(codexHome);
+  if (!dbPath) {
+    return {
+      threadId: null,
+      diagnostic: `No Codex thread was observed for cwd ${worktreePath}: Codex state db was not found.`,
+    };
+  }
+  const query = [
+    "select id from threads",
+    `where archived = 0 and cwd = ${sqliteQuote(worktreePath)} and coalesce(created_at_ms, created_at * 1000) >= ${Math.floor(
+      notBeforeMs,
+    )}`,
+    "order by coalesce(created_at_ms, created_at * 1000) desc limit 1;",
+  ].join(" ");
+  const result = spawnSync("sqlite3", [dbPath, query], {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: process.env,
+  });
+  if (result.status !== 0 || result.error) {
+    return {
+      threadId: null,
+      diagnostic: `No Codex thread was observed for cwd ${worktreePath}: sqlite read-back failed (${String(
+        result.status ?? result.error?.message ?? "unknown",
+      )}).`,
+    };
+  }
+  const threadId = result.stdout.trim().split("\n").find(Boolean) ?? null;
+  return { threadId, diagnostic: null };
+};
+
+const sleepSync = (ms) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+const waitForCodexThread = ({ cwd, worktreePath, notBeforeMs }) => {
+  const deadline = Date.now() + CODEX_OPEN_READBACK_TIMEOUT_MS;
+  let lastDiagnostic = null;
+  do {
+    const result = findCodexThreadForWorktree({ cwd, worktreePath, notBeforeMs });
+    if (result.threadId) {
+      return result;
+    }
+    lastDiagnostic = result.diagnostic;
+    if (lastDiagnostic?.includes("state db was not found")) {
+      break;
+    }
+    sleepSync(CODEX_OPEN_READBACK_POLL_MS);
+  } while (Date.now() < deadline);
+  return {
+    threadId: null,
+    diagnostic:
+      lastDiagnostic ??
+      `No Codex thread was observed for cwd ${worktreePath} within ${CODEX_OPEN_READBACK_TIMEOUT_MS}ms.`,
+  };
+};
+
+const buildSkippedOpenInfo = (worktreePath) => ({
+  opened: false,
+  openAttempted: false,
+  openStatus: "skipped",
+  openedChat: false,
+  openThreadId: null,
+  openDiagnostics: "Codex auto-open skipped by --no-open or STARTER_NO_OPEN=1.",
+  openCommand: `codex app ${JSON.stringify(worktreePath)}`,
+  newChatRequested: false,
+  newChatTriggered: false,
+  seedMessageRequested: false,
+  seedMessageSent: false,
+  warning: null,
+});
+
+export const openCodexDesktop = ({
   worktreePath,
   requestNewChat,
   sendSeedMessage,
   seedMessage,
 }) => {
+  const openCommand = `codex app ${JSON.stringify(worktreePath)}`;
+  const notBeforeMs = Date.now() - 1000;
   const appOpen = spawnSync("codex", ["app", worktreePath], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
@@ -167,7 +278,13 @@ const openCodexDesktop = ({
 
   const openOk = !appOpen.error && appOpen.status === 0;
   const result = {
-    opened: openOk,
+    opened: false,
+    openAttempted: true,
+    openStatus: openOk ? "unverified" : "failed",
+    openedChat: false,
+    openThreadId: null,
+    openDiagnostics: null,
+    openCommand,
     newChatRequested: requestNewChat,
     newChatTriggered: false,
     seedMessageRequested: sendSeedMessage && requestNewChat,
@@ -178,69 +295,89 @@ const openCodexDesktop = ({
   if (!openOk) {
     const stderr = appOpen.stderr?.trim() ?? "";
     const reason = appOpen.error?.message || stderr || `exit ${String(appOpen.status)}`;
+    result.openDiagnostics = `codex app failed: ${reason}`;
     result.warning = `Cannot open Codex Desktop automatically: ${reason}`;
     return result;
   }
 
-  if (!requestNewChat) {
+  if (requestNewChat) {
+    const appleScript = [
+      "on run argv",
+      "  set shouldSend to (item 1 of argv) is equal to \"1\"",
+      "  set seedText to item 2 of argv",
+      'tell application "Codex" to activate',
+      "delay 0.7",
+      'tell application "System Events"',
+      '  if exists process "Codex" then',
+      '    tell process "Codex"',
+      '      keystroke "n" using {command down}',
+      "      delay 0.45",
+      "      if shouldSend then",
+      "        set previousClipboard to the clipboard",
+      "        set the clipboard to seedText",
+      "        delay 0.1",
+      '        keystroke "v" using {command down}',
+      "        delay 0.2",
+      "        key code 36",
+      "        delay 0.1",
+      "        set the clipboard to previousClipboard",
+      "      end if",
+      "    end tell",
+      "  end if",
+      "end tell",
+      "end run",
+    ].join("\n");
+
+    const newChatTrigger = spawnSync(
+      "osascript",
+      [
+        "-e",
+        appleScript,
+        sendSeedMessage ? "1" : "0",
+        seedMessage ?? "",
+      ],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        env: process.env,
+      },
+    );
+
+    const triggerOk = !newChatTrigger.error && newChatTrigger.status === 0;
+    result.newChatTriggered = triggerOk;
+    if (triggerOk && sendSeedMessage) {
+      result.seedMessageSent = true;
+    }
+    if (!triggerOk) {
+      const stderr = newChatTrigger.stderr?.trim() ?? "";
+      const reason = newChatTrigger.error?.message || stderr || `exit ${String(newChatTrigger.status)}`;
+      result.warning =
+        "Workspace opened, but automatic new-chat/message trigger failed. " +
+        `Open a new chat manually in path ${worktreePath}. Reason: ${reason}`;
+    }
+  }
+
+  const readBack = waitForCodexThread({
+    cwd: process.cwd(),
+    worktreePath,
+    notBeforeMs,
+  });
+  if (readBack.threadId) {
+    result.openStatus = "verified";
+    result.openedChat = true;
+    result.opened = true;
+    result.openThreadId = readBack.threadId;
+    result.openDiagnostics = "Codex thread read-back matched the created worktree cwd.";
     return result;
   }
 
-  const appleScript = [
-    "on run argv",
-    "  set shouldSend to (item 1 of argv) is equal to \"1\"",
-    "  set seedText to item 2 of argv",
-    'tell application "Codex" to activate',
-    "delay 0.7",
-    'tell application "System Events"',
-    '  if exists process "Codex" then',
-    '    tell process "Codex"',
-    '      keystroke "n" using {command down}',
-    "      delay 0.45",
-    "      if shouldSend then",
-    "        set previousClipboard to the clipboard",
-    "        set the clipboard to seedText",
-    "        delay 0.1",
-    '        keystroke "v" using {command down}',
-    "        delay 0.2",
-    "        key code 36",
-    "        delay 0.1",
-    "        set the clipboard to previousClipboard",
-    "      end if",
-    "    end tell",
-    "  end if",
-    "end tell",
-    "end run",
-  ].join("\n");
-
-  const newChatTrigger = spawnSync(
-    "osascript",
-    [
-      "-e",
-      appleScript,
-      sendSeedMessage ? "1" : "0",
-      seedMessage ?? "",
-    ],
-    {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: process.env,
-    },
-  );
-
-  const triggerOk = !newChatTrigger.error && newChatTrigger.status === 0;
-  result.newChatTriggered = triggerOk;
-  if (triggerOk && sendSeedMessage) {
-    result.seedMessageSent = true;
-  }
-  if (!triggerOk) {
-    const stderr = newChatTrigger.stderr?.trim() ?? "";
-    const reason = newChatTrigger.error?.message || stderr || `exit ${String(newChatTrigger.status)}`;
-    result.warning =
-      "Workspace opened, but automatic new-chat/message trigger failed. " +
-      `Open a new chat manually in path ${worktreePath}. Reason: ${reason}`;
-  }
-
+  result.openStatus = "unverified";
+  result.openDiagnostics =
+    readBack.diagnostic ??
+    `No Codex thread was observed for cwd ${worktreePath} after a successful codex app launch attempt.`;
+  result.warning =
+    result.warning ??
+    `Workspace open was attempted, but no Codex thread was observed for ${worktreePath}.`;
   return result;
 };
 
@@ -544,6 +681,9 @@ const buildDependencyBootstrapRecord = (dependencyBootstrap, timestamp) => {
 
 const run = () => {
   const args = parseArgs(process.argv.slice(2));
+  if (process.env.STARTER_NO_OPEN === "1") {
+    args.open = false;
+  }
   if (args.help) {
     printUsage();
     return;
@@ -752,15 +892,21 @@ const run = () => {
     );
   }
 
-  let openInfo = null;
-  if (args.open) {
-    openInfo = openCodexDesktop({
+  const openInfo = args.open
+    ? openCodexDesktop({
       worktreePath,
       requestNewChat: args.newChat,
       sendSeedMessage: args.sendSeedMessage,
       seedMessage: effectiveSeedMessage,
-    });
-  }
+    })
+    : buildSkippedOpenInfo(worktreePath);
+  statePayload.openAttempted = openInfo.openAttempted;
+  statePayload.openStatus = openInfo.openStatus;
+  statePayload.openedChat = openInfo.openedChat;
+  statePayload.openThreadId = openInfo.openThreadId;
+  statePayload.openDiagnostics = openInfo.openDiagnostics;
+  statePayload.openCommand = openInfo.openCommand;
+  saveTaskState(commonDir, branch, statePayload);
 
   console.log(
     JSON.stringify(
@@ -773,7 +919,15 @@ const run = () => {
         historyPath,
         dbBootstrap,
         openInfo,
-        nextStep: `Continue in new chat at ${worktreePath}.`,
+        openAttempted: openInfo.openAttempted,
+        openStatus: openInfo.openStatus,
+        openedChat: openInfo.openedChat,
+        openThreadId: openInfo.openThreadId,
+        openDiagnostics: openInfo.openDiagnostics,
+        openCommand: openInfo.openCommand,
+        nextStep: openInfo.openedChat
+          ? `Continue in verified Codex chat at ${worktreePath}.`
+          : `Continue manually in worktree at ${worktreePath}; Codex chat open status is ${openInfo.openStatus}.`,
       },
       null,
       2,

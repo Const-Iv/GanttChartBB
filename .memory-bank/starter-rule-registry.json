@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-05-18T11:17:40.000Z",
+  "updatedAt": "2026-06-01T09:41:51.827Z",
   "rules": [
     {
       "id": "starter.project-intake.mission-vision-project-level",
@@ -773,6 +773,39 @@
       "source": {
         "type": "owner-approved-plan",
         "note": "Token/context hygiene rules approved on 2026-05-13."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.conveyor.codex-open-readback",
+      "title": "Codex chat open requires thread read-back",
+      "text": "`task:start` и shared `$worktree-create` не должны считать запуск `codex app <worktreePath>` доказательством открытого Codex-чата. `openedChat=true` допустим только после read-back локального Codex thread state с exact `cwd` нового worktree; при отсутствии matching thread нужно сохранять и показывать `openAttempted`, `openStatus=unverified|failed|skipped`, `openDiagnostics`, `openCommand` и не выдавать успешный статус открытия.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        ".memory-bank/project-context.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md",
+        "scripts/README.md",
+        "skills/worktree-create/SKILL.md",
+        "scripts/worktree-start.mjs",
+        "scripts/lib/runtime.mjs",
+        "tests/integration/worktree-start-guards.test.mjs"
+      ],
+      "requiredFragments": [
+        "openedChat=true",
+        "read-back локального Codex thread state",
+        "exact `cwd` нового worktree",
+        "openStatus=unverified|failed|skipped",
+        "openDiagnostics",
+        "openCommand"
+      ],
+      "source": {
+        "type": "owner-approved-task",
+        "plan": "plans/2026-06-01-0930-codex-chat-open-verification.md",
+        "importedAt": "2026-06-01T09:30:00.000Z"
       },
       "sharePolicy": "required"
     }
