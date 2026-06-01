@@ -1,4 +1,4 @@
-import { collectSegmentWorkingDates, normalizeSegmentMetricValue } from "@/lib/gantt/segments";
+import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import type { Group, Resource, Task, TaskAssignment, WorkNorm } from "@/lib/types";

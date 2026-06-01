@@ -184,7 +184,6 @@ const normalizeSegmentStatus = (value) => {
 };
 
 const roundSegmentMetric = (value) => Math.round(value * 10) / 10;
-const roundPlannedDailyHours = (value) => Math.round(value * 100) / 100;
 
 const normalizeSegmentMetricValue = (value) => {
   if (value === null || value === undefined || value === "") return undefined;
@@ -192,8 +191,6 @@ const normalizeSegmentMetricValue = (value) => {
   if (!Number.isFinite(numeric)) return undefined;
   return roundSegmentMetric(Math.max(0, numeric));
 };
-
-const isDateKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 const normalizePlannedDailyHoursPayload = (value) => normalizeSharedPlannedDailyHours(value);
 

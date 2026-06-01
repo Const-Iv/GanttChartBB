@@ -351,28 +351,6 @@ const ensureQaE2EDependencies = ({ repoRoot, useIsolatedDb }) => {
   }
 };
 
-const runQaCleanupSweep = ({ repoRoot, baseUrl, includeLegacy = false, phase }) => {
-  const scriptPath = path.join(repoRoot, "scripts", "qa-cleanup-projects.mjs");
-  const args = [scriptPath, "--base-url", baseUrl];
-  if (includeLegacy) {
-    args.push("--include-legacy");
-  }
-
-  console.log(`[qa-e2e-isolated] QA cleanup sweep (${phase})`);
-  const result = spawnSync(process.execPath, args, {
-    cwd: repoRoot,
-    stdio: "inherit",
-    env: process.env,
-  });
-
-  if (result.error) {
-    throw new Error(`qa cleanup sweep failed to start: ${result.error.message}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`qa cleanup sweep failed (${result.status}) during ${phase}`);
-  }
-};
-
 const runQaCleanupByRegistry = ({ repoRoot, baseUrl, projectIdFile, phase }) => {
   const scriptPath = path.join(repoRoot, "scripts", "qa-cleanup-projects.mjs");
   const args = [scriptPath, "--base-url", baseUrl, "--project-id-file", projectIdFile];

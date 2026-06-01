@@ -2,24 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-06-01 11:19:28 — TRIZ_APPLIED
-- Task ID: 20260601-110423-0383
-- Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
-- Title: Fix npm audit vulnerabilities
-- Status: applied
-- Reasons: -
-- Summary: Применены принципы сегментации и обратной связи: audit fixes внесены только в package manifests/locks, generated backend/node_modules использован для runtime smoke и затем откатан из diff.
-- Details: {"applied_at":"2026-06-01 11:19:28"}
-
-## 2026-06-01 11:19:51 — TRIZ_TRIGGER
-- Task ID: 20260601-110423-0383
-- Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
-- Title: Fix npm audit vulnerabilities
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["audit","vulnerabilities","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"audit"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"audit"}]}}
-
 ## 2026-05-27 16:30:07 — TRIZ_TRIGGER
 - Task ID: 20260527-133955-4331
 - Branch: codex/20260527-133955-4331-codex-pro

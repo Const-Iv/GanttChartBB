@@ -193,7 +193,7 @@ const buildScenarioPreview = (
   context: ScenarioCalcContext,
   indexes: ScenarioCalcIndexes
 ): ScenarioCalcBuilt => {
-  const { resources, groups, projectStartDate, workNorms } = context;
+  const { groups, projectStartDate, workNorms } = context;
   const assignments: ScenarioPreviewAssignment[] = [];
   const tasks: Task[] = [];
 
@@ -315,7 +315,7 @@ const buildScenarioPreview = (
 };
 
 export const calculateScenarioMetrics = (lines: ScenarioLine[], context: ScenarioCalcContext): ScenarioMetrics => {
-  const { taskTypes, workNorms, resources, projectStartDate } = context;
+  const { workNorms, projectStartDate } = context;
   const indexes = buildScenarioCalcIndexes(context);
 
   let totalHours = 0;

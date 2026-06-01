@@ -254,14 +254,11 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     }
 
     const originalStart = task.startDate ? new Date(task.startDate) : null;
-    const earliestBeforeOriginal = new Date(earliestStartDate);
     // FIX: Для ASAP не используем originalStart, чтобы задача начиналась как можно раньше
     // Только для других типов ограничений (SNET, MSO и т.д.) применяем originalStart
     if (constraintType !== "ASAP" && originalStart && originalStart.getTime() > earliestStartDate.getTime()) {
       earliestStartDate = new Date(originalStart);
     }
-    const earliestBeforeAlign = new Date(earliestStartDate);
-
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
 
     const nextTask = syncShiftedTaskSegments(task, earliestStartDate);

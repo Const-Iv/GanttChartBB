@@ -7,7 +7,6 @@ import type {
   PeriodPlanKind,
   PeriodPlanPayloadSummary,
   PeriodPlanRange,
-  PeriodPlanTaskRow,
   PeriodPlanVersion,
   PeriodPlanVersionSummary,
   ProjectSnapshot,
@@ -366,50 +365,6 @@ const serializeResourceCalendar = (calendar: ResourceCalendar): ResourceCalendar
   ...calendar,
   exceptions: calendar.exceptions.map(serializeCalendarException),
 });
-
-const serializeScenarioCatalog = (catalog?: ScenarioCatalog | null): ScenarioCatalogDto | null => {
-  if (!catalog) return null;
-  return {
-    roles: catalog.roles,
-    taskTypes: catalog.taskTypes,
-    workNorms: catalog.workNorms,
-    resources: catalog.resources,
-    resourceRates: catalog.resourceRates.map(serializeResourceRate),
-    resourceLoads: (catalog.resourceLoads || []).map(serializeResourceLoad),
-    resourcePayments: (catalog.resourcePayments || []).map(serializeResourcePayment),
-    resourceCalendars: catalog.resourceCalendars.map(serializeResourceCalendar),
-  };
-};
-
-const deserializeScenarioCatalog = (catalog?: ScenarioCatalogDto | null): ScenarioCatalog | undefined => {
-  if (!catalog) return undefined;
-  return {
-    roles: catalog.roles,
-    taskTypes: catalog.taskTypes,
-    workNorms: catalog.workNorms,
-    resources: catalog.resources,
-    resourceRates: (catalog.resourceRates || []).map(entry => ({
-      ...entry,
-      effectiveDate: fromIsoRequired(entry.effectiveDate),
-    })),
-    resourceLoads: (catalog.resourceLoads || []).map(entry => ({
-      ...entry,
-      effectiveDate: fromIsoRequired(entry.effectiveDate),
-    })),
-    resourcePayments: (catalog.resourcePayments || []).map(payment => ({
-      ...payment,
-      date: fromIsoRequired(payment.date),
-    })),
-    resourceCalendars: (catalog.resourceCalendars || []).map(calendar => ({
-      ...calendar,
-      exceptions: (calendar.exceptions || []).map(exception => ({
-        ...exception,
-        startDate: fromIsoRequired(exception.startDate),
-        endDate: fromIsoRequired(exception.endDate),
-      })),
-    })),
-  };
-};
 
 const serializeReportingPeriod = (period: ReportingPeriod): ReportingPeriodDto => ({
   ...period,
@@ -835,16 +790,6 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectState
   const url = buildProjectUrl("/api/state", projectId);
   try {
     const response = await fetch(url);
-    const contentType = response.headers.get("content-type");
-    let bodyPreview = "";
-    if (!response.ok || !contentType || !contentType.includes("application/json")) {
-      try {
-        const text = await response.clone().text();
-        bodyPreview = text.slice(0, 160);
-      } catch (previewError) {
-        bodyPreview = "";
-      }
-    }
     if (!response.ok) return null;
     let payload: unknown;
     try {
