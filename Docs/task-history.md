@@ -20576,6 +20576,37 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-06-01 14:02:18
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, scripts/qa-e2e-isolated.mjs, src/app/_components/CrossProjectWorkload.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/scenarios/calculateScenarioMetrics.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/resourceAllocation.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["webright","qae2eisolated","components","crossprojectworkload","scenarios","calculatescenariometrics","schedule","calculateschedule","resourceallocation","helpers","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-01 14:02:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-01 14:02:20
+- qa_status: PASS
+- commit_sha: d5de988e610f77af06f5eadbc75f24f148c9fc5d
+- commit_message: Ver. 5.17 feat: implement task scope changes | билд прошел
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, scripts/qa-e2e-isolated.mjs, src/app/_components/CrossProjectWorkload.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/scenarios/calculateScenarioMetrics.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/resourceAllocation.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-01 14:02:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260601-105725-0d48-webright
+- merge_commit_sha: 8a230012e7e813d734f32038a1731b4413abcf85
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260601-105725-0d48 -->
 
 ## Task 20260601-110033-316d — Skill Cleaner
@@ -20769,5 +20800,33 @@
 - merge_commit_sha: d89f565a7ecdc81ab1a8d74ae8f5fdf3bd975c68
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-06-01 13:10:06
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b4225a46bee5639f6587736609137f7811a04278
+- autocommit_applied: true
+- autocommit_sha: b4225a46bee5639f6587736609137f7811a04278
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-01 13:10:14
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-01 13:10:14
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 158edb6ca46d0ec4b7fcc86e635761fb4509b468
+- cleanup_status: done
 
 <!-- /TASK:20260601-124259-ca9d -->
