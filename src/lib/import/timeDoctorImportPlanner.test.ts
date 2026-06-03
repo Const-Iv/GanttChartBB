@@ -11,6 +11,7 @@ import {
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
   getNextTimeDoctorImportStep,
+  hasBlockingTimeDoctorReviewDecisions,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
@@ -666,6 +667,223 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions).toHaveLength(1);
     expect(preview.decisions[0].selectedTargetTaskId).toBe("t-script-refresh-near");
     expect(preview.decisions[0].include).toBe(true);
+  });
+
+  it("выбирает буквальную задачу того же сотрудника поверх canonical/date-nearest совпадений", () => {
+    const courseGroup: Group = {
+      id: "g-course-3-3",
+      name: "Курс №3.3",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const otherCourseGroup: Group = {
+      id: "g-course-4-3",
+      name: "Курс №4.3",
+      color: "#111827",
+      isCollapsed: false,
+      order: 2,
+    };
+    const resources = [
+      createResource({ id: "r-evgeniya", firstName: "Evgeniya", lastName: "Bavarova", hourlyRate: 7 }),
+      createResource({ id: "r-polina", firstName: "Polina", lastName: "Efremova" }),
+    ];
+    const literalTask = createTask({
+      id: "task-scenario-1778243843150-239-2",
+      name: "3.3.2 Проверка слайдов",
+      groupId: courseGroup.id,
+      assignedResources: ["r-evgeniya"],
+      startDate: new Date("2026-06-09T19:00:00.000Z"),
+    });
+    const nearerCanonicalTask = createTask({
+      id: "t-evgeniya-broad-slides-review",
+      name: "3.3 Проверка слайдов",
+      groupId: courseGroup.id,
+      assignedResources: ["r-evgeniya"],
+      startDate: new Date("2026-06-01T00:00:00.000Z"),
+    });
+    const projectWideTask = createTask({
+      id: "task-scenario-1778243843150-359-3",
+      name: "3.3 Проверка слайдов",
+      groupId: otherCourseGroup.id,
+      assignedResources: ["r-polina"],
+      startDate: new Date("2026-06-01T00:00:00.000Z"),
+    });
+    const tasks = [literalTask, nearerCanonicalTask, projectWideTask];
+    const assignments = [
+      createAssignment({ taskId: literalTask.id, resourceId: "r-evgeniya" }),
+      createAssignment({ taskId: nearerCanonicalTask.id, resourceId: "r-evgeniya" }),
+      createAssignment({ taskId: projectWideTask.id, resourceId: "r-polina" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "3.3.2 Проверка слайдов", "Evgeniya Bavarova", "6/1/26", "0:12:57"]]),
+      fileName: "td-slides-review.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup, otherCourseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 01.06.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe(literalTask.id);
+    expect(preview.decisions[0].incomingDaily["2026-06-01"]).toBeCloseTo(777 / 3600, 8);
+    expect(preview.decisions[0].include).toBe(true);
+  });
+
+  it("не выбирает project-wide задачу другого сотрудника при неоднозначных буквальных совпадениях", () => {
+    const courseGroup: Group = {
+      id: "g-course-3-3",
+      name: "Курс №3.3",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const otherCourseGroup: Group = {
+      id: "g-course-4-3",
+      name: "Курс №4.3",
+      color: "#111827",
+      isCollapsed: false,
+      order: 2,
+    };
+    const resources = [
+      createResource({ id: "r-evgeniya", firstName: "Evgeniya", lastName: "Bavarova" }),
+      createResource({ id: "r-polina", firstName: "Polina", lastName: "Efremova" }),
+    ];
+    const firstLiteralTask = createTask({
+      id: "t-evgeniya-literal-a",
+      name: "3.3.2 Проверка слайдов",
+      groupId: courseGroup.id,
+      assignedResources: ["r-evgeniya"],
+      startDate: new Date("2026-06-09T00:00:00.000Z"),
+    });
+    const secondLiteralTask = createTask({
+      id: "t-evgeniya-literal-b",
+      name: "3.3.2 Проверка слайдов",
+      groupId: courseGroup.id,
+      assignedResources: ["r-evgeniya"],
+      startDate: new Date("2026-06-09T00:00:00.000Z"),
+    });
+    const projectWideTask = createTask({
+      id: "task-scenario-1778243843150-359-3",
+      name: "3.3 Проверка слайдов",
+      groupId: otherCourseGroup.id,
+      assignedResources: ["r-polina"],
+      startDate: new Date("2026-06-01T00:00:00.000Z"),
+    });
+    const tasks = [firstLiteralTask, secondLiteralTask, projectWideTask];
+    const assignments = [
+      createAssignment({ taskId: firstLiteralTask.id, resourceId: "r-evgeniya" }),
+      createAssignment({ taskId: secondLiteralTask.id, resourceId: "r-evgeniya" }),
+      createAssignment({ taskId: projectWideTask.id, resourceId: "r-polina" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "3.3.2 Проверка слайдов", "Evgeniya Bavarova", "6/1/26", "0:12:57"]]),
+      fileName: "td-slides-review-ambiguous.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup, otherCourseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 01.06.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+    expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).toEqual([
+      firstLiteralTask.id,
+      secondLiteralTask.id,
+    ]);
+  });
+
+  it("выбирает leaf Админ того же сотрудника по рабочему окну вместо parent/top-level дубля", () => {
+    const adminParent = createTask({
+      id: "task-admin-parent",
+      name: "Админ",
+      startDate: new Date("2026-04-28T19:00:00.000Z"),
+      duration: 4,
+      parentId: null,
+      isParent: true,
+      assignedResources: ["r-ilya"],
+    });
+    const directChild = createTask({
+      id: "task-admin-ilya-child",
+      name: "Админ",
+      startDate: new Date("2026-04-28T19:00:00.000Z"),
+      duration: 4,
+      parentId: adminParent.id,
+      level: 1,
+      assignedResources: ["r-ilya"],
+    });
+    const laterTopLevel = createTask({
+      id: "task-admin-ilya-later",
+      name: "Админ",
+      startDate: new Date("2026-05-06T19:00:00.000Z"),
+      duration: 1,
+      parentId: null,
+      assignedResources: ["r-ilya"],
+    });
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Админ", "Ilya Chernyshov", "4/28/26", "0:07:08"]]),
+      fileName: "td-admin-ilya.csv",
+      tasks: [adminParent, directChild, laterTopLevel],
+      assignments: [
+        createAssignment({ taskId: "task-admin-parent", resourceId: "r-ilya" }),
+        createAssignment({ taskId: "task-admin-ilya-child", resourceId: "r-ilya" }),
+        createAssignment({ taskId: "task-admin-ilya-later", resourceId: "r-ilya" }),
+      ],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-ilya", firstName: "Ilya", lastName: "Chernyshov" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 28.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).toEqual([
+      directChild.id,
+      laterTopLevel.id,
+    ]);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe(directChild.id);
+    expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).not.toContain(adminParent.id);
+  });
+
+  it("блокирует подтверждение включенной review-строки без выбранной задачи или явного создания новой", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Похожая задача", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-review-block.csv",
+      tasks: [createTask({ id: "t-similar", name: "Похожие задачи", assignedResources: ["r-1"] })],
+      assignments: [createAssignment({ taskId: "t-similar", resourceId: "r-1" })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const decision = {
+      ...preview.decisions[0],
+      include: true,
+      selectedTargetTaskId: null,
+      selectedCatalogTaskTypeId: null,
+      createNewTaskConfirmed: false,
+    };
+    const assessments = buildTimeDoctorDecisionAssessments({
+      preview: {
+        ...preview,
+        decisions: [decision],
+      },
+    });
+
+    expect(hasBlockingTimeDoctorReviewDecisions([decision], assessments)).toBe(true);
+    expect(
+      hasBlockingTimeDoctorReviewDecisions([{ ...decision, createNewTaskConfirmed: true }], assessments)
+    ).toBe(false);
   });
 
   it("нормализует структурный unknown TD-title в generic canonical и склеивает legacy target", () => {

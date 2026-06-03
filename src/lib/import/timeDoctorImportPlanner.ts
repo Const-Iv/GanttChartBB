@@ -63,6 +63,7 @@ export type TimeDoctorTaskMatchCandidate = {
   groupName: string;
   label: string;
   kind: "exact" | "similar" | "manual";
+  matchEvidence?: "literal" | "canonical" | "course-rule" | "name" | "similar" | "manual";
   score: number;
   scope: "resource" | "project" | "catalog";
   catalogTaskTypeId?: string;
@@ -94,6 +95,7 @@ export type TimeDoctorImportDecisionItem = {
   totalHours: number;
   selectedTargetTaskId: string | null;
   selectedCatalogTaskTypeId: string | null;
+  createNewTaskConfirmed?: boolean;
   targetCandidates: TimeDoctorTaskMatchCandidate[];
   include: boolean;
   canOverride: boolean;
@@ -238,6 +240,7 @@ type TaskMatchIndexEntry = {
   task: Task;
   groupName: string;
   groupKey: string;
+  literalTaskKeys: string[];
   taskKeys: string[];
 };
 
@@ -259,6 +262,7 @@ type TaskCandidateContext = {
   sourceTaskName: string;
   effectiveTaskName: string;
   sourceResourceName?: string;
+  sourceLiteralKeys: string[];
   sourceKeys: string[];
   sourceRuleMatch: TimeDoctorTitleRuleMatch | null;
 };
@@ -347,6 +351,19 @@ const buildTaskMatchKeys = (taskName: string, trailingSuffixName?: string) => {
       keys.add(stripped);
       buildTimeDoctorTitleMatchKeys(stripped).forEach(key => keys.add(key));
     }
+  }
+  return Array.from(keys);
+};
+
+const buildLiteralTaskMatchKeys = (taskName: string, trailingSuffixName?: string) => {
+  const taskKey = normalizeTaskMatchKey(taskName);
+  if (!taskKey) return [];
+
+  const keys = new Set<string>([taskKey]);
+  const suffixKey = normalizeTaskMatchKey(trailingSuffixName || "");
+  if (suffixKey) {
+    const stripped = stripTaskMatchSuffix(taskKey, suffixKey);
+    if (stripped) keys.add(stripped);
   }
   return Array.from(keys);
 };
@@ -483,6 +500,7 @@ const createTaskCandidateContext = ({
   sourceTaskName,
   effectiveTaskName,
   sourceResourceName,
+  sourceLiteralKeys: buildLiteralTaskMatchKeys(sourceTaskName, sourceResourceName),
   sourceKeys: buildSourceTaskMatchKeys({
     sourceTaskName,
     effectiveTaskName,
@@ -501,6 +519,9 @@ const buildTaskCandidateFromEntry = ({
   scope: "resource" | "project";
 }): TimeDoctorTaskMatchCandidate => {
   const { task, groupName, taskKeys } = entry;
+  const isLiteralKeyMatch =
+    context.sourceLiteralKeys.length > 0 &&
+    context.sourceLiteralKeys.some(sourceKey => entry.literalTaskKeys.includes(sourceKey));
   const isExactKeyMatch =
     context.sourceKeys.length > 0 &&
     context.sourceKeys.some(sourceKey => taskKeys.includes(sourceKey));
@@ -509,13 +530,14 @@ const buildTaskCandidateFromEntry = ({
     isTimeDoctorCourseGroupMatch(context.sourceRuleMatch, groupName) &&
     hasCompatibleTimeDoctorTailKey(taskKeys, context.sourceRuleMatch.taskTailKey);
 
-  if (isExactKeyMatch || isCourseRuleMatch) {
+  if (isLiteralKeyMatch || isExactKeyMatch || isCourseRuleMatch) {
     return {
       id: task.id,
       taskName: task.name,
       groupName,
       label: `${task.name} • ${groupName}`,
       kind: "exact",
+      matchEvidence: isLiteralKeyMatch ? "literal" : isExactKeyMatch ? "canonical" : "course-rule",
       score: 1,
       scope,
     };
@@ -529,6 +551,7 @@ const buildTaskCandidateFromEntry = ({
       groupName,
       label: `${task.name} • ${groupName}`,
       kind: "exact",
+      matchEvidence: "name",
       score: 1,
       scope,
     };
@@ -540,6 +563,7 @@ const buildTaskCandidateFromEntry = ({
       groupName,
       label: `${task.name} • ${groupName}`,
       kind: "similar",
+      matchEvidence: "similar",
       score: match.score,
       scope,
     };
@@ -551,6 +575,7 @@ const buildTaskCandidateFromEntry = ({
     groupName,
     label: `${task.name} • ${groupName}`,
     kind: "manual",
+    matchEvidence: "manual",
     score: match.score,
     scope,
   };
@@ -583,6 +608,7 @@ const buildManualTaskCandidateFromEntry = ({
     groupName: entry.groupName,
     label: `${entry.task.name} • ${entry.groupName}`,
     kind: "manual",
+    matchEvidence: "manual",
     score: 0,
     scope,
   };
@@ -593,9 +619,24 @@ const candidateKindRank = (candidate: Pick<TimeDoctorTaskMatchCandidate, "kind">
   return kindOrder[candidate.kind];
 };
 
+const candidateEvidenceRank = (candidate: Pick<TimeDoctorTaskMatchCandidate, "matchEvidence">) => {
+  const evidenceOrder = {
+    literal: 0,
+    canonical: 1,
+    "course-rule": 2,
+    name: 3,
+    similar: 4,
+    manual: 5,
+  } as const;
+  return candidate.matchEvidence ? evidenceOrder[candidate.matchEvidence] : 6;
+};
+
 const sortTaskCandidates = (left: TimeDoctorTaskMatchCandidate, right: TimeDoctorTaskMatchCandidate) => {
   if (candidateKindRank(left) !== candidateKindRank(right)) {
     return candidateKindRank(left) - candidateKindRank(right);
+  }
+  if (candidateEvidenceRank(left) !== candidateEvidenceRank(right)) {
+    return candidateEvidenceRank(left) - candidateEvidenceRank(right);
   }
   if (right.score !== left.score) return right.score - left.score;
   return left.taskName.localeCompare(right.taskName, "ru");
@@ -862,6 +903,7 @@ const buildTimeDoctorTaskMatchIndex = (
       task,
       groupName: groupsById.get(task.groupId)?.name || "—",
       groupKey: normalizeTaskMatchKey(groupsById.get(task.groupId)?.name || "—"),
+      literalTaskKeys: buildLiteralTaskMatchKeys(task.name),
       taskKeys: buildTaskMatchKeys(task.name),
     };
     entriesByTaskId.set(task.id, entry);
@@ -898,6 +940,7 @@ export const buildTimeDoctorTaskSearchIndex = (
       task,
       groupName: groupsById.get(task.groupId)?.name || "—",
       groupKey: normalizeTaskMatchKey(groupsById.get(task.groupId)?.name || "—"),
+      literalTaskKeys: buildLiteralTaskMatchKeys(task.name),
       taskKeys: buildTaskMatchKeys(task.name),
     };
     entriesByTaskId.set(task.id, entry);
@@ -1142,11 +1185,24 @@ const getTaskStartTime = (task: Task | undefined) => {
   return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
 };
 
-const pickNearestExactTargetTaskId = (
+const getTaskWorkingDateKeySet = (task: Task | undefined) => {
+  if (!task) return new Set<string>();
+  return new Set(getTaskWorkingDates(task).map(formatDateKey));
+};
+
+const pickDateSafeExactTargetTaskId = (
   candidates: TimeDoctorTaskMatchCandidate[],
   options?: { tasksById?: Map<string, Task>; dateKeys?: string[] }
 ) => {
   if (!options?.tasksById || !options.dateKeys || options.dateKeys.length === 0) return null;
+  const importDateKeys = new Set(options.dateKeys);
+  const coveredCandidates = candidates.filter(candidate => {
+    const workingDateKeys = getTaskWorkingDateKeySet(options.tasksById?.get(candidate.id));
+    return Array.from(importDateKeys).some(dateKey => workingDateKeys.has(dateKey));
+  });
+  if (coveredCandidates.length === 1) return coveredCandidates[0].id;
+  if (coveredCandidates.length > 1) return null;
+
   const importTimes = options.dateKeys
     .map(parseDateKeyTime)
     .filter((value): value is number => value !== null);
@@ -1167,6 +1223,9 @@ const pickNearestExactTargetTaskId = (
   return ranked[0].candidate.id;
 };
 
+const getLiteralExactCandidates = (candidates: TimeDoctorTaskMatchCandidate[]) =>
+  candidates.filter(candidate => candidate.kind === "exact" && candidate.matchEvidence === "literal");
+
 const pickAutoTargetTaskId = (
   candidates: TimeDoctorTaskMatchCandidate[],
   options?: { tasksById?: Map<string, Task>; dateKeys?: string[] }
@@ -1176,12 +1235,17 @@ const pickAutoTargetTaskId = (
     return !(candidate.scope === "project" && task?.status === "done");
   });
   const exactCandidates = autoEligibleCandidates.filter(candidate => candidate.kind === "exact");
+  const literalExactCandidates = getLiteralExactCandidates(exactCandidates);
   const highConfidenceSimilar = autoEligibleCandidates.filter(
     candidate => candidate.kind === "similar" && candidate.score >= HIGH_CONFIDENCE_MATCH_SCORE
   );
+  if (literalExactCandidates.length === 1) return literalExactCandidates[0].id;
+  if (literalExactCandidates.length > 1) {
+    return pickDateSafeExactTargetTaskId(literalExactCandidates, options);
+  }
   if (exactCandidates.length === 1) return exactCandidates[0].id;
   if (exactCandidates.length > 1) {
-    const nearestExactTargetTaskId = pickNearestExactTargetTaskId(exactCandidates, options);
+    const nearestExactTargetTaskId = pickDateSafeExactTargetTaskId(exactCandidates, options);
     if (nearestExactTargetTaskId) return nearestExactTargetTaskId;
   }
   if (exactCandidates.length === 0 && highConfidenceSimilar.length === 1) return highConfidenceSimilar[0].id;
@@ -1487,13 +1551,14 @@ export const recomputeTimeDoctorDecisionForResource = ({
   const nextGroupNameHint = nextSelectedTargetTaskId
     ? groupsById.get(tasksById.get(nextSelectedTargetTaskId)?.groupId || "")?.name || decision.groupNameHint
     : decision.groupNameHint;
-  const selectedTargetChanged = nextSelectedTargetTaskId !== decision.selectedTargetTaskId;
+    const selectedTargetChanged = nextSelectedTargetTaskId !== decision.selectedTargetTaskId;
 
   const nextDecisionBase: TimeDoctorImportDecisionItem = {
     ...decision,
     targetCandidates,
     selectedTargetTaskId: nextSelectedTargetTaskId,
     selectedCatalogTaskTypeId: selectedTargetChanged ? null : selectedCatalogTaskTypeId,
+    createNewTaskConfirmed: selectedTargetChanged || selectedCatalogTaskTypeId ? false : decision.createNewTaskConfirmed,
     collisionPolicy: selectedTargetChanged ? null : decision.collisionPolicy,
     groupNameHint: nextGroupNameHint,
   };
@@ -1588,6 +1653,14 @@ export const deriveTimeDoctorDecisionHeuristic = (
         skipReason: null,
       };
     }
+    if (decision.createNewTaskConfirmed) {
+      return {
+        suggestedInclude: true,
+        canOverride: true,
+        skipKind: null,
+        skipReason: null,
+      };
+    }
     const hasSimilarCandidates = decision.targetCandidates.some(candidate => candidate.kind === "similar");
     if (hasSimilarCandidates) {
       return {
@@ -1634,6 +1707,18 @@ export const deriveTimeDoctorDecisionHeuristic = (
     skipReason: null,
   };
 };
+
+export const hasBlockingTimeDoctorReviewDecisions = (
+  decisions: TimeDoctorImportDecisionItem[],
+  assessments: Map<string, Pick<TimeDoctorDecisionAssessment, "targetTask">>
+) =>
+  decisions.some(decision => {
+    if (!decision.include) return false;
+    const assessment = assessments.get(decision.id);
+    if (!assessment) return true;
+    if (getTimeDoctorDecisionReviewBucket(decision, assessment) !== "needs-review") return false;
+    return !decision.selectedTargetTaskId && !decision.selectedCatalogTaskTypeId && !decision.createNewTaskConfirmed;
+  });
 
 export const getTimeDoctorDecisionReviewBucket = (
   decision: TimeDoctorImportDecisionItem,
@@ -2029,7 +2114,8 @@ export const buildTimeDoctorImportPreview = ({
 
     const autoTargetOptions = { tasksById, dateKeys };
     const resourceAutoTargetTaskId = pickAutoTargetTaskId(candidates, autoTargetOptions);
-    const projectWideCandidates = resourceAutoTargetTaskId
+    const hasResourceLiteralCandidates = getLiteralExactCandidates(candidates).length > 0;
+    const projectWideCandidates = resourceAutoTargetTaskId || hasResourceLiteralCandidates
       ? []
       : buildProjectWideAutoTargetCandidates({
           sourceTaskName: grouped.taskName,
@@ -2077,6 +2163,7 @@ export const buildTimeDoctorImportPreview = ({
       ),
       selectedTargetTaskId,
       selectedCatalogTaskTypeId: null,
+      createNewTaskConfirmed: shouldCreateRecurringInstance,
       targetCandidates: candidates,
       include: !grouped.isForeignProject,
       canOverride: true,

@@ -117,6 +117,7 @@ import {
   type PlanFactPeriodRow,
 } from "@/lib/reconciliation";
 import {
+  collectBudgetActualFactDiagnostics,
   getAssignmentActualCost as getAssignmentActualCostModel,
   getAssignmentActualCostUntil as getAssignmentActualCostUntilModel,
   getAssignmentActualHours as getAssignmentActualHoursModel,
@@ -432,6 +433,7 @@ import {
   getNextTimeDoctorImportStep,
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
+  hasBlockingTimeDoctorReviewDecisions,
   recomputeTimeDoctorDecisionForResource,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
@@ -443,6 +445,10 @@ import {
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
 } from "@/lib/import/timeDoctorImportPlanner";
+import {
+  applyTimeDoctorParentActualRepairPlan,
+  buildTimeDoctorParentActualRepairPlan,
+} from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
   applyTimeDoctorActualWindow,
@@ -929,6 +935,7 @@ const roundHoursValue = (value: number, precision = 2) => {
 };
 const roundWorkHoursToMinute = (value: number) => Math.round(value * 60) / 60;
 const TIME_DOCTOR_IMPORTED_HOURS_PRECISION = 8;
+const TIME_DOCTOR_CREATE_NEW_TARGET_VALUE = "__create_new_task__";
 const buildDependencyOverlayKey = (
   successorId: string,
   predecessorId: string,
@@ -6749,7 +6756,12 @@ function ProjectApp() {
     updates: Partial<
       Pick<
         TimeDoctorImportDecisionItem,
-        "include" | "selectedTargetTaskId" | "selectedCatalogTaskTypeId" | "collisionPolicy" | "completionAction"
+        | "include"
+        | "selectedTargetTaskId"
+        | "selectedCatalogTaskTypeId"
+        | "createNewTaskConfirmed"
+        | "collisionPolicy"
+        | "completionAction"
       >
     >
   ) => {
@@ -6762,6 +6774,14 @@ function ProjectApp() {
           ...updates,
         };
         if ("selectedTargetTaskId" in updates || "selectedCatalogTaskTypeId" in updates) {
+          nextDecision.collisionPolicy = null;
+          if (updates.selectedTargetTaskId || updates.selectedCatalogTaskTypeId) {
+            nextDecision.createNewTaskConfirmed = false;
+          }
+        }
+        if (updates.createNewTaskConfirmed) {
+          nextDecision.selectedTargetTaskId = null;
+          nextDecision.selectedCatalogTaskTypeId = null;
           nextDecision.collisionPolicy = null;
         }
         const assessment = assessTimeDoctorDecision(nextDecision, prev);
@@ -7016,6 +7036,7 @@ function ProjectApp() {
         if (assessment.hasBlockingCollisionPolicy) return;
 
         if (!assessment.targetTask) {
+          if (!decision.createNewTaskConfirmed && !decision.selectedCatalogTaskTypeId) return;
           const dateKeys = Object.keys(assessment.mergedDaily).sort();
           if (dateKeys.length === 0) return;
           const schedule = buildTaskScheduleFromDates(dateKeys, { respectWorkingDays: false });
@@ -7251,6 +7272,7 @@ function ProjectApp() {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
+    if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
       currentStep: "tasks",
       newResourceCount: timeDoctorPreview.newResources.length,
@@ -7273,6 +7295,7 @@ function ProjectApp() {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
+    if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
       currentStep: "staff",
       newResourceCount: timeDoctorPreview.newResources.length,
@@ -7653,6 +7676,8 @@ function ProjectApp() {
       .slice(0, 64) || "Project";
 
   const formatDateKeyForDisplay = (value: string) => formatShortDateWithYear(parseProjectDateKey(value));
+  const formatBudgetFactDateKeyForDisplay = (value: string) =>
+    /^\d{4}-\d{2}-\d{2}$/u.test(value) ? formatDateKeyForDisplay(value) : "без даты";
   const formatScenarioReductionDays = (days: number) =>
     days > 0 ? `-${days} дн.` : "0 дн.";
 
@@ -16326,6 +16351,68 @@ function ProjectApp() {
 
   const budgetSummaryHoursDelta = budgetSummary.totalActualHours - budgetSummary.totalPlanHours;
 
+  const budgetActualFactDiagnostics = useMemo(
+    () =>
+      isBudgetTabActive
+        ? collectBudgetActualFactDiagnostics({
+            tasks: tasksData,
+            assignments,
+            resources,
+            cutoffDate: budgetComparisonCutoffDate,
+          })
+        : { countableHours: 0, unbudgetedHours: 0, unbudgetedFacts: [] },
+    [assignments, budgetComparisonCutoffDate, isBudgetTabActive, resources, tasksData]
+  );
+  const budgetParentActualRepairPlan = useMemo(
+    () =>
+      isBudgetTabActive
+        ? buildTimeDoctorParentActualRepairPlan({
+            tasks: tasksData,
+            assignments,
+            resources,
+          })
+        : { issues: [], repairableIssues: [], blockedIssues: [] },
+    [assignments, isBudgetTabActive, resources, tasksData]
+  );
+  const visibleBudgetUnbudgetedFacts = useMemo(
+    () => budgetActualFactDiagnostics.unbudgetedFacts.slice(0, 5),
+    [budgetActualFactDiagnostics.unbudgetedFacts]
+  );
+  const repairBudgetParentActuals = () => {
+    if (budgetParentActualRepairPlan.repairableIssues.length === 0) return;
+    const repairResult = applyTimeDoctorParentActualRepairPlan({
+      assignments,
+      repairPlan: budgetParentActualRepairPlan,
+    });
+    if (repairResult.repairedIssueIds.length === 0) return;
+
+    const affectedTaskIds = new Set<string>();
+    budgetParentActualRepairPlan.repairableIssues.forEach(issue => {
+      affectedTaskIds.add(issue.parentTaskId);
+      if (issue.targetTaskId) affectedTaskIds.add(issue.targetTaskId);
+    });
+
+    setAssignments(repairResult.assignments);
+    setTasksData(prevTasks =>
+      prevTasks.map(task => {
+        if (!affectedTaskIds.has(task.id)) return task;
+        const actualDaily = collectTaskActualDaily(task.id, repairResult.assignments);
+        if (Object.keys(actualDaily).length === 0) {
+          if (!task.isParent) return task;
+          const cleanedSegments = task.segments?.filter(segment => !/-actual-\d{4}-\d{2}-\d{2}$/u.test(segment.id));
+          return {
+            ...task,
+            actualStart: null,
+            actualFinish: null,
+            segments: cleanedSegments && cleanedSegments.length > 0 ? cleanedSegments : undefined,
+          };
+        }
+        if (task.isParent) return task;
+        return applyAutoProgressFromActual(applyTimeDoctorActualSegments(task, actualDaily), repairResult.assignments);
+      })
+    );
+  };
+
   const paymentReconciliation = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
     return buildPaymentReconciliation({
@@ -18825,6 +18912,13 @@ function ProjectApp() {
       return Boolean(assessment?.hasBlockingCollisionPolicy);
     });
   }, [timeDoctorDecisionAssessments, timeDoctorPreview]);
+  const timeDoctorHasBlockingReviewDecisions = useMemo(
+    () =>
+      timeDoctorPreview
+        ? hasBlockingTimeDoctorReviewDecisions(timeDoctorPreview.decisions, timeDoctorDecisionAssessments)
+        : false,
+    [timeDoctorDecisionAssessments, timeDoctorPreview]
+  );
   const timeDoctorHasBlockingColumnIssues = timeDoctorPreview?.hasBlockingColumnIssues ?? false;
   const timeDoctorIncludedDecisions = useMemo(
     () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => decision.include) : []),
@@ -19171,12 +19265,23 @@ function ProjectApp() {
       : [];
     const selectedCandidateValue = decision.selectedCatalogTaskTypeId
       ? `catalog-task-type:${decision.selectedCatalogTaskTypeId}`
-      : decision.selectedTargetTaskId ?? "";
+      : decision.createNewTaskConfirmed
+        ? TIME_DOCTOR_CREATE_NEW_TARGET_VALUE
+        : decision.selectedTargetTaskId ?? "";
     const selectTimeDoctorCandidate = (candidateId: string) => {
       if (!candidateId) {
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: null,
+          createNewTaskConfirmed: false,
+        });
+        return;
+      }
+      if (candidateId === TIME_DOCTOR_CREATE_NEW_TARGET_VALUE) {
+        updateTimeDoctorDecision(decision.id, {
+          selectedTargetTaskId: null,
+          selectedCatalogTaskTypeId: null,
+          createNewTaskConfirmed: true,
         });
         return;
       }
@@ -19185,12 +19290,14 @@ function ProjectApp() {
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: candidate.catalogTaskTypeId ?? null,
+          createNewTaskConfirmed: false,
         });
         return;
       }
       updateTimeDoctorDecision(decision.id, {
         selectedTargetTaskId: candidateId,
         selectedCatalogTaskTypeId: null,
+        createNewTaskConfirmed: false,
       });
     };
     const quickPickCandidates = visibleCandidates.slice(0, deferredSearchValue.trim().length > 0 ? 5 : 3);
@@ -19293,7 +19400,8 @@ function ProjectApp() {
                   onChange={(event) => selectTimeDoctorCandidate(event.target.value)}
                   className="w-full text-xs border border-brand-gray rounded px-2 py-1"
                 >
-                  <option value="">Создать новую задачу</option>
+                  <option value="">Выберите действие</option>
+                  <option value={TIME_DOCTOR_CREATE_NEW_TARGET_VALUE}>Создать новую задачу</option>
                   {visibleCandidates.map(candidate => (
                     <option key={candidate.id} value={candidate.id}>
                       {candidate.label}
@@ -21103,6 +21211,11 @@ function ProjectApp() {
                     следующему шагу невозможен.
                   </div>
                 )}
+                {timeDoctorHasBlockingReviewDecisions && (
+                  <div className="border border-red-200 bg-red-50 text-red-700 text-[11px] rounded-md px-3 py-2">
+                    Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку.
+                  </div>
+                )}
                 {timeDoctorPreview.newResources.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
                     Найдены новые сотрудники: {timeDoctorPreview.newResources.length}. После проверки задач откроется
@@ -21263,6 +21376,7 @@ function ProjectApp() {
                     disabled={
                       timeDoctorHasBlockingColumnIssues ||
                       timeDoctorHasBlockingCollisionPolicies ||
+                      timeDoctorHasBlockingReviewDecisions ||
                       isActionBusy("time-doctor-finalize-import")
                     }
                     aria-busy={isActionBusy("time-doctor-finalize-import")}
@@ -21394,7 +21508,12 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorStaff}
-                    disabled={timeDoctorHasBlockingColumnIssues || isActionBusy("time-doctor-finalize-import")}
+                    disabled={
+                      timeDoctorHasBlockingColumnIssues ||
+                      timeDoctorHasBlockingCollisionPolicies ||
+                      timeDoctorHasBlockingReviewDecisions ||
+                      isActionBusy("time-doctor-finalize-import")
+                    }
                     aria-busy={isActionBusy("time-doctor-finalize-import")}
                     className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
@@ -23993,6 +24112,55 @@ function ProjectApp() {
                 </div>
               </div>
             </div>
+
+            {budgetActualFactDiagnostics.unbudgetedFacts.length > 0 && (
+              <div
+                className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+                data-testid="budget-unbudgeted-actual-warning"
+              >
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div>
+                    <div className="font-semibold text-red-800">Есть факты вне бюджета</div>
+                    <div className="mt-1 text-[11px] leading-relaxed">
+                      Найдено {formatHoursValue(budgetActualFactDiagnostics.unbudgetedHours)} ч, которые сохранены в проекте,
+                      но не попали в строки Budget. Parent-задачи остаются контейнерами, поэтому такие часы нужно перенести на leaf-задачи.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="budget-repair-parent-actuals"
+                    onClick={repairBudgetParentActuals}
+                    disabled={budgetParentActualRepairPlan.repairableIssues.length === 0}
+                    className="inline-flex shrink-0 items-center justify-center rounded border border-red-300 bg-white px-3 py-1.5 text-[11px] font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Перенести безопасные факты ({budgetParentActualRepairPlan.repairableIssues.length})
+                  </button>
+                </div>
+                <div className="mt-3 divide-y divide-red-100 rounded border border-red-100 bg-white/70">
+                  {visibleBudgetUnbudgetedFacts.map((fact, index) => (
+                    <div
+                      key={`${fact.taskId}-${fact.resourceId}-${fact.dateKey}-${index}`}
+                      className="grid gap-1 px-3 py-2 text-[11px] md:grid-cols-[1fr_1fr_auto_auto]"
+                    >
+                      <span className="font-medium text-red-800">{fact.taskName}</span>
+                      <span>{fact.resourceName}</span>
+                      <span>{formatBudgetFactDateKeyForDisplay(fact.dateKey)}</span>
+                      <span className="text-right font-semibold">{formatHoursValue(fact.hours)} ч</span>
+                    </div>
+                  ))}
+                </div>
+                {budgetActualFactDiagnostics.unbudgetedFacts.length > visibleBudgetUnbudgetedFacts.length && (
+                  <div className="mt-2 text-[10px] text-red-700/80">
+                    И еще {budgetActualFactDiagnostics.unbudgetedFacts.length - visibleBudgetUnbudgetedFacts.length} факт(а).
+                  </div>
+                )}
+                {budgetParentActualRepairPlan.blockedIssues.length > 0 && (
+                  <div className="mt-2 text-[10px] text-red-700/80">
+                    Неоднозначные факты останутся в предупреждении до ручной проверки: {budgetParentActualRepairPlan.blockedIssues.length}.
+                  </div>
+                )}
+              </div>
+            )}
 
             {budgetSummary.groupRows.length > 0 && (
               <div className="bb-panel">
