@@ -21,6 +21,7 @@ import { DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZo
 
 const HOURS_PER_DAY = 8;
 const REPORTING_YEAR_ANCHOR_DATE = new Date(2026, 3, 1);
+export const DEFAULT_WEEKLY_PROJECT_MANAGER_NAME = "";
 
 export const createDefaultWeeklyProfile = (projectStartDate: Date): WeeklyReportProfile => ({
   id: "default",
@@ -28,7 +29,7 @@ export const createDefaultWeeklyProfile = (projectStartDate: Date): WeeklyReport
   finishLabel: "Готовность проекта",
   deadlineDate: null,
   overallProgressLabel: "Реализовано по проекту",
-  projectManagerName: "",
+  projectManagerName: DEFAULT_WEEKLY_PROJECT_MANAGER_NAME,
   idealConceptLabel: "ИК",
   idealConceptUrl: "",
   projectLinkLabel: "Проект",

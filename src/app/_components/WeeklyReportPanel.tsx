@@ -1,16 +1,21 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
+  buildDefaultCourseWeeklyLineConfig,
   buildGeneratedWeeklyReportEntry,
+  buildWeeklyCleanText,
   buildSuggestedWeeklyLineConfig,
   buildWeeklyArchiveMarkdown,
   buildWeeklyProfileFromEntry,
   buildWeeklyMarkdown,
   createEmptyWeeklyNarrative,
   parseLegacyWeeklyArchive,
+  resolveDefaultWeeklyProjectManager,
+  upsertWeeklyReportHistoryEntry,
   validateWeeklyReportSetup,
 } from "@/lib/reports/weeklyReports";
 import type {
@@ -35,42 +40,14 @@ type WeeklyReportPanelProps = {
   onWeeklyReportLineConfigChange: (config: WeeklyReportLineConfig[]) => void;
 };
 
-const mergeHistoryEntries = (
-  current: WeeklyReportHistoryEntry[],
-  nextEntry: WeeklyReportHistoryEntry
-) => {
-  const filtered = current.filter(
-    (entry) => !(entry.periodId === nextEntry.periodId && entry.source === nextEntry.source)
-  );
-  return [...filtered, nextEntry].sort((left, right) => right.rangeStartDate.getTime() - left.rangeStartDate.getTime());
+type NewLineDraft = {
+  title: string;
+  sourceType: WeeklyReportLineConfig["sourceType"];
+  sourceId: string;
 };
 
-const mergeImportedLegacyEntries = (
-  current: WeeklyReportHistoryEntry[],
-  imported: WeeklyReportHistoryEntry[]
-) => {
-  const generatedPeriods = new Set(
-    current.filter((entry) => entry.source === "generated").map((entry) => entry.periodId)
-  );
-  const legacyByPeriod = new Map(
-    current
-      .filter((entry) => entry.source === "legacy")
-      .map((entry) => [entry.periodId, entry] as const)
-  );
-
-  imported.forEach((entry) => {
-    if (generatedPeriods.has(entry.periodId)) return;
-    legacyByPeriod.set(entry.periodId, entry);
-  });
-
-  return [
-    ...current.filter((entry) => entry.source !== "legacy"),
-    ...Array.from(legacyByPeriod.values()),
-  ].sort((left, right) => right.rangeStartDate.getTime() - left.rangeStartDate.getTime());
-};
-
-const buildDownload = (filename: string, content: string) => {
-  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+const buildDownload = (filename: string, content: string, contentType = "text/markdown;charset=utf-8") => {
+  const blob = new Blob([content], { type: contentType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -78,6 +55,47 @@ const buildDownload = (filename: string, content: string) => {
   link.click();
   URL.revokeObjectURL(url);
 };
+
+const sanitizeFilename = (value: string) => normalizeFilenamePart(value || "weekly");
+
+const normalizeFilenamePart = (value: string) => value.trim().replace(/[\\/:*?"<>|]+/g, "-") || "weekly";
+
+const formatDateLabel = (date: Date | null) => {
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day}.${month}.${date.getFullYear()}`;
+};
+
+const parseDateKey = (value: string) => {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, (month || 1) - 1, day || 1);
+};
+
+const getLocalDayTime = (date: Date) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+const isDateInPeriod = (date: Date, period: ReportingPeriod) => {
+  const current = getLocalDayTime(date);
+  const start = getLocalDayTime(new Date(period.startDate));
+  const end = getLocalDayTime(new Date(period.endDate));
+  return current >= start && current <= end;
+};
+
+const splitNarrativeLines = (value: string) =>
+  value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+const mergeImportedLegacyEntries = (
+  current: WeeklyReportHistoryEntry[],
+  imported: WeeklyReportHistoryEntry[]
+) =>
+  imported.reduce(
+    (history, entry) => upsertWeeklyReportHistoryEntry(history, entry),
+    current
+  );
 
 const buildNextNarrative = (
   base: WeeklyReportNarrativeBlocks,
@@ -101,7 +119,12 @@ export default function WeeklyReportPanel({
 }: WeeklyReportPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedWeekId, setSelectedWeekId] = useState("");
+  const [selectedHistoryEntryId, setSelectedHistoryEntryId] = useState("");
+  const [newLineDraft, setNewLineDraft] = useState<NewLineDraft | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [dismissedRecommendations, setDismissedRecommendations] = useState<
+    Partial<Record<keyof WeeklyReportNarrativeBlocks, string[]>>
+  >({});
 
   const weekPeriods = useMemo(
     () =>
@@ -112,12 +135,65 @@ export default function WeeklyReportPanel({
     [reportingPeriods]
   );
 
+  const defaultCourseLineConfig = useMemo(
+    () => buildDefaultCourseWeeklyLineConfig(snapshot),
+    [snapshot]
+  );
+
+  const preferredWeekId = useMemo(() => {
+    const effectiveLineConfig = weeklyReportLineConfig.length > 0 ? weeklyReportLineConfig : defaultCourseLineConfig;
+    const groupIds = new Set(
+      effectiveLineConfig
+        .filter((line) => line.sourceType === "group")
+        .map((line) => line.sourceId)
+    );
+    const milestoneIds = new Set(
+      effectiveLineConfig
+        .filter((line) => line.sourceType === "milestone")
+        .map((line) => line.sourceId)
+    );
+    const reportTaskIds = new Set(
+      snapshot.tasksData
+        .filter((task) => !task.isParent && (groupIds.has(task.groupId) || milestoneIds.has(task.id)))
+        .map((task) => task.id)
+    );
+    const latestActualDate = snapshot.assignments.reduce<Date | null>((latest, assignment) => {
+      if (reportTaskIds.size > 0 && !reportTaskIds.has(assignment.taskId)) return latest;
+      if (!assignment.actualDaily || typeof assignment.actualDaily !== "object") return latest;
+
+      return Object.entries(assignment.actualDaily).reduce<Date | null>((innerLatest, [dateKey, hours]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return innerLatest;
+        if (typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0) return innerLatest;
+        const date = parseDateKey(dateKey);
+        if (Number.isNaN(date.getTime())) return innerLatest;
+        if (!innerLatest || date.getTime() > innerLatest.getTime()) return date;
+        return innerLatest;
+      }, latest);
+    }, null);
+
+    const periodWithActual = latestActualDate
+      ? weekPeriods.find((period) => isDateInPeriod(latestActualDate, period))
+      : null;
+    if (periodWithActual) return periodWithActual.id;
+
+    const today = new Date();
+    const currentPeriod = weekPeriods.find((period) => isDateInPeriod(today, period));
+    if (currentPeriod) return currentPeriod.id;
+
+    const todayTime = getLocalDayTime(today);
+    const latestPastPeriod = weekPeriods
+      .slice()
+      .reverse()
+      .find((period) => getLocalDayTime(new Date(period.startDate)) <= todayTime);
+    return latestPastPeriod?.id || weekPeriods[0]?.id || "";
+  }, [defaultCourseLineConfig, snapshot.assignments, snapshot.tasksData, weekPeriods, weeklyReportLineConfig]);
+
   const resolvedSelectedWeekId = useMemo(() => {
     if (selectedWeekId && weekPeriods.some((period) => period.id === selectedWeekId)) {
       return selectedWeekId;
     }
-    return weekPeriods[weekPeriods.length - 1]?.id || "";
-  }, [selectedWeekId, weekPeriods]);
+    return preferredWeekId;
+  }, [preferredWeekId, selectedWeekId, weekPeriods]);
 
   const selectedPeriod = useMemo(
     () => weekPeriods.find((period) => period.id === resolvedSelectedWeekId) || null,
@@ -125,10 +201,14 @@ export default function WeeklyReportPanel({
   );
 
   const resolvedProfile = useMemo<WeeklyReportProfile>(() => {
-    return (
-      weeklyProfile || buildWeeklyProfileFromEntry(null, snapshot.projectStartDate, projectId ? `/p/${projectId}` : "")
-    );
-  }, [projectId, snapshot.projectStartDate, weeklyProfile]);
+    const baseProfile =
+      weeklyProfile || buildWeeklyProfileFromEntry(null, snapshot.projectStartDate, projectId ? `/p/${projectId}` : "");
+    if (baseProfile.projectManagerName.trim()) return baseProfile;
+    return {
+      ...baseProfile,
+      projectManagerName: resolveDefaultWeeklyProjectManager(snapshot),
+    };
+  }, [projectId, snapshot, weeklyProfile]);
 
   const validationErrors = useMemo(
     () => validateWeeklyReportSetup(snapshot, resolvedProfile, weeklyReportLineConfig),
@@ -149,6 +229,11 @@ export default function WeeklyReportPanel({
         (entry) => entry.periodId === selectedPeriod?.id && entry.source === "legacy"
       ) || null,
     [selectedPeriod?.id, weeklyReportHistory]
+  );
+
+  const selectedHistoryEntry = useMemo(
+    () => weeklyReportHistory.find((entry) => entry.id === selectedHistoryEntryId) || null,
+    [selectedHistoryEntryId, weeklyReportHistory]
   );
 
   const generatedDraftState = useMemo(() => {
@@ -185,32 +270,61 @@ export default function WeeklyReportPanel({
 
   const generatedDraftEntry = generatedDraftState.entry;
   const generatedError = generatedDraftState.error;
-  const previewEntry = generatedDraftEntry || existingGeneratedEntry || existingLegacyEntry;
+  const previewEntry = selectedHistoryEntry || generatedDraftEntry || existingGeneratedEntry || existingLegacyEntry;
+  const editableGeneratedEntry =
+    selectedHistoryEntry && selectedHistoryEntry.source !== "generated"
+      ? null
+      : selectedHistoryEntry || generatedDraftEntry;
+  const inferredDeadlineDate = resolvedProfile.deadlineDate ? null : generatedDraftEntry?.snapshot?.deadlineDate || null;
 
   const syncGeneratedEntry = (entry: WeeklyReportHistoryEntry | null) => {
     if (!entry) return;
-    onWeeklyReportHistoryChange(mergeHistoryEntries(weeklyReportHistory, entry));
+    onWeeklyReportHistoryChange(upsertWeeklyReportHistoryEntry(weeklyReportHistory, entry));
+    setSelectedHistoryEntryId(entry.id);
   };
 
   const handleNarrativeChange = (key: keyof WeeklyReportNarrativeBlocks, value: string) => {
-    if (!generatedDraftEntry?.snapshot) return;
-    const nextNarrative = buildNextNarrative(generatedDraftEntry.narrative, key, value);
+    if (!editableGeneratedEntry?.snapshot) return;
+    const nextNarrative = buildNextNarrative(editableGeneratedEntry.narrative, key, value);
     syncGeneratedEntry({
-      ...generatedDraftEntry,
+      ...editableGeneratedEntry,
       narrative: nextNarrative,
       updatedAt: new Date(),
-      markdown: buildWeeklyMarkdown(generatedDraftEntry.snapshot, nextNarrative),
+      markdown: buildWeeklyMarkdown(editableGeneratedEntry.snapshot, nextNarrative),
     });
   };
 
+  const handleSaveGeneratedReport = () => {
+    syncGeneratedEntry(generatedDraftEntry);
+  };
+
   const handleApplyRecommendations = () => {
-    if (!generatedDraftEntry?.snapshot) return;
+    if (!editableGeneratedEntry?.snapshot) return;
     syncGeneratedEntry({
-      ...generatedDraftEntry,
-      narrative: generatedDraftEntry.recommendations,
+      ...editableGeneratedEntry,
+      narrative: editableGeneratedEntry.recommendations,
       updatedAt: new Date(),
-      markdown: buildWeeklyMarkdown(generatedDraftEntry.snapshot, generatedDraftEntry.recommendations),
+      markdown: buildWeeklyMarkdown(editableGeneratedEntry.snapshot, editableGeneratedEntry.recommendations),
     });
+  };
+
+  const handleAddRecommendationLine = (key: keyof WeeklyReportNarrativeBlocks, line: string) => {
+    const currentLines = splitNarrativeLines(displayedNarrative[key]);
+    if (currentLines.includes(line)) return;
+    handleNarrativeChange(key, [...currentLines, line].join("\n"));
+  };
+
+  const handleRemoveNarrativeLine = (key: keyof WeeklyReportNarrativeBlocks, line: string) => {
+    const nextLines = splitNarrativeLines(displayedNarrative[key]).filter((candidate) => candidate !== line);
+    handleNarrativeChange(key, nextLines.join("\n"));
+  };
+
+  const handleDismissRecommendationLine = (key: keyof WeeklyReportNarrativeBlocks, line: string) => {
+    setDismissedRecommendations((current) => ({
+      ...current,
+      [key]: [...(current[key] || []), line],
+    }));
+    handleRemoveNarrativeLine(key, line);
   };
 
   const handleProfileField = (key: keyof WeeklyReportProfile, value: string | Date | null) => {
@@ -230,17 +344,34 @@ export default function WeeklyReportPanel({
     );
   };
 
+  const getEditableLineConfigBase = () =>
+    weeklyReportLineConfig.length > 0 ? weeklyReportLineConfig : defaultCourseLineConfig;
+
   const handleAddLineConfig = () => {
+    if (newLineDraft) return;
+    setNewLineDraft({
+      title: "",
+      sourceType: "group",
+      sourceId: "",
+    });
+  };
+
+  const handleSaveNewLineConfig = () => {
+    if (!newLineDraft) return;
+    const title = newLineDraft.title.trim();
+    if (!title || !newLineDraft.sourceId) return;
+    const baseConfig = getEditableLineConfigBase();
     onWeeklyReportLineConfigChange([
-      ...weeklyReportLineConfig,
+      ...baseConfig,
       {
         id: `weekly-line-${Date.now()}`,
-        title: "",
-        sourceType: "group",
-        sourceId: "",
-        order: weeklyReportLineConfig.length,
+        title,
+        sourceType: newLineDraft.sourceType,
+        sourceId: newLineDraft.sourceId,
+        order: baseConfig.length,
       },
     ]);
+    setNewLineDraft(null);
   };
 
   const handleRemoveLineConfig = (lineId: string) => {
@@ -249,6 +380,19 @@ export default function WeeklyReportPanel({
         .filter((line) => line.id !== lineId)
         .map((line, index) => ({ ...line, order: index }))
     );
+  };
+
+  const handleRemovePreviewLine = (lineId: string) => {
+    const baseConfig = getEditableLineConfigBase();
+    onWeeklyReportLineConfigChange(
+      baseConfig
+        .filter((line) => line.id !== lineId)
+        .map((line, index) => ({ ...line, order: index }))
+    );
+  };
+
+  const handleFillCourseLineConfig = () => {
+    onWeeklyReportLineConfigChange(defaultCourseLineConfig);
   };
 
   const handleImportLegacyFile = async (file: File) => {
@@ -261,8 +405,7 @@ export default function WeeklyReportPanel({
         return;
       }
 
-      const mergedHistory = mergeImportedLegacyEntries(weeklyReportHistory, importedEntries);
-      onWeeklyReportHistoryChange(mergedHistory);
+      onWeeklyReportHistoryChange(mergeImportedLegacyEntries(weeklyReportHistory, importedEntries));
 
       const latestImported = importedEntries[0] || null;
       if (!weeklyProfile) {
@@ -273,28 +416,47 @@ export default function WeeklyReportPanel({
       if (weeklyReportLineConfig.length === 0) {
         onWeeklyReportLineConfigChange(buildSuggestedWeeklyLineConfig(snapshot, latestImported));
       }
+      if (latestImported) {
+        setSelectedHistoryEntryId(latestImported.id);
+        setSelectedWeekId(latestImported.periodId);
+      }
     } catch (error) {
       setImportError(error instanceof Error ? error.message : "Не удалось импортировать legacy markdown.");
     }
   };
 
+  const handleOpenHistoryEntry = (entry: WeeklyReportHistoryEntry) => {
+    setSelectedHistoryEntryId(entry.id);
+    setSelectedWeekId(entry.periodId);
+  };
+
   const handleDownloadWeekly = () => {
-    const entryToDownload = generatedDraftEntry || existingGeneratedEntry || existingLegacyEntry;
+    const entryToDownload = previewEntry;
     if (!entryToDownload) return;
-    if (generatedDraftEntry) {
+    if (!selectedHistoryEntry && generatedDraftEntry) {
       syncGeneratedEntry(generatedDraftEntry);
     }
-    const filename = `${snapshot.projectName}-weekly-${selectedPeriod?.id || "report"}.md`;
+    const filename = `${sanitizeFilename(snapshot.projectName)}-weekly-${entryToDownload.periodId || "report"}.md`;
     buildDownload(filename, entryToDownload.markdown);
   };
 
   const handleDownloadArchive = () => {
-    const entries = generatedDraftEntry
-      ? mergeHistoryEntries(weeklyReportHistory, generatedDraftEntry)
+    const entries = !selectedHistoryEntry && generatedDraftEntry
+      ? upsertWeeklyReportHistoryEntry(weeklyReportHistory, generatedDraftEntry)
       : weeklyReportHistory;
     const content = buildWeeklyArchiveMarkdown(entries);
     if (!content.trim()) return;
-    buildDownload(`${snapshot.projectName}-weekly-archive.md`, content);
+    buildDownload(`${sanitizeFilename(snapshot.projectName)}-weekly-archive.md`, content);
+  };
+
+  const handleDownloadHistoryEntry = (entry: WeeklyReportHistoryEntry) => {
+    const filename = `${sanitizeFilename(snapshot.projectName)}-weekly-${entry.periodId}.md`;
+    buildDownload(filename, entry.markdown);
+  };
+
+  const handleDownloadHistoryCleanText = (entry: WeeklyReportHistoryEntry) => {
+    const filename = `${sanitizeFilename(snapshot.projectName)}-weekly-${entry.periodId}-clean.txt`;
+    buildDownload(filename, buildWeeklyCleanText(entry.markdown), "text/plain;charset=utf-8");
   };
 
   const sourceOptions = useMemo(() => {
@@ -316,16 +478,77 @@ export default function WeeklyReportPanel({
     };
   }, [snapshot.groups, snapshot.tasksData]);
 
-  const displayedNarrative = generatedDraftEntry?.narrative || previewEntry?.narrative || createEmptyWeeklyNarrative();
-  const recommendationPreview = generatedDraftEntry?.recommendations || createEmptyWeeklyNarrative();
+  const displayedNarrative = previewEntry?.narrative || generatedDraftEntry?.narrative || createEmptyWeeklyNarrative();
+  const recommendationPreview =
+    editableGeneratedEntry?.recommendations ||
+    (!selectedHistoryEntry ? generatedDraftEntry?.recommendations : null) ||
+    createEmptyWeeklyNarrative();
+  const renderNarrativeEditor = (key: keyof WeeklyReportNarrativeBlocks, label: string) => {
+    const narrativeLines = splitNarrativeLines(displayedNarrative[key]);
+    const recommendationLines = splitNarrativeLines(recommendationPreview[key]).filter(
+      (line) => !(dismissedRecommendations[key] || []).includes(line) && !narrativeLines.includes(line)
+    );
+    return (
+      <label className="space-y-1">
+        <span className="text-[10px] font-semibold text-brand-black">{label}</span>
+        <textarea
+          value={displayedNarrative[key]}
+          onChange={(event) => handleNarrativeChange(key, event.target.value)}
+          disabled={!editableGeneratedEntry}
+          rows={6}
+          className="w-full rounded border border-brand-gray px-3 py-2 text-[10px] text-brand-black disabled:bg-surface-muted/50"
+        />
+        {narrativeLines.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {narrativeLines.map((line) => (
+              <button
+                key={`remove-${key}-${line}`}
+                type="button"
+                onClick={() => handleRemoveNarrativeLine(key, line)}
+                disabled={!editableGeneratedEntry}
+                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black/70 hover:bg-brand-gray/20 disabled:opacity-50"
+              >
+                Убрать: {line.replace(/^[🔥🥲🎯]\s*/u, "").slice(0, 42)}
+              </button>
+            ))}
+          </div>
+        )}
+        {recommendationLines.length > 0 && (
+          <div className="space-y-1 rounded border border-brand-gray/60 bg-surface-muted/40 p-2 text-[10px]">
+            <div className="font-semibold text-brand-black/60">Автопредложения</div>
+            {recommendationLines.map((line) => (
+              <div key={`rec-${key}-${line}`} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-brand-black/70">{line}</span>
+                <span className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleAddRecommendationLine(key, line)}
+                    disabled={!editableGeneratedEntry}
+                    className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                  >
+                    Добавить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDismissRecommendationLine(key, line)}
+                    disabled={!editableGeneratedEntry}
+                    className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                  >
+                    Отклонить
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </label>
+    );
+  };
 
   return (
     <div className="bb-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
         <span>weekly</span>
-        <span className="text-[10px] font-normal text-brand-black/60">
-          Импорт legacy md, автосборка метрик и выгрузка weekly/archive
-        </span>
       </div>
 
       <div className="p-4 space-y-4">
@@ -334,7 +557,10 @@ export default function WeeklyReportPanel({
             <span className="text-brand-black/60">Неделя</span>
             <select
               value={resolvedSelectedWeekId}
-              onChange={(event) => setSelectedWeekId(event.target.value)}
+              onChange={(event) => {
+                setSelectedHistoryEntryId("");
+                setSelectedWeekId(event.target.value);
+              }}
               className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
             >
               {weekPeriods.map((period) => (
@@ -364,15 +590,6 @@ export default function WeeklyReportPanel({
               event.currentTarget.value = "";
             }}
           />
-
-          <button
-            type="button"
-            onClick={handleApplyRecommendations}
-            disabled={!generatedDraftEntry}
-            className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
-          >
-            Подставить рекомендации
-          </button>
           <button
             type="button"
             onClick={handleDownloadWeekly}
@@ -426,6 +643,11 @@ export default function WeeklyReportPanel({
                   textClassName="text-[10px] text-brand-black"
                   format="long"
                 />
+                {inferredDeadlineDate && (
+                  <div className="text-[10px] text-brand-black/45">
+                    Если пусто: {formatDateLabel(inferredDeadlineDate)} по крайней задаче проекта
+                  </div>
+                )}
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Описание финиша</span>
@@ -476,17 +698,103 @@ export default function WeeklyReportPanel({
           </div>
 
           <div className="border border-brand-gray/60 rounded-md p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="text-[10px] font-semibold text-brand-black">Конфиг строк Вехи</div>
-              <button
-                type="button"
-                onClick={handleAddLineConfig}
-                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
-              >
-                Добавить строку
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[10px] font-semibold text-brand-black">Конфиг строк «Прогресс по курсам»</div>
+              <div className="flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  onClick={handleAddLineConfig}
+                  disabled={Boolean(newLineDraft)}
+                  className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                >
+                  Добавить строку
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFillCourseLineConfig}
+                  className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                >
+                  Заполнить курсы с прогрессом
+                </button>
+              </div>
             </div>
             <div className="space-y-2">
+              {weeklyReportLineConfig.length === 0 && (
+                <div className="space-y-2">
+                  <div className="text-[10px] text-brand-black/50">
+                    Сейчас отчёт автоматически использует первые 22 группы, но добавляет в прогресс только курсы с прогрессом больше 0%. Кнопка выше сохранит этот список в конфиг.
+                  </div>
+                  <div className="max-h-44 overflow-auto rounded border border-brand-gray/60 bg-surface-muted/30">
+                    {defaultCourseLineConfig.map((line) => {
+                      const sourceLabel = sourceOptions.group.find((option) => option.id === line.sourceId)?.label || line.sourceId;
+                      return (
+                        <div key={line.id} className="grid grid-cols-[36px_minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-brand-gray/40 px-2 py-1 text-[10px] last:border-b-0">
+                          <span className="text-brand-black/50">{line.order + 1}</span>
+                          <span className="font-semibold text-brand-black">{line.title}</span>
+                          <span className="truncate text-brand-black/60">{sourceLabel}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {newLineDraft && (
+                <div className="grid grid-cols-1 gap-2 rounded border border-brand-yellow/70 bg-brand-yellow/10 p-2 md:grid-cols-[36px_minmax(0,1fr)_120px_minmax(0,1fr)_auto]">
+                  <div className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/50">
+                    {getEditableLineConfigBase().length + 1}
+                  </div>
+                  <input
+                    type="text"
+                    value={newLineDraft.title}
+                    onChange={(event) => setNewLineDraft({ ...newLineDraft, title: event.target.value })}
+                    placeholder="Название строки"
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  />
+                  <select
+                    value={newLineDraft.sourceType}
+                    onChange={(event) =>
+                      setNewLineDraft({
+                        ...newLineDraft,
+                        sourceType: event.target.value as WeeklyReportLineConfig["sourceType"],
+                        sourceId: "",
+                      })
+                    }
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  >
+                    <option value="group">group</option>
+                    <option value="milestone">milestone</option>
+                  </select>
+                  <select
+                    value={newLineDraft.sourceId}
+                    onChange={(event) => setNewLineDraft({ ...newLineDraft, sourceId: event.target.value })}
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  >
+                    <option value="">— выбрать источник —</option>
+                    {sourceOptions[newLineDraft.sourceType].map((option) => (
+                      <option key={`new-${option.type}-${option.id}`} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={handleSaveNewLineConfig}
+                      disabled={!newLineDraft.title.trim() || !newLineDraft.sourceId}
+                      className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                    >
+                      Сохранить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewLineDraft(null)}
+                      className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                </div>
+              )}
               {weeklyReportLineConfig.map((line, index) => (
                 <div key={line.id} className="grid grid-cols-1 md:grid-cols-[36px_minmax(0,1fr)_120px_minmax(0,1fr)_auto] gap-2">
                   <input
@@ -531,11 +839,6 @@ export default function WeeklyReportPanel({
                   </button>
                 </div>
               ))}
-              {weeklyReportLineConfig.length === 0 && (
-                <div className="text-[10px] text-brand-black/40">
-                  После импорта legacy md можно автозаполнить строки, либо собрать конфиг вручную.
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -570,17 +873,29 @@ export default function WeeklyReportPanel({
 
             <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                Вехи
+                Прогресс по курсам
               </div>
               <div className="divide-y divide-brand-gray/60">
                 {previewEntry.snapshot.lineSnapshots.map((line) => (
-                  <div key={line.configId} className="flex items-center justify-between gap-4 px-4 py-2 text-[10px]">
-                    <div className="text-brand-black">
+                  <div
+                    key={line.configId}
+                    className="grid grid-cols-[minmax(0,1fr)_56px_28px] items-center gap-2 px-4 py-2 text-[10px]"
+                  >
+                    <div className="min-w-0 text-brand-black">
                       <span>{line.status === "done" ? "✅" : "▶️"}</span>{" "}
                       <span>{line.title}</span>
                       <span className="text-brand-black/60"> ({line.comment})</span>
                     </div>
-                    <div className="text-brand-black/70">{line.progressPercent.toFixed(1)}%</div>
+                    <div className="text-right text-brand-black/70">{line.progressPercent.toFixed(1)}%</div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePreviewLine(line.configId)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded border border-brand-gray text-brand-black/60 hover:bg-red-50 hover:text-red-600"
+                      title="Удалить строку прогресса"
+                      aria-label={`Удалить строку прогресса ${line.title}`}
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -588,62 +903,73 @@ export default function WeeklyReportPanel({
           </div>
         )}
 
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={handleApplyRecommendations}
+            disabled={!editableGeneratedEntry}
+            className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+          >
+            Обновить рекомендации
+          </button>
+        </div>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold text-brand-black">Хорошие новости</span>
-            <textarea
-              value={displayedNarrative.goodNews}
-              onChange={(event) => handleNarrativeChange("goodNews", event.target.value)}
-              disabled={!generatedDraftEntry}
-              rows={6}
-              className="w-full rounded border border-brand-gray px-3 py-2 text-[10px] text-brand-black disabled:bg-surface-muted/50"
-            />
-            {recommendationPreview.goodNews && (
-              <div className="text-[10px] text-brand-black/50">Рекомендация: {recommendationPreview.goodNews}</div>
-            )}
-          </label>
+          {renderNarrativeEditor("goodNews", "Хорошие новости")}
+          {renderNarrativeEditor("challenges", "С чем справляемся")}
+          {renderNarrativeEditor("nextGoals", "Ключевые цели")}
+          {renderNarrativeEditor("conclusions", "Выводы")}
+        </div>
 
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold text-brand-black">С чем справляемся</span>
-            <textarea
-              value={displayedNarrative.challenges}
-              onChange={(event) => handleNarrativeChange("challenges", event.target.value)}
+        <div className="bb-panel">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+            <span>История weekly</span>
+            <button
+              type="button"
+              onClick={handleSaveGeneratedReport}
               disabled={!generatedDraftEntry}
-              rows={6}
-              className="w-full rounded border border-brand-gray px-3 py-2 text-[10px] text-brand-black disabled:bg-surface-muted/50"
-            />
-            {recommendationPreview.challenges && (
-              <div className="text-[10px] text-brand-black/50">Рекомендация: {recommendationPreview.challenges}</div>
+              className="rounded border border-brand-gray bg-white px-3 py-1.5 text-[10px] font-normal text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+            >
+              Сохранить отчет в историю
+            </button>
+          </div>
+          <div className="divide-y divide-brand-gray/60">
+            {weeklyReportHistory.length === 0 && (
+              <div className="px-4 py-2 text-[10px] text-brand-black/50">
+                Сохраненных weekly-отчетов пока нет.
+              </div>
             )}
-          </label>
-
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold text-brand-black">Ключевые цели</span>
-            <textarea
-              value={displayedNarrative.nextGoals}
-              onChange={(event) => handleNarrativeChange("nextGoals", event.target.value)}
-              disabled={!generatedDraftEntry}
-              rows={6}
-              className="w-full rounded border border-brand-gray px-3 py-2 text-[10px] text-brand-black disabled:bg-surface-muted/50"
-            />
-            {recommendationPreview.nextGoals && (
-              <div className="text-[10px] text-brand-black/50">Рекомендация: {recommendationPreview.nextGoals}</div>
-            )}
-          </label>
-
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold text-brand-black">Выводы</span>
-            <textarea
-              value={displayedNarrative.conclusions}
-              onChange={(event) => handleNarrativeChange("conclusions", event.target.value)}
-              disabled={!generatedDraftEntry}
-              rows={6}
-              className="w-full rounded border border-brand-gray px-3 py-2 text-[10px] text-brand-black disabled:bg-surface-muted/50"
-            />
-            {recommendationPreview.conclusions && (
-              <div className="text-[10px] text-brand-black/50">Рекомендация: {recommendationPreview.conclusions}</div>
-            )}
-          </label>
+            {weeklyReportHistory.map((entry) => (
+              <div key={`${entry.source}-${entry.periodId}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-[10px]">
+                <div className="text-brand-black">
+                  <span className="font-semibold">{entry.periodLabel}</span>{" "}
+                  <span className="text-brand-black/50">({entry.source === "generated" ? "generated" : "legacy"})</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenHistoryEntry(entry)}
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                  >
+                    Открыть
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadHistoryEntry(entry)}
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                  >
+                    Скачать md
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadHistoryCleanText(entry)}
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
+                  >
+                    Скачать очищенный txt
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="space-y-1">
