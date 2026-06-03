@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  createDefaultWeeklyProfile,
+} from "@/lib/initialState";
+import {
+  buildDefaultCourseWeeklyLineConfig,
   buildGeneratedWeeklyReportEntry,
+  buildWeeklyComputedSnapshot,
+  buildWeeklyCleanText,
   buildWeeklyArchiveMarkdown,
+  buildWeeklyMarkdown,
   buildWeeklyProfileFromEntry,
   parseLegacyWeeklyArchive,
+  resolveDefaultWeeklyProjectManager,
+  upsertWeeklyReportHistoryEntry,
   validateWeeklyReportSetup,
 } from "@/lib/reports/weeklyReports";
 import type {
@@ -162,6 +171,9 @@ const createSnapshot = (): ProjectSnapshot => ({
   projectName: "Business Booster 6.0",
 });
 
+const formatLocalDateKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
 const weeklyProfile: WeeklyReportProfile = {
   id: "default",
   kickoffDate: new Date(2025, 2, 28),
@@ -202,9 +214,15 @@ describe("weeklyReports", () => {
     expect(entry.snapshot?.lineSnapshots[0].status).toBe("done");
     expect(entry.snapshot?.lineSnapshots[1].status).toBe("in-progress");
     expect(entry.recommendations.goodNews).toContain("Курс 16");
-    expect(entry.markdown).toContain("##### 09.03.2026 - 15.03.2026");
+    expect(entry.recommendations.challenges).toContain("🥲");
+    expect(entry.recommendations.challenges).toContain("Проблема:");
+    expect(entry.recommendations.challenges).toContain("Данные:");
+    expect(entry.recommendations.challenges).toContain("Решение:");
+    expect(entry.markdown).toContain("09.03.2026 - 15.03.2026");
+    expect(entry.markdown).not.toContain("##### 09.03.2026 - 15.03.2026");
     expect(entry.markdown).toContain("**Business Booster 6.0**");
-    expect(entry.markdown).toContain("Вехи:");
+    expect(entry.markdown).toContain("Прогресс по курсам:");
+    expect(entry.markdown).not.toContain("Вехи:");
     expect(entry.markdown).toContain("Ключевые цели на будущую неделю:");
   });
 
@@ -274,9 +292,47 @@ describe("weeklyReports", () => {
     });
 
     const archive = buildWeeklyArchiveMarkdown([entryA, entryB]);
-    expect(archive.indexOf("##### 09.03.2026 - 15.03.2026")).toBeLessThan(
-      archive.indexOf("##### 02.03.2026 - 08.03.2026")
+    expect(archive.indexOf("09.03.2026 - 15.03.2026")).toBeLessThan(
+      archive.indexOf("02.03.2026 - 08.03.2026")
     );
+  });
+
+  it("updates generated weekly history without removing legacy entry for the same period", () => {
+    const firstEntry = buildGeneratedWeeklyReportEntry({
+      snapshot: createSnapshot(),
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig,
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 9, 0, 0),
+    });
+    const updatedEntry = {
+      ...firstEntry,
+      updatedAt: new Date(2026, 2, 15, 12, 0, 0),
+      narrative: {
+        ...firstEntry.narrative,
+        goodNews: "🔥Обновили отчет",
+      },
+      markdown: `${firstEntry.markdown}\n\nОбновлено`,
+    };
+    const legacyEntry = {
+      ...firstEntry,
+      id: "legacy-week-2",
+      source: "legacy" as const,
+      markdown: "legacy markdown",
+    };
+
+    const history = upsertWeeklyReportHistoryEntry(
+      upsertWeeklyReportHistoryEntry([legacyEntry], firstEntry),
+      updatedEntry
+    );
+
+    expect(history).toHaveLength(2);
+    expect(history.find((entry) => entry.source === "legacy")?.markdown).toBe("legacy markdown");
+    const generated = history.find((entry) => entry.source === "generated");
+    expect(generated?.id).toBe(firstEntry.id);
+    expect(generated?.updatedAt).toEqual(updatedEntry.updatedAt);
+    expect(generated?.markdown).toContain("Обновлено");
   });
 
   it("remaps stale plannedDailyHours to the selected reporting week", () => {
@@ -368,5 +424,305 @@ describe("weeklyReports", () => {
     });
 
     expect(entry.markdown).toContain("Время за неделю: 0:07 ч (факт)");
+  });
+
+  it("builds default MBA course lines from progressed first 22 groups with short titles", () => {
+    const courseGroups: Group[] = Array.from({ length: 22 }, (_, index) => ({
+      id: `course-${index + 1}`,
+      name: index === 10 ? "Курс № 4.1" : `Курс ${index + 1}.1. Полное название курса`,
+      color: "#111111",
+      isCollapsed: false,
+      order: index,
+    }));
+    const serviceGroups: Group[] = [
+      { id: "admin", name: "Админка", color: "#333333", isCollapsed: false, order: 22 },
+      { id: "td", name: "TD 18.05.26 16:48", color: "#444444", isCollapsed: false, order: 23 },
+    ];
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      groups: [...courseGroups, ...serviceGroups],
+      tasksData: courseGroups.map((group, index) => ({
+        ...tasks[0],
+        id: `task-${group.id}`,
+        groupId: group.id,
+        progress: index === 21 ? 0 : 1,
+      })),
+    };
+
+    const defaultConfig = buildDefaultCourseWeeklyLineConfig(snapshot);
+
+    expect(defaultConfig).toHaveLength(21);
+    expect(defaultConfig.map((line) => line.sourceId)).not.toContain("course-22");
+    expect(defaultConfig.map((line) => line.sourceId)).not.toContain("admin");
+    expect(defaultConfig.map((line) => line.sourceId)).not.toContain("td");
+    expect(defaultConfig[0]).toMatchObject({ title: "Курс 1.1", sourceType: "group", sourceId: "course-1" });
+    expect(defaultConfig[10]).toMatchObject({ title: "Курс 4.1", sourceType: "group", sourceId: "course-11" });
+  });
+
+  it("keeps project manager empty until an active project role resource exists", () => {
+    expect(createDefaultWeeklyProfile(new Date(2026, 2, 9)).projectManagerName).toBe("");
+    expect(resolveDefaultWeeklyProjectManager(createSnapshot())).toBe("");
+  });
+
+  it("resolves default project manager from the project role", () => {
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      roles: [{ id: "role-pm", name: "Проджект", color: "#111111" }],
+      resources: [
+        ...resources,
+        {
+          id: "res-pm",
+          firstName: "Никита",
+          lastName: "Киселёв",
+          nickname: "nikita",
+          roleId: "role-pm",
+          color: "#222222",
+          maxUnits: 40,
+          hourlyRate: 100,
+          isActive: true,
+        },
+      ],
+    };
+
+    expect(resolveDefaultWeeklyProjectManager(snapshot)).toBe("Никита Киселёв");
+  });
+
+  it("generates a course-only report when weekly line config is empty", () => {
+    const courseGroups: Group[] = Array.from({ length: 22 }, (_, index) => ({
+      id: `course-${index + 1}`,
+      name: `Курс ${index + 1}.1. Полное название курса`,
+      color: "#111111",
+      isCollapsed: false,
+      order: index,
+    }));
+    const adminGroup: Group = {
+      id: "admin",
+      name: "Админка",
+      color: "#333333",
+      isCollapsed: false,
+      order: 22,
+    };
+    const courseTask: Task = {
+      ...tasks[0],
+      id: "course-task",
+      groupId: "course-1",
+      progress: 50,
+      plannedDailyHours: {
+        "2026-03-09": 5,
+      },
+    };
+    const futureZeroCourseTask: Task = {
+      ...tasks[0],
+      id: "future-zero-course-task",
+      name: "Будущая задача курса",
+      startDate: new Date(2026, 4, 1),
+      duration: 5,
+      groupId: "course-22",
+      progress: 0,
+      plannedDailyHours: {},
+    };
+    const adminTask: Task = {
+      ...tasks[0],
+      id: "admin-task",
+      name: "Админ-задача",
+      startDate: new Date(2026, 4, 1),
+      duration: 5,
+      groupId: "admin",
+      progress: 100,
+      plannedDailyHours: {
+        "2026-03-09": 99,
+      },
+    };
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      groups: [...courseGroups, adminGroup],
+      tasksData: [courseTask, futureZeroCourseTask, adminTask],
+      assignments: [
+        {
+          taskId: courseTask.id,
+          resourceId: "res-1",
+          units: 100,
+          actualHours: 1,
+          actualDaily: {
+            "2026-03-09": 1,
+          },
+        },
+        {
+          taskId: adminTask.id,
+          resourceId: "res-1",
+          units: 100,
+          actualHours: 99,
+          actualDaily: {
+            "2026-03-09": 99,
+          },
+        },
+      ],
+    };
+    const profileWithoutDeadline: WeeklyReportProfile = {
+      ...weeklyProfile,
+      deadlineDate: null,
+      projectLinkUrl: "https://example.com/project",
+    };
+
+    expect(validateWeeklyReportSetup(snapshot, profileWithoutDeadline, [])).toEqual([]);
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: profileWithoutDeadline,
+      lineConfig: [],
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.snapshot?.lineSnapshots).toHaveLength(1);
+    expect(entry.snapshot?.lineSnapshots.map((line) => line.title)).toContain("Курс 1.1");
+    expect(entry.snapshot?.lineSnapshots.map((line) => line.sourceLabel)).not.toContain("Админка");
+    expect(entry.snapshot?.deadlineDate?.toISOString().slice(0, 10)).toBe("2026-05-06");
+    expect(entry.snapshot?.weeklyPlannedHours).toBe(5);
+    expect(entry.snapshot?.weeklyActualHours).toBe(1);
+    expect(entry.snapshot?.totalActualHours).toBe(100);
+    expect(entry.markdown).toContain("📋[Проект](https://example.com/project)");
+  });
+
+  it("uses project-wide KPIs while keeping weekly hours scoped to configured report lines", () => {
+    const snapshot = createSnapshot();
+    const projectWideProfile: WeeklyReportProfile = {
+      ...weeklyProfile,
+      kickoffDate: new Date(2026, 2, 9),
+      deadlineDate: null,
+    };
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: projectWideProfile,
+      lineConfig: [{ id: "line-only-a", title: "Курс 16", sourceType: "group", sourceId: "group-a", order: 0 }],
+      history: [],
+      generatedAt: new Date(2026, 2, 10, 12, 0, 0),
+    });
+
+    expect(entry.snapshot?.lineSnapshots).toHaveLength(1);
+    expect(entry.snapshot?.weeklyPlannedHours).toBe(10);
+    expect(entry.snapshot?.weeklyActualHours).toBe(10);
+    expect(entry.snapshot?.overallProgressPercent).toBeCloseTo(66.67, 2);
+    expect(entry.snapshot?.totalActualHours).toBe(18);
+    expect(formatLocalDateKey(entry.snapshot!.deadlineDate!)).toBe("2026-03-12");
+    expect(entry.snapshot?.elapsedToDeadlinePercent).toBe(100);
+  });
+
+  it("uses the report period end date for default elapsed-to-deadline progress", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 3));
+
+    const snapshot = createSnapshot();
+    const profile: WeeklyReportProfile = {
+      ...weeklyProfile,
+      kickoffDate: new Date(2026, 2, 9),
+      deadlineDate: new Date(2026, 11, 31),
+    };
+
+    try {
+      const computed = buildWeeklyComputedSnapshot({
+        snapshot,
+        period: reportingPeriods[1],
+        profile,
+        lineConfig: [],
+      });
+
+      expect(computed.elapsedToDeadlinePercent).toBe(2.02);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fall back to project tasks when configured report lines have no tasks", () => {
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      groups: [
+        ...groups,
+        { id: "empty-course", name: "Курс 99. Пустой курс", color: "#555555", isCollapsed: false, order: 99 },
+      ],
+    };
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig: [
+        {
+          id: "line-empty-course",
+          title: "Курс 99",
+          sourceType: "group",
+          sourceId: "empty-course",
+          order: 0,
+        },
+      ],
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.snapshot?.lineSnapshots).toHaveLength(1);
+    expect(entry.snapshot?.lineSnapshots[0]).toMatchObject({
+      title: "Курс 99",
+      sourceLabel: "Курс 99. Пустой курс",
+      progressPercent: 0,
+      totalTaskCount: 0,
+    });
+    expect(entry.snapshot?.weeklyPlannedHours).toBe(0);
+    expect(entry.snapshot?.weeklyActualHours).toBe(0);
+  });
+
+  it("omits empty narrative sections from markdown", () => {
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot: createSnapshot(),
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig,
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    const markdown = buildWeeklyMarkdown(entry.snapshot!, {
+      goodNews: "🔥Курс 16 завершен",
+      challenges: "",
+      nextGoals: "",
+      conclusions: "",
+    });
+
+    expect(markdown).toContain("Хорошие новости:");
+    expect(markdown).not.toContain("С чем справляемся:");
+    expect(markdown).not.toContain("Ключевые цели на будущую неделю:");
+    expect(markdown).not.toContain("Выводы:");
+  });
+
+  it("builds clean report text from markdown while preserving report sections", () => {
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot: createSnapshot(),
+      period: reportingPeriods[1],
+      profile: {
+        ...weeklyProfile,
+        idealConceptUrl: "https://example.com/ik",
+      },
+      lineConfig,
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    const cleanText = buildWeeklyCleanText(entry.markdown);
+
+    expect(cleanText).toContain("09.03.2026 - 15.03.2026");
+    expect(cleanText).toContain("Business Booster 6.0");
+    expect(cleanText).toContain("Старт:");
+    expect(cleanText).toContain("Прогресс по курсам:");
+    expect(cleanText).toContain("Курс 16");
+    expect(cleanText).toContain("ИК: https://example.com/ik");
+    expect(cleanText).not.toContain("#####");
+    expect(cleanText).not.toContain("**");
+    expect(cleanText).not.toContain("🔥");
+    expect(cleanText).not.toContain("🎯");
+    expect(cleanText).not.toContain("▶️");
+    expect(cleanText).not.toContain("🟩");
+    expect(cleanText).not.toContain("⬜️");
   });
 });

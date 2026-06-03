@@ -1,6 +1,6 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
-import { createDefaultWeeklyProfile } from "@/lib/initialState";
+import { DEFAULT_WEEKLY_PROJECT_MANAGER_NAME, createDefaultWeeklyProfile } from "@/lib/initialState";
 import {
   buildProgressRollup,
   buildProjectProgressRollup,
@@ -28,7 +28,10 @@ import type {
 
 const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
 
-const LEGACY_PERIOD_HEADING = /^#####\s+(\d{2}\.\d{2}\.\d{4})\s*-\s*(\d{2}\.\d{2}\.\d{4})$/m;
+const REPORT_PERIOD_HEADING = /^(?:#{1,6}\s*)?(\d{2}\.\d{2}\.\d{4})\s*-\s*(\d{2}\.\d{2}\.\d{4})$/m;
+const REPORT_SECTION_SPLIT = /\n(?=(?:#{1,6}\s*)?\d{2}\.\d{2}\.\d{4}\s*-\s*\d{2}\.\d{2}\.\d{4})/g;
+const COURSE_PROGRESS_HEADING = "Прогресс по курсам:";
+const COURSE_PROGRESS_HEADINGS = [COURSE_PROGRESS_HEADING, "Вехи:"];
 const BLOCK_HEADINGS = [
   "Хорошие новости:",
   "С чем справляемся:",
@@ -37,6 +40,8 @@ const BLOCK_HEADINGS = [
 ];
 
 const PROGRESS_DONE_THRESHOLD = 99.95;
+const DEFAULT_COURSE_WEEKLY_LINE_LIMIT = 22;
+const DISPLAYABLE_PROGRESS_THRESHOLD = 0.05;
 
 export const DEFAULT_WEEKLY_PROFILE_ID = "default";
 
@@ -90,6 +95,30 @@ const normalizeLookupKey = (value: string) =>
     .trim();
 
 const escapeMarkdownPipe = (value: string) => value.replace(/\|/g, "\\|");
+
+export const buildShortCourseTitle = (title: string, fallbackIndex: number) => {
+  const normalized = normalizeText(title);
+  const match = normalized.match(/^Курс\s*(?:№\s*)?(\d+(?:[.,]\d+)?)/iu);
+  if (match?.[1]) {
+    return `Курс ${match[1].replace(",", ".")}`;
+  }
+  return normalized || `Курс ${fallbackIndex}`;
+};
+
+export const resolveDefaultWeeklyProjectManager = (snapshot: ProjectSnapshot) => {
+  const projectRoleIds = new Set(
+    snapshot.roles
+      .filter((role) => /проджект|project/i.test(role.name))
+      .map((role) => role.id)
+  );
+  const projectManager = snapshot.resources
+    .filter((resource) => resource.isActive !== false)
+    .find((resource) => projectRoleIds.has(resource.roleId || ""));
+  const fullName = projectManager
+    ? normalizeText(`${projectManager.firstName || ""} ${projectManager.lastName || ""}`)
+    : "";
+  return fullName || DEFAULT_WEEKLY_PROJECT_MANAGER_NAME;
+};
 
 const buildProgressBar = (percent: number, filled: string, empty: string) => {
   const safePercent = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
@@ -239,6 +268,14 @@ const parseHeadingBlock = (section: string, heading: string) => {
   return section.slice(startIndex, endIndex).trim();
 };
 
+const parseFirstHeadingBlock = (section: string, headings: string[]) => {
+  for (const heading of headings) {
+    const block = parseHeadingBlock(section, heading);
+    if (block) return block;
+  }
+  return "";
+};
+
 const extractLatestLink = (section: string, label: string) => {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = section.match(new RegExp(`\\[${escaped}\\]\\(([^)]+)\\)`));
@@ -293,12 +330,12 @@ export const parseLegacyWeeklyArchive = (
   reportingPeriods: ReportingPeriod[] = []
 ): WeeklyReportHistoryEntry[] => {
   const sections = archiveMarkdown
-    .split(/\n(?=#####\s+\d{2}\.\d{2}\.\d{4}\s*-\s*\d{2}\.\d{2}\.\d{4})/g)
+    .split(REPORT_SECTION_SPLIT)
     .map((section) => section.trim())
     .filter(Boolean);
 
   const entries: Array<WeeklyReportHistoryEntry | null> = sections.map((section, index) => {
-      const headingMatch = section.match(LEGACY_PERIOD_HEADING);
+      const headingMatch = section.match(REPORT_PERIOD_HEADING);
       if (!headingMatch) return null;
 
       const startDate = parseRuDate(headingMatch[1]);
@@ -315,7 +352,7 @@ export const parseLegacyWeeklyArchive = (
       const weeklyFactMatch = section.match(new RegExp(`Время за неделю:\\s*(${WORK_HOURS_VALUE_PATTERN})\\s*ч\\s*\\(факт\\)`, "gu"));
       const totalActualMatch = section.match(new RegExp(`🗓️Время всего:\\s*(${WORK_HOURS_VALUE_PATTERN})\\s*ч\\s*\\(факт\\)`, "u"));
       const managerMatch = section.match(/🏄‍♂️Проджект:\s*([^\n]+)/u);
-      const milestonesBlock = parseHeadingBlock(section, "Вехи:");
+      const milestonesBlock = parseFirstHeadingBlock(section, COURSE_PROGRESS_HEADINGS);
 
       const lineSnapshots = milestonesBlock
         .split("\n")
@@ -448,6 +485,38 @@ const findBestSourceMatch = (
   return best ? { sourceType: best.sourceType, sourceId: best.sourceId } : null;
 };
 
+export const buildDefaultCourseWeeklyLineConfig = (
+  snapshot: ProjectSnapshot,
+  limit = DEFAULT_COURSE_WEEKLY_LINE_LIMIT
+): WeeklyReportLineConfig[] => {
+  return snapshot.groups
+    .slice()
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+    .slice(0, limit)
+    .map((group, index) => {
+      const groupTasks = getLeafTasks(snapshot).filter((task) => task.groupId === group.id);
+      const progressPercent = buildProgressRollup(groupTasks, snapshot.workNorms).progressPercent;
+      return {
+        group,
+        index,
+        progressPercent,
+      };
+    })
+    .filter((item) => item.progressPercent >= DISPLAYABLE_PROGRESS_THRESHOLD)
+    .map((item, order) => ({
+      id: `weekly-course-${item.group.id}`,
+      title: buildShortCourseTitle(item.group.name, item.index + 1),
+      sourceType: "group",
+      sourceId: item.group.id,
+      order,
+    }));
+};
+
+export const resolveWeeklyLineConfig = (
+  snapshot: ProjectSnapshot,
+  lineConfig: WeeklyReportLineConfig[]
+) => (lineConfig.length > 0 ? lineConfig : buildDefaultCourseWeeklyLineConfig(snapshot));
+
 export const buildSuggestedWeeklyLineConfig = (
   snapshot: ProjectSnapshot,
   seedEntry: WeeklyReportHistoryEntry | null
@@ -548,10 +617,67 @@ const getPreviousLineBySource = (
   );
 };
 
-const getAllActualHours = (snapshot: ProjectSnapshot) => {
+const getReportTasks = (
+  snapshot: ProjectSnapshot,
+  lineConfig: WeeklyReportLineConfig[]
+) => {
+  const groupIds = new Set(
+    lineConfig
+      .filter((line) => line.sourceType === "group")
+      .map((line) => line.sourceId)
+  );
+  const milestoneIds = new Set(
+    lineConfig
+      .filter((line) => line.sourceType === "milestone")
+      .map((line) => line.sourceId)
+  );
+  const tasks = getLeafTasks(snapshot).filter(
+    (task) => groupIds.has(task.groupId) || milestoneIds.has(task.id)
+  );
+  const hasConfiguredSources = groupIds.size > 0 || milestoneIds.size > 0;
+  return tasks.length > 0 || hasConfiguredSources ? tasks : getLeafTasks(snapshot);
+};
+
+const getTaskReportEndDate = (task: Task) => {
+  const workingDates = getTaskWorkingDates(task);
+  if (workingDates.length > 0) {
+    return normalizeToLocalMidnight(workingDates[workingDates.length - 1]);
+  }
+  const startDate = normalizeToLocalMidnight(new Date(task.startDate));
+  if (Number.isNaN(startDate.getTime())) return null;
+  const duration = Math.max(1, Math.round(Number(task.duration) || 1));
+  const endDate = new Date(startDate);
+  endDate.setDate(startDate.getDate() + duration - 1);
+  return normalizeToLocalMidnight(endDate);
+};
+
+export const inferWeeklyDeadlineDate = (
+  snapshot: ProjectSnapshot,
+  lineConfig: WeeklyReportLineConfig[]
+) => {
+  const reportTasks = getReportTasks(snapshot, lineConfig);
+  return reportTasks.reduce<Date | null>((latest, task) => {
+    const taskEndDate = getTaskReportEndDate(task);
+    if (!taskEndDate) return latest;
+    if (!latest || taskEndDate.getTime() > latest.getTime()) return taskEndDate;
+    return latest;
+  }, null);
+};
+
+const inferProjectDeadlineDate = (snapshot: ProjectSnapshot) =>
+  getLeafTasks(snapshot).reduce<Date | null>((latest, task) => {
+    const taskEndDate = getTaskReportEndDate(task);
+    if (!taskEndDate) return latest;
+    if (!latest || taskEndDate.getTime() > latest.getTime()) return taskEndDate;
+    return latest;
+  }, null);
+
+const getProjectActualHours = (snapshot: ProjectSnapshot) => {
   const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
+  const projectTaskIds = new Set(getLeafTasks(snapshot).map((task) => task.id));
   return roundHours(
     snapshot.assignments.reduce((sum, assignment) => {
+      if (!projectTaskIds.has(assignment.taskId)) return sum;
       const actualDaily = collectAssignmentActualDailyMap(assignment, taskById.get(assignment.taskId) || null);
       return (
         sum +
@@ -561,11 +687,12 @@ const getAllActualHours = (snapshot: ProjectSnapshot) => {
   );
 };
 
-const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod) => {
+const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod, reportTasks: Task[]) => {
   const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
+  const reportTaskIds = new Set(reportTasks.map((task) => task.id));
   const plannedHours = roundHours(
-    getLeafTasks(snapshot).reduce((sum, task) => {
+    reportTasks.reduce((sum, task) => {
       const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
       return (
         sum +
@@ -578,6 +705,7 @@ const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod) => {
   );
   const actualHours = roundHours(
     snapshot.assignments.reduce((sum, assignment) => {
+      if (!reportTaskIds.has(assignment.taskId)) return sum;
       const daily = collectAssignmentActualDailyMap(assignment, taskById.get(assignment.taskId) || null);
       return (
         sum +
@@ -591,21 +719,18 @@ const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod) => {
   return { plannedHours, actualHours };
 };
 
-const getOverallProgressPercent = (snapshot: ProjectSnapshot) => {
-  return buildProjectProgressRollup(snapshot).progressPercent;
-};
-
 const getElapsedToDeadlinePercent = (
   kickoffDate: Date | null,
   deadlineDate: Date | null,
-  reportEndDate: Date
+  asOfDate: Date
 ) => {
   if (!kickoffDate || !deadlineDate) return null;
   const start = normalizeToLocalMidnight(kickoffDate).getTime();
   const end = normalizeToLocalMidnight(deadlineDate).getTime();
-  const current = normalizeToLocalMidnight(reportEndDate).getTime();
+  const current = normalizeToLocalMidnight(asOfDate).getTime();
   if (end <= start) return null;
-  return roundPercent(((Math.min(current, end) - start) / (end - start)) * 100);
+  const clampedCurrent = Math.max(start, Math.min(current, end));
+  return roundPercent(((clampedCurrent - start) / (end - start)) * 100);
 };
 
 export const validateWeeklyReportSetup = (
@@ -621,11 +746,12 @@ export const validateWeeklyReportSetup = (
   if (!normalizeText(profile.finishLabel)) {
     errors.push("В weekly profile не заполнено описание финиша.");
   }
-  if (!profile.deadlineDate) {
+  const effectiveLineConfig = resolveWeeklyLineConfig(snapshot, lineConfig);
+  if (!profile.deadlineDate && !inferProjectDeadlineDate(snapshot)) {
     errors.push("В weekly profile не задан дедлайн.");
   }
-  if (lineConfig.length === 0) {
-    errors.push("Не настроен список строк блока «Вехи».");
+  if (effectiveLineConfig.length === 0) {
+    errors.push("Не удалось определить список строк блока «Прогресс по курсам».");
   }
 
   const sourceKeys = new Set([
@@ -635,7 +761,7 @@ export const validateWeeklyReportSetup = (
       .map((task) => `milestone:${task.id}`),
   ]);
 
-  lineConfig.forEach((line) => {
+  effectiveLineConfig.forEach((line) => {
     if (!normalizeText(line.title)) {
       errors.push(`Строка weekly config ${line.id} не имеет заголовка.`);
     }
@@ -656,14 +782,19 @@ export const buildWeeklyComputedSnapshot = (params: {
   period: ReportingPeriod;
   profile: WeeklyReportProfile;
   lineConfig: WeeklyReportLineConfig[];
+  asOfDate?: Date;
 }): WeeklyReportComputedSnapshot => {
   const { snapshot, period, profile, lineConfig } = params;
+  const effectiveLineConfig = resolveWeeklyLineConfig(snapshot, lineConfig);
+  const reportTasks = getReportTasks(snapshot, effectiveLineConfig);
+  const deadlineDate = profile.deadlineDate || inferProjectDeadlineDate(snapshot);
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
   const kickoffDate = profile.kickoffDate || snapshot.projectStartDate;
   const groupRollups = buildGroupRollups(snapshot, workNormByTaskTypeId);
   const milestoneRollups = buildMilestoneRollups(snapshot, workNormByTaskTypeId);
-  const lineSnapshots = resolveLineSnapshots(lineConfig, groupRollups, milestoneRollups);
-  const weeklyHours = getWeeklyHours(snapshot, period);
+  const lineSnapshots = resolveLineSnapshots(effectiveLineConfig, groupRollups, milestoneRollups);
+  const weeklyHours = getWeeklyHours(snapshot, period, reportTasks);
+  const projectStartDate = snapshot.projectStartDate || kickoffDate;
 
   return {
     projectName: snapshot.projectName,
@@ -673,14 +804,18 @@ export const buildWeeklyComputedSnapshot = (params: {
     rangeEndDate: new Date(period.endDate),
     kickoffDate,
     finishLabel: profile.finishLabel,
-    deadlineDate: profile.deadlineDate,
+    deadlineDate,
     overallProgressLabel: profile.overallProgressLabel,
-    overallProgressPercent: getOverallProgressPercent(snapshot),
-    elapsedToDeadlinePercent: getElapsedToDeadlinePercent(kickoffDate, profile.deadlineDate, new Date(period.endDate)),
+    overallProgressPercent: buildProjectProgressRollup(snapshot).progressPercent,
+    elapsedToDeadlinePercent: getElapsedToDeadlinePercent(
+      projectStartDate,
+      deadlineDate,
+      params.asOfDate || new Date(period.endDate)
+    ),
     weeklyPlannedHours: weeklyHours.plannedHours,
     weeklyActualHours: weeklyHours.actualHours,
-    totalActualHours: getAllActualHours(snapshot),
-    projectManagerName: profile.projectManagerName,
+    totalActualHours: getProjectActualHours(snapshot),
+    projectManagerName: normalizeText(profile.projectManagerName) || resolveDefaultWeeklyProjectManager(snapshot),
     idealConceptLabel: profile.idealConceptLabel || "ИК",
     idealConceptUrl: profile.idealConceptUrl,
     projectLinkLabel: profile.projectLinkLabel || "Проект",
@@ -691,7 +826,7 @@ export const buildWeeklyComputedSnapshot = (params: {
   };
 };
 
-const buildBulletList = (items: string[]) => items.map((item) => `🔥${item}`).join("\n");
+const buildBulletList = (items: string[], marker = "🔥") => items.map((item) => `${marker}${item}`).join("\n");
 
 const buildGoalList = (items: string[]) => items.map((item) => `🎯${item}`).join("\n");
 
@@ -738,12 +873,17 @@ export const buildWeeklyRecommendations = (params: {
   const laggingLines = lineInsights
     .filter((item) => (item.delta === null || item.delta <= 0.01) && item.line.status !== "done")
     .slice(0, 3)
-    .map((item) => `${item.line.title} без заметного движения (${item.line.comment})`);
+    .map(
+      (item) =>
+        `Проблема: ${item.line.title} без заметного движения. Данные: ${item.line.comment}. Решение: добавьте согласованное действие вручную.`
+    );
 
   const challengesItems = [...laggingLines];
   if (currentSnapshot.weeklyActualHours + 0.01 < currentSnapshot.weeklyPlannedHours) {
     challengesItems.unshift(
-      `Факт недели ниже плана на ${formatCompactHours(currentSnapshot.weeklyPlannedHours - currentSnapshot.weeklyActualHours)} ч.`
+      `Проблема: факт недели ниже плана. Данные: отставание ${formatCompactHours(
+        currentSnapshot.weeklyPlannedHours - currentSnapshot.weeklyActualHours
+      )} ч. Решение: добавьте вручную, какую договорённость или перераспределение приняли.`
     );
   }
   if (
@@ -751,13 +891,15 @@ export const buildWeeklyRecommendations = (params: {
     currentSnapshot.elapsedToDeadlinePercent > currentSnapshot.overallProgressPercent + 5
   ) {
     challengesItems.unshift(
-      `Темп проекта отстаёт от времени до дедлайна на ${formatOverallPercent(
+      `Проблема: темп проекта отстаёт от времени до дедлайна. Данные: разрыв ${formatOverallPercent(
         currentSnapshot.elapsedToDeadlinePercent - currentSnapshot.overallProgressPercent
-      )} п.п.`
+      )} п.п. Решение: добавьте вручную, какой фокус или ограничение сняли.`
     );
   }
   if (challengesItems.length === 0) {
-    challengesItems.push("Системных блокеров по данным проекта не выявлено.");
+    challengesItems.push(
+      "Проблема: системных блокеров по данным проекта не выявлено. Данные: критичных отклонений в weekly-метриках нет. Решение: при необходимости добавьте ручной риск."
+    );
   }
 
   const goalsItems = lineInsights
@@ -783,7 +925,7 @@ export const buildWeeklyRecommendations = (params: {
 
   return {
     goodNews: buildBulletList(goodNewsItems),
-    challenges: buildBulletList(challengesItems),
+    challenges: buildBulletList(challengesItems, "🥲"),
     nextGoals: buildGoalList(goalsItems),
     conclusions: buildConclusionList(conclusionsItems),
   };
@@ -791,9 +933,15 @@ export const buildWeeklyRecommendations = (params: {
 
 const getLineIcon = (line: WeeklyReportLineSnapshot) => (line.status === "done" ? "✅" : "▶️");
 
-const renderNarrativeBlock = (text: string) => {
+const normalizeNarrativeBlock = (text: string) => {
   const trimmed = text.trim();
-  return trimmed || "—";
+  return trimmed;
+};
+
+const buildNarrativeSection = (heading: string, text: string, blankAfterHeading = false) => {
+  const trimmed = normalizeNarrativeBlock(text);
+  if (!trimmed) return [];
+  return blankAfterHeading ? [heading, "", trimmed, ""] : [heading, trimmed, ""];
 };
 
 export const buildWeeklyMarkdown = (
@@ -813,7 +961,7 @@ export const buildWeeklyMarkdown = (
   });
 
   return [
-    `##### ${formatFullDate(snapshot.rangeStartDate)} - ${formatFullDate(snapshot.rangeEndDate)}`,
+    `${formatFullDate(snapshot.rangeStartDate)} - ${formatFullDate(snapshot.rangeEndDate)}`,
     "",
     `**${escapeMarkdownPipe(snapshot.projectName)}**  `,
     `${kickoffLine}  `,
@@ -828,22 +976,56 @@ export const buildWeeklyMarkdown = (
     `${projectManagerLine}  `,
     ...links.map((line) => `${line}  `),
     "",
-    "Вехи:",
+    COURSE_PROGRESS_HEADING,
     ...milestoneLines,
     "",
-    "Хорошие новости:",
-    renderNarrativeBlock(narrative.goodNews),
-    "",
-    "С чем справляемся:",
-    renderNarrativeBlock(narrative.challenges),
-    "",
-    "Ключевые цели на будущую неделю:",
-    renderNarrativeBlock(narrative.nextGoals),
-    "",
-    "Выводы:",
-    "",
-    renderNarrativeBlock(narrative.conclusions),
+    ...buildNarrativeSection("Хорошие новости:", narrative.goodNews),
+    ...buildNarrativeSection("С чем справляемся:", narrative.challenges),
+    ...buildNarrativeSection("Ключевые цели на будущую неделю:", narrative.nextGoals),
+    ...buildNarrativeSection("Выводы:", narrative.conclusions, true),
   ].join("\n").trim();
+};
+
+const MARKDOWN_LINK_PATTERN = /\[([^\]]+)\]\(([^)]+)\)/g;
+const MARKDOWN_ESCAPE_PATTERN = /\\([\\`*_[\]{}()#+\-.!|>])/g;
+const PROGRESS_BAR_ONLY_PATTERN = /^[\s\uFE0F\u{1F7E6}\u{1F7E9}\u2B1C]+$/u;
+const LEADING_DECORATION_PATTERN =
+  /^(?:[\u{1F300}-\u{1FAFF}\u2300-\u27BF]\uFE0F?(?:\u200D[\u{1F300}-\u{1FAFF}\u2300-\u27BF]\uFE0F?)*\s*)+/u;
+
+const cleanWeeklyTextLine = (line: string) => {
+  const withoutMarkdown = line
+    .replace(/^#{1,6}\s*/, "")
+    .replace(/\*\*/g, "")
+    .replace(MARKDOWN_LINK_PATTERN, (_match, label: string, url: string) => `${label}: ${url}`)
+    .replace(MARKDOWN_ESCAPE_PATTERN, "$1")
+    .trimEnd();
+
+  if (PROGRESS_BAR_ONLY_PATTERN.test(withoutMarkdown.trim())) {
+    return "";
+  }
+
+  return withoutMarkdown.replace(LEADING_DECORATION_PATTERN, "").trimEnd();
+};
+
+export const buildWeeklyCleanText = (markdown: string) => {
+  const lines: string[] = [];
+  let previousWasBlank = true;
+
+  markdown.split(/\r?\n/).forEach((line) => {
+    const cleaned = cleanWeeklyTextLine(line).trim();
+    if (!cleaned) {
+      if (!previousWasBlank) {
+        lines.push("");
+      }
+      previousWasBlank = true;
+      return;
+    }
+
+    lines.push(cleaned);
+    previousWasBlank = false;
+  });
+
+  return lines.join("\n").trim();
 };
 
 export const buildWeeklyArchiveMarkdown = (entries: WeeklyReportHistoryEntry[]) =>
@@ -854,6 +1036,14 @@ export const buildWeeklyArchiveMarkdown = (entries: WeeklyReportHistoryEntry[]) 
     .filter(Boolean)
     .join("\n\n");
 
+export const upsertWeeklyReportHistoryEntry = (
+  current: WeeklyReportHistoryEntry[],
+  nextEntry: WeeklyReportHistoryEntry
+) => {
+  const filtered = current.filter((entry) => !(entry.periodId === nextEntry.periodId && entry.source === nextEntry.source));
+  return [...filtered, nextEntry].sort((left, right) => right.rangeStartDate.getTime() - left.rangeStartDate.getTime());
+};
+
 export const buildGeneratedWeeklyReportEntry = (params: {
   snapshot: ProjectSnapshot;
   period: ReportingPeriod;
@@ -863,6 +1053,7 @@ export const buildGeneratedWeeklyReportEntry = (params: {
   existingEntry?: WeeklyReportHistoryEntry | null;
   generatedAt?: Date;
 }): WeeklyReportHistoryEntry => {
+  const now = params.generatedAt || new Date();
   const currentSnapshot = buildWeeklyComputedSnapshot({
     snapshot: params.snapshot,
     period: params.period,
@@ -876,7 +1067,6 @@ export const buildGeneratedWeeklyReportEntry = (params: {
   });
   const existingNarrative = params.existingEntry?.source === "generated" ? params.existingEntry.narrative : null;
   const narrative = existingNarrative || recommendations;
-  const now = params.generatedAt || new Date();
 
   return {
     id: params.existingEntry?.id || `weekly-${params.period.id}`,
