@@ -21297,6 +21297,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-01 16:45:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: cc0d0d9159a4b0410ed479cda9cebee678413362
+- autocommit_applied: true
+- autocommit_sha: cc0d0d9159a4b0410ed479cda9cebee678413362
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-01 16:46:17
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-01 16:46:17
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: aecdf9eee9d04afd1057b6c95ea175f08dc6cb79
+- cleanup_status: done
+
 <!-- /TASK:20260601-161013-c5a1 -->
 
 ## Task 20260601-163927-1ffe — тестовый worktree autoopen
@@ -21385,3 +21413,62 @@
 - cleanup_status: done
 
 <!-- /TASK:20260601-163927-1ffe -->
+
+## Task 20260603-114422-72bd — skill governance cards and description compaction
+<!-- TASK:20260603-114422-72bd -->
+- Task ID: `20260603-114422-72bd`
+- Title: skill governance cards and description compaction
+- Branch: `codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260603-114422-72bd/gantt-bb-skill-governance-cards-and-description-compactio`
+- Created At: 2026-06-03 11:44:22
+- Base Ref: `origin/main`
+- Start SHA: `cc0d0d9159a4b0410ed479cda9cebee678413362`
+
+### START — 2026-06-03 11:44:22
+- task_id: 20260603-114422-72bd
+- title: skill governance cards and description compaction
+- branch: codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260603-114422-72bd/gantt-bb-skill-governance-cards-and-description-compactio
+- base_ref: origin/main
+- start_sha: cc0d0d9159a4b0410ed479cda9cebee678413362
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: skill governance cards and description compaction Задача пользователя: Выполнить все задачи по GanttBB mon...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-03 12:03:33
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agent-optimization/skill-cards/codex-codebase-recon-ad3e9ed8.md, .agent-optimization/skill-cards/codex-gh-address-comments-e39a93f1.md, .agent-optimization/skill-cards/codex-gh-fix-ci-f2eb9ea4.md, .agent-optimization/skill-cards/codex-plugin-browser-control-in-app-browser-62a33386.md, .agent-optimization/skill-cards/codex-plugin-chrome-control-chrome-9d92ff7c.md, .agent-optimization/skill-cards/codex-plugin-coderabbit-code-review-a216ed48.md, .agent-optimization/skill-cards/codex-plugin-codex-security-attack-path-analysis-a4109c84.md, .agent-optimization/skill-cards/codex-plugin-codex-security-deep-security-scan-f40a82da.md, .agent-optimization/skill-cards/codex-plugin-codex-security-finding-discovery-d8d01b1d.md, .agent-optimization/skill-cards/codex-plugin-codex-security-fix-finding-480e8e7a.md, .agent-optimization/skill-cards/codex-plugin-codex-security-security-diff-scan-4942193b.md, .agent-optimization/skill-cards/codex-plugin-codex-security-security-scan-7e667db7.md, .agent-optimization/skill-cards/codex-plugin-codex-security-threat-model-ea150bf3.md, .agent-optimization/skill-cards/codex-plugin-codex-security-validation-48b3215e.md, .agent-optimization/skill-cards/codex-plugin-documents-documents-b9cf69d7.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-code-connect-0336128e.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-create-new-file-082f2882.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-design-658d3b26.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-diagram-227f36b9.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-library-2f3c08cb.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-ef07adcf.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-figjam-fd4eba54.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-slides-e6ff80e0.md, .agent-optimization/skill-cards/codex-plugin-presentations-presentations-43d9498b.md, .agent-optimization/skill-cards/codex-plugin-spreadsheets-spreadsheets-a86da969.md, .agent-optimization/skill-cards/codex-plugin-superpowers-brainstorming-3e0fa46f.md, .agent-optimization/skill-cards/codex-plugin-superpowers-dispatching-parallel-agents-fdd0f213.md, .agent-optimization/skill-cards/codex-plugin-superpowers-executing-plans-f8afe599.md, .agent-optimization/skill-cards/codex-plugin-superpowers-finishing-a-development-branch-4cf6aea2.md, .agent-optimization/skill-cards/codex-plugin-superpowers-receiving-code-review-77649d47.md, .agent-optimization/skill-cards/codex-plugin-superpowers-requesting-code-review-da34ba5a.md, .agent-optimization/skill-cards/codex-plugin-superpowers-subagent-driven-development-1499baca.md, .agent-optimization/skill-cards/codex-plugin-superpowers-systematic-debugging-6a8b0ceb.md, .agent-optimization/skill-cards/codex-plugin-superpowers-test-driven-development-6a2b6845.md, .agent-optimization/skill-cards/codex-plugin-superpowers-using-git-worktrees-682434fc.md, .agent-optimization/skill-cards/codex-plugin-superpowers-using-superpowers-53c4067e.md, .agent-optimization/skill-cards/codex-plugin-superpowers-verification-before-completion-32855fce.md, .agent-optimization/skill-cards/codex-plugin-superpowers-writing-plans-ae362dc9.md, .agent-optimization/skill-cards/codex-plugin-superpowers-writing-skills-fb345257.md, .agent-optimization/skill-cards/codex-starter-project-bootstrap-138a5ed8.md, .agent-optimization/skill-cards/codex-starter-rule-import-6264f61e.md, .agent-optimization/skill-cards/codex-starter-rule-report-366174bb.md, .agent-optimization/skill-cards/codex-starter-rule-share-e51b03b8.md, .agent-optimization/skill-cards/codex-starter-rule-sync-82989900.md, .agent-optimization/skill-cards/codex-worktree-create-db5f9acc.md, .agent-optimization/skill-cards/codex-worktree-finish-3d28f0c5.md, .agent-optimization/skill-cards/codex-caveman-272934ac.md, .agent-optimization/skill-cards/codex-caveman-commit-6cd4e028.md, .agent-optimization/skill-cards/codex-caveman-help-096780a2.md, .agent-optimization/skill-cards/codex-caveman-review-689134b7.md, .agent-optimization/skill-cards/codex-codebase-recon-cc6be1e8.md, .agent-optimization/skill-cards/codex-context-mode-494ee60b.md, .agent-optimization/skill-cards/codex-ctx-doctor-03c03605.md, .agent-optimization/skill-cards/codex-ctx-index-21a2005a.md, .agent-optimization/skill-cards/codex-ctx-insight-34a18a2a.md, .agent-optimization/skill-cards/codex-ctx-purge-cc9a2c7f.md, .agent-optimization/skill-cards/codex-ctx-search-97c951c0.md, .agent-optimization/skill-cards/codex-ctx-stats-7635e577.md, .agent-optimization/skill-cards/codex-ctx-upgrade-4e6820d2.md, .agent-optimization/skill-cards/codex-gh-address-comments-e05ea181.md, .agent-optimization/skill-cards/codex-gh-fix-ci-8f15fef4.md, .agent-optimization/skill-cards/codex-plugin-browser-control-in-app-browser-2a5b46d8.md, .agent-optimization/skill-cards/codex-plugin-chrome-control-chrome-f4691596.md, .agent-optimization/skill-cards/codex-plugin-coderabbit-code-review-9e2d8cf0.md, .agent-optimization/skill-cards/codex-plugin-codex-security-attack-path-analysis-c5992d54.md, .agent-optimization/skill-cards/codex-plugin-codex-security-deep-security-scan-f65eacea.md, .agent-optimization/skill-cards/codex-plugin-codex-security-finding-discovery-d979b12d.md, .agent-optimization/skill-cards/codex-plugin-codex-security-fix-finding-34ff2e6a.md, .agent-optimization/skill-cards/codex-plugin-codex-security-security-diff-scan-2665e16b.md, .agent-optimization/skill-cards/codex-plugin-codex-security-security-scan-cb116207.md, .agent-optimization/skill-cards/codex-plugin-codex-security-threat-model-bfe409c3.md, .agent-optimization/skill-cards/codex-plugin-codex-security-validation-a2f0640e.md, .agent-optimization/skill-cards/codex-plugin-documents-documents-baaad2d2.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-code-connect-4cc9ae2e.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-create-new-file-9441b7a2.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-design-12bb6546.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-diagram-10a4e659.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-library-084b42eb.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-fb942bef.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-figjam-d60d1ff4.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-slides-a91dab00.md, .agent-optimization/skill-cards/codex-plugin-presentations-presentations-b05c9ca2.md, .agent-optimization/skill-cards/codex-plugin-spreadsheets-spreadsheets-564ccc4a.md, .agent-optimization/skill-cards/codex-plugin-superpowers-brainstorming-d0d8a9a7.md, .agent-optimization/skill-cards/codex-plugin-superpowers-dispatching-parallel-agents-1679b58b.md, .agent-optimization/skill-cards/codex-plugin-superpowers-executing-plans-0e2e5951.md, .agent-optimization/skill-cards/codex-plugin-superpowers-finishing-a-development-branch-03197bfa.md, .agent-optimization/skill-cards/codex-plugin-superpowers-receiving-code-review-4182446f.md, .agent-optimization/skill-cards/codex-plugin-superpowers-requesting-code-review-1892dd42.md, .agent-optimization/skill-cards/codex-plugin-superpowers-subagent-driven-development-c8066f72.md, .agent-optimization/skill-cards/codex-plugin-superpowers-systematic-debugging-ccef1eb3.md, .agent-optimization/skill-cards/codex-plugin-superpowers-test-driven-development-9974c3dd.md, .agent-optimization/skill-cards/codex-plugin-superpowers-using-git-worktrees-147287c4.md, .agent-optimization/skill-cards/codex-plugin-superpowers-using-superpowers-2243ca56.md, .agent-optimization/skill-cards/codex-plugin-superpowers-verification-before-completion-8e071676.md, .agent-optimization/skill-cards/codex-plugin-superpowers-writing-plans-6c040ce1.md, .agent-optimization/skill-cards/codex-plugin-superpowers-writing-skills-95aae43f.md, .agent-optimization/skill-cards/codex-starter-project-bootstrap-7a240568.md, .agent-optimization/skill-cards/codex-starter-rule-import-ba3e834e.md, .agent-optimization/skill-cards/codex-starter-rule-report-a1b3cb0b.md, .agent-optimization/skill-cards/codex-starter-rule-share-6d0ff528.md, .agent-optimization/skill-cards/codex-starter-rule-sync-f43c3a90.md, .agent-optimization/skill-cards/codex-worktree-create-939258bc.md, .agent-optimization/skill-cards/codex-worktree-finish-84615755.md, .agent-optimization/skill-governance-review.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["skill","governance","cards","description","compaction","skillcards","codexcodebasereconad3e9ed8","codexghaddresscommentse39a93f1","codexghfixcif2eb9ea4","codexpluginbrowsercontrolinappbrowser62a33386","codexpluginchromecontrolchrome9d92ff7c","codexplugincoderabbitcodereviewa216ed48","codexplugincodexsecurityattackpathanalysisa4109c84","codexplugincodexsecuritydeepsecurityscanf40a82da","codexplugincodexsecurityfindingdiscoveryd8d01b1d","codexplugincodexsecurityfixfinding480e8e7a","codexplugincodexsecuritysecuritydiffscan4942193b","codexplugincodexsecuritysecurityscan7e667db7","codexplugincodexsecuritythreatmodelea150bf3","codexplugincodexsecurityvalidation48b3215e","codexplugindocumentsdocumentsb9cf69d7","codexpluginfigmafigmacodeconnect0336128e","codexpluginfigmafigmacreatenewfile082f2882","codexpluginfigmafigmageneratedesign658d3b26","codexpluginfigmafigmageneratediagram227f36b9","codexpluginfigmafigmageneratelibrary2f3c08cb","codexpluginfigmafigmauseef07adcf","codexpluginfigmafigmausefigjamfd4eba54","codexpluginfigmafigmauseslidese6ff80e0","codexpluginpresentationspresentations43d9498b"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"governance"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"governance"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"governance"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-03 12:03:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-03 12:03:36
+- qa_status: PASS
+- commit_sha: 3bbe3658eae2555790b48a0b551d3aa815af28d9
+- commit_message: Ver. 5.23 feat: skill governance cards and description compaction | билд прошел
+- changed_files: .agent-optimization/skill-cards/codex-caveman-272934ac.md, .agent-optimization/skill-cards/codex-caveman-commit-6cd4e028.md, .agent-optimization/skill-cards/codex-caveman-help-096780a2.md, .agent-optimization/skill-cards/codex-caveman-review-689134b7.md, .agent-optimization/skill-cards/codex-codebase-recon-cc6be1e8.md, .agent-optimization/skill-cards/codex-context-mode-494ee60b.md, .agent-optimization/skill-cards/codex-ctx-doctor-03c03605.md, .agent-optimization/skill-cards/codex-ctx-index-21a2005a.md, .agent-optimization/skill-cards/codex-ctx-insight-34a18a2a.md, .agent-optimization/skill-cards/codex-ctx-purge-cc9a2c7f.md, .agent-optimization/skill-cards/codex-ctx-search-97c951c0.md, .agent-optimization/skill-cards/codex-ctx-stats-7635e577.md, .agent-optimization/skill-cards/codex-ctx-upgrade-4e6820d2.md, .agent-optimization/skill-cards/codex-gh-address-comments-e05ea181.md, .agent-optimization/skill-cards/codex-gh-fix-ci-8f15fef4.md, .agent-optimization/skill-cards/codex-plugin-browser-control-in-app-browser-2a5b46d8.md, .agent-optimization/skill-cards/codex-plugin-chrome-control-chrome-f4691596.md, .agent-optimization/skill-cards/codex-plugin-coderabbit-code-review-9e2d8cf0.md, .agent-optimization/skill-cards/codex-plugin-codex-security-attack-path-analysis-c5992d54.md, .agent-optimization/skill-cards/codex-plugin-codex-security-deep-security-scan-f65eacea.md, .agent-optimization/skill-cards/codex-plugin-codex-security-finding-discovery-d979b12d.md, .agent-optimization/skill-cards/codex-plugin-codex-security-fix-finding-34ff2e6a.md, .agent-optimization/skill-cards/codex-plugin-codex-security-security-diff-scan-2665e16b.md, .agent-optimization/skill-cards/codex-plugin-codex-security-security-scan-cb116207.md, .agent-optimization/skill-cards/codex-plugin-codex-security-threat-model-bfe409c3.md, .agent-optimization/skill-cards/codex-plugin-codex-security-validation-a2f0640e.md, .agent-optimization/skill-cards/codex-plugin-documents-documents-baaad2d2.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-code-connect-4cc9ae2e.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-create-new-file-9441b7a2.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-design-12bb6546.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-diagram-10a4e659.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-generate-library-084b42eb.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-fb942bef.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-figjam-d60d1ff4.md, .agent-optimization/skill-cards/codex-plugin-figma-figma-use-slides-a91dab00.md, .agent-optimization/skill-cards/codex-plugin-presentations-presentations-b05c9ca2.md, .agent-optimization/skill-cards/codex-plugin-spreadsheets-spreadsheets-564ccc4a.md, .agent-optimization/skill-cards/codex-plugin-superpowers-brainstorming-d0d8a9a7.md, .agent-optimization/skill-cards/codex-plugin-superpowers-dispatching-parallel-agents-1679b58b.md, .agent-optimization/skill-cards/codex-plugin-superpowers-executing-plans-0e2e5951.md, .agent-optimization/skill-cards/codex-plugin-superpowers-finishing-a-development-branch-03197bfa.md, .agent-optimization/skill-cards/codex-plugin-superpowers-receiving-code-review-4182446f.md, .agent-optimization/skill-cards/codex-plugin-superpowers-requesting-code-review-1892dd42.md, .agent-optimization/skill-cards/codex-plugin-superpowers-subagent-driven-development-c8066f72.md, .agent-optimization/skill-cards/codex-plugin-superpowers-systematic-debugging-ccef1eb3.md, .agent-optimization/skill-cards/codex-plugin-superpowers-test-driven-development-9974c3dd.md, .agent-optimization/skill-cards/codex-plugin-superpowers-using-git-worktrees-147287c4.md, .agent-optimization/skill-cards/codex-plugin-superpowers-using-superpowers-2243ca56.md, .agent-optimization/skill-cards/codex-plugin-superpowers-verification-before-completion-8e071676.md, .agent-optimization/skill-cards/codex-plugin-superpowers-writing-plans-6c040ce1.md, .agent-optimization/skill-cards/codex-plugin-superpowers-writing-skills-95aae43f.md, .agent-optimization/skill-cards/codex-starter-project-bootstrap-7a240568.md, .agent-optimization/skill-cards/codex-starter-rule-import-ba3e834e.md, .agent-optimization/skill-cards/codex-starter-rule-report-a1b3cb0b.md, .agent-optimization/skill-cards/codex-starter-rule-share-6d0ff528.md, .agent-optimization/skill-cards/codex-starter-rule-sync-f43c3a90.md, .agent-optimization/skill-cards/codex-worktree-create-939258bc.md, .agent-optimization/skill-cards/codex-worktree-finish-84615755.md, .agent-optimization/skill-governance-review.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-03 12:03:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio
+- merge_commit_sha: f5f921fb815c33ecfa09a3120f2d43f96a209db4
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260603-114422-72bd -->

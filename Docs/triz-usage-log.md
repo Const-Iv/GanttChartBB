@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-03 12:03:33 — TRIZ_TRIGGER
+- Task ID: 20260603-114422-72bd
+- Branch: codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio
+- Title: skill governance cards and description compaction
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["skill","governance","cards","description","compaction","skillcards","codexcodebasereconad3e9ed8","codexghaddresscommentse39a93f1","codexghfixcif2eb9ea4","codexpluginbrowsercontrolinappbrowser62a33386","codexpluginchromecontrolchrome9d92ff7c","codexplugincoderabbitcodereviewa216ed48","codexplugincodexsecurityattackpathanalysisa4109c84","codexplugincodexsecuritydeepsecurityscanf40a82da","codexplugincodexsecurityfindingdiscoveryd8d01b1d","codexplugincodexsecurityfixfinding480e8e7a","codexplugincodexsecuritysecuritydiffscan4942193b","codexplugincodexsecuritysecurityscan7e667db7","codexplugincodexsecuritythreatmodelea150bf3","codexplugincodexsecurityvalidation48b3215e","codexplugindocumentsdocumentsb9cf69d7","codexpluginfigmafigmacodeconnect0336128e","codexpluginfigmafigmacreatenewfile082f2882","codexpluginfigmafigmageneratedesign658d3b26","codexpluginfigmafigmageneratediagram227f36b9","codexpluginfigmafigmageneratelibrary2f3c08cb","codexpluginfigmafigmauseef07adcf","codexpluginfigmafigmausefigjamfd4eba54","codexpluginfigmafigmauseslidese6ff80e0","codexpluginpresentationspresentations43d9498b"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"governance"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"governance"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"governance"}]}}
+
 ## 2026-06-01 16:34:26 — TRIZ_APPLIED
 - Task ID: 20260601-161013-c5a1
 - Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
