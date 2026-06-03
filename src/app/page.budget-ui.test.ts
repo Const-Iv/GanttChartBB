@@ -60,6 +60,17 @@ describe("Budget tab UI contracts", () => {
     expect(timeDoctorImportIndex).toBeGreaterThan(paymentImportIndex);
   });
 
+  it("shows a budget warning and repair action for facts outside budget rows", () => {
+    const source = pageSource();
+    const budgetTabIndex = source.indexOf('data-project-panel="budget"');
+    const warningIndex = source.indexOf('data-testid="budget-unbudgeted-actual-warning"', budgetTabIndex);
+    const repairActionIndex = source.indexOf('data-testid="budget-repair-parent-actuals"', warningIndex);
+
+    expect(warningIndex).toBeGreaterThan(budgetTabIndex);
+    expect(source.indexOf("Есть факты вне бюджета", warningIndex)).toBeGreaterThan(warningIndex);
+    expect(repairActionIndex).toBeGreaterThan(warningIndex);
+  });
+
   it("keeps payment import to project selection and compact employee summary steps", () => {
     const source = pageSource();
     const paymentModalIndex = source.indexOf("Импорт выплат CSV");

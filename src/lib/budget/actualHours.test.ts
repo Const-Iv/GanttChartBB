@@ -1,10 +1,49 @@
 import { describe, expect, it } from "vitest";
 import {
+  collectBudgetActualFactDiagnostics,
   getAssignmentActualCost,
   getAssignmentActualCostUntil,
   getAssignmentActualHours,
   getAssignmentActualHoursUntil,
 } from "@/lib/budget/actualHours";
+import type { Resource, Task, TaskAssignment } from "@/lib/types";
+
+const createTask = (overrides: Partial<Task>): Task => ({
+  id: "task-1",
+  name: "Task",
+  startDate: new Date(2026, 3, 28),
+  duration: 1,
+  dependencies: [],
+  status: "todo",
+  groupId: "group-1",
+  parentId: null,
+  isParent: false,
+  isCollapsed: false,
+  level: 0,
+  order: 0,
+  progress: 0,
+  ...overrides,
+});
+
+const createResource = (overrides: Partial<Resource>): Resource => ({
+  id: "res-1",
+  firstName: "Ilya",
+  lastName: "Chernyshov",
+  roleId: null,
+  color: "#111827",
+  maxUnits: 40,
+  hourlyRate: 10,
+  isActive: true,
+  ...overrides,
+});
+
+const createAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => ({
+  taskId: "task-1",
+  resourceId: "res-1",
+  units: 100,
+  actualHours: 0,
+  ...overrides,
+});
 
 describe("budget actual hours", () => {
   it("uses actualDaily as the authoritative source when daily values exist", () => {
@@ -95,5 +134,48 @@ describe("budget actual hours", () => {
         getHourlyRateForDate: () => 12,
       })
     ).toBe(0);
+  });
+
+  it("separates budget-countable leaf facts from parent facts hidden outside budget rows", () => {
+    const parent = createTask({ id: "task-admin-parent", name: "Админ", isParent: true });
+    const child = createTask({
+      id: "task-admin-child",
+      name: "Админ",
+      parentId: parent.id,
+      level: 1,
+    });
+    const diagnostics = collectBudgetActualFactDiagnostics({
+      tasks: [parent, child],
+      resources: [createResource({ id: "res-ilya" })],
+      assignments: [
+        createAssignment({
+          taskId: parent.id,
+          resourceId: "res-ilya",
+          actualHours: 428 / 3600,
+          actualDaily: { "2026-04-28": 428 / 3600 },
+        }),
+        createAssignment({
+          taskId: child.id,
+          resourceId: "res-ilya",
+          actualHours: 2,
+          actualDaily: { "2026-04-28": 2 },
+        }),
+      ],
+      cutoffDate: new Date(2026, 3, 28),
+    });
+
+    expect(diagnostics.countableHours).toBe(2);
+    expect(diagnostics.unbudgetedHours).toBeCloseTo(428 / 3600, 8);
+    expect(diagnostics.unbudgetedFacts).toEqual([
+      expect.objectContaining({
+        taskId: parent.id,
+        taskName: "Админ",
+        resourceId: "res-ilya",
+        resourceName: "Ilya Chernyshov",
+        dateKey: "2026-04-28",
+        hours: 428 / 3600,
+        reason: "parent-task",
+      }),
+    ]);
   });
 });
