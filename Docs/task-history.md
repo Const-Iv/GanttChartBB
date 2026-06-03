@@ -21471,4 +21471,119 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-03 12:04:08
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: afd836114f59480c3d03e3586bd3380ea9fde283
+- autocommit_applied: true
+- autocommit_sha: afd836114f59480c3d03e3586bd3380ea9fde283
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-03 12:05:52
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-03 12:05:52
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 3bbe3658eae2555790b48a0b551d3aa815af28d9
+- cleanup_status: done
+
 <!-- /TASK:20260603-114422-72bd -->
+
+## Task 20260603-140010-58da — weekly план
+<!-- TASK:20260603-140010-58da -->
+- Task ID: `20260603-140010-58da`
+- Title: weekly план
+- Branch: `codex/20260603-140010-58da-weekly-plan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260603-140010-58da/gantt-bb-weekly-plan`
+- Created At: 2026-06-03 14:00:11
+- Base Ref: `origin/main`
+- Start SHA: `afd836114f59480c3d03e3586bd3380ea9fde283`
+
+### START — 2026-06-03 14:00:11
+- task_id: 20260603-140010-58da
+- title: weekly план
+- branch: codex/20260603-140010-58da-weekly-plan
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260603-140010-58da/gantt-bb-weekly-plan
+- base_ref: origin/main
+- start_sha: afd836114f59480c3d03e3586bd3380ea9fde283
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: weekly план Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-creat...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-03 16:17:11
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/_components/WeeklyReportPanel.tsx, src/lib/initialState.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["weekly","components","weeklyreportpanel","initialstate","reports","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"weekly"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"reports"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"components"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-03 16:17:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-03 16:17:14
+- qa_status: PASS
+- commit_sha: 95992b0b9213470faf1fc87094e3157cef93163f
+- commit_message: Ver. 5.25 feat: implement task scope changes | билд прошел
+- changed_files: src/app/_components/WeeklyReportPanel.tsx, src/lib/initialState.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-03 16:17:17
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260603-140010-58da-weekly-plan
+- merge_commit_sha: 49929f528f4aa9465f1c8ddfd063ddbb06e63cbe
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260603-140010-58da -->
+
+## Task 20260603-153153-95e2 — импорт TD баги
+<!-- TASK:20260603-153153-95e2 -->
+- Task ID: `20260603-153153-95e2`
+- Title: импорт TD баги
+- Branch: `codex/20260603-153153-95e2-import-td-bagi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260603-153153-95e2/gantt-bb-import-td-bagi`
+- Created At: 2026-06-03 15:31:53
+- Base Ref: `origin/main`
+- Start SHA: `afd836114f59480c3d03e3586bd3380ea9fde283`
+
+### START — 2026-06-03 15:31:53
+- task_id: 20260603-153153-95e2
+- title: импорт TD баги
+- branch: codex/20260603-153153-95e2-import-td-bagi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260603-153153-95e2/gantt-bb-import-td-bagi
+- base_ref: origin/main
+- start_sha: afd836114f59480c3d03e3586bd3380ea9fde283
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: импорт TD баги Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-cr...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260603-153153-95e2 -->

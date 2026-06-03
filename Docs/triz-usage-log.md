@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-03 16:17:11 — TRIZ_TRIGGER
+- Task ID: 20260603-140010-58da
+- Branch: codex/20260603-140010-58da-weekly-plan
+- Title: weekly план
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["weekly","components","weeklyreportpanel","initialstate","reports","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"weekly"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"reports"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"components"}]}}
+
 ## 2026-06-03 12:03:33 — TRIZ_TRIGGER
 - Task ID: 20260603-114422-72bd
 - Branch: codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio
