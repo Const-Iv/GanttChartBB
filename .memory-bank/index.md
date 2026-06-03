@@ -12,7 +12,10 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `codex-operating-playbook.md` is the canonical adaptation of OpenAI's Codex operating practices for GanttBB. It defines Ask/recon mode, issue-style Goal Seeds, task-queue follow-ups, environment hardening, test coverage scouting, performance routing, and Best-of-N usage without duplicating QA/smoke gates.
 
+`bug-report-format.md` is the canonical intake format for colleague bug reports. It keeps report facts separate from reporter hypotheses so bugfix work starts from reproducible evidence rather than opinion.
+
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+`eval-specs/bug-report-format.md` checks that bugfix intake uses the canonical colleague bug report format, separates facts from hypotheses, and does not reintroduce removed required fields.
 `eval-specs/codex-operating-playbook.md` checks that OpenAI Codex practices are applied as a thin operating layer, not as a competing source of truth for QA, preview, conveyor, or data safety.
 `eval-specs/codegraph-routing.md` checks that CodeGraph is used as an optional read-only structural recon accelerator and never replaces GanttBB deterministic QA, browser oracle, or owner-approved global MCP configuration.
 `eval-specs/implementation-notes.md` checks that BMAD Quick Dev keeps decision notes inside the active spec file and does not create a parallel progress/QA journal.
@@ -44,7 +47,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | Goal Seed or `/goal` task handoff behavior | `project-context.md`, `code-rules.md`, `qa-playbook.md`, `eval-specs/goal-seed.md` | `superpowers-routing.md`, `product-charter.md` | New task chats receive a self-sufficient Goal Seed without bypassing conveyor, QA, safety, or eval rules |
 | SkillOpt-style project skill optimization | `codex-operating-playbook.md`, `code-rules.md`, `eval-specs/project-skill-optimizer.md` | `product-charter.md`, `project-context.md` | Optimize project-specific skill artifacts through local datasets and validation gates; do not auto-apply `best_skill.md` to governance rules |
 | Skill audit / trust-card review | `superpowers-routing.md`, `eval-specs/skill-cleaner-routing.md`, `.agent-optimization/README.md` | `code-rules.md`, `project-context.md` | Use advisory audit and trust cards for review; do not auto-delete skills or promote skills into governance |
-| Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
+| Bugfix | `bug-report-format.md`, `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
 | Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
