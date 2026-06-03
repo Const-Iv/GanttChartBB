@@ -21558,6 +21558,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-03 16:17:51
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c4093ccdd715462e3e8c295a8241dcf062eb3b05
+- autocommit_applied: true
+- autocommit_sha: c4093ccdd715462e3e8c295a8241dcf062eb3b05
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-03 16:26:10
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-03 16:26:10
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 95992b0b9213470faf1fc87094e3157cef93163f
+- cleanup_status: done
+
 <!-- /TASK:20260603-140010-58da -->
 
 ## Task 20260603-153153-95e2 — импорт TD баги
@@ -21585,5 +21613,41 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-03 16:57:58
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, plans/2026-06-03-1551-td-literal-resource-match.md, src/lib/import/timeDoctorParentActualRepair.test.ts, src/lib/import/timeDoctorParentActualRepair.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","budget","actualhourstest","actualhours","import","timedoctorimportplannertest","timedoctorimportplanner","202606031551tdliteralresourcematch","timedoctorparentactualrepairtest","timedoctorparentactualrepair"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-03 16:57:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-03 16:58:01
+- qa_status: PASS
+- commit_sha: 973fbbf08a13193c065b45e6f43020aec8d15f28
+- commit_message: Ver. 5.25 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-06-03-1551-td-literal-resource-match.md, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorParentActualRepair.test.ts, src/lib/import/timeDoctorParentActualRepair.ts
+- push_status: ok
+
+### TRIZ_APPLIED — 2026-06-03 17:03:40
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: TRIZ applied for cross-module Time Doctor import repair: separated reporter symptoms from root-cause evidence, repaired shared import/budget seams instead of local UI-only patches, and added regression coverage for literal resource matching plus parent actual-hours repair.
+
+### MERGE_MAIN — 2026-06-03 17:03:43
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260603-153153-95e2-import-td-bagi
+- merge_commit_sha: f5519055d9e9100891cb2872562c95e5e0147cb1
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260603-153153-95e2 -->

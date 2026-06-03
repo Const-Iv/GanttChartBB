@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-03 16:57:58 — TRIZ_TRIGGER
+- Task ID: 20260603-153153-95e2
+- Branch: codex/20260603-153153-95e2-import-td-bagi
+- Title: импорт TD баги
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","budget","actualhourstest","actualhours","import","timedoctorimportplannertest","timedoctorimportplanner","202606031551tdliteralresourcematch","timedoctorparentactualrepairtest","timedoctorparentactualrepair"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
 ## 2026-06-03 16:17:11 — TRIZ_TRIGGER
 - Task ID: 20260603-140010-58da
 - Branch: codex/20260603-140010-58da-weekly-plan
