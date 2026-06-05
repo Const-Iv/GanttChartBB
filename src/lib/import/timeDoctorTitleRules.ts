@@ -28,8 +28,16 @@ export type TimeDoctorTitleRuleMatch = {
 type TimeDoctorRuleDefinition = {
   taskFamily: TimeDoctorTaskFamily;
   matchers: string[];
-  canonicalTaskName: (courseNumber: string, lessonNumber: string) => string;
-  legacyTaskNames: (courseNumber: string, lessonNumber: string) => string[];
+  canonicalTaskName: (
+    courseNumber: string,
+    lessonNumber: string,
+    localTaskNumber: string | null
+  ) => string;
+  legacyTaskNames: (
+    courseNumber: string,
+    lessonNumber: string,
+    localTaskNumber: string | null
+  ) => string[];
 };
 
 export const normalizeTimeDoctorTitleMatchKey = (value: string) =>
@@ -41,7 +49,16 @@ export const normalizeTimeDoctorTitleMatchKey = (value: string) =>
 
 const buildLessonKey = (courseNumber: string, lessonNumber: string) => `${courseNumber}.${lessonNumber}`;
 
-const buildLegacyTaskPrefix = (courseNumber: string, lessonNumber: string) => `Ст. 1 К${buildLessonKey(courseNumber, lessonNumber)}`;
+const buildStructuredLessonKey = (courseNumber: string, lessonNumber: string, localTaskNumber: string | null) =>
+  localTaskNumber
+    ? `${buildLessonKey(courseNumber, lessonNumber)}.${localTaskNumber}`
+    : buildLessonKey(courseNumber, lessonNumber);
+
+const buildLegacyTaskPrefix = (courseNumber: string, lessonNumber: string) =>
+  `Ст. 1 К${buildLessonKey(courseNumber, lessonNumber)}`;
+
+const buildCanonicalGroupName = (courseNumber: string, lessonNumber: string, localTaskNumber: string | null) =>
+  localTaskNumber ? `Курс ${buildLessonKey(courseNumber, lessonNumber)}` : `Курс ${courseNumber}`;
 
 const normalizeDisplayTaskTail = (value: string) =>
   value
@@ -60,8 +77,8 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
       "доработка монтаж эксп",
       "доработка монтаж эксперт",
     ],
-    canonicalTaskName: (courseNumber, lessonNumber) =>
-      `Курс ${buildLessonKey(courseNumber, lessonNumber)} Доработка монтаж Эксп.`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Доработка монтаж Эксп.`,
     legacyTaskNames: (courseNumber, lessonNumber) => [
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Доработка монтаж Эксп.`,
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Доработка видео Эксперт`,
@@ -76,8 +93,8 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
       "доработка монтаж мет",
       "доработка монтаж методист",
     ],
-    canonicalTaskName: (courseNumber, lessonNumber) =>
-      `Курс ${buildLessonKey(courseNumber, lessonNumber)} Доработка монтаж Мет.`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Доработка монтаж Мет.`,
     legacyTaskNames: (courseNumber, lessonNumber) => [
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Доработка монтаж Мет.`,
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Доработка видео Методист`,
@@ -86,8 +103,8 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
   {
     taskFamily: "slides-review",
     matchers: ["просмотр слайды", "проверка слайдов", "проверка слайды"],
-    canonicalTaskName: (courseNumber, lessonNumber) =>
-      `Курс ${buildLessonKey(courseNumber, lessonNumber)} Проверка слайды`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Проверка слайды`,
     legacyTaskNames: (courseNumber, lessonNumber) => [
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Проверка слайды`,
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Просмотр слайды`,
@@ -96,8 +113,8 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
   {
     taskFamily: "slides-rework",
     matchers: ["доработка слайдов", "правки по слайдам", "доработка слайды"],
-    canonicalTaskName: (courseNumber, lessonNumber) =>
-      `Курс ${buildLessonKey(courseNumber, lessonNumber)} Доработка слайды`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Доработка слайды`,
     legacyTaskNames: (courseNumber, lessonNumber) => [
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Доработка слайды`,
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Доработка слайдов`,
@@ -113,8 +130,8 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
       "просмотр гот видео",
       "просмотр готового видео",
     ],
-    canonicalTaskName: (courseNumber, lessonNumber) =>
-      `Курс ${buildLessonKey(courseNumber, lessonNumber)} Проверка видео`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Проверка видео`,
     legacyTaskNames: (courseNumber, lessonNumber) => [
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Проверка видео`,
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Просмотр гот. видео`,
@@ -124,7 +141,8 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
   {
     taskFamily: "slides-brief",
     matchers: ["тз на слайды", "готовые сл", "тз слайды"],
-    canonicalTaskName: (courseNumber, lessonNumber) => `${buildLessonKey(courseNumber, lessonNumber)} ТЗ слайды`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} ТЗ слайды`,
     legacyTaskNames: (courseNumber, lessonNumber) => [
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} ТЗ слайды`,
       `${buildLegacyTaskPrefix(courseNumber, lessonNumber)} ТЗ на слайды`,
@@ -133,19 +151,22 @@ const RULE_DEFINITIONS: TimeDoctorRuleDefinition[] = [
   {
     taskFamily: "video-edit",
     matchers: ["монтаж видео", "монтаж финальное видео", "черновой монтаж", "монтаж"],
-    canonicalTaskName: (courseNumber, lessonNumber) => `Курс ${buildLessonKey(courseNumber, lessonNumber)} Монтаж`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Монтаж`,
     legacyTaskNames: (courseNumber, lessonNumber) => [`${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Монтаж`],
   },
   {
     taskFamily: "theses",
     matchers: ["написание тезисов", "тезисы", "составление тезисов"],
-    canonicalTaskName: (courseNumber, lessonNumber) => `${buildLessonKey(courseNumber, lessonNumber)} тезисы`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} тезисы`,
     legacyTaskNames: (courseNumber, lessonNumber) => [`${buildLegacyTaskPrefix(courseNumber, lessonNumber)} ТЕЗИСЫ`],
   },
   {
     taskFamily: "slides",
     matchers: ["создание слайдов", "слайды"],
-    canonicalTaskName: (courseNumber, lessonNumber) => `Курс ${buildLessonKey(courseNumber, lessonNumber)} Слайды`,
+    canonicalTaskName: (courseNumber, lessonNumber, localTaskNumber) =>
+      `Курс ${buildStructuredLessonKey(courseNumber, lessonNumber, localTaskNumber)} Слайды`,
     legacyTaskNames: (courseNumber, lessonNumber) => [`${buildLegacyTaskPrefix(courseNumber, lessonNumber)} Слайды`],
   },
 ];
@@ -211,9 +232,9 @@ const extractDisplayTaskTail = (value: string) => {
   for (const pattern of triplePatterns) {
     const match = normalized.match(pattern);
     if (!match) continue;
-    const [, , lessonNumber, localTaskNumber, taskTail] = match;
-    if (!lessonNumber || !localTaskNumber || !taskTail) continue;
-    return normalizeDisplayTaskTail(`${lessonNumber}.${localTaskNumber} ${taskTail}`);
+    const [, , , , taskTail] = match;
+    if (!taskTail) continue;
+    return normalizeDisplayTaskTail(taskTail);
   }
 
   const patterns = [
@@ -232,10 +253,49 @@ const extractDisplayTaskTail = (value: string) => {
   return null;
 };
 
+const buildStructuredTaskTail = ({
+  lessonNumber,
+  localTaskNumber,
+  taskTail,
+}: {
+  lessonNumber: string;
+  localTaskNumber: string | null;
+  taskTail: string;
+}) =>
+  localTaskNumber
+    ? normalizeDisplayTaskTail(`${lessonNumber}.${localTaskNumber} ${taskTail}`)
+    : normalizeDisplayTaskTail(taskTail);
+
+const buildReviewEquivalentKeys = (key: string) => {
+  const keys = new Set<string>([key]);
+  const add = (value: string) => {
+    const normalized = normalizeTimeDoctorTitleMatchKey(value);
+    if (normalized) keys.add(normalized);
+  };
+
+  Array.from(keys).forEach(current => {
+    add(current.replace(/\bтз\s+на\s+слайды\b/giu, "тз слайды"));
+    add(current.replace(/\bтз\s+слайды\b/giu, "тз на слайды"));
+    add(current.replace(/\bактуализация\s+слайды\b/giu, "актуализация слайдов"));
+    add(current.replace(/\bактуализация\s+слайдов\b/giu, "актуализация слайды"));
+  });
+
+  return Array.from(keys);
+};
+
+const addReviewEquivalentKeys = (keys: Set<string>, key: string) => {
+  buildReviewEquivalentKeys(key).forEach(reviewKey => keys.add(reviewKey));
+};
+
 export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatch | null => {
   const extracted = extractTimeDoctorTitleParts(value);
   if (!extracted) return null;
   const displayTaskTail = extractDisplayTaskTail(value) || extracted.taskTail;
+  const structuredTaskTail = buildStructuredTaskTail({
+    lessonNumber: extracted.lessonNumber,
+    localTaskNumber: extracted.localTaskNumber,
+    taskTail: displayTaskTail,
+  });
 
   const definition = RULE_DEFINITIONS.find((rule) => rule.matchers.includes(extracted.taskTail));
   if (!definition) {
@@ -243,11 +303,27 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
     const canonicalGroupName = extracted.localTaskNumber
       ? `Курс ${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)}`
       : `Курс ${extracted.courseNumber}`;
-    const legacyAliasKeys = [
-      `${buildLegacyTaskPrefix(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
-      `К${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
-      `${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
-    ].map((taskName) => normalizeTimeDoctorTitleMatchKey(taskName));
+    const structuredLessonKey = buildStructuredLessonKey(
+      extracted.courseNumber,
+      extracted.lessonNumber,
+      extracted.localTaskNumber
+    );
+    const canonicalTaskKey = normalizeTimeDoctorTitleMatchKey(
+      extracted.localTaskNumber ? `${structuredLessonKey} ${displayTaskTail}` : canonicalTaskName
+    );
+    const legacyAliasNames = extracted.localTaskNumber
+      ? [
+          `Ст. 1 К${structuredLessonKey} ${displayTaskTail}`,
+          `К${structuredLessonKey} ${displayTaskTail}`,
+          `${structuredLessonKey} ${displayTaskTail}`,
+          structuredTaskTail,
+        ]
+      : [
+          `${buildLegacyTaskPrefix(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
+          `К${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
+          `${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
+        ];
+    const legacyAliasKeys = legacyAliasNames.map((taskName) => normalizeTimeDoctorTitleMatchKey(taskName));
 
     return {
       courseNumber: extracted.courseNumber,
@@ -256,17 +332,32 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
       taskFamily: "generic",
       canonicalTaskName,
       canonicalGroupName,
-      canonicalTaskKey: normalizeTimeDoctorTitleMatchKey(canonicalTaskName),
-      taskTailKey: normalizeTimeDoctorTitleMatchKey(displayTaskTail),
+      canonicalTaskKey,
+      taskTailKey: normalizeTimeDoctorTitleMatchKey(structuredTaskTail),
       legacyAliasKeys: Array.from(new Set(legacyAliasKeys)),
       matchConfidence: "medium",
     };
   }
 
-  const canonicalTaskName = definition.canonicalTaskName(extracted.courseNumber, extracted.lessonNumber);
-  const legacyAliasKeys = definition
-    .legacyTaskNames(extracted.courseNumber, extracted.lessonNumber)
-    .map((taskName) => normalizeTimeDoctorTitleMatchKey(taskName));
+  const canonicalTaskName = definition.canonicalTaskName(
+    extracted.courseNumber,
+    extracted.lessonNumber,
+    extracted.localTaskNumber
+  );
+  const structuredLessonKey = buildStructuredLessonKey(
+    extracted.courseNumber,
+    extracted.lessonNumber,
+    extracted.localTaskNumber
+  );
+  const legacyAliasNames = extracted.localTaskNumber
+    ? [
+        `Ст. 1 К${structuredLessonKey} ${displayTaskTail}`,
+        `К${structuredLessonKey} ${displayTaskTail}`,
+        `${structuredLessonKey} ${displayTaskTail}`,
+        structuredTaskTail,
+      ]
+    : definition.legacyTaskNames(extracted.courseNumber, extracted.lessonNumber, extracted.localTaskNumber);
+  const legacyAliasKeys = legacyAliasNames.map((taskName) => normalizeTimeDoctorTitleMatchKey(taskName));
 
   return {
     courseNumber: extracted.courseNumber,
@@ -274,9 +365,13 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
     localTaskNumber: extracted.localTaskNumber,
     taskFamily: definition.taskFamily,
     canonicalTaskName,
-    canonicalGroupName: `Курс ${extracted.courseNumber}`,
+    canonicalGroupName: buildCanonicalGroupName(
+      extracted.courseNumber,
+      extracted.lessonNumber,
+      extracted.localTaskNumber
+    ),
     canonicalTaskKey: normalizeTimeDoctorTitleMatchKey(canonicalTaskName),
-    taskTailKey: normalizeTimeDoctorTitleMatchKey(displayTaskTail),
+    taskTailKey: normalizeTimeDoctorTitleMatchKey(structuredTaskTail),
     legacyAliasKeys: Array.from(new Set(legacyAliasKeys)),
     matchConfidence: "high",
   };
@@ -289,11 +384,13 @@ export const buildTimeDoctorTitleMatchKeys = (value: string) => {
   const keys = new Set<string>([normalized]);
   const ruleMatch = matchTimeDoctorTitleRule(value);
   if (!ruleMatch) {
+    addReviewEquivalentKeys(keys, normalized);
     return Array.from(keys);
   }
 
-  keys.add(ruleMatch.canonicalTaskKey);
-  ruleMatch.legacyAliasKeys.forEach((key) => keys.add(key));
+  addReviewEquivalentKeys(keys, normalized);
+  addReviewEquivalentKeys(keys, ruleMatch.canonicalTaskKey);
+  ruleMatch.legacyAliasKeys.forEach((key) => addReviewEquivalentKeys(keys, key));
 
   return Array.from(keys);
 };

@@ -1076,6 +1076,21 @@ const buildProjectWideAutoTargetCandidates = ({
   return [];
 };
 
+const buildProjectExactSearchCandidates = ({
+  context,
+  index,
+  excludeTaskIds,
+}: {
+  context: TaskCandidateContext;
+  index: TimeDoctorTaskSearchIndex;
+  excludeTaskIds: Set<string>;
+}): TimeDoctorTaskMatchCandidate[] =>
+  index.nonParentEntries
+    .filter(entry => !excludeTaskIds.has(entry.task.id))
+    .map(entry => buildTaskCandidateFromEntry({ context, entry, scope: "project" }))
+    .filter(candidate => candidate.kind === "exact")
+    .sort(sortTaskCandidates);
+
 export const searchTimeDoctorTargetCandidates = ({
   decision,
   query,
@@ -1118,10 +1133,19 @@ export const searchTimeDoctorTargetCandidates = ({
     : null;
 
   if (!searchKey) {
+    const projectExactCandidates = decision.createNewTaskConfirmed
+      ? buildProjectExactSearchCandidates({
+          context,
+          index,
+          excludeTaskIds: sameResourceCandidateIds,
+        })
+      : [];
+
     return mergeUniqueTaskCandidates([
       selectedTargetCandidate ? [selectedTargetCandidate] : [],
       selectedCatalogCandidate ? [selectedCatalogCandidate] : [],
       decision.targetCandidates,
+      projectExactCandidates,
     ]);
   }
 
@@ -1225,6 +1249,9 @@ const pickDateSafeExactTargetTaskId = (
 
 const getLiteralExactCandidates = (candidates: TimeDoctorTaskMatchCandidate[]) =>
   candidates.filter(candidate => candidate.kind === "exact" && candidate.matchEvidence === "literal");
+
+const hasStrictTimeDoctorTitleMatch = (sourceTaskName: string, targetTaskName: string) =>
+  normalizeTaskMatchKey(sourceTaskName) === normalizeTaskMatchKey(targetTaskName);
 
 const pickAutoTargetTaskId = (
   candidates: TimeDoctorTaskMatchCandidate[],
@@ -1729,7 +1756,7 @@ export const getTimeDoctorDecisionReviewBucket = (
 
   const selectedCandidate = decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId);
   if (selectedCandidate?.kind !== "exact" || selectedCandidate.scope !== "resource") return "needs-review";
-  if (decision.sourceTaskName.trim() !== assessment.targetTask.name.trim()) return "needs-review";
+  if (!hasStrictTimeDoctorTitleMatch(decision.sourceTaskName, assessment.targetTask.name)) return "needs-review";
 
   const targetDateKeys = new Set(getTaskWorkingDates(assessment.targetTask).map(formatDateKey));
   if (targetDateKeys.size === 0) return "needs-review";
@@ -1763,7 +1790,7 @@ export const getTimeDoctorDecisionReviewReason = (
   const selectedCandidate = decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId);
   if (selectedCandidate?.scope !== "resource") return "Исполнитель не совпадает с выбранной задачей.";
 
-  if (selectedCandidate.kind !== "exact" || decision.sourceTaskName.trim() !== assessment.targetTask.name.trim()) {
+  if (selectedCandidate.kind !== "exact" || !hasStrictTimeDoctorTitleMatch(decision.sourceTaskName, assessment.targetTask.name)) {
     return `Название не совпадает: Time Doctor «${decision.sourceTaskName.trim()}», задача в проекте «${assessment.targetTask.name.trim()}».`;
   }
 
