@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-05 14:18:59 — TRIZ_TRIGGER
+- Task ID: 20260605-131443-efd0
+- Branch: codex/20260605-131443-efd0-vizual-gant
+- Title: визуал гант
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуал","projectviewstatetest","projectviewstate","workspacestore","model","pageganttuitest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+## 2026-06-05 14:55:30 — TRIZ_APPLIED
+- Task ID: 20260605-131443-efd0
+- Branch: codex/20260605-131443-efd0-vizual-gant
+- Title: визуал гант
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: TRIZ: исправлен общий seam Time Doctor import planner вместо локального UI-обхода; строки без кандидатов теперь явно создают новую задачу, recurring Daily остается ручным выбором, регрессии закрыты unit guards и browser smoke.
+- Details: {"applied_at":"2026-06-05 14:55:30"}
+
 ## 2026-06-05 14:21:49 — TRIZ_TRIGGER
 - Task ID: 20260605-123212-35fa
 - Branch: codex/20260605-123212-35fa-bagi-importa

@@ -21808,6 +21808,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-05 14:45:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8daf6967cc5383b9bb964c5e30fcb4713d183953
+- autocommit_applied: true
+- autocommit_sha: 8daf6967cc5383b9bb964c5e30fcb4713d183953
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260605-123212-35fa -->
 
 ## Task 20260605-131443-efd0 — визуал гант
@@ -21850,5 +21859,126 @@
 - reasons: cross_module_conflict, historical_recurrence
 - changed_files: src/app/page.tsx, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/workspace-store/model.ts, src/app/page.gantt-ui.test.ts
 - details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуал","projectviewstatetest","projectviewstate","workspacestore","model","pageganttuitest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+### QA_ATTEMPT #2 — 2026-06-05 14:51:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-06-05 14:54:07
+- status: PASS
+- head_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- qa_last_pass_at: 2026-06-05 14:54:07
+
+### PREVIEW_READY — 2026-06-05 14:54:08
+- source: qa_cycle
+- status: RUNNING
+- pid: 63078
+- frontend_url: http://localhost:3213/gant
+- backend_url: http://localhost:4213/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260605-131443-efd0-vizual-gant-dev-all.log
+- prepared_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+
+### TRIZ_APPLIED — 2026-06-05 14:55:30
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: TRIZ: исправлен общий seam Time Doctor import planner вместо локального UI-обхода; строки без кандидатов теперь явно создают новую задачу, recurring Daily остается ручным выбором, регрессии закрыты unit guards и browser smoke.
+
+### QA_REUSE — 2026-06-05 14:55:30
+- status: PASS
+- head_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- qa_last_pass_at: 2026-06-05 14:54:07
+
+### COMMIT_PUSH — 2026-06-05 14:55:32
+- qa_status: PASS
+- commit_sha: c4db2e3714ec09bb88a32b986068bc8214f100df
+- commit_message: Ver. 5.29 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.gantt-ui.test.ts, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/workspace-store/model.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-05 14:55:35
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260605-131443-efd0-vizual-gant
+- merge_commit_sha: 9dc0b30034fe267246c909b84f11f99a2cdbd593
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-06-05 14:56:04
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #3 — 2026-06-05 15:01:00
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-06-05 15:01:00
+- status: PASS
+- head_sha: dcd6e28c3d9d22e17d1493f9181de57ca5587137
+- qa_last_pass_at: 2026-06-05 15:01:00
+
+### PREVIEW_READY — 2026-06-05 15:01:01
+- source: qa_cycle
+- status: RUNNING
+- pid: 63078
+- frontend_url: http://localhost:3213/gant
+- backend_url: http://localhost:4213/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260605-131443-efd0-vizual-gant-dev-all.log
+- prepared_sha: dcd6e28c3d9d22e17d1493f9181de57ca5587137
+
+### QA_ATTEMPT #4 — 2026-06-05 15:03:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-06-05 15:03:45
+- status: PASS
+- head_sha: a50cc130f22df71181f29299d661fd93324fea1c
+- qa_last_pass_at: 2026-06-05 15:03:45
+
+### PREVIEW_READY — 2026-06-05 15:03:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 63078
+- frontend_url: http://localhost:3213/gant
+- backend_url: http://localhost:4213/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260605-131443-efd0-vizual-gant-dev-all.log
+- prepared_sha: a50cc130f22df71181f29299d661fd93324fea1c
+
+### COMMIT_PUSH — 2026-06-05 15:04:16
+- qa_status: PASS
+- commit_sha: a50cc130f22df71181f29299d661fd93324fea1c
+- commit_message: Ver. 5.31 fix: optimize Time Doctor task search index | билд прошел
+- changed_files: src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-05 15:05:00
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260605-131443-efd0-vizual-gant
+- merge_commit_sha: 66109a0841bcf520655cacd6edac4955b87ec7a8
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260605-131443-efd0 -->
