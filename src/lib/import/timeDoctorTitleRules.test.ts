@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildTimeDoctorTitleMatchKeys, matchTimeDoctorTitleRule } from "@/lib/import/timeDoctorTitleRules";
+import {
+  buildTimeDoctorTitleMatchKeys,
+  matchTimeDoctorTitleRule,
+  normalizeTimeDoctorTitleMatchKey,
+} from "@/lib/import/timeDoctorTitleRules";
 
 describe("timeDoctorTitleRules", () => {
   it.each([
@@ -55,6 +59,43 @@ describe("timeDoctorTitleRules", () => {
     expect(ruleMatch?.localTaskNumber).toBe("1");
     expect(ruleMatch?.canonicalGroupName).toBe("Курс 2.1");
     expect(ruleMatch?.taskTailKey).toBe("1 1 актуализация скрипт");
+  });
+
+  it("разделяет strict exact и review variants для ТЗ на слайды", () => {
+    expect(normalizeTimeDoctorTitleMatchKey("2.1.12 ТЗ: слайды")).toBe(
+      normalizeTimeDoctorTitleMatchKey("2 1 12 ТЗ слайды")
+    );
+    expect(normalizeTimeDoctorTitleMatchKey("2.1.12 ТЗ на слайды")).not.toBe(
+      normalizeTimeDoctorTitleMatchKey("2.1.12 ТЗ слайды")
+    );
+  });
+
+  it("сохраняет локальный номер трехчастного ТЗ на слайды в canonical keys", () => {
+    const ruleMatch = matchTimeDoctorTitleRule("2.1.12 ТЗ на слайды");
+    const keys = buildTimeDoctorTitleMatchKeys("2.1.12 ТЗ на слайды");
+
+    expect(ruleMatch).not.toBeNull();
+    expect(ruleMatch?.taskFamily).toBe("slides-brief");
+    expect(ruleMatch?.courseNumber).toBe("2");
+    expect(ruleMatch?.lessonNumber).toBe("1");
+    expect(ruleMatch?.localTaskNumber).toBe("12");
+    expect(ruleMatch?.canonicalTaskName).toBe("2.1.12 ТЗ слайды");
+    expect(ruleMatch?.canonicalGroupName).toBe("Курс 2.1");
+    expect(keys).toContain("2 1 12 тз слайды");
+    expect(keys).not.toContain("2 1 тз слайды");
+  });
+
+  it("не дублирует lesson.localTask в generic canonical display", () => {
+    const ruleMatch = matchTimeDoctorTitleRule("1.3.6 Актуализация слайды");
+
+    expect(ruleMatch).not.toBeNull();
+    expect(ruleMatch?.taskFamily).toBe("generic");
+    expect(ruleMatch?.courseNumber).toBe("1");
+    expect(ruleMatch?.lessonNumber).toBe("3");
+    expect(ruleMatch?.localTaskNumber).toBe("6");
+    expect(ruleMatch?.canonicalTaskName).toBe("Курс 1.3 Актуализация слайды");
+    expect(ruleMatch?.canonicalGroupName).toBe("Курс 1.3");
+    expect(ruleMatch?.taskTailKey).toBe("3 6 актуализация слайды");
   });
 
   it("добавляет generic canonical и alias keys в match keys", () => {

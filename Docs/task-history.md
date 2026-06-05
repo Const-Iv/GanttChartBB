@@ -21650,4 +21650,205 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-03 17:04:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- autocommit_applied: true
+- autocommit_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-03 17:06:18
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-03 17:06:18
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 973fbbf08a13193c065b45e6f43020aec8d15f28
+- cleanup_status: done
+
 <!-- /TASK:20260603-153153-95e2 -->
+
+## Task 20260605-112012-5560 — найм project manager ДРП
+<!-- TASK:20260605-112012-5560 -->
+- Task ID: `20260605-112012-5560`
+- Title: найм project manager ДРП
+- Branch: `codex/20260605-112012-5560-naym-project-manager-drp`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260605-112012-5560/gantt-bb-naym-project-manager-drp`
+- Created At: 2026-06-05 11:20:12
+- Base Ref: `origin/main`
+- Start SHA: `185fbfcf250f2609fdfadcce2ac05358e3a60f43`
+
+### START — 2026-06-05 11:20:12
+- task_id: 20260605-112012-5560
+- title: найм project manager ДРП
+- branch: codex/20260605-112012-5560-naym-project-manager-drp
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260605-112012-5560/gantt-bb-naym-project-manager-drp
+- base_ref: origin/main
+- start_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: найм project manager ДРП Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/w...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260605-112012-5560 -->
+
+## Task 20260605-123212-35fa — баги импорта
+<!-- TASK:20260605-123212-35fa -->
+- Task ID: `20260605-123212-35fa`
+- Title: баги импорта
+- Branch: `codex/20260605-123212-35fa-bagi-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260605-123212-35fa/gantt-bb-bagi-importa`
+- Created At: 2026-06-05 12:32:13
+- Base Ref: `origin/main`
+- Start SHA: `185fbfcf250f2609fdfadcce2ac05358e3a60f43`
+
+### START — 2026-06-05 12:32:13
+- task_id: 20260605-123212-35fa
+- title: баги импорта
+- branch: codex/20260605-123212-35fa-bagi-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260605-123212-35fa/gantt-bb-bagi-importa
+- base_ref: origin/main
+- start_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: баги импорта Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-crea...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-06-05 14:21:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-06-05 14:21:49
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, plans/2026-06-05-1341-td-slides-match.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplannertest","timedoctorimportplanner","timedoctortitlerulestest","timedoctortitlerules","202606051341tdslidesmatch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-06-05 14:21:49
+- status: PASS
+- head_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- qa_last_pass_at: 2026-06-05 14:21:49
+
+### PREVIEW_READY — 2026-06-05 14:21:50
+- source: qa_cycle
+- status: RUNNING
+- pid: 56191
+- frontend_url: http://localhost:3228/gant
+- backend_url: http://localhost:4228/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260605-123212-35fa-bagi-importa-dev-all.log
+- prepared_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+
+### QA_ATTEMPT #2 — 2026-06-05 14:37:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-06-05 14:37:33
+- status: PASS
+- head_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- qa_last_pass_at: 2026-06-05 14:37:33
+
+### PREVIEW_READY — 2026-06-05 14:37:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 98834
+- frontend_url: http://localhost:3228/gant
+- backend_url: http://localhost:4228/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260605-123212-35fa-bagi-importa-dev-all.log
+- prepared_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+
+### QA_REUSE — 2026-06-05 14:44:47
+- status: PASS
+- head_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- qa_last_pass_at: 2026-06-05 14:37:33
+
+### COMMIT_PUSH — 2026-06-05 14:44:50
+- qa_status: PASS
+- commit_sha: b8765e54f1c69e65c9bb28f4f2af1b5df0547ba5
+- commit_message: Ver. 5.29 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-06-05-1341-td-slides-match.md, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-05 14:45:25
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260605-123212-35fa-bagi-importa
+- merge_commit_sha: c50dc093d88ae75b08bca18a5f3d1fef39af4a5f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260605-123212-35fa -->
+
+## Task 20260605-131443-efd0 — визуал гант
+<!-- TASK:20260605-131443-efd0 -->
+- Task ID: `20260605-131443-efd0`
+- Title: визуал гант
+- Branch: `codex/20260605-131443-efd0-vizual-gant`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260605-131443-efd0/gantt-bb-vizual-gant`
+- Created At: 2026-06-05 13:14:43
+- Base Ref: `origin/main`
+- Start SHA: `185fbfcf250f2609fdfadcce2ac05358e3a60f43`
+
+### START — 2026-06-05 13:14:43
+- task_id: 20260605-131443-efd0
+- title: визуал гант
+- branch: codex/20260605-131443-efd0-vizual-gant
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260605-131443-efd0/gantt-bb-vizual-gant
+- base_ref: origin/main
+- start_sha: 185fbfcf250f2609fdfadcce2ac05358e3a60f43
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: визуал гант Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-creat...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-06-05 14:15:52
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-06-05 14:18:59
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/workspace-store/model.ts, src/app/page.gantt-ui.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуал","projectviewstatetest","projectviewstate","workspacestore","model","pageganttuitest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+<!-- /TASK:20260605-131443-efd0 -->

@@ -485,6 +485,146 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].incomingDaily["2026-04-24"]).toBeCloseTo(0.6997, 4);
   });
 
+  it("выбирает структурный номер ТЗ на слайды сильнее ближайшей даты", () => {
+    const courseGroup: Group = {
+      id: "g-course-2-1-slides",
+      name: "Курс №2.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [createResource({ id: "r-dasha", firstName: "Даша", lastName: "Булатова" })];
+    const tasks = [
+      createTask({
+        id: "t-brief-2-1-10",
+        name: "2.1.10 ТЗ слайды",
+        groupId: courseGroup.id,
+        assignedResources: ["r-dasha"],
+        startDate: new Date("2026-06-02T00:00:00.000Z"),
+      }),
+      createTask({
+        id: "t-brief-2-1-12",
+        name: "2.1.12 ТЗ слайды",
+        groupId: courseGroup.id,
+        assignedResources: ["r-dasha"],
+        startDate: new Date("2026-06-09T00:00:00.000Z"),
+      }),
+    ];
+    const assignments = tasks.map(task => createAssignment({ taskId: task.id, resourceId: "r-dasha" }));
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "2.1.12 ТЗ на слайды", "Даша Булатова", "2026-06-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.06.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].effectiveTaskName).toBe("2.1.12 ТЗ слайды");
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-brief-2-1-12");
+    expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).not.toContain("t-brief-2-1-10");
+    const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
+    expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("needs-review");
+  });
+
+  it("сопоставляет Актуализация слайды со слайдов по тому же структурному номеру", () => {
+    const courseGroup: Group = {
+      id: "g-course-2-1-actualization",
+      name: "Курс №2.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [createResource({ id: "r-elina", firstName: "Элина", lastName: "Самадинова" })];
+    const tasks = [
+      createTask({
+        id: "t-actualization-2-1-7",
+        name: "2.1.7 Актуализация слайдов",
+        groupId: courseGroup.id,
+        assignedResources: ["r-elina"],
+      }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-actualization-2-1-7", resourceId: "r-elina" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "2.1.7 Актуализация слайды", "Элина Самадинова", "2026-06-02", "0:30"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.06.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-actualization-2-1-7");
+    expect(preview.decisions[0].targetCandidates[0]).toMatchObject({
+      id: "t-actualization-2-1-7",
+      kind: "exact",
+      scope: "resource",
+    });
+    const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
+    expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("needs-review");
+  });
+
+  it("выбирает project-wide структурный кандидат при расхождении исполнителя и оставляет на проверке", () => {
+    const courseGroup: Group = {
+      id: "g-course-1-3-actualization",
+      name: "Курс №1.3",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [
+      createResource({ id: "r-elina", firstName: "Элина", lastName: "Самадинова" }),
+      createResource({ id: "r-polina", firstName: "Полина", lastName: "Ефремова" }),
+    ];
+    const tasks = [
+      createTask({
+        id: "t-actualization-1-3-6",
+        name: "1.3.6 Актуализация слайдов",
+        groupId: courseGroup.id,
+        assignedResources: ["r-polina"],
+      }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-actualization-1-3-6", resourceId: "r-polina" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "1.3.6 Актуализация слайды", "Элина Самадинова", "2026-06-02", "0:30"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.06.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 1.3 Актуализация слайды");
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-actualization-1-3-6");
+    const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
+    expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("needs-review");
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "Актуализация слайды",
+      preview,
+    });
+    expect(searchResults[0]).toMatchObject({
+      id: "t-actualization-1-3-6",
+      scope: "project",
+    });
+  });
+
   it("автосклеивает близкий трехчастный TD-title с опечаткой внутри matching course.lesson группы", () => {
     const courseGroup: Group = {
       id: "g-course-2-1",
@@ -1279,6 +1419,32 @@ describe("timeDoctorImportPlanner", () => {
     const exactAssessment = assessTimeDoctorDecision(exactPreview.decisions[0], exactPreview);
     expect(getTimeDoctorDecisionReviewBucket(exactPreview.decisions[0], exactAssessment)).toBe("exact-match");
 
+    const punctuationOnlyPreview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка:   ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-punctuation-exact.csv",
+      tasks: [
+        createTask({
+          id: "t-punctuation-exact",
+          name: "Проверка ТЗ",
+          startDate: new Date("2026-03-02T00:00:00.000Z"),
+          assignedResources: ["r-1"],
+        }),
+      ],
+      assignments: [createAssignment({ taskId: "t-punctuation-exact", resourceId: "r-1" })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const punctuationOnlyAssessment = assessTimeDoctorDecision(
+      punctuationOnlyPreview.decisions[0],
+      punctuationOnlyPreview
+    );
+    expect(getTimeDoctorDecisionReviewBucket(punctuationOnlyPreview.decisions[0], punctuationOnlyAssessment)).toBe(
+      "exact-match"
+    );
+
     const dateMismatchPreview = buildTimeDoctorImportPreview({
       csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "1:00"]]),
       fileName: "td-date-mismatch.csv",
@@ -1702,6 +1868,54 @@ describe("timeDoctorImportPlanner", () => {
       preview,
     });
     expect(persistedSelectionResults.map(candidate => candidate.id)).toContain("t-bb6");
+  });
+
+  it("показывает project-wide точный target после временного выбора создания новой задачи", () => {
+    const courseGroup: Group = {
+      id: "g-course-2-1",
+      name: "Курс 2.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const tasks = [
+      createTask({
+        id: "t-brief-2-1-12",
+        name: "2.1.12 ТЗ слайды",
+        groupId: courseGroup.id,
+        assignedResources: ["r-target"],
+      }),
+    ];
+    const resources = [
+      createResource({ id: "r-td", firstName: "Наталья", lastName: "Лаврик" }),
+      createResource({ id: "r-target", firstName: "Ирина", lastName: "Иванова" }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-brief-2-1-12", resourceId: "r-target" })];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "2.1.12 ТЗ на слайды", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [courseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-brief-2-1-12");
+
+    const createNewSelectionResults = searchTimeDoctorTargetCandidates({
+      decision: {
+        ...preview.decisions[0],
+        selectedTargetTaskId: null,
+        createNewTaskConfirmed: true,
+      },
+      query: "",
+      preview,
+    });
+
+    expect(createNewSelectionResults.map(candidate => candidate.id)).toContain("t-brief-2-1-12");
   });
 
   it("автовыбирает project-wide target и находит его поиском, если TD-task заканчивается именем сотрудника", () => {
