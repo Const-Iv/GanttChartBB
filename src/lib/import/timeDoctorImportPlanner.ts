@@ -255,7 +255,7 @@ type TimeDoctorTaskMatchIndex = {
 
 export type TimeDoctorTaskSearchIndex = Pick<
   TimeDoctorTaskMatchIndex,
-  "tasksById" | "groupsById" | "entriesByTaskId" | "nonParentEntries"
+  "tasksById" | "groupsById" | "entriesByTaskId" | "nonParentEntries" | "taskIdsByMatchKey"
 >;
 
 type TaskCandidateContext = {
@@ -933,6 +933,7 @@ export const buildTimeDoctorTaskSearchIndex = (
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
   const entriesByTaskId = new Map<string, TaskMatchIndexEntry>();
   const nonParentEntries: TaskMatchIndexEntry[] = [];
+  const taskIdsByMatchKey = new Map<string, Set<string>>();
 
   preview.tasksSnapshot.forEach(task => {
     if (task.isParent) return;
@@ -945,6 +946,12 @@ export const buildTimeDoctorTaskSearchIndex = (
     };
     entriesByTaskId.set(task.id, entry);
     nonParentEntries.push(entry);
+    entry.taskKeys.forEach(taskKey => {
+      if (!taskIdsByMatchKey.has(taskKey)) {
+        taskIdsByMatchKey.set(taskKey, new Set<string>());
+      }
+      taskIdsByMatchKey.get(taskKey)!.add(task.id);
+    });
   });
 
   return {
@@ -952,6 +959,7 @@ export const buildTimeDoctorTaskSearchIndex = (
     groupsById,
     entriesByTaskId,
     nonParentEntries,
+    taskIdsByMatchKey,
   };
 };
 
@@ -1084,12 +1092,35 @@ const buildProjectExactSearchCandidates = ({
   context: TaskCandidateContext;
   index: TimeDoctorTaskSearchIndex;
   excludeTaskIds: Set<string>;
-}): TimeDoctorTaskMatchCandidate[] =>
-  index.nonParentEntries
-    .filter(entry => !excludeTaskIds.has(entry.task.id))
+}): TimeDoctorTaskMatchCandidate[] => {
+  const exactTaskIds = new Set<string>();
+
+  context.sourceKeys.forEach(sourceKey => {
+    const matchingIds = index.taskIdsByMatchKey.get(sourceKey);
+    if (!matchingIds) return;
+    matchingIds.forEach(taskId => {
+      if (!excludeTaskIds.has(taskId)) {
+        exactTaskIds.add(taskId);
+      }
+    });
+  });
+
+  if (context.sourceRuleMatch) {
+    index.nonParentEntries.forEach(entry => {
+      if (excludeTaskIds.has(entry.task.id)) return;
+      if (!isTimeDoctorCourseGroupMatch(context.sourceRuleMatch!, entry.groupName)) return;
+      if (!hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch!.taskTailKey)) return;
+      exactTaskIds.add(entry.task.id);
+    });
+  }
+
+  return Array.from(exactTaskIds)
+    .map(taskId => index.entriesByTaskId.get(taskId))
+    .filter((entry): entry is TaskMatchIndexEntry => Boolean(entry))
     .map(entry => buildTaskCandidateFromEntry({ context, entry, scope: "project" }))
     .filter(candidate => candidate.kind === "exact")
     .sort(sortTaskCandidates);
+};
 
 export const searchTimeDoctorTargetCandidates = ({
   decision,
