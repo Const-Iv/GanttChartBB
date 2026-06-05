@@ -17,6 +17,7 @@ describe("projectViewState", () => {
     expect(state.ganttTimelineScale).toBe("day");
     expect(state.showCriticalPathVisuals).toBe(true);
     expect(state.timelineSortMode).toBe("gantt");
+    expect(state.ganttTaskNameWidth).toBe(304);
     expect(state.showDependencyArrows).toBe(false);
     expect(state.teamIntervalStart).toBe(projectStartDate.toISOString());
     expect(state.analyticsIntervalStart).toBe(projectStartDate.toISOString());
@@ -37,6 +38,7 @@ describe("projectViewState", () => {
         timelineSortMode: "date_desc",
         ganttPresentationMode: "flat",
         ganttTimelineScale: "cycle",
+        ganttTaskNameWidth: 520,
         showCriticalPathVisuals: false,
         showDependencyArrows: true,
         showHeatmap: false,
@@ -65,6 +67,7 @@ describe("projectViewState", () => {
     expect(normalized.timelineSortMode).toBe("gantt");
     expect(normalized.ganttPresentationMode).toBe("flat");
     expect(normalized.ganttTimelineScale).toBe("cycle");
+    expect(normalized.ganttTaskNameWidth).toBe(520);
     expect(normalized.showCriticalPathVisuals).toBe(false);
     expect(normalized.showDependencyArrows).toBe(true);
     expect(normalized.showHeatmap).toBe(false);
@@ -87,6 +90,12 @@ describe("projectViewState", () => {
     expect(normalized.ganttPresentationMode).toBe("grouped");
     expect(normalized.ganttTimelineScale).toBe("day");
     expect(normalized.showDependencyArrows).toBe(false);
+  });
+
+  it("clamps persisted Gantt task name width to the supported range", () => {
+    expect(normalizePersistedProjectViewState({ ganttTaskNameWidth: 120 }).ganttTaskNameWidth).toBe(280);
+    expect(normalizePersistedProjectViewState({ ganttTaskNameWidth: 900 }).ganttTaskNameWidth).toBe(560);
+    expect(normalizePersistedProjectViewState({ ganttTaskNameWidth: "wide" }).ganttTaskNameWidth).toBe(304);
   });
 
   it("normalizes legacy tasks tab to gantt", () => {

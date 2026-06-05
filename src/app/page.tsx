@@ -263,7 +263,11 @@ import {
   type ScenarioEpicGroupMeta,
 } from "@/lib/scenarios/scenarioEpicTransfer";
 import {
+  GANTT_TASK_NAME_WIDTH_DEFAULT,
+  GANTT_TASK_NAME_WIDTH_MAX,
+  GANTT_TASK_NAME_WIDTH_MIN,
   normalizePersistedProjectViewState,
+  normalizeGanttTaskNameWidth,
   type GanttPresentationMode,
   type GanttTimelineScale,
   type PersistedProjectViewState,
@@ -814,10 +818,16 @@ type BusyRunOptions = {
   yieldBeforeRun?: boolean;
 };
 
+type GanttFullNamePopoverState = {
+  title: string;
+  detail: string;
+  top: number;
+  left: number;
+};
+
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 48;
-const TASK_NAME_WIDTH = 304;
 const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
@@ -843,6 +853,7 @@ const GANTT_LAYER_LEFT_STICKY_ACTIVE = 35;
 const GANTT_LAYER_INSERT_OVERLAY = 36;
 const GANTT_LAYER_HEADER = 50;
 const GANTT_LAYER_HEADER_LEFT = 55;
+const GANTT_FULL_NAME_POPOVER_WIDTH = 360;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
@@ -1735,6 +1746,7 @@ function ProjectApp() {
     timelineSortMode,
     ganttPresentationMode,
     ganttTimelineScale,
+    ganttTaskNameWidth,
     showHeatmap,
     showCriticalPathVisuals,
     showDependencyArrows,
@@ -1807,6 +1819,10 @@ function ProjectApp() {
       updateWorkspaceViewField("ganttTimelineScale", value);
     });
   }, [startViewTransition, updateWorkspaceViewField]);
+  const setGanttTaskNameWidth = useCallback((value: React.SetStateAction<number>) => {
+    updateWorkspaceViewField("ganttTaskNameWidth", value);
+  }, [updateWorkspaceViewField]);
+  const ganttTaskNameWidthPx = normalizeGanttTaskNameWidth(ganttTaskNameWidth);
   const setShowHeatmap = useCallback((value: React.SetStateAction<boolean>) => {
     updateWorkspaceViewField("showHeatmap", value);
   }, [updateWorkspaceViewField]);
@@ -2407,6 +2423,95 @@ function ProjectApp() {
   const [isAltPressed, setIsAltPressed] = useState(false);
   const [hoveredDayIndex, setHoveredDayIndex] = useState<number | null>(null);
   const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
+  const [ganttFullNamePopover, setGanttFullNamePopover] = useState<GanttFullNamePopoverState | null>(null);
+
+  const closeGanttFullNamePopover = useCallback(() => {
+    setGanttFullNamePopover(null);
+  }, []);
+
+  const openGanttFullNamePopover = useCallback(
+    (
+      event: React.PointerEvent<HTMLElement> | React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>,
+      title: string,
+      detail = ""
+    ) => {
+      const normalizedTitle = title.trim();
+      if (!normalizedTitle) return;
+
+      const rect = event.currentTarget.getBoundingClientRect();
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - GANTT_FULL_NAME_POPOVER_WIDTH - 8)
+      );
+      const top = rect.bottom + 6;
+      setGanttFullNamePopover({
+        title: normalizedTitle,
+        detail,
+        top,
+        left,
+      });
+    },
+    []
+  );
+
+  const getGanttFullNameTriggerProps = useCallback(
+    (title: string, detail = "") => {
+      const normalizedTitle = title.trim() || "Без названия";
+      const nativeTitle = detail ? `${normalizedTitle} | ${detail}` : normalizedTitle;
+      return {
+        "data-gantt-full-name-trigger": "true",
+        title: nativeTitle,
+        "aria-label": nativeTitle,
+        onPointerEnter: (event: React.PointerEvent<HTMLElement>) =>
+          openGanttFullNamePopover(event, normalizedTitle, detail),
+        onPointerLeave: closeGanttFullNamePopover,
+        onMouseEnter: (event: React.MouseEvent<HTMLElement>) =>
+          openGanttFullNamePopover(event, normalizedTitle, detail),
+        onMouseLeave: closeGanttFullNamePopover,
+        onFocus: (event: React.FocusEvent<HTMLElement>) =>
+          openGanttFullNamePopover(event, normalizedTitle, detail),
+        onBlur: closeGanttFullNamePopover,
+        onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+          if (event.key === "Escape") {
+            closeGanttFullNamePopover();
+          }
+        },
+      };
+    },
+    [closeGanttFullNamePopover, openGanttFullNamePopover]
+  );
+
+  const startGanttTaskNameWidthResize = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const startClientX = event.clientX;
+      const startWidth = ganttTaskNameWidthPx;
+      const previousCursor = document.body.style.cursor;
+      const previousUserSelect = document.body.style.userSelect;
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        const nextWidth = normalizeGanttTaskNameWidth(startWidth + moveEvent.clientX - startClientX);
+        setGanttTaskNameWidth(nextWidth);
+      };
+
+      const finishResize = () => {
+        document.body.style.cursor = previousCursor;
+        document.body.style.userSelect = previousUserSelect;
+        window.removeEventListener("pointermove", handlePointerMove);
+        window.removeEventListener("pointerup", finishResize);
+        window.removeEventListener("pointercancel", finishResize);
+      };
+
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", finishResize);
+      window.addEventListener("pointercancel", finishResize);
+    },
+    [ganttTaskNameWidthPx, setGanttTaskNameWidth]
+  );
   useEffect(() => {
     isAltPressedRef.current = isAltPressed;
   }, [isAltPressed]);
@@ -8928,8 +9033,8 @@ function ProjectApp() {
         <div
           className="flex items-center gap-2 px-3 border-r border-brand-gray bg-white sticky left-0"
           style={{
-            width: `${TASK_NAME_WIDTH}px`,
-            minWidth: `${TASK_NAME_WIDTH}px`,
+            width: `${ganttTaskNameWidthPx}px`,
+            minWidth: `${ganttTaskNameWidthPx}px`,
             zIndex: 20,
           }}
         >
@@ -12620,8 +12725,8 @@ function ProjectApp() {
         <div
           className="flex flex-col justify-center gap-0.5 border-r border-brand-gray px-3 sticky left-0"
           style={{
-            width: `${TASK_NAME_WIDTH}px`,
-            minWidth: `${TASK_NAME_WIDTH}px`,
+            width: `${ganttTaskNameWidthPx}px`,
+            minWidth: `${ganttTaskNameWidthPx}px`,
             backgroundColor: stickyBackground,
             zIndex: GANTT_LAYER_LEFT_STICKY,
             borderLeft: `4px solid ${row.color}`,
@@ -12643,6 +12748,10 @@ function ProjectApp() {
             {rowIcon}
             <span
               data-timeline-helicopter-text="true"
+              {...getGanttFullNameTriggerProps(
+                row.label,
+                `${rowMeta} • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`
+              )}
               className={`truncate text-black ${
                 row.kind === "group" ? "text-sm font-semibold" : "text-xs font-medium"
               }`}
@@ -12717,6 +12826,10 @@ function ProjectApp() {
             />
           )}
           <div
+            {...getGanttFullNameTriggerProps(
+              row.label,
+              `${rowProgressTitle} • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`
+            )}
             className={`absolute top-1/2 -translate-y-1/2 overflow-hidden rounded-md border ${
               row.kind === "group"
                 ? "border-brand-black/20 shadow-sm"
@@ -12729,7 +12842,6 @@ function ProjectApp() {
               zIndex: GANTT_LAYER_TIMELINE,
               backgroundColor: row.kind === "group" ? rowTintColor : "rgba(255, 210, 0, 0.18)",
             }}
-            title={`${rowProgressTitle} • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`}
           >
             <div
               className={row.kind === "group" ? "h-full bg-black/10" : "h-full bg-brand-yellow/80"}
@@ -12766,8 +12878,8 @@ function ProjectApp() {
       <div
         className="sticky left-0 flex flex-col justify-center gap-0.5 border-r border-brand-gray px-3"
         style={{
-          width: `${TASK_NAME_WIDTH}px`,
-          minWidth: `${TASK_NAME_WIDTH}px`,
+          width: `${ganttTaskNameWidthPx}px`,
+          minWidth: `${ganttTaskNameWidthPx}px`,
           backgroundColor: "rgb(255, 250, 221)",
           zIndex: GANTT_LAYER_LEFT_STICKY,
           borderLeft: "4px solid rgba(255, 210, 0, 0.9)",
@@ -15899,7 +16011,7 @@ function ProjectApp() {
       return timelineStart ? timelineStart.getBoundingClientRect().left : 0;
     }
     const rect = container.getBoundingClientRect();
-    return rect.left + TASK_NAME_WIDTH;
+    return rect.left + ganttTaskNameWidthPx;
   }
 
   const getPointerDayIndex = useCallback((clientX: number, timelineLeft: number) => {
@@ -15924,14 +16036,14 @@ function ProjectApp() {
       totalColumns: totalTimelineColumns,
       scrollLeft: container.scrollLeft,
       containerClientWidth: container.clientWidth,
-      stickyWidth: TASK_NAME_WIDTH,
+      stickyWidth: ganttTaskNameWidthPx,
       columnWidth: DAY_WIDTH,
     });
     if (!nextRange) return;
     setVisibleDayRange(prev =>
       prev.start === nextRange.start && prev.end === nextRange.end ? prev : nextRange
     );
-  }, [totalTimelineColumns]);
+  }, [ganttTaskNameWidthPx, totalTimelineColumns]);
 
   useEffect(() => {
     if (activeTab !== "gantt" && activeTab !== "timeline") return;
@@ -16693,7 +16805,7 @@ function ProjectApp() {
       >
         <div
           className="absolute top-0 bottom-0 right-0 pointer-events-auto"
-          style={{ left: `${TASK_NAME_WIDTH}px` }}
+          style={{ left: `${ganttTaskNameWidthPx}px` }}
           data-line-id={lineId}
           data-gantt-insert-line="true"
         >
@@ -16702,7 +16814,7 @@ function ProjectApp() {
 
         <div
           className="sticky top-0 h-full w-0 pointer-events-none"
-          style={{ left: `${TASK_NAME_WIDTH - 10}px` }}
+          style={{ left: `${ganttTaskNameWidthPx - 10}px` }}
         >
           <button
             type="button"
@@ -16916,8 +17028,8 @@ function ProjectApp() {
               isDone ? '' : isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
             style={{
-              width: `${TASK_NAME_WIDTH}px`,
-              minWidth: `${TASK_NAME_WIDTH}px`,
+              width: `${ganttTaskNameWidthPx}px`,
+              minWidth: `${ganttTaskNameWidthPx}px`,
               height: `${ROW_HEIGHT}px`,
               backgroundColor: isDone ? 'rgb(105, 112, 124)' : undefined,
               zIndex:
@@ -17076,6 +17188,10 @@ function ProjectApp() {
               ) : (
                 <button
                   data-gantt-task-name-trigger="true"
+                  {...getGanttFullNameTriggerProps(
+                    task.name || "Без названия",
+                    `${taskRangeLabel} • ${displayProgressTitle}`
+                  )}
                   onClick={() => setEditingNameId(task.id)}
                   className={`flex-1 min-w-0 truncate text-left leading-tight hover:text-brand-yellow transition-colors ${
                     isEpic ? 'text-base font-bold text-brand-black' : 'text-sm font-medium text-brand-black'
@@ -18571,6 +18687,10 @@ function ProjectApp() {
                   key={`${task.id}-segment-${segmentIndex}`}
                   data-gantt-bar="true"
                   data-task-segment-id={segment.segmentId}
+                  {...getGanttFullNameTriggerProps(
+                    task.name || "Без названия",
+                    `${displayProgressTitle} | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`
+                  )}
                   className={`absolute top-1/2 -translate-y-1/2 shadow-sm overflow-hidden group/bar ${
                     disableCriticalPathMotion ? 'transition-none' : 'hover:shadow-md transition-all'
                   } ${
@@ -18598,7 +18718,6 @@ function ProjectApp() {
                     height: `${taskBarHeight}px`,
                     zIndex: GANTT_LAYER_TIMELINE,
                   }}
-                  title={`${displayProgressTitle} | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
                     if (taskWorkingDates.length === 0) return;
                     const target = event.target as HTMLElement;
@@ -28765,13 +28884,26 @@ function ProjectApp() {
           >
             {/* Task Names Header */}
             <div
-              className="flex items-center gap-3 px-4 border-r border-brand-gray bg-white sticky left-0"
+              className="relative flex items-center gap-3 px-4 border-r border-brand-gray bg-white sticky left-0"
               style={{ 
-                width: `${TASK_NAME_WIDTH}px`, 
-                minWidth: `${TASK_NAME_WIDTH}px`,
+                width: `${ganttTaskNameWidthPx}px`,
+                minWidth: `${ganttTaskNameWidthPx}px`,
                 zIndex: GANTT_LAYER_HEADER_LEFT,
               }}
             >
+              <button
+                type="button"
+                data-testid="gantt-name-width-resize-handle"
+                aria-label={`Изменить ширину колонки названий (${GANTT_TASK_NAME_WIDTH_MIN}-${GANTT_TASK_NAME_WIDTH_MAX} px)`}
+                title={`Потяните, чтобы изменить ширину названий. Двойной клик — ${GANTT_TASK_NAME_WIDTH_DEFAULT}px`}
+                onPointerDown={startGanttTaskNameWidthResize}
+                onDoubleClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setGanttTaskNameWidth(GANTT_TASK_NAME_WIDTH_DEFAULT);
+                }}
+                className="absolute right-0 top-0 h-full w-2 cursor-col-resize border-r-2 border-transparent hover:border-brand-yellow focus:border-brand-yellow focus:outline-none"
+              />
               {activeTab === "gantt" ? (
                 <div
                   className="inline-flex w-full min-w-0 items-center rounded-md border border-brand-gray/80 bg-white p-1"
@@ -28906,8 +29038,8 @@ function ProjectApp() {
                     className="absolute pointer-events-none"
                     style={{
                       top: 0,
-                      left: `${TASK_NAME_WIDTH}px`,
-                      width: `calc(100% - ${TASK_NAME_WIDTH}px)`,
+                      left: `${ganttTaskNameWidthPx}px`,
+                      width: `calc(100% - ${ganttTaskNameWidthPx}px)`,
                       height: `${ganttTaskRowsHeight}px`,
                       overflow: "visible",
                       zIndex: GANTT_LAYER_DEPENDENCIES,
@@ -29011,8 +29143,8 @@ function ProjectApp() {
                       <div 
                         className="group flex min-w-0 items-center gap-3 overflow-hidden px-4 border-r border-brand-gray sticky left-0"
                         style={{ 
-                          width: `${TASK_NAME_WIDTH}px`, 
-                          minWidth: `${TASK_NAME_WIDTH}px`,
+                          width: `${ganttTaskNameWidthPx}px`,
+                          minWidth: `${ganttTaskNameWidthPx}px`,
                           backgroundColor: groupTintColor,
                           zIndex: GANTT_LAYER_LEFT_STICKY,
                         }}
@@ -29078,6 +29210,7 @@ function ProjectApp() {
                           />
                         ) : (
                           <button
+                            {...getGanttFullNameTriggerProps(group.name, groupProgressTitle)}
                             onClick={() => setEditingGroupId(group.id)}
                             className="min-w-0 flex-1 truncate text-left font-bold text-brand-black hover:text-brand-yellow transition-colors"
                           >
@@ -29145,14 +29278,17 @@ function ProjectApp() {
                           <div
                             data-gantt-group-summary-bar="true"
                             data-group-id={group.id}
-                            className="absolute top-1/2 -translate-y-1/2 overflow-hidden rounded-sm border border-brand-black/20 bg-brand-yellow/20 text-brand-black shadow-sm pointer-events-none"
+                            {...getGanttFullNameTriggerProps(
+                              group.name,
+                              `${groupProgressTitle} | ${groupSummaryBar.rangeLabel} | ${groupSummaryBar.days}д`
+                            )}
+                            className="absolute top-1/2 -translate-y-1/2 overflow-hidden rounded-sm border border-brand-black/20 bg-brand-yellow/20 text-brand-black shadow-sm"
                             style={{
                               left: `${groupSummaryBar.left}px`,
                               width: `${groupSummaryBar.width}px`,
                               height: "24px",
                               zIndex: GANTT_LAYER_TIMELINE,
                             }}
-                            title={`Курс ${group.name}: ${groupProgressTitle} | ${groupSummaryBar.rangeLabel} | ${groupSummaryBar.days}д`}
                           >
                             <div
                               className="absolute inset-y-0 left-0 bg-brand-yellow/80"
@@ -29217,8 +29353,8 @@ function ProjectApp() {
                                   <div
                                     className="sticky left-0 flex items-center gap-2 border-r border-brand-gray/60 bg-white px-4"
                                     style={{
-                                      width: `${TASK_NAME_WIDTH}px`,
-                                      minWidth: `${TASK_NAME_WIDTH}px`,
+                                      width: `${ganttTaskNameWidthPx}px`,
+                                      minWidth: `${ganttTaskNameWidthPx}px`,
                                       zIndex: GANTT_LAYER_LEFT_STICKY,
                                     }}
                                   >
@@ -29262,8 +29398,8 @@ function ProjectApp() {
                       className="sticky left-0 flex items-center border-r border-brand-gray/70 bg-surface-muted px-3 py-1.5"
                       data-testid="resource-load-map-header-left"
                       style={{
-                        width: `${TASK_NAME_WIDTH}px`,
-                        minWidth: `${TASK_NAME_WIDTH}px`,
+                        width: `${ganttTaskNameWidthPx}px`,
+                        minWidth: `${ganttTaskNameWidthPx}px`,
                         zIndex: GANTT_LAYER_LEFT_STICKY,
                       }}
                     >
@@ -29316,8 +29452,8 @@ function ProjectApp() {
                             className="sticky left-0 border-r border-brand-gray/70 bg-surface-muted px-3 py-1"
                             data-testid="resource-load-active-header"
                             style={{
-                              width: `${TASK_NAME_WIDTH}px`,
-                              minWidth: `${TASK_NAME_WIDTH}px`,
+                              width: `${ganttTaskNameWidthPx}px`,
+                              minWidth: `${ganttTaskNameWidthPx}px`,
                               zIndex: GANTT_LAYER_LEFT_STICKY,
                             }}
                           >
@@ -29340,8 +29476,8 @@ function ProjectApp() {
                           <span
                             className="sticky left-0 flex items-center justify-between border-r border-brand-gray/70 bg-surface-muted px-3 py-1"
                             style={{
-                              width: `${TASK_NAME_WIDTH}px`,
-                              minWidth: `${TASK_NAME_WIDTH}px`,
+                              width: `${ganttTaskNameWidthPx}px`,
+                              minWidth: `${ganttTaskNameWidthPx}px`,
                               zIndex: GANTT_LAYER_LEFT_STICKY,
                             }}
                           >
@@ -29429,6 +29565,30 @@ function ProjectApp() {
           </div>
         </div>
       </div>
+      {ganttFullNamePopover &&
+        createPortal(
+          <div
+            data-testid="gantt-full-name-popover"
+            role="tooltip"
+            className="fixed pointer-events-none rounded-md border border-brand-gray bg-white px-3 py-2 text-[11px] text-brand-black shadow-lg"
+            style={{
+              top: `${ganttFullNamePopover.top}px`,
+              left: `${ganttFullNamePopover.left}px`,
+              width: `${GANTT_FULL_NAME_POPOVER_WIDTH}px`,
+              zIndex: 1300,
+            }}
+          >
+            <div className="font-semibold leading-snug">
+              {ganttFullNamePopover.title}
+            </div>
+            {ganttFullNamePopover.detail && (
+              <div className="mt-1 text-[10px] leading-snug text-brand-black/60">
+                {ganttFullNamePopover.detail}
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
       </div>
       </div>
     </div>

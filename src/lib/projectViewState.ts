@@ -15,6 +15,9 @@ export type ProjectViewTableSortState = {
   direction: ProjectViewTableSortDirection;
 } | null;
 export type ProjectViewTableFiltersState = Record<string, string>;
+export const GANTT_TASK_NAME_WIDTH_MIN = 280;
+export const GANTT_TASK_NAME_WIDTH_DEFAULT = 304;
+export const GANTT_TASK_NAME_WIDTH_MAX = 560;
 
 export type PersistedProjectViewState = {
   activeTab: HistoryTab;
@@ -34,6 +37,7 @@ export type PersistedProjectViewState = {
   timelineSortMode: TimelineSortMode;
   ganttPresentationMode: GanttPresentationMode;
   ganttTimelineScale: GanttTimelineScale;
+  ganttTaskNameWidth: number;
   showHeatmap: boolean;
   showCriticalPathVisuals: boolean;
   showDependencyArrows: boolean;
@@ -160,6 +164,17 @@ const normalizeIsoDateString = (value: unknown, fallback: string | null): string
 const normalizeDayInputString = (value: unknown, fallback: string): string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : fallback;
 
+export const normalizeGanttTaskNameWidth = (value: unknown): number => {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return GANTT_TASK_NAME_WIDTH_DEFAULT;
+  }
+
+  return Math.max(
+    GANTT_TASK_NAME_WIDTH_MIN,
+    Math.min(GANTT_TASK_NAME_WIDTH_MAX, Math.round(value))
+  );
+};
+
 const normalizeTimelineSortMode = (value: unknown, fallback: TimelineSortMode): TimelineSortMode => {
   if (VALID_TIMELINE_SORT_MODES.has(value as TimelineSortMode)) {
     return value as TimelineSortMode;
@@ -268,6 +283,7 @@ export const createDefaultPersistedProjectViewState = (
     timelineSortMode: "gantt",
     ganttPresentationMode: "grouped",
     ganttTimelineScale: "day",
+    ganttTaskNameWidth: GANTT_TASK_NAME_WIDTH_DEFAULT,
     showHeatmap: true,
     showCriticalPathVisuals: true,
     showDependencyArrows: false,
@@ -352,6 +368,11 @@ export const normalizePersistedProjectViewState = (
     ganttTimelineScale: VALID_GANTT_TIMELINE_SCALES.has(record.ganttTimelineScale as GanttTimelineScale)
       ? (record.ganttTimelineScale as GanttTimelineScale)
       : fallback.ganttTimelineScale,
+    ganttTaskNameWidth: normalizeGanttTaskNameWidth(
+      Object.prototype.hasOwnProperty.call(record, "ganttTaskNameWidth")
+        ? record.ganttTaskNameWidth
+        : fallback.ganttTaskNameWidth
+    ),
     showHeatmap: typeof record.showHeatmap === "boolean" ? record.showHeatmap : fallback.showHeatmap,
     showCriticalPathVisuals:
       typeof record.showCriticalPathVisuals === "boolean"
