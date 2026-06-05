@@ -874,6 +874,123 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].include).toBe(true);
   });
 
+  it("автовыбирает canonical задачу для структурного TD-title того же ресурса", () => {
+    const courseGroup: Group = {
+      id: "g-course-17-6",
+      name: "Курс 17.6 Проверка ТЗ",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
+    const targetTask = createTask({
+      id: "t-course-17-6-check",
+      name: "Курс 17.6 Проверка ТЗ",
+      groupId: courseGroup.id,
+      assignedResources: ["r-natalia"],
+      startDate: new Date("2026-05-18T00:00:00.000Z"),
+      duration: 4,
+      manualWorkingDates: ["2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21"],
+    });
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "ст 1 К 17.6 Проверка ТЗ", "Nataliya Lavryk", "2026-05-18", "1:00"],
+      ]),
+      fileName: "td-structured-unknown.csv",
+      tasks: [targetTask],
+      assignments: [createAssignment({ taskId: targetTask.id, resourceId: resource.id })],
+      groups: [baseGroup, courseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 18.05.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.newResources).toHaveLength(0);
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe(targetTask.id);
+    expect(preview.decisions[0].createNewTaskConfirmed).toBe(false);
+    expect(preview.decisions[0].include).toBe(true);
+
+    const assessments = buildTimeDoctorDecisionAssessments({
+      preview,
+      resolveResourceId: resourceId =>
+        preview.newResources.find(item => item.id === resourceId)?.matchedResourceId || resourceId,
+    });
+    expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(false);
+  });
+
+  it("не блокирует подтверждение строки без кандидатов, потому что она создаст новую задачу", () => {
+    const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "External catalog work", "Наталья Лаврик", "2026-03-10", "1:30"]]),
+      fileName: "td-catalog-task.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 10.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].targetCandidates).toHaveLength(0);
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+    expect(preview.decisions[0].selectedCatalogTaskTypeId).toBeNull();
+    expect(preview.decisions[0].createNewTaskConfirmed).toBe(true);
+    expect(preview.decisions[0].include).toBe(true);
+
+    const assessments = buildTimeDoctorDecisionAssessments({ preview });
+    expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(false);
+  });
+
+  it("оставляет повторяющийся Daily на существующей задаче доступным для ручного выбора", () => {
+    const adminGroup: Group = {
+      id: "g-admin",
+      name: "Админка",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const task = createTask({
+      id: "t-daily",
+      name: "Daily",
+      groupId: adminGroup.id,
+      assignedResources: ["r-natalia"],
+      startDate: new Date("2026-04-28T00:00:00.000Z"),
+      manualWorkingDates: ["2026-04-28"],
+    });
+    const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "Nataliya Lavryk" });
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Daily", "Nataliya Lavryk", "2026-04-29", "0:15"]]),
+      fileName: "td-daily-defaults.csv",
+      tasks: [task],
+      assignments: [
+        createAssignment({
+          taskId: task.id,
+          resourceId: resource.id,
+          actualHours: 0.25,
+          actualDaily: { "2026-04-28": 0.25 },
+        }),
+      ],
+      groups: [baseGroup, adminGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 29.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).toContain(task.id);
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
+    expect(preview.decisions[0].createNewTaskConfirmed).toBe(false);
+    expect(preview.decisions[0].completionAction).toBe("mark-done");
+  });
+
   it("не выбирает project-wide задачу другого сотрудника при неоднозначных буквальных совпадениях", () => {
     const courseGroup: Group = {
       id: "g-course-3-3",

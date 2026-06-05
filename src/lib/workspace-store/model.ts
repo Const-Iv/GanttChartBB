@@ -47,6 +47,7 @@ export type WorkspaceViewState = {
   timelineSortMode: PersistedProjectViewState["timelineSortMode"];
   ganttPresentationMode: GanttPresentationMode;
   ganttTimelineScale: GanttTimelineScale;
+  ganttTaskNameWidth: PersistedProjectViewState["ganttTaskNameWidth"];
   showHeatmap: boolean;
   showCriticalPathVisuals: boolean;
   showDependencyArrows: boolean;
@@ -149,6 +150,7 @@ export const createDefaultWorkspaceViewState = (
     timelineSortMode: persisted.timelineSortMode,
     ganttPresentationMode: persisted.ganttPresentationMode,
     ganttTimelineScale: persisted.ganttTimelineScale,
+    ganttTaskNameWidth: persisted.ganttTaskNameWidth,
     showHeatmap: persisted.showHeatmap,
     showCriticalPathVisuals: persisted.showCriticalPathVisuals,
     showDependencyArrows: persisted.showDependencyArrows,
@@ -207,6 +209,7 @@ export const hydrateWorkspaceViewState = (
     timelineSortMode: persisted.timelineSortMode,
     ganttPresentationMode: persisted.ganttPresentationMode,
     ganttTimelineScale: persisted.ganttTimelineScale,
+    ganttTaskNameWidth: persisted.ganttTaskNameWidth,
     showHeatmap: persisted.showHeatmap,
     showCriticalPathVisuals: persisted.showCriticalPathVisuals,
     showDependencyArrows: persisted.showDependencyArrows,
@@ -261,6 +264,7 @@ export const serializeWorkspaceViewState = (
       timelineSortMode: value.timelineSortMode,
       ganttPresentationMode: value.ganttPresentationMode,
       ganttTimelineScale: value.ganttTimelineScale,
+      ganttTaskNameWidth: value.ganttTaskNameWidth,
       showHeatmap: value.showHeatmap,
       showCriticalPathVisuals: value.showCriticalPathVisuals,
       showDependencyArrows: value.showDependencyArrows,

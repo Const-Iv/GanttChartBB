@@ -2161,6 +2161,11 @@ export const buildTimeDoctorImportPreview = ({
       isRecurringTimeDoctorTaskName(grouped.taskName) &&
       !hasOverlappingActualDates(selectedTargetAssignment, dateKeys);
     const selectedTargetTaskId = shouldCreateRecurringInstance ? null : rawSelectedTargetTaskId;
+    const shouldCreateNewTaskByDefault =
+      !selectedTargetTaskId &&
+      !shouldCreateRecurringInstance &&
+      candidates.length === 0 &&
+      projectWideCandidates.length === 0;
 
     decisionIndex += 1;
     const mappedGroupName = getMappedGroupName(grouped.taskName);
@@ -2190,7 +2195,7 @@ export const buildTimeDoctorImportPreview = ({
       ),
       selectedTargetTaskId,
       selectedCatalogTaskTypeId: null,
-      createNewTaskConfirmed: shouldCreateRecurringInstance,
+      createNewTaskConfirmed: shouldCreateNewTaskByDefault,
       targetCandidates: candidates,
       include: !grouped.isForeignProject,
       canOverride: true,
