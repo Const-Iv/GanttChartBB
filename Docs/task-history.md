@@ -21817,6 +21817,25 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-06-05 15:08:50
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-05 15:08:50
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: b8765e54f1c69e65c9bb28f4f2af1b5df0547ba5
+- cleanup_status: done
+
 <!-- /TASK:20260605-123212-35fa -->
 
 ## Task 20260605-131443-efd0 — визуал гант
@@ -21981,4 +22000,101 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-05 15:05:34
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 73fccc9f0a44d94f4914782ec3b33e80f4a955e2
+- autocommit_applied: true
+- autocommit_sha: 73fccc9f0a44d94f4914782ec3b33e80f4a955e2
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-05 15:07:03
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-06-05 15:07:03
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: a50cc130f22df71181f29299d661fd93324fea1c
+- cleanup_status: skipped
+
+### CLEANUP — 2026-06-05 15:09:18
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-05 15:09:19
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: a50cc130f22df71181f29299d661fd93324fea1c
+- cleanup_status: done
+
 <!-- /TASK:20260605-131443-efd0 -->
+
+## Task 20260609-095421-9de2 — Nightly QA recovery system
+<!-- TASK:20260609-095421-9de2 -->
+- Task ID: `20260609-095421-9de2`
+- Title: Nightly QA recovery system
+- Branch: `codex/20260609-095421-9de2-nightly-qa-recovery-system`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260609-095421-9de2/gantt-bb-nightly-qa-recovery-system`
+- Created At: 2026-06-09 09:54:21
+- Base Ref: `origin/main`
+- Start SHA: `73fccc9f0a44d94f4914782ec3b33e80f4a955e2`
+
+### START — 2026-06-09 09:54:21
+- task_id: 20260609-095421-9de2
+- title: Nightly QA recovery system
+- branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260609-095421-9de2/gantt-bb-nightly-qa-recovery-system
+- base_ref: origin/main
+- start_sha: 73fccc9f0a44d94f4914782ec3b33e80f4a955e2
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Nightly QA recovery system Задача пользователя: /goal Каждый день ночные проверки проходят со статусом FAI...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-06-09 13:44:32
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","recovery","system"],"matches":[{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"recovery"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"system"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"system"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"system"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"system"}]}}
+
+### QA_ATTEMPT #1 — 2026-06-09 13:44:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-06-09 13:44:36
+- qa_status: PASS
+- commit_sha: 4144eb5f4af5e0e87f309a616a31733ede1e7267
+- commit_message: Ver. 5.37 feat: nightly qa recovery system | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/node_modules/.package-lock.json, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/Release/better_sqlite3.node.d, backend/node_modules/better-sqlite3/build/Release/.deps/Release/obj.target/better_sqlite3/src/better_sqlite3.o.d, backend/node_modules/better-sqlite3/build/Release/.deps/Release/obj.target/deps/locate_sqlite3.stamp.d, backend/node_modules/better-sqlite3/build/Release/.deps/Release/obj.target/sqlite3/gen/sqlite3/sqlite3.o.d, backend/node_modules/better-sqlite3/build/Release/.deps/Release/obj.target/test_extension/deps/test_extension.o.d, backend/node_modules/better-sqlite3/build/Release/.deps/Release/sqlite3.a.d, backend/node_modules/better-sqlite3/build/Release/.deps/Release/test_extension.node.d, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/Release/better_sqlite3.node, backend/node_modules/better-sqlite3/build/Release/obj.target/better_sqlite3/src/better_sqlite3.o, backend/node_modules/better-sqlite3/build/Release/obj.target/deps/locate_sqlite3.stamp, backend/node_modules/better-sqlite3/build/Release/obj.target/sqlite3/gen/sqlite3/sqlite3.o, backend/node_modules/better-sqlite3/build/Release/obj.target/test_extension/deps/test_extension.o, backend/node_modules/better-sqlite3/build/Release/obj/gen/sqlite3/sqlite3.c, backend/node_modules/better-sqlite3/build/Release/obj/gen/sqlite3/sqlite3.h, backend/node_modules/better-sqlite3/build/Release/obj/gen/sqlite3/sqlite3ext.h, backend/node_modules/better-sqlite3/build/Release/sqlite3.a, backend/node_modules/better-sqlite3/build/Release/test_extension.node, backend/node_modules/better-sqlite3/build/better_sqlite3.target.mk, backend/node_modules/better-sqlite3/build/binding.Makefile, backend/node_modules/better-sqlite3/build/config.gypi, backend/node_modules/better-sqlite3/build/deps/locate_sqlite3.target.mk, backend/node_modules/better-sqlite3/build/deps/sqlite3.Makefile, backend/node_modules/better-sqlite3/build/deps/sqlite3.target.mk, backend/node_modules/better-sqlite3/build/gyp-mac-tool, backend/node_modules/better-sqlite3/build/test_extension.target.mk, backend/node_modules/body-parser/HISTORY.md, backend/node_modules/body-parser/lib/types/json.js, backend/node_modules/body-parser/lib/types/urlencoded.js, backend/node_modules/body-parser/package.json, backend/node_modules/es-object-atoms/CHANGELOG.md, backend/node_modules/es-object-atoms/isObject.d.ts, backend/node_modules/es-object-atoms/package.json, backend/node_modules/es-object-atoms/tsconfig.json, backend/node_modules/express/History.md, backend/node_modules/express/lib/utils.js, backend/node_modules/express/package.json, backend/node_modules/hasown/.eslintrc, backend/node_modules/hasown/CHANGELOG.md, backend/node_modules/hasown/package.json, backend/node_modules/path-to-regexp/index.js, backend/node_modules/path-to-regexp/package.json, backend/node_modules/qs/.editorconfig, backend/node_modules/qs/CHANGELOG.md, backend/node_modules/qs/README.md, backend/node_modules/qs/dist/qs.js, backend/node_modules/qs/eslint.config.mjs, backend/node_modules/qs/lib/parse.js, backend/node_modules/qs/lib/stringify.js, backend/node_modules/qs/lib/utils.js, backend/node_modules/qs/package.json, backend/node_modules/qs/test/parse.js, backend/node_modules/qs/test/stringify.js, backend/node_modules/qs/test/utils.js, backend/node_modules/side-channel-list/CHANGELOG.md, backend/node_modules/side-channel-list/index.js, backend/node_modules/side-channel-list/package.json, backend/node_modules/side-channel-list/test/index.js
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-09 13:44:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- merge_commit_sha: 7e0f9422fc6d0bcb24e328a662aafe2e7eaef57e
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260609-095421-9de2 -->

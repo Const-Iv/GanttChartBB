@@ -1,5 +1,154 @@
 # QA implementation log
 
+## 2026-06-09 10:09 MSK — Nightly QA recovery: perf runner + backend preflight
+
+### Context
+
+- Task ID: `20260609-095421-9de2`
+- Branch: `codex/20260609-095421-9de2-nightly-qa-recovery-system`
+- User request: daily nightly checks fail; investigate and configure a system so nightly QA reaches Pass.
+- Impact zone: `ops`, `core`, `api`
+- Safety boundaries:
+  - no local `main` mutation;
+  - no production data or production DB touched;
+  - no SQLite content edited;
+  - no secrets printed or modified;
+  - generated dependency artifacts restored after verification.
+
+### Investigation
+
+- GitHub Actions showed `qa-nightly.yml` failed daily from 2026-06-01 through 2026-06-09, with last green run on 2026-05-31.
+- Latest failing run `27188573046`, job `80263060545`, failed first in `Critical performance`.
+- Failure fingerprint: `CACError: Unknown option --poolOptions` during `npm run qa:perf:critical`.
+- Local reproduction confirmed the same `--poolOptions` failure before the fix.
+- A second local recovery blocker appeared in `qa:e2e:nightly`: backend startup failed because `better-sqlite3` native binding was compiled for a different Node ABI.
+- PR gate run `27190594895` then exposed two deterministic-test blockers before merge:
+  - `weeklyReports.test.ts` used `toISOString().slice(0, 10)` for a local project deadline, making the expected date timezone-dependent on UTC CI.
+  - `worktree-start.mjs` could throw uncaught `EPIPE` when the optional Codex app-server fallback exited before stdin writes completed.
+
+### Class-level analysis
+
+- Defect class:
+  - stale QA runner CLI flags after Vitest upgrade;
+  - incomplete backend dependency validation for native modules.
+  - timezone-dependent test assertion for local date semantics;
+  - unsafe child-process stdin writes in optional app-server fallback.
+- Broken invariant:
+  - nightly QA scripts must use supported current runner flags;
+  - dependency preflight must detect native backend ABI drift before backend/API checks run.
+  - tests for local project dates must compare local date keys, not UTC ISO slices;
+  - optional app-server fallback failures must degrade to diagnostics, not uncaught process exceptions.
+- Shared seam:
+  - `package.json` `qa:perf:critical`;
+  - `scripts/dependency-preflight.mjs`;
+  - `scripts/deterministic-feedback-loop.mjs`.
+  - `src/lib/reports/weeklyReports.test.ts`;
+  - `scripts/worktree-start.mjs`.
+- Fix path: `Systemic fix`.
+
+### Action
+
+- Replaced stale Vitest `--poolOptions.threads.singleThread` usage with Vitest 4 worker controls: `--maxWorkers=1 --no-file-parallelism`.
+- Added package-script regression coverage so the critical perf runner cannot silently reintroduce `--poolOptions`.
+- Hardened backend dependency preflight by constructing an in-memory `better-sqlite3` database, not only requiring the module.
+- Routed `qa:agent` through backend-aware dependency preflight so full QA can recover stale backend native dependencies before contracts and SQLite-backed tests.
+- Documented the `qa:agent` backend preflight invariant in `.memory-bank/qa-playbook.md`.
+- Replaced the weekly report deadline assertion with local date-key comparison and corrected the expected local deadline date.
+- Made Codex app-server fallback stdin writes EPIPE-safe by checking writable state and converting stdin errors into fallback diagnostics.
+- Upgraded pinned PR/nightly GitHub Actions to Node 24-compatible action SHAs before GitHub's Node 20 runner deprecation turns warnings into recurring QA failures.
+- Added a PR `dependency-review` capability precheck: when GitHub Dependency Review is unavailable for this repository, the job writes an explicit notice and skips only that supplemental platform gate; `qa:security` remains mandatory in `qa-pr`.
+- Raised workflow-lint Go setup from `1.22` to `1.24` because remote `actionlint@v1.7.11` install requires Go `>=1.24.0` under `GOTOOLCHAIN=local`.
+
+### QA evidence
+
+1. Stage: perf runner regression
+- Commands:
+  - `npm run task:test -- --run scripts/package-scripts.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+  - `npm run qa:perf:critical`
+- Result: `PASS`
+
+2. Stage: backend dependency preflight regression
+- Commands:
+  - `npm run task:test -- --run scripts/dependency-preflight.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+- Result: `PASS`
+
+3. Stage: nightly E2E recovery
+- Commands:
+  - `npm run qa:e2e:nightly`
+- Result: `PASS`
+- Notes: 4 tests passed, 1 existing seed-dependent test skipped.
+
+4. Stage: full nightly profile
+- Commands:
+  - `npm run qa:nightly`
+- Result: `PASS`
+- Notes: E2E, contracts, secret scan, dependency audit, critical coverage, and critical performance all passed.
+
+5. Stage: final agent gate
+- Commands:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint, typecheck, tests, build, and machine summary passed.
+
+6. Stage: PR gate follow-up targeted checks
+- Commands:
+  - `TZ=UTC npx -y node@20.20.2 ./node_modules/vitest/vitest.mjs run --run src/lib/reports/weeklyReports.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+  - `TZ=UTC npx -y node@20.20.2 ./node_modules/vitest/vitest.mjs run --run scripts/worktree-start.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+  - `npm run task:test -- --run scripts/worktree-start.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+- Result: `PASS`
+- Notes: reproduced and fixed the UTC weekly date assertion; covered the Codex app-server fallback seam locally after the EPIPE-safe change.
+
+7. Stage: post-follow-up full local gates
+- Commands:
+  - `npm run qa:agent`
+  - `npm run qa:nightly`
+- Result: `PASS`
+- Notes: exact nightly profile still passes after PR-gate follow-up fixes.
+
+8. Stage: GitHub PR gate follow-up
+- Commands:
+  - `gh run watch 27191421510 --exit-status`
+- Result: `PARTIAL PASS`
+- Notes: `qa-pr`, `workflow-lint`, and `actions-security` passed on commit `91b898a88ce2f006e3225bfb4b88c554ffe92b15`; only `dependency-review` failed because GitHub reported Dependency Review is not supported unless Dependency graph and GitHub Advanced Security are enabled for the repository.
+
+9. Stage: GitHub-dispatched nightly on task branch
+- Commands:
+  - `gh workflow run qa-nightly.yml --ref codex/20260609-095421-9de2-nightly-qa-recovery-system`
+  - `gh run watch 27191800566 --exit-status`
+- Result: `PASS`
+- Notes: `workflow-lint`, `actions-security`, and `qa-nightly` passed; `qa-nightly` completed E2E, contracts, security baseline, critical coverage, and critical performance.
+
+10. Stage: CI hardening local workflow checks
+- Commands:
+  - `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11 -color .github/workflows/qa-pr.yml .github/workflows/qa-nightly.yml`
+  - workflow static assertions over pinned action SHAs and dependency-review condition
+  - Ruby YAML parse for `.github/workflows/qa-pr.yml` and `.github/workflows/qa-nightly.yml`
+- Result: `PARTIAL PASS`
+- Notes: local Go runtime is unavailable, so actionlint could not run locally (`go: command not found`); static assertions and YAML parse passed. Remote `workflow-lint` is required after pushing the final CI-hardening commit.
+
+11. Stage: remote workflow-lint recovery
+- Commands:
+  - `gh pr view 12 --json statusCheckRollup,mergeStateStatus,headRefOid,url,isDraft`
+  - `gh api repos/Const-Iv/GanttChartBB/actions/jobs/80275791661/logs`
+- Result: `FIXED IN FOLLOW-UP`
+- Notes: remote workflow-lint failed while installing `actionlint@v1.7.11` because it requires Go `>=1.24.0` and the workflow still used Go `1.22`; PR/nightly workflow-lint jobs now use Go `1.24`.
+
+### Result
+
+- Local exact nightly QA profile now reaches `PASS`.
+- GitHub-dispatched `QA Nightly` on the task branch reached `PASS` on run `27191800566`.
+- Draft PR #12 exists; PR `qa-pr` passed on run `27191421510`, and the remaining red `dependency-review` was classified as repository feature availability rather than code regression.
+- The daily GitHub workflow still needs this branch published to `main` before the next scheduled run can show the recovered status remotely.
+
+### Rollback notes
+
+- Safe rollback: revert `package.json`, `.github/workflows/qa-pr.yml`, `.github/workflows/qa-nightly.yml`, `scripts/package-scripts.test.ts`, `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/deterministic-feedback-loop.mjs`, `scripts/worktree-start.mjs`, `src/lib/reports/weeklyReports.test.ts`, `.memory-bank/qa-playbook.md`, `.memory-bank/eval-specs/ci-platform-capability-routing.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then rerun `npm run qa:nightly` and `npm run qa:agent`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-05-18 11:36 MSK — Bugfix: Time Doctor reload preserves multi-resource assignments
 
 - Plan: Default-mode bugfix, explicit plan file was not requested.

@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-09 10:09:47 — TRIZ_TRIGGER
+- Task ID: 20260609-095421-9de2
+- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- Title: Nightly QA recovery system
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Daily `qa-nightly.yml` failures repeated from 2026-06-01 through 2026-06-09 after last green run on 2026-05-31.
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["qa-nightly","qa:perf:critical","qa:agent","dependency-preflight","better-sqlite3","vitest"],"matches":[{"source":"GitHub Actions qa-nightly.yml runs","token":"qa-nightly"},{"source":"package.json qa:perf:critical","token":"qa:perf:critical"},{"source":"scripts/dependency-preflight.mjs","token":"better-sqlite3"},{"source":"scripts/deterministic-feedback-loop.mjs","token":"qa:agent"}]}}
+
+## 2026-06-09 10:09:47 — TRIZ_APPLIED
+- Task ID: 20260609-095421-9de2
+- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- Title: Nightly QA recovery system
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Split the recurring nightly failure into two separate recovery seams: CI CLI compatibility and local native backend dependency recovery.
+- Details: {"principle":"separation_by_condition","contradiction":"Nightly QA must be strict enough to fail real regressions, but resilient enough to repair stale local/generated dependency state before deterministic checks.","resolution":["Replace stale Vitest --poolOptions flag with current Vitest 4 worker controls in qa:perf:critical.","Make backend dependency preflight instantiate better-sqlite3 with an in-memory database, because require-only checks miss native ABI drift.","Route qa:agent through the same backend-aware dependency preflight so full QA can recover before running backend contracts and SQLite-backed tests."],"verification":["npm run qa:perf:critical PASS","npm run qa:e2e:nightly PASS","npm run qa:nightly PASS","npm run qa:agent PASS"]}
+
+## 2026-06-09 13:44:32 — TRIZ_TRIGGER
+- Task ID: 20260609-095421-9de2
+- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- Title: Nightly QA recovery system
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","recovery","system"],"matches":[{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"recovery"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"system"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"system"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"system"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"system"}]}}
+
 ## 2026-06-05 14:18:59 — TRIZ_TRIGGER
 - Task ID: 20260605-131443-efd0
 - Branch: codex/20260605-131443-efd0-vizual-gant

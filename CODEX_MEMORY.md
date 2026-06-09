@@ -100,6 +100,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1070,6 +1071,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1078,6 +1080,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-06-09
+  - Task: Recover nightly QA failures and harden the daily QA system.
+  - Decision: Replaced stale Vitest `--poolOptions` usage in `qa:perf:critical`, made backend dependency preflight instantiate `better-sqlite3` with an in-memory database, routed `qa:agent` through the backend-aware dependency preflight, fixed a UTC-sensitive weekly report date assertion, made the optional Codex app-server fallback EPIPE-safe, upgraded pinned PR/nightly GitHub Actions to Node 24-compatible SHAs, aligned workflow-lint with Go `1.24` for `actionlint@v1.7.11`, and made PR `dependency-review` skip only when GitHub Dependency Review is unavailable for the repository.
+  - Impact: The exact local and GitHub-dispatched nightly profile reaches `PASS`, backend native ABI drift is caught and recovered before API/E2E/contract checks, PR-gate date tests are timezone-stable, optional app-server fallback failures degrade to diagnostics instead of uncaught process errors, workflow-lint no longer fails on a stale Go toolchain, and unavailable GitHub Security platform features no longer keep PR QA permanently red while `qa:security` remains mandatory.
+  - Follow-up: Once this task is published to `main`, verify the next scheduled `qa-nightly.yml` run in GitHub Actions; if generated `backend/node_modules` keeps appearing dirty after recovery, handle untracking/regeneration policy as a separate dependency-artifact cleanup task.
 
 - 2026-06-01
   - Task: Restore automatic Codex chat handoff for managed worktree creation.
