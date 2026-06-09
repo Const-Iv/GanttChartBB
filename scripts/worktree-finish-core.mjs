@@ -52,6 +52,7 @@ const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
 const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
 const QA_BASELINE_REGISTRY_PATH = "Docs/qa-baseline.md";
+const GENERATED_DEPENDENCY_ARTIFACT_DIRS = ["backend/node_modules"];
 const QA_FAILURE_CLASS = {
   BASELINE_DEBT: "baseline_debt",
   INFRA_BLOCKER: "infra_blocker",
@@ -589,6 +590,38 @@ const getTrackedChangedFiles = (repoRoot) => {
     { cwd: repoRoot },
   ).stdout;
   return parseChangedFilesFromPorcelain(status);
+};
+
+const isGeneratedDependencyArtifactPath = (filePath) => {
+  const normalized = String(filePath ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  return GENERATED_DEPENDENCY_ARTIFACT_DIRS.some(
+    (artifactDir) => normalized === artifactDir || normalized.startsWith(`${artifactDir}/`),
+  );
+};
+
+const restoreGeneratedDependencyArtifacts = (repoRoot) => {
+  const generatedChanges = getTrackedChangedFiles(repoRoot).filter(isGeneratedDependencyArtifactPath);
+  if (generatedChanges.length === 0) {
+    return [];
+  }
+
+  runCommand(
+    "git",
+    ["restore", "--worktree", "--staged", "--", ...GENERATED_DEPENDENCY_ARTIFACT_DIRS],
+    { cwd: repoRoot, stdio: "inherit" },
+  );
+
+  const remainingChanges = getTrackedChangedFiles(repoRoot).filter(isGeneratedDependencyArtifactPath);
+  if (remainingChanges.length > 0) {
+    throw new Error(
+      `Не удалось восстановить generated dependency artifacts перед commit: ${remainingChanges.join(", ")}.`,
+    );
+  }
+
+  console.warn(
+    `[worktree-finish-core] restored generated dependency artifacts before commit: ${generatedChanges.join(", ")}`,
+  );
+  return generatedChanges;
 };
 
 const ensureWorkingTreeClean = ({ repoRoot, contextLabel }) => {
@@ -1157,6 +1190,7 @@ const getCommitChangedFiles = (repoRoot, sha) => {
 };
 
 const maybeAutoCommitMainTrackedChanges = ({ controlRoot, state, statePath }) => {
+  restoreGeneratedDependencyArtifacts(controlRoot);
   const trackedDirtyFiles = getTrackedChangedFiles(controlRoot);
   if (trackedDirtyFiles.length === 0) {
     state.mainAutoCommitSha = null;
@@ -1221,6 +1255,7 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
     state,
     statePath,
   });
+  restoreGeneratedDependencyArtifacts(repoRoot);
   const changedFiles = getChangedFiles(repoRoot);
   const allowEmptyCommit = changedFiles.length === 0 && hasPendingOperationalArtifacts(state);
   if (changedFiles.length === 0 && !allowEmptyCommit) {
@@ -2332,6 +2367,7 @@ export {
   removeTaskWorktreeForCleanup,
   resolveControlRoot,
   resolveFinishTaskState,
+  restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
   run,
 };
