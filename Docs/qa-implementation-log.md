@@ -16210,3 +16210,93 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
+
+## 2026-06-09 10:09 MSK — Nightly QA recovery: perf runner + backend preflight
+
+### Context
+
+- Task ID: `20260609-095421-9de2`
+- Branch: `codex/20260609-095421-9de2-nightly-qa-recovery-system`
+- User request: daily nightly checks fail; investigate and configure a system so nightly QA reaches Pass.
+- Impact zone: `ops`, `core`, `api`
+- Safety boundaries:
+  - no local `main` mutation;
+  - no production data or production DB touched;
+  - no SQLite content edited;
+  - no secrets printed or modified;
+  - generated dependency artifacts restored after verification.
+
+### Investigation
+
+- GitHub Actions showed `qa-nightly.yml` failed daily from 2026-06-01 through 2026-06-09, with last green run on 2026-05-31.
+- Latest failing run `27188573046`, job `80263060545`, failed first in `Critical performance`.
+- Failure fingerprint: `CACError: Unknown option --poolOptions` during `npm run qa:perf:critical`.
+- Local reproduction confirmed the same `--poolOptions` failure before the fix.
+- A second local recovery blocker appeared in `qa:e2e:nightly`: backend startup failed because `better-sqlite3` native binding was compiled for a different Node ABI.
+
+### Class-level analysis
+
+- Defect class:
+  - stale QA runner CLI flags after Vitest upgrade;
+  - incomplete backend dependency validation for native modules.
+- Broken invariant:
+  - nightly QA scripts must use supported current runner flags;
+  - dependency preflight must detect native backend ABI drift before backend/API checks run.
+- Shared seam:
+  - `package.json` `qa:perf:critical`;
+  - `scripts/dependency-preflight.mjs`;
+  - `scripts/deterministic-feedback-loop.mjs`.
+- Fix path: `Systemic fix`.
+
+### Action
+
+- Replaced stale Vitest `--poolOptions.threads.singleThread` usage with Vitest 4 worker controls: `--maxWorkers=1 --no-file-parallelism`.
+- Added package-script regression coverage so the critical perf runner cannot silently reintroduce `--poolOptions`.
+- Hardened backend dependency preflight by constructing an in-memory `better-sqlite3` database, not only requiring the module.
+- Routed `qa:agent` through backend-aware dependency preflight so full QA can recover stale backend native dependencies before contracts and SQLite-backed tests.
+- Documented the `qa:agent` backend preflight invariant in `.memory-bank/qa-playbook.md`.
+
+### QA evidence
+
+1. Stage: perf runner regression
+- Commands:
+  - `npm run task:test -- --run scripts/package-scripts.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+  - `npm run qa:perf:critical`
+- Result: `PASS`
+
+2. Stage: backend dependency preflight regression
+- Commands:
+  - `npm run task:test -- --run scripts/dependency-preflight.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+- Result: `PASS`
+
+3. Stage: nightly E2E recovery
+- Commands:
+  - `npm run qa:e2e:nightly`
+- Result: `PASS`
+- Notes: 4 tests passed, 1 existing seed-dependent test skipped.
+
+4. Stage: full nightly profile
+- Commands:
+  - `npm run qa:nightly`
+- Result: `PASS`
+- Notes: E2E, contracts, secret scan, dependency audit, critical coverage, and critical performance all passed.
+
+5. Stage: final agent gate
+- Commands:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint, typecheck, tests, build, and machine summary passed.
+
+### Result
+
+- Local exact nightly QA profile now reaches `PASS`.
+- The daily GitHub workflow still needs this branch published to `main` before the next scheduled run can show the recovered status remotely.
+
+### Rollback notes
+
+- Safe rollback: revert `package.json`, `scripts/package-scripts.test.ts`, `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/deterministic-feedback-loop.mjs`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then rerun `npm run qa:nightly` and `npm run qa:agent`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.

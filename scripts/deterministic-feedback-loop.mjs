@@ -6,10 +6,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
-  describeDependencyPreflightFailure,
-  ensureDependenciesInstalled,
-  isDependencyPreflightSuccessful,
-  QA_REQUIRED_FILES,
+  describeTaskWorktreeDependencyFailure,
+  ensureTaskWorktreeDependencies,
 } from "./dependency-preflight.mjs";
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -191,17 +189,19 @@ const persistMachineSummary = (summary) => {
 const run = () => {
   let failed = false;
 
-  const dependencyPreflight = ensureDependenciesInstalled({
+  const dependencyPreflight = ensureTaskWorktreeDependencies({
     repoRoot: process.cwd(),
-    requiredFiles: QA_REQUIRED_FILES,
-    installArgs: ["ci"],
-    label: "qa:agent",
     stdio: "inherit",
+    logger: console.log,
   });
-  if (!isDependencyPreflightSuccessful(dependencyPreflight.status)) {
-    const dependencyFailure = `dependency preflight: ${describeDependencyPreflightFailure(dependencyPreflight)}`;
+  if (dependencyPreflight.status !== "ready") {
+    const dependencyFailure = `dependency preflight: ${describeTaskWorktreeDependencyFailure(dependencyPreflight)}`;
+    const installExitCode =
+      dependencyPreflight.status === "root_failed"
+        ? dependencyPreflight.root.installExitCode
+        : dependencyPreflight.backend?.installExitCode;
     failureAudit.push(dependencyFailure);
-    setStageResult("lintInitial", "FAIL", dependencyPreflight.installExitCode ?? 1, {
+    setStageResult("lintInitial", "FAIL", installExitCode ?? 1, {
       failureExcerpt: dependencyFailure,
       failureDigest: buildFailureDigest(dependencyFailure),
     });

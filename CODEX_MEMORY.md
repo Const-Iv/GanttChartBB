@@ -2197,3 +2197,9 @@ Entries:
   - Decision: Added shared `buildTaskWindowMappedPlannedDailyHours` for frontend report generators, switched `periodReports` and `weeklyReports` to it, mirrored the same window-remap logic in backend `periodPlans`, and locked the behavior with regression tests.
   - Impact: Daily/weekly/cycle/team markdown reports now follow the current Gantt task window even when explicit planned profiles still store old date keys from earlier moves or scenario slots.
   - Follow-up: Если другие analytics/workload views начнут агрегировать explicit daily profiles по датам, переводить их на тот же window-remap seam, а не читать raw `plannedDailyHours` keys напрямую.
+
+- 2026-06-09
+  - Task: Recover nightly QA failures and harden the daily QA system.
+  - Decision: Replaced stale Vitest `--poolOptions` usage in `qa:perf:critical`, made backend dependency preflight instantiate `better-sqlite3` with an in-memory database, and routed `qa:agent` through the backend-aware dependency preflight before full deterministic checks.
+  - Impact: The exact local nightly profile now reaches `PASS`, backend native ABI drift is caught and recovered before API/E2E/contract checks, and the final agent gate no longer starts with unchecked backend dependency state.
+  - Follow-up: Once this task is published to `main`, verify the next scheduled `qa-nightly.yml` run in GitHub Actions; if generated `backend/node_modules` keeps appearing dirty after recovery, handle untracking/regeneration policy as a separate dependency-artifact cleanup task.

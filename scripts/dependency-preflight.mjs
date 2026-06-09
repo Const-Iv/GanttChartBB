@@ -163,7 +163,13 @@ export const validateBackendRuntimeDependencies = ({ repoRoot }) => {
     process.execPath,
     [
       "-e",
-      "require('express'); require('cors'); require('better-sqlite3');",
+      [
+        "require('express');",
+        "require('cors');",
+        "const Database = require('better-sqlite3');",
+        "const db = new Database(':memory:');",
+        "db.close();",
+      ].join(" "),
     ],
     {
       cwd: backendRoot,
