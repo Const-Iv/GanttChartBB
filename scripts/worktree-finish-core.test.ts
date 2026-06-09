@@ -15,6 +15,7 @@ import {
   parseArgs,
   removeTaskWorktreeForCleanup,
   resolveFinishTaskState,
+  restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
 } from "./worktree-finish-core.mjs";
 
@@ -270,6 +271,69 @@ describe("worktree-finish-core helpers", () => {
 
     expect(classification.failureClass).toBe("retryable_flake");
     expect(determineQaAttemptBudget(classification, 3)).toBe(3);
+  });
+
+  it("restores tracked generated backend dependencies before task commit", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-generated-deps-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    const generatedPath = path.join(repoRoot, "backend", "node_modules", "better-sqlite3", "native.node");
+    fs.mkdirSync(path.dirname(generatedPath), { recursive: true });
+    fs.writeFileSync(generatedPath, "tracked native binding\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    fs.writeFileSync(generatedPath, "qa rebuilt binding\n", "utf8");
+
+    const restored = restoreGeneratedDependencyArtifacts(repoRoot);
+
+    expect(restored).toEqual(["backend/node_modules/better-sqlite3/native.node"]);
+    expect(fs.readFileSync(generatedPath, "utf8")).toBe("tracked native binding\n");
+    const status = spawnSync("git", ["status", "--short"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    expect(status.stdout.trim()).toBe("");
+  });
+
+  it("leaves ordinary task changes dirty while restoring generated backend dependencies", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-generated-deps-scope-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    const sourcePath = path.join(repoRoot, "scripts", "finish.js");
+    const generatedPath = path.join(repoRoot, "backend", "node_modules", "express", "index.js");
+    fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+    fs.mkdirSync(path.dirname(generatedPath), { recursive: true });
+    fs.writeFileSync(sourcePath, "export const value = 'base';\n", "utf8");
+    fs.writeFileSync(generatedPath, "module.exports = 'tracked';\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    fs.writeFileSync(sourcePath, "export const value = 'task';\n", "utf8");
+    fs.writeFileSync(generatedPath, "module.exports = 'qa-rebuilt';\n", "utf8");
+
+    const restored = restoreGeneratedDependencyArtifacts(repoRoot);
+
+    expect(restored).toEqual(["backend/node_modules/express/index.js"]);
+    expect(fs.readFileSync(sourcePath, "utf8")).toBe("export const value = 'task';\n");
+    expect(fs.readFileSync(generatedPath, "utf8")).toBe("module.exports = 'tracked';\n");
+    const status = spawnSync("git", ["status", "--short"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    expect(status.stdout.trim()).toBe("M scripts/finish.js");
   });
 
   it("prunes stale missing worktree registration before branch cleanup", () => {

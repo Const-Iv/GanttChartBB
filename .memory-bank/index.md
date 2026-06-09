@@ -24,6 +24,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/matt-pocock-skills-routing.md` checks that Matt Pocock skills are used only as a thin adapter layer and never replace the GanttBB conveyor, QA, Plan-mode, BMAD, Superpowers, TRIZ, or memory-bank rules.
 `eval-specs/project-skill-optimizer.md` checks that SkillOpt-style project skill optimization remains project-specific, validation-gated, and never auto-applies generated `best_skill.md` into GanttBB rules.
 `eval-specs/skill-cleaner-routing.md` checks that local skill audits and trust cards stay advisory, privacy-safe, and never become automatic delete/install/governance decisions.
+`eval-specs/finish-generated-dependency-artifacts.md` checks that finish/publish conveyors normalize QA-generated dependency artifacts without hiding real task changes.
 
 ## Retrieval Rules
 
@@ -49,6 +50,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | Skill audit / trust-card review | `superpowers-routing.md`, `eval-specs/skill-cleaner-routing.md`, `.agent-optimization/README.md` | `code-rules.md`, `project-context.md` | Use advisory audit and trust cards for review; do not auto-delete skills or promote skills into governance |
 | Bugfix | `bug-report-format.md`, `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
+| Conveyor finish/publish behavior | `qa-playbook.md`, `eval-specs/finish-generated-dependency-artifacts.md` | `project-context.md` | Preserve QA gates and keep generated dependency artifacts out of task/main commits without hiding real source changes |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
 | Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
 
