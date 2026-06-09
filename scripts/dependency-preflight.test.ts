@@ -20,10 +20,10 @@ const createTempRoot = () => {
   return dirPath;
 };
 
-const createFile = (rootPath: string, relativeFilePath: string) => {
+const createFile = (rootPath: string, relativeFilePath: string, content = "ok\n") => {
   const fullPath = path.join(rootPath, relativeFilePath);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  fs.writeFileSync(fullPath, "ok\n", "utf8");
+  fs.writeFileSync(fullPath, content, "utf8");
 };
 
 afterEach(() => {
@@ -180,6 +180,21 @@ describe("dependency preflight", () => {
   it("validates backend runtime loadability against installed packages", () => {
     const result = validateBackendRuntimeDependencies({ repoRoot: process.cwd() });
     expect(result).toBeNull();
+  });
+
+  it("treats better-sqlite3 constructor failure as invalid backend runtime", () => {
+    const rootPath = createTempRoot();
+    createFile(rootPath, "backend/node_modules/express/index.js", "module.exports = {};\n");
+    createFile(rootPath, "backend/node_modules/cors/index.js", "module.exports = {};\n");
+    createFile(
+      rootPath,
+      "backend/node_modules/better-sqlite3/index.js",
+      "module.exports = function Database() { throw new Error('invalid native binding'); };\n",
+    );
+
+    const result = validateBackendRuntimeDependencies({ repoRoot: rootPath });
+
+    expect(result).toContain("invalid native binding");
   });
 
   it("prepares task worktree dependencies through root and backend preflight", () => {

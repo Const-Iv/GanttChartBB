@@ -357,7 +357,19 @@ const createCodexThreadViaAppServer = ({ worktreePath, seedMessage, sendSeedMess
     };
 
     const send = (message) => {
-      child.stdin.write(`${JSON.stringify(message)}\n`);
+      if (settled || child.stdin.destroyed || child.stdin.writableEnded) {
+        return false;
+      }
+      try {
+        child.stdin.write(`${JSON.stringify(message)}\n`);
+        return true;
+      } catch (error) {
+        finish({
+          threadId: null,
+          diagnostic: `Codex app-server fallback failed while sending a request: ${error.message}`,
+        });
+        return false;
+      }
     };
 
     const timeout = setTimeout(() => {
@@ -443,6 +455,12 @@ const createCodexThreadViaAppServer = ({ worktreePath, seedMessage, sendSeedMess
       finish({
         threadId: null,
         diagnostic: `Codex app-server fallback failed: ${error.message}`,
+      });
+    });
+    child.stdin.on("error", (error) => {
+      finish({
+        threadId: null,
+        diagnostic: `Codex app-server fallback stdin failed: ${error.message}`,
       });
     });
     child.on("close", () => {

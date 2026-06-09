@@ -578,7 +578,7 @@ describe("weeklyReports", () => {
     expect(entry.snapshot?.lineSnapshots).toHaveLength(1);
     expect(entry.snapshot?.lineSnapshots.map((line) => line.title)).toContain("Курс 1.1");
     expect(entry.snapshot?.lineSnapshots.map((line) => line.sourceLabel)).not.toContain("Админка");
-    expect(entry.snapshot?.deadlineDate?.toISOString().slice(0, 10)).toBe("2026-05-06");
+    expect(formatLocalDateKey(entry.snapshot!.deadlineDate!)).toBe("2026-05-07");
     expect(entry.snapshot?.weeklyPlannedHours).toBe(5);
     expect(entry.snapshot?.weeklyActualHours).toBe(1);
     expect(entry.snapshot?.totalActualHours).toBe(100);

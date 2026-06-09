@@ -16,6 +16,7 @@ Dependency preflight (mandatory before stage run):
 - if required QA executables in `node_modules/*` are missing, run `npm ci` automatically;
 - continue QA immediately after successful install;
 - fail QA only when install failed or required files are still missing after install.
+- `qa:agent` must validate both root QA dependencies and backend runtime dependencies before running tests, because the full test suite includes backend contracts and SQLite helpers.
 - do not scope this seam only to `qa:agent`: fresh task worktrees must reuse the same root/backend preflight in `task:start`, and manual targeted vitest reruns must use `npm run task:test -- ...` so missing deps are recovered before failure triage.
 - QA/lint config must ignore local nested worktree artifacts (for this repo: `.claude/worktrees/**` plus sibling local-only files mirrored in `.gitignore`), otherwise `qa:agent` can fail on non-project copies instead of the active workspace.
 
@@ -228,6 +229,10 @@ Mandatory order for PR pipeline:
 5. `npm run qa:coverage:critical`
 6. `npm run qa:perf:critical`
 
+- GitHub-native dependency review may supplement PR QA only when the repository supports GitHub Dependency Review (`dependency_graph=enabled` and `advanced_security=enabled`). If that platform feature is unavailable, the workflow must skip it with an explicit notice instead of making every PR permanently red; `npm run qa:security` remains the mandatory dependency/secret baseline and must not be weakened.
+- GitHub Actions used by PR/nightly workflows should stay pinned to immutable SHAs and use current Node runtime-compatible action versions before GitHub runner deprecations turn warnings into false-red QA.
+- Workflow-lint toolchain versions must track the installed linter's declared runtime requirements; for `actionlint@v1.7.11`, GitHub workflow-lint jobs require Go `1.24` or newer.
+
 ## Codex Review Severity Baseline
 
 When Codex code review is enabled for this repository, treat only the following as high-priority findings:
@@ -253,6 +258,7 @@ Mandatory order for nightly pipeline:
 
 - In CI, isolated Playwright runners must not depend on committed `backend/data/*.sqlite`; if the source DB is absent, bootstrap a fresh schema in `tmp/qa-db-runs/*` before starting the QA web server.
 - Backend dependency preflight for QA/preview must validate actual runtime loadability of native addons (`require("better-sqlite3")`), not only file presence; `backend/node_modules/` must stay git-ignored and CI must install backend deps from `backend/package-lock.json`.
+- Nightly workflow hardening must preserve the exact mandatory gate order above while keeping pinned GitHub Actions compatible with the runner's supported Node runtime. Runtime deprecation warnings in nightly logs are treated as scheduled recovery work before they become recurring nightly failures.
 
 ## Conveyor Finish QA (Default Mode)
 
