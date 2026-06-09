@@ -16266,6 +16266,8 @@
 - Documented the `qa:agent` backend preflight invariant in `.memory-bank/qa-playbook.md`.
 - Replaced the weekly report deadline assertion with local date-key comparison and corrected the expected local deadline date.
 - Made Codex app-server fallback stdin writes EPIPE-safe by checking writable state and converting stdin errors into fallback diagnostics.
+- Upgraded pinned PR/nightly GitHub Actions to Node 24-compatible action SHAs before GitHub's Node 20 runner deprecation turns warnings into recurring QA failures.
+- Added a PR `dependency-review` capability precheck: when GitHub Dependency Review is unavailable for this repository, the job writes an explicit notice and skips only that supplemental platform gate; `qa:security` remains mandatory in `qa-pr`.
 
 ### QA evidence
 
@@ -16313,15 +16315,37 @@
 - Result: `PASS`
 - Notes: exact nightly profile still passes after PR-gate follow-up fixes.
 
+8. Stage: GitHub PR gate follow-up
+- Commands:
+  - `gh run watch 27191421510 --exit-status`
+- Result: `PARTIAL PASS`
+- Notes: `qa-pr`, `workflow-lint`, and `actions-security` passed on commit `91b898a88ce2f006e3225bfb4b88c554ffe92b15`; only `dependency-review` failed because GitHub reported Dependency Review is not supported unless Dependency graph and GitHub Advanced Security are enabled for the repository.
+
+9. Stage: GitHub-dispatched nightly on task branch
+- Commands:
+  - `gh workflow run qa-nightly.yml --ref codex/20260609-095421-9de2-nightly-qa-recovery-system`
+  - `gh run watch 27191800566 --exit-status`
+- Result: `PASS`
+- Notes: `workflow-lint`, `actions-security`, and `qa-nightly` passed; `qa-nightly` completed E2E, contracts, security baseline, critical coverage, and critical performance.
+
+10. Stage: CI hardening local workflow checks
+- Commands:
+  - `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11 -color .github/workflows/qa-pr.yml .github/workflows/qa-nightly.yml`
+  - workflow static assertions over pinned action SHAs and dependency-review condition
+  - Ruby YAML parse for `.github/workflows/qa-pr.yml` and `.github/workflows/qa-nightly.yml`
+- Result: `PARTIAL PASS`
+- Notes: local Go runtime is unavailable, so actionlint could not run locally (`go: command not found`); static assertions and YAML parse passed. Remote `workflow-lint` is required after pushing the final CI-hardening commit.
+
 ### Result
 
 - Local exact nightly QA profile now reaches `PASS`.
-- Draft PR #12 exists with a successful manual `QA Nightly` run on the task branch; PR gate still must be rerun after the follow-up commit.
+- GitHub-dispatched `QA Nightly` on the task branch reached `PASS` on run `27191800566`.
+- Draft PR #12 exists; PR `qa-pr` passed on run `27191421510`, and the remaining red `dependency-review` was classified as repository feature availability rather than code regression.
 - The daily GitHub workflow still needs this branch published to `main` before the next scheduled run can show the recovered status remotely.
 
 ### Rollback notes
 
-- Safe rollback: revert `package.json`, `scripts/package-scripts.test.ts`, `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/deterministic-feedback-loop.mjs`, `scripts/worktree-start.mjs`, `src/lib/reports/weeklyReports.test.ts`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then rerun `npm run qa:nightly` and `npm run qa:agent`.
+- Safe rollback: revert `package.json`, `.github/workflows/qa-pr.yml`, `.github/workflows/qa-nightly.yml`, `scripts/package-scripts.test.ts`, `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/deterministic-feedback-loop.mjs`, `scripts/worktree-start.mjs`, `src/lib/reports/weeklyReports.test.ts`, `.memory-bank/qa-playbook.md`, `.memory-bank/eval-specs/ci-platform-capability-routing.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then rerun `npm run qa:nightly` and `npm run qa:agent`.
 
 ### baseline debt changes
 

@@ -229,6 +229,9 @@ Mandatory order for PR pipeline:
 5. `npm run qa:coverage:critical`
 6. `npm run qa:perf:critical`
 
+- GitHub-native dependency review may supplement PR QA only when the repository supports GitHub Dependency Review (`dependency_graph=enabled` and `advanced_security=enabled`). If that platform feature is unavailable, the workflow must skip it with an explicit notice instead of making every PR permanently red; `npm run qa:security` remains the mandatory dependency/secret baseline and must not be weakened.
+- GitHub Actions used by PR/nightly workflows should stay pinned to immutable SHAs and use current Node runtime-compatible action versions before GitHub runner deprecations turn warnings into false-red QA.
+
 ## Codex Review Severity Baseline
 
 When Codex code review is enabled for this repository, treat only the following as high-priority findings:
@@ -254,6 +257,7 @@ Mandatory order for nightly pipeline:
 
 - In CI, isolated Playwright runners must not depend on committed `backend/data/*.sqlite`; if the source DB is absent, bootstrap a fresh schema in `tmp/qa-db-runs/*` before starting the QA web server.
 - Backend dependency preflight for QA/preview must validate actual runtime loadability of native addons (`require("better-sqlite3")`), not only file presence; `backend/node_modules/` must stay git-ignored and CI must install backend deps from `backend/package-lock.json`.
+- Nightly workflow hardening must preserve the exact mandatory gate order above while keeping pinned GitHub Actions compatible with the runner's supported Node runtime. Runtime deprecation warnings in nightly logs are treated as scheduled recovery work before they become recurring nightly failures.
 
 ## Conveyor Finish QA (Default Mode)
 
