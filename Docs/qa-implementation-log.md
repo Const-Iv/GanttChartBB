@@ -16268,6 +16268,7 @@
 - Made Codex app-server fallback stdin writes EPIPE-safe by checking writable state and converting stdin errors into fallback diagnostics.
 - Upgraded pinned PR/nightly GitHub Actions to Node 24-compatible action SHAs before GitHub's Node 20 runner deprecation turns warnings into recurring QA failures.
 - Added a PR `dependency-review` capability precheck: when GitHub Dependency Review is unavailable for this repository, the job writes an explicit notice and skips only that supplemental platform gate; `qa:security` remains mandatory in `qa-pr`.
+- Raised workflow-lint Go setup from `1.22` to `1.24` because remote `actionlint@v1.7.11` install requires Go `>=1.24.0` under `GOTOOLCHAIN=local`.
 
 ### QA evidence
 
@@ -16335,6 +16336,13 @@
   - Ruby YAML parse for `.github/workflows/qa-pr.yml` and `.github/workflows/qa-nightly.yml`
 - Result: `PARTIAL PASS`
 - Notes: local Go runtime is unavailable, so actionlint could not run locally (`go: command not found`); static assertions and YAML parse passed. Remote `workflow-lint` is required after pushing the final CI-hardening commit.
+
+11. Stage: remote workflow-lint recovery
+- Commands:
+  - `gh pr view 12 --json statusCheckRollup,mergeStateStatus,headRefOid,url,isDraft`
+  - `gh api repos/Const-Iv/GanttChartBB/actions/jobs/80275791661/logs`
+- Result: `FIXED IN FOLLOW-UP`
+- Notes: remote workflow-lint failed while installing `actionlint@v1.7.11` because it requires Go `>=1.24.0` and the workflow still used Go `1.22`; PR/nightly workflow-lint jobs now use Go `1.24`.
 
 ### Result
 

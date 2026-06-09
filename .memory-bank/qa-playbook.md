@@ -231,6 +231,7 @@ Mandatory order for PR pipeline:
 
 - GitHub-native dependency review may supplement PR QA only when the repository supports GitHub Dependency Review (`dependency_graph=enabled` and `advanced_security=enabled`). If that platform feature is unavailable, the workflow must skip it with an explicit notice instead of making every PR permanently red; `npm run qa:security` remains the mandatory dependency/secret baseline and must not be weakened.
 - GitHub Actions used by PR/nightly workflows should stay pinned to immutable SHAs and use current Node runtime-compatible action versions before GitHub runner deprecations turn warnings into false-red QA.
+- Workflow-lint toolchain versions must track the installed linter's declared runtime requirements; for `actionlint@v1.7.11`, GitHub workflow-lint jobs require Go `1.24` or newer.
 
 ## Codex Review Severity Baseline
 
