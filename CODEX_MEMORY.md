@@ -2200,6 +2200,6 @@ Entries:
 
 - 2026-06-09
   - Task: Recover nightly QA failures and harden the daily QA system.
-  - Decision: Replaced stale Vitest `--poolOptions` usage in `qa:perf:critical`, made backend dependency preflight instantiate `better-sqlite3` with an in-memory database, and routed `qa:agent` through the backend-aware dependency preflight before full deterministic checks.
-  - Impact: The exact local nightly profile now reaches `PASS`, backend native ABI drift is caught and recovered before API/E2E/contract checks, and the final agent gate no longer starts with unchecked backend dependency state.
+  - Decision: Replaced stale Vitest `--poolOptions` usage in `qa:perf:critical`, made backend dependency preflight instantiate `better-sqlite3` with an in-memory database, routed `qa:agent` through the backend-aware dependency preflight, fixed a UTC-sensitive weekly report date assertion, and made the optional Codex app-server fallback EPIPE-safe.
+  - Impact: The exact local nightly profile now reaches `PASS`, backend native ABI drift is caught and recovered before API/E2E/contract checks, PR-gate date tests are timezone-stable, and optional app-server fallback failures degrade to diagnostics instead of uncaught process errors.
   - Follow-up: Once this task is published to `main`, verify the next scheduled `qa-nightly.yml` run in GitHub Actions; if generated `backend/node_modules` keeps appearing dirty after recovery, handle untracking/regeneration policy as a separate dependency-artifact cleanup task.

@@ -16233,19 +16233,28 @@
 - Failure fingerprint: `CACError: Unknown option --poolOptions` during `npm run qa:perf:critical`.
 - Local reproduction confirmed the same `--poolOptions` failure before the fix.
 - A second local recovery blocker appeared in `qa:e2e:nightly`: backend startup failed because `better-sqlite3` native binding was compiled for a different Node ABI.
+- PR gate run `27190594895` then exposed two deterministic-test blockers before merge:
+  - `weeklyReports.test.ts` used `toISOString().slice(0, 10)` for a local project deadline, making the expected date timezone-dependent on UTC CI.
+  - `worktree-start.mjs` could throw uncaught `EPIPE` when the optional Codex app-server fallback exited before stdin writes completed.
 
 ### Class-level analysis
 
 - Defect class:
   - stale QA runner CLI flags after Vitest upgrade;
   - incomplete backend dependency validation for native modules.
+  - timezone-dependent test assertion for local date semantics;
+  - unsafe child-process stdin writes in optional app-server fallback.
 - Broken invariant:
   - nightly QA scripts must use supported current runner flags;
   - dependency preflight must detect native backend ABI drift before backend/API checks run.
+  - tests for local project dates must compare local date keys, not UTC ISO slices;
+  - optional app-server fallback failures must degrade to diagnostics, not uncaught process exceptions.
 - Shared seam:
   - `package.json` `qa:perf:critical`;
   - `scripts/dependency-preflight.mjs`;
   - `scripts/deterministic-feedback-loop.mjs`.
+  - `src/lib/reports/weeklyReports.test.ts`;
+  - `scripts/worktree-start.mjs`.
 - Fix path: `Systemic fix`.
 
 ### Action
@@ -16255,6 +16264,8 @@
 - Hardened backend dependency preflight by constructing an in-memory `better-sqlite3` database, not only requiring the module.
 - Routed `qa:agent` through backend-aware dependency preflight so full QA can recover stale backend native dependencies before contracts and SQLite-backed tests.
 - Documented the `qa:agent` backend preflight invariant in `.memory-bank/qa-playbook.md`.
+- Replaced the weekly report deadline assertion with local date-key comparison and corrected the expected local deadline date.
+- Made Codex app-server fallback stdin writes EPIPE-safe by checking writable state and converting stdin errors into fallback diagnostics.
 
 ### QA evidence
 
@@ -16287,14 +16298,30 @@
 - Result: `PASS`
 - Notes: lint, typecheck, tests, build, and machine summary passed.
 
+6. Stage: PR gate follow-up targeted checks
+- Commands:
+  - `TZ=UTC npx -y node@20.20.2 ./node_modules/vitest/vitest.mjs run --run src/lib/reports/weeklyReports.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+  - `TZ=UTC npx -y node@20.20.2 ./node_modules/vitest/vitest.mjs run --run scripts/worktree-start.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+  - `npm run task:test -- --run scripts/worktree-start.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism`
+- Result: `PASS`
+- Notes: reproduced and fixed the UTC weekly date assertion; covered the Codex app-server fallback seam locally after the EPIPE-safe change.
+
+7. Stage: post-follow-up full local gates
+- Commands:
+  - `npm run qa:agent`
+  - `npm run qa:nightly`
+- Result: `PASS`
+- Notes: exact nightly profile still passes after PR-gate follow-up fixes.
+
 ### Result
 
 - Local exact nightly QA profile now reaches `PASS`.
+- Draft PR #12 exists with a successful manual `QA Nightly` run on the task branch; PR gate still must be rerun after the follow-up commit.
 - The daily GitHub workflow still needs this branch published to `main` before the next scheduled run can show the recovered status remotely.
 
 ### Rollback notes
 
-- Safe rollback: revert `package.json`, `scripts/package-scripts.test.ts`, `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/deterministic-feedback-loop.mjs`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then rerun `npm run qa:nightly` and `npm run qa:agent`.
+- Safe rollback: revert `package.json`, `scripts/package-scripts.test.ts`, `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/deterministic-feedback-loop.mjs`, `scripts/worktree-start.mjs`, `src/lib/reports/weeklyReports.test.ts`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then rerun `npm run qa:nightly` and `npm run qa:agent`.
 
 ### baseline debt changes
 
