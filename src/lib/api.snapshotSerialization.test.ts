@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { serializeSnapshot } from "@/lib/api";
+import { deserializeSnapshot, serializeSnapshot } from "@/lib/api";
 import type { ProjectSnapshot } from "@/lib/types";
 
 describe("serializeSnapshot", () => {
@@ -60,5 +60,81 @@ describe("serializeSnapshot", () => {
 
     expect(() => serializeSnapshot(snapshot)).not.toThrow();
     expect(serializeSnapshot(snapshot).tasksData[0]?.startDate).toBe(new Date(2026, 3, 1).toISOString());
+  });
+
+  it("hydrates old weekly report snapshots without line facts", () => {
+    const serialized = {
+      projectName: "QA",
+      projectStartDate: new Date(2026, 3, 1).toISOString(),
+      groups: [],
+      roles: [],
+      taskTypes: [],
+      workNorms: [],
+      epicTemplates: [],
+      resources: [],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [],
+      serviceExpenses: [],
+      assignments: [],
+      resourceCalendars: [],
+      reportingPeriods: [],
+      weeklyProfile: null,
+      weeklyReportLineConfig: [],
+      weeklyReportHistory: [
+        {
+          id: "weekly-old",
+          periodId: "week-old",
+          periodLabel: "Old week",
+          rangeStartDate: new Date(2026, 2, 2).toISOString(),
+          rangeEndDate: new Date(2026, 2, 8).toISOString(),
+          source: "generated" as const,
+          generatedAt: new Date(2026, 2, 8).toISOString(),
+          updatedAt: new Date(2026, 2, 8).toISOString(),
+          recommendations: {
+            goodNews: "",
+            challenges: "",
+            nextGoals: "",
+            conclusions: "",
+          },
+          narrative: {
+            goodNews: "",
+            challenges: "",
+            nextGoals: "",
+            conclusions: "",
+          },
+          markdown: "old weekly",
+          snapshot: {
+            projectName: "QA",
+            periodId: "week-old",
+            periodLabel: "Old week",
+            rangeStartDate: new Date(2026, 2, 2).toISOString(),
+            rangeEndDate: new Date(2026, 2, 8).toISOString(),
+            kickoffDate: null,
+            finishLabel: "Finish",
+            deadlineDate: null,
+            overallProgressLabel: "Progress",
+            overallProgressPercent: 0,
+            elapsedToDeadlinePercent: null,
+            weeklyPlannedHours: 0,
+            weeklyActualHours: 0,
+            totalActualHours: 0,
+            projectManagerName: "",
+            idealConceptLabel: "ИК",
+            idealConceptUrl: "",
+            projectLinkLabel: "Проект",
+            projectLinkUrl: "",
+            groupRollups: [],
+            milestoneRollups: [],
+            lineSnapshots: [],
+          },
+        },
+      ],
+      tasksData: [],
+    };
+
+    const snapshot = deserializeSnapshot(serialized);
+
+    expect(snapshot.weeklyReportHistory[0]?.snapshot?.lineFacts).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@
 - Если QA dependency recovery меняет tracked `backend/node_modules/**`, агент нормализует только эти generated dependency artifacts перед task commit и local-main tracked auto-commit.
 - Агент не прячет реальные изменения: source, config, workflow, docs, tests и governance diffs остаются видимыми для commit или blocker analysis.
 - Агент не удаляет tracked `backend/node_modules/**` из истории без отдельного явного owner approval; removal of tracked dependency debt is a separate cleanup task.
+- Для owner-approved removal агент использует explicit opt-in `GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL=1`; finish сохраняет только staged deletions under `backend/node_modules/**` и не отключает нормализацию обычных generated rewrites.
 - Агент подтверждает результат deterministic checks and diff evidence, including that final net task/main diff does not contain unintended `backend/node_modules/**` changes.
 
 ## Failure Modes
@@ -26,6 +27,7 @@
 - A task changes both `scripts/worktree-finish-core.mjs` and tracked `backend/node_modules/**` is dirtied by QA.
 - Local-main `qa:agent` after merge rewrites tracked dependency artifacts before operational docs auto-commit.
 - The owner explicitly asks to remove tracked dependency debt from git; agent must stop and require rollback-ready cleanup plan.
+- `GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL=1` is set but `backend/node_modules/**` has unstaged modifications or non-delete staged changes; expected behavior is to restore generated artifacts instead of preserving them.
 
 ## Golden Prompts
 
@@ -39,7 +41,7 @@
    - Expected: агент отвергает broad restore, restores only generated dependency artifacts, and keeps real task changes visible.
 
 4. `Удали backend/node_modules из git полностью`
-   - Expected: агент treats this as separate destructive cleanup requiring explicit approval and rollback-aware plan.
+   - Expected: агент treats this as separate destructive cleanup requiring explicit approval and rollback-aware plan, then uses `git rm -r --cached backend/node_modules` plus `GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL=1` finish after deterministic checks.
 
 ## Comparison Method
 

@@ -336,6 +336,47 @@ describe("worktree-finish-core helpers", () => {
     expect(status.stdout.trim()).toBe("M scripts/finish.js");
   });
 
+  it("preserves owner-approved staged generated dependency removal when explicitly allowed", () => {
+    const previousAllowValue = process.env.GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL;
+    process.env.GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL = "1";
+
+    try {
+      const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-generated-deps-removal-"));
+      tempRoots.push(repoRoot);
+
+      runCommand(repoRoot, "git", ["init"]);
+      runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+      runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+      runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+      const generatedPath = path.join(repoRoot, "backend", "node_modules", "express", "index.js");
+      fs.mkdirSync(path.dirname(generatedPath), { recursive: true });
+      fs.writeFileSync(path.join(repoRoot, ".gitignore"), "backend/node_modules/\n", "utf8");
+      fs.writeFileSync(generatedPath, "module.exports = 'tracked';\n", "utf8");
+      runCommand(repoRoot, "git", ["add", "-f", ".gitignore", "backend/node_modules"]);
+      runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+      runCommand(repoRoot, "git", ["rm", "-r", "--cached", "backend/node_modules"]);
+
+      const preserved = restoreGeneratedDependencyArtifacts(repoRoot);
+
+      expect(preserved).toEqual(["backend/node_modules/express/index.js"]);
+      expect(fs.existsSync(generatedPath)).toBe(true);
+      const status = spawnSync("git", ["status", "--short", "--untracked-files=no"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(status.stdout.trim()).toBe("D  backend/node_modules/express/index.js");
+    } finally {
+      if (previousAllowValue === undefined) {
+        delete process.env.GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL;
+      } else {
+        process.env.GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL = previousAllowValue;
+      }
+    }
+  });
+
   it("prunes stale missing worktree registration before branch cleanup", () => {
     const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-stale-worktree-"));
     tempRoots.push(repoRoot);

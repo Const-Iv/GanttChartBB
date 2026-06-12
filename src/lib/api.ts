@@ -117,12 +117,13 @@ type WeeklyReportSourceRollupDto = WeeklyReportSourceRollup;
 
 type WeeklyReportComputedSnapshotDto = Omit<
   WeeklyReportComputedSnapshot,
-  "rangeStartDate" | "rangeEndDate" | "kickoffDate" | "deadlineDate"
+  "rangeStartDate" | "rangeEndDate" | "kickoffDate" | "deadlineDate" | "lineFacts"
 > & {
   rangeStartDate: string | null;
   rangeEndDate: string | null;
   kickoffDate: string | null;
   deadlineDate: string | null;
+  lineFacts?: WeeklyReportComputedSnapshot["lineFacts"];
   groupRollups: WeeklyReportSourceRollupDto[];
   milestoneRollups: WeeklyReportSourceRollupDto[];
 };
@@ -389,6 +390,7 @@ const serializeWeeklyComputedSnapshot = (
   if (!snapshot) return null;
   return {
     ...snapshot,
+    lineFacts: Array.isArray(snapshot.lineFacts) ? snapshot.lineFacts : [],
     rangeStartDate: toIso(snapshot.rangeStartDate),
     rangeEndDate: toIso(snapshot.rangeEndDate),
     kickoffDate: toIso(snapshot.kickoffDate),
@@ -445,6 +447,7 @@ const deserializeWeeklyComputedSnapshot = (
   if (!snapshot) return null;
   return {
     ...snapshot,
+    lineFacts: Array.isArray(snapshot.lineFacts) ? snapshot.lineFacts : [],
     rangeStartDate: fromIsoRequired(snapshot.rangeStartDate),
     rangeEndDate: fromIsoRequired(snapshot.rangeEndDate),
     kickoffDate: fromIso(snapshot.kickoffDate),

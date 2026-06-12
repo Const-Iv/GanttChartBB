@@ -15,6 +15,7 @@ import type {
   Task,
   TaskAssignment,
   WeeklyReportComputedSnapshot,
+  WeeklyReportLineFact,
   WeeklyReportHistoryEntry,
   WeeklyReportLineConfig,
   WeeklyReportLineSnapshot,
@@ -42,6 +43,43 @@ const BLOCK_HEADINGS = [
 const PROGRESS_DONE_THRESHOLD = 99.95;
 const DEFAULT_COURSE_WEEKLY_LINE_LIMIT = 22;
 const DISPLAYABLE_PROGRESS_THRESHOLD = 0.05;
+const WEEKLY_PROGRESS_DELTA_THRESHOLD = 0.01;
+const MANUAL_WEEKLY_PLACEHOLDER = "🔥";
+
+const COURSE_STAGE_RULES: Array<{ stage: string; patterns: RegExp[] }> = [
+  {
+    stage: "проверка скриптов",
+    patterns: [/провер\w*\s+скрипт/iu, /ревью\s+скрипт/iu],
+  },
+  {
+    stage: "актуализация скриптов",
+    patterns: [/актуализац\w*\s+скрипт/iu, /скрипт/iu, /сценар/iu],
+  },
+  {
+    stage: "тесты и задания",
+    patterns: [/тест/iu, /задан/iu, /дз\b/iu],
+  },
+  {
+    stage: "ТЗ на слайды",
+    patterns: [/\bтз\b.*слайд/iu, /техническ\w*\s+задан\w*.*слайд/iu],
+  },
+  {
+    stage: "презентации",
+    patterns: [/презентац/iu, /актуализац\w*\s+слайд/iu, /слайд/iu],
+  },
+  {
+    stage: "озвучка",
+    patterns: [/озвуч/iu, /запис\w*\s+голос/iu],
+  },
+  {
+    stage: "генерация аватара",
+    patterns: [/аватар/iu],
+  },
+  {
+    stage: "финальный монтаж",
+    patterns: [/монтаж/iu, /финальн\w*\s+сбор/iu],
+  },
+];
 
 export const DEFAULT_WEEKLY_PROFILE_ID = "default";
 
@@ -390,6 +428,7 @@ export const parseLegacyWeeklyArchive = (
         groupRollups: [],
         milestoneRollups: [],
         lineSnapshots,
+        lineFacts: [],
       };
 
       const narrative: WeeklyReportNarrativeBlocks = {
@@ -719,6 +758,122 @@ const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod, repo
   return { plannedHours, actualHours };
 };
 
+const getTaskWeeklyPlannedHours = (
+  task: Task,
+  period: ReportingPeriod,
+  workNormByTaskTypeId: Map<string, WorkNorm>
+) => {
+  const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
+  return roundHours(
+    Object.entries(daily).reduce((sum, [dateKey, hours]) => {
+      const date = parseDateKey(dateKey);
+      return sum + (isDateInRange(date, new Date(period.startDate), new Date(period.endDate)) ? hours : 0);
+    }, 0)
+  );
+};
+
+const getTaskWeeklyActualHours = (
+  task: Task,
+  period: ReportingPeriod,
+  assignments: TaskAssignment[]
+) =>
+  roundHours(
+    assignments
+      .filter((assignment) => assignment.taskId === task.id)
+      .reduce((sum, assignment) => {
+        const daily = collectAssignmentActualDailyMap(assignment, task);
+        return (
+          sum +
+          Object.entries(daily).reduce((dailySum, [dateKey, hours]) => {
+            const date = parseDateKey(dateKey);
+            return dailySum + (isDateInRange(date, new Date(period.startDate), new Date(period.endDate)) ? hours : 0);
+          }, 0)
+        );
+      }, 0)
+  );
+
+const inferStageFromText = (value: string) => {
+  const normalized = normalizeText(value);
+  if (!normalized) return null;
+  const matchedRule = COURSE_STAGE_RULES.find((rule) =>
+    rule.patterns.some((pattern) => pattern.test(normalized))
+  );
+  return matchedRule?.stage || null;
+};
+
+const inferTaskStage = (task: Task, taskTypeName: string) =>
+  inferStageFromText(taskTypeName) || inferStageFromText(task.name);
+
+const isTaskFactDone = (fact: WeeklyReportLineFact["taskFacts"][number]) =>
+  fact.status === "done" || fact.progressPercent >= PROGRESS_DONE_THRESHOLD;
+
+const selectLineStage = (taskFacts: WeeklyReportLineFact["taskFacts"]) => {
+  const stagedOpenTasks = taskFacts.filter((fact) => fact.stage && !isTaskFactDone(fact));
+  const relevantStage =
+    stagedOpenTasks.find((fact) => fact.weeklyPlannedHours > 0.01 || fact.weeklyActualHours > 0.01) ||
+    stagedOpenTasks[0] ||
+    taskFacts.find((fact) => fact.stage);
+  return relevantStage?.stage || null;
+};
+
+const getTasksForWeeklyLine = (snapshot: ProjectSnapshot, line: WeeklyReportLineConfig) => {
+  const leafTasks = getLeafTasks(snapshot);
+  if (line.sourceType === "milestone") {
+    return leafTasks.filter((task) => task.id === line.sourceId);
+  }
+  return leafTasks.filter((task) => task.groupId === line.sourceId);
+};
+
+const buildWeeklyLineFacts = (params: {
+  snapshot: ProjectSnapshot;
+  period: ReportingPeriod;
+  lineConfig: WeeklyReportLineConfig[];
+  workNormByTaskTypeId: Map<string, WorkNorm>;
+}): WeeklyReportLineFact[] => {
+  const taskTypeNameById = new Map(params.snapshot.taskTypes.map((taskType) => [taskType.id, taskType.name]));
+  return params.lineConfig
+    .slice()
+    .sort((left, right) => left.order - right.order)
+    .map((line) => {
+      const taskFacts = getTasksForWeeklyLine(params.snapshot, line)
+        .slice()
+        .sort((left, right) => (left.order || 0) - (right.order || 0))
+        .map((task) => {
+          const taskTypeName = task.taskTypeId ? taskTypeNameById.get(task.taskTypeId) || "" : "";
+          const weeklyPlannedHours = getTaskWeeklyPlannedHours(task, params.period, params.workNormByTaskTypeId);
+          const weeklyActualHours = getTaskWeeklyActualHours(task, params.period, params.snapshot.assignments);
+          return {
+            taskId: task.id,
+            taskName: normalizeText(task.name),
+            taskTypeName: normalizeText(taskTypeName),
+            status: task.status,
+            progressPercent: roundPercent(getTaskProgress(task)),
+            weeklyPlannedHours,
+            weeklyActualHours,
+            stage: inferTaskStage(task, taskTypeName),
+          };
+        });
+      const weeklyPlannedHours = roundHours(
+        taskFacts.reduce((sum, fact) => sum + fact.weeklyPlannedHours, 0)
+      );
+      const weeklyActualHours = roundHours(
+        taskFacts.reduce((sum, fact) => sum + fact.weeklyActualHours, 0)
+      );
+      return {
+        configId: line.id,
+        title: line.title,
+        sourceType: line.sourceType,
+        sourceId: line.sourceId,
+        weeklyPlannedHours,
+        weeklyActualHours,
+        hasWeeklyPlan: weeklyPlannedHours > 0.01,
+        hasWeeklyActual: weeklyActualHours > 0.01,
+        stage: selectLineStage(taskFacts),
+        taskFacts,
+      };
+    });
+};
+
 const getElapsedToDeadlinePercent = (
   kickoffDate: Date | null,
   deadlineDate: Date | null,
@@ -793,6 +948,12 @@ export const buildWeeklyComputedSnapshot = (params: {
   const groupRollups = buildGroupRollups(snapshot, workNormByTaskTypeId);
   const milestoneRollups = buildMilestoneRollups(snapshot, workNormByTaskTypeId);
   const lineSnapshots = resolveLineSnapshots(effectiveLineConfig, groupRollups, milestoneRollups);
+  const lineFacts = buildWeeklyLineFacts({
+    snapshot,
+    period,
+    lineConfig: effectiveLineConfig,
+    workNormByTaskTypeId,
+  });
   const weeklyHours = getWeeklyHours(snapshot, period, reportTasks);
   const projectStartDate = snapshot.projectStartDate || kickoffDate;
 
@@ -823,18 +984,36 @@ export const buildWeeklyComputedSnapshot = (params: {
     groupRollups,
     milestoneRollups,
     lineSnapshots,
+    lineFacts,
   };
 };
 
-const buildBulletList = (items: string[], marker = "🔥") => items.map((item) => `${marker}${item}`).join("\n");
+const buildBulletList = (items: string[], marker = "🔥") =>
+  items.map((item) => (item === MANUAL_WEEKLY_PLACEHOLDER ? item : `${marker}${item}`)).join("\n");
 
-const buildGoalList = (items: string[]) => items.map((item) => `🎯${item}`).join("\n");
+const buildGoalList = (items: string[]) =>
+  items.map((item) => (item === MANUAL_WEEKLY_PLACEHOLDER ? item : `🎯${item}`)).join("\n");
 
 const buildConclusionList = (items: string[]) =>
   items
     .filter(Boolean)
     .map((item, index) => `${index + 1}. ${item}`)
     .join("\n");
+
+type WeeklyReportLineInsight = {
+  line: WeeklyReportLineSnapshot;
+  fact: WeeklyReportLineFact | null;
+  delta: number | null;
+  stage: string | null;
+  focus: string | null;
+  score: number;
+};
+
+const buildWeeklyLineFocus = (line: WeeklyReportLineSnapshot, stage: string | null, fallbackIndex: number) => {
+  const normalizedStage = normalizeText(stage || "");
+  if (!normalizedStage) return null;
+  return `${buildShortCourseTitle(line.title || line.sourceLabel, fallbackIndex + 1)} - ${normalizedStage}`;
+};
 
 export const buildWeeklyRecommendations = (params: {
   currentEntry: WeeklyReportHistoryEntry | WeeklyReportComputedSnapshot;
@@ -847,13 +1026,24 @@ export const buildWeeklyRecommendations = (params: {
   }
   const previousEntry = params.previousEntry || null;
 
-  const lineInsights = currentSnapshot.lineSnapshots
-    .map((line) => {
+  const lineFactByKey = new Map<string, WeeklyReportLineFact>();
+  const lineFacts = Array.isArray(currentSnapshot.lineFacts) ? currentSnapshot.lineFacts : [];
+  lineFacts.forEach((fact) => {
+    lineFactByKey.set(`${fact.sourceType}:${fact.sourceId}`, fact);
+  });
+
+  const lineInsights: WeeklyReportLineInsight[] = currentSnapshot.lineSnapshots
+    .map((line, index) => {
       const previousLine = getPreviousLineBySource(previousEntry, line);
       const delta = previousLine ? roundPercent(line.progressPercent - previousLine.progressPercent) : null;
-      return { line, delta };
-    })
-    .sort((left, right) => (right.delta ?? Number.NEGATIVE_INFINITY) - (left.delta ?? Number.NEGATIVE_INFINITY));
+      const fact = lineFactByKey.get(`${line.sourceType}:${line.sourceId}`) || null;
+      const stage = fact?.stage || inferStageFromText(line.comment) || inferStageFromText(line.title);
+      const score =
+        (fact?.hasWeeklyPlan ? 4 : 0) +
+        (fact?.hasWeeklyActual ? 2 : 0) +
+        (delta !== null && delta > WEEKLY_PROGRESS_DELTA_THRESHOLD ? 1 : 0);
+      return { line, fact, delta, stage, focus: buildWeeklyLineFocus(line, stage, index), score };
+    });
 
   const completedThisCycle = lineInsights
     .filter((item) => item.line.status === "done" && (item.delta === null || item.delta > 0))
@@ -861,25 +1051,44 @@ export const buildWeeklyRecommendations = (params: {
     .map((item) => `${item.line.title} завершен${item.line.title.endsWith("а") ? "а" : ""}`);
 
   const strongPositive = lineInsights
-    .filter((item) => item.delta !== null && item.delta > 0.01 && item.line.status !== "done")
+    .filter((item) => item.delta !== null && item.delta > WEEKLY_PROGRESS_DELTA_THRESHOLD && item.line.status !== "done")
+    .sort((left, right) => (right.delta ?? 0) - (left.delta ?? 0))
     .slice(0, 3)
-    .map((item) => `${item.line.title} +${formatLinePercent(item.delta || 0)} п.п. (${item.line.comment})`);
+    .map((item) => `${item.focus || item.line.title}: +${formatLinePercent(item.delta || 0)} п.п.`);
 
-  const goodNewsItems = [...completedThisCycle, ...strongPositive];
+  const weeklyOverPlan =
+    currentSnapshot.weeklyPlannedHours > 0.01 &&
+    currentSnapshot.weeklyActualHours > currentSnapshot.weeklyPlannedHours + 0.01
+      ? [
+          `Факт недели выше плана на ${formatCompactHours(
+            currentSnapshot.weeklyActualHours - currentSnapshot.weeklyPlannedHours
+          )} ч.`,
+        ]
+      : [];
+
+  const goodNewsItems = [...weeklyOverPlan, ...completedThisCycle, ...strongPositive];
   if (goodNewsItems.length === 0) {
-    goodNewsItems.push(`Факт недели ${formatCompactHours(currentSnapshot.weeklyActualHours)} ч, сбор данных по проекту актуален.`);
+    goodNewsItems.push(MANUAL_WEEKLY_PLACEHOLDER);
   }
 
-  const laggingLines = lineInsights
-    .filter((item) => (item.delta === null || item.delta <= 0.01) && item.line.status !== "done")
+  const expectedNoFactLines = lineInsights
+    .filter(
+      (item) =>
+        item.fact?.hasWeeklyPlan === true &&
+        item.fact.hasWeeklyActual === false &&
+        (item.delta === null || item.delta <= WEEKLY_PROGRESS_DELTA_THRESHOLD) &&
+        item.line.status !== "done"
+    )
     .slice(0, 3)
     .map(
       (item) =>
-        `Проблема: ${item.line.title} без заметного движения. Данные: ${item.line.comment}. Решение: добавьте согласованное действие вручную.`
+        `Проблема: ${item.line.title} не имеет подтвержденного недельного факта при плане. Данные: план ${formatCompactHours(
+          item.fact?.weeklyPlannedHours || 0
+        )} ч, факт ${formatCompactHours(item.fact?.weeklyActualHours || 0)} ч. Решение: добавьте ручной комментарий по договоренности недели.`
     );
 
-  const challengesItems = [...laggingLines];
-  if (currentSnapshot.weeklyActualHours + 0.01 < currentSnapshot.weeklyPlannedHours) {
+  const challengesItems = [...expectedNoFactLines];
+  if (currentSnapshot.weeklyPlannedHours > 0.01 && currentSnapshot.weeklyActualHours + 0.01 < currentSnapshot.weeklyPlannedHours) {
     challengesItems.unshift(
       `Проблема: факт недели ниже плана. Данные: отставание ${formatCompactHours(
         currentSnapshot.weeklyPlannedHours - currentSnapshot.weeklyActualHours
@@ -897,30 +1106,32 @@ export const buildWeeklyRecommendations = (params: {
     );
   }
   if (challengesItems.length === 0) {
-    challengesItems.push(
-      "Проблема: системных блокеров по данным проекта не выявлено. Данные: критичных отклонений в weekly-метриках нет. Решение: при необходимости добавьте ручной риск."
-    );
+    challengesItems.push(MANUAL_WEEKLY_PLACEHOLDER);
   }
 
   const goalsItems = lineInsights
-    .filter((item) => item.line.status !== "done")
-    .sort((left, right) => right.line.progressPercent - left.line.progressPercent)
+    .filter((item) => item.line.status !== "done" && Boolean(item.focus))
+    .sort((left, right) => {
+      if (right.score !== left.score) return right.score - left.score;
+      return (left.focus || left.line.title).localeCompare(right.focus || right.line.title, "ru", { sensitivity: "base" });
+    })
     .slice(0, 5)
-    .map((item) => `${item.line.title} — довести следующий шаг (${item.line.comment})`);
+    .map((item) => item.focus || "");
 
   if (goalsItems.length === 0) {
-    goalsItems.push("Проверить и зафиксировать новые приоритеты следующего периода.");
+    goalsItems.push(MANUAL_WEEKLY_PLACEHOLDER);
   }
 
   const previousOverall = previousEntry?.snapshot?.overallProgressPercent ?? null;
   const overallDelta =
     previousOverall === null ? null : roundPercent(currentSnapshot.overallProgressPercent - previousOverall);
+  const primaryFocus = goalsItems.find((item) => item !== MANUAL_WEEKLY_PLACEHOLDER) || MANUAL_WEEKLY_PLACEHOLDER;
   const conclusionsItems = [
     overallDelta === null
       ? `Текущий прогресс проекта ${formatOverallPercent(currentSnapshot.overallProgressPercent)}%.`
       : `Общий прогресс за неделю ${overallDelta >= 0 ? "+" : ""}${formatOverallPercent(overallDelta)} п.п. до ${formatOverallPercent(currentSnapshot.overallProgressPercent)}%.`,
     `За неделю отработано ${formatCompactHours(currentSnapshot.weeklyActualHours)} ч при плане ${formatCompactHours(currentSnapshot.weeklyPlannedHours)} ч.`,
-    goalsItems.length > 0 ? `Фокус следующей недели: ${goalsItems[0].replace(/^🎯/, "")}.` : "",
+    `Фокус следующей недели: ${primaryFocus}.`,
   ].filter(Boolean);
 
   return {
@@ -956,8 +1167,7 @@ export const buildWeeklyMarkdown = (
     snapshot.projectLinkUrl ? `📋[${escapeMarkdownPipe(snapshot.projectLinkLabel || "Проект")}](${snapshot.projectLinkUrl})` : "",
   ].filter(Boolean);
   const milestoneLines = snapshot.lineSnapshots.map((line) => {
-    const comment = line.comment ? ` (${escapeMarkdownPipe(line.comment)})` : "";
-    return `${getLineIcon(line)}${escapeMarkdownPipe(line.title)}${comment} (${formatLinePercent(line.progressPercent)}%)`;
+    return `${getLineIcon(line)}${escapeMarkdownPipe(line.title)} (${formatLinePercent(line.progressPercent)}%)`;
   });
 
   return [
