@@ -368,6 +368,30 @@ export interface WeeklyReportLineSnapshot extends WeeklyReportSourceRollup {
   title: string;
 }
 
+export interface WeeklyReportLineTaskFact {
+  taskId: string;
+  taskName: string;
+  taskTypeName: string;
+  status: Task["status"];
+  progressPercent: number;
+  weeklyPlannedHours: number;
+  weeklyActualHours: number;
+  stage: string | null;
+}
+
+export interface WeeklyReportLineFact {
+  configId: string;
+  title: string;
+  sourceType: WeeklyReportSourceType;
+  sourceId: string;
+  weeklyPlannedHours: number;
+  weeklyActualHours: number;
+  hasWeeklyPlan: boolean;
+  hasWeeklyActual: boolean;
+  stage: string | null;
+  taskFacts: WeeklyReportLineTaskFact[];
+}
+
 export interface WeeklyReportComputedSnapshot {
   projectName: string;
   periodId: string;
@@ -391,6 +415,7 @@ export interface WeeklyReportComputedSnapshot {
   groupRollups: WeeklyReportSourceRollup[];
   milestoneRollups: WeeklyReportSourceRollup[];
   lineSnapshots: WeeklyReportLineSnapshot[];
+  lineFacts: WeeklyReportLineFact[];
 }
 
 export interface WeeklyReportHistoryEntry {

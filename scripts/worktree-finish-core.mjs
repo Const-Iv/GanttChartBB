@@ -53,6 +53,7 @@ const MAIN_PUBLISH_LOCK_POLL_MS = 500;
 const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
 const QA_BASELINE_REGISTRY_PATH = "Docs/qa-baseline.md";
 const GENERATED_DEPENDENCY_ARTIFACT_DIRS = ["backend/node_modules"];
+const ALLOW_GENERATED_DEPENDENCY_REMOVAL_ENV = "GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL";
 const QA_FAILURE_CLASS = {
   BASELINE_DEBT: "baseline_debt",
   INFRA_BLOCKER: "infra_blocker",
@@ -599,10 +600,58 @@ const isGeneratedDependencyArtifactPath = (filePath) => {
   );
 };
 
+const isGeneratedDependencyRemovalAllowed = () =>
+  /^(1|true|yes)$/i.test(String(process.env[ALLOW_GENERATED_DEPENDENCY_REMOVAL_ENV] ?? ""));
+
+const parseNameStatusOutput = (output) =>
+  String(output ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const [status, ...paths] = line.split("\t");
+      return {
+        status,
+        filePath: paths[paths.length - 1] ?? "",
+      };
+    });
+
+const getGeneratedDependencyDiffEntries = (repoRoot, diffArgs = []) => {
+  const output = runCommand(
+    "git",
+    ["diff", "--name-status", ...diffArgs, "--", ...GENERATED_DEPENDENCY_ARTIFACT_DIRS],
+    { cwd: repoRoot },
+  ).stdout;
+  return parseNameStatusOutput(output);
+};
+
+const shouldPreserveStagedGeneratedDependencyRemoval = (repoRoot, generatedChanges) => {
+  if (!isGeneratedDependencyRemovalAllowed() || generatedChanges.length === 0) {
+    return false;
+  }
+
+  const stagedEntries = getGeneratedDependencyDiffEntries(repoRoot, ["--cached"]);
+  const unstagedEntries = getGeneratedDependencyDiffEntries(repoRoot);
+  if (unstagedEntries.length > 0 || stagedEntries.length !== generatedChanges.length) {
+    return false;
+  }
+
+  return stagedEntries.every(
+    (entry) => entry.status === "D" && isGeneratedDependencyArtifactPath(entry.filePath),
+  );
+};
+
 const restoreGeneratedDependencyArtifacts = (repoRoot) => {
   const generatedChanges = getTrackedChangedFiles(repoRoot).filter(isGeneratedDependencyArtifactPath);
   if (generatedChanges.length === 0) {
     return [];
+  }
+
+  if (shouldPreserveStagedGeneratedDependencyRemoval(repoRoot, generatedChanges)) {
+    console.warn(
+      `[worktree-finish-core] preserving owner-approved staged generated dependency removal: ${generatedChanges.join(", ")}`,
+    );
+    return generatedChanges;
   }
 
   runCommand(

@@ -226,6 +226,141 @@ describe("weeklyReports", () => {
     expect(entry.markdown).toContain("Ключевые цели на будущую неделю:");
   });
 
+  it("keeps public course progress clean while preserving internal comments", () => {
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot: createSnapshot(),
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig,
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.snapshot?.lineSnapshots[0].comment).toBe("завершено");
+    expect(entry.markdown).toContain("✅Курс 16 (100,0%)");
+    expect(entry.markdown).not.toContain("✅Курс 16 (завершено)");
+    expect(entry.markdown).not.toContain("Слайды курса 16");
+
+    const cleanText = buildWeeklyCleanText(entry.markdown);
+    expect(cleanText).toContain("Курс 16 (100,0%)");
+    expect(cleanText).not.toContain("Слайды курса 16");
+    expect(cleanText).not.toContain("завершено");
+  });
+
+  it("uses a manual marker instead of unsupported weekly conclusions", () => {
+    const quietTask: Task = {
+      ...tasks[0],
+      id: "task-quiet",
+      name: "Неопределенная задача курса",
+      status: "in-progress",
+      progress: 10,
+      plannedDailyHours: {},
+    };
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      tasksData: [quietTask],
+      assignments: [],
+    };
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig: [{ id: "line-quiet", title: "Курс 16", sourceType: "group", sourceId: "group-a", order: 0 }],
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.recommendations.goodNews).toBe("🔥");
+    expect(entry.recommendations.goodNews).not.toContain("сбор данных");
+    expect(entry.recommendations.goodNews).not.toContain("актуален");
+    expect(entry.recommendations.challenges).not.toContain("без заметного движения");
+  });
+
+  it("builds next goals from the active course stage", () => {
+    const courseGroup: Group = {
+      id: "course-1-2",
+      name: "Курс 1.2. Полное название",
+      color: "#111111",
+      isCollapsed: false,
+      order: 1,
+    };
+    const taskTypeId = "type-slides";
+    const currentTask: Task = {
+      ...tasks[0],
+      id: "task-course-1-2-slides",
+      name: "Техническая актуализация",
+      groupId: courseGroup.id,
+      taskTypeId,
+      status: "in-progress",
+      progress: 25,
+      plannedDailyHours: {
+        "2026-03-09": 6,
+      },
+    };
+    const previousTask: Task = {
+      ...currentTask,
+      progress: 10,
+      plannedDailyHours: {},
+    };
+    const baseSnapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      groups: [courseGroup],
+      taskTypes: [{ id: taskTypeId, name: "Актуализация слайдов", preferredRoleIds: [] }],
+      assignments: [
+        {
+          taskId: currentTask.id,
+          resourceId: "res-1",
+          units: 100,
+          actualHours: 3,
+          actualDaily: {
+            "2026-03-09": 3,
+          },
+        },
+      ],
+    };
+    const stageLineConfig: WeeklyReportLineConfig[] = [
+      {
+        id: "line-course-1-2",
+        title: "Курс 1.2. Полное название",
+        sourceType: "group",
+        sourceId: courseGroup.id,
+        order: 0,
+      },
+    ];
+    const previousEntry = buildGeneratedWeeklyReportEntry({
+      snapshot: {
+        ...baseSnapshot,
+        tasksData: [previousTask],
+        assignments: [],
+      },
+      period: reportingPeriods[0],
+      profile: weeklyProfile,
+      lineConfig: stageLineConfig,
+      history: [],
+      generatedAt: new Date(2026, 2, 8, 10, 0, 0),
+    });
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot: {
+        ...baseSnapshot,
+        tasksData: [currentTask],
+      },
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig: stageLineConfig,
+      history: [previousEntry],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.recommendations.goodNews).toContain("Курс 1.2 - презентации: +15,0 п.п.");
+    expect(entry.recommendations.goodNews).not.toContain("Полное название");
+    expect(entry.recommendations.nextGoals).toContain("🎯Курс 1.2 - презентации");
+    expect(entry.recommendations.nextGoals).not.toContain("Полное название");
+    expect(entry.recommendations.nextGoals).not.toMatch(/довести|завершить|сделать/iu);
+    expect(entry.recommendations.conclusions).toContain("Фокус следующей недели: Курс 1.2 - презентации.");
+  });
+
   it("parses legacy weekly archive and derives profile", () => {
     const archive = `##### 02.03.2026 - 08.03.2026
 

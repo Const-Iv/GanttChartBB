@@ -884,7 +884,6 @@ export default function WeeklyReportPanel({
                     <div className="min-w-0 text-brand-black">
                       <span>{line.status === "done" ? "✅" : "▶️"}</span>{" "}
                       <span>{line.title}</span>
-                      <span className="text-brand-black/60"> ({line.comment})</span>
                     </div>
                     <div className="text-right text-brand-black/70">{line.progressPercent.toFixed(1)}%</div>
                     <button
