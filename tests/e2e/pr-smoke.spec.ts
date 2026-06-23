@@ -821,6 +821,11 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(periodHeader).toContainText(/План%\d+(,\d+)?\$/);
     await expect(periodHeader).not.toContainText("→");
     await expect(periodHeader).not.toContainText("1% =");
+    const periodDateBox = await periodHeader.locator("xpath=preceding-sibling::div[1]").boundingBox();
+    const periodHeaderBox = await periodHeader.boundingBox();
+    expect(periodDateBox).not.toBeNull();
+    expect(periodHeaderBox).not.toBeNull();
+    expect(periodDateBox!.y + periodDateBox!.height).toBeLessThanOrEqual(periodHeaderBox!.y);
     const timelineCollapseBox = await timelineCollapseControls.boundingBox();
     expect(timelineCollapseBox).not.toBeNull();
     expect(timelineCollapseBox!.width).toBeLessThanOrEqual(420);
