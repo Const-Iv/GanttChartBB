@@ -22213,4 +22213,134 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-12 12:27:50
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+- autocommit_applied: true
+- autocommit_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-16 16:02:38
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-16 16:02:38
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 62333029d9112b0a06842d8a4c70811c27b4445b
+- cleanup_status: done
+
 <!-- /TASK:20260612-114632-f496 -->
+
+## Task 20260619-121010-47a8 — доработки бюджет
+<!-- TASK:20260619-121010-47a8 -->
+- Task ID: `20260619-121010-47a8`
+- Title: доработки бюджет
+- Branch: `codex/20260619-121010-47a8-dorabotki-byudzhet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260619-121010-47a8/gantt-bb-dorabotki-byudzhet`
+- Created At: 2026-06-19 12:10:10
+- Base Ref: `origin/main`
+- Start SHA: `4b50be48a69abffa5e02df869aa3cba1c390ccdb`
+
+### START — 2026-06-19 12:10:10
+- task_id: 20260619-121010-47a8
+- title: доработки бюджет
+- branch: codex/20260619-121010-47a8-dorabotki-byudzhet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260619-121010-47a8/gantt-bb-dorabotki-byudzhet
+- base_ref: origin/main
+- start_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: доработки бюджет Задача пользователя: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-06-19 12:24:00
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-06-19 12:26:32
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/gantt/timelineBudget.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["доработки","бюджет","gantt","timelinebudget","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-06-19 12:26:32
+- status: PASS
+- head_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+- qa_last_pass_at: 2026-06-19 12:26:32
+
+### PREVIEW_READY — 2026-06-19 12:26:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 95488
+- frontend_url: http://localhost:3231/gant
+- backend_url: http://localhost:4231/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260619-121010-47a8-dorabotki-byudzhet-dev-all.log
+- prepared_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+
+### QA_ATTEMPT #2 — 2026-06-23 10:17:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-06-23 10:20:27
+- status: PASS
+- head_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+- qa_last_pass_at: 2026-06-23 10:20:27
+
+### PREVIEW_READY — 2026-06-23 10:20:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 95488
+- frontend_url: http://localhost:3231/gant
+- backend_url: http://localhost:4231/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260619-121010-47a8-dorabotki-byudzhet-dev-all.log
+- prepared_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+
+### QA_REUSE — 2026-06-23 10:20:35
+- status: PASS
+- head_sha: 4b50be48a69abffa5e02df869aa3cba1c390ccdb
+- qa_last_pass_at: 2026-06-23 10:20:27
+
+### COMMIT_PUSH — 2026-06-23 10:20:38
+- qa_status: PASS
+- commit_sha: af275deec8b1bd5c6a1a96c64a5357e4a8e0e63a
+- commit_message: Ver. 5.42 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/gantt/timelineBudget.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-23 10:20:41
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260619-121010-47a8-dorabotki-byudzhet
+- merge_commit_sha: a6c3862a8a0be38a67fd5b95ea7d904dad3dca30
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260619-121010-47a8 -->

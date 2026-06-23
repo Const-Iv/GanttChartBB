@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-19 12:26:32 — TRIZ_TRIGGER
+- Task ID: 20260619-121010-47a8
+- Branch: codex/20260619-121010-47a8-dorabotki-byudzhet
+- Title: доработки бюджет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["доработки","бюджет","gantt","timelinebudget","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
 ## 2026-06-09 10:09:47 — TRIZ_TRIGGER
 - Task ID: 20260609-095421-9de2
 - Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
