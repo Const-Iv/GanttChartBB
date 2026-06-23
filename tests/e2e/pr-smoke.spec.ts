@@ -812,6 +812,15 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(timelineCollapseControls).toBeVisible();
     await expect(timelineCollapseControls).not.toContainText("Свернуть");
     await expect(timelineSecondaryRow.getByRole("button", { name: "Свернуть эпики" })).toBeVisible();
+    await timelineSecondaryRow.getByTestId("timeline-scale-switch").getByRole("button", { name: "Недели" }).click();
+    await expect(timelineSecondaryRow.getByRole("button", { name: "Недели" })).toHaveAttribute("aria-pressed", "true");
+    const periodHeader = page.getByTestId("timeline-budget-period-header").first();
+    await expect(periodHeader).toBeVisible();
+    await expect(periodHeader).toContainText("План");
+    await expect(periodHeader).toContainText(/%\d+(,\d+)?/);
+    await expect(periodHeader).toContainText(/План%\d+(,\d+)?\$/);
+    await expect(periodHeader).not.toContainText("→");
+    await expect(periodHeader).not.toContainText("1% =");
     const timelineCollapseBox = await timelineCollapseControls.boundingBox();
     expect(timelineCollapseBox).not.toBeNull();
     expect(timelineCollapseBox!.width).toBeLessThanOrEqual(420);
@@ -848,6 +857,16 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await timelineExpandAllButton.click();
     await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(1);
     await expect(timelineExpandAllButton).toBeDisabled();
+
+    await page.getByTestId("project-tab-analytics").click();
+    const keyMetricsPanel = page.getByTestId("key-metrics-analysis");
+    await expect(keyMetricsPanel).toBeVisible();
+    await expect(keyMetricsPanel.getByText("Анализ ключевых метрик")).toBeVisible();
+    await keyMetricsPanel.getByTestId("key-metrics-period-kind").selectOption("cycle");
+    await expect(keyMetricsPanel.getByTestId("key-metrics-period-kind")).toHaveValue("cycle");
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Прогресс" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Стоимость 1%" })).toBeVisible();
+    await expect(keyMetricsPanel).toContainText("➡️");
   });
 });
 

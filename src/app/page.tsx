@@ -153,6 +153,12 @@ import {
   type BottleneckMode,
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
+import {
+  buildKeyMetricsPeriodRows,
+  parseKeyMetricsPeriodKind,
+  type KeyMetricsPeriodKind,
+  type KeyMetricsPeriodRow,
+} from "@/lib/analytics/keyMetrics";
 import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
 import {
   analyzeTaskMoveContextDependencyImpact,
@@ -169,6 +175,7 @@ import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-over
 import {
   buildTimelineBudgetModel,
   createEmptyTimelineBudgetModel,
+  type TimelineBudgetPeriodTotal,
 } from "@/lib/gantt/timelineBudget";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
@@ -2567,6 +2574,7 @@ function ProjectApp() {
   const [analyticsRoleDraftIds, setAnalyticsRoleDraftIds] = useState<string[]>([]);
   const [analyticsResourcePopupOpen, setAnalyticsResourcePopupOpen] = useState(false);
   const [analyticsResourceDraftIds, setAnalyticsResourceDraftIds] = useState<string[]>([]);
+  const [keyMetricsPeriodKind, setKeyMetricsPeriodKind] = useState<KeyMetricsPeriodKind>("week");
   const [periodPlanReport, setPeriodPlanReport] = useState<PeriodPlanReport | null>(null);
   const [periodPlanFactReport, setPeriodPlanFactReport] = useState<PeriodPlanFactReport | null>(null);
   const [periodReportMarkdown, setPeriodReportMarkdown] = useState("");
@@ -12343,6 +12351,7 @@ function ProjectApp() {
   }, [ganttTimelineScale, projectStartDate, totalProjectDays]);
 
   const timelineBudgetEnabled = activeTab === "timeline" && ganttTimelineScale !== "day";
+  const timelineHeaderHeight = timelineBudgetEnabled ? 64 : HEADER_HEIGHT;
   const timelineBudgetModel = useMemo(() => {
     if (!timelineBudgetEnabled || timelineScalePeriodsForPositions.length === 0) {
       return createEmptyTimelineBudgetModel();
@@ -14405,6 +14414,26 @@ function ProjectApp() {
     return formatMoney(amount);
   };
 
+  const formatTimelineBudgetMoney = (value: number) => {
+    const amount = value || 0;
+    const fractionDigits = Math.abs(amount) >= 1000 ? 0 : 1;
+    const rounded = roundMoneyForDisplay(amount, fractionDigits);
+    return `$${new Intl.NumberFormat("ru-RU", {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }).format(rounded)}`;
+  };
+
+  const formatTimelineBudgetPercent = (value: number) =>
+    new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
+
+  const formatTimelineBudgetProgress = (period: TimelineBudgetPeriodTotal) => {
+    if (period.plannedProgressDelta === null) {
+      return "—";
+    }
+    return `%${formatTimelineBudgetPercent(period.plannedProgressDelta)}`;
+  };
+
   const getComparisonDeltaClassName = (delta: number) => {
     if (delta > 0.0001) return "text-red-600";
     if (delta < -0.0001) return "text-green-700";
@@ -14435,6 +14464,46 @@ function ProjectApp() {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(rounded);
+  };
+
+  const formatKeyMetricNumber = (value: number, fractionDigits: number) =>
+    new Intl.NumberFormat("ru-RU", {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }).format(value);
+
+  const formatKeyMetricPercentValue = (value: number) =>
+    new Intl.NumberFormat("ru-RU", {
+      maximumFractionDigits: 2,
+    }).format(roundMoneyForDisplay(value, 2));
+
+  const formatKeyMetricMoneyAmount = (value: number) => {
+    const fractionDigits = Math.abs(value) >= 1000 ? 0 : 1;
+    return formatKeyMetricNumber(roundMoneyForDisplay(value || 0, fractionDigits), fractionDigits);
+  };
+
+  const formatKeyMetricBudget = (value: number) => `$${formatKeyMetricMoneyAmount(value)}`;
+
+  const formatKeyMetricCostPerPercent = (value: number | null) =>
+    value === null ? "—" : `${formatKeyMetricMoneyAmount(value)}$`;
+
+  const formatKeyMetricRate = (value: number | null) =>
+    value === null ? "—" : `$${formatKeyMetricNumber(roundMoneyForDisplay(value, 1), 1)}`;
+
+  const formatKeyMetricHours = (hours: number) => {
+    if (!Number.isFinite(hours)) return "0 ч 00 мин";
+    const totalMinutes = Math.round(Math.abs(hours) * 60);
+    const wholeHours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    const sign = hours < 0 && totalMinutes > 0 ? "-" : "";
+    return `${sign}${wholeHours} ч ${String(minutes).padStart(2, "0")} мин`;
+  };
+
+  const formatKeyMetricProgress = (row: KeyMetricsPeriodRow) => {
+    if (row.progressDelta === null || row.progressStart === null || row.progressEnd === null) return "—";
+    return `${formatKeyMetricPercentValue(row.progressDelta)}% (${formatKeyMetricPercentValue(
+      row.progressStart
+    )}% ➡️ ${formatKeyMetricPercentValue(row.progressEnd)}%)`;
   };
 
   function formatSelectionLabel(selectedIds: string[], getLabel: (id: string) => string) {
@@ -15313,6 +15382,18 @@ function ProjectApp() {
     weeklyReportLineConfig,
     workNorms,
   ]);
+
+  const keyMetricsRows = useMemo(
+    () =>
+      isAnalyticsTabActive
+        ? buildKeyMetricsPeriodRows({
+            snapshot: currentSnapshotForAnalytics,
+            periods: canonicalReportingPeriods,
+            kind: keyMetricsPeriodKind,
+          })
+        : [],
+    [canonicalReportingPeriods, currentSnapshotForAnalytics, isAnalyticsTabActive, keyMetricsPeriodKind]
+  );
 
   const projectWorkProgressRollup = useMemo(
     () => buildProjectProgressRollup(currentSnapshotForAnalytics),
@@ -24580,6 +24661,72 @@ function ProjectApp() {
 
             {renderPeriodAutoReportPanel()}
 
+            <div className="bb-panel" data-testid="key-metrics-analysis">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Анализ ключевых метрик</span>
+                <label className="flex items-center gap-2 text-[10px] font-normal">
+                  <span className="text-brand-black/60">Период</span>
+                  <select
+                    data-testid="key-metrics-period-kind"
+                    value={keyMetricsPeriodKind}
+                    onChange={(event) =>
+                      setKeyMetricsPeriodKind(parseKeyMetricsPeriodKind(event.target.value, keyMetricsPeriodKind))
+                    }
+                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  >
+                    <option value="week">Недели</option>
+                    <option value="cycle">Циклы</option>
+                    <option value="quarter">Кварталы</option>
+                  </select>
+                </label>
+              </div>
+              <div className="overflow-x-auto p-4">
+                <table className="min-w-[920px] w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-gray/60 bg-white">
+                      <th className="px-3 py-2 text-left">Период</th>
+                      <th className="px-3 py-2 text-left">Даты</th>
+                      <th className="px-3 py-2 text-right">Прогресс</th>
+                      <th className="px-3 py-2 text-right">Бюджет</th>
+                      <th className="px-3 py-2 text-right">Время сотрудников</th>
+                      <th className="px-3 py-2 text-right">Стоимость 1%</th>
+                      <th className="px-3 py-2 text-right">Средняя ставка</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keyMetricsRows.map((row) => (
+                      <tr key={row.periodId} className="border-b border-brand-gray/60 bg-white">
+                        <td className="px-3 py-2 font-medium text-brand-black">{row.periodLabel}</td>
+                        <td className="px-3 py-2 text-brand-black/70">
+                          {formatShortDateWithYear(row.startDate)} — {formatShortDateWithYear(row.endDate)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">{formatKeyMetricProgress(row)}</td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricBudget(row.plannedCost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricHours(row.plannedHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricCostPerPercent(row.plannedCostPer1Percent)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricRate(row.averageRate)}
+                        </td>
+                      </tr>
+                    ))}
+                    {keyMetricsRows.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет отчетных периодов выбранного типа.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Bottleneck-анализ</span>
@@ -28880,7 +29027,7 @@ function ProjectApp() {
           {/* Header Row - Tasks + Timeline Days */}
           <div
             className="flex border-b-2 border-brand-gray bg-white sticky top-0"
-            style={{ height: `${HEADER_HEIGHT}px`, zIndex: GANTT_LAYER_HEADER }}
+            style={{ height: `${timelineHeaderHeight}px`, zIndex: GANTT_LAYER_HEADER }}
           >
             {/* Task Names Header */}
             <div
@@ -28974,8 +29121,9 @@ function ProjectApp() {
                   const periodBudget = timelineBudgetEnabled
                     ? timelineBudgetModel.periodTotalsById.get(column.period.id)
                     : undefined;
+                  const periodProgress = periodBudget ? formatTimelineBudgetProgress(periodBudget) : "";
                   const periodTitle = periodBudget
-                    ? `${column.label} · ${column.rangeLabel} · План ${formatMoney(periodBudget.plannedCost)} · Люди ${formatMoney(periodBudget.plannedLaborCost)} · Сервисы ${formatMoney(periodBudget.plannedServiceCost)}`
+                    ? `${column.label} · ${column.rangeLabel} · План ${formatMoney(periodBudget.plannedCost)} · Прогресс ${periodProgress} · Люди ${formatMoney(periodBudget.plannedLaborCost)} · Сервисы ${formatMoney(periodBudget.plannedServiceCost)}`
                     : `${column.label} · ${column.rangeLabel}`;
                   return (
                     <div
@@ -28995,9 +29143,11 @@ function ProjectApp() {
                         <div
                           data-testid="timeline-budget-period-header"
                           data-budget-period-id={column.period.id}
-                          className="mt-0.5 max-w-full truncate rounded-sm bg-brand-black px-1 text-[9px] font-semibold leading-tight text-brand-yellow"
+                          className="mt-0.5 flex max-w-full flex-col items-center rounded-sm bg-brand-black px-1 py-0.5 text-[8px] font-semibold leading-[1.08] text-brand-yellow"
                         >
-                          План {formatTimelineBudgetBadge(periodBudget.plannedCost)}
+                          <span className="max-w-full truncate">План</span>
+                          <span className="max-w-full truncate">{periodProgress}</span>
+                          <span className="max-w-full truncate">{formatTimelineBudgetMoney(periodBudget.plannedCost)}</span>
                         </div>
                       )}
                     </div>
