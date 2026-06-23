@@ -12351,7 +12351,7 @@ function ProjectApp() {
   }, [ganttTimelineScale, projectStartDate, totalProjectDays]);
 
   const timelineBudgetEnabled = activeTab === "timeline" && ganttTimelineScale !== "day";
-  const timelineHeaderHeight = timelineBudgetEnabled ? 64 : HEADER_HEIGHT;
+  const timelineHeaderHeight = timelineBudgetEnabled ? 72 : HEADER_HEIGHT;
   const timelineBudgetModel = useMemo(() => {
     if (!timelineBudgetEnabled || timelineScalePeriodsForPositions.length === 0) {
       return createEmptyTimelineBudgetModel();
@@ -29143,7 +29143,7 @@ function ProjectApp() {
                         <div
                           data-testid="timeline-budget-period-header"
                           data-budget-period-id={column.period.id}
-                          className="mt-0.5 flex max-w-full flex-col items-center rounded-sm bg-brand-black px-1 py-0.5 text-[8px] font-semibold leading-[1.08] text-brand-yellow"
+                          className="mt-1 flex max-w-full flex-col items-center rounded-sm bg-brand-black px-1 py-0.5 text-[8px] font-semibold leading-[1.08] text-brand-yellow"
                         >
                           <span className="max-w-full truncate">План</span>
                           <span className="max-w-full truncate">{periodProgress}</span>
