@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-06-23 12:00:26 — TRIZ_TRIGGER
+- Task ID: 20260623-115456-0be2
+- Branch: codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne
+- Title: исправить перекрытие дат в таймлайне
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","перекрытие","таймлайне","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"перекрытие"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"таймлайне"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"таймлайне"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"таймлайне"}]}}
+
 ## 2026-06-19 12:26:32 — TRIZ_TRIGGER
 - Task ID: 20260619-121010-47a8
 - Branch: codex/20260619-121010-47a8-dorabotki-byudzhet

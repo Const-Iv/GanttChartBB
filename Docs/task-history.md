@@ -22343,4 +22343,110 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-23 10:21:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f245f741f0543507d4b47cd25cbf907408449d82
+- autocommit_applied: true
+- autocommit_sha: f245f741f0543507d4b47cd25cbf907408449d82
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-23 10:24:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260622-103159-2952
+
+### FINISH — 2026-06-23 10:24:19
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: af275deec8b1bd5c6a1a96c64a5357e4a8e0e63a
+- cleanup_status: done
+
 <!-- /TASK:20260619-121010-47a8 -->
+
+## Task 20260623-115456-0be2 — исправить перекрытие дат в таймлайне
+<!-- TASK:20260623-115456-0be2 -->
+- Task ID: `20260623-115456-0be2`
+- Title: исправить перекрытие дат в таймлайне
+- Branch: `codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260623-115456-0be2/gantt-bb-ispravit-perekrytie-dat-v-taymlayne`
+- Created At: 2026-06-23 11:54:56
+- Base Ref: `origin/main`
+- Start SHA: `f245f741f0543507d4b47cd25cbf907408449d82`
+
+### START — 2026-06-23 11:54:56
+- task_id: 20260623-115456-0be2
+- title: исправить перекрытие дат в таймлайне
+- branch: codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260623-115456-0be2/gantt-bb-ispravit-perekrytie-dat-v-taymlayne
+- base_ref: origin/main
+- start_sha: f245f741f0543507d4b47cd25cbf907408449d82
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: исправить перекрытие дат в таймлайне Задача пользователя: Исправить UI в GanttBB: в периодной шапке таймла...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-06-23 11:57:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-06-23 12:00:26
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","перекрытие","таймлайне","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"перекрытие"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"таймлайне"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"таймлайне"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"таймлайне"}]}}
+
+### QA_CHECKPOINT — 2026-06-23 12:00:26
+- status: PASS
+- head_sha: f245f741f0543507d4b47cd25cbf907408449d82
+- qa_last_pass_at: 2026-06-23 12:00:26
+
+### PREVIEW_READY — 2026-06-23 12:00:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 12042
+- frontend_url: http://localhost:3346/gant
+- backend_url: http://localhost:4346/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne-dev-all.log
+- prepared_sha: f245f741f0543507d4b47cd25cbf907408449d82
+
+### QA_REUSE — 2026-06-23 12:32:16
+- status: PASS
+- head_sha: f245f741f0543507d4b47cd25cbf907408449d82
+- qa_last_pass_at: 2026-06-23 12:00:26
+
+### COMMIT_PUSH — 2026-06-23 12:32:18
+- qa_status: PASS
+- commit_sha: bf1622657e2fef921a66838537ef9782accf86b7
+- commit_message: Ver. 5.44 fix: fix task implementation issues | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-06-23 12:32:22
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne
+- merge_commit_sha: 03884929699a7154b6d0710fcc973abc218a1d7e
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260623-115456-0be2 -->
