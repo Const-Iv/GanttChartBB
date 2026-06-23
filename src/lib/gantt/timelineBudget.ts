@@ -13,6 +13,7 @@ export type TimelineBudgetPeriodTotal = {
   plannedLaborCost: number;
   plannedServiceCost: number;
   plannedCost: number;
+  plannedProgressDelta: number | null;
 };
 
 export type TimelineBudgetModel = {
@@ -83,6 +84,7 @@ export const buildTimelineBudgetModel = ({
       plannedLaborCost: report.summary.plannedLaborCost,
       plannedServiceCost: report.summary.plannedServiceCost,
       plannedCost: report.summary.plannedCost,
+      plannedProgressDelta: report.summary.plannedProgressDelta,
     });
 
     if (report.summary.plannedServiceCost > 0) {

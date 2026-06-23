@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+
+import { buildKeyMetricsPeriodRows } from "@/lib/analytics/keyMetrics";
+import type { Group, ProjectSnapshot, ReportingPeriod, Resource, Task, TaskAssignment } from "@/lib/types";
+
+const groups: Group[] = [
+  { id: "group-a", name: "Группа A", color: "#111111", isCollapsed: false, order: 0 },
+];
+
+const resources: Resource[] = [
+  {
+    id: "resource-1",
+    firstName: "Анна",
+    lastName: "Иванова",
+    nickname: "ann",
+    roleId: null,
+    color: "#111111",
+    maxUnits: 40,
+    hourlyRate: 11.5,
+    isActive: true,
+  },
+];
+
+const reportingPeriods: ReportingPeriod[] = [
+  {
+    id: "cycle-2",
+    kind: "cycle",
+    label: "Цикл 2",
+    startDate: new Date(2026, 3, 29),
+    endDate: new Date(2026, 4, 26),
+    order: 2,
+    parentId: "quarter-1",
+  },
+  {
+    id: "cycle-1",
+    kind: "cycle",
+    label: "Цикл 1",
+    startDate: new Date(2026, 3, 1),
+    endDate: new Date(2026, 3, 28),
+    order: 1,
+    parentId: "quarter-1",
+  },
+  {
+    id: "quarter-1",
+    kind: "quarter",
+    label: "Квартал 1",
+    startDate: new Date(2026, 3, 1),
+    endDate: new Date(2026, 5, 23),
+    order: 1,
+  },
+];
+
+const task = (id: string, startDate: Date, plannedDailyHours: Record<string, number>): Task => ({
+  id,
+  name: id,
+  startDate,
+  duration: 1,
+  dependencies: [],
+  status: "todo",
+  groupId: "group-a",
+  parentId: null,
+  isParent: false,
+  isCollapsed: false,
+  level: 0,
+  order: 0,
+  taskTypeId: null,
+  work: Object.values(plannedDailyHours).reduce((sum, hours) => sum + hours, 0),
+  assignedResources: ["resource-1"],
+  progress: 0,
+  actualStart: null,
+  actualFinish: null,
+  breakDates: [],
+  manualWorkingDates: [],
+  plannedDailyHours,
+});
+
+const tasks: Task[] = [
+  task("task-1", new Date(2026, 3, 1), { "2026-04-01": 400 }),
+  task("task-2", new Date(2026, 3, 29), { "2026-04-29": 600 }),
+];
+
+const assignments: TaskAssignment[] = [
+  { taskId: "task-1", resourceId: "resource-1", units: 100, actualHours: 0 },
+  { taskId: "task-2", resourceId: "resource-1", units: 100, actualHours: 0 },
+];
+
+const snapshot: ProjectSnapshot = {
+  tasksData: tasks,
+  groups,
+  roles: [],
+  taskTypes: [],
+  workNorms: [],
+  epicTemplates: [],
+  resources,
+  resourceRates: [],
+  resourceLoads: [],
+  resourcePayments: [],
+  serviceExpenses: [
+    { id: "svc-1", name: "Сервис", date: new Date(2026, 3, 10), amount: 9252, kind: "plan" },
+  ],
+  assignments,
+  resourceCalendars: [],
+  reportingPeriods,
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
+  projectStartDate: new Date(2026, 3, 1),
+  projectName: "Test",
+};
+
+describe("buildKeyMetricsPeriodRows", () => {
+  it("returns ordered rows with progress dynamics and key financial metrics", () => {
+    const rows = buildKeyMetricsPeriodRows({
+      snapshot,
+      periods: reportingPeriods,
+      kind: "cycle",
+    });
+
+    expect(rows.map((row) => row.periodId)).toEqual(["cycle-1", "cycle-2"]);
+    expect(rows[0]).toMatchObject({
+      periodLabel: "Цикл 1",
+      progressDelta: 40,
+      progressStart: 0,
+      progressEnd: 40,
+      plannedHours: 400,
+      plannedLaborCost: 4600,
+      plannedCost: 13852,
+      plannedCostPer1Percent: 346.3,
+      averageRate: 11.5,
+    });
+    expect(rows[1]).toMatchObject({
+      progressDelta: 60,
+      progressStart: 40,
+      progressEnd: 100,
+      plannedHours: 600,
+      plannedCost: 6900,
+      averageRate: 11.5,
+    });
+  });
+});
