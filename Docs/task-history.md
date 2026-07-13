@@ -22449,4 +22449,103 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-06-23 12:32:56
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: cfbc66d83d84bcd93de85b53f1774c8f3b665b86
+- autocommit_applied: true
+- autocommit_sha: cfbc66d83d84bcd93de85b53f1774c8f3b665b86
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-06-23 12:41:34
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-06-23 12:41:34
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: bf1622657e2fef921a66838537ef9782accf86b7
+- cleanup_status: done
+
 <!-- /TASK:20260623-115456-0be2 -->
+
+## Task 20260713-164311-c770 — job story plan format
+<!-- TASK:20260713-164311-c770 -->
+- Task ID: `20260713-164311-c770`
+- Title: job story plan format
+- Branch: `codex/20260713-164311-c770-job-story-plan-format`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260713-164311-c770/gantt-bb-job-story-plan-format`
+- Created At: 2026-07-13 16:43:12
+- Base Ref: `origin/main`
+- Start SHA: `cfbc66d83d84bcd93de85b53f1774c8f3b665b86`
+
+### START — 2026-07-13 16:43:12
+- task_id: 20260713-164311-c770
+- title: job story plan format
+- branch: codex/20260713-164311-c770-job-story-plan-format
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260713-164311-c770/gantt-bb-job-story-plan-format
+- base_ref: origin/main
+- start_sha: cfbc66d83d84bcd93de85b53f1774c8f3b665b86
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: job story plan format Задача пользователя: Раскатить owner-approved правило starter.plans.job-story-only-f...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-13 17:01:20
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-13 17:01:20
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["story","format"],"matches":[{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"story"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"story"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"story"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"format"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"story"}]}}
+
+### QA_CHECKPOINT — 2026-07-13 17:01:20
+- status: PASS
+- head_sha: db597c4135a8e7de1d344a7efbefc87fa7ebee67
+- qa_last_pass_at: 2026-07-13 17:01:20
+
+### PREVIEW_READY — 2026-07-13 17:01:21
+- source: qa_cycle
+- status: RUNNING
+- pid: 15437
+- frontend_url: http://localhost:3290/gant
+- backend_url: http://localhost:4290/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260713-164311-c770-job-story-plan-format-dev-all.log
+- prepared_sha: db597c4135a8e7de1d344a7efbefc87fa7ebee67
+
+### QA_REUSE — 2026-07-13 17:03:01
+- status: PASS
+- head_sha: db597c4135a8e7de1d344a7efbefc87fa7ebee67
+- qa_last_pass_at: 2026-07-13 17:01:20
+
+### MERGE_MAIN — 2026-07-13 17:06:03
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260713-164311-c770-job-story-plan-format
+- merge_commit_sha: 0db13163f183341067b71c4b1a9b1bb219d89415
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260713-164311-c770 -->
