@@ -46,6 +46,12 @@ Gate order (fixed): `lint` → `lint:fix:changed` → `lint` re-check → `typec
 
 After each logical change batch, rerun at least one relevant deterministic check.
 
+## Task Plan Format
+
+- Use one owner-language Job Story without separate task-level JTBD/User Story blocks.
+- Keep context, inputs, expected result, acceptance criteria, verification, and applicable Eval spec as separate sections.
+- Preserve project-level JTBD/User Stories in the Product Charter or Project Intake.
+
 ## Commit Message Format
 
 ```

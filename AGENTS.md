@@ -38,13 +38,14 @@ These instructions apply only to the `gantt-bb` project directory.
 
 - User-facing plans, questions about product changes, and solution proposals must be written in simple product language before implementation details.
 - Start with the link to the existing project charter: what part of GanttBB's mission, audience, JTBD, product boundary, or success criterion the decision preserves or improves.
-- Start from `JTBD / проблема`: what the user is trying to do, what blocks them now, the progress they need, the expected result, and the success criterion.
-- Then write `Job Story` to capture the situation/trigger, motivation/action, and expected result.
-- Then write one or more `User Stories` for backlog-ready requirements, followed by `Критерии приемки` and `Метрика успеха` when the change is product-facing.
+- Task plans use one `Job Story` in the owner's language to capture the situation, desired result, and value or prevented risk; do not add separate task-level `JTBD` or `User Stories` blocks.
+- Required owner-facing order: `Связь с charter -> Цель -> Контекст -> Job Story -> Входные данные -> Ожидаемый результат -> Критерии приемки -> Проверка`.
+- Keep acceptance criteria, verification, and applicable Eval spec as separate sections.
 - Do not create new `Миссия` or `Видение` blocks for a task/spec output; those belong only to the project charter or to Project Intake for a new downstream project.
 - Technical terms and engineering details are included only when they help understand or implement the decision; keep them inline where possible.
 - If exact engineering context is needed to implement the work safely, add a separate `План для агента` block with the necessary technical plan.
 - Do not let technical decomposition replace the product explanation: future plans must first show the user-visible value, the job/situation, and the outcome the change is meant to create.
+- Preserve project-level JTBD/User Stories in the Product Charter or Project Intake; the task-plan simplification does not remove project identity.
 
 ## Starter Baseline Sync (Mandatory)
 
