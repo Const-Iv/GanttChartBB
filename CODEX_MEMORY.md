@@ -41,6 +41,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - If the current checkout is `main` and direct main mutation was not explicitly authorized, stop before file edits or state-changing commands and offer `npm run task:start` / `worktree-create`.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
+- New task plans use one owner-language Job Story without separate task-level JTBD/User Story blocks; context, inputs, expected result, acceptance criteria, verification, and applicable Eval spec remain separate, while project-level identity stays in the Product Charter or Project Intake.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
 - For `Создай новый worktree "<title>"`, when the repository is dirty the conveyor must stop before branch/worktree creation, must not add `--allow-dirty`, and must print dirty-file diagnostics plus safe next-step commands (`git diff`, commit current work, or `git stash -u`).
 - `task:start` must bootstrap local DB in new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to repo-root DB) unless user explicitly passes `--no-copy-main-db`.

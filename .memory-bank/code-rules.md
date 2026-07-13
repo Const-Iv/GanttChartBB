@@ -67,7 +67,7 @@
 - Before mutating files, state briefly what will change and why.
 - Do not output placeholder implementations (`// ... existing code`, omitted blocks) for completed work.
 - Default to `diff-first` output; provide full file content only on explicit user request.
-- For user-facing plans, product-change questions, and solution proposals, write in simple product language first in this order: `Связь с charter проекта` -> `Цель изменения` -> `JTBD / проблема` -> `Job Story` -> one or more `User Stories` -> `Критерии приемки` -> `Метрика успеха` when product-facing. Do not create task-level `Миссия` or `Видение` blocks; those belong to the project charter or Project Intake. Add technical details only when they clarify the decision or implementation, and use a separate `План для агента` block only when precise engineering context is required.
+- For task-level plans and proposals, write in simple product language in this order: `Связь с charter -> Цель -> Контекст -> Job Story -> Входные данные -> Ожидаемый результат -> Критерии приемки -> Проверка`. Use one owner-language Job Story without separate task-level JTBD/User Stories; keep acceptance, verification, and applicable Eval spec separate. Project-level JTBD/User Stories remain in the Product Charter or Project Intake.
 - For UI discussions, use canonical component terminology from [component.gallery/components](https://component.gallery/components/); if the term may be unclear or the user signals they do not remember it, include the link so they can verify the naming quickly.
 - Never reveal secrets (passwords, tokens, API keys, private keys, connection strings); redact sensitive values in logs/snippets.
 - For security findings in chat or review, prefix the warning with `WARNING:` and include a safe alternative.
@@ -129,7 +129,7 @@
 - When the current checkout is `main`, stop before file edits or other state-changing commands unless the user explicitly authorized a direct `main` mutation for this task; otherwise create or switch to a task worktree with `npm run task:start`.
 - For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
-- General plan templates and future user-facing plans must put `JTBD / проблема`, `Job Story`, `User Stories`, `Критерии приемки`, and `Метрика успеха` before technical decomposition; `План для агента` is optional and used only when implementation would be ambiguous without exact technical context.
+- General and bugfix plan templates must use one owner-language Job Story before technical decomposition, with separate context, inputs, expected result, acceptance criteria, verification, and applicable Eval spec; `План для агента` remains project-local and preserves exact engineering context when needed.
 - For any implementation/bugfix/refactor code mutation, do not treat model reasoning or visual inspection as proof of correctness; only deterministic checks on the impacted seam count as evidence.
 - After each logical change batch in a code-changing task, rerun at least one relevant deterministic check for the impacted seam before continuing.
 - Before refactors, search for existing tests for the impacted area. If relevant tests exist, run the nearest baseline before changes and rerun them after each logical change batch; if no relevant tests exist, record that gap in QA evidence and still finish with `npm run qa:agent`.
