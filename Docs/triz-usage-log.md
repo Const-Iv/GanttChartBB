@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-14 10:43:36 — TRIZ_TRIGGER
+- Task ID: 20260713-175555-64bd
+- Branch: codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera
+- Title: исправить post-commit QA хвосты конвейера
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","хвосты","конвейера","coderules","qaplaybook","agents","worktreedocconflicts","worktreedocconflictstest","worktreefinishcoreintegrationtest","worktreefinishcore","worktreemergemain","worktreemergemaintest","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","evalspecs","postcommitconveyorresidue"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"}]}}
+
 ## 2026-06-23 12:00:26 — TRIZ_TRIGGER
 - Task ID: 20260623-115456-0be2
 - Branch: codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne

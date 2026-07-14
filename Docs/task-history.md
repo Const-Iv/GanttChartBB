@@ -22548,4 +22548,100 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-13 17:06:33
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 53546ae4e3a134ceb38c2eb049c8822fa6ca1db4
+- autocommit_applied: true
+- autocommit_sha: 53546ae4e3a134ceb38c2eb049c8822fa6ca1db4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-13 17:06:33
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-13 17:06:33
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: db597c4135a8e7de1d344a7efbefc87fa7ebee67
+- cleanup_status: skipped
+
+### MERGE_MAIN — 2026-07-13 17:55:20
+- mode: manual-publish
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260713-164311-c770-job-story-plan-format
+- source_ref: origin/main
+- merge_commit_sha: 53546ae4e3a134ceb38c2eb049c8822fa6ca1db4
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-07-13 17:55:20
+- status: SUCCESS_ALREADY
+- qa_status: PASS
+- commit_sha: 53546ae4e3a134ceb38c2eb049c8822fa6ca1db4
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: origin/main already contains task commit
+- resume_command: -
+
 <!-- /TASK:20260713-164311-c770 -->
+
+## Task 20260713-175555-64bd — исправить post-commit QA хвосты конвейера
+<!-- TASK:20260713-175555-64bd -->
+- Task ID: `20260713-175555-64bd`
+- Title: исправить post-commit QA хвосты конвейера
+- Branch: `codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260713-175555-64bd/gantt-bb-ispravit-post-commit-qa-hvosty-konveyera`
+- Created At: 2026-07-13 17:55:55
+- Base Ref: `origin/main`
+- Start SHA: `53546ae4e3a134ceb38c2eb049c8822fa6ca1db4`
+
+### START — 2026-07-13 17:55:55
+- task_id: 20260713-175555-64bd
+- title: исправить post-commit QA хвосты конвейера
+- branch: codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260713-175555-64bd/gantt-bb-ispravit-post-commit-qa-hvosty-konveyera
+- base_ref: origin/main
+- start_sha: 53546ae4e3a134ceb38c2eb049c8822fa6ca1db4
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: исправить post-commit QA хвосты конвейера Задача пользователя: Исправить системный дефект GanttBB task con...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-07-14 10:43:36
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-merge-main.mjs, scripts/worktree-merge-main.test.ts, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, scripts/worktree-qa-agent.mjs, .memory-bank/eval-specs/post-commit-conveyor-residue.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","хвосты","конвейера","coderules","qaplaybook","agents","worktreedocconflicts","worktreedocconflictstest","worktreefinishcoreintegrationtest","worktreefinishcore","worktreemergemain","worktreemergemaintest","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","evalspecs","postcommitconveyorresidue"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"}]}}
+
+### QA_ATTEMPT #1 — 2026-07-14 10:43:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-14 10:43:39
+- qa_status: PASS
+- commit_sha: dfdedb192ae66a21c344ec73008c8d5aed021965
+- commit_message: Ver. 5.47 fix: fix task implementation issues | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/post-commit-conveyor-residue.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-merge-main.mjs, scripts/worktree-merge-main.test.ts, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, scripts/worktree-qa-agent.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-14 10:44:17
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera
+- merge_commit_sha: 9a90237e5478f154b2871cdc34d66770e6bc3f5f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260713-175555-64bd -->
