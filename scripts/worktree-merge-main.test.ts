@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildResumeCommand, pickMergeTarget } from "./worktree-merge-main.mjs";
+import { buildResumeCommand, pickMergeTarget, shouldContinuePublishedRecovery } from "./worktree-merge-main.mjs";
 
 type StateEntry = {
   statePath: string;
@@ -12,6 +12,8 @@ type StateEntry = {
     mainMergeStatus: string | null;
     mainPublishStatus?: string | null;
     createdAt?: string | null;
+    operationalSyncStatus?: string | null;
+    operationalArtifactHashes?: Record<string, string>;
   };
 };
 
@@ -67,6 +69,28 @@ describe("worktree-merge-main helpers", () => {
     expect(picked.state.taskId).toBe("task-new");
   });
 
+  it("auto-selects an already-published task when operational artifacts are pending", () => {
+    const pendingPublished = makeEntry(
+      "task-recovery",
+      "codex/task-recovery",
+      "2026-02-24 13:00:00",
+      "done",
+      "done",
+    );
+    pendingPublished.state.operationalSyncStatus = "captured";
+    pendingPublished.state.operationalArtifactHashes = { "triz.md": "hash" };
+
+    const picked = pickMergeTarget([
+      makeEntry("task-published", "codex/task-published", "2026-02-24 12:00:00", "done", "done"),
+      pendingPublished,
+    ], {
+      taskId: null,
+      branch: null,
+    });
+
+    expect(picked.state.taskId).toBe("task-recovery");
+  });
+
   it("builds deterministic resume command", () => {
     expect(buildResumeCommand({ taskId: "task-1", branch: null })).toBe(
       "npm run task:merge:main -- --task-id task-1",
@@ -75,5 +99,29 @@ describe("worktree-merge-main helpers", () => {
       "npm run task:merge:main -- --branch codex/task-2",
     );
     expect(buildResumeCommand({ taskId: null, branch: null })).toBe("npm run task:merge:main");
+  });
+
+  it("continues an already-published task only for pending operational artifacts", () => {
+    expect(shouldContinuePublishedRecovery({
+      alreadyPublished: true,
+      state: {
+        operationalSyncStatus: "captured",
+        operationalArtifactHashes: { "triz.md": "hash" },
+      },
+    })).toBe(true);
+    expect(shouldContinuePublishedRecovery({
+      alreadyPublished: true,
+      state: {
+        operationalSyncStatus: "synced",
+        operationalArtifactHashes: { "triz.md": "hash" },
+      },
+    })).toBe(false);
+    expect(shouldContinuePublishedRecovery({
+      alreadyPublished: false,
+      state: {
+        operationalSyncStatus: "captured",
+        operationalArtifactHashes: { "triz.md": "hash" },
+      },
+    })).toBe(false);
   });
 });

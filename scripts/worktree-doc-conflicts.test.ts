@@ -9,6 +9,7 @@ import {
   isAutoResolvableConflictByContents,
   mergeAppendOnlyMarkdown,
   normalizeLegacyPreviewTsconfig,
+  normalizePreviewOnlyTsconfigWorktree,
   resolveAutoResolvableDocConflicts,
 } from "./worktree-doc-conflicts.mjs";
 
@@ -103,6 +104,57 @@ describe("worktree-doc-conflicts helpers", () => {
       ].join("\n"),
     });
     expect(blockingConflict).toBe(false);
+  });
+
+  it("restores exact committed tsconfig only when drift is preview-only", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "preview-tsconfig-worktree-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+    const tsconfigPath = path.join(repoRoot, "tsconfig.json");
+    const committed = JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts", "tmp/qa-next-runs/preview-*/types/**/*.ts"],
+    }, null, 2) + "\n";
+    fs.writeFileSync(tsconfigPath, committed, "utf8");
+    runCommand(repoRoot, "git", ["add", "tsconfig.json"]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+    const baselineRef = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim();
+
+    fs.writeFileSync(tsconfigPath, JSON.stringify({
+      compilerOptions: { strict: true },
+      include: [
+        "next-env.d.ts",
+        "tmp/qa-next-runs/preview-*/types/**/*.ts",
+        "tmp/qa-next-runs/preview-task/types/**/*.ts",
+      ],
+    }, null, 2) + "\n", "utf8");
+    expect(normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef }).normalized).toBe(true);
+    expect(fs.readFileSync(tsconfigPath, "utf8")).toBe(committed);
+
+    fs.writeFileSync(tsconfigPath, committed.replace("\"strict\": true", "\"strict\": false"), "utf8");
+    expect(normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef }).normalized).toBe(false);
+    expect(fs.readFileSync(tsconfigPath, "utf8")).toContain("\"strict\": false");
+
+    fs.writeFileSync(tsconfigPath, JSON.stringify({
+      compilerOptions: { strict: true },
+      include: [
+        "next-env.d.ts",
+        "next-env.d.ts",
+        "tmp/qa-next-runs/preview-*/types/**/*.ts",
+        "tmp/qa-next-runs/preview-task/types/**/*.ts",
+      ],
+    }, null, 2) + "\n", "utf8");
+    expect(normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef }).normalized).toBe(false);
+    expect(fs.readFileSync(tsconfigPath, "utf8").match(/next-env\.d\.ts/g)).toHaveLength(2);
+
+    const formattingOnly = JSON.stringify(JSON.parse(committed));
+    fs.writeFileSync(tsconfigPath, formattingOnly, "utf8");
+    expect(normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef }).normalized).toBe(false);
+    expect(fs.readFileSync(tsconfigPath, "utf8")).toBe(formattingOnly);
   });
 
   it("merges append-only markdown sections without duplicating blocks", () => {

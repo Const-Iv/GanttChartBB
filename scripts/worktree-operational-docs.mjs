@@ -11,8 +11,10 @@ import {
   encodeBranchName,
   inferCommitDescription,
   nextCommitVersionFromLogLine,
+  TASK_HISTORY_PATH,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
+import { normalizePreviewOnlyTsconfigWorktree } from "./worktree-doc-conflicts.mjs";
 
 const QA_LOG_PATH = "Docs/qa-implementation-log.md";
 const TRIZ_LOG_PATH = "Docs/triz-usage-log.md";
@@ -22,6 +24,7 @@ export const OPERATIONAL_ARTIFACTS_VERSION = 1;
 export const OPERATIONAL_SYNC_STATUS = {
   NONE: "none",
   CAPTURED: "captured",
+  APPLIED: "applied",
   SYNCED: "synced",
 };
 
@@ -36,6 +39,10 @@ export const SHARED_OPERATIONAL_DOC_PATHS = [
   QA_LOG_PATH,
   TRIZ_LOG_PATH,
   CODEX_MEMORY_PATH,
+];
+export const MAIN_OPERATIONAL_AUTOCOMMIT_PATHS = [
+  ...SHARED_OPERATIONAL_DOC_PATHS,
+  TASK_HISTORY_PATH,
 ];
 
 const CAPTURABLE_CODEX_MEMORY_SECTIONS = ["Learned Rules", "Project Notes"];
@@ -290,6 +297,37 @@ const restorePathToRef = (repoRoot, ref, filePath) => {
   }
 };
 
+const resolveCommitRef = (repoRoot, ref, label) => {
+  const resolved = runGit(repoRoot, ["rev-parse", "--verify", `${ref}^{commit}`], {
+    allowFailure: true,
+  });
+  if (resolved.status !== 0 || resolved.stdout.trim().length === 0) {
+    throw new Error(`${label} ${ref} недоступен как commit в текущем repository.`);
+  }
+  return resolved.stdout.trim();
+};
+
+/**
+ * @param {{ repoRoot: string; state: Record<string, any> }} params
+ * @returns {{ baselineRef: string; capturePhase: "pre_commit" | "post_commit" }}
+ */
+export const resolveOperationalCaptureBaseline = ({ repoRoot, state }) => {
+  if (typeof state.commitSha === "string" && state.commitSha.trim().length > 0) {
+    const baselineRef = resolveCommitRef(repoRoot, state.commitSha.trim(), "commitSha");
+    const headRef = resolveCommitRef(repoRoot, "HEAD", "HEAD");
+    if (baselineRef !== headRef) {
+      throw new Error(`commitSha ${state.commitSha} не совпадает с текущим HEAD ${headRef}; post-commit capture остановлен.`);
+    }
+    return { baselineRef, capturePhase: "post_commit" };
+  }
+
+  const requestedRef = state.startedSha || state.baseRef || "HEAD";
+  return {
+    baselineRef: resolveCommitRef(repoRoot, requestedRef, "Operational baseline"),
+    capturePhase: "pre_commit",
+  };
+};
+
 const captureTopLevelDocArtifacts = ({ baseContent, currentContent, fileLabel }) => {
   const issues = [];
   const baseParts = splitTopLevelSections(baseContent);
@@ -307,6 +345,21 @@ const captureTopLevelDocArtifacts = ({ baseContent, currentContent, fileLabel })
     issues.push(
       `${fileLabel}: изменены или удалены существующие sections (${missingBaseSections.map((section) => section.heading).join(", ")}).`,
     );
+  }
+
+  const baseSequence = baseParts.sections.map((section) => normalizeMultilineText(section.raw));
+  const currentSequence = currentParts.sections.map((section) => normalizeMultilineText(section.raw));
+  let currentIndex = 0;
+  const sequencePreserved = baseSequence.every((baseSection) => {
+    const matchIndex = currentSequence.indexOf(baseSection, currentIndex);
+    if (matchIndex < 0) {
+      return false;
+    }
+    currentIndex = matchIndex + 1;
+    return true;
+  });
+  if (!sequencePreserved && missingBaseSections.length === 0) {
+    issues.push(`${fileLabel}: изменен порядок существующих sections; разрешены только новые append-only sections.`);
   }
 
   const baseSectionSet = new Set(baseParts.sections.map((section) => normalizeMultilineText(section.raw)));
@@ -509,6 +562,9 @@ export const ensureOperationalDocsStateDefaults = (state) => {
   if (!Object.hasOwn(next, "operationalArtifactHashes") || typeof next.operationalArtifactHashes !== "object" || next.operationalArtifactHashes === null) {
     next.operationalArtifactHashes = {};
   }
+  if (!Object.hasOwn(next, "mainAutoCommitArtifactHashes") || typeof next.mainAutoCommitArtifactHashes !== "object" || next.mainAutoCommitArtifactHashes === null) {
+    next.mainAutoCommitArtifactHashes = {};
+  }
   return next;
 };
 
@@ -518,20 +574,106 @@ export const ensureOperationalDocsStateDefaults = (state) => {
  */
 export const hasPendingOperationalArtifacts = (state) => {
   const hashes = state?.operationalArtifactHashes;
-  return state?.operationalSyncStatus === OPERATIONAL_SYNC_STATUS.CAPTURED
+  return (
+    state?.operationalSyncStatus === OPERATIONAL_SYNC_STATUS.CAPTURED
+    || state?.operationalSyncStatus === OPERATIONAL_SYNC_STATUS.APPLIED
+  )
     && hashes
     && typeof hashes === "object"
     && Object.keys(hashes).length > 0;
 };
 
+export const hasMatchingMainAutoCommitArtifacts = (state) => {
+  const current = state?.operationalArtifactHashes;
+  const committed = state?.mainAutoCommitArtifactHashes;
+  if (!current || !committed || typeof current !== "object" || typeof committed !== "object") {
+    return false;
+  }
+  const normalize = (value) => Object.entries(value).sort(([left], [right]) => left.localeCompare(right));
+  const currentEntries = normalize(current);
+  return currentEntries.length > 0
+    && JSON.stringify(currentEntries) === JSON.stringify(normalize(committed));
+};
+
+export const shouldContinuePublishedRecovery = ({ alreadyPublished, state }) => {
+  return Boolean(alreadyPublished) && hasPendingOperationalArtifacts(state);
+};
+
+export const reopenPublishedRecoveryState = (state) => {
+  if (!hasPendingOperationalArtifacts(state) || state.mainPublishStatus !== "done") {
+    return false;
+  }
+  state.mainPublishStatus = null;
+  state.mainPublishedAt = null;
+  return true;
+};
+
+export const assertMainOperationalAutoCommitFiles = (filePaths) => {
+  const blockingFiles = [...new Set(filePaths ?? [])]
+    .filter((filePath) => !MAIN_OPERATIONAL_AUTOCOMMIT_PATHS.includes(filePath));
+  if (blockingFiles.length > 0) {
+    throw new Error(
+      `Main auto-commit blocked: изменения вне operational allowlist: ${blockingFiles.join(", ")}.`,
+    );
+  }
+  return true;
+};
+
+export const assertMainOperationalAutoCommitDiff = ({ repoRoot, filePaths }) => {
+  assertMainOperationalAutoCommitFiles(filePaths);
+  const issues = [];
+
+  for (const filePath of filePaths ?? []) {
+    if (filePath === TASK_HISTORY_PATH) {
+      continue;
+    }
+    const baseContent = readFileAtRef(repoRoot, "HEAD", filePath);
+    const absolutePath = path.join(repoRoot, filePath);
+    const currentContent = fs.existsSync(absolutePath) ? fs.readFileSync(absolutePath, "utf8") : null;
+    if (typeof baseContent !== "string" || typeof currentContent !== "string") {
+      issues.push(`${filePath}: файл отсутствует в HEAD или working tree.`);
+      continue;
+    }
+
+    if (filePath === CODEX_MEMORY_PATH) {
+      issues.push(...captureCodexMemoryArtifacts({ baseContent, currentContent }).issues);
+      continue;
+    }
+
+    if (filePath === QA_LOG_PATH || filePath === TRIZ_LOG_PATH) {
+      issues.push(...captureTopLevelDocArtifacts({
+        baseContent,
+        currentContent,
+        fileLabel: filePath,
+      }).issues);
+    }
+  }
+
+  if (issues.length > 0) {
+    throw new Error(`Main operational auto-commit blocked:\n- ${issues.join("\n- ")}`);
+  }
+  return true;
+};
+
+export const assertPostCommitReconciliationClean = (result) => {
+  if (Array.isArray(result?.blockingFiles) && result.blockingFiles.length > 0) {
+    throw new Error(
+      `Post-commit reconciliation blocked: ${result.blockingFiles.join(", ")}. ` +
+      "Автоматическая очистка разрешена только для operational append и preview-only tsconfig.",
+    );
+  }
+  return true;
+};
+
 /**
  * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null }} params
- * @returns {{ artifactHashes: Record<string, string>; normalizedFiles: string[]; hasArtifacts: boolean }}
+ * @returns {{ artifactHashes: Record<string, string>; normalizedFiles: string[]; hasArtifacts: boolean; baselineRef: string; capturePhase: "pre_commit" | "post_commit" }}
  */
 export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath = null }) => {
   ensureOperationalDocsStateDefaults(state);
 
-  const baselineRef = state.startedSha || state.baseRef || "HEAD";
+  const hadPendingArtifacts = hasPendingOperationalArtifacts(state);
+  const { baselineRef, capturePhase } = resolveOperationalCaptureBaseline({ repoRoot, state });
   const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);
   const issues = [];
 
@@ -577,25 +719,73 @@ export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath =
     throw new Error(`Operational docs capture blocked:\n- ${issues.join("\n- ")}`);
   }
 
+  const mergePendingTopLevelArtifact = (artifactPath, capturedContent) => {
+    if (!hadPendingArtifacts) {
+      return capturedContent;
+    }
+    const pendingContent = readArtifactFile(artifactPath);
+    if (normalizeMultilineText(pendingContent).length === 0) {
+      return capturedContent;
+    }
+    if (normalizeMultilineText(capturedContent).length === 0) {
+      return pendingContent;
+    }
+    return mergeTopLevelArtifactSections({
+      currentContent: pendingContent,
+      artifactContent: capturedContent,
+    });
+  };
+  const mergePendingMemoryArtifact = (artifactPath, capturedContent) => {
+    if (!hadPendingArtifacts) {
+      return capturedContent;
+    }
+    const entries = [
+      ...parseMemoryArtifactEntries(capturedContent),
+      ...parseMemoryArtifactEntries(readArtifactFile(artifactPath)),
+    ];
+    const seen = new Set();
+    const uniqueEntries = entries.filter((entry) => {
+      const key = normalizeMultilineText(entry);
+      if (!key || seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+    return uniqueEntries.length > 0 ? `${uniqueEntries.join("\n\n").trimEnd()}\n` : "";
+  };
+
   const artifactHashes = {};
-  const qaHash = writeArtifactFile(artifactPaths.qaLog, qaCapture.artifactContent);
+  const qaHash = writeArtifactFile(
+    artifactPaths.qaLog,
+    mergePendingTopLevelArtifact(artifactPaths.qaLog, qaCapture.artifactContent),
+  );
   if (qaHash) {
     artifactHashes[OPERATIONAL_ARTIFACT_FILES.qaLog] = qaHash;
   }
-  const trizHash = writeArtifactFile(artifactPaths.trizLog, trizCapture.artifactContent);
+  const trizHash = writeArtifactFile(
+    artifactPaths.trizLog,
+    mergePendingTopLevelArtifact(artifactPaths.trizLog, trizCapture.artifactContent),
+  );
   if (trizHash) {
     artifactHashes[OPERATIONAL_ARTIFACT_FILES.trizLog] = trizHash;
   }
   const learnedHash = writeArtifactFile(
     artifactPaths.memoryLearned,
-    memoryCapture.artifacts[OPERATIONAL_ARTIFACT_FILES.memoryLearned],
+    mergePendingMemoryArtifact(
+      artifactPaths.memoryLearned,
+      memoryCapture.artifacts[OPERATIONAL_ARTIFACT_FILES.memoryLearned],
+    ),
   );
   if (learnedHash) {
     artifactHashes[OPERATIONAL_ARTIFACT_FILES.memoryLearned] = learnedHash;
   }
   const notesHash = writeArtifactFile(
     artifactPaths.memoryNotes,
-    memoryCapture.artifacts[OPERATIONAL_ARTIFACT_FILES.memoryNotes],
+    mergePendingMemoryArtifact(
+      artifactPaths.memoryNotes,
+      memoryCapture.artifacts[OPERATIONAL_ARTIFACT_FILES.memoryNotes],
+    ),
   );
   if (notesHash) {
     artifactHashes[OPERATIONAL_ARTIFACT_FILES.memoryNotes] = notesHash;
@@ -622,6 +812,8 @@ export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath =
     ? OPERATIONAL_SYNC_STATUS.CAPTURED
     : OPERATIONAL_SYNC_STATUS.NONE;
   state.operationalSyncedAt = null;
+  state.operationalCaptureBaseline = baselineRef;
+  state.operationalCapturePhase = capturePhase;
   if (statePath) {
     saveState(statePath, state);
   }
@@ -630,6 +822,59 @@ export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath =
     artifactHashes,
     normalizedFiles,
     hasArtifacts: Object.keys(artifactHashes).length > 0,
+    baselineRef,
+    capturePhase,
+  };
+};
+
+/**
+ * Captures only post-commit operational deltas, removes proven preview-only
+ * tsconfig drift, and reports every remaining worktree change as blocking.
+ *
+ * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null }} params
+ * @returns {{ reconciled: boolean; normalizedFiles: string[]; blockingFiles: string[]; hasPendingArtifacts: boolean }}
+ */
+export const reconcilePostCommitOperationalResidue = ({ repoRoot, commonDir, state, statePath = null }) => {
+  ensureOperationalDocsStateDefaults(state);
+  if (typeof state.commitSha !== "string" || state.commitSha.trim().length === 0) {
+    return {
+      reconciled: false,
+      normalizedFiles: [],
+      blockingFiles: [],
+      hasPendingArtifacts: hasPendingOperationalArtifacts(state),
+    };
+  }
+
+  if (typeof state.branch === "string" && state.branch.trim().length > 0) {
+    const currentBranch = runGit(repoRoot, ["branch", "--show-current"]).stdout.trim();
+    if (currentBranch !== state.branch) {
+      throw new Error(
+        `Post-commit reconciliation branch mismatch: expected ${state.branch}, got ${currentBranch || "(detached)"}.`,
+      );
+    }
+  }
+
+  const { baselineRef } = resolveOperationalCaptureBaseline({ repoRoot, state });
+  const normalizedFiles = [];
+  const changedBefore = getChangedFiles(repoRoot);
+  if (changedBefore.some((filePath) => SHARED_OPERATIONAL_DOC_PATHS.includes(filePath))) {
+    const capture = captureOperationalDocs({ repoRoot, commonDir, state, statePath });
+    normalizedFiles.push(...capture.normalizedFiles);
+  }
+
+  if (changedBefore.includes("tsconfig.json")) {
+    const tsconfigResult = normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef });
+    if (tsconfigResult.normalized) {
+      normalizedFiles.push(tsconfigResult.filePath);
+    }
+  }
+
+  const blockingFiles = getChangedFiles(repoRoot);
+  return {
+    reconciled: normalizedFiles.length > 0,
+    normalizedFiles: [...new Set(normalizedFiles)],
+    blockingFiles,
+    hasPendingArtifacts: hasPendingOperationalArtifacts(state),
   };
 };
 
@@ -647,6 +892,25 @@ export const syncOperationalDocs = ({ repoRoot, commonDir, state, statePath = nu
   }
 
   const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);
+  const artifactPathByFile = {
+    [OPERATIONAL_ARTIFACT_FILES.qaLog]: artifactPaths.qaLog,
+    [OPERATIONAL_ARTIFACT_FILES.trizLog]: artifactPaths.trizLog,
+    [OPERATIONAL_ARTIFACT_FILES.memoryLearned]: artifactPaths.memoryLearned,
+    [OPERATIONAL_ARTIFACT_FILES.memoryNotes]: artifactPaths.memoryNotes,
+  };
+  if (hasPendingOperationalArtifacts(state)) {
+    const invalidArtifacts = Object.entries(state.operationalArtifactHashes).flatMap(([fileName, expectedHash]) => {
+      const artifactPath = artifactPathByFile[fileName];
+      if (!artifactPath || !fs.existsSync(artifactPath)) {
+        return [`${fileName}: missing`];
+      }
+      const actualHash = hashContent(fs.readFileSync(artifactPath, "utf8"));
+      return actualHash === expectedHash ? [] : [`${fileName}: hash mismatch`];
+    });
+    if (invalidArtifacts.length > 0) {
+      throw new Error(`Operational artifact integrity check failed: ${invalidArtifacts.join(", ")}.`);
+    }
+  }
   const qaArtifact = readArtifactFile(artifactPaths.qaLog);
   const trizArtifact = readArtifactFile(artifactPaths.trizLog);
   const learnedArtifact = readArtifactFile(artifactPaths.memoryLearned);
@@ -715,8 +979,8 @@ export const syncOperationalDocs = ({ repoRoot, commonDir, state, statePath = nu
     }
   }
 
-  state.operationalSyncStatus = OPERATIONAL_SYNC_STATUS.SYNCED;
-  state.operationalSyncedAt = toIsoDateTime(new Date());
+  state.operationalSyncStatus = OPERATIONAL_SYNC_STATUS.APPLIED;
+  state.operationalSyncedAt = null;
   if (statePath) {
     saveState(statePath, state);
   }
@@ -725,6 +989,18 @@ export const syncOperationalDocs = ({ repoRoot, commonDir, state, statePath = nu
     changedFiles,
     synced: changedFiles.length > 0,
   };
+};
+
+export const markOperationalArtifactsSynced = ({ state, statePath = null }) => {
+  ensureOperationalDocsStateDefaults(state);
+  if (hasPendingOperationalArtifacts(state)) {
+    state.operationalSyncStatus = OPERATIONAL_SYNC_STATUS.SYNCED;
+    state.operationalSyncedAt = toIsoDateTime(new Date());
+  }
+  if (statePath) {
+    saveState(statePath, state);
+  }
+  return state;
 };
 
 const resolveTaskStateFromSelectors = ({ currentRepoRoot, selectors }) => {
