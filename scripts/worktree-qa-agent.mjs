@@ -18,7 +18,11 @@ import {
   evaluateTrizTriggers,
   markTrizRequired,
 } from "./triz-trigger.mjs";
-import { ensureOperationalDocsStateDefaults } from "./worktree-operational-docs.mjs";
+import {
+  assertPostCommitReconciliationClean,
+  ensureOperationalDocsStateDefaults,
+  reconcilePostCommitOperationalResidue,
+} from "./worktree-operational-docs.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const UI_SMOKE_RELEVANT_PATTERNS = [
@@ -459,6 +463,17 @@ const run = () => {
     }
   }
 
+  saveState(statePath, state);
+  if (state.commitSha) {
+    const reconciliation = reconcilePostCommitOperationalResidue({
+      repoRoot,
+      commonDir,
+      state,
+      statePath,
+    });
+    assertPostCommitReconciliationClean(reconciliation);
+  }
+
   if (qaPassed) {
     const now = toIsoDateTime(new Date());
     const headSha = getHeadSha(repoRoot);
@@ -491,6 +506,15 @@ const run = () => {
       timestamp: now,
       previewMode,
     });
+    if (state.commitSha) {
+      const postPreviewReconciliation = reconcilePostCommitOperationalResidue({
+        repoRoot,
+        commonDir,
+        state,
+        statePath,
+      });
+      assertPostCommitReconciliationClean(postPreviewReconciliation);
+    }
   }
 
   saveState(statePath, state);

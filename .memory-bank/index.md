@@ -25,6 +25,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/project-skill-optimizer.md` checks that SkillOpt-style project skill optimization remains project-specific, validation-gated, and never auto-applies generated `best_skill.md` into GanttBB rules.
 `eval-specs/skill-cleaner-routing.md` checks that local skill audits and trust cards stay advisory, privacy-safe, and never become automatic delete/install/governance decisions.
 `eval-specs/finish-generated-dependency-artifacts.md` checks that finish/publish conveyors normalize QA-generated dependency artifacts without hiding real task changes.
+`eval-specs/post-commit-conveyor-residue.md` checks that late operational residue is recovered after task commit without hiding ordinary changes or bypassing standard finish/publish gates.
 
 ## Retrieval Rules
 
@@ -50,7 +51,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | Skill audit / trust-card review | `superpowers-routing.md`, `eval-specs/skill-cleaner-routing.md`, `.agent-optimization/README.md` | `code-rules.md`, `project-context.md` | Use advisory audit and trust cards for review; do not auto-delete skills or promote skills into governance |
 | Bugfix | `bug-report-format.md`, `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
-| Conveyor finish/publish behavior | `qa-playbook.md`, `eval-specs/finish-generated-dependency-artifacts.md` | `project-context.md` | Preserve QA gates and keep generated dependency artifacts out of task/main commits without hiding real source changes |
+| Conveyor finish/publish behavior | `qa-playbook.md`, `eval-specs/finish-generated-dependency-artifacts.md`, `eval-specs/post-commit-conveyor-residue.md` | `project-context.md` | Preserve QA gates, recover late operational residue, and keep generated artifacts out of task/main commits without hiding real source changes |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
 | Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
 

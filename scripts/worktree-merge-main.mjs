@@ -16,7 +16,15 @@ import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from
 import { resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
 import { ensurePreviewDefaults } from "./worktree-preview-utils.mjs";
 import {
+  assertMainOperationalAutoCommitDiff,
+  assertPostCommitReconciliationClean,
   ensureOperationalDocsStateDefaults,
+  hasMatchingMainAutoCommitArtifacts,
+  hasPendingOperationalArtifacts,
+  markOperationalArtifactsSynced,
+  reconcilePostCommitOperationalResidue,
+  reopenPublishedRecoveryState,
+  shouldContinuePublishedRecovery,
   syncOperationalDocs,
 } from "./worktree-operational-docs.mjs";
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
@@ -399,7 +407,10 @@ export const pickMergeTarget = (entries, selectors) => {
       return state.branch?.startsWith("codex/")
         && state.commitSha
         && state.pushStatus === "ok"
-        && state.mainPublishStatus !== "done";
+        && (
+          state.mainPublishStatus !== "done"
+          || hasPendingOperationalArtifacts(state)
+        );
     })
     .sort((a, b) => {
       const aTs = a.state.mainPublishedAt ?? a.state.localMainMergedAt ?? a.state.finishedAt ?? a.state.createdAt ?? "";
@@ -452,7 +463,12 @@ const getCommitChangedFiles = (repoRoot, sha) => {
     .filter((line) => line.length > 0);
 };
 
-const maybeAutoCommitMainTrackedChanges = ({ repoRoot, state, statePath }) => {
+const maybeAutoCommitMainTrackedChanges = ({
+  repoRoot,
+  state,
+  statePath,
+  operationalRecovery = false,
+}) => {
   const trackedDirtyFiles = getTrackedChangedFiles(repoRoot);
   if (trackedDirtyFiles.length === 0) {
     state.mainAutoCommitSha = null;
@@ -464,6 +480,12 @@ const maybeAutoCommitMainTrackedChanges = ({ repoRoot, state, statePath }) => {
       changedFiles: [],
       commitMessage: null,
     };
+  }
+  if (operationalRecovery) {
+    assertMainOperationalAutoCommitDiff({
+      repoRoot,
+      filePaths: trackedDirtyFiles,
+    });
   }
 
   const commitType = inferCommitType({
@@ -494,6 +516,7 @@ const maybeAutoCommitMainTrackedChanges = ({ repoRoot, state, statePath }) => {
   const commitSha = getHeadSha(repoRoot);
   state.mainAutoCommitSha = commitSha;
   state.mainAutoCommitAt = toIsoDateTime(new Date());
+  state.mainAutoCommitArtifactHashes = { ...state.operationalArtifactHashes };
   saveState(statePath, state);
 
   return {
@@ -751,12 +774,18 @@ const run = () => {
   try {
     withMainPublishLock({ commonDir, state }, () => {
       try {
-        state.mainAutoCommitSha = null;
-        state.mainAutoCommitAt = null;
-        saveState(statePath, state);
-
         if (!state.commitSha) {
           throw new Error(`В state задачи ${state.taskId} отсутствует commitSha, merge/publish невозможен.`);
+        }
+
+        if (typeof state.worktreePath === "string" && fs.existsSync(state.worktreePath)) {
+          const reconciliation = reconcilePostCommitOperationalResidue({
+            repoRoot: state.worktreePath,
+            commonDir,
+            state,
+            statePath,
+          });
+          assertPostCommitReconciliationClean(reconciliation);
         }
 
         const mergeSourceRef = resolveMergeSourceRef({ repoRoot, state });
@@ -769,16 +798,34 @@ const run = () => {
         });
 
         runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
+        if (
+          hasPendingOperationalArtifacts(state)
+          && state.mainAutoCommitSha
+          && hasMatchingMainAutoCommitArtifacts(state)
+        ) {
+          const recoveryCommitPublished = runCommand(
+            "git",
+            ["merge-base", "--is-ancestor", state.mainAutoCommitSha, "origin/main"],
+            { cwd: repoRoot, allowFailure: true },
+          );
+          if (recoveryCommitPublished.status === 0) {
+            markOperationalArtifactsSynced({ state, statePath });
+          }
+        }
         if (!resumedExistingMerge) {
           pullMainWithTaskHistoryNormalization({ repoRoot, commonDir });
         }
 
+        let operationalRecovery = false;
         const alreadyPublished = runCommand(
           "git",
           ["merge-base", "--is-ancestor", state.commitSha, "origin/main"],
           { cwd: repoRoot, allowFailure: true },
         );
-        if (alreadyPublished.status === 0) {
+        if (alreadyPublished.status === 0 && !shouldContinuePublishedRecovery({
+          alreadyPublished: true,
+          state,
+        })) {
           if (state.mainMergeStatus !== "done") {
             markMergeDone({
               repoRoot,
@@ -803,6 +850,22 @@ const run = () => {
 
           console.log(`[worktree-merge-main] Already published in origin/main: ${state.branch}`);
           return;
+        }
+
+        if (alreadyPublished.status === 0) {
+          if (state.mainMergeStatus !== "done") {
+            markMergeDone({
+              repoRoot,
+              state,
+              statePath,
+              status: "SUCCESS_ALREADY",
+              sourceRef: "origin/main",
+            });
+          }
+          reopenPublishedRecoveryState(state);
+          saveState(statePath, state);
+          operationalRecovery = true;
+          console.log("[worktree-merge-main] Published task has pending operational artifacts; continuing recovery publish.");
         }
 
         if (state.mainMergeStatus !== "done") {
@@ -904,6 +967,7 @@ const run = () => {
           repoRoot,
           state,
           statePath,
+          operationalRecovery,
         });
         ensureWorkingTreeClean({
           repoRoot,
@@ -927,6 +991,8 @@ const run = () => {
           });
           throw new Error(reason);
         }
+
+        markOperationalArtifactsSynced({ state, statePath });
 
         ensureWorkingTreeClean({
           repoRoot,
@@ -985,4 +1051,5 @@ export {
   ensureStateDefaults,
   parseArgs,
   run,
+  shouldContinuePublishedRecovery,
 };

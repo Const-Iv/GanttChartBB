@@ -229,6 +229,97 @@ export const normalizeLegacyPreviewTsconfig = (content) => {
   return `${JSON.stringify(normalized, null, 2)}\n`;
 };
 
+const stripTaskSpecificPreviewTsconfigEntries = (content) => {
+  if (typeof content !== "string" || content.trim().length === 0) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Array.isArray(parsed.include)) {
+    return null;
+  }
+  if (parsed.include.some((entry) => typeof entry !== "string")) {
+    return null;
+  }
+
+  const include = parsed.include.filter((entry) => {
+    if (Object.values(PREVIEW_INCLUDE_CANONICAL_ENTRIES).includes(entry)) {
+      return true;
+    }
+    return !PREVIEW_INCLUDE_LEGACY_PATTERNS.types.test(entry)
+      && !PREVIEW_INCLUDE_LEGACY_PATTERNS.devTypes.test(entry);
+  });
+  return JSON.stringify({ ...parsed, include });
+};
+
+const listTaskSpecificPreviewTsconfigEntries = (content) => {
+  if (typeof content !== "string" || content.trim().length === 0) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Array.isArray(parsed.include)) {
+    return null;
+  }
+  if (parsed.include.some((entry) => typeof entry !== "string")) {
+    return null;
+  }
+  return parsed.include.filter((entry) => {
+    if (Object.values(PREVIEW_INCLUDE_CANONICAL_ENTRIES).includes(entry)) {
+      return false;
+    }
+    return PREVIEW_INCLUDE_LEGACY_PATTERNS.types.test(entry)
+      || PREVIEW_INCLUDE_LEGACY_PATTERNS.devTypes.test(entry);
+  });
+};
+
+/**
+ * Restores the committed tsconfig only when its worktree drift collapses to
+ * the same config after removing task-specific preview include paths.
+ *
+ * @param {{ repoRoot: string; baselineRef: string }} params
+ * @returns {{ normalized: boolean; filePath: string; reason: string }}
+ */
+export const normalizePreviewOnlyTsconfigWorktree = ({ repoRoot, baselineRef }) => {
+  const filePath = LEGACY_PREVIEW_TSCONFIG_PATH;
+  const baselineContent = readRefFile(repoRoot, baselineRef, filePath);
+  const absolutePath = path.join(repoRoot, filePath);
+  if (typeof baselineContent !== "string" || !fs.existsSync(absolutePath)) {
+    return { normalized: false, filePath, reason: "baseline_or_worktree_missing" };
+  }
+
+  const currentContent = fs.readFileSync(absolutePath, "utf8");
+  if (currentContent.replaceAll("\r\n", "\n") === baselineContent.replaceAll("\r\n", "\n")) {
+    return { normalized: false, filePath, reason: "unchanged" };
+  }
+
+  const normalizedBaseline = stripTaskSpecificPreviewTsconfigEntries(baselineContent);
+  const normalizedCurrent = stripTaskSpecificPreviewTsconfigEntries(currentContent);
+  if (!normalizedBaseline || !normalizedCurrent || normalizedBaseline !== normalizedCurrent) {
+    return { normalized: false, filePath, reason: "non_preview_drift" };
+  }
+  const baselinePreviewEntries = listTaskSpecificPreviewTsconfigEntries(baselineContent);
+  const currentPreviewEntries = listTaskSpecificPreviewTsconfigEntries(currentContent);
+  if (
+    !baselinePreviewEntries
+    || !currentPreviewEntries
+    || JSON.stringify(baselinePreviewEntries) === JSON.stringify(currentPreviewEntries)
+  ) {
+    return { normalized: false, filePath, reason: "no_task_specific_preview_drift" };
+  }
+
+  runGit(repoRoot, ["restore", "--source", baselineRef, "--staged", "--worktree", "--", filePath]);
+  return { normalized: true, filePath, reason: "preview_only_drift" };
+};
+
 export const isAutoResolvableConflictByContents = ({ filePath, ours, theirs }) => {
   if (AUTO_RESOLVABLE_DOC_PATHS.includes(filePath)) {
     return true;
