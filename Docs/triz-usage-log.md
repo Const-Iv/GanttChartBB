@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-13 17:01:20 — TRIZ_TRIGGER
+- Task ID: 20260713-164311-c770
+- Branch: codex/20260713-164311-c770-job-story-plan-format
+- Title: job story plan format
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["story","format"],"matches":[{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"story"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"story"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"story"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"format"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"story"}]}}
+
 ## 2026-07-14 10:43:36 — TRIZ_TRIGGER
 - Task ID: 20260713-175555-64bd
 - Branch: codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera
