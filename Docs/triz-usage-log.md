@@ -2,6 +2,40 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-17 — Starter rule-share catch-up (gantt-bb)
+
+- Trigger: не сработал на pre-finish deterministic QA.
+- TRIZ-вклад: не применялось; импорт ограничен exact missing-list и не меняет downstream product identity.
+- Повторная проверка обязательна после canonical task QA/finish; при `TRIZ_TRIGGER` нужно добавить `TRIZ_APPLIED` до закрытия task.
+
+## 2026-07-17 13:29:47 — TRIZ_TRIGGER
+- Task ID: 20260717-124336-80b2
+- Branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","202607171255sharestarterrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-07-17T10:30:05.161Z 20260717-124336-80b2 — TRIZ_APPLIED
+
+- **Триггеры:** `historical_recurrence`.
+- **Противоречие:** reusable baseline должен одинаково действовать во всех canonical/mirror surfaces, но downstream product identity, adapters, profiles и local/private state должны остаться уникальными и неизменными.
+- **Принципы:** разделение по объекту, посредник, копирование и предварительное ограничение.
+- **Решение:** exact missing-list отделён от present/partial rules; stable registry id служит посредником; переносимые формулировки копируются только в заявленные существующие surfaces; product charter получает только отдельный identity guard, когда он есть в target contract.
+- **Что устранено:** исключены bulk-copy чужой product identity, повторный импорт present rules и скрытое смешивание operational/local state с governance.
+- **Guard/evidence:** registry/required-fragment check, downstream full QA, canonical task finish и повторный outbound scan.
+- **Fallback/долг:** отсутствующие downstream skill/template surfaces не создаются автоматически; code seam обновлён только там, где exact missing rule не был реализован поведением.
+
+## 2026-07-17 13:30:57 — TRIZ_APPLIED
+- Task ID: 20260717-124336-80b2
+- Branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделили переносимый baseline и уникальную identity проекта; stable rule id и exact missing-list ограничили import; registry и full QA служат guard; preview tsconfig residue исключён из task commit.
+- Details: {"applied_at":"2026-07-17 13:30:57"}
+
 ## 2026-07-13 17:01:20 — TRIZ_TRIGGER
 - Task ID: 20260713-164311-c770
 - Branch: codex/20260713-164311-c770-job-story-plan-format

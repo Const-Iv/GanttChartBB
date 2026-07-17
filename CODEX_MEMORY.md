@@ -102,6 +102,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -110,6 +111,21 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-17 — Rule import: `starter.evidence.person-evaluation-preservation`
+  - Rule: Если задача включает оценку кандидата, подрядчика, исполнителя или другого человека по внешним материалам, агент должен сохранить использованные источники в локальный ignored evidence bundle или явно зафиксировать, что источник не удалось сохранить. Итоговая оценка должна ссылаться на два вида evidence: внешний/source link и локальный saved artifact либо явный статус `не удалось сохранить` с причиной, риском и следующим безопасным шагом. Временные папки, browser downloads, attachment temp folders и web-only страницы не считаются долговременным evidence. PII, контакты, резюме, transcripts, видео и raw candidate materials остаются только в ignored/local storage; tracked governance docs могут содержать только обезличенное правило, методику и краткий вывод без контактных данных.
+
+- 2026-07-17 — Rule import: `starter.conveyor.local-cleanup-no-remote-branch-deletion`
+  - Rule: Cleanup в starter является local-only: можно удалять только локальные worktrees, локальные branches, локальные stashes и task-state после явного owner choice; remote branches и remote refs (`origin/*`, GitHub branches) cleanup никогда не удаляет и не чистит.
+
+- 2026-07-17 — Rule import: `starter.external-write.draft-approval-readback`
+  - Rule: Любая запись во внешнюю систему проходит контур `draft -> явное подтверждение владельца -> execute -> read-back`: до подтверждения агент показывает точный объект и действие, после выполнения повторно читает созданный или изменённый объект и сообщает фактический результат. Read-only операции и локальные ignored artifacts не считаются внешней записью.
+
+- 2026-07-17 — Rule import: `starter.conveyor.post-commit-evidence-isolation`
+  - Rule: QA, preview и TRIZ после создания task commit не должны изменять tracked task worktree. Их результаты записываются в ignored task artifact bundle, связанный с exact `commitSha`. После merge single-writer publish stage синхронизирует только allowlisted operational evidence в `main` отдельным идемпотентным operational commit, а preview выполняется в изолированной копии или overlay-конфигурации. Любой другой post-commit diff блокирует finish. Reconciliation от exact `commitSha == HEAD` допускается только как fallback для legacy или неожиданного allowlisted residue; повторный finish должен быть no-op.
+
+- 2026-07-17 — Rule import: `starter.dependencies.generated-artifact-recovery-and-cleanup`
+  - Rule: Если dependency recovery или deterministic QA изменяет tracked generated dependency artifacts, finish перед task commit и local-main operational auto-commit восстанавливает только доказанные generated paths, не скрывает source/config/workflow/docs/tests/governance diffs и не пропускает QA gate. Удаление уже tracked dependency debt считается отдельной destructive cleanup-задачей с явным owner approval и rollback-ready plan. Перед merge или публикацией такого cleanup candidate commit, в котором generated dependency paths уже отсутствуют, проверяется из clean clone или изолированного checkout: tracked manifests и lock-файлы должны восстановить зависимости canonical deterministic install-командой под закреплённой поддерживаемой версией runtime/toolchain; после установки должны пройти полный QA, build и applicable native-runtime smoke. Отсутствующее или failed evidence блокирует cleanup.
 
 - 2026-06-01
   - Context: `task:start` создал worktree и сообщил `seedMessageSent=true`, но Codex state не содержал нового thread с exact `cwd` и первым сообщением seed; на текущем Codex Desktop `Cmd+N` больше не является безопасным `New Chat` action.
@@ -1073,6 +1089,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1081,6 +1098,8 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-07-17: из new-project-starter@a5a004a12c0fba151031b337db12a25bbcb36790 импортированы только approved missing reusable rules для gantt-bb; product charter identity, adapters, profiles и local/private state не менялись.
 
 - 2026-06-09
   - Task: Recover nightly QA failures and harden the daily QA system.

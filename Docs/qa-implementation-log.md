@@ -1,5 +1,14 @@
 # QA implementation log
 
+## 2026-07-17 — Starter rule-share catch-up (gantt-bb)
+
+- Starter source: `new-project-starter@a5a004a12c0fba151031b337db12a25bbcb36790`.
+- Approved project: `gantt-bb`.
+- Imported reusable rules: `starter.evidence.person-evaluation-preservation`, `starter.conveyor.local-cleanup-no-remote-branch-deletion`, `starter.external-write.draft-approval-readback`, `starter.conveyor.post-commit-evidence-isolation`, `starter.dependencies.generated-artifact-recovery-and-cleanup`.
+- Skipped: product charter identity payload, adapters, profiles, credentials, local/private state, present and present-unregistered rules.
+- Import validation: PASS (5/5 exact unique ids, fragment coverage complete, product identity preserved).
+- QA result: PASS — `npm run qa:agent`.
+
 ## 2026-06-09 10:09 MSK — Nightly QA recovery: perf runner + backend preflight
 
 ### Context

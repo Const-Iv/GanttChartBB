@@ -21706,6 +21706,41 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-07-15 14:37:13
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["project","manager"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"project"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"project"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"project"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"project"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"project"}]}}
+
+### QA_ATTEMPT #1 — 2026-07-15 14:37:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### CLEANUP — 2026-07-15 14:38:59
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: true
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: false
+- task_dir_cleanup_reason: container_missing
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-15 14:38:59
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: -
+- cleanup_status: done
+
 <!-- /TASK:20260605-112012-5560 -->
 
 ## Task 20260605-123212-35fa — баги импорта
@@ -22585,6 +22620,34 @@
 - reason: origin/main already contains task commit
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-14 10:46:18
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+- autocommit_applied: true
+- autocommit_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-15 14:36:29
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-15 14:36:29
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: db597c4135a8e7de1d344a7efbefc87fa7ebee67
+- cleanup_status: done
+
 <!-- /TASK:20260713-164311-c770 -->
 
 ## Task 20260713-175555-64bd — исправить post-commit QA хвосты конвейера
@@ -22653,4 +22716,111 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-07-15 14:36:10
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260601-135827-4c53
+
+### FINISH — 2026-07-15 14:36:10
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: dfdedb192ae66a21c344ec73008c8d5aed021965
+- cleanup_status: done
+
 <!-- /TASK:20260713-175555-64bd -->
+
+## Task 20260717-124336-80b2 — Share starter rules with gantt-bb
+<!-- TASK:20260717-124336-80b2 -->
+- Task ID: `20260717-124336-80b2`
+- Title: Share starter rules with gantt-bb
+- Branch: `codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260717-124336-80b2/gantt-bb-share-starter-rules-with-gantt-bb`
+- Created At: 2026-07-17 12:43:36
+- Base Ref: `origin/main`
+- Start SHA: `b08b4db345b17efd693914c4f2a875b90cedcda7`
+
+### START — 2026-07-17 12:43:36
+- task_id: 20260717-124336-80b2
+- title: Share starter rules with gantt-bb
+- branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260717-124336-80b2/gantt-bb-share-starter-rules-with-gantt-bb
+- base_ref: origin/main
+- start_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Share starter rules with gantt-bb Задача пользователя: Поделиться текущим baseline new-project-starter с п...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-17 13:29:47
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-17 13:29:47
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, README.md, plans/2026-07-17-1255-share-starter-rules.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","202607171255sharestarterrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+### QA_CHECKPOINT — 2026-07-17 13:29:47
+- status: PASS
+- head_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+- qa_last_pass_at: 2026-07-17 13:29:47
+
+### PREVIEW_READY — 2026-07-17 13:29:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 97199
+- frontend_url: http://localhost:3477/gant
+- backend_url: http://localhost:4477/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260717-124336-80b2-share-starter-rules-with-gantt-bb-dev-all.log
+- prepared_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+
+### TRIZ_APPLIED — 2026-07-17 13:30:57
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделили переносимый baseline и уникальную identity проекта; stable rule id и exact missing-list ограничили import; registry и full QA служат guard; preview tsconfig residue исключён из task commit.
+
+### QA_REUSE — 2026-07-17 13:30:57
+- status: PASS
+- head_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+- qa_last_pass_at: 2026-07-17 13:29:47
+
+### QA_REUSE — 2026-07-17 13:32:54
+- status: PASS
+- head_sha: b08b4db345b17efd693914c4f2a875b90cedcda7
+- qa_last_pass_at: 2026-07-17 13:29:47
+
+### COMMIT_PUSH — 2026-07-17 13:32:57
+- qa_status: PASS
+- commit_sha: 751eb055b6ac10a2a832824e0fc75ce0d0020f05
+- commit_message: Ver. 5.50 feat: share starter rules with gantt-bb | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md, plans/2026-07-17-1255-share-starter-rules.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-17 13:33:00
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
+- merge_commit_sha: 38e725555247af188a112bb6d50964dfcbf70fc1
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260717-124336-80b2 -->
