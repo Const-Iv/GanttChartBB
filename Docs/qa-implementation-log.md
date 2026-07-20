@@ -1,5 +1,16 @@
 # QA implementation log
 
+## 2026-07-20 — Main equivalence before cleanup
+
+- Starter source: `Const-Iv/new-project-starter` at `fa6053753b6533ef49fc2391eb72174b92bc7a7d`.
+- Approved project: `gantt-bb`.
+- Imported rule: `starter.conveyor.main-equivalence-before-cleanup`.
+- Project adaptation: runtime profile preserves `backend/data/gantt-bb.sqlite`; pre/post hook verifies canonical-main DB presence and API contracts without production migration/deploy.
+- Preserved/skipped: GanttBB product charter, UI/API rules, credentials and SQLite contents were not overwritten.
+- Changed canonical surfaces: `AGENTS.md`, `.memory-bank/*`, `.cursorrules`, `CLAUDE.md`, `package.json`, runtime verification hook.
+- QA: API contracts 44/44 PASS; `npm run task:qa:agent` PASS with 786 tests passed and 2 existing skips.
+- TRIZ: applied; reusable invariant separated from GanttBB-specific SQLite/API verification.
+
 ## 2026-07-17 — Starter rule-share catch-up (gantt-bb)
 
 - Starter source: `new-project-starter@a5a004a12c0fba151031b337db12a25bbcb36790`.

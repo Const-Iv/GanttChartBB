@@ -22823,4 +22823,159 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-17 13:33:39
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+- autocommit_applied: true
+- autocommit_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-17 13:33:39
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-17 13:33:39
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 751eb055b6ac10a2a832824e0fc75ce0d0020f05
+- cleanup_status: skipped
+
+### QA_ATTEMPT #2 — 2026-07-17 13:34:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-17 13:34:48
+- status: PASS
+- head_sha: 751eb055b6ac10a2a832824e0fc75ce0d0020f05
+- qa_last_pass_at: 2026-07-17 13:34:48
+
+### PREVIEW_READY — 2026-07-17 13:34:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 35240
+- frontend_url: http://localhost:3477/gant
+- backend_url: http://localhost:4477/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260717-124336-80b2-share-starter-rules-with-gantt-bb-dev-all.log
+- prepared_sha: 751eb055b6ac10a2a832824e0fc75ce0d0020f05
+
+### CLEANUP — 2026-07-17 13:34:57
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-17 13:34:57
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 751eb055b6ac10a2a832824e0fc75ce0d0020f05
+- cleanup_status: skipped
+
 <!-- /TASK:20260717-124336-80b2 -->
+
+## Task 20260720-123357-76ed — Эквивалентность main перед cleanup
+<!-- TASK:20260720-123357-76ed -->
+- Task ID: `20260720-123357-76ed`
+- Title: Эквивалентность main перед cleanup
+- Branch: `codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260720-123357-76ed/gantt-bb-ekvivalentnost-main-pered-cleanup`
+- Created At: 2026-07-20 12:33:57
+- Base Ref: `origin/main`
+- Start SHA: `b2a382d22769b4cde05a0a834fb76aa3afe16c4e`
+
+### START — 2026-07-20 12:33:57
+- task_id: 20260720-123357-76ed
+- title: Эквивалентность main перед cleanup
+- branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260720-123357-76ed/gantt-bb-ekvivalentnost-main-pered-cleanup
+- base_ref: origin/main
+- start_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Эквивалентность main перед cleanup Задача пользователя: Перенести starter.conveyor.main-equivalence-before...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-20 12:45:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-20 12:45:30
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CLAUDE.md, package.json, .memory-bank/finish-profile.json, scripts/finish-runtime-verify.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["эквивалентность","перед","cleanup","coderules","projectcontext","qaplaybook","agents","claude","package","finishprofile","finishruntimeverify"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перед"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"перед"}]}}
+
+### QA_CHECKPOINT — 2026-07-20 12:45:30
+- status: PASS
+- head_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+- qa_last_pass_at: 2026-07-20 12:45:30
+
+### PREVIEW_READY — 2026-07-20 12:45:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 54808
+- frontend_url: http://localhost:3292/gant
+- backend_url: http://localhost:4292/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-123357-76ed-ekvivalentnost-main-pered-cleanup-dev-all.log
+- prepared_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+
+### QA_ATTEMPT #2 — 2026-07-20 12:50:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-20 12:50:33
+- status: PASS
+- head_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+- qa_last_pass_at: 2026-07-20 12:50:33
+
+### PREVIEW_READY — 2026-07-20 12:50:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 54808
+- frontend_url: http://localhost:3292/gant
+- backend_url: http://localhost:4292/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-123357-76ed-ekvivalentnost-main-pered-cleanup-dev-all.log
+- prepared_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+
+### QA_REUSE — 2026-07-20 12:52:33
+- status: PASS
+- head_sha: b2a382d22769b4cde05a0a834fb76aa3afe16c4e
+- qa_last_pass_at: 2026-07-20 12:50:33
+
+### COMMIT_PUSH — 2026-07-20 12:52:35
+- qa_status: PASS
+- commit_sha: cf402a7dfd0b13874e96f7778ea2fd456f4f8bd6
+- commit_message: Ver. 5.52 feat: implement task scope changes | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/finish-profile.json, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CLAUDE.md, package.json, scripts/finish-runtime-verify.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-20 12:52:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
+- merge_commit_sha: c3eb539e3f6e52a7d28b75d20e5a9b8446ab0557
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260720-123357-76ed -->

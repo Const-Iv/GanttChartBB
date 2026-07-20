@@ -2,6 +2,23 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-20 12:45:30 — TRIZ_TRIGGER
+- Task ID: 20260720-123357-76ed
+- Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
+- Title: Эквивалентность main перед cleanup
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["эквивалентность","перед","cleanup","coderules","projectcontext","qaplaybook","agents","claude","package","finishprofile","finishruntimeverify"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перед"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"перед"}]}}
+
+## 2026-07-20 12:47:00 — TRIZ_APPLIED
+- Task ID: 20260720-123357-76ed
+- Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
+- Status: applied
+- Reasons: historical_recurrence, cross-module finish/runtime boundary
+- Summary: разделить reusable cleanup invariant и project-owned runtime verification.
+- Details: `finish-profile` объявляет SQLite как local-only state; pre/post hook проверяет canonical-main source, наличие DB и API contracts, не выполняя production migration/restart.
+
 ## 2026-07-17 — Starter rule-share catch-up (gantt-bb)
 
 - Trigger: не сработал на pre-finish deterministic QA.
