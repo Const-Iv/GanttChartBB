@@ -282,7 +282,7 @@ const listTaskSpecificPreviewTsconfigEntries = (content) => {
 };
 
 /**
- * Restores the committed tsconfig only when its worktree drift collapses to
+ * Canonicalizes tsconfig only when baseline and worktree drift collapse to
  * the same config after removing task-specific preview include paths.
  *
  * @param {{ repoRoot: string; baselineRef: string }} params
@@ -316,7 +316,11 @@ export const normalizePreviewOnlyTsconfigWorktree = ({ repoRoot, baselineRef }) 
     return { normalized: false, filePath, reason: "no_task_specific_preview_drift" };
   }
 
-  runGit(repoRoot, ["restore", "--source", baselineRef, "--staged", "--worktree", "--", filePath]);
+  const canonicalContent = normalizeLegacyPreviewTsconfig(currentContent);
+  if (!canonicalContent) {
+    return { normalized: false, filePath, reason: "canonicalization_failed" };
+  }
+  fs.writeFileSync(absolutePath, canonicalContent, "utf8");
   return { normalized: true, filePath, reason: "preview_only_drift" };
 };
 

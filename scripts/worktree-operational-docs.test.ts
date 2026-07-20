@@ -223,6 +223,10 @@ describe("worktree-operational-docs helpers", () => {
     runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
     runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
     writeBaseOperationalDocs(repoRoot);
+    fs.writeFileSync(path.join(repoRoot, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts", "tmp/qa-next-runs/preview-*/types/**/*.ts"],
+    }, null, 2) + "\n", "utf8");
     runCommand(repoRoot, "git", ["add", "."]);
     runCommand(repoRoot, "git", ["commit", "-m", "init"]);
 
@@ -230,6 +234,15 @@ describe("worktree-operational-docs helpers", () => {
     runCommand(repoRoot, "git", ["checkout", "-b", "codex/task-operational"]);
 
     fs.writeFileSync(path.join(repoRoot, "src", "feature.ts"), "export const feature = 'task';\n", "utf8");
+    fs.writeFileSync(path.join(repoRoot, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { strict: true },
+      include: [
+        "next-env.d.ts",
+        "tmp/qa-next-runs/preview-*/types/**/*.ts",
+        "tmp/qa-next-runs/preview-task/types/**/*.ts",
+        "tmp/qa-next-runs/preview-task/dev/types/**/*.ts",
+      ],
+    }, null, 2) + "\n", "utf8");
 
     const qaPath = path.join(repoRoot, "Docs", "qa-implementation-log.md");
     fs.writeFileSync(
@@ -303,6 +316,7 @@ describe("worktree-operational-docs helpers", () => {
       "Docs/qa-implementation-log.md",
       "Docs/triz-usage-log.md",
       "CODEX_MEMORY.md",
+      "tsconfig.json",
     ]);
 
     const qaBase = runCommand(repoRoot, "git", ["show", `${startedSha}:Docs/qa-implementation-log.md`]);
@@ -312,6 +326,7 @@ describe("worktree-operational-docs helpers", () => {
     expect(fs.readFileSync(qaPath, "utf8").trim()).toBe(qaBase.trim());
     expect(fs.readFileSync(trizPath, "utf8").trim()).toBe(trizBase.trim());
     expect(fs.readFileSync(memoryPath, "utf8").trim()).toBe(memoryBase.trim());
+    expect(fs.readFileSync(path.join(repoRoot, "tsconfig.json"), "utf8")).not.toContain("preview-task");
     expect(fs.readFileSync(path.join(repoRoot, "src", "feature.ts"), "utf8")).toContain("task");
 
     const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);

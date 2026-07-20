@@ -806,6 +806,11 @@ export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath =
     normalizedFiles.push(filePath);
   }
 
+  const tsconfigResult = normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef });
+  if (tsconfigResult.normalized) {
+    normalizedFiles.push(tsconfigResult.filePath);
+  }
+
   state.operationalArtifactsVersion = OPERATIONAL_ARTIFACTS_VERSION;
   state.operationalArtifactHashes = artifactHashes;
   state.operationalSyncStatus = Object.keys(artifactHashes).length > 0
