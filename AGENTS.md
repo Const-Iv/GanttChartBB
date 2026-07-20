@@ -307,7 +307,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run qa:smoke:prod -- --base-url <url>`: ручной продовый smoke `create/open/save/archive/delete` только в QA-managed проекте текущего запуска, с уникальными QA-prefixed данными и обязательным точечным cleanup по текущему run-registry.
 - `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`: sweep orphaned QA-проектов через API; для локальной разработки по умолчанию использует `http://127.0.0.1:3000/gant` и backend `:4000`.
 - `npm run qa:contracts`: проверка паритета `/api/*` и `/gant/api/*`.
-- `npm run qa:security`: secret scan + `npm audit --omit=dev --audit-level=high`.
+- `npm run qa:security`: secret scan + full root dependency audit (including dev tooling) at `high`/`critical` threshold; use `npm audit --omit=dev` only as separate production-only evidence.
 - `npm run qa:coverage:critical`: порог покрытия 70% для критичных модулей.
 - `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).

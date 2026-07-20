@@ -230,6 +230,7 @@ Mandatory order for PR pipeline:
 6. `npm run qa:perf:critical`
 
 - GitHub-native dependency review may supplement PR QA only when the repository supports GitHub Dependency Review (`dependency_graph=enabled` and `advanced_security=enabled`). If that platform feature is unavailable, the workflow must skip it with an explicit notice instead of making every PR permanently red; `npm run qa:security` remains the mandatory dependency/secret baseline and must not be weakened.
+- `npm run qa:security` scans the complete root dependency graph, including dev tooling, and blocks `high`/`critical` findings. Production-only evidence is checked separately with `npm audit --omit=dev`; excluding dev dependencies from the mandatory gate is not allowed because local and CI tooling executes code during development, tests, and builds.
 - GitHub Actions used by PR/nightly workflows should stay pinned to immutable SHAs and use current Node runtime-compatible action versions before GitHub runner deprecations turn warnings into false-red QA.
 - Workflow-lint toolchain versions must track the installed linter's declared runtime requirements; for `actionlint@v1.7.11`, GitHub workflow-lint jobs require Go `1.24` or newer.
 
