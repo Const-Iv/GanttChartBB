@@ -23244,6 +23244,35 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-07-20 17:10:02
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-20 17:10:02
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: e95db80417f7ae4db43353e06fd420fce2fd0bb9
+- cleanup_status: skipped
+
+### CLEANUP — 2026-07-20 18:12:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-20 18:12:37
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: e95db80417f7ae4db43353e06fd420fce2fd0bb9
+- cleanup_status: done
+
 <!-- /TASK:20260720-165246-f735 -->
 
 ## Task 20260720-170346-74ba — исправить pre-commit preview residue
@@ -23351,4 +23380,106 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-20 17:09:22
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+- autocommit_applied: true
+- autocommit_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-20 17:10:03
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-20 17:10:03
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: b0c0e528057202e2b0fa4a82f3fdb8e8cfe04562
+- cleanup_status: skipped
+
 <!-- /TASK:20260720-170346-74ba -->
+
+## Task 20260720-181636-7788 — Goal Seed staged handoff rules
+<!-- TASK:20260720-181636-7788 -->
+- Task ID: `20260720-181636-7788`
+- Title: Goal Seed staged handoff rules
+- Branch: `codex/20260720-181636-7788-goal-seed-staged-handoff-rules`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260720-181636-7788/gantt-bb-goal-seed-staged-handoff-rules`
+- Created At: 2026-07-20 18:16:37
+- Base Ref: `origin/main`
+- Start SHA: `783ae740be841a3e0c65cbe9370838de2e8959eb`
+
+### START — 2026-07-20 18:16:37
+- task_id: 20260720-181636-7788
+- title: Goal Seed staged handoff rules
+- branch: codex/20260720-181636-7788-goal-seed-staged-handoff-rules
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260720-181636-7788/gantt-bb-goal-seed-staged-handoff-rules
+- base_ref: origin/main
+- start_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Goal Seed staged handoff rules Задача пользователя: Развернуть подтверждённые reusable правила starter.con...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-20 18:37:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-20 18:37:49
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/eval-specs/goal-seed.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, README.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts, plans/2026-07-20-goal-seed-staged-handoff-rules.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["staged","handoff","rules","coderules","evalspecs","goalseed","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","readme","worktreestart","worktreestarttest","20260720goalseedstagedhandoffrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+### QA_CHECKPOINT — 2026-07-20 18:37:49
+- status: PASS
+- head_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+- qa_last_pass_at: 2026-07-20 18:37:49
+
+### PREVIEW_READY — 2026-07-20 18:37:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 64452
+- frontend_url: http://localhost:3426/gant
+- backend_url: http://localhost:4426/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-181636-7788-goal-seed-staged-handoff-rules-dev-all.log
+- prepared_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+
+### QA_REUSE — 2026-07-20 18:39:35
+- status: PASS
+- head_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+- qa_last_pass_at: 2026-07-20 18:37:49
+
+### QA_REUSE — 2026-07-20 18:39:48
+- status: PASS
+- head_sha: 783ae740be841a3e0c65cbe9370838de2e8959eb
+- qa_last_pass_at: 2026-07-20 18:37:49
+
+### COMMIT_PUSH — 2026-07-20 18:39:52
+- qa_status: PASS
+- commit_sha: 481ddc37796685553b9a3dad90ca35fece2c39fe
+- commit_message: Ver. 5.60 feat: goal seed staged handoff rules | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/eval-specs/goal-seed.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md, plans/2026-07-20-goal-seed-staged-handoff-rules.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-20 18:39:55
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260720-181636-7788-goal-seed-staged-handoff-rules
+- merge_commit_sha: 07b57c2e18495dd063697fb96fadce204671b653
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260720-181636-7788 -->

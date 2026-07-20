@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-20 18:37:49 — TRIZ_TRIGGER
+- Task ID: 20260720-181636-7788
+- Branch: codex/20260720-181636-7788-goal-seed-staged-handoff-rules
+- Title: Goal Seed staged handoff rules
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["staged","handoff","rules","coderules","evalspecs","goalseed","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","readme","worktreestart","worktreestarttest","20260720goalseedstagedhandoffrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
 ## 2026-07-20 17:05:35 — TRIZ_TRIGGER
 - Task ID: 20260720-170346-74ba
 - Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
