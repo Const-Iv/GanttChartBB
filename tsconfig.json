@@ -46,7 +46,9 @@
     "tmp/qa-next-runs/preview-codex%2f20260513-130415-676e-import-td/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260513-130415-676e-import-td/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260513-190016-0229-planirovanie-po-byudzhetu/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260513-190016-0229-planirovanie-po-byudzhetu/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f20260513-190016-0229-planirovanie-po-byudzhetu/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260720-132003-b1b9-structured-access-rule-import/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260720-132003-b1b9-structured-access-rule-import/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

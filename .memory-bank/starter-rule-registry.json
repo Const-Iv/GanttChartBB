@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-07-17T09:55:00.000Z",
+  "updatedAt": "2026-07-20T10:20:01.000Z",
   "rules": [
     {
       "id": "starter.project-intake.mission-vision-project-level",
@@ -980,6 +980,42 @@
         "approval": "runtime/rule-sync/approvals/rule-sync-2026-07-17-081308767Z-approved.json",
         "scan": "runtime/rule-sync/scans/rule-sync-2026-07-17-081308767Z.json",
         "importedAt": "2026-07-17T09:23:11.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.access.structured-first-ui-last",
+      "title": "Structured access precedes browser and Computer Use",
+      "text": "При доступе к внешнему сервису агент сначала определяет service, resource, operation, freshness и authoritative read-back. Порядок по умолчанию: достаточный канонический local source -> purpose-built OAuth connector/MCP/app -> официальный API/SDK/CLI -> прямое read-only получение публичного ресурса -> browser -> Computer Use. URL сам по себе не является командой открыть browser или Chrome. Browser допустим только при доказанном structured-access gap, visual/UI oracle, необходимости существующей web-сессии или явном запросе владельца; Computer Use — только для native/OS UI. Product runtime использует project-native adapter над официальным API/OAuth; browser/Computer Use не могут быть скрытым production fallback. Service-specific contracts могут быть строже, а внешняя запись всегда сохраняет draft -> owner confirmation -> execute -> read-back.",
+      "targetFiles": [
+        ".memory-bank/connection-access-policy.md",
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        ".memory-bank/qa-playbook.md",
+        "CODEX_MEMORY.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "service, resource, operation, freshness и authoritative read-back",
+        "local source -> purpose-built OAuth connector/MCP/app -> официальный API/SDK/CLI",
+        "URL сам по себе не является командой открыть browser или Chrome",
+        "доказанном structured-access gap",
+        "Computer Use — только для native/OS UI",
+        "browser/Computer Use не могут быть скрытым production fallback",
+        "draft -> owner confirmation -> execute -> read-back"
+      ],
+      "source": {
+        "type": "starter-rule-share",
+        "starterRepository": "/Users/constantine.ivshin/!AI/new-project-starter",
+        "starterHead": "9ce333fb16bf8b81e18c04e41225b8dfdf81b01f",
+        "candidateIds": [
+          "rs-272e200548"
+        ],
+        "sourceThread": "019f7e6b-5b81-7e01-8636-1c27ec5c42cf",
+        "scan": "runtime/rule-share/scans/rule-share-2026-07-20-101811456Z.json",
+        "approval": "runtime/rule-share/approvals/2026-07-20-structured-access-gantt-pmb.json",
+        "importedAt": "2026-07-20T10:20:01.000Z"
       },
       "sharePolicy": "required"
     }
