@@ -71,6 +71,17 @@ describe("worktree-start db bootstrap helpers", () => {
     expect(url).toBe("codex://new?path=%2Ftmp%2Fworktrees%2Ftask+repo&prompt=%2Fgoal+%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0");
   });
 
+  it("omits prompt for open-only and native handoff deep links", () => {
+    const url = buildCodexNewThreadUrl({
+      worktreePath: "/tmp/worktrees/task repo",
+      seedMessage: "/goal Must remain stored only",
+      sendSeedMessage: false,
+    });
+
+    expect(url).toBe("codex://new?path=%2Ftmp%2Fworktrees%2Ftask+repo");
+    expect(url).not.toContain("prompt=");
+  });
+
   it("parses worktree porcelain output including main branch", () => {
     const parsed = parseWorktreePorcelain(
       [
@@ -267,7 +278,9 @@ describe("worktree-start db bootstrap helpers", () => {
 
       expect(result.openAttempted).toBe(true);
       expect(result.openStatus).toBe("unverified");
-      expect(result.opened).toBe(false);
+      expect(result.opened).toBe(true);
+      expect(result.workspaceOpened).toBe(true);
+      expect(result.handoffStatus).toBe("workspace_opened");
       expect(result.openedChat).toBe(false);
       expect(result.openThreadId).toBeNull();
       expect(result.openDiagnostics).toContain("Codex state db was not found");
@@ -316,11 +329,12 @@ describe("worktree-start db bootstrap helpers", () => {
         openDeepLink: false,
       });
 
-      expect(result.newChatTriggered).toBe(true);
-      expect(result.seedMessageAttempted).toBe(true);
+      expect(result.newChatTriggered).toBe(false);
+      expect(result.seedMessageAttempted).toBe(false);
       expect(result.seedMessageSent).toBe(false);
       expect(result.openedChat).toBe(false);
       expect(result.openStatus).toBe("unverified");
+      expect(result.turnStarted).toBe(false);
       expect(result.openDiagnostics).toContain("Codex state db was not found");
     } finally {
       if (previousPath === undefined) {
@@ -398,12 +412,13 @@ describe("worktree-start db bootstrap helpers", () => {
     }
   });
 
-  it("uses app-server fallback when Desktop automation does not create a matching thread", async () => {
-    const tempRoot = makeTempDir("worktree-start-app-server-fallback-");
+  it("does not use transient app-server fallback when no exact turn is persisted", async () => {
+    const tempRoot = makeTempDir("worktree-start-no-app-server-fallback-");
     const fakeBin = path.join(tempRoot, "bin");
     const fakeCodexHome = path.join(tempRoot, "codex-home");
     const worktreePath = path.join(tempRoot, "repo-task");
     const expectedSeed = "/goal App server fallback seed";
+    const appServerMarker = path.join(tempRoot, "app-server-called");
     const previousPath = process.env.PATH;
     const previousCodexHome = process.env.CODEX_HOME;
 
@@ -411,48 +426,18 @@ describe("worktree-start db bootstrap helpers", () => {
     fs.mkdirSync(fakeCodexHome, { recursive: true });
     fs.mkdirSync(worktreePath, { recursive: true });
     const fakeCodex = path.join(fakeBin, "codex");
-    fs.writeFileSync(
-      fakeCodex,
-      [
-        "#!/usr/bin/env node",
-        "const fs = require('fs');",
-        "const cp = require('child_process');",
-        "const path = require('path');",
-        "const readline = require('readline');",
-        "const args = process.argv.slice(2);",
-        "if (args[0] === 'app') process.exit(0);",
-        "if (args[0] !== 'app-server') process.exit(1);",
-        "const q = (value) => `'${String(value).replace(/'/g, \"''\")}'`;",
-        "let cwd = null;",
-        "const rl = readline.createInterface({ input: process.stdin });",
-        "rl.on('line', (line) => {",
-        "  const message = JSON.parse(line);",
-        "  if (message.id === 1) { console.log(JSON.stringify({ id: 1, result: {} })); return; }",
-        "  if (message.id === 2) { cwd = message.params.cwd; console.log(JSON.stringify({ id: 2, result: { thread: { id: 'fallback-thread' } } })); return; }",
-        "  if (message.id === 3) {",
-        "    const prompt = message.params.input[0].text;",
-        "    const codexHome = process.env.CODEX_HOME;",
-        "    fs.mkdirSync(codexHome, { recursive: true });",
-        "    const dbPath = path.join(codexHome, 'state_1.sqlite');",
-        "    const sql = [",
-        "      'create table if not exists threads (id text, archived integer, source text, cwd text, created_at_ms integer, created_at integer, first_user_message text);',",
-        "      `insert into threads values ('fallback-thread', 0, 'vscode', ${q(cwd)}, ${Date.now()}, ${Math.floor(Date.now() / 1000)}, ${q(prompt)});`,",
-        "    ].join(' ');",
-        "    cp.spawnSync('sqlite3', [dbPath, sql]);",
-        "    console.log(JSON.stringify({ id: 3, result: { turn: { id: 'turn-1' } } }));",
-        "  }",
-        "});",
-      ].join("\n"),
-      "utf8",
-    );
+    fs.writeFileSync(fakeCodex, [
+      "#!/bin/sh",
+      "if [ \"$1\" = \"app\" ]; then exit 0; fi",
+      "if [ \"$1\" = \"app-server\" ]; then touch \"$APP_SERVER_MARKER\"; exit 0; fi",
+      "exit 1",
+    ].join("\n"), "utf8");
     fs.chmodSync(fakeCodex, 0o755);
-    const fakeOsascript = path.join(fakeBin, "osascript");
-    fs.writeFileSync(fakeOsascript, "#!/bin/sh\nexit 0\n", "utf8");
-    fs.chmodSync(fakeOsascript, 0o755);
 
     try {
       process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
       process.env.CODEX_HOME = fakeCodexHome;
+      process.env.APP_SERVER_MARKER = appServerMarker;
 
       const result = await openCodexDesktop({
         worktreePath,
@@ -462,12 +447,11 @@ describe("worktree-start db bootstrap helpers", () => {
         openDeepLink: false,
       });
 
-      expect(result.openStatus).toBe("verified");
-      expect(result.openedChat).toBe(true);
-      expect(result.openThreadId).toBe("fallback-thread");
-      expect(result.seedMessageAttempted).toBe(true);
-      expect(result.seedMessageSent).toBe(true);
-      expect(result.openDiagnostics).toContain("app-server fallback");
+      expect(result.openStatus).toBe("unverified");
+      expect(result.openedChat).toBe(false);
+      expect(result.turnStarted).toBe(false);
+      expect(result.seedMessageSent).toBe(false);
+      expect(fs.existsSync(appServerMarker)).toBe(false);
     } finally {
       if (previousPath === undefined) {
         delete process.env.PATH;
@@ -479,6 +463,7 @@ describe("worktree-start db bootstrap helpers", () => {
       } else {
         process.env.CODEX_HOME = previousCodexHome;
       }
+      delete process.env.APP_SERVER_MARKER;
       fs.rmSync(tempRoot, { recursive: true, force: true });
     }
   });
@@ -557,10 +542,11 @@ describe("worktree-start db bootstrap helpers", () => {
     }
   });
 
-  it("uses the Codex New Chat menu item instead of Cmd+N", () => {
+  it("does not use GUI automation or transient app-server as a handoff fallback", () => {
     const source = fs.readFileSync(new URL("./worktree-start.mjs", import.meta.url), "utf8");
 
-    expect(source).toContain('click menu item "New Chat"');
+    expect(source).not.toContain("osascript");
+    expect(source).not.toContain('["app-server"');
     expect(source).not.toContain('keystroke "n" using {command down}');
   });
 });

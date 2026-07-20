@@ -329,6 +329,10 @@ Mandatory order for nightly pipeline:
 
 Shared starter baseline rule text is indexed in `.memory-bank/code-rules.md` and `.memory-bank/starter-rule-registry.json`. This playbook keeps the operational QA translation only, so QA/smoke procedures do not drift into duplicate baseline-rule copies.
 
+- Goal Seed handoff QA must distinguish `workspaceOpened`, `composerPrefilled`, `threadCreated`, and `turnStarted`; `openedChat=true` and `turnStarted=true` require exact persisted `cwd + first_user_message` read-back.
+- `--open-only` must open the exact managed workspace without `prompt=` or `codex_app.create_thread`; `--native-handoff` is owner-authorized only and returns `nativeHandoffRequired=true` for the existing worktree.
+- Regression tests must prove that GUI automation, transient app-server acknowledgement, and a second worktree are not used as fallback.
+
 ## Shared Starter Baseline Rules — synced 2026-07-17
 
 - `starter.evidence.person-evaluation-preservation`: Если задача включает оценку кандидата, подрядчика, исполнителя или другого человека по внешним материалам, агент должен сохранить использованные источники в локальный ignored evidence bundle или явно зафиксировать, что источник не удалось сохранить. Итоговая оценка должна ссылаться на два вида evidence: внешний/source link и локальный saved artifact либо явный статус `не удалось сохранить` с причиной, риском и следующим безопасным шагом. Временные папки, browser downloads, attachment temp folders и web-only страницы не считаются долговременным evidence. PII, контакты, резюме, transcripts, видео и raw candidate materials остаются только в ignored/local storage; tracked governance docs могут содержать только обезличенное правило, методику и краткий вывод без контактных данных.
