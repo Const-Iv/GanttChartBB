@@ -1,5 +1,63 @@
 # QA implementation log
 
+## 2026-07-20 — Устранение актуальных dev-уязвимостей
+
+### Связь с charter и scope
+
+- Сохранён безопасный task conveyor и воспроизводимая сборка GanttBB без изменений UI, API, SQLite и production dependencies.
+- Scope ограничен root dev/tooling graph, root lockfile и обязательным security gate.
+
+### STAR + profile data + repo-RAG
+
+- Situation: чистый `npm ci` воспроизводил 9 findings (`2 critical`, `1 high`, `4 moderate`, `2 low`), тогда как прежний `qa:security` проверял только `--omit=dev` и возвращал PASS.
+- Task: устранить весь текущий root audit без major-upgrade и сделать повторное появление high/critical в dev tooling блокирующим.
+- Action: обновлены совместимые patch/minor версии `concurrently`, Vitest/coverage, Vite override и транзитивный lock; security gate переведён на полный root graph; добавлен behavior-test для dev-only critical.
+- Result: чистый `npm ci`, полный `npm audit`, production-only audit, `qa:security`, dev runtime smoke и `task:qa:agent` завершились PASS.
+- Profile data: изменены только dependency/QA/process seams; product runtime source, backend manifest, API, DB schema и пользовательские данные не затронуты.
+- Repo-RAG: учтены предыдущие security/nightly dependency incidents в этом журнале и правила generated dependency recovery из `CODEX_MEMORY.md` / `.memory-bank/qa-playbook.md`.
+
+### Deterministic evidence
+
+1. Baseline reproduction
+- `npm audit --json`: `9` findings — low `2`, moderate `4`, high `1`, critical `2`.
+- `npm audit --omit=dev --json`: production graph `0`.
+
+2. Clean dependency restoration
+- `npm audit fix --package-lock-only --ignore-scripts`: lockfile обновлён внутри совместимых диапазонов.
+- `npm ci`: `420` packages installed, `found 0 vulnerabilities`.
+- Patched paths: `concurrently@9.2.4 -> shell-quote@1.9.0`; `vitest@4.1.10 -> vite@7.3.6 -> esbuild@0.28.1`; `@babel/core@7.29.7`; `js-yaml@4.3.0`.
+
+3. Security guards
+- `node --test tests/unit/security-gate.test.mjs`: `1/1 PASS`; dev-only critical makes the gate fail.
+- `npm run qa:security`: secret scan PASS; full root graph high `0`, critical `0`.
+- `npm audit --json`: total `0`.
+- `npm audit --omit=dev --json`: total `0`.
+
+4. Runtime/tooling compatibility
+- `npm run dev:all`: frontend ready on `http://localhost:3000`, backend on `http://localhost:4000`.
+- `GET /gant/` after redirect: HTTP `200`; `GET /api/health`: HTTP `200`.
+- Processes stopped cleanly after smoke; working SQLite data was not mutated.
+
+5. Full gate
+- `npm run task:qa:agent`: PASS.
+- Lint PASS; typecheck PASS; test files `130 passed, 1 skipped`; tests `786 passed, 2 skipped`; production build PASS.
+
+### Defect class and reusable invariant
+
+- Defect class: обязательный dependency gate исключал исполняемый dev/tooling graph и мог быть зелёным при critical advisory.
+- Invariant: `qa:security` блокирует high/critical во всём root graph; `--omit=dev` используется только как дополнительное production-only evidence.
+- Guard: behavior-test моделирует advisory, который исчезает при `--omit=dev`, и требует FAIL полного gate.
+
+### Rollback
+
+- Revert task commit целиком; затем выполнить `npm ci` из предыдущего lockfile.
+- Не откатывать отдельные lockfile-фрагменты вручную: manifest и lock должны возвращаться одной атомарной операцией.
+
+### Baseline debt changes
+
+- Новых исключений и suppressed advisories нет.
+- Полный и production-only audit: `0`.
+
 ## 2026-07-20 — Structured access rule share
 
 - Starter source: `/Users/constantine.ivshin/!AI/new-project-starter` at `9ce333fb16bf8b81e18c04e41225b8dfdf81b01f`.

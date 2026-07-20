@@ -23133,4 +23133,106 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-20 16:44:24
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8
+- autocommit_applied: true
+- autocommit_sha: e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-20 16:44:46
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-20 16:44:46
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: e13bc00af20f55861785083ca5b53fa5cabe9d91
+- cleanup_status: skipped
+
 <!-- /TASK:20260720-132003-b1b9 -->
+
+## Task 20260720-165246-f735 — устранение актуальных dev-уязвимостей
+<!-- TASK:20260720-165246-f735 -->
+- Task ID: `20260720-165246-f735`
+- Title: устранение актуальных dev-уязвимостей
+- Branch: `codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260720-165246-f735/gantt-bb-ustranenie-aktualnyh-dev-uyazvimostey`
+- Created At: 2026-07-20 16:52:46
+- Base Ref: `origin/main`
+- Start SHA: `e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8`
+
+### START — 2026-07-20 16:52:46
+- task_id: 20260720-165246-f735
+- title: устранение актуальных dev-уязвимостей
+- branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260720-165246-f735/gantt-bb-ustranenie-aktualnyh-dev-uyazvimostey
+- base_ref: origin/main
+- start_sha: e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: устранение актуальных dev-уязвимостей Задача пользователя: Разобрать уязвимости GanttBB, определить актуал...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-20 16:59:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-20 16:59:11
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, package-lock.json, package.json, scripts/security-gate.mjs, tests/unit/security-gate.test.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["устранение","актуальных","уязвимостей","qaplaybook","agents","codexmemory","packagelock","package","securitygate","securitygatetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-07-20 16:59:11
+- status: PASS
+- head_sha: e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8
+- qa_last_pass_at: 2026-07-20 16:59:11
+
+### PREVIEW_READY — 2026-07-20 16:59:12
+- source: qa_cycle
+- status: RUNNING
+- pid: 17258
+- frontend_url: http://localhost:3245/gant
+- backend_url: http://localhost:4245/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey-dev-all.log
+- prepared_sha: e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8
+
+### TRIZ_APPLIED — 2026-07-20 17:00:49
+- status: applied
+- reasons: historical_recurrence
+- summary: Применены TRIZ-принципы 1 (сегментация), 10 (предварительное действие) и 23 (обратная связь): production-only evidence сохранён отдельно, весь исполняемый root dev/tooling graph обновлён совместимыми версиями после clean install, а полный high/critical audit и behavior-test теперь предотвращают повторение без major-upgrade и без ослабления QA.
+
+### QA_REUSE — 2026-07-20 17:00:49
+- status: PASS
+- head_sha: e2fc0b02eb9dac1f8ed68c3c0e3dd2a059181cf8
+- qa_last_pass_at: 2026-07-20 16:59:11
+
+### COMMIT_PUSH — 2026-07-20 17:00:52
+- qa_status: PASS
+- commit_sha: e95db80417f7ae4db43353e06fd420fce2fd0bb9
+- commit_message: Ver. 5.56 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/qa-playbook.md, AGENTS.md, package-lock.json, package.json, scripts/security-gate.mjs, tests/unit/security-gate.test.mjs, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-20 17:00:55
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
+- merge_commit_sha: ce44ac39820e17eb3ee488329e1ad454df2d30fa
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260720-165246-f735 -->

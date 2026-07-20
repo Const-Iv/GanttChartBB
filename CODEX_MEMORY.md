@@ -103,6 +103,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -111,6 +112,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-20
+  - Context: `task:start --open-only` opened the exact project workspace and populated the Goal Seed in the composer, but the message was not submitted and no persisted task appeared in the project list.
+  - Root cause pattern: workspace/composer visibility, prompt population, prompt submission, and persisted task creation are distinct states; describing `openedChat=false` as “the chat did not open” loses observable UI truth.
+  - Prevention rule: Report each observed state separately: workspace opened, composer populated, message submitted or not, and persisted task/read-back verified or not. Only the last two prove that a task was actually started.
+  - Verification check: Codex Desktop screenshot/read-back must distinguish a populated unsent composer from a task with a persisted first user message.
 
 - 2026-07-17 — Rule import: `starter.evidence.person-evaluation-preservation`
   - Rule: Если задача включает оценку кандидата, подрядчика, исполнителя или другого человека по внешним материалам, агент должен сохранить использованные источники в локальный ignored evidence bundle или явно зафиксировать, что источник не удалось сохранить. Итоговая оценка должна ссылаться на два вида evidence: внешний/source link и локальный saved artifact либо явный статус `не удалось сохранить` с причиной, риском и следующим безопасным шагом. Временные папки, browser downloads, attachment temp folders и web-only страницы не считаются долговременным evidence. PII, контакты, резюме, transcripts, видео и raw candidate materials остаются только в ignored/local storage; tracked governance docs могут содержать только обезличенное правило, методику и краткий вывод без контактных данных.
@@ -1064,6 +1071,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

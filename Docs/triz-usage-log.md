@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-20 16:59:11 — TRIZ_TRIGGER
+- Task ID: 20260720-165246-f735
+- Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
+- Title: устранение актуальных dev-уязвимостей
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["устранение","актуальных","уязвимостей","qaplaybook","agents","codexmemory","packagelock","package","securitygate","securitygatetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-07-20 17:00:49 — TRIZ_APPLIED
+- Task ID: 20260720-165246-f735
+- Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
+- Title: устранение актуальных dev-уязвимостей
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы 1 (сегментация), 10 (предварительное действие) и 23 (обратная связь): production-only evidence сохранён отдельно, весь исполняемый root dev/tooling graph обновлён совместимыми версиями после clean install, а полный high/critical audit и behavior-test теперь предотвращают повторение без major-upgrade и без ослабления QA.
+- Details: {"applied_at":"2026-07-20 17:00:49"}
+
 ## 2026-07-20 16:41:30 — TRIZ_TRIGGER
 - Task ID: 20260720-132003-b1b9
 - Branch: codex/20260720-132003-b1b9-structured-access-rule-import
