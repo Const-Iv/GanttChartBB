@@ -22978,4 +22978,159 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-20 12:53:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- autocommit_applied: true
+- autocommit_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-20 12:53:21
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-20 12:53:21
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: cf402a7dfd0b13874e96f7778ea2fd456f4f8bd6
+- cleanup_status: skipped
+
 <!-- /TASK:20260720-123357-76ed -->
+
+## Task 20260720-132003-b1b9 — Structured access rule import
+<!-- TASK:20260720-132003-b1b9 -->
+- Task ID: `20260720-132003-b1b9`
+- Title: Structured access rule import
+- Branch: `codex/20260720-132003-b1b9-structured-access-rule-import`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260720-132003-b1b9/gantt-bb-structured-access-rule-import`
+- Created At: 2026-07-20 13:20:04
+- Base Ref: `origin/main`
+- Start SHA: `9e1cc55f1e25999e4f060669b6b86a78734e05d4`
+
+### START — 2026-07-20 13:20:04
+- task_id: 20260720-132003-b1b9
+- title: Structured access rule import
+- branch: codex/20260720-132003-b1b9-structured-access-rule-import
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260720-132003-b1b9/gantt-bb-structured-access-rule-import
+- base_ref: origin/main
+- start_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Structured access rule import Задача пользователя: Перенести из New Project Starter HEAD 9ce333fb16bf8b81e...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-20 16:41:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-20 16:41:30
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, README.md, .memory-bank/connection-access-policy.md, .memory-bank/eval-specs/structured-access-policy.md, plans/2026-07-20-1320-structured-access-rule-import.md, tests/unit/connection-access-policy.test.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["structured","access","import","coderules","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","readme","connectionaccesspolicy","evalspecs","structuredaccesspolicy","202607201320structuredaccessruleimport","connectionaccesspolicytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-07-20 16:41:31
+- status: PASS
+- head_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- qa_last_pass_at: 2026-07-20 16:41:31
+
+### PREVIEW_READY — 2026-07-20 16:41:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 43502
+- frontend_url: http://localhost:3127/gant
+- backend_url: http://localhost:4127/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-132003-b1b9-structured-access-rule-import-dev-all.log
+- prepared_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+
+### QA_REUSE — 2026-07-20 16:41:37
+- status: PASS
+- head_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- qa_last_pass_at: 2026-07-20 16:41:31
+
+### QA_ATTEMPT #2 — 2026-07-20 16:42:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-20 16:42:37
+- status: PASS
+- head_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- qa_last_pass_at: 2026-07-20 16:42:37
+
+### PREVIEW_READY — 2026-07-20 16:42:38
+- source: qa_cycle
+- status: RUNNING
+- pid: 43502
+- frontend_url: http://localhost:3127/gant
+- backend_url: http://localhost:4127/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-132003-b1b9-structured-access-rule-import-dev-all.log
+- prepared_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+
+### QA_REUSE — 2026-07-20 16:42:43
+- status: PASS
+- head_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- qa_last_pass_at: 2026-07-20 16:42:37
+
+### QA_ATTEMPT #3 — 2026-07-20 16:43:34
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-20 16:43:34
+- status: PASS
+- head_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- qa_last_pass_at: 2026-07-20 16:43:34
+
+### PREVIEW_READY — 2026-07-20 16:43:34
+- source: qa_cycle
+- status: RUNNING
+- pid: 43502
+- frontend_url: http://localhost:3127/gant
+- backend_url: http://localhost:4127/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-132003-b1b9-structured-access-rule-import-dev-all.log
+- prepared_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+
+### QA_REUSE — 2026-07-20 16:43:43
+- status: PASS
+- head_sha: 9e1cc55f1e25999e4f060669b6b86a78734e05d4
+- qa_last_pass_at: 2026-07-20 16:43:34
+
+### COMMIT_PUSH — 2026-07-20 16:43:46
+- qa_status: PASS
+- commit_sha: e13bc00af20f55861785083ca5b53fa5cabe9d91
+- commit_message: Ver. 5.54 feat: structured access rule import | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/connection-access-policy.md, .memory-bank/eval-specs/structured-access-policy.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md, plans/2026-07-20-1320-structured-access-rule-import.md, tests/unit/connection-access-policy.test.mjs, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-20 16:43:49
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260720-132003-b1b9-structured-access-rule-import
+- merge_commit_sha: 9b5408e7856da35302b653e1fb24c476ebd1a4be
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260720-132003-b1b9 -->

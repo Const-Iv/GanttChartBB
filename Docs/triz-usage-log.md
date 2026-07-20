@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-20 16:41:30 — TRIZ_TRIGGER
+- Task ID: 20260720-132003-b1b9
+- Branch: codex/20260720-132003-b1b9-structured-access-rule-import
+- Title: Structured access rule import
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["structured","access","import","coderules","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","readme","connectionaccesspolicy","evalspecs","structuredaccesspolicy","202607201320structuredaccessruleimport","connectionaccesspolicytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-07-20 12:45:30 — TRIZ_TRIGGER
 - Task ID: 20260720-123357-76ed
 - Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup

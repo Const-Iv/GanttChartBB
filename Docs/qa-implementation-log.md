@@ -1,5 +1,18 @@
 # QA implementation log
 
+## 2026-07-20 — Structured access rule share
+
+- Starter source: `/Users/constantine.ivshin/!AI/new-project-starter` at `9ce333fb16bf8b81e18c04e41225b8dfdf81b01f`.
+- Approved project: `gantt-bb`.
+- Imported rule: `starter.access.structured-first-ui-last` only.
+- Preserved/skipped: product charter identity, Gantt domain rules, adapters/profiles, SQLite data, credentials and runtime state.
+- Changed canonical surfaces: `.memory-bank/connection-access-policy.md`, starter registry, routed memory, `AGENTS.md`, `CODEX_MEMORY.md`, `README.md`, `.cursorrules`, `CLAUDE.md`, Eval spec and regression test.
+- Targeted QA: `node --test tests/unit/connection-access-policy.test.mjs` — PASS, 2/2.
+- Full QA: `npm run qa:agent` — PASS; lint, typecheck, 130 test files / 786 tests, build.
+- Browser oracle: not applicable; no user-visible UI or runtime behavior changed.
+- TRIZ: not triggered; no historical recurrence or cross-module product conflict was found.
+- Publish status: intentionally stopped before finish, merge and publish.
+
 ## 2026-07-20 — Main equivalence before cleanup
 
 - Starter source: `Const-Iv/new-project-starter` at `fa6053753b6533ef49fc2391eb72174b92bc7a7d`.
