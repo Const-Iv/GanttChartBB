@@ -117,7 +117,11 @@ describe("worktree-doc-conflicts helpers", () => {
     const tsconfigPath = path.join(repoRoot, "tsconfig.json");
     const committed = JSON.stringify({
       compilerOptions: { strict: true },
-      include: ["next-env.d.ts", "tmp/qa-next-runs/preview-*/types/**/*.ts"],
+      include: [
+        "next-env.d.ts",
+        "tmp/qa-next-runs/preview-*/types/**/*.ts",
+        "tmp/qa-next-runs/preview-old/types/**/*.ts",
+      ],
     }, null, 2) + "\n";
     fs.writeFileSync(tsconfigPath, committed, "utf8");
     runCommand(repoRoot, "git", ["add", "tsconfig.json"]);
@@ -133,7 +137,10 @@ describe("worktree-doc-conflicts helpers", () => {
       ],
     }, null, 2) + "\n", "utf8");
     expect(normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef }).normalized).toBe(true);
-    expect(fs.readFileSync(tsconfigPath, "utf8")).toBe(committed);
+    expect(fs.readFileSync(tsconfigPath, "utf8")).toBe(JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts", "tmp/qa-next-runs/preview-*/types/**/*.ts"],
+    }, null, 2) + "\n");
 
     fs.writeFileSync(tsconfigPath, committed.replace("\"strict\": true", "\"strict\": false"), "utf8");
     expect(normalizePreviewOnlyTsconfigWorktree({ repoRoot, baselineRef }).normalized).toBe(false);
