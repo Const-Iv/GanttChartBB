@@ -38,6 +38,8 @@
     "task:operational-docs:capture": "node scripts/worktree-operational-docs.mjs capture",
     "task:operational-docs:migrate": "node scripts/worktree-operational-docs.mjs migrate",
     "task:finish:core": "node scripts/worktree-finish-core.mjs",
+    "task:finish:verify:pre": "node scripts/finish-runtime-verify.mjs",
+    "task:finish:verify:post": "node scripts/finish-runtime-verify.mjs",
     "task:merge:main": "node scripts/worktree-merge-main.mjs",
     "task:db:promote-local": "node scripts/task-db-promote-local.mjs",
     "task:history": "node scripts/worktree-history.mjs",
