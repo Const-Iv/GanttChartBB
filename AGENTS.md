@@ -157,16 +157,16 @@ Execution protocol:
    - verify current repository state;
    - if working tree is dirty, stop before `task:start`; do not add `--allow-dirty`, explain that no new task branch/worktree was created, print the remaining dirty entries, and propose safe next steps (`git diff`, commit current work, or `git stash -u`) so the user can clean the tree first;
    - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` only after the working tree is clean; `--allow-dirty` must not be used for start anymore;
-   - by default `task:start` wraps the seed message into a Goal Seed and auto-sends that effective prompt to the new Codex chat; use `--no-goal-seed` only when the owner explicitly asks to send the raw seed text;
+   - by default `task:start` builds and stores the effective Goal Seed; a deep-link prompt is only a composer draft until exact persisted `cwd + first_user_message` read-back proves that the turn started; use `--no-goal-seed` only when the owner explicitly asks for raw seed text;
    - create branch from `origin/main` under `codex/*`;
    - create the managed local path as `~/.codex/worktrees/<taskId>/<source-project>-<task-slug>` so Codex Desktop can visually distinguish task worktrees by folder name;
    - bootstrap DB for the new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to current repo root DB; allow opt-out via `--no-copy-main-db`);
    - bootstrap root + backend dependencies in the new worktree through shared dependency preflight; when required local runtime files are missing, auto-run `npm ci` and `npm --prefix backend ci`, persist the bootstrap result in task state/history, and stop `task:start` with explicit diagnostics if recovery fails;
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
    - write `START` event to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`;
-   - open created worktree in Codex Desktop (`codex app <path>`) and run best-effort new chat trigger (macOS `Cmd+N` via automation);
-   - after new chat trigger, auto-send the effective seed message to the new chat (paste + Enter);
-   - if new chat/message trigger fails, report warning and require user to open/switch manually in created worktree path.
+   - `$worktree-create` uses `--open-only`: open the exact managed worktree without `prompt=` or a created thread, then let the owner write the next prompt;
+   - only an explicit owner request to start a separate task allows `--native-handoff`, which registers the existing managed worktree without a prompt and returns `nativeHandoffRequired=true`;
+   - never use GUI automation, transient app-server acknowledgement, or a second worktree as fallback; report the exact staged handoff state instead.
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
@@ -427,7 +427,9 @@ Canonical long-lived knowledge lives in `.memory-bank/`.
 Shared starter baseline rules are long-lived reusable knowledge and must stay in `.memory-bank/*`, not duplicated in `AGENTS.md`.
 
 - Primary current registry: `.memory-bank/code-rules.md` and `.memory-bank/starter-rule-registry.json`.
-- `starter.conveyor.codex-open-readback`: `task:start` и shared `$worktree-create` не должны считать запуск `codex app <worktreePath>` доказательством открытого Codex-чата. `openedChat=true` допустим только после read-back локального Codex thread state с exact `cwd` нового worktree; при отсутствии matching thread нужно сохранять и показывать `openAttempted`, `openStatus=unverified|failed|skipped`, `openDiagnostics`, `openCommand` и не выдавать успешный статус открытия.
+- `starter.conveyor.goal-seed-handoff`: Goal Seed является стандартным self-contained prompt для task conveyor: цель, исходные project sources, `Definition of Done`, зона влияния, safety boundaries, проверки, UI oracle, governance/eval и stop conditions. `task:start` по умолчанию формирует и сохраняет effective Goal Seed; deep-link `prompt=<effectiveSeed>` означает только заполненный composer draft. Отправленный turn подтверждается persisted exact `cwd + first_user_message` read-back; raw seed допустим только через `--no-goal-seed`.
+- `starter.conveyor.worktree-create-open-only`: `$worktree-create` по умолчанию создаёт managed worktree и открывает exact workspace в Codex без `prompt=` и без `codex_app.create_thread`; владелец сам пишет следующую задачу в открытой папке. Только явный owner request стартовать отдельную задачу разрешает `--native-handoff` и app-native local thread в уже созданном managed worktree.
+- `starter.conveyor.codex-open-readback`: `task:start` различает `workspaceOpened`, `composerPrefilled`, `threadCreated` и `turnStarted`; deep-link `prompt=` доказывает только draft. `turnStarted=true`/`openedChat=true` требуют persisted exact `cwd` и seeded first-message read-back. `--native-handoff` регистрирует existing managed worktree без `prompt=` и возвращает `nativeHandoffRequired=true`; вызывающий Codex-агент может создать app-native local thread только при явном owner request. GUI automation, transient app-server acknowledgement и второй worktree запрещены как fallback.
 - Product identity and GanttBB-local adaptations remain in `.memory-bank/product-charter.md`, `.memory-bank/project-context.md`, and task-specific plans/eval specs.
 - If starter baseline rules change, update the Codex-primary memory source and keep `AGENTS.md` as a pointer unless a short routing-level rule is required for Codex startup behavior.
 

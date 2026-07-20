@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
   buildTaskWorktreePath,
@@ -29,7 +29,6 @@ const EXIT_UNSUPPORTED_ALLOW_DIRTY = 22;
 const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
 const CODEX_OPEN_READBACK_TIMEOUT_MS = 20000;
 const CODEX_OPEN_READBACK_POLL_MS = 500;
-const CODEX_APP_SERVER_THREAD_TIMEOUT_MS = 20000;
 const CODEX_DEEP_LINK_SETTLE_MS = 1200;
 
 const parseArgs = (argv) => {
@@ -43,6 +42,8 @@ const parseArgs = (argv) => {
     newChat: true,
     sendSeedMessage: true,
     goalSeed: true,
+    openOnly: false,
+    nativeHandoff: false,
     _: [],
   };
 
@@ -88,6 +89,14 @@ const parseArgs = (argv) => {
       parsed.goalSeed = false;
       continue;
     }
+    if (arg === "--open-only") {
+      parsed.openOnly = true;
+      continue;
+    }
+    if (arg === "--native-handoff") {
+      parsed.nativeHandoff = true;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
       continue;
@@ -100,6 +109,9 @@ const parseArgs = (argv) => {
   }
   if (!parsed.seedMessage) {
     parsed.seedMessage = parsed.title;
+  }
+  if (parsed.openOnly && parsed.nativeHandoff) {
+    throw new Error("task:start does not allow --open-only together with --native-handoff.");
   }
 
   return parsed;
@@ -117,6 +129,8 @@ const printUsage = () => {
   console.log("  --no-new-chat        Open workspace but skip best-effort new chat trigger");
   console.log("  --no-seed-message    Create new chat but do not auto-send seed message");
   console.log("  --no-goal-seed       Send raw seed message instead of wrapping it in /goal context");
+  console.log("  --open-only          Open exact workspace without prompt/thread; owner sends the next prompt");
+  console.log("  --native-handoff     Register this task for an explicit app-native thread handoff");
 };
 
 const runCommand = (command, args, options = {}) => {
@@ -288,6 +302,16 @@ const buildSkippedOpenInfo = (worktreePath) => ({
   seedMessageRequested: false,
   seedMessageAttempted: false,
   seedMessageSent: false,
+  handoffStatus: "skipped",
+  workspaceOpened: false,
+  composerOpened: false,
+  composerPrefilled: false,
+  threadCreated: false,
+  turnStarted: false,
+  manualSendRequired: false,
+  nativeHandoffRequested: false,
+  nativeHandoffRequired: false,
+  nativeHandoffProjectPath: null,
   warning: null,
 });
 
@@ -332,167 +356,13 @@ const openCodexNewThreadComposer = ({ worktreePath, seedMessage, sendSeedMessage
   };
 };
 
-const createCodexThreadViaAppServer = ({ worktreePath, seedMessage, sendSeedMessage }) =>
-  new Promise((resolve) => {
-    const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-      env: process.env,
-    });
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    let threadId = null;
-
-    const finish = (value) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timeout);
-      if (!child.killed) {
-        child.kill("SIGTERM");
-      }
-      resolve(value);
-    };
-
-    const send = (message) => {
-      if (settled || child.stdin.destroyed || child.stdin.writableEnded) {
-        return false;
-      }
-      try {
-        child.stdin.write(`${JSON.stringify(message)}\n`);
-        return true;
-      } catch (error) {
-        finish({
-          threadId: null,
-          diagnostic: `Codex app-server fallback failed while sending a request: ${error.message}`,
-        });
-        return false;
-      }
-    };
-
-    const timeout = setTimeout(() => {
-      finish({
-        threadId: null,
-        diagnostic: `Codex app-server fallback timed out after ${CODEX_APP_SERVER_THREAD_TIMEOUT_MS}ms.`,
-      });
-    }, CODEX_APP_SERVER_THREAD_TIMEOUT_MS);
-
-    const handleLine = (line) => {
-      if (!line.trim()) {
-        return;
-      }
-      let message = null;
-      try {
-        message = JSON.parse(line);
-      } catch {
-        return;
-      }
-      if (message.id === 1 && message.result) {
-        send({
-          method: "thread/start",
-          id: 2,
-          params: {
-            cwd: worktreePath,
-            experimentalRawEvents: false,
-            persistExtendedHistory: true,
-          },
-        });
-        return;
-      }
-      if (message.id === 2 && message.result?.thread?.id) {
-        threadId = message.result.thread.id;
-        if (sendSeedMessage) {
-          send({
-            method: "turn/start",
-            id: 3,
-            params: {
-              threadId,
-              input: [
-                {
-                  type: "text",
-                  text: seedMessage ?? "",
-                  text_elements: [],
-                },
-              ],
-            },
-          });
-          return;
-        }
-        finish({
-          threadId,
-          diagnostic: "Codex app-server fallback created a thread for the worktree.",
-        });
-        return;
-      }
-      if (message.id === 3 && message.result?.turn) {
-        finish({
-          threadId,
-          diagnostic: "Codex app-server fallback created a thread and started the seed turn.",
-        });
-      }
-      if (message.error) {
-        finish({
-          threadId: null,
-          diagnostic: `Codex app-server fallback failed: ${JSON.stringify(message.error)}`,
-        });
-      }
-    };
-
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk.toString();
-      const lines = stdout.split(/\r?\n/);
-      stdout = lines.pop() ?? "";
-      for (const line of lines) {
-        handleLine(line);
-      }
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString();
-    });
-    child.on("error", (error) => {
-      finish({
-        threadId: null,
-        diagnostic: `Codex app-server fallback failed: ${error.message}`,
-      });
-    });
-    child.stdin.on("error", (error) => {
-      finish({
-        threadId: null,
-        diagnostic: `Codex app-server fallback stdin failed: ${error.message}`,
-      });
-    });
-    child.on("close", () => {
-      if (!settled) {
-        finish({
-          threadId: null,
-          diagnostic: `Codex app-server fallback exited before creating a thread.${stderr ? ` stderr: ${stderr.trim()}` : ""}`,
-        });
-      }
-    });
-
-    send({
-      method: "initialize",
-      id: 1,
-      params: {
-        clientInfo: {
-          name: "gantt-bb-worktree-start",
-          version: "1",
-        },
-        capabilities: {
-          experimentalApi: true,
-        },
-      },
-    });
-  });
-
 export const openCodexDesktop = async ({
   worktreePath,
   requestNewChat,
   sendSeedMessage,
   seedMessage,
   openDeepLink = true,
+  nativeHandoff = false,
 }) => {
   const openCommand = `codex app ${JSON.stringify(worktreePath)}`;
   const notBeforeMs = Date.now() - 1000;
@@ -501,10 +371,9 @@ export const openCodexDesktop = async ({
     stdio: ["ignore", "pipe", "pipe"],
     env: process.env,
   });
-
   const openOk = !appOpen.error && appOpen.status === 0;
   const result = {
-    opened: false,
+    opened: openOk,
     openAttempted: true,
     openStatus: openOk ? "unverified" : "failed",
     openedChat: false,
@@ -516,6 +385,16 @@ export const openCodexDesktop = async ({
     seedMessageRequested: sendSeedMessage && requestNewChat,
     seedMessageAttempted: false,
     seedMessageSent: false,
+    handoffStatus: openOk ? "workspace_opened" : "failed",
+    workspaceOpened: openOk,
+    composerOpened: false,
+    composerPrefilled: false,
+    threadCreated: false,
+    turnStarted: false,
+    manualSendRequired: false,
+    nativeHandoffRequested: nativeHandoff,
+    nativeHandoffRequired: false,
+    nativeHandoffProjectPath: nativeHandoff ? worktreePath : null,
     warning: null,
   };
 
@@ -532,141 +411,64 @@ export const openCodexDesktop = async ({
     deepLinkInfo = openCodexNewThreadComposer({
       worktreePath,
       seedMessage,
-      sendSeedMessage,
+      sendSeedMessage: sendSeedMessage && !nativeHandoff,
     });
     result.openCommand = `${openCommand}; ${deepLinkInfo.command}`;
+    result.composerOpened = deepLinkInfo.ok;
+    result.composerPrefilled = deepLinkInfo.ok && sendSeedMessage && !nativeHandoff;
+    result.seedMessageAttempted = result.composerPrefilled;
+    result.manualSendRequired = result.composerPrefilled;
     if (deepLinkInfo.ok) {
       sleepSync(CODEX_DEEP_LINK_SETTLE_MS);
     }
   }
 
-  if (requestNewChat) {
-    const appleScript = [
-      "on run argv",
-      "  set shouldSend to (item 1 of argv) is equal to \"1\"",
-      "  set seedText to item 2 of argv",
-      'tell application "Codex" to activate',
-      "delay 0.7",
-      'tell application "System Events"',
-      '  if exists process "Codex" then',
-      '    tell process "Codex"',
-      "      set frontmost to true",
-      '      click menu item "New Chat" of menu "File" of menu bar 1',
-      "      delay 0.7",
-      "      if shouldSend then",
-      "        set previousClipboard to the clipboard",
-      "        set the clipboard to seedText",
-      "        delay 0.1",
-      '        keystroke "v" using {command down}',
-      "        delay 0.2",
-      "        key code 36",
-      "        delay 0.1",
-      "        set the clipboard to previousClipboard",
-      "      end if",
-      "    end tell",
-      "  end if",
-      "end tell",
-      "end run",
-    ].join("\n");
-
-    const newChatTrigger = spawnSync(
-      "osascript",
-      [
-        "-e",
-        appleScript,
-        sendSeedMessage ? "1" : "0",
-        seedMessage ?? "",
-      ],
-      {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        env: process.env,
-      },
-    );
-
-    const triggerOk = !newChatTrigger.error && newChatTrigger.status === 0;
-    result.newChatTriggered = triggerOk;
-    if (triggerOk && sendSeedMessage) {
-      result.seedMessageAttempted = true;
-    }
-    if (!triggerOk) {
-      const stderr = newChatTrigger.stderr?.trim() ?? "";
-      const reason = newChatTrigger.error?.message || stderr || `exit ${String(newChatTrigger.status)}`;
-      result.warning =
-        "Workspace opened, but automatic new-chat/message trigger failed. " +
-        `Open a new chat manually in path ${worktreePath}. Reason: ${reason}`;
-    }
-  }
-
+  const exactMessage =
+    requestNewChat && sendSeedMessage && !nativeHandoff ? seedMessage ?? "" : null;
   const readBack = waitForCodexThread({
     cwd: process.cwd(),
     worktreePath,
     notBeforeMs,
-    expectedFirstUserMessage:
-      requestNewChat && sendSeedMessage && result.seedMessageAttempted ? seedMessage ?? "" : null,
+    expectedFirstUserMessage: exactMessage,
   });
-  if (readBack.threadId) {
+  if (readBack.threadId && exactMessage !== null) {
     result.openStatus = "verified";
     result.openedChat = true;
-    result.opened = true;
     result.openThreadId = readBack.threadId;
-    if (result.seedMessageAttempted) {
-      result.seedMessageSent = true;
-    }
-    result.openDiagnostics = result.seedMessageAttempted
-      ? "Codex thread read-back matched the created worktree cwd and first user message."
-      : "Codex thread read-back matched the created worktree cwd.";
+    result.threadCreated = true;
+    result.turnStarted = true;
+    result.seedMessageSent = true;
+    result.manualSendRequired = false;
+    result.handoffStatus = "turn_started_verified";
+    result.openDiagnostics =
+      "Codex thread read-back matched the exact worktree cwd and first user message.";
     return result;
   }
 
-  if (requestNewChat) {
-    const fallback = await createCodexThreadViaAppServer({
-      worktreePath,
-      seedMessage,
-      sendSeedMessage,
-    });
-    if (fallback.threadId) {
-      const fallbackReadBack = waitForCodexThread({
-        cwd: process.cwd(),
-        worktreePath,
-        notBeforeMs,
-        expectedFirstUserMessage:
-          sendSeedMessage ? seedMessage ?? "" : null,
-        breakOnMissingStateDb: false,
-        timeoutMs: 5000,
-      });
-      if (fallbackReadBack.threadId) {
-        result.openStatus = "verified";
-        result.openedChat = true;
-        result.opened = openOk;
-        result.openThreadId = fallbackReadBack.threadId;
-        result.seedMessageAttempted = result.seedMessageAttempted || sendSeedMessage;
-        result.seedMessageSent = Boolean(sendSeedMessage);
-        result.openDiagnostics =
-          "Codex thread read-back matched the created worktree cwd after app-server fallback.";
-        result.warning = null;
-        return result;
-      }
-      result.openDiagnostics = fallbackReadBack.diagnostic ?? fallback.diagnostic;
-    }
-    result.openDiagnostics = [
-      readBack.diagnostic,
-      result.openDiagnostics,
-      deepLinkInfo?.diagnostic,
-      fallback.diagnostic,
-    ]
-      .filter(Boolean)
-      .join(" ");
+  if (nativeHandoff) {
+    result.handoffStatus = "native_handoff_required";
+    result.nativeHandoffRequired = true;
+    result.openDiagnostics =
+      "Workspace opened; an app-native local thread must be created in this exact managed worktree.";
+    result.warning = result.openDiagnostics;
+    return result;
   }
 
-  result.openStatus = "unverified";
+  if (result.composerPrefilled) {
+    result.handoffStatus = "composer_prefilled";
+    result.openDiagnostics = [
+      readBack.diagnostic,
+      deepLinkInfo?.diagnostic,
+      "The prompt is a composer draft only; the owner must send it unless exact persisted read-back proves the turn.",
+    ].filter(Boolean).join(" ");
+    result.warning = result.openDiagnostics;
+    return result;
+  }
+
+  result.handoffStatus = "workspace_opened";
   result.openDiagnostics =
-    result.openDiagnostics ||
-    readBack.diagnostic ||
-    `No Codex thread was observed for cwd ${worktreePath} after a successful codex app launch attempt.`;
-  result.warning =
-    result.warning ??
-    `Workspace open was attempted, but no Codex thread was observed for ${worktreePath}.`;
+    readBack.diagnostic ??
+    `Workspace open was attempted for ${worktreePath}; no exact sent turn was observed.`;
   return result;
 };
 
@@ -768,6 +570,12 @@ export const buildRetryTaskStartCommand = (args) => {
   }
   if (args.goalSeed === false) {
     parts.push("--no-goal-seed");
+  }
+  if (args.openOnly) {
+    parts.push("--open-only");
+  }
+  if (args.nativeHandoff) {
+    parts.push("--native-handoff");
   }
 
   return parts.join(" ");
@@ -1030,11 +838,13 @@ const run = async () => {
 
   const startedSha = runCommand("git", ["rev-parse", "HEAD"], { cwd: worktreePath }).stdout.trim();
   const createdAt = toIsoDateTime(new Date());
-  const effectiveSeedMessage = resolveTaskSeedMessage({
-    title: args.title,
-    seedMessage: args.seedMessage,
-    goalSeed: args.goalSeed,
-  });
+  const effectiveSeedMessage = args.openOnly
+    ? args.seedMessage
+    : resolveTaskSeedMessage({
+      title: args.title,
+      seedMessage: args.seedMessage,
+      goalSeed: args.goalSeed,
+    });
   const seedPreview = buildSeedPreview(effectiveSeedMessage);
   const dbBootstrap = bootstrapWorktreeDb({
     repoRoot,
@@ -1056,6 +866,8 @@ const run = async () => {
     seedMessageSource: args.seedMessage,
     seedMessagePreview: seedPreview,
     goalSeedEnabled: args.goalSeed,
+    openOnly: args.openOnly,
+    nativeHandoffRequested: args.nativeHandoff,
     slug,
     branch,
     baseRef: args.baseRef,
@@ -1184,9 +996,10 @@ const run = async () => {
   const openInfo = args.open
     ? await openCodexDesktop({
       worktreePath,
-      requestNewChat: args.newChat,
-      sendSeedMessage: args.sendSeedMessage,
-      seedMessage: effectiveSeedMessage,
+      requestNewChat: args.openOnly ? false : args.newChat,
+      sendSeedMessage: args.openOnly || args.nativeHandoff ? false : args.sendSeedMessage,
+      seedMessage: args.openOnly || args.nativeHandoff ? "" : effectiveSeedMessage,
+      nativeHandoff: args.nativeHandoff,
     })
     : buildSkippedOpenInfo(worktreePath);
   statePayload.openAttempted = openInfo.openAttempted;
@@ -1195,6 +1008,16 @@ const run = async () => {
   statePayload.openThreadId = openInfo.openThreadId;
   statePayload.openDiagnostics = openInfo.openDiagnostics;
   statePayload.openCommand = openInfo.openCommand;
+  statePayload.handoffStatus = openInfo.handoffStatus;
+  statePayload.workspaceOpened = openInfo.workspaceOpened;
+  statePayload.composerOpened = openInfo.composerOpened;
+  statePayload.composerPrefilled = openInfo.composerPrefilled;
+  statePayload.threadCreated = openInfo.threadCreated;
+  statePayload.turnStarted = openInfo.turnStarted;
+  statePayload.manualSendRequired = openInfo.manualSendRequired;
+  statePayload.nativeHandoffRequested = openInfo.nativeHandoffRequested;
+  statePayload.nativeHandoffRequired = openInfo.nativeHandoffRequired;
+  statePayload.nativeHandoffProjectPath = openInfo.nativeHandoffProjectPath;
   saveTaskState(commonDir, branch, statePayload);
 
   console.log(
@@ -1214,8 +1037,19 @@ const run = async () => {
         openThreadId: openInfo.openThreadId,
         openDiagnostics: openInfo.openDiagnostics,
         openCommand: openInfo.openCommand,
-        nextStep: openInfo.openedChat
+        handoffStatus: openInfo.handoffStatus,
+        workspaceOpened: openInfo.workspaceOpened,
+        composerOpened: openInfo.composerOpened,
+        composerPrefilled: openInfo.composerPrefilled,
+        threadCreated: openInfo.threadCreated,
+        turnStarted: openInfo.turnStarted,
+        manualSendRequired: openInfo.manualSendRequired,
+        nativeHandoffRequired: openInfo.nativeHandoffRequired,
+        nativeHandoffProjectPath: openInfo.nativeHandoffProjectPath,
+        nextStep: openInfo.turnStarted
           ? `Continue in verified Codex chat at ${worktreePath}.`
+          : openInfo.nativeHandoffRequired
+            ? `Create an app-native local thread in the existing managed worktree at ${worktreePath}.`
           : `Continue manually in worktree at ${worktreePath}; Codex chat open status is ${openInfo.openStatus}.`,
       },
       null,

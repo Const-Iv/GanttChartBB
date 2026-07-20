@@ -777,35 +777,41 @@
       "sharePolicy": "required"
     },
     {
-      "id": "starter.conveyor.codex-open-readback",
-      "title": "Codex chat open requires thread read-back",
-      "text": "`task:start` и shared `$worktree-create` не должны считать запуск `codex app <worktreePath>` доказательством открытого Codex-чата. `openedChat=true` допустим только после read-back локального Codex thread state с exact `cwd` нового worktree; при отсутствии matching thread нужно сохранять и показывать `openAttempted`, `openStatus=unverified|failed|skipped`, `openDiagnostics`, `openCommand` и не выдавать успешный статус открытия.",
-      "targetFiles": [
-        "AGENTS.md",
-        ".memory-bank/code-rules.md",
-        ".memory-bank/project-context.md",
-        "CODEX_MEMORY.md",
-        "README.md",
-        ".cursorrules",
-        "CLAUDE.md",
-        "scripts/README.md",
-        "skills/worktree-create/SKILL.md",
-        "scripts/worktree-start.mjs",
-        "scripts/lib/runtime.mjs",
-        "tests/integration/worktree-start-guards.test.mjs"
-      ],
-      "requiredFragments": [
-        "openedChat=true",
-        "read-back локального Codex thread state",
-        "exact `cwd` нового worktree",
-        "openStatus=unverified|failed|skipped",
-        "openDiagnostics",
-        "openCommand"
-      ],
+      "id": "starter.conveyor.goal-seed-handoff",
+      "title": "Task conveyor prepares a self-contained Goal Seed and proves submission",
+      "text": "Goal Seed является стандартным self-contained prompt для task conveyor: цель, исходные project sources, `Definition of Done`, зона влияния, safety boundaries, проверки, UI oracle, governance/eval и stop conditions. `task:start` по умолчанию формирует и сохраняет effective Goal Seed; deep-link `prompt=<effectiveSeed>` означает только заполненный composer draft. Отправленный turn подтверждается persisted exact `cwd + first_user_message` read-back; raw seed допустим только через `--no-goal-seed`.",
+      "targetFiles": ["AGENTS.md", ".memory-bank/code-rules.md", ".memory-bank/project-context.md", ".memory-bank/qa-playbook.md", "CODEX_MEMORY.md", "README.md", ".cursorrules", "CLAUDE.md", "scripts/worktree-start.mjs", "scripts/worktree-start.test.ts"],
+      "requiredFragments": ["Goal Seed", "--no-goal-seed", "buildGoalSeed", "composer draft"],
       "source": {
-        "type": "owner-approved-task",
-        "plan": "plans/2026-06-01-0930-codex-chat-open-verification.md",
-        "importedAt": "2026-06-01T09:30:00.000Z"
+        "type": "starter-rule-share",
+        "starterHead": "7e2ce50367694cec3f29fdc2fb247fea1eb95fce",
+        "importedAt": "2026-07-20T15:30:00.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.conveyor.worktree-create-open-only",
+      "title": "$worktree-create opens the exact worktree without starting a task",
+      "text": "$worktree-create по умолчанию создаёт managed worktree и открывает exact workspace в Codex без `prompt=` и без `codex_app.create_thread`; владелец сам пишет следующую задачу в открытой папке. Только явный owner request стартовать отдельную задачу разрешает `--native-handoff` и app-native local thread в уже созданном managed worktree.",
+      "targetFiles": ["AGENTS.md", ".memory-bank/code-rules.md", ".memory-bank/project-context.md", ".memory-bank/qa-playbook.md", "CODEX_MEMORY.md", "README.md", ".cursorrules", "CLAUDE.md", "scripts/worktree-start.mjs", "scripts/worktree-start.test.ts"],
+      "requiredFragments": ["$worktree-create", "--open-only", "без `prompt=`", "без `codex_app.create_thread`"],
+      "source": {
+        "type": "starter-rule-share",
+        "starterHead": "7e2ce50367694cec3f29fdc2fb247fea1eb95fce",
+        "importedAt": "2026-07-20T15:30:00.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.conveyor.codex-open-readback",
+      "title": "Codex handoff stages require exact thread and turn read-back",
+      "text": "`task:start` различает `workspaceOpened`, `composerPrefilled`, `threadCreated` и `turnStarted`; deep-link `prompt=` доказывает только draft. `turnStarted=true`/`openedChat=true` требуют persisted exact `cwd` и seeded first-message read-back. `--native-handoff` регистрирует existing managed worktree без `prompt=` и возвращает `nativeHandoffRequired=true`; вызывающий Codex-агент может создать app-native local thread только при явном owner request. GUI automation, transient app-server acknowledgement и второй worktree запрещены как fallback.",
+      "targetFiles": ["AGENTS.md", ".memory-bank/code-rules.md", ".memory-bank/project-context.md", ".memory-bank/qa-playbook.md", "CODEX_MEMORY.md", "README.md", ".cursorrules", "CLAUDE.md", "scripts/worktree-start.mjs", "scripts/worktree-start.test.ts"],
+      "requiredFragments": ["workspaceOpened", "composerPrefilled", "threadCreated", "turnStarted", "--native-handoff", "nativeHandoffRequired=true", "openedChat=true", "first user message"],
+      "source": {
+        "type": "starter-rule-share",
+        "starterHead": "7e2ce50367694cec3f29fdc2fb247fea1eb95fce",
+        "importedAt": "2026-07-20T15:30:00.000Z"
       },
       "sharePolicy": "required"
     },
