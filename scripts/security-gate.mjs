@@ -63,7 +63,7 @@ const scanSecrets = () => {
 
 const runAudit = () => {
   const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  const audit = runCommand(npmCommand, ["audit", "--omit=dev", "--audit-level=high", "--json"]);
+  const audit = runCommand(npmCommand, ["audit", "--audit-level=high", "--json"]);
   const output = [audit.stdout, audit.stderr].filter(Boolean).join("\n").trim();
 
   if (audit.status === 0) {
@@ -103,7 +103,7 @@ const main = () => {
 
   const audit = runAudit();
   if (audit.status === "PASS") {
-    console.log("Dependency audit: PASS (high=0, critical=0)");
+    console.log("Dependency audit: PASS (root graph incl. dev; high=0, critical=0)");
     process.exitCode = 0;
     return;
   }

@@ -48,7 +48,9 @@
     "tmp/qa-next-runs/preview-codex%2f20260513-190016-0229-planirovanie-po-byudzhetu/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260513-190016-0229-planirovanie-po-byudzhetu/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260720-132003-b1b9-structured-access-rule-import/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260720-132003-b1b9-structured-access-rule-import/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f20260720-132003-b1b9-structured-access-rule-import/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
