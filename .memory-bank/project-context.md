@@ -14,6 +14,7 @@
 ## Source Of Truth
 
 - Product mission, JTBD, scope, and product invariants: `.memory-bank/product-charter.md`.
+- Structured access and UI-fallback policy: `.memory-bank/connection-access-policy.md`.
 - Codex operating practices adapted from OpenAI guidance: `.memory-bank/codex-operating-playbook.md`.
 - Product architecture and flows: `ARCHITECTURE.md`.
 - Brand and UI styling constraints: `Brandbook/`.

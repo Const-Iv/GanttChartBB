@@ -6,6 +6,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `product-charter.md` is the canonical product mission, JTBD, scope, and success definition for GanttBB. Starter/rule-share automation may compare reusable governance rules, but must preserve this project-specific charter.
 
+`connection-access-policy.md` is the canonical structured-access routing policy: local/connector/API channels precede browser and Computer Use, while GanttBB runtime stays behind project-native adapters.
+
 `ui-design-code.md` is the canonical visual design-code memory for GanttBB frontend surfaces: Business Booster logo treatment, compact work-tool shell, segmented controls, KPI chips, tables, Gantt, workload heatmap, and section-level styling.
 
 `superpowers-routing.md` is the canonical routing memory for using process skills in GanttBB. It defines which Superpowers process skill to use per task type and how to adapt selected Matt Pocock skills ideas without importing a second workflow, while preserving `AGENTS.md`, `.memory-bank/*`, task conveyor, QA playbook, and deploy conveyor as the project source of truth.
