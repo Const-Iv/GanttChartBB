@@ -1,5 +1,32 @@
 # QA implementation log
 
+## 2026-07-20 — Pre-commit normalization preview residue
+
+### Bugfix evidence
+
+- Reproduce: security dependency finish опубликовал task-specific `tmp/qa-next-runs/preview-codex%2f20260720-165246-f735-...` entries в `tsconfig.json`.
+- Root cause: `captureOperationalDocs()` выполнялся до task commit, а `normalizePreviewOnlyTsconfigWorktree()` был доступен только в post-commit reconciliation.
+- Class-level risk: любой `task:qa:agent` мог добавлять новый tracked preview path в каждый последующий task commit; restore старого baseline сохранял накопленный residue.
+- Systemic fix: existing preview classifier теперь вызывается на pre-commit capture boundary и записывает canonical wildcard config, только когда baseline/current эквивалентны после удаления task-specific preview paths.
+- Non-preview `tsconfig` drift не нормализуется и остаётся видимым для обычного commit/blocker flow.
+
+### Deterministic checks
+
+- `npm run task:test -- --run scripts/worktree-operational-docs.test.ts scripts/worktree-doc-conflicts.test.ts`: `2` files, `17/17 PASS`.
+- Regression matrix: historical baseline path, current task path, canonical wildcard preservation и ordinary source diff — PASS.
+- Targeted lint for both helpers/tests: PASS.
+- `npm run qa:security`: full root dependency graph high `0`, critical `0`.
+- `npm run task:qa:agent`: lint, typecheck, `786` tests и build — PASS на Vitest `4.1.10`.
+
+### Rollback
+
+- Revert task commit atomically. Без этого fix новые task-specific preview entries снова могут попадать в task commits.
+
+### Baseline debt changes
+
+- Старые task-specific preview entries удаляются в пользу уже существующих canonical wildcards.
+- Новых исключений нет.
+
 ## 2026-07-20 — Устранение актуальных dev-уязвимостей
 
 ### Связь с charter и scope

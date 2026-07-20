@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-20 17:05:35 — TRIZ_TRIGGER
+- Task ID: 20260720-170346-74ba
+- Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
+- Title: исправить pre-commit preview residue
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","preview","residue","worktreeoperationaldocs","worktreeoperationaldocstest","tsconfig"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"commit"}]}}
+
+## 2026-07-20 17:08:40 — TRIZ_APPLIED
+- Task ID: 20260720-170346-74ba
+- Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
+- Title: исправить pre-commit preview residue
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы 24 (посредник) и 2 (вынесение): semantic preview classifier перенесён на pre-commit boundary и отделяет только task-specific generated paths от реальных tsconfig-изменений; canonical wildcard сохраняет preview types без накопления residue, а любой non-preview drift остаётся видимым и не скрывается.
+- Details: {"applied_at":"2026-07-20 17:08:40"}
+
 ## 2026-07-20 16:59:11 — TRIZ_TRIGGER
 - Task ID: 20260720-165246-f735
 - Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey

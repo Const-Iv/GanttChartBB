@@ -23235,4 +23235,120 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-20 17:01:29
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+- autocommit_applied: true
+- autocommit_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260720-165246-f735 -->
+
+## Task 20260720-170346-74ba — исправить pre-commit preview residue
+<!-- TASK:20260720-170346-74ba -->
+- Task ID: `20260720-170346-74ba`
+- Title: исправить pre-commit preview residue
+- Branch: `codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260720-170346-74ba/gantt-bb-ispravit-pre-commit-preview-residue`
+- Created At: 2026-07-20 17:03:46
+- Base Ref: `origin/main`
+- Start SHA: `df347403df763cebe6c67abd39954ae9f588fe6f`
+
+### START — 2026-07-20 17:03:46
+- task_id: 20260720-170346-74ba
+- title: исправить pre-commit preview residue
+- branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260720-170346-74ba/gantt-bb-ispravit-pre-commit-preview-residue
+- base_ref: origin/main
+- start_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: исправить pre-commit preview residue Задача пользователя: Устранить обнаруженный при security dependency f...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-20 17:05:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-20 17:05:35
+- status: required
+- reasons: historical_recurrence
+- changed_files: scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, tsconfig.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","preview","residue","worktreeoperationaldocs","worktreeoperationaldocstest","tsconfig"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"commit"}]}}
+
+### QA_CHECKPOINT — 2026-07-20 17:05:35
+- status: PASS
+- head_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+- qa_last_pass_at: 2026-07-20 17:05:35
+
+### PREVIEW_READY — 2026-07-20 17:05:36
+- source: qa_cycle
+- status: RUNNING
+- pid: 1815
+- frontend_url: http://localhost:3430/gant
+- backend_url: http://localhost:4430/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-170346-74ba-ispravit-pre-commit-preview-residue-dev-all.log
+- prepared_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+
+### QA_ATTEMPT #2 — 2026-07-20 17:08:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-20 17:08:04
+- status: PASS
+- head_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+- qa_last_pass_at: 2026-07-20 17:08:04
+
+### PREVIEW_READY — 2026-07-20 17:08:05
+- source: qa_cycle
+- status: RUNNING
+- pid: 1815
+- frontend_url: http://localhost:3430/gant
+- backend_url: http://localhost:4430/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260720-170346-74ba-ispravit-pre-commit-preview-residue-dev-all.log
+- prepared_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+
+### TRIZ_APPLIED — 2026-07-20 17:08:40
+- status: applied
+- reasons: historical_recurrence
+- summary: Применены TRIZ-принципы 24 (посредник) и 2 (вынесение): semantic preview classifier перенесён на pre-commit boundary и отделяет только task-specific generated paths от реальных tsconfig-изменений; canonical wildcard сохраняет preview types без накопления residue, а любой non-preview drift остаётся видимым и не скрывается.
+
+### QA_REUSE — 2026-07-20 17:08:40
+- status: PASS
+- head_sha: df347403df763cebe6c67abd39954ae9f588fe6f
+- qa_last_pass_at: 2026-07-20 17:08:04
+
+### COMMIT_PUSH — 2026-07-20 17:08:43
+- qa_status: PASS
+- commit_sha: b0c0e528057202e2b0fa4a82f3fdb8e8cfe04562
+- commit_message: Ver. 5.58 fix: pre-commit preview residue | билд прошел
+- changed_files: scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-20 17:08:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
+- merge_commit_sha: fa0689af9035ed29fcd80ed4812786fe6ec88331
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260720-170346-74ba -->

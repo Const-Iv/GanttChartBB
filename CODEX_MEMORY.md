@@ -104,6 +104,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -112,6 +113,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-20
+  - Context: `task:qa:agent` added task-specific preview type paths to `tsconfig.json`, and `task:finish:core` captured operational docs but committed the preview residue before the existing post-commit normalizer could run.
+  - Root cause pattern: cleanup placed only after the commit boundary cannot prevent generated evidence from entering that commit; restoring a dirty baseline also preserves historical residue.
+  - Prevention rule: Pre-commit operational capture must canonicalize preview-only `tsconfig.json` drift before changed-file selection, replace task-specific entries with existing wildcard entries, and preserve any non-preview config change as blocking/committable work.
+  - Verification check: pre-commit capture regression test starts with historical and current preview paths, retains ordinary source changes, and leaves only canonical preview globs before commit.
 
 - 2026-07-20
   - Context: `task:start --open-only` opened the exact project workspace and populated the Goal Seed in the composer, but the message was not submitted and no persisted task appeared in the project list.
@@ -1071,6 +1078,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 
