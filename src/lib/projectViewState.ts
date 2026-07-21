@@ -98,6 +98,7 @@ const VALID_BOTTLENECK_MODES = new Set<BottleneckMode>(["past_fact", "hybrid_for
 const VALID_BOTTLENECK_PERIOD_KINDS = new Set<BottleneckPastPeriodKind>(["week", "cycle"]);
 const VALID_PERIOD_REPORT_KINDS = new Set<PeriodReportKind>(["day", "week", "cycle", "quarter"]);
 const VALID_TOP_METRICS = new Set<TopMetric>(["balance", "duration", "budget", "cost_per_percent"]);
+const PLANNED_RESOURCE_LOAD_TABS = new Set<HistoryTab>(["gantt", "timeline", "budget", "analytics"]);
 
 const DEFAULT_TABLE_SORTS: Record<string, ProjectViewTableSortState> = {
   analyticsCycles: null,
@@ -174,6 +175,9 @@ export const normalizeGanttTaskNameWidth = (value: unknown): number => {
     Math.min(GANTT_TASK_NAME_WIDTH_MAX, Math.round(value))
   );
 };
+
+export const shouldTabComputePlannedResourceLoad = (tab: HistoryTab): boolean =>
+  PLANNED_RESOURCE_LOAD_TABS.has(tab);
 
 const normalizeTimelineSortMode = (value: unknown, fallback: TimelineSortMode): TimelineSortMode => {
   if (VALID_TIMELINE_SORT_MODES.has(value as TimelineSortMode)) {
