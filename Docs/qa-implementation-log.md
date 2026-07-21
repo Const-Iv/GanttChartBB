@@ -1,5 +1,61 @@
 # QA implementation log
 
+## 2026-07-21 — QA Nightly: brace-expansion advisory drift
+
+### Связь с charter и scope
+
+- Восстановлен доверенный nightly-сигнал безопасной разработки GanttBB без изменений UI, API, SQLite, production dependencies или security policy.
+- Scope ограничен двумя транзитивными root dev/tooling версиями и воспроизводимым lockfile.
+
+### STAR + profile data + repo-RAG
+
+- Situation: GitHub `QA Nightly #153` (`run 29804605012`, `main@2644691a`) прошёл E2E и `44/44` contract tests, затем упал на `qa:security` из-за `GHSA-3jxr-9vmj-r5cp`; coverage/perf не запускались.
+- Task: убрать новый high advisory минимальным совместимым patch без ослабления полного dev-aware audit.
+- Action: сохранены точные parent overrides `minimatch@3.1.5` и `9.0.8`, а их дочерние ветки отдельно подняты на `brace-expansion@1.1.16` и `5.0.7`; lockfile регенерирован штатным npm flow.
+- Result: clean install, dependency graph, targeted security guard и полный локальный `qa:nightly` завершились PASS.
+- Profile data: изменены только `package.json`/`package-lock.json`; runtime/API/DB contracts не менялись; diff — две patch-версии и nested override form.
+- Repo-RAG: найдено прямое historical recurrence в записи `2026-07-20 — Устранение актуальных dev-уязвимостей` и апрельском nightly security advisory incident.
+
+### Class-level analysis
+
+- Defect class: live security-advisory drift в транзитивном dev/tooling graph после предыдущего зелёного scheduled run.
+- Broken invariant: полный root graph должен оставаться без high/critical при каждом новом registry advisory, не теряя прежние parent pins.
+- Shared seam: root npm overrides + lockfile + `scripts/security-gate.mjs` full-graph audit.
+- Fix path: `Systemic fix` через separation by condition для несовместимых `brace-expansion` major-линий.
+
+### Deterministic evidence
+
+1. Baseline:
+- `node --test tests/unit/security-gate.test.mjs`: `1/1 PASS` — dev-only vulnerability остаётся блокирующей.
+- `npm run qa:security`: `FAIL`, `high=1`, fingerprint `GHSA-3jxr-9vmj-r5cp` на `1.1.15` и `5.0.6`.
+
+2. Dependency patch:
+- `npm install --package-lock-only --ignore-scripts`: PASS, root audit `0`.
+- `npm ci && npm --prefix backend ci`: PASS; root `0 vulnerabilities`; backend сохранил отдельный existing low advisory, не входящий в root high/critical gate.
+- `npm ls brace-expansion --all`: только `1.1.16` под `minimatch@3.1.5` и `5.0.7` под `minimatch@9.0.8`.
+- `npm run qa:security`: PASS, `high=0`, `critical=0`.
+
+3. Full nightly:
+- Первая попытка: infra FAIL до открытия браузера — отсутствовал Playwright `chromium_headless_shell-1208` после clean install.
+- Recovery: `npx playwright install chromium` установил exact browser runtime; repo/data не изменялись.
+- Повторный `npm run qa:nightly`: PASS — E2E `4 passed, 1 skipped`; contracts `44/44`; security PASS; critical coverage `82.16%/86.98%/89.63%/92.24%`; critical perf `2/2`.
+
+4. Closing gate:
+- `npm run qa:agent`: PASS — lint, typecheck, `787 passed / 2 skipped`, production build.
+- Remote GitHub `qa-nightly.yml` read-back на опубликованном SHA: PENDING.
+
+### Standing Orders compliance (soft)
+
+- PASS: pre-change explanation, no placeholders, secret redaction, diff-first, no data/function deletion, isolated QA DB cleanup handled by runner.
+
+### Rollback
+
+- Revert task commit целиком и выполнить `npm ci`; не откатывать или ослаблять full-graph `scripts/security-gate.mjs`.
+
+### Baseline debt changes
+
+- Новых исключений нет. Existing backend low advisory не маскировался и не расширял scope root high/critical incident.
+
 ## 2026-07-20 — Pre-commit normalization preview residue
 
 ### Bugfix evidence

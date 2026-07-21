@@ -23482,4 +23482,82 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-20 18:40:35
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2644691a55f7057793dbe27b9390abeacf1fd911
+- autocommit_applied: true
+- autocommit_sha: 2644691a55f7057793dbe27b9390abeacf1fd911
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-20 18:43:06
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-07-20 18:43:06
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 481ddc37796685553b9a3dad90ca35fece2c39fe
+- cleanup_status: skipped
+
 <!-- /TASK:20260720-181636-7788 -->
+
+## Task 20260721-101236-a57d — Исправить QA Nightly brace-expansion security advisory
+<!-- TASK:20260721-101236-a57d -->
+- Task ID: `20260721-101236-a57d`
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Branch: `codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260721-101236-a57d/gantt-bb-ispravit-qa-nightly-brace-expansion-security-adv`
+- Created At: 2026-07-21 10:12:36
+- Base Ref: `origin/main`
+- Start SHA: `2644691a55f7057793dbe27b9390abeacf1fd911`
+
+### START — 2026-07-21 10:12:36
+- task_id: 20260721-101236-a57d
+- title: Исправить QA Nightly brace-expansion security advisory
+- branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260721-101236-a57d/gantt-bb-ispravit-qa-nightly-brace-expansion-security-adv
+- base_ref: origin/main
+- start_sha: 2644691a55f7057793dbe27b9390abeacf1fd911
+- seed_message_preview: сделай: исправить падение QA Nightly run 29804605012 из-за GHSA-3jxr-9vmj-r5cp, обновить уязвимые транзитивные brace-expansion 1.1.15 и 5.0.6 минимально, не ослаблять security gate...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-07-21 10:32:45
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, package-lock.json, package.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","brace","expansion","security","advisory","codexmemory","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+### QA_ATTEMPT #1 — 2026-07-21 10:32:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-21 10:32:48
+- qa_status: PASS
+- commit_sha: fd44aa6736e41c66698fab82d8e6c8065145e921
+- commit_message: Ver. 5.62 fix: qa nightly brace-expansion security advisory | билд прошел
+- changed_files: package-lock.json, package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-21 10:32:51
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- merge_commit_sha: f37c1be73ee0163517c1653d2c576dfdc4112c5a
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260721-101236-a57d -->

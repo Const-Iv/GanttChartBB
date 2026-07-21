@@ -105,6 +105,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -113,6 +114,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-21
+  - Context: `QA Nightly` стал красным через сутки после полного dev/tooling audit hardening, потому что npm registry опубликовал новый high advisory для двух транзитивных `brace-expansion` major-линий.
+  - Root cause pattern: Live advisory drift может сделать неизменившийся lockfile небезопасным между двумя scheduled runs; один глобальный override опасен, когда разные parent chains требуют несовместимые major-линии.
+  - Prevention rule: Для advisory в нескольких major-линиях использовать nested npm overrides по parent condition и сохранять прежний точный parent pin через ключ `"."`; после patch обязательно выполнять clean install, full `qa:nightly` и удалённый GitHub read-back, не ослабляя dev-aware audit.
+  - Verification check: `npm ls brace-expansion --all` показывает только `1.1.16` и `5.0.7` при parent `minimatch@3.1.5/9.0.8`; `npm run qa:security`, `npm run qa:nightly`, `npm run qa:agent` PASS.
 
 - 2026-07-20
   - Context: `task:qa:agent` added task-specific preview type paths to `tsconfig.json`, and `task:finish:core` captured operational docs but committed the preview residue before the existing post-commit normalizer could run.
@@ -1078,6 +1085,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-21 10:25:00 — TRIZ_TRIGGER
+- Task ID: 20260721-101236-a57d
+- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Новый high advisory повторил класс nightly security drift через сутки после полного dev/tooling audit hardening.
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["qa-nightly","security","advisory","brace-expansion","dev-tooling"],"matches":[{"source":"Docs/qa-implementation-log.md 2026-07-20 dev vulnerabilities","token":"dev-tooling"},{"source":"CODEX_MEMORY.md 2026-04-15 Next advisory","token":"advisory"}]}}
+
+## 2026-07-21 10:25:30 — TRIZ_APPLIED
+- Task ID: 20260721-101236-a57d
+- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип 3 «локальное качество» / separation by condition: несовместимые major-линии `brace-expansion` исправлены независимыми nested overrides, а ключ `"."` сохранил прежние parent pins `minimatch`, поэтому строгий audit восстановлен без обновления основного tooling stack.
+- Details: {"applied_at":"2026-07-21 10:25:30","verification":["npm ls brace-expansion --all","npm run qa:security","npm run qa:nightly"]}
+
+## 2026-07-21 10:32:45 — TRIZ_TRIGGER
+- Task ID: 20260721-101236-a57d
+- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","brace","expansion","security","advisory","codexmemory","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
 ## 2026-07-20 18:37:49 — TRIZ_TRIGGER
 - Task ID: 20260720-181636-7788
 - Branch: codex/20260720-181636-7788-goal-seed-staged-handoff-rules
