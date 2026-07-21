@@ -1006,6 +1006,135 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
   });
 });
 
+test("PR smoke: Budget planned load is exact on first open and stable across tabs", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") {
+      runtimeErrors.push(message.text());
+    }
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить Budget QA state без projectId.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) {
+      throw new Error("QA_BACKEND_ORIGIN is required for Budget planned-load smoke.");
+    }
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loadResponse = await request.get(stateUrl);
+    expect(loadResponse.ok()).toBe(true);
+    const initialPayload = (await loadResponse.json()) as {
+      state?: Record<string, unknown>;
+      viewState?: Record<string, unknown> | null;
+    };
+    const projectStartDate = "2026-01-05T00:00:00.000Z";
+    const saveResponse = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...(initialPayload.state ?? {}),
+          projectStartDate,
+          groups: [
+            {
+              id: "qa-budget-group",
+              name: "QA Budget Group",
+              color: "#FFD200",
+              isCollapsed: false,
+              order: 0,
+            },
+          ],
+          resources: [
+            {
+              id: "qa-budget-resource",
+              firstName: "QA",
+              lastName: "Budget Resource",
+              nickname: "",
+              telegramTag: "",
+              roleId: null,
+              color: "#FFD200",
+              maxUnits: 40,
+              hourlyRate: 10,
+              isActive: true,
+            },
+          ],
+          resourceLoads: [
+            {
+              id: "qa-budget-load",
+              resourceId: "qa-budget-resource",
+              effectiveDate: projectStartDate,
+              maxUnits: 40,
+            },
+          ],
+          resourceCalendars: [
+            {
+              resourceId: "qa-budget-resource",
+              workingDays: [1, 2, 3, 4, 5],
+              workingHoursPerDay: 8,
+              exceptions: [],
+            },
+          ],
+          tasksData: [
+            {
+              id: "qa-budget-task",
+              name: "QA Budget Task",
+              startDate: projectStartDate,
+              duration: 2,
+              dependencies: [],
+              status: "in_progress",
+              groupId: "qa-budget-group",
+              parentId: null,
+              isParent: false,
+              isMilestone: false,
+              isCollapsed: false,
+              level: 0,
+              order: 0,
+              work: 8,
+              progress: 25,
+            },
+          ],
+          assignments: [
+            {
+              taskId: "qa-budget-task",
+              resourceId: "qa-budget-resource",
+              units: 100,
+              actualHours: 1,
+              actualDaily: { "2026-01-05": 1 },
+            },
+          ],
+        },
+        viewState: {
+          ...(initialPayload.viewState ?? {}),
+          activeTab: "budget",
+        },
+      },
+    });
+    expect(saveResponse.ok()).toBe(true);
+
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    await expect(page.getByTestId("project-tab-budget")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("budget-planned-load-status-pending")).toBeHidden({ timeout: 30_000 });
+
+    const hoursSummary = page.getByTestId("budget-summary-hours");
+    await expect(hoursSummary).toContainText("План на дату");
+    await expect(hoursSummary).toContainText("8:00");
+    await expect(hoursSummary).toContainText("1:00");
+    await expect(hoursSummary).toContainText("-7:00");
+    const initialHoursSummary = await hoursSummary.textContent();
+    expect(initialHoursSummary).not.toBeNull();
+
+    await openGanttTab(page);
+    await openTimelineTab(page);
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("heading", { name: "Budget" })).toBeVisible();
+    await expect(page.getByTestId("budget-planned-load-status-pending")).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId("budget-summary-hours")).toHaveText(initialHoursSummary ?? "");
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
 test.fixme("PR smoke: payment import resolves shuffled columns and applies import", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     await switchProjectTabForQa(page, workspace, "budget");

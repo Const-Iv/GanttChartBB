@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
+  shouldTabComputePlannedResourceLoad,
 } from "@/lib/projectViewState";
 
 describe("projectViewState", () => {
@@ -104,5 +105,13 @@ describe("projectViewState", () => {
     });
 
     expect(normalized.activeTab).toBe("gantt");
+  });
+
+  it("treats budget as a planned-load consumer alongside canonical schedule tabs", () => {
+    expect(shouldTabComputePlannedResourceLoad("gantt")).toBe(true);
+    expect(shouldTabComputePlannedResourceLoad("timeline")).toBe(true);
+    expect(shouldTabComputePlannedResourceLoad("budget")).toBe(true);
+    expect(shouldTabComputePlannedResourceLoad("analytics")).toBe(true);
+    expect(shouldTabComputePlannedResourceLoad("planning")).toBe(false);
   });
 });

@@ -185,6 +185,10 @@ import {
   type PlannedResourceLoadSnapshot,
 } from "@/lib/schedule/plannedResourceLoadSnapshot";
 import {
+  resolvePlannedResourceLoadPresentationState,
+  type PlannedResourceLoadComputationStatus,
+} from "@/lib/schedule/plannedResourceLoadPresentation";
+import {
   type PlannedResourceLoadWorkerRequest,
   type PlannedResourceLoadWorkerResponse,
 } from "@/lib/schedule/plannedResourceLoadWorker";
@@ -273,8 +277,9 @@ import {
   GANTT_TASK_NAME_WIDTH_DEFAULT,
   GANTT_TASK_NAME_WIDTH_MAX,
   GANTT_TASK_NAME_WIDTH_MIN,
-  normalizePersistedProjectViewState,
   normalizeGanttTaskNameWidth,
+  normalizePersistedProjectViewState,
+  shouldTabComputePlannedResourceLoad,
   type GanttPresentationMode,
   type GanttTimelineScale,
   type PersistedProjectViewState,
@@ -891,8 +896,6 @@ const createEmptyScenarioMetrics = (projectStartDate: Date): ScenarioMetrics => 
   forecastDurationDays: 1,
   forecastCalendarDurationDays: 1,
 });
-
-type PlannedResourceLoadComputationStatus = "fresh" | "stale" | "computing" | "error";
 
 type PlannedResourceLoadComputationState = {
   status: PlannedResourceLoadComputationStatus;
@@ -8431,7 +8434,7 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!isStateReady) return;
-    if (activeTab !== "gantt" && activeTab !== "timeline" && activeTab !== "analytics") return;
+    if (!shouldTabComputePlannedResourceLoad(activeTab)) return;
 
     const requestId = `planned-load-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const hadAllocation = Boolean(plannedResourceLoadStateRef.current.allocation);
@@ -16334,6 +16337,16 @@ function ProjectApp() {
   }, [serviceExpenses]);
 
   const isBudgetTabActive = activeTab === "budget";
+  const budgetHasExactPlannedLoad = isBudgetTabActive && Boolean(plannedResourceLoadState.allocation);
+  const budgetPlannedLoadSummaryState = useMemo(
+    () =>
+      resolvePlannedResourceLoadPresentationState({
+        isConsumerActive: isBudgetTabActive,
+        hasAllocation: budgetHasExactPlannedLoad,
+        status: plannedResourceLoadState.status,
+      }),
+    [budgetHasExactPlannedLoad, isBudgetTabActive, plannedResourceLoadState.status]
+  );
   const budgetRows = useMemo(() => {
     if (!isBudgetTabActive) return [];
     const assignmentsByTask = new Map<string, TaskAssignment[]>();
@@ -16412,25 +16425,22 @@ function ProjectApp() {
 
   const budgetSummary = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyBudgetSummary();
+    const canUseExactPlannedLoad = budgetHasExactPlannedLoad;
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
     const cutoffTime = budgetComparisonCutoffDate.getTime();
     const isOnOrBeforeCutoff = (date: Date) => normalizeDate(date).getTime() <= cutoffTime;
     const getPlannedHoursToDate = (row: BudgetDetailRow) => {
+      if (!canUseExactPlannedLoad) return 0;
       const resourceLoad = taskResourceLoadMap.get(row.task.id)?.get(row.resource.id);
-      if (!resourceLoad || Object.keys(resourceLoad).length === 0) {
-        return isOnOrBeforeCutoff(row.date) ? row.plannedHours : 0;
-      }
-      return Object.entries(resourceLoad).reduce((sum, [dateKey, hours]) => {
+      return Object.entries(resourceLoad ?? {}).reduce((sum, [dateKey, hours]) => {
         if (!Number.isFinite(hours) || hours <= 0) return sum;
         return isOnOrBeforeCutoff(parseDateKey(dateKey)) ? sum + hours : sum;
       }, 0);
     };
     const getPlannedCostToDate = (row: BudgetDetailRow) => {
+      if (!canUseExactPlannedLoad) return 0;
       const resourceLoad = taskResourceLoadMap.get(row.task.id)?.get(row.resource.id);
-      if (!resourceLoad || Object.keys(resourceLoad).length === 0) {
-        return isOnOrBeforeCutoff(row.date) ? row.plannedCost : 0;
-      }
-      return Object.entries(resourceLoad).reduce((sum, [dateKey, hours]) => {
+      return Object.entries(resourceLoad ?? {}).reduce((sum, [dateKey, hours]) => {
         if (!Number.isFinite(hours) || hours <= 0) return sum;
         const date = parseDateKey(dateKey);
         return isOnOrBeforeCutoff(date) ? sum + hours * getResourceRateForDate(row.resource.id, date) : sum;
@@ -16459,18 +16469,20 @@ function ProjectApp() {
 
       totalProjectPlan += row.plannedCost;
       totalProjectPlanHours += row.plannedHours;
-      totalPlan += plannedCostToDate;
       totalActual += actualCostToDate;
-      totalPlanHours += plannedHoursToDate;
       totalActualHours += actualHoursToDate;
       if (!totalsByGroup.has(row.task.groupId)) {
         totalsByGroup.set(row.task.groupId, { plan: 0, actual: 0, planHours: 0, actualHours: 0 });
       }
       const groupTotal = totalsByGroup.get(row.task.groupId)!;
-      groupTotal.plan += plannedCostToDate;
       groupTotal.actual += actualCostToDate;
-      groupTotal.planHours += plannedHoursToDate;
       groupTotal.actualHours += actualHoursToDate;
+      if (canUseExactPlannedLoad) {
+        totalPlan += plannedCostToDate;
+        totalPlanHours += plannedHoursToDate;
+        groupTotal.plan += plannedCostToDate;
+        groupTotal.planHours += plannedHoursToDate;
+      }
     });
 
     let servicePlanToDate = 0;
@@ -16485,7 +16497,9 @@ function ProjectApp() {
         serviceActualToDate += expense.amount;
       }
     });
-    totalPlan += servicePlanToDate;
+    if (canUseExactPlannedLoad) {
+      totalPlan += servicePlanToDate;
+    }
     totalActual += serviceActualToDate;
 
     const groupRows = groups
@@ -16502,9 +16516,9 @@ function ProjectApp() {
           variance: totals.actual - totals.plan,
         };
       })
-      .filter(row => row.plan > 0 || row.actual > 0);
+      .filter(row => row.actual > 0 || (canUseExactPlannedLoad && row.plan > 0));
 
-    if (servicePlanToDate > 0 || serviceActualToDate > 0) {
+    if (serviceActualToDate > 0 || (canUseExactPlannedLoad && servicePlanToDate > 0)) {
       const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
       groupRows.push({
         group: {
@@ -16514,7 +16528,7 @@ function ProjectApp() {
           isCollapsed: false,
           order: maxOrder + 1,
         },
-        plan: servicePlanToDate,
+        plan: canUseExactPlannedLoad ? servicePlanToDate : 0,
         actual: serviceActualToDate,
         planHours: 0,
         actualHours: 0,
@@ -16534,6 +16548,7 @@ function ProjectApp() {
     };
   }, [
     budgetComparisonCutoffDate,
+    budgetHasExactPlannedLoad,
     budgetRows,
     groups,
     getResourceRateForDate,
@@ -24204,6 +24219,33 @@ function ProjectApp() {
               className="grid grid-cols-1 gap-3 xl:grid-cols-3"
               data-testid="budget-domain-summary"
             >
+              {budgetPlannedLoadSummaryState === "pending" && (
+                <div
+                  className="xl:col-span-3 rounded-lg border border-brand-yellow/40 bg-brand-yellow/10 px-4 py-3 text-xs text-brand-black/70"
+                  data-testid="budget-planned-load-status-pending"
+                >
+                  Канонический план на дату пересчитывается. Пока расчёт не завершён, точные значения плана и дельты скрыты.
+                </div>
+              )}
+              {budgetPlannedLoadSummaryState === "refreshing" && (
+                <div
+                  className="xl:col-span-3 rounded-lg border border-brand-gray/70 bg-surface-muted/70 px-4 py-3 text-xs text-brand-black/70"
+                  data-testid="budget-planned-load-status-refreshing"
+                >
+                  Показаны последние точные значения. Идёт обновление канонического плана на дату.
+                </div>
+              )}
+              {budgetPlannedLoadSummaryState === "error" && (
+                <div
+                  className="xl:col-span-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+                  data-testid="budget-planned-load-status-error"
+                >
+                  {budgetHasExactPlannedLoad
+                    ? "Показаны последние точные значения. Обновить канонический план на дату не удалось."
+                    : "Точный план на дату недоступен. Канонический расчёт завершился с ошибкой."}
+                  {plannedResourceLoadState.error ? ` ${plannedResourceLoadState.error}` : ""}
+                </div>
+              )}
               <div className="bb-kpi-card px-4 py-3" data-testid="budget-summary-hours">
                 <div className="flex items-center justify-between gap-3 border-b border-brand-gray/70 pb-2">
                   <div className="text-xs font-semibold text-brand-black">Часы</div>
@@ -24216,7 +24258,9 @@ function ProjectApp() {
                   </div>
                   <div className="flex items-baseline justify-between gap-3 py-2">
                     <div className="text-[10px] text-brand-black/60">План на дату</div>
-                    <div className="bb-kpi-value text-right">{formatHoursValue(budgetSummary.totalPlanHours)}</div>
+                    <div className="bb-kpi-value text-right">
+                      {budgetHasExactPlannedLoad ? formatHoursValue(budgetSummary.totalPlanHours) : "—"}
+                    </div>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 py-2">
                     <div className="text-[10px] text-brand-black/60">Факт на дату</div>
@@ -24229,14 +24273,14 @@ function ProjectApp() {
                     </div>
                     <div
                       className={`text-right text-lg font-semibold ${
-                        budgetSummaryHoursDelta > 0
+                        budgetHasExactPlannedLoad && budgetSummaryHoursDelta > 0
                           ? "text-red-600"
-                          : budgetSummaryHoursDelta < 0
+                          : budgetHasExactPlannedLoad && budgetSummaryHoursDelta < 0
                             ? "text-green-600"
                             : "text-brand-black"
                       }`}
                     >
-                      {formatDeltaHoursValue(budgetSummaryHoursDelta)}
+                      {budgetHasExactPlannedLoad ? formatDeltaHoursValue(budgetSummaryHoursDelta) : "—"}
                     </div>
                   </div>
                 </div>
@@ -24253,7 +24297,9 @@ function ProjectApp() {
                   </div>
                   <div className="flex items-baseline justify-between gap-3 py-2">
                     <div className="text-[10px] text-brand-black/60">План на дату</div>
-                    <div className="bb-kpi-value text-right">{formatMoney(budgetSummary.totalPlan)}</div>
+                    <div className="bb-kpi-value text-right">
+                      {budgetHasExactPlannedLoad ? formatMoney(budgetSummary.totalPlan) : "—"}
+                    </div>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 py-2">
                     <div className="text-[10px] text-brand-black/60">Начислено на дату</div>
@@ -24266,14 +24312,14 @@ function ProjectApp() {
                     </div>
                     <div
                       className={`text-right text-lg font-semibold ${
-                        budgetSummary.totalVariance > 0
+                        budgetHasExactPlannedLoad && budgetSummary.totalVariance > 0
                           ? "text-red-600"
-                          : budgetSummary.totalVariance < 0
+                          : budgetHasExactPlannedLoad && budgetSummary.totalVariance < 0
                             ? "text-green-600"
                             : "text-brand-black"
                       }`}
                     >
-                      {formatMoney(budgetSummary.totalVariance)}
+                      {budgetHasExactPlannedLoad ? formatMoney(budgetSummary.totalVariance) : "—"}
                     </div>
                   </div>
                 </div>
@@ -24375,18 +24421,18 @@ function ProjectApp() {
                         <span className="text-brand-black">{row.group.name}</span>
                       </div>
                       <div className="flex items-center gap-4 text-brand-black/70">
-                        <span>План: {formatMoney(row.plan)}</span>
+                        <span>План: {budgetHasExactPlannedLoad ? formatMoney(row.plan) : "—"}</span>
                         <span>Начислено: {formatMoney(row.actual)}</span>
                         <span
                           className={
-                            row.variance > 0
+                            budgetHasExactPlannedLoad && row.variance > 0
                               ? "text-red-600"
-                              : row.variance < 0
+                              : budgetHasExactPlannedLoad && row.variance < 0
                               ? "text-green-600"
                               : "text-brand-black/70"
                           }
                         >
-                          Δ {formatMoney(row.variance)}
+                          Δ {budgetHasExactPlannedLoad ? formatMoney(row.variance) : "—"}
                         </span>
                       </div>
                     </div>

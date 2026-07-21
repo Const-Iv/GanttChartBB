@@ -111,4 +111,50 @@ describe("Budget tab UI contracts", () => {
     expect(source).toContain('"budget-date-range-filter"');
     expect(source).toContain('"budget-multi-value-filter"');
   });
+
+  it("shows explicit planned-load status states in the budget summary instead of silent approximate fallback", () => {
+    const source = pageSource();
+    const budgetTabIndex = source.indexOf('data-project-panel="budget"');
+    const summaryIndex = source.indexOf('data-testid="budget-domain-summary"', budgetTabIndex);
+
+    expect(summaryIndex).toBeGreaterThan(budgetTabIndex);
+    expect(source.indexOf('data-testid="budget-planned-load-status-pending"', budgetTabIndex)).toBeGreaterThan(
+      budgetTabIndex
+    );
+    expect(source.indexOf('data-testid="budget-planned-load-status-refreshing"', budgetTabIndex)).toBeGreaterThan(
+      budgetTabIndex
+    );
+    expect(source.indexOf('data-testid="budget-planned-load-status-error"', budgetTabIndex)).toBeGreaterThan(
+      budgetTabIndex
+    );
+    expect(source.indexOf("Канонический план на дату пересчитывается", budgetTabIndex)).toBeGreaterThan(
+      budgetTabIndex
+    );
+    expect(source.indexOf("Показаны последние точные значения", budgetTabIndex)).toBeGreaterThan(budgetTabIndex);
+    expect(source.indexOf("Точный план на дату недоступен", budgetTabIndex)).toBeGreaterThan(budgetTabIndex);
+    expect(source).toContain("resolvePlannedResourceLoadPresentationState({");
+    expect(source).not.toContain("return isOnOrBeforeCutoff(row.date) ? row.plannedHours : 0;");
+    expect(source).not.toContain("return isOnOrBeforeCutoff(row.date) ? row.plannedCost : 0;");
+  });
+
+  it("keeps actual group accrual visible while exact group plan and delta are unavailable", () => {
+    const source = pageSource();
+    const groupSummaryIndex = source.indexOf("Свод по группам (план на дату / начислено)");
+
+    expect(groupSummaryIndex).toBeGreaterThanOrEqual(0);
+    expect(source.indexOf('План: {budgetHasExactPlannedLoad ? formatMoney(row.plan) : "—"}', groupSummaryIndex)).toBeGreaterThan(
+      groupSummaryIndex
+    );
+    expect(source.indexOf("Начислено: {formatMoney(row.actual)}", groupSummaryIndex)).toBeGreaterThan(groupSummaryIndex);
+    expect(source.indexOf('Δ {budgetHasExactPlannedLoad ? formatMoney(row.variance) : "—"}', groupSummaryIndex)).toBeGreaterThan(
+      groupSummaryIndex
+    );
+  });
+
+  it("uses the shared planned-load tab policy instead of an inline tab allowlist", () => {
+    const source = pageSource();
+
+    expect(source).toContain("shouldTabComputePlannedResourceLoad(activeTab)");
+    expect(source).not.toContain('activeTab !== "gantt" && activeTab !== "timeline" && activeTab !== "analytics"');
+  });
 });
