@@ -1,5 +1,13 @@
 # QA implementation log
 
+## 2026-07-21 — QA Nightly remote closure
+
+- Published main SHA: `5f55b72e1e69894b6855fd1e52e5f83c0ba82cc6`.
+- GitHub workflow: `QA Nightly #154`, run `29810960977`, event `workflow_dispatch`.
+- Read-back: `conclusion=success`; `qa-nightly`, `actions-security`, `workflow-lint` completed successfully.
+- Main job evidence: install, Playwright Chromium, full nightly E2E, contract parity, security baseline, critical coverage and critical performance all PASS.
+- Non-blocking annotation: workflow-lint cache restore did not find `go.mod`; the job itself completed successfully.
+
 ## 2026-07-21 — QA Nightly: brace-expansion advisory drift
 
 ### Связь с charter и scope
