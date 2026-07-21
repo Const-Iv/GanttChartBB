@@ -23569,4 +23569,144 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-21 10:38:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+- autocommit_applied: true
+- autocommit_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-21 10:39:26
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-21 10:39:26
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: fd44aa6736e41c66698fab82d8e6c8065145e921
+- cleanup_status: done
+
 <!-- /TASK:20260721-101236-a57d -->
+
+## Task 20260721-160503-b476 — Исправить расхождение Budget после импорта Time Doctor
+<!-- TASK:20260721-160503-b476 -->
+- Task ID: `20260721-160503-b476`
+- Title: Исправить расхождение Budget после импорта Time Doctor
+- Branch: `codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260721-160503-b476/gantt-bb-ispravit-rashozhdenie-budget-posle-importa-time`
+- Created At: 2026-07-21 16:05:04
+- Base Ref: `origin/main`
+- Start SHA: `b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b`
+
+### START — 2026-07-21 16:05:04
+- task_id: 20260721-160503-b476
+- title: Исправить расхождение Budget после импорта Time Doctor
+- branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260721-160503-b476/gantt-bb-ispravit-rashozhdenie-budget-posle-importa-time
+- base_ref: origin/main
+- start_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить расхождение Budget после импорта Time Doctor Задача пользователя: Проверь приложенные CSV Time D...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-21 16:34:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-21 16:36:40
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","расхождение","budget","после","импорта","doctor","pagebudgetuitest","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"после"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"после"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"после"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"после"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"после"}]}}
+
+### QA_CHECKPOINT — 2026-07-21 16:36:40
+- status: PASS
+- head_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+- qa_last_pass_at: 2026-07-21 16:36:40
+
+### PREVIEW_READY — 2026-07-21 16:36:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 87906
+- frontend_url: http://localhost:3465/gant
+- backend_url: http://localhost:4465/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time-dev-all.log
+- prepared_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+
+### QA_ATTEMPT #2 — 2026-07-21 16:50:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-21 16:53:43
+- status: PASS
+- head_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+- qa_last_pass_at: 2026-07-21 16:53:43
+
+### PREVIEW_READY — 2026-07-21 16:53:43
+- source: qa_cycle
+- status: RUNNING
+- pid: 87906
+- frontend_url: http://localhost:3465/gant
+- backend_url: http://localhost:4465/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time-dev-all.log
+- prepared_sha: b8917579b1be76d2fbecba8607d3ef2bcb8bdb6b
+
+### TRIZ_APPLIED — 2026-07-21 18:10:50
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Budget включён в общий planned-load worker; silent fallback заменён явными pending/refreshing/error состояниями, а регрессия закрыта unit и browser guard.
+
+### QA_ATTEMPT #3 — 2026-07-21 18:11:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-21 18:11:20
+- qa_status: PASS
+- commit_sha: 1858a5049bc75554072f25108315e2c8c2d95628
+- commit_message: Ver. 5.65 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-21 18:11:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
+- merge_commit_sha: 42971472493f2060c38573efbc6732390135b448
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260721-160503-b476 -->

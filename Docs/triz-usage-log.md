@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-21 16:36:40 — TRIZ_TRIGGER
+- Task ID: 20260721-160503-b476
+- Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
+- Title: Исправить расхождение Budget после импорта Time Doctor
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","расхождение","budget","после","импорта","doctor","pagebudgetuitest","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"после"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"после"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"после"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"после"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"после"}]}}
+
+## 2026-07-21 18:10:50 — TRIZ_APPLIED
+- Task ID: 20260721-160503-b476
+- Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
+- Title: Исправить расхождение Budget после импорта Time Doctor
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Budget включён в общий planned-load worker; silent fallback заменён явными pending/refreshing/error состояниями, а регрессия закрыта unit и browser guard.
+- Details: {"applied_at":"2026-07-21 18:10:50"}
+
 ## 2026-07-21 10:25:00 — TRIZ_TRIGGER
 - Task ID: 20260721-101236-a57d
 - Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
