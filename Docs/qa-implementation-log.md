@@ -1,5 +1,13 @@
 # QA implementation log
 
+## 2026-07-22 — QA Nightly sharp advisory remote closure
+
+- Published main SHA: `8591046fcb27eea2d3c44157a34ae28a3cb21999` (contains task commit `e376043551d7c62698b8fb4db36fa1f3099ceb41`).
+- GitHub workflow: run `29904918166`, event `workflow_dispatch`.
+- Read-back: `conclusion=success`; `qa-nightly`, `actions-security`, `workflow-lint` completed successfully.
+- Main job evidence: clean dependency install, Playwright Chromium, full nightly E2E, contract parity, security baseline, critical coverage and critical performance all PASS.
+- Security result: patched `next@16.2.6 -> sharp@0.35.3` graph passed the unchanged full-root high/critical gate on GitHub Linux runner.
+
 ## 2026-07-22 — QA Nightly: sharp/libvips advisory drift
 
 ### Связь с charter и scope
