@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-22 11:25:39 — TRIZ_TRIGGER
+- Task ID: 20260722-111746-0493
+- Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
+- Title: Исправить QA Nightly sharp security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","sharp","security","advisory","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+## 2026-07-22 11:36:53 — TRIZ_APPLIED
+- Task ID: 20260722-111746-0493
+- Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
+- Title: Исправить QA Nightly sharp security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип separation by condition: override ограничен веткой next@16.2.6 -> sharp@0.35.3; downgrade Next и ослабление security gate исключены; совместимость подтверждена clean install, native transform, full nightly и qa:agent.
+- Details: {"applied_at":"2026-07-22 11:36:53","verification":["clean install","sharp native transform","qa:security","qa:nightly","qa:agent"]}
+
 ## 2026-07-21 16:36:40 — TRIZ_TRIGGER
 - Task ID: 20260721-160503-b476
 - Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time

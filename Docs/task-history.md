@@ -23709,4 +23709,96 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-21 18:12:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0289109fa0a166256314231d562698d9941918c2
+- autocommit_applied: true
+- autocommit_sha: 0289109fa0a166256314231d562698d9941918c2
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260721-160503-b476 -->
+
+## Task 20260722-111746-0493 — Исправить QA Nightly sharp security advisory
+<!-- TASK:20260722-111746-0493 -->
+- Task ID: `20260722-111746-0493`
+- Title: Исправить QA Nightly sharp security advisory
+- Branch: `codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260722-111746-0493/gantt-bb-ispravit-qa-nightly-sharp-security-advisory`
+- Created At: 2026-07-22 11:17:47
+- Base Ref: `origin/main`
+- Start SHA: `0289109fa0a166256314231d562698d9941918c2`
+
+### START — 2026-07-22 11:17:47
+- task_id: 20260722-111746-0493
+- title: Исправить QA Nightly sharp security advisory
+- branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260722-111746-0493/gantt-bb-ispravit-qa-nightly-sharp-security-advisory
+- base_ref: origin/main
+- start_sha: 0289109fa0a166256314231d562698d9941918c2
+- seed_message_preview: Исправь падение QA Nightly run 29894338385 из-за GHSA-f88m-g3jw-g9cj в цепочке next 16.2.6 -> sharp 0.34.5. Используй минимальный безопасный dependency override без downgrade Next ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-22 11:25:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-22 11:25:39
+- status: required
+- reasons: historical_recurrence
+- changed_files: package-lock.json, package.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","sharp","security","advisory","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+### QA_CHECKPOINT — 2026-07-22 11:25:39
+- status: PASS
+- head_sha: 0289109fa0a166256314231d562698d9941918c2
+- qa_last_pass_at: 2026-07-22 11:25:39
+
+### PREVIEW_READY — 2026-07-22 11:25:40
+- source: qa_cycle
+- status: RUNNING
+- pid: 70654
+- frontend_url: http://localhost:3345/gant
+- backend_url: http://localhost:4345/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory-dev-all.log
+- prepared_sha: 0289109fa0a166256314231d562698d9941918c2
+
+### TRIZ_APPLIED — 2026-07-22 11:36:53
+- status: applied
+- reasons: historical_recurrence
+- summary: Применён принцип separation by condition: override ограничен веткой next@16.2.6 -> sharp@0.35.3; downgrade Next и ослабление security gate исключены; совместимость подтверждена clean install, native transform, full nightly и qa:agent.
+
+### QA_REUSE — 2026-07-22 11:39:39
+- status: PASS
+- head_sha: 0289109fa0a166256314231d562698d9941918c2
+- qa_last_pass_at: 2026-07-22 11:25:39
+
+### COMMIT_PUSH — 2026-07-22 11:39:42
+- qa_status: PASS
+- commit_sha: e376043551d7c62698b8fb4db36fa1f3099ceb41
+- commit_message: Ver. 5.67 fix: qa nightly sharp security advisory | билд прошел
+- changed_files: package-lock.json, package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-22 11:39:45
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
+- merge_commit_sha: 608e5dbfdc5d9030bdc7d36073fa26e11fdf985d
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260722-111746-0493 -->

@@ -1,5 +1,63 @@
 # QA implementation log
 
+## 2026-07-22 — QA Nightly: sharp/libvips advisory drift
+
+### Связь с charter и scope
+
+- Восстановлен строгий nightly-сигнал безопасности GanttBB без изменений UI, API, SQLite, runtime policy или security gate.
+- Scope ограничен scoped npm override и воспроизводимым root lockfile.
+
+### STAR + profile data + repo-RAG
+
+- Situation: GitHub `QA Nightly` run `29894338385` на `main@0289109f` прошёл E2E и `44/44` contract tests, затем упал на `qa:security` из-за нового `GHSA-f88m-g3jw-g9cj`; coverage/perf были пропущены после fail.
+- Task: заменить vulnerable `next@16.2.6 -> sharp@0.34.5` на patched graph без downgrade Next, audit suppression или ослабления full-root security gate.
+- Action: добавлен version-scoped parent override `next@16.2.6 -> sharp@0.35.3`, lockfile регенерирован штатным npm flow, выполнены clean install, native transform, full nightly и closing QA.
+- Result: `sharp@0.35.3`/`libvips@8.18.3` загружаются; root audit `high=0`, `critical=0`; локальные nightly и `qa:agent` PASS.
+- Profile data: implementation dependency diff ограничен `package.json` и `package-lock.json`; operational QA/TRIZ logs захватываются conveyor отдельно. Lockfile обновил платформенные `@img/sharp-*` и libvips packages и добавил новые upstream optional FreeBSD/WebContainers WASM artifacts; UI/API/core/DB source не менялся.
+- Repo-RAG: historical recurrence подтверждён предыдущими nightly security advisory incidents 2026-07-21 и 2026-04-15; выбран тот же systemic seam `root overrides + lockfile + full QA`, адаптированный к одной parent dependency branch.
+
+### Class-level analysis
+
+- Defect class: live production dependency advisory drift после предыдущего зелёного run.
+- Broken invariant: clean install из canonical lockfile не должен разрешать high/critical dependency graph.
+- Shared seam: root npm scoped overrides + `package-lock.json` + неизменённый `scripts/security-gate.mjs`.
+- Fix path: `Systemic fix`; TRIZ separation by condition локализует semver-boundary override только на `Next -> sharp`.
+
+### Deterministic evidence
+
+1. Baseline:
+- Remote run `29894338385`: E2E PASS, contracts `44/44`, secret scan PASS, dependency audit FAIL `high=2`, `critical=0`; fingerprint `GHSA-f88m-g3jw-g9cj`.
+- Локальный `npm run qa:security`: тот же FAIL на `sharp@0.34.5`; package dependency files между предыдущим remote PASS и advisory публикацией не менялись.
+
+2. Dependency batch:
+- `npm install --package-lock-only --ignore-scripts`: PASS; generated graph audit `0 vulnerabilities`.
+- Первый pre-install `npm ls sharp --all`: ожидаемый environment FAIL — physical `node_modules` ещё содержал `sharp@0.34.5` после package-lock-only update.
+- `npm ci && npm --prefix backend ci`: PASS; root `0 vulnerabilities`; backend сохранил отдельный existing low advisory вне root high/critical incident scope.
+- `npm ls sharp --all`: PASS — `next@16.2.6 overridden -> sharp@0.35.3 overridden`, без `invalid`/`extraneous`.
+- `sharp` decode/resize/encode smoke: PASS — in-memory PNG был декодирован, уменьшен и перекодирован в WebP; metadata `1x1`, runtime `sharp=0.35.3`, `vips=8.18.3`.
+- `npm run qa:security`: PASS — secret scan PASS, `high=0`, `critical=0`.
+
+3. Full nightly:
+- `npm run qa:nightly`: PASS — isolated Playwright `4 passed / 1 skipped` (`segment drag/drop` intentional seed-state skip: нет segment-enabled tasks), contracts `44/44`, security PASS, critical coverage `schedule=82.16%`, `scenarios-metrics=86.98%`, `scenarios-resource-schedule=89.63%`, `segments=92.24%` при threshold `70%`, critical perf `2/2`.
+- Isolated QA runner использовал task-specific frontend/backend ports и temporary SQLite; cleanup completed внутри runner.
+
+4. Closing gate:
+- `npm run qa:agent`: PASS — lint, typecheck, `793 passed / 2 skipped`, production static build.
+- `npm run task:qa:agent`: повторный PASS и QA checkpoint; preview-specific `tsconfig.json` residue нормализован обратно к canonical wildcard paths.
+- Remote GitHub `qa-nightly.yml` read-back для candidate task SHA: PENDING до post-review conveyor publish в `main`.
+
+### Standing Orders compliance (soft)
+
+- PASS: pre-change explanation, no placeholders, secret redaction, diff-first, no data/function deletion, isolated QA DB cleanup.
+
+### Rollback
+
+- Revert task commit целиком и выполнить `npm ci`; security regression при rollback ожидаемо вернёт blocker, поэтому не ослаблять `scripts/security-gate.mjs`.
+
+### Baseline debt changes
+
+- Новых исключений нет. Existing backend low advisory не маскировался и не расширял scope root high/critical incident.
+
 ## 2026-07-21 — QA Nightly remote closure
 
 - Published main SHA: `5f55b72e1e69894b6855fd1e52e5f83c0ba82cc6`.
