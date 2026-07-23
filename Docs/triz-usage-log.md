@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-23 15:14:45 — TRIZ_APPLIED
+- Task ID: 20260723-143941-db1b
+- Branch: codex/20260723-143941-db1b-qa-night
+- Title: qa night
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип разделения по условиям: exact parent selector обновлён вместе с Next 16.2.11, поэтому patched framework сохраняет sharp 0.35.3; audit suppression и blind Next-only bump исключены; clean install, full nightly browser QA и qa:agent PASS.
+- Details: {"applied_at":"2026-07-23 15:14:45"}
+
+## 2026-07-23 14:59:31 — TRIZ_TRIGGER
+- Task ID: 20260723-143941-db1b
+- Branch: codex/20260723-143941-db1b-qa-night
+- Title: qa night
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","codexmemory","qaimplementationlog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
 ## 2026-07-22 11:25:39 — TRIZ_TRIGGER
 - Task ID: 20260722-111746-0493
 - Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
