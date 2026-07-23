@@ -23989,6 +23989,26 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260722-174218-e8a5-melkie-pravki-dev-all.log
 - prepared_sha: e3a69b733794048a962b8bfb095c5b757cae2029
 
+### QA_REUSE — 2026-07-23 15:23:14
+- status: PASS
+- head_sha: e3a69b733794048a962b8bfb095c5b757cae2029
+- qa_last_pass_at: 2026-07-23 15:14:26
+
+### COMMIT_PUSH — 2026-07-23 15:23:17
+- qa_status: PASS
+- commit_sha: 23bdf9677b4ab31396a547a6bb3def3a12f0eb16
+- commit_message: Ver. 5.70 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-23 15:23:20
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260722-174218-e8a5-melkie-pravki
+- merge_commit_sha: a0f3e3dbf1cfd17dd4acc2f2c2f4cb5cf4b656eb
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260722-174218-e8a5 -->
 
 ## Task 20260723-043801-ff4a — Share starter rules with gantt-bb
@@ -24099,5 +24119,33 @@
 - merge_commit_sha: 383176b3e99cabca755e411fb779a6c34fbd8162
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-07-23 15:15:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 89432441ddfa1b927baccc2bf40313f139dac3a3
+- autocommit_applied: true
+- autocommit_sha: 89432441ddfa1b927baccc2bf40313f139dac3a3
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-23 15:21:40
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-23 15:21:40
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 7079debb9a0d16d2397c8f367524d982ce4fede0
+- cleanup_status: done
 
 <!-- /TASK:20260723-143941-db1b -->

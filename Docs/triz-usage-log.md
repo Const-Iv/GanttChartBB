@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-23 15:14:26 — TRIZ_TRIGGER
+- Task ID: 20260722-174218-e8a5
+- Branch: codex/20260722-174218-e8a5-melkie-pravki
+- Title: мелкие правки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелкие","правки","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"правки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"правки"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"правки"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"правки"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"правки"}]}}
+
 ## 2026-07-23 15:14:45 — TRIZ_APPLIED
 - Task ID: 20260723-143941-db1b
 - Branch: codex/20260723-143941-db1b-qa-night
