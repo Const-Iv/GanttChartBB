@@ -441,6 +441,14 @@ test("PR smoke: scenario optimizer copies a what-if alternative for manual compa
 });
 
 test("PR smoke: grouped header is standardized and task actions live in drawer", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") {
+      runtimeErrors.push(message.text());
+    }
+  });
+
   await withQaWorkspaceViaApi(page, request, async (workspace) => {
     await seedDrawerActionsQaState(request, workspace);
     await openQaWorkspaceRoute(page, workspace, "gantt");
@@ -457,6 +465,27 @@ test("PR smoke: grouped header is standardized and task actions live in drawer",
     }
 
     await expect(groupHeaders.first()).toBeVisible();
+    const firstGroupHeaderLeft = groupHeaders.first().locator(":scope > div").first();
+    const firstGroupName = firstGroupHeaderLeft.locator("[data-gantt-group-name='true']");
+    const firstGroupDelete = firstGroupHeaderLeft.locator("[data-gantt-group-delete='true']");
+    await expect(firstGroupName).toHaveText("QA Drawer Group");
+    await expect(firstGroupHeaderLeft).not.toContainText(/\d+%/);
+    await expect(firstGroupDelete).toHaveAttribute("type", "button");
+    await expect(firstGroupDelete).toHaveAttribute("aria-label", "Удалить группу QA Drawer Group");
+    await expect(firstGroupDelete).toHaveCSS("position", "absolute");
+    await expect(firstGroupDelete).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await page.mouse.move(0, 0);
+    await expect(firstGroupDelete).toHaveCSS("opacity", "0");
+    await firstGroupHeaderLeft.hover();
+    await expect(firstGroupDelete).toHaveCSS("opacity", "1");
+    await firstGroupDelete.focus();
+    await page.mouse.move(0, 0);
+    await expect(firstGroupDelete).toHaveCSS("opacity", "1");
+    await firstGroupDelete.click();
+    await expect(page.getByRole("heading", { name: "Удалить группу?" })).toBeVisible();
+    await page.getByRole("button", { name: "Отменить" }).click();
+    await expect(page.getByRole("heading", { name: "Удалить группу?" })).toHaveCount(0);
+
     const groupSummaryBars = page.locator("[data-gantt-group-summary-bar='true']");
     expect(await groupSummaryBars.count()).toBeGreaterThan(0);
     await expect(groupSummaryBars.first()).toBeVisible();
@@ -503,6 +532,8 @@ test("PR smoke: grouped header is standardized and task actions live in drawer",
     await expect(primaryAction).toBeVisible();
     await expect(primaryAction).toContainText(/Сделать эпиком и добавить подзадачу|Добавить подзадачу/);
   });
+
+  expect(runtimeErrors).toEqual([]);
 });
 
 test("PR smoke: drawer actions promote root leaf to epic and add child for root epic", async ({ page, request }) => {
@@ -714,12 +745,27 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     if (await resourceLoadToggle.isChecked()) {
       await resourceLoadToggle.uncheck();
     }
+    await expect(resourceLoadMap.getByTestId("resource-load-map-legend")).toHaveCount(0);
     const resourceLoadContent = resourceLoadMap.getByText(/Активные сотрудники|Добавьте сотрудников|Карта загрузки пересчитывается/);
     await expect(resourceLoadMap.getByText("Карта загрузки сотрудников")).toBeVisible();
     await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toHaveCount(0);
     await expect(resourceLoadContent).toHaveCount(0);
     await resourceLoadToggle.check();
     await expect(resourceLoadContent).toBeVisible();
+    const resourceLoadLegend = resourceLoadMap.getByTestId("resource-load-map-legend");
+    await expect(resourceLoadLegend).toBeVisible();
+    const expectedLegendItems = [
+      ["under-60", "<60%", "bg-success-soft"],
+      ["60-under-80", "60–<80%", "bg-accent-soft"],
+      ["80-100", "80–100%", "bg-brand-gray/60"],
+      ["over-100", ">100%", "bg-danger-soft"],
+      ["unavailable", "Нерабочий", "bg-surface-muted"],
+    ] as const;
+    for (const [range, label, swatchClass] of expectedLegendItems) {
+      const item = resourceLoadLegend.locator(`[data-load-range='${range}']`);
+      await expect(item).toHaveText(label);
+      await expect(item.locator("span").first()).toHaveClass(new RegExp(`(?:^|\\s)${swatchClass.replace("/", "\\/")}(?:\\s|$)`));
+    }
     const scrollContainer = page.locator("[data-gantt-scroll-container='true']");
     const loadMapHeaderLeft = resourceLoadMap.getByTestId("resource-load-map-header-left");
     const activeResourceHeader = resourceLoadMap.getByTestId("resource-load-active-header");
@@ -1004,6 +1050,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       expect(layout.overlaps).toEqual([]);
     }
   });
+
 });
 
 test("PR smoke: Budget planned load is exact on first open and stable across tabs", async ({ page, request }) => {

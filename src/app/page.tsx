@@ -29337,7 +29337,7 @@ function ProjectApp() {
                       }}
                     >
                       <div 
-                        className="group flex min-w-0 items-center gap-3 overflow-hidden px-4 border-r border-brand-gray sticky left-0"
+                        className="group relative flex min-w-0 items-center gap-3 overflow-hidden px-4 border-r border-brand-gray sticky left-0"
                         style={{ 
                           width: `${ganttTaskNameWidthPx}px`,
                           minWidth: `${ganttTaskNameWidthPx}px`,
@@ -29408,27 +29408,22 @@ function ProjectApp() {
                           <button
                             {...getGanttFullNameTriggerProps(group.name, groupProgressTitle)}
                             onClick={() => setEditingGroupId(group.id)}
+                            data-gantt-group-name="true"
                             className="min-w-0 flex-1 truncate text-left font-bold text-brand-black hover:text-brand-yellow transition-colors"
                           >
                             {group.name}
                           </button>
                         )}
-                        <span
-                          className="inline-flex flex-shrink-0 items-center rounded-full border border-brand-black/15 bg-white/70 px-1.5 py-0.5 text-[9px] font-semibold text-brand-black"
-                          title={groupProgressTitle}
+                        <button
+                          type="button"
+                          onClick={() => openGroupDeletePrompt(group)}
+                          aria-label={`Удалить группу ${group.name}`}
+                          data-gantt-group-delete="true"
+                          className="pointer-events-none absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded bg-white p-1 opacity-0 shadow-sm transition-opacity hover:bg-red-100 focus:pointer-events-auto focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-red-300 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                          title="Удалить группу"
                         >
-                          {formatProgressPercent(groupProgressPercent)}
-                        </span>
-
-                        <div className="ml-auto flex items-center gap-2">
-                          <button
-                            onClick={() => openGroupDeletePrompt(group)}
-                            className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-red-100 rounded"
-                            title="Удалить группу"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                          </button>
-                        </div>
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        </button>
                       </div>
                       <div className="relative flex">
                         {leftSpacerWidth > 0 && (
@@ -29696,6 +29691,32 @@ function ProjectApp() {
                             )}
                           </>
                         )}
+                        <div
+                          aria-label="Легенда загрузки"
+                          className="sticky left-0 flex w-max flex-wrap items-center gap-x-4 gap-y-1 border-t border-brand-gray px-4 py-2 text-[10px] text-brand-black/60"
+                          data-testid="resource-load-map-legend"
+                        >
+                          <div className="flex items-center gap-1" data-load-range="under-60">
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-success-soft" aria-hidden="true" />
+                            <span>&lt;60%</span>
+                          </div>
+                          <div className="flex items-center gap-1" data-load-range="60-under-80">
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-accent-soft" aria-hidden="true" />
+                            <span>60–&lt;80%</span>
+                          </div>
+                          <div className="flex items-center gap-1" data-load-range="80-100">
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-brand-gray/60" aria-hidden="true" />
+                            <span>80–100%</span>
+                          </div>
+                          <div className="flex items-center gap-1" data-load-range="over-100">
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-danger-soft" aria-hidden="true" />
+                            <span>&gt;100%</span>
+                          </div>
+                          <div className="flex items-center gap-1" data-load-range="unavailable">
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-surface-muted" aria-hidden="true" />
+                            <span>Нерабочий</span>
+                          </div>
+                        </div>
                       </>
                     )}
                     </>
