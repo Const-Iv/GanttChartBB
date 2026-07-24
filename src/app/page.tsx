@@ -86,10 +86,13 @@ import {
   loadPlanBaseline,
   loadPeriodPlanVersion,
   loadSavedState,
+  applyPreflightedProjectWorkspaceText,
+  preflightProjectWorkspaceText,
   restoreProjectWorkspace,
   deletePlanBaseline,
   saveProjectChanges,
   saveProjectState,
+  ProjectWriteError,
   listPeriodPlanVersions,
   createPeriodPlanSnapshotVersion,
   listScenarios,
@@ -117,11 +120,10 @@ import {
   type PlanFactPeriodRow,
 } from "@/lib/reconciliation";
 import {
+  buildCanonicalBudgetActualSummary,
   collectBudgetActualFactDiagnostics,
   getAssignmentActualCost as getAssignmentActualCostModel,
-  getAssignmentActualCostUntil as getAssignmentActualCostUntilModel,
   getAssignmentActualHours as getAssignmentActualHoursModel,
-  getAssignmentActualHoursUntil as getAssignmentActualHoursUntilModel,
 } from "@/lib/budget/actualHours";
 import { normalizeTaskAssignments } from "@/lib/assignments/normalizeAssignments";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
@@ -154,8 +156,10 @@ import {
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
 import {
+  buildKeyMetricsCoverage,
   buildKeyMetricsPeriodRows,
   parseKeyMetricsPeriodKind,
+  resolveKeyMetricsReportingRange,
   type KeyMetricsPeriodKind,
   type KeyMetricsPeriodRow,
 } from "@/lib/analytics/keyMetrics";
@@ -230,15 +234,19 @@ import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
+import MetricProvenancePanel from "@/app/_components/MetricProvenancePanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
+  buildScenarioComparisonRow,
   buildScenarioComparisonRows,
+  calculateMonthlyServiceBase,
   selectTopScenarioRows,
   type ScenarioComparisonRow,
   type TopMetric,
 } from "@/lib/scenarios/comparisonAnalysis";
+import { buildScenarioMethodologyScopeFingerprint } from "@/lib/scenarios/methodologyProtocol";
 import {
   optimizeScenarioTeam,
   type ScenarioOptimizationMode,
@@ -279,6 +287,7 @@ import {
   GANTT_TASK_NAME_WIDTH_MIN,
   normalizeGanttTaskNameWidth,
   normalizePersistedProjectViewState,
+  reconcilePersistedProjectViewReferences,
   shouldTabComputePlannedResourceLoad,
   type GanttPresentationMode,
   type GanttTimelineScale,
@@ -344,6 +353,13 @@ import {
   consumeProjectRollupStaleSuppression,
   enqueueProjectRollupStaleSuppression,
 } from "@/lib/schedule/projectRollupStaleness";
+import { isProjectMetricEnvelopeFresh } from "@/lib/schedule/projectMetricEnvelope";
+import { getMetricProvenanceEntries } from "@/lib/metrics/metricProvenance";
+import {
+  formatMetricPercent,
+  formatMetricPercentValue,
+  formatMetricPointDelta,
+} from "@/lib/metrics/metricFormatters";
 import {
   findEffectiveEntry,
   getCalendarDaySpanInclusive,
@@ -430,6 +446,7 @@ import {
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
 import {
+  buildPaymentImportEffectManifest,
   buildPaymentImportPreview,
   buildPaymentImportResult,
   getPaymentImportSkipSuggestion,
@@ -461,22 +478,24 @@ import {
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
 } from "@/lib/import/timeDoctorImportPlanner";
-import {
-  applyTimeDoctorParentActualRepairPlan,
-  buildTimeDoctorParentActualRepairPlan,
-} from "@/lib/import/timeDoctorParentActualRepair";
+import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
   applyTimeDoctorActualWindow,
   collectTaskActualDaily,
   normalizeTimeDoctorActualTaskSchedule,
 } from "@/lib/import/timeDoctorActualWindow";
+import { resolveTimeDoctorTaskEffect } from "@/lib/import/timeDoctorTaskEffect";
+import { buildSha256Hex } from "@/lib/import/sourceHash";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
 import {
+  buildCanonicalPaymentReconciliation,
   buildPaymentReconciliation,
+  createEmptyCanonicalPaymentReconciliationSummary,
   createYesterdayPaymentReconciliationDateRange,
   type PaymentReconciliationSummary,
 } from "@/lib/budget/paymentReconciliation";
+import { SSOT_CANONICAL_ACTUAL_CUTOVER_DATE } from "@/lib/metrics/canonicalActivation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -644,7 +663,12 @@ type CrewHistoryKind = "load" | "rate" | "payment";
 
 type AppTab = HistoryTab;
 
-const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget", "planning"]);
+type WorkspaceSaveStatus = "saved" | "dirty" | "saving" | "error" | "conflict";
+
+const createAutosaveChangeId = () =>
+  globalThis.crypto?.randomUUID?.() ?? `autosave-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget", "planning", "analytics"]);
 
 type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 
@@ -1673,7 +1697,10 @@ function ProjectApp() {
     criticalPercentLeaf: 0,
     calculatedAt: new Date(initialSnapshot.projectStartDate),
     isStale: true,
+    projectRevision: null,
+    scheduleRevision: null,
   });
+  const [scheduleInputRevision, setScheduleInputRevision] = useState(0);
   const [plannedResourceLoadState, setPlannedResourceLoadState] = useState<PlannedResourceLoadComputationState>(
     () => createInitialPlannedResourceLoadState()
   );
@@ -1681,6 +1708,8 @@ function ProjectApp() {
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
+  const [workspaceSaveStatus, setWorkspaceSaveStatus] = useState<WorkspaceSaveStatus>("saved");
+  const [workspaceSaveError, setWorkspaceSaveError] = useState<string | null>(null);
   const [isProjectArchived, setIsProjectArchived] = useState(false);
   const [snapshotRevision, setSnapshotRevision] = useState(0);
 
@@ -1699,7 +1728,15 @@ function ProjectApp() {
   const pendingChangesRef = useRef<{
     projectId: string;
     payload: ProjectChangesInput;
+    attempts: number;
   } | null>(null);
+  const retryChangesRef = useRef<Array<{
+    projectId: string;
+    payload: ProjectChangesInput;
+    attempts: number;
+  }>>([]);
+  const projectRevisionRef = useRef(0);
+  const viewRevisionRef = useRef(0);
   const prevProjectMetaRef = useRef<{ name: string; startDate: string | null } | null>(null);
   const prevProjectViewStateRef = useRef<string | null>(null);
   const previousEntitiesRef = useRef({
@@ -1740,6 +1777,7 @@ function ProjectApp() {
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
   // Plan baselines (Plan-vs-Fact)
   const [planBaselines, setPlanBaselines] = useState<PlanBaselineSummary[]>([]);
+  const [planBaselinesCatalogLoaded, setPlanBaselinesCatalogLoaded] = useState(false);
   const [selectedPlanBaseline, setSelectedPlanBaseline] = useState<ProjectSnapshot | null>(null);
   const [planBaselineError, setPlanBaselineError] = useState<string | null>(null);
   const [planBaselineLoading, setPlanBaselineLoading] = useState(false);
@@ -1926,6 +1964,7 @@ function ProjectApp() {
 
   // Scenarios state
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
+  const [scenariosCatalogLoaded, setScenariosCatalogLoaded] = useState(false);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioPlanVersionNotice, setScenarioPlanVersionNotice] = useState<string | null>(null);
   const [scenarioUnfixableErrors, setScenarioUnfixableErrors] = useState<ScheduleValidationError[]>([]);
@@ -2185,6 +2224,11 @@ function ProjectApp() {
   const [pendingLoadAction, setPendingLoadAction] = useState<{
     payload: unknown;
     label: string;
+    importedFile?: {
+      text: string;
+      sourceHash: string;
+      sizeBytes: number;
+    };
   } | null>(null);
   const [pendingLoadError, setPendingLoadError] = useState<string | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
@@ -2743,27 +2787,71 @@ function ProjectApp() {
 
   const flushChanges = useCallback(async () => {
     if (isSavingRef.current) return;
-    const pending = pendingChangesRef.current;
+    const pending = retryChangesRef.current.shift() ?? pendingChangesRef.current;
     if (!pending) return;
-    pendingChangesRef.current = null;
-    isSavingRef.current = true;
-    await saveProjectChanges(pending.payload, pending.projectId);
-    const savedProject = pending.payload.project;
-    if (savedProject && Object.prototype.hasOwnProperty.call(savedProject, "viewState")) {
-      savedProjectPayloadRef.current = serializeProjectAutosaveBaseline(
-        savedProject.name,
-        savedProject.startDate,
-        savedProject.viewState ?? null
-      );
+    if (pending === pendingChangesRef.current) {
+      pendingChangesRef.current = null;
     }
-    isSavingRef.current = false;
-    if (pendingChangesRef.current && !flushTimeoutRef.current) {
+    if (pending.attempts === 0 && pending.payload.write) {
+      pending.payload.write.baseProjectRevision = projectRevisionRef.current;
+      pending.payload.write.baseViewRevision = viewRevisionRef.current;
+    }
+    isSavingRef.current = true;
+    setWorkspaceSaveStatus("saving");
+    setWorkspaceSaveError(null);
+    setPlanBaselinesCatalogLoaded(false);
+    setScenariosCatalogLoaded(false);
+    try {
+      const acknowledgment = await saveProjectChanges(pending.payload, pending.projectId);
+      projectRevisionRef.current = acknowledgment.projectRevision;
+      viewRevisionRef.current = acknowledgment.viewRevision;
+      const savedProject = pending.payload.project;
+      if (savedProject && Object.prototype.hasOwnProperty.call(savedProject, "viewState")) {
+        savedProjectPayloadRef.current = serializeProjectAutosaveBaseline(
+          savedProject.name,
+          savedProject.startDate,
+          savedProject.viewState ?? null
+        );
+      }
+      setWorkspaceSaveStatus(
+        pendingChangesRef.current || retryChangesRef.current.length > 0 ? "dirty" : "saved"
+      );
+    } catch (error) {
+      const isConflict =
+        error instanceof ProjectWriteError &&
+        (error.code === "PROJECT_REVISION_CONFLICT" || error.code === "VIEW_REVISION_CONFLICT");
+      const failed = { ...pending, attempts: pending.attempts + 1 };
+      retryChangesRef.current.unshift(failed);
+      const message = error instanceof Error ? error.message : "Неизвестная ошибка записи.";
+      setWorkspaceSaveError(message);
+      setWorkspaceSaveStatus(isConflict ? "conflict" : "error");
+      if (!isConflict && failed.attempts < 3) {
+        const delay = 400 * 2 ** (failed.attempts - 1);
+        setTimeout(() => {
+          void flushChanges();
+        }, delay);
+      }
+    } finally {
+      isSavingRef.current = false;
+    }
+    if (
+      (pendingChangesRef.current || retryChangesRef.current.length > 0) &&
+      !flushTimeoutRef.current &&
+      retryChangesRef.current[0]?.attempts === 0
+    ) {
       flushTimeoutRef.current = setTimeout(() => {
         flushTimeoutRef.current = null;
         void flushChanges();
       }, 200);
     }
   }, []);
+
+  const retryWorkspaceSave = useCallback(() => {
+    if (isSavingRef.current || retryChangesRef.current.length === 0) return;
+    setWorkspaceSaveStatus("dirty");
+    setWorkspaceSaveError(null);
+    void flushChanges();
+  }, [flushChanges]);
 
   const scheduleFlush = useCallback(() => {
     if (flushTimeoutRef.current) return;
@@ -2795,13 +2883,18 @@ function ProjectApp() {
       return;
     }
     if (pendingChanges && pendingChanges.projectId !== projectId) {
-      void saveProjectChanges(pendingChanges.payload, pendingChanges.projectId);
+      retryChangesRef.current.push(pendingChanges);
       pendingChangesRef.current = null;
     }
     if (!pendingChangesRef.current) {
       pendingChangesRef.current = {
         projectId,
         payload: {
+          write: {
+            changeId: createAutosaveChangeId(),
+            baseProjectRevision: projectRevisionRef.current,
+            baseViewRevision: viewRevisionRef.current,
+          },
           project: {
             name: projectName,
             startDate: projectStartDate,
@@ -2809,6 +2902,7 @@ function ProjectApp() {
           },
           changes: {},
         },
+        attempts: 0,
       };
     } else {
       pendingChangesRef.current.payload.project = {
@@ -2817,6 +2911,8 @@ function ProjectApp() {
         viewState: nextViewState,
       };
     }
+    setWorkspaceSaveStatus("dirty");
+    setWorkspaceSaveError(null);
     scheduleFlush();
   }, [projectId, projectName, projectStartDate, scheduleFlush]);
 
@@ -2831,16 +2927,22 @@ function ProjectApp() {
       if (!hasUpsert && !hasDelete) return;
       const pendingChanges = pendingChangesRef.current;
       if (pendingChanges && pendingChanges.projectId !== projectId) {
-        void saveProjectChanges(pendingChanges.payload, pendingChanges.projectId);
+        retryChangesRef.current.push(pendingChanges);
         pendingChangesRef.current = null;
       }
       if (!pendingChangesRef.current) {
         pendingChangesRef.current = {
           projectId,
           payload: {
+            write: {
+              changeId: createAutosaveChangeId(),
+              baseProjectRevision: projectRevisionRef.current,
+              baseViewRevision: viewRevisionRef.current,
+            },
             project: { name: projectName, startDate: projectStartDate },
             changes: {},
           },
+          attempts: 0,
         };
       } else {
         pendingChangesRef.current.payload.project = { name: projectName, startDate: projectStartDate };
@@ -2863,6 +2965,8 @@ function ProjectApp() {
           currentPatch.delete = [...(currentPatch.delete ?? []), ...(patch.delete ?? [])];
         }
       }
+      setWorkspaceSaveStatus("dirty");
+      setWorkspaceSaveError(null);
       scheduleFlush();
     },
     [projectId, projectName, projectStartDate, scheduleFlush]
@@ -2873,8 +2977,8 @@ function ProjectApp() {
       clearTimeout(flushTimeoutRef.current);
       flushTimeoutRef.current = null;
     }
-    const pending = pendingChangesRef.current;
-    if (pending && !isSavingRef.current) {
+    const hasQueuedChanges = pendingChangesRef.current || retryChangesRef.current.length > 0;
+    if (hasQueuedChanges && !isSavingRef.current) {
       void flushChanges();
     }
   }, [flushChanges]);
@@ -3066,6 +3170,8 @@ function ProjectApp() {
       criticalPercentLeaf: 0,
       calculatedAt: new Date(),
       isStale: true,
+      projectRevision: null,
+      scheduleRevision: null,
     });
     setSnapshotRevision(previous => previous + 1);
   }, [hydrateWorkspaceDomainSnapshot, updateWorkspaceDomain]);
@@ -3117,6 +3223,8 @@ function ProjectApp() {
         criticalPercentLeaf: 0,
         calculatedAt: new Date(),
         isStale: true,
+        projectRevision: null,
+        scheduleRevision: null,
       });
       setSnapshotRevision(previous => previous + 1);
     },
@@ -3160,6 +3268,11 @@ function ProjectApp() {
     autosaveEnabledRef.current = false;
     resetModuleHistory();
     pendingChangesRef.current = null;
+    retryChangesRef.current = [];
+    projectRevisionRef.current = 0;
+    viewRevisionRef.current = 0;
+    setWorkspaceSaveStatus("saved");
+    setWorkspaceSaveError(null);
     savedProjectPayloadRef.current = null;
     loadedProjectPayloadRef.current = null;
     hasUserWorkspaceInteractionRef.current = false;
@@ -3180,6 +3293,8 @@ function ProjectApp() {
       resetWorkspacePersistenceSession();
       const loaded = await loadProjectState(projectId);
       if (loaded?.state) {
+        projectRevisionRef.current = loaded.revision.projectRevision;
+        viewRevisionRef.current = loaded.revision.viewRevision;
         hasLoadedRemoteStateRef.current = true;
         canPersistWorkspaceRef.current = true;
         const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
@@ -3199,6 +3314,12 @@ function ProjectApp() {
         return {
           state: emptySnapshot,
           viewState: null,
+          revision: {
+            projectRevision: 0,
+            viewRevision: 0,
+            updatedAt: null,
+            viewUpdatedAt: null,
+          },
         };
       }
       setWorkspaceLoadError(WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE);
@@ -3239,6 +3360,8 @@ function ProjectApp() {
       const loaded = await loadProjectState(projectId);
       if (!isMounted) return;
       if (loaded?.state) {
+        projectRevisionRef.current = loaded.revision.projectRevision;
+        viewRevisionRef.current = loaded.revision.viewRevision;
         hasLoadedRemoteStateRef.current = true;
         canPersistWorkspaceRef.current = true;
         const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
@@ -3741,6 +3864,7 @@ function ProjectApp() {
   const refreshPlanBaselines = useCallback(async () => {
     const items = await listPlanBaselines(projectId);
     setPlanBaselines(items);
+    setPlanBaselinesCatalogLoaded(true);
     return items;
   }, [projectId]);
 
@@ -3757,6 +3881,11 @@ function ProjectApp() {
 
   const handleDeleteSelectedPlanBaseline = () => {
     if (!selectedPlanBaselineId) return;
+    const selected = planBaselines.find(item => item.id === selectedPlanBaselineId);
+    if (selected?.immutable) {
+      setPlanBaselineError("Baseline v2 неизменяем: выберите другую версию вместо удаления истории.");
+      return;
+    }
     void runWithBusy("analytics-delete-plan-baseline", async () => {
       const ok = await deletePlanBaseline(selectedPlanBaselineId, projectId);
       if (!ok) {
@@ -4288,12 +4417,27 @@ function ProjectApp() {
   const refreshScenarios = useCallback(async () => {
     const items = await listScenarios(projectId);
     setScenarios(items);
+    setScenariosCatalogLoaded(true);
+    return items;
   }, [projectId]);
 
   useEffect(() => {
     if (activeTab !== "scenarios") return;
     refreshScenarios();
   }, [activeTab, refreshScenarios]);
+
+  useEffect(() => {
+    if (!scenariosCatalogLoaded) return;
+    updateWorkspaceView(previous =>
+      reconcilePersistedProjectViewReferences(previous, {
+        scenarioIds: scenarios.map(scenario => scenario.id),
+      })
+    );
+  }, [
+    scenarios,
+    scenariosCatalogLoaded,
+    updateWorkspaceView,
+  ]);
 
   const DEFAULT_SCENARIO_LOAD_HOURS = 40;
 
@@ -4653,6 +4797,29 @@ function ProjectApp() {
     if (!scenarioCalculatedSchedule || isScenarioScheduleOutdated) return null;
     return getScenarioCycleBudgetTotals(scenarioCalculatedSchedule);
   }, [isScenarioScheduleOutdated, scenarioCalculatedSchedule]);
+  const scenarioDraftForecastLedger = useMemo(() => {
+    if (!scenarioCalculatedSchedule || isScenarioScheduleOutdated) return null;
+    return buildScenarioComparisonRow({
+      scenarioId: editingScenario?.id ?? "scenario-draft",
+      scenarioName: scenarioNameDraft,
+      lines: scenarioLines,
+      metrics: scenarioDraftMetrics,
+      startDate: scenarioStartDateDraft,
+      catalog: scenarioCatalogView,
+      monthlyServiceBase: calculateMonthlyServiceBase(serviceExpenses),
+      calculatedSchedule: scenarioCalculatedSchedule,
+    }).forecastLedger;
+  }, [
+    editingScenario?.id,
+    isScenarioScheduleOutdated,
+    scenarioCalculatedSchedule,
+    scenarioCatalogView,
+    scenarioDraftMetrics,
+    scenarioLines,
+    scenarioNameDraft,
+    scenarioStartDateDraft,
+    serviceExpenses,
+  ]);
 
   const handleApplyScenarioDeadlineRecommendations = useCallback(() => {
     void runWithBusy(
@@ -5578,12 +5745,14 @@ function ProjectApp() {
   );
 
   useEffect(() => {
-    if (activeTab !== "scenarios") return;
+    if (activeTab !== "scenarios" || !scenariosCatalogLoaded) return;
+    const validScenarioIds = new Set(scenarios.map(scenario => scenario.id));
+    if (selectedScenarioIds.some(id => !validScenarioIds.has(id))) return;
     const timer = setTimeout(() => {
       loadScenariosForComparison();
     }, 150);
     return () => clearTimeout(timer);
-  }, [activeTab, loadScenariosForComparison, selectedScenarioIds]);
+  }, [activeTab, loadScenariosForComparison, scenarios, scenariosCatalogLoaded, selectedScenarioIds]);
 
   useEffect(() => {
     if (comparisonData.length === 0) {
@@ -5621,6 +5790,18 @@ function ProjectApp() {
     () => selectTopScenarioRows(comparisonRows, comparisonTopMetric, 2),
     [comparisonRows, comparisonTopMetric]
   );
+  const comparisonScopeStatus = useMemo(() => {
+    if (comparisonData.length === 0) return { baselineScopeHash: null, excludedCount: 0 };
+    const baseline =
+      comparisonData.find(item => item.scenario.id === comparisonBaselineScenarioId) ?? comparisonData[0];
+    const baselineScopeHash = buildScenarioMethodologyScopeFingerprint(baseline.scenario.lines).hash;
+    return {
+      baselineScopeHash,
+      excludedCount: comparisonData.filter(
+        item => buildScenarioMethodologyScopeFingerprint(item.scenario.lines).hash !== baselineScopeHash,
+      ).length,
+    };
+  }, [comparisonBaselineScenarioId, comparisonData]);
 
   const singleSelectedScenarioForOptimization = useMemo(
     () =>
@@ -6659,9 +6840,26 @@ function ProjectApp() {
   }, [activeTab, refreshPlanBaselines]);
 
   useEffect(() => {
+    if (!planBaselinesCatalogLoaded) return;
+    updateWorkspaceView(previous =>
+      reconcilePersistedProjectViewReferences(previous, {
+        planBaselineIds: planBaselines.map(baseline => baseline.id),
+      })
+    );
+  }, [planBaselines, planBaselinesCatalogLoaded, updateWorkspaceView]);
+
+  useEffect(() => {
     let cancelled = false;
     const run = async () => {
       setPlanBaselineError(null);
+      if (activeTab !== "analytics" || !planBaselinesCatalogLoaded) {
+        setSelectedPlanBaseline(null);
+        return;
+      }
+      if (selectedPlanBaselineId && !planBaselines.some(baseline => baseline.id === selectedPlanBaselineId)) {
+        setSelectedPlanBaseline(null);
+        return;
+      }
       if (!selectedPlanBaselineId) {
         setSelectedPlanBaseline(null);
         return;
@@ -6679,7 +6877,14 @@ function ProjectApp() {
     return () => {
       cancelled = true;
     };
-  }, [projectId, selectedPlanBaselineId, snapshotRevision]);
+  }, [
+    activeTab,
+    planBaselines,
+    planBaselinesCatalogLoaded,
+    projectId,
+    selectedPlanBaselineId,
+    snapshotRevision,
+  ]);
 
   const downloadJsonFile = useCallback((payload: unknown, fallbackName: string) => {
     const safeName = sanitizeFileName(fallbackName || projectName || "Project");
@@ -6720,6 +6925,16 @@ function ProjectApp() {
             name: item.name,
             createdAt: item.createdAt,
             state,
+            metadata: {
+              schemaVersion: item.schemaVersion,
+              reportingMode: item.reportingMode,
+              effectiveFrom: item.effectiveFrom,
+              reason: item.reason,
+              scopeHash: item.scopeHash,
+              formulaVersion: item.formulaVersion,
+              sourceBaselineId: item.sourceBaselineId,
+              immutable: item.immutable,
+            },
           };
         })
       )
@@ -6769,7 +6984,8 @@ function ProjectApp() {
 
     try {
       const csvText = await file.text();
-      const preview = buildTimeDoctorPreview(csvText, file.name);
+      const sourceHash = await buildSha256Hex(csvText);
+      const preview = buildTimeDoctorPreview(csvText, file.name, undefined, sourceHash);
       setTimeDoctorPreview(preview);
       setTimeDoctorImportStep("tasks");
       setTimeDoctorEffectSummaryCollapsed(false);
@@ -6787,7 +7003,8 @@ function ProjectApp() {
     const file = event.target.files?.[0];
     if (!file) return;
     const csvText = await file.text();
-    const preview = buildPaymentImportPreviewModel(csvText, file.name);
+    const sourceHash = await buildSha256Hex(csvText);
+    const preview = { ...buildPaymentImportPreviewModel(csvText, file.name), sourceHash };
     setPaymentImportPreview(preview);
     setPaymentImportStep("projects");
     setPaymentImportMode("append");
@@ -6808,10 +7025,15 @@ function ProjectApp() {
   const updateTimeDoctorColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
-      return buildTimeDoctorPreview(prev.rawCsvText, prev.fileName, {
-        ...prev.columnOverrides,
-        [role]: nextIndex,
-      });
+      return buildTimeDoctorPreview(
+        prev.rawCsvText,
+        prev.fileName,
+        {
+          ...prev.columnOverrides,
+          [role]: nextIndex,
+        },
+        prev.sourceHash,
+      );
     });
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
@@ -6825,7 +7047,8 @@ function ProjectApp() {
   const updatePaymentColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
-      return buildPaymentImportPreviewModel(
+      return {
+        ...buildPaymentImportPreviewModel(
         prev.rawCsvText,
         prev.fileName,
         {
@@ -6836,7 +7059,9 @@ function ProjectApp() {
         buildPaymentImportPersonOverrides(prev),
         buildPaymentImportRoleActionOverrides(prev),
         buildPaymentImportRateActionOverrides(prev),
-      );
+        ),
+        sourceHash: prev.sourceHash,
+      };
     });
   };
 
@@ -6932,7 +7157,8 @@ function ProjectApp() {
       } else {
         selected.delete(projectKey);
       }
-      return buildPaymentImportPreviewModel(
+      return {
+        ...buildPaymentImportPreviewModel(
         prev.rawCsvText,
         prev.fileName,
         prev.columnOverrides,
@@ -6940,14 +7166,17 @@ function ProjectApp() {
         buildPaymentImportPersonOverrides(prev),
         buildPaymentImportRoleActionOverrides(prev),
         buildPaymentImportRateActionOverrides(prev),
-      );
+        ),
+        sourceHash: prev.sourceHash,
+      };
     });
   };
 
   const updatePaymentImportRoleAction = (personId: string, action: PaymentImportRoleAction) => {
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
-      return buildPaymentImportPreviewModel(
+      return {
+        ...buildPaymentImportPreviewModel(
         prev.rawCsvText,
         prev.fileName,
         prev.columnOverrides,
@@ -6958,14 +7187,17 @@ function ProjectApp() {
           [personId]: action,
         },
         buildPaymentImportRateActionOverrides(prev),
-      );
+        ),
+        sourceHash: prev.sourceHash,
+      };
     });
   };
 
   const updatePaymentImportRateAction = (importId: string, action: PaymentImportRateAction) => {
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
-      return buildPaymentImportPreviewModel(
+      return {
+        ...buildPaymentImportPreviewModel(
         prev.rawCsvText,
         prev.fileName,
         prev.columnOverrides,
@@ -6976,7 +7208,9 @@ function ProjectApp() {
           ...buildPaymentImportRateActionOverrides(prev),
           [importId]: action,
         },
-      );
+        ),
+        sourceHash: prev.sourceHash,
+      };
     });
   };
 
@@ -6986,6 +7220,37 @@ function ProjectApp() {
   ) => {
     const createdAt = Date.now();
     const createdDate = new Date();
+    const importedAt = createdDate.toISOString();
+    const sourceHash = preview.sourceHash ?? `unverified-${preview.rawCsvText.length}`;
+    const batchId = `time-doctor:${sourceHash}`;
+    const appendActualProvenance = (
+      assignment: TaskAssignment | undefined,
+      sourceRows: TimeDoctorImportDecisionItem["sourceRows"],
+      collisionPolicy: TimeDoctorCollisionPolicy | null,
+    ): TaskAssignment["actualProvenance"] => {
+      const next = Object.fromEntries(
+        Object.entries(assignment?.actualProvenance ?? {}).map(([dateKey, refs]) => [
+          dateKey,
+          refs.map(ref => ({ ...ref })),
+        ]),
+      );
+      (sourceRows ?? []).forEach(row => {
+        const refs = next[row.dateKey] ?? [];
+        if (refs.some(ref => ref.sourceRowId === row.sourceRowId)) return;
+        refs.push({
+          source: "time-doctor",
+          sourceFileName: preview.fileName,
+          sourceHash,
+          batchId,
+          sourceRowId: row.sourceRowId,
+          importedAt,
+          operation: collisionPolicy ?? "append",
+          seconds: Math.round(row.hours * 3600),
+        });
+        next[row.dateKey] = refs;
+      });
+      return Object.keys(next).length > 0 ? next : undefined;
+    };
     const resourcesNext = resources.map(resource => ({ ...resource }));
     const resourceByIdNext = new Map(resourcesNext.map(resource => [resource.id, resource]));
     const resourceRatesNext = [...resourceRates];
@@ -7086,6 +7351,14 @@ function ProjectApp() {
         ...assignment,
         resourceId: resolvedResourceId,
         actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
+        actualProvenance: assignment.actualProvenance
+          ? Object.fromEntries(
+              Object.entries(assignment.actualProvenance).map(([dateKey, refs]) => [
+                dateKey,
+                refs.map(ref => ({ ...ref })),
+              ]),
+            )
+          : undefined,
       };
       const key = `${nextAssignment.taskId}|${nextAssignment.resourceId}`;
       const existing = assignmentByKey.get(key);
@@ -7103,6 +7376,16 @@ function ProjectApp() {
         }
       });
       existing.actualDaily = mergedDaily;
+      const mergedProvenance = { ...(existing.actualProvenance ?? {}) };
+      Object.entries(nextAssignment.actualProvenance ?? {}).forEach(([dateKey, refs]) => {
+        const existingRefs = mergedProvenance[dateKey] ?? [];
+        const knownIds = new Set(existingRefs.map(ref => ref.sourceRowId));
+        mergedProvenance[dateKey] = [
+          ...existingRefs,
+          ...refs.filter(ref => !knownIds.has(ref.sourceRowId)),
+        ];
+      });
+      existing.actualProvenance = Object.keys(mergedProvenance).length > 0 ? mergedProvenance : undefined;
       existing.actualHours = roundHoursValue(
         Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
         TIME_DOCTOR_IMPORTED_HOURS_PRECISION
@@ -7124,8 +7407,7 @@ function ProjectApp() {
       assignmentByKey.set(key, nextAssignment);
     };
 
-    const touchedActualWindowTaskIds = new Set<string>();
-    const autoProgressSkipIds = new Set<string>();
+    const explicitLifecycleTaskIds = new Set<string>();
     const preserveNullActualFinishTaskIds = new Set<string>();
 
     preview.decisions
@@ -7205,14 +7487,18 @@ function ProjectApp() {
           };
           tasksNext.push(newTask);
           tasksByIdNext.set(newTask.id, newTask);
-          touchedActualWindowTaskIds.add(newTask.id);
-          autoProgressSkipIds.add(newTask.id);
+          explicitLifecycleTaskIds.add(newTask.id);
           upsertAssignment({
             taskId: newTask.id,
             resourceId: resolvedResourceId,
             units: 100,
             actualHours: totalHours,
             actualDaily: { ...assessment.mergedDaily },
+            actualProvenance: appendActualProvenance(
+              undefined,
+              assessment.appliedSourceRows,
+              decision.collisionPolicy,
+            ),
           });
           return;
         }
@@ -7241,6 +7527,11 @@ function ProjectApp() {
           units: existingAssignment?.units ?? 100,
           actualHours: mergedHours,
           actualDaily: mergedDaily,
+          actualProvenance: appendActualProvenance(
+            existingAssignment,
+            assessment.appliedSourceRows,
+            decision.collisionPolicy,
+          ),
         });
 
         const assignedResources = new Set(targetTask.assignedResources || []);
@@ -7258,19 +7549,22 @@ function ProjectApp() {
           : nextStatus !== "done" && planHours > 0
             ? (rawProg >= 97.5 ? 95 : normalizeProgressValue(rawProg))
             : targetTask.progress;
-        const updatedTask = applyTimeDoctorActualWindow({
+        const lifecycleCandidate = applyTimeDoctorActualWindow({
           ...targetTask,
           status: nextStatus,
-          progress: autoProgressSkipIds.has(targetTask.id) && !isMarkDone ? targetTask.progress : autoProgress,
+          progress: autoProgress,
           assignedResources: Array.from(assignedResources),
           work: targetTask.work,
         }, Object.keys(mergedDaily));
+        const updatedTask = resolveTimeDoctorTaskEffect({
+          current: targetTask,
+          candidate: lifecycleCandidate,
+          mode: isMarkDone ? "task-lifecycle" : "hours-only",
+        });
         const index = tasksNext.findIndex(task => task.id === targetTask.id);
         if (index >= 0) tasksNext[index] = updatedTask;
         tasksByIdNext.set(updatedTask.id, updatedTask);
-        touchedActualWindowTaskIds.add(updatedTask.id);
-        // Skip auto-progress recalc for explicitly set tasks
-        if (isMarkDone) autoProgressSkipIds.add(updatedTask.id);
+        if (isMarkDone) explicitLifecycleTaskIds.add(updatedTask.id);
       });
 
     completedConflicts.forEach(conflict => {
@@ -7286,6 +7580,11 @@ function ProjectApp() {
         units: assignmentByKey.get(`${task.id}|${resolvedResourceId}`)?.units ?? 100,
         actualHours: mergedHours,
         actualDaily: mergedDaily,
+        actualProvenance: appendActualProvenance(
+          assignmentByKey.get(`${task.id}|${resolvedResourceId}`),
+          conflict.appliedSourceRows,
+          "sum",
+        ),
       });
 
       if (conflict.resolution === "reopen") {
@@ -7324,8 +7623,7 @@ function ProjectApp() {
         const taskIndex = tasksNext.findIndex(item => item.id === task.id);
         if (taskIndex >= 0) tasksNext[taskIndex] = updatedTask;
         tasksByIdNext.set(task.id, updatedTask);
-        touchedActualWindowTaskIds.add(task.id);
-        autoProgressSkipIds.add(task.id);
+        explicitLifecycleTaskIds.add(task.id);
         preserveNullActualFinishTaskIds.add(task.id);
         return;
       }
@@ -7341,7 +7639,7 @@ function ProjectApp() {
       const taskIndex = tasksNext.findIndex(item => item.id === task.id);
       if (taskIndex >= 0) tasksNext[taskIndex] = lockedTask;
       tasksByIdNext.set(task.id, lockedTask);
-      touchedActualWindowTaskIds.add(task.id);
+      explicitLifecycleTaskIds.add(task.id);
     });
 
     const actualDailyByTaskId = new Map<string, Record<string, number>>();
@@ -7353,20 +7651,13 @@ function ProjectApp() {
 
     const tasksFinal = tasksNext.map(task => {
       const actualDaily = actualDailyByTaskId.get(task.id);
-      const taskWithActualSegments = actualDaily
+      if (!explicitLifecycleTaskIds.has(task.id)) return task;
+
+      return actualDaily
         ? applyTimeDoctorActualSegments(task, actualDaily, {
             preserveNullActualFinish: preserveNullActualFinishTaskIds.has(task.id),
           })
         : task;
-
-      if (!touchedActualWindowTaskIds.has(task.id)) {
-        return autoProgressSkipIds.has(task.id)
-          ? taskWithActualSegments
-          : applyAutoProgressFromActual(taskWithActualSegments, assignmentsNext);
-      }
-      return autoProgressSkipIds.has(task.id)
-        ? taskWithActualSegments
-        : applyAutoProgressFromActual(taskWithActualSegments, assignmentsNext);
     });
 
     setResources(resourcesFinal);
@@ -7471,6 +7762,7 @@ function ProjectApp() {
   const confirmPaymentImport = () => {
     if (!paymentImportPreview) return;
     if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
+    if (paymentImportPreview.people.some(person => !person.matchedResourceId)) return;
     if (paymentImportPreview.rowsImportable === 0) return;
     void runWithBusy(
       "payment-import-apply",
@@ -7485,13 +7777,41 @@ function ProjectApp() {
           resourceLoads,
           resourceCalendars,
           hoursPerDay: HOURS_PER_DAY,
+          effects: { payments: true, rates: false, masterData: false },
+        });
+        setResourcePayments(result.resourcePaymentsNext);
+        setPaymentImportPreview(null);
+        setPaymentImportStep("projects");
+        setPaymentImportMode("append");
+        setPaymentImportShowColumnMapping(false);
+      },
+      { yieldBeforeRun: true }
+    );
+  };
+
+  const confirmPaymentMasterDataImport = () => {
+    if (!paymentImportPreview) return;
+    if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
+    void runWithBusy(
+      "payment-import-master-data-apply",
+      async () => {
+        const result = buildPaymentImportResult({
+          preview: paymentImportPreview,
+          existingPayments: resourcePayments,
+          mode: paymentImportMode,
+          resources,
+          roles,
+          resourceRates,
+          resourceLoads,
+          resourceCalendars,
+          hoursPerDay: HOURS_PER_DAY,
+          effects: { payments: false, rates: true, masterData: true },
         });
         setRoles(result.rolesNext);
         setResources(result.resourcesNext);
         setResourceRates(result.resourceRatesNext);
         setResourceLoads(result.resourceLoadsNext);
         setResourceCalendars(result.resourceCalendarsNext);
-        setResourcePayments(result.resourcePaymentsNext);
         setPaymentImportPreview(null);
         setPaymentImportStep("projects");
         setPaymentImportMode("append");
@@ -7509,8 +7829,13 @@ function ProjectApp() {
   };
 
   const restoreWorkspacePayloadAndReload = useCallback(
-    async (payload: unknown) => {
-      const restoreResult = await restoreProjectWorkspace(payload, projectId);
+    async (
+      payload: unknown,
+      importedFile?: { text: string; sourceHash: string; sizeBytes: number },
+    ) => {
+      const restoreResult = importedFile
+        ? await applyPreflightedProjectWorkspaceText(importedFile.text, importedFile.sourceHash, projectId)
+        : await restoreProjectWorkspace(payload, projectId);
       if (!restoreResult.ok) {
         return restoreResult;
       }
@@ -7528,21 +7853,29 @@ function ProjectApp() {
         reloaded.state.projectStartDate
       );
 
-      const [loadedBaseline] = await Promise.all([
-        normalizedViewState.selectedPlanBaselineId
-          ? loadPlanBaseline(normalizedViewState.selectedPlanBaselineId, projectId)
-          : Promise.resolve(null),
-        refreshSavedStates(),
+      const [scenarioItems, planBaselineItems] = await Promise.all([
         refreshScenarios(),
         refreshPlanBaselines(),
+        refreshSavedStates(),
       ]);
+      const reconciledViewState = reconcilePersistedProjectViewReferences(normalizedViewState, {
+        planBaselineIds: planBaselineItems.map(item => item.id),
+        scenarioIds: scenarioItems.map(item => item.id),
+      });
+      setSelectedPlanBaselineId(reconciledViewState.selectedPlanBaselineId);
+      setSelectedScenarioIds(reconciledViewState.selectedScenarioIds);
+      setComparisonBaselineScenarioId(reconciledViewState.comparisonBaselineScenarioId);
+      setComparisonExpandedRoleRows(reconciledViewState.comparisonExpandedRoleRows);
+      const loadedBaseline = reconciledViewState.selectedPlanBaselineId
+        ? await loadPlanBaseline(reconciledViewState.selectedPlanBaselineId, projectId)
+        : null;
 
       setSelectedPlanBaseline(loadedBaseline);
       setTeamPlansPanelRevision(previous => previous + 1);
 
-      if (normalizedViewState.activeTab === "scenarios" && normalizedViewState.selectedScenarioIds.length > 0) {
+      if (reconciledViewState.activeTab === "scenarios" && reconciledViewState.selectedScenarioIds.length > 0) {
         await loadScenariosForComparison({
-          selectedIdsOverride: normalizedViewState.selectedScenarioIds,
+          selectedIdsOverride: reconciledViewState.selectedScenarioIds,
         });
       } else {
         setComparisonData([]);
@@ -7560,6 +7893,10 @@ function ProjectApp() {
       refreshSavedStates,
       refreshScenarios,
       reloadWorkspaceFromServer,
+      setComparisonBaselineScenarioId,
+      setComparisonExpandedRoleRows,
+      setSelectedPlanBaselineId,
+      setSelectedScenarioIds,
     ]
   );
 
@@ -7605,17 +7942,28 @@ function ProjectApp() {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text);
+      const preflight = await preflightProjectWorkspaceText(text, projectId);
+      if (!preflight.ok) {
+        setLoadFileError(preflight.error);
+        return;
+      }
+      const importedFile = {
+        text,
+        sourceHash: preflight.sourceHash,
+        sizeBytes: preflight.sizeBytes,
+      };
+      const fileSizeMb = (preflight.sizeBytes / (1024 * 1024)).toFixed(1);
       if (hasProjectData) {
         setPendingLoadAction({
-          payload: parsed,
-          label: "Загрузка файла заменит текущие данные проекта.",
+          payload: null,
+          importedFile,
+          label: `Файл проверен: ${preflight.manifest.taskCount} задач, ${fileSizeMb} МБ, SHA-256 ${preflight.sourceHash.slice(0, 12)}…. Загрузка заменит текущие данные проекта.`,
         });
         setPendingLoadError(null);
         setLoadDialogOpen(false);
         return;
       }
-      const restored = await restoreWorkspacePayloadAndReload(parsed);
+      const restored = await restoreWorkspacePayloadAndReload(null, importedFile);
       if (restored.ok) {
         setLoadDialogOpen(false);
       } else {
@@ -7634,7 +7982,10 @@ function ProjectApp() {
     if (!pendingLoadAction) return;
     void runWithBusy("dialog-confirm-pending-load", async () => {
       setPendingLoadError(null);
-      const restored = await restoreWorkspacePayloadAndReload(pendingLoadAction.payload);
+      const restored = await restoreWorkspacePayloadAndReload(
+        pendingLoadAction.payload,
+        pendingLoadAction.importedFile,
+      );
       if (!restored.ok) {
         setPendingLoadError(restored.error);
       }
@@ -7865,10 +8216,12 @@ function ProjectApp() {
       csvText: string,
       fileName: string,
       columnOverrides?: Partial<Record<ImportColumnRole, number | null>>,
+      sourceHash?: string | null,
     ): TimeDoctorImportPreview =>
       buildTimeDoctorImportPreview({
         csvText,
         fileName,
+        sourceHash,
         columnOverrides,
         tasks: tasksData,
         assignments,
@@ -7923,8 +8276,8 @@ function ProjectApp() {
 
   const formatLongDate = (date: Date) => formatProjectLongDate(date);
 
-  const formatProgressPercent = (value: number) => `${value.toFixed(1)}%`;
-  const formatProgressDelta = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(1)} п.п.`;
+  const formatProgressPercent = (value: number) => formatMetricPercent(value);
+  const formatProgressDelta = (value: number) => formatMetricPointDelta(value);
 
   const parseLocaleNumber = (value: string) => {
     const normalized = value.replace(/\s/g, "").replace(",", ".");
@@ -8389,8 +8742,10 @@ function ProjectApp() {
       ...result.projectRollup,
       calculatedAt: new Date(),
       isStale: false,
+      projectRevision: projectRevisionRef.current,
+      scheduleRevision: scheduleInputRevision,
     });
-  }, []);
+  }, [scheduleInputRevision]);
 
   const recalculateProjectNow = useCallback(() => {
     if (isProjectArchived) return;
@@ -8416,6 +8771,7 @@ function ProjectApp() {
     const staleSuppression = consumeProjectRollupStaleSuppression(staleSuppressionRef.current);
     staleSuppressionRef.current = staleSuppression.pendingCount;
     if (staleSuppression.shouldSuppress) return;
+    setScheduleInputRevision(previous => previous + 1);
     setProjectRollup(previous => (previous.isStale ? previous : { ...previous, isStale: true }));
   }, [assignments, isStateReady, projectStartDate, resourceCalendars, resourceLoads, resources, tasksData]);
 
@@ -9001,11 +9357,12 @@ function ProjectApp() {
       if (activeTab !== "timeline") return [];
       return buildTimelineHelicopterRows({
         tasks: taskViewFilteredTasks,
+        readinessTasks: tasksData,
         groups,
         workNorms,
       });
     },
-    [activeTab, groups, taskViewFilteredTasks, workNorms]
+    [activeTab, groups, taskViewFilteredTasks, tasksData, workNorms]
   );
   const timelineHelicopterStats = useMemo(() => {
     const groupCount = timelineHelicopterRows.filter((row) => row.kind === "group").length;
@@ -14427,8 +14784,7 @@ function ProjectApp() {
     }).format(rounded)}`;
   };
 
-  const formatTimelineBudgetPercent = (value: number) =>
-    new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
+  const formatTimelineBudgetPercent = (value: number) => formatMetricPercentValue(value);
 
   const formatTimelineBudgetProgress = (period: TimelineBudgetPeriodTotal) => {
     if (period.plannedProgressDelta === null) {
@@ -14475,10 +14831,7 @@ function ProjectApp() {
       maximumFractionDigits: fractionDigits,
     }).format(value);
 
-  const formatKeyMetricPercentValue = (value: number) =>
-    new Intl.NumberFormat("ru-RU", {
-      maximumFractionDigits: 2,
-    }).format(roundMoneyForDisplay(value, 2));
+  const formatKeyMetricPercentValue = (value: number) => formatMetricPercentValue(value);
 
   const formatKeyMetricMoneyAmount = (value: number) => {
     const fractionDigits = Math.abs(value) >= 1000 ? 0 : 1;
@@ -15386,16 +15739,48 @@ function ProjectApp() {
     workNorms,
   ]);
 
+  const keyMetricsSnapshot = selectedPlanBaseline ?? currentSnapshotForAnalytics;
+  const keyMetricsReportingRange = useMemo(
+    () =>
+      resolveKeyMetricsReportingRange({
+        projectStartDate: keyMetricsSnapshot.projectStartDate,
+        projectDeadline,
+      }),
+    [keyMetricsSnapshot.projectStartDate, projectDeadline]
+  );
+  const keyMetricsReportingPeriods = useMemo(
+    () =>
+      getReportingPeriodsForRange({
+        startDate: keyMetricsReportingRange.startDate,
+        endDate: keyMetricsReportingRange.endDate,
+        kinds: ["week", "cycle", "quarter"],
+      }),
+    [keyMetricsReportingRange]
+  );
+  const keyMetricsCoverage = useMemo(
+    () => buildKeyMetricsCoverage(keyMetricsSnapshot),
+    [keyMetricsSnapshot]
+  );
+  const keyMetricsBaselineLabel = useMemo(
+    () => planBaselines.find((baseline) => baseline.id === selectedPlanBaselineId)?.name ?? "Текущий план",
+    [planBaselines, selectedPlanBaselineId]
+  );
+
   const keyMetricsRows = useMemo(
     () =>
       isAnalyticsTabActive
         ? buildKeyMetricsPeriodRows({
-            snapshot: currentSnapshotForAnalytics,
-            periods: canonicalReportingPeriods,
+            snapshot: keyMetricsSnapshot,
+            periods: keyMetricsReportingPeriods,
             kind: keyMetricsPeriodKind,
           })
         : [],
-    [canonicalReportingPeriods, currentSnapshotForAnalytics, isAnalyticsTabActive, keyMetricsPeriodKind]
+    [
+      isAnalyticsTabActive,
+      keyMetricsSnapshot,
+      keyMetricsPeriodKind,
+      keyMetricsReportingPeriods,
+    ]
   );
 
   const projectWorkProgressRollup = useMemo(
@@ -15414,6 +15799,10 @@ function ProjectApp() {
     () => buildProjectProgressDelta(projectWorkProgressRollup.progressPercent, projectElapsedProgressPercent),
     [projectElapsedProgressPercent, projectWorkProgressRollup.progressPercent]
   );
+  const projectHeaderMetricEnvelopeIsFresh = isProjectMetricEnvelopeFresh({
+    rollup: projectRollup,
+    scheduleRevision: scheduleInputRevision,
+  });
   const groupProgressById = useMemo(() => {
     const map = new Map<string, ProgressRollup>();
     groups.forEach((group) => {
@@ -16427,6 +16816,21 @@ function ProjectApp() {
     if (!isBudgetTabActive) return createEmptyBudgetSummary();
     const canUseExactPlannedLoad = budgetHasExactPlannedLoad;
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
+    const canonicalActuals = buildCanonicalBudgetActualSummary({
+      tasks: tasksData,
+      assignments,
+      resources,
+      cutoffDate: budgetComparisonCutoffDate,
+      getHourlyRateForDate: getResourceRateForDate,
+    });
+    canonicalActuals.groups.forEach(group => {
+      totalsByGroup.set(group.groupId, {
+        plan: 0,
+        actual: group.cost,
+        planHours: 0,
+        actualHours: group.hours,
+      });
+    });
     const cutoffTime = budgetComparisonCutoffDate.getTime();
     const isOnOrBeforeCutoff = (date: Date) => normalizeDate(date).getTime() <= cutoffTime;
     const getPlannedHoursToDate = (row: BudgetDetailRow) => {
@@ -16449,34 +16853,19 @@ function ProjectApp() {
     let totalProjectPlan = 0;
     let totalProjectPlanHours = 0;
     let totalPlan = 0;
-    let totalActual = 0;
+    let totalActual = canonicalActuals.totalCost;
     let totalPlanHours = 0;
-    let totalActualHours = 0;
+    const totalActualHours = canonicalActuals.totalHours;
 
     budgetRows.forEach(row => {
       const plannedHoursToDate = getPlannedHoursToDate(row);
       const plannedCostToDate = getPlannedCostToDate(row);
-      const actualHoursToDate = getAssignmentActualHoursUntilModel(
-        row.assignment,
-        budgetComparisonCutoffDate,
-        row.date
-      );
-      const actualCostToDate = getAssignmentActualCostUntilModel(row.assignment, {
-        cutoffDate: budgetComparisonCutoffDate,
-        fallbackDate: row.date,
-        getHourlyRateForDate: date => getResourceRateForDate(row.resource.id, date),
-      });
-
       totalProjectPlan += row.plannedCost;
       totalProjectPlanHours += row.plannedHours;
-      totalActual += actualCostToDate;
-      totalActualHours += actualHoursToDate;
       if (!totalsByGroup.has(row.task.groupId)) {
         totalsByGroup.set(row.task.groupId, { plan: 0, actual: 0, planHours: 0, actualHours: 0 });
       }
       const groupTotal = totalsByGroup.get(row.task.groupId)!;
-      groupTotal.actual += actualCostToDate;
-      groupTotal.actualHours += actualHoursToDate;
       if (canUseExactPlannedLoad) {
         totalPlan += plannedCostToDate;
         totalPlanHours += plannedHoursToDate;
@@ -16547,14 +16936,17 @@ function ProjectApp() {
       groupRows,
     };
   }, [
+    assignments,
     budgetComparisonCutoffDate,
     budgetHasExactPlannedLoad,
     budgetRows,
     groups,
     getResourceRateForDate,
     isBudgetTabActive,
+    resources,
     serviceExpenses,
     taskResourceLoadMap,
+    tasksData,
   ]);
 
   const budgetSummaryHoursDelta = budgetSummary.totalActualHours - budgetSummary.totalPlanHours;
@@ -16586,42 +16978,7 @@ function ProjectApp() {
     () => budgetActualFactDiagnostics.unbudgetedFacts.slice(0, 5),
     [budgetActualFactDiagnostics.unbudgetedFacts]
   );
-  const repairBudgetParentActuals = () => {
-    if (budgetParentActualRepairPlan.repairableIssues.length === 0) return;
-    const repairResult = applyTimeDoctorParentActualRepairPlan({
-      assignments,
-      repairPlan: budgetParentActualRepairPlan,
-    });
-    if (repairResult.repairedIssueIds.length === 0) return;
-
-    const affectedTaskIds = new Set<string>();
-    budgetParentActualRepairPlan.repairableIssues.forEach(issue => {
-      affectedTaskIds.add(issue.parentTaskId);
-      if (issue.targetTaskId) affectedTaskIds.add(issue.targetTaskId);
-    });
-
-    setAssignments(repairResult.assignments);
-    setTasksData(prevTasks =>
-      prevTasks.map(task => {
-        if (!affectedTaskIds.has(task.id)) return task;
-        const actualDaily = collectTaskActualDaily(task.id, repairResult.assignments);
-        if (Object.keys(actualDaily).length === 0) {
-          if (!task.isParent) return task;
-          const cleanedSegments = task.segments?.filter(segment => !/-actual-\d{4}-\d{2}-\d{2}$/u.test(segment.id));
-          return {
-            ...task,
-            actualStart: null,
-            actualFinish: null,
-            segments: cleanedSegments && cleanedSegments.length > 0 ? cleanedSegments : undefined,
-          };
-        }
-        if (task.isParent) return task;
-        return applyAutoProgressFromActual(applyTimeDoctorActualSegments(task, actualDaily), repairResult.assignments);
-      })
-    );
-  };
-
-  const paymentReconciliation = useMemo(() => {
+  const asReportedPaymentReconciliation = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
     return buildPaymentReconciliation({
       resources,
@@ -16641,9 +16998,32 @@ function ProjectApp() {
     tasks,
   ]);
 
+  const paymentReconciliation = useMemo(
+    () =>
+      isBudgetTabActive
+        ? buildCanonicalPaymentReconciliation({
+            resources,
+            resourceRates,
+            resourcePayments,
+            tasks,
+            assignments,
+            dateRange: budgetComparisonPaymentDateRange,
+          })
+        : createEmptyCanonicalPaymentReconciliationSummary(),
+    [
+      assignments,
+      budgetComparisonPaymentDateRange,
+      isBudgetTabActive,
+      resourcePayments,
+      resourceRates,
+      resources,
+      tasks,
+    ]
+  );
+
   const filteredPaymentReconciliation = useMemo(() => {
     if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
-    return buildPaymentReconciliation({
+    return buildCanonicalPaymentReconciliation({
       resources,
       resourceRates,
       resourcePayments,
@@ -16660,6 +17040,42 @@ function ProjectApp() {
     resources,
     tasks,
   ]);
+
+  const activeMetricProvenanceEntries = useMemo(
+    () => getMetricProvenanceEntries(activeTab),
+    [activeTab]
+  );
+  const metricProvenanceRangeLabel = useMemo(() => {
+    if (activeTab === "analytics") {
+      return `${formatShortDateWithYear(keyMetricsReportingRange.startDate)} — ${formatShortDateWithYear(keyMetricsReportingRange.endDate)}`;
+    }
+    if (activeTab === "budget") {
+      return `Срез ${formatShortDateWithYear(budgetComparisonCutoffDate)}; выплаты: ${paymentReconciliationPeriodStatus}`;
+    }
+    return `${formatShortDateWithYear(projectStartDate)} — ${formatShortDateWithYear(projectDeadline)}`;
+  }, [
+    activeTab,
+    budgetComparisonCutoffDate,
+    keyMetricsReportingRange.endDate,
+    keyMetricsReportingRange.startDate,
+    paymentReconciliationPeriodStatus,
+    projectDeadline,
+    projectStartDate,
+  ]);
+  const metricProvenanceCompleteness =
+    activeTab === "analytics"
+      ? keyMetricsCoverage.completeness
+      : activeTab === "budget"
+        ? paymentReconciliation.completeness ?? "missing"
+        : projectHeaderMetricEnvelopeIsFresh
+          ? "complete"
+          : "updating";
+  const metricProvenanceActivationNote =
+    activeTab === "budget"
+      ? `Canonical Budget v2 активен с ${SSOT_CANONICAL_ACTUAL_CUTOVER_DATE}. Restated: начислено ${paymentReconciliation.totalAccruedAmount.toFixed(2)}; As reported: ${asReportedPaymentReconciliation.totalAccruedAmount.toFixed(2)}. Undated ${paymentReconciliation.undatedHours.toFixed(2)} ч, unbudgeted ${paymentReconciliation.unbudgetedHours.toFixed(2)} ч.`
+      : activeTab === "gantt"
+        ? "Heatmap пока использует legacy hybrid-by-presence. Boundary-based load.hybrid/v2 работает в shadow mode до контрольного parity."
+        : null;
 
   const budgetDetailColumns = useMemo<TableColumn<BudgetDetailRow>[]>(() => [
     {
@@ -19193,6 +19609,7 @@ function ProjectApp() {
   }, [timeDoctorImportStep, timeDoctorSteps]);
   const paymentImportHasBlockingColumnIssues = paymentImportPreview?.hasBlockingColumnIssues ?? false;
   const paymentImportHasBlockingPeople = paymentImportPreview?.hasBlockingPeople ?? false;
+  const paymentImportRequiresMasterData = paymentImportPreview?.people.some(person => !person.matchedResourceId) ?? false;
   const paymentImportHasColumnWarnings = (paymentImportPreview?.columnIssues.length ?? 0) > 0;
   const paymentImportShouldShowColumnMapping =
     paymentImportHasColumnWarnings || paymentImportShowColumnMapping;
@@ -19231,6 +19648,7 @@ function ProjectApp() {
         resourceLoads,
         resourceCalendars,
         hoursPerDay: HOURS_PER_DAY,
+        effects: { payments: true, rates: false, masterData: false },
       });
     } catch (error) {
       console.warn("Не удалось построить превью результата импорта выплат.", error);
@@ -19241,6 +19659,59 @@ function ProjectApp() {
     paymentImportMode,
     paymentImportPreview,
     paymentImportStep,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    roles,
+  ]);
+  const paymentImportMasterDataResultPreview = useMemo(() => {
+    if (!paymentImportPreview || paymentImportStep !== "summary" || paymentImportHasBlockingPeople) return null;
+    return buildPaymentImportResult({
+      preview: paymentImportPreview,
+      existingPayments: resourcePayments,
+      mode: paymentImportMode,
+      resources,
+      roles,
+      resourceRates,
+      resourceLoads,
+      resourceCalendars,
+      hoursPerDay: HOURS_PER_DAY,
+      effects: { payments: false, rates: true, masterData: true },
+    });
+  }, [
+    paymentImportHasBlockingPeople,
+    paymentImportMode,
+    paymentImportPreview,
+    paymentImportStep,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    roles,
+  ]);
+  const paymentImportEffectManifests = useMemo(() => {
+    const buildManifest = (result: ReturnType<typeof buildPaymentImportResult> | null) =>
+      result
+        ? buildPaymentImportEffectManifest({
+            result,
+            resourcePayments,
+            resourceRates,
+            roles,
+            resources,
+            resourceLoads,
+            resourceCalendars,
+          })
+        : [];
+    return {
+      paymentOnly: buildManifest(paymentImportResultPreview),
+      masterData: buildManifest(paymentImportMasterDataResultPreview),
+    };
+  }, [
+    paymentImportMasterDataResultPreview,
+    paymentImportResultPreview,
     resourceCalendars,
     resourceLoads,
     resourcePayments,
@@ -19755,14 +20226,26 @@ function ProjectApp() {
     );
   };
 
-  const timeDoctorEffectSummaryPanel = timeDoctorImportEffectSummary ? (
-    <TimeDoctorEffectSummaryPanel
-      summary={timeDoctorImportEffectSummary}
-      collapsed={timeDoctorEffectSummaryCollapsed}
-      onToggleCollapsed={() => setTimeDoctorEffectSummaryCollapsed(collapsed => !collapsed)}
-      formatHoursValue={formatHoursValue}
-      formatMoney={formatMoney}
-    />
+  const timeDoctorEffectSummaryPanel = timeDoctorImportEffectSummary && timeDoctorPreview ? (
+    <div className="space-y-2" data-testid="time-doctor-effect-manifest">
+      <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
+        <div className="font-semibold">Режим: только часы</div>
+        <div className="mt-0.5">
+          Источник: {timeDoctorPreview.fileName} · SHA-256:{" "}
+          {timeDoctorPreview.sourceHash ? `${timeDoctorPreview.sourceHash.slice(0, 12)}…` : "не подтверждён"}
+        </div>
+        <div className="mt-0.5 text-blue-800/80">
+          Прогресс, статус и расписание не изменятся. Завершение применяется только отдельным действием «Завершить задачу».
+        </div>
+      </div>
+      <TimeDoctorEffectSummaryPanel
+        summary={timeDoctorImportEffectSummary}
+        collapsed={timeDoctorEffectSummaryCollapsed}
+        onToggleCollapsed={() => setTimeDoctorEffectSummaryCollapsed(collapsed => !collapsed)}
+        formatHoursValue={formatHoursValue}
+        formatMoney={formatMoney}
+      />
+    </div>
   ) : null;
 
   if (workspaceLoadError) {
@@ -22239,9 +22722,39 @@ function ProjectApp() {
                   )}
                 </div>
 
+                <div className="rounded border border-blue-200 bg-blue-50 px-3 py-2" data-testid="payment-effect-manifest">
+                  <div className="text-[10px] text-blue-900">
+                    Источник: {paymentImportPreview.fileName} · SHA-256:{" "}
+                    {paymentImportPreview.sourceHash ? `${paymentImportPreview.sourceHash.slice(0, 12)}…` : "не подтверждён"}
+                  </div>
+                  <div className="mt-2 grid gap-2 xl:grid-cols-2">
+                    {([
+                      ["Payment-only", paymentImportEffectManifests.paymentOnly],
+                      ["Справочники + ставки", paymentImportEffectManifests.masterData],
+                    ] as const).map(([label, rows]) => (
+                      <div key={label} className="rounded border border-blue-100 bg-white/80 p-2">
+                        <div className="font-semibold text-blue-900">{label}</div>
+                        {rows.map(row => (
+                          <div key={row.effect} className="mt-1 flex items-center justify-between gap-2 text-[9px] text-blue-900/75">
+                            <span>{row.effect}: {row.changed ? "изменится" : "без изменений"}</span>
+                            <span className="font-mono">{row.beforeHash.slice(-8)} → {row.afterHash.slice(-8)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 {paymentImportHasBlockingPeople && (
                   <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">
                     Есть несопоставленные сотрудники. Пока это не исправлено, импорт применить нельзя.
+                  </div>
+                )}
+
+                {paymentImportRequiresMasterData && (
+                  <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
+                    Payment-only пока недоступен: сначала отдельной командой создайте подтверждённых сотрудников,
+                    должности, календари и ставки. Эта команда не запишет выплаты.
                   </div>
                 )}
 
@@ -22362,7 +22875,7 @@ function ProjectApp() {
                                     checked={decision.action === "update-role"}
                                     onChange={() => updatePaymentImportRoleAction(person.id, "update-role")}
                                   />
-                                  <span>Обновить должность в проекте и импортировать выплату</span>
+                                  <span>Обновить должность отдельным master-data effect</span>
                                 </label>
                                 <label className="flex items-start gap-2">
                                   <input
@@ -22410,7 +22923,7 @@ function ProjectApp() {
                                     checked={decision.action === "update-rate"}
                                     onChange={() => updatePaymentImportRateAction(entry.importId, "update-rate")}
                                   />
-                                  <span>Изменить ставку в проекте с начала ФОТ-периода и импортировать выплату</span>
+                                  <span>Изменить ставку отдельным RateFact effect с начала ФОТ-периода</span>
                                 </label>
                                 <label className="flex items-start gap-2">
                                   <input
@@ -22431,7 +22944,9 @@ function ProjectApp() {
 
                 {paymentImportResultPreview && (
                   <div className="border border-brand-gray rounded-md px-3 py-2">
-                    <div className="text-xs font-semibold text-brand-black mb-1">Что будет применено</div>
+                    <div className="text-xs font-semibold text-brand-black mb-1">
+                      Что будет применено · Manifest PaymentFact (payment-only)
+                    </div>
                     <div className="grid grid-cols-2 xl:grid-cols-7 gap-2">
                       <div className="rounded bg-surface-muted/40 px-2 py-1">
                         <div className="text-[10px] text-brand-black/60">Платежей будет записано</div>
@@ -22507,9 +23022,8 @@ function ProjectApp() {
                 )}
 
                 <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
-                  {paymentImportResultPreview?.roleUpdateCount || paymentImportSummary.rateDecisionCount > paymentImportSummary.skippedByRateCount
-                    ? "Будут записаны выплаты; новые сотрудники и должности будут созданы при необходимости. Выбранные изменения должностей и ставок применятся к сотрудникам проекта. План, задачи и часы импорт не меняет."
-                    : "Будут записаны выплаты; новые сотрудники и должности будут созданы при необходимости. План, задачи, ставки и часы импорт не меняет."}
+                  Payment-only записывает только выплаты. Ставки, часы, роли, сотрудники, календари и capacity не меняются.
+                  Master-data/RateFact применяется отдельной кнопкой и не записывает выплаты.
                 </div>
               </div>
             )}
@@ -22541,19 +23055,39 @@ function ProjectApp() {
                 </button>
               )}
               {paymentImportStep === "summary" && (
-                <button
-                  onClick={confirmPaymentImport}
-                  disabled={
-                    isActionBusy("payment-import-apply") ||
-                    paymentImportHasBlockingPeople ||
-                    paymentImportPreview.rowsImportable === 0
-                  }
-                  aria-busy={isActionBusy("payment-import-apply")}
-                  className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("payment-import-apply"))}`}
-                >
-                  {renderBusySpinner(isActionBusy("payment-import-apply"), "h-4 w-4")}
-                  <span>Применить выплаты</span>
-                </button>
+                <>
+                  {paymentImportMasterDataResultPreview &&
+                    (paymentImportMasterDataResultPreview.createdRoleCount > 0 ||
+                      paymentImportMasterDataResultPreview.createdResourceCount > 0 ||
+                      paymentImportMasterDataResultPreview.roleUpdateCount > 0 ||
+                      paymentImportMasterDataResultPreview.rateUpdateCount > 0) && (
+                      <button
+                        onClick={confirmPaymentMasterDataImport}
+                        disabled={
+                          isActionBusy("payment-import-master-data-apply") || paymentImportHasBlockingPeople
+                        }
+                        aria-busy={isActionBusy("payment-import-master-data-apply")}
+                        className={`inline-flex items-center gap-2 rounded border border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60${busyButtonClassName(isActionBusy("payment-import-master-data-apply"))}`}
+                      >
+                        {renderBusySpinner(isActionBusy("payment-import-master-data-apply"), "h-4 w-4")}
+                        <span>Отдельно применить справочники и ставки</span>
+                      </button>
+                    )}
+                  <button
+                    onClick={confirmPaymentImport}
+                    disabled={
+                      isActionBusy("payment-import-apply") ||
+                      paymentImportHasBlockingPeople ||
+                      paymentImportRequiresMasterData ||
+                      paymentImportPreview.rowsImportable === 0
+                    }
+                    aria-busy={isActionBusy("payment-import-apply")}
+                    className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("payment-import-apply"))}`}
+                  >
+                    {renderBusySpinner(isActionBusy("payment-import-apply"), "h-4 w-4")}
+                    <span>Применить только выплаты</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -24359,6 +24893,19 @@ function ProjectApp() {
               </div>
             </div>
 
+            <div
+              className="rounded-md border border-brand-yellow/70 bg-brand-yellow/10 px-4 py-3 text-xs text-brand-black"
+              data-testid="budget-ssot-restatement"
+            >
+              <div className="font-semibold">
+                Canonical Budget v2 активен с {formatShortDateWithYear(parseDateKey(SSOT_CANONICAL_ACTUAL_CUTOVER_DATE))}
+              </div>
+              <div className="mt-1 leading-relaxed">
+                Restated: {formatHoursValue(paymentReconciliation.totalHours)} ч / начислено {formatMoney(paymentReconciliation.totalAccruedAmount)} / сальдо {formatMoney(paymentReconciliation.totalDeltaAmount)}.
+                {" "}As reported: {formatHoursValue(asReportedPaymentReconciliation.totalHours)} ч / начислено {formatMoney(asReportedPaymentReconciliation.totalAccruedAmount)} / сальдо {formatMoney(asReportedPaymentReconciliation.totalDeltaAmount)}.
+              </div>
+            </div>
+
             {budgetActualFactDiagnostics.unbudgetedFacts.length > 0 && (
               <div
                 className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
@@ -24375,11 +24922,11 @@ function ProjectApp() {
                   <button
                     type="button"
                     data-testid="budget-repair-parent-actuals"
-                    onClick={repairBudgetParentActuals}
-                    disabled={budgetParentActualRepairPlan.repairableIssues.length === 0}
-                    className="inline-flex shrink-0 items-center justify-center rounded border border-red-300 bg-white px-3 py-1.5 text-[11px] font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled
+                    title="Перенос разрешён только после read-only manifest и отдельного решения владельца"
+                    className="inline-flex shrink-0 cursor-not-allowed items-center justify-center rounded border border-red-300 bg-white px-3 py-1.5 text-[11px] font-medium text-red-700 opacity-70"
                   >
-                    Перенести безопасные факты ({budgetParentActualRepairPlan.repairableIssues.length})
+                    Нужен manifest и решение ({budgetParentActualRepairPlan.repairableIssues.length})
                   </button>
                 </div>
                 <div className="mt-3 divide-y divide-red-100 rounded border border-red-100 bg-white/70">
@@ -24709,7 +25256,31 @@ function ProjectApp() {
 
             <div className="bb-panel" data-testid="key-metrics-analysis">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                <span>Анализ ключевых метрик</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Анализ ключевых метрик</span>
+                  <span className="rounded-full border border-brand-gray bg-white px-2 py-0.5 text-[9px] font-medium text-brand-black/70">
+                    Охват: весь проект · {keyMetricsCoverage.totalLeafTasks} leaf-задач
+                  </span>
+                  <span className="rounded-full border border-brand-gray bg-white px-2 py-0.5 text-[9px] font-medium text-brand-black/70">
+                    Baseline: {keyMetricsBaselineLabel}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[9px] font-medium ${
+                      keyMetricsCoverage.completeness === "complete"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-amber-200 bg-amber-50 text-amber-800"
+                    }`}
+                    title={
+                      keyMetricsCoverage.completeness === "complete"
+                        ? "Все leaf-задачи имеют дату, плановые часы и назначение"
+                        : `Неполные данные: ${keyMetricsCoverage.uncoveredTaskIds.length}; без назначения ${keyMetricsCoverage.reasonCounts.missingAssignment}; без плановых часов ${keyMetricsCoverage.reasonCounts.missingPlannedHours}; без даты ${keyMetricsCoverage.reasonCounts.missingDate}`
+                    }
+                  >
+                    {keyMetricsCoverage.completeness === "complete"
+                      ? "Данные: complete"
+                      : `Данные: partial · ${keyMetricsCoverage.includedLeafTasks}/${keyMetricsCoverage.totalLeafTasks}`}
+                  </span>
+                </div>
                 <label className="flex items-center gap-2 text-[10px] font-normal">
                   <span className="text-brand-black/60">Период</span>
                   <select
@@ -24732,11 +25303,11 @@ function ProjectApp() {
                     <tr className="border-b border-brand-gray/60 bg-white">
                       <th className="px-3 py-2 text-left">Период</th>
                       <th className="px-3 py-2 text-left">Даты</th>
-                      <th className="px-3 py-2 text-right">Прогресс</th>
-                      <th className="px-3 py-2 text-right">Бюджет</th>
-                      <th className="px-3 py-2 text-right">Время сотрудников</th>
-                      <th className="px-3 py-2 text-right">Стоимость 1%</th>
-                      <th className="px-3 py-2 text-right">Средняя ставка</th>
+                      <th className="px-3 py-2 text-right">Плановая доля объёма</th>
+                      <th className="px-3 py-2 text-right">Плановый бюджет</th>
+                      <th className="px-3 py-2 text-right">Плановые часы</th>
+                      <th className="px-3 py-2 text-right">Плановая стоимость 1%</th>
+                      <th className="px-3 py-2 text-right">Средняя плановая ставка</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -25042,7 +25613,7 @@ function ProjectApp() {
                     <option value="">— выберите план —</option>
                     {planBaselines.map((plan) => (
                       <option key={plan.id} value={plan.id}>
-                        {plan.name}
+                        {plan.name} · {plan.reportingMode === "restated" ? "Restated" : plan.reportingMode === "as-reported" ? "As reported" : "Legacy read-only"}
                       </option>
                     ))}
                   </select>
@@ -25059,7 +25630,11 @@ function ProjectApp() {
                   <button
                     type="button"
                     onClick={handleDeleteSelectedPlanBaseline}
-                    disabled={!selectedPlanBaselineId || isActionBusy("analytics-delete-plan-baseline")}
+                    disabled={
+                      !selectedPlanBaselineId ||
+                      planBaselines.find(plan => plan.id === selectedPlanBaselineId)?.immutable === true ||
+                      isActionBusy("analytics-delete-plan-baseline")
+                    }
                     aria-busy={isActionBusy("analytics-delete-plan-baseline")}
                     className={`inline-flex items-center gap-2 px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-delete-plan-baseline"))}`}
                   >
@@ -26369,6 +26944,41 @@ function ProjectApp() {
                 </span>
               </div>
             )}
+
+            <div
+              className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
+                workspaceSaveStatus === "error" || workspaceSaveStatus === "conflict"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : workspaceSaveStatus === "saving" || workspaceSaveStatus === "dirty"
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}
+              data-testid="workspace-save-status"
+              data-save-status={workspaceSaveStatus}
+              title={workspaceSaveError || `Business revision ${projectRevisionRef.current}`}
+            >
+              <span>
+                {workspaceSaveStatus === "saved"
+                  ? `Сохранено · r${projectRevisionRef.current}`
+                  : workspaceSaveStatus === "saving"
+                    ? "Сохранение…"
+                    : workspaceSaveStatus === "dirty"
+                      ? "Есть изменения"
+                      : workspaceSaveStatus === "conflict"
+                        ? "Конфликт версии"
+                        : "Не сохранено"}
+              </span>
+              {workspaceSaveStatus === "error" && (
+                <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
+                  Повторить
+                </button>
+              )}
+              {workspaceSaveStatus === "conflict" && (
+                <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>
+                  Перезагрузить
+                </button>
+              )}
+            </div>
           </div>
           <div
             className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-brand-gray/80 bg-white p-1"
@@ -26459,52 +27069,62 @@ function ProjectApp() {
                 Дедлайн:
               </span>
               <span className="text-xs font-semibold text-red-700">
-                {projectRollup.deadlineDate ? formatLongDate(projectRollup.deadlineDate) : "—"}
+                {projectHeaderMetricEnvelopeIsFresh && projectRollup.deadlineDate
+                  ? formatLongDate(projectRollup.deadlineDate)
+                  : "—"}
               </span>
             </div>
           </div>
           <div
             data-testid="project-header-progress-summary"
             className={`grid h-7 w-full max-w-[260px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs ${
-              projectProgressDelta.status === "unknown"
+              !projectHeaderMetricEnvelopeIsFresh || projectProgressDelta.status === "unknown"
                 ? "bg-white text-brand-black"
                 : projectProgressDelta.status === "behind"
                 ? "bg-red-50 text-red-700"
                 : "border-emerald-200 bg-emerald-50 text-emerald-800"
             }`}
             title={
-              projectProgressDelta.elapsedPercent === null
-                ? "Календарный прогресс недоступен без дедлайна проекта"
-                : "Рабочий прогресс считается по плановым часам, время — по календарным дням от старта до дедлайна"
+              !projectHeaderMetricEnvelopeIsFresh
+                ? `KPI обновляются · projectRevision ${projectRollup.projectRevision ?? "—"} · scheduleRevision ${projectRollup.scheduleRevision ?? "—"}/${scheduleInputRevision}`
+                : projectProgressDelta.elapsedPercent === null
+                  ? "Календарный прогресс недоступен без дедлайна проекта"
+                  : `Рабочий прогресс считается по плановым часам · projectRevision ${projectRollup.projectRevision ?? "—"} · scheduleRevision ${projectRollup.scheduleRevision}`
             }
           >
             <div className="min-w-0 px-2 leading-none">
-              <div className="truncate text-[8px] leading-none text-brand-black/55">Прогресс</div>
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Готовность работ</div>
               <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
-                {formatProgressPercent(projectProgressDelta.workProgressPercent)}
+                {projectHeaderMetricEnvelopeIsFresh
+                  ? formatProgressPercent(projectProgressDelta.workProgressPercent)
+                  : "—"}
               </div>
             </div>
             <div className="min-w-0 px-2 leading-none">
               <div className="truncate text-[8px] leading-none text-brand-black/55">Время</div>
               <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
-                {projectProgressDelta.elapsedPercent === null ? "—" : formatProgressPercent(projectProgressDelta.elapsedPercent)}
+                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.elapsedPercent !== null
+                  ? formatProgressPercent(projectProgressDelta.elapsedPercent)
+                  : "—"}
               </div>
             </div>
             <div className="min-w-0 px-2 leading-none">
               <div className="truncate text-[8px] leading-none text-brand-black/55">Дельта</div>
               <div
                 className={`mt-0.5 flex min-w-0 items-baseline gap-1 text-xs font-semibold leading-none ${
-                  projectProgressDelta.status === "behind"
+                  projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "behind"
                     ? "text-red-700"
-                    : projectProgressDelta.status === "ahead"
+                    : projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "ahead"
                     ? "text-emerald-700"
                     : "text-brand-black"
                 }`}
               >
                 <span className="min-w-0 truncate">
-                  {projectProgressDelta.deltaPercent === null ? "—" : formatProgressDelta(projectProgressDelta.deltaPercent)}
+                  {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.deltaPercent !== null
+                    ? formatProgressDelta(projectProgressDelta.deltaPercent)
+                    : "—"}
                 </span>
-                {projectProgressDelta.status !== "unknown" && (
+                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status !== "unknown" && (
                   <span className="shrink-0 text-[8px] leading-none">
                     {projectProgressDelta.status === "behind" ? "отст." : "ок"}
                   </span>
@@ -26574,6 +27194,17 @@ function ProjectApp() {
           </div>
         </div>
       </header>
+      <MetricProvenancePanel
+        entries={activeMetricProvenanceEntries}
+        baselineLabel={keyMetricsBaselineLabel}
+        rangeLabel={metricProvenanceRangeLabel}
+        completeness={metricProvenanceCompleteness}
+        projectRevision={projectRollup.projectRevision ?? projectRevisionRef.current}
+        scheduleRevision={projectRollup.scheduleRevision ?? scheduleInputRevision}
+        asOf={formatDateTimeStamp(projectRollup.calculatedAt)}
+        timezone={DEFAULT_PROJECT_REPORTING_TIMEZONE}
+        activationNote={metricProvenanceActivationNote}
+      />
       <div
         key="project-main-content"
         className={`order-40 flex flex-col min-h-0 ${
@@ -26745,7 +27376,7 @@ function ProjectApp() {
                         <span className="text-xs font-medium text-brand-black/60">Бюджет:</span>
                         <span className="text-sm font-semibold text-brand-black">
                           {hasCurrentScenarioCalculation
-                            ? formatMoney(scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)
+                            ? formatMoney(scenarioDraftForecastLedger?.totalCost ?? scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)
                             : "—"}
                         </span>
                       </div>
@@ -28243,10 +28874,14 @@ function ProjectApp() {
                         <tr className="border-t-2 border-brand-black">
                           <td colSpan={8} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
                           <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                            {hasCurrentScenarioCalculation ? `${formatHoursValue(scenarioDraftMetrics.totalHours)} ч` : "—"}
+                            {hasCurrentScenarioCalculation
+                              ? `${formatHoursValue(scenarioDraftForecastLedger?.plannedHours ?? scenarioDraftMetrics.totalHours)} ч`
+                              : "—"}
                           </td>
                           <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                            {hasCurrentScenarioCalculation ? formatMoney(scenarioDraftMetrics.totalCost) : "—"}
+                            {hasCurrentScenarioCalculation
+                              ? formatMoney(scenarioDraftForecastLedger?.totalCost ?? scenarioDraftMetrics.totalCost)
+                              : "—"}
                           </td>
                           <td className="py-2 px-2" />
                         </tr>
@@ -28426,6 +29061,13 @@ function ProjectApp() {
                       </div>
                     )}
 
+                    {!comparisonLoading && comparisonScopeStatus.excludedCount > 0 && (
+                      <div className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
+                        Сравнение заблокировано для {comparisonScopeStatus.excludedCount} сцен.: scopeHash отличается от baseline.
+                        Сценарии с другим составом работ не участвуют в delta, score и Top-2.
+                      </div>
+                    )}
+
                     {!comparisonLoading && comparisonRows.length > 0 && (
                       <div className="mt-3 space-y-4">
                         <div className="flex flex-wrap items-center gap-3 rounded-md border border-brand-gray/70 bg-surface-muted/40 px-3 py-2 text-[10px]">
@@ -28443,6 +29085,9 @@ function ProjectApp() {
                               ))}
                             </select>
                           </label>
+                          <span className="text-brand-black/55">
+                            ForecastLedger v1 · scope {comparisonScopeStatus.baselineScopeHash ?? "—"}
+                          </span>
                           <label className="flex items-center gap-2">
                             <span className="text-brand-black/60">Top-2 метрика:</span>
                             <select

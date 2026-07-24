@@ -19,6 +19,9 @@ const {
   loadSavedState,
   createPlanBaseline,
   loadPlanBaseline,
+  loadPlanBaselineRecord,
+  listPlanBaselines,
+  deletePlanBaseline,
   createPeriodPlanVersion,
   loadPeriodPlanVersion,
   createScenario,
@@ -59,7 +62,22 @@ const createProjectState = (projectName) => ({
       taskId: "task-1",
       resourceId: "res-1",
       units: 100,
-      actualHours: 0,
+      actualHours: 1.5,
+      actualDaily: { "2026-03-10": 1.5 },
+      actualProvenance: {
+        "2026-03-10": [
+          {
+            source: "time-doctor",
+            sourceFileName: "td.csv",
+            sourceHash: "fixture-hash",
+            batchId: "time-doctor:fixture-hash",
+            sourceRowId: "fixture-hash:row-2",
+            importedAt: "2026-03-10T12:00:00.000Z",
+            operation: "append",
+            seconds: 5400,
+          },
+        ],
+      },
     },
   ],
   resourceCalendars: [],
@@ -226,6 +244,20 @@ describe("DB JSON safety", () => {
     const loaded = loadProjectState(projectId);
 
     assert.equal(loaded.reportingTimezone, "Indian/Antananarivo");
+    assert.deepEqual(loaded.assignments[0].actualProvenance, {
+      "2026-03-10": [
+        {
+          source: "time-doctor",
+          sourceFileName: "td.csv",
+          sourceHash: "fixture-hash",
+          batchId: "time-doctor:fixture-hash",
+          sourceRowId: "fixture-hash:row-2",
+          importedAt: "2026-03-10T12:00:00.000Z",
+          operation: "append",
+          seconds: 5400,
+        },
+      ],
+    });
   });
 
   it("fails fast on malformed critical task JSON", () => {
@@ -313,6 +345,32 @@ describe("DB JSON safety", () => {
     assert.throws(
       () => loadPlanBaseline(baseline.id, projectId),
       new RegExp(`Corrupted JSON in plan_baselines\\.payload, projectId=${projectId}, rowId=${baseline.id}`),
+    );
+  });
+
+  it("creates immutable baseline v2 and keeps legacy history separate", () => {
+    const projectId = "qa-plan-baseline-v2";
+    const state = createProjectState("Baseline v2");
+    saveProjectState(state, projectId);
+
+    const baseline = createPlanBaseline("B2", state, projectId, {
+      reportingMode: "as-reported",
+      effectiveFrom: "2026-07-23T00:00:00.000Z",
+      reason: "Approved scope cutover",
+    });
+    const listed = listPlanBaselines(projectId).find((item) => item.id === baseline.id);
+    const record = loadPlanBaselineRecord(baseline.id, projectId);
+
+    assert.equal(listed.schemaVersion, "metric-baseline/v2");
+    assert.equal(listed.reportingMode, "as-reported");
+    assert.equal(listed.immutable, true);
+    assert.match(listed.scopeHash, /^[a-f0-9]{64}$/);
+    assert.equal(record.metadata.reason, "Approved scope cutover");
+    assert.equal(loadPlanBaseline(baseline.id, projectId).projectName, "Baseline v2");
+    assert.throws(() => deletePlanBaseline(baseline.id, projectId), /immutable/);
+    assert.throws(
+      () => createPlanBaseline("Restated", state, projectId, { reportingMode: "restated" }),
+      /sourceBaselineId/,
     );
   });
 

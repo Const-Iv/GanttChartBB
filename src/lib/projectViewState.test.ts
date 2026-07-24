@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
+  reconcilePersistedProjectViewReferences,
   shouldTabComputePlannedResourceLoad,
 } from "@/lib/projectViewState";
 
@@ -113,5 +114,49 @@ describe("projectViewState", () => {
     expect(shouldTabComputePlannedResourceLoad("budget")).toBe(true);
     expect(shouldTabComputePlannedResourceLoad("analytics")).toBe(true);
     expect(shouldTabComputePlannedResourceLoad("planning")).toBe(false);
+  });
+
+  it("clears only missing baseline and scenario view references", () => {
+    const state = {
+      ...createDefaultPersistedProjectViewState(),
+      selectedPlanBaselineId: "missing-baseline",
+      selectedScenarioIds: ["scenario-kept", "scenario-missing"],
+      comparisonBaselineScenarioId: "scenario-missing",
+      comparisonExpandedRoleRows: {
+        "scenario-kept": true,
+        "scenario-missing": true,
+      },
+    };
+
+    const reconciled = reconcilePersistedProjectViewReferences(state, {
+      planBaselineIds: [],
+      scenarioIds: ["scenario-kept"],
+    });
+
+    expect(reconciled).toMatchObject({
+      selectedPlanBaselineId: "",
+      selectedScenarioIds: ["scenario-kept"],
+      comparisonBaselineScenarioId: "",
+      comparisonExpandedRoleRows: { "scenario-kept": true },
+    });
+    expect(reconciled.activeTab).toBe(state.activeTab);
+    expect(reconciled.analyticsIntervalStart).toBe(state.analyticsIntervalStart);
+  });
+
+  it("preserves object identity when every persisted reference exists", () => {
+    const state = {
+      ...createDefaultPersistedProjectViewState(),
+      selectedPlanBaselineId: "baseline-1",
+      selectedScenarioIds: ["scenario-1"],
+      comparisonBaselineScenarioId: "scenario-1",
+      comparisonExpandedRoleRows: { "scenario-1": true },
+    };
+
+    expect(
+      reconcilePersistedProjectViewReferences(state, {
+        planBaselineIds: ["baseline-1"],
+        scenarioIds: ["scenario-1"],
+      })
+    ).toBe(state);
   });
 });

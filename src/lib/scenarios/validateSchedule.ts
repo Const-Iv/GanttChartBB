@@ -8,8 +8,9 @@ import type {
   ResourceCalendar,
   ResourceLoadEntry,
 } from "@/lib/types";
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { formatWorkHours } from "@/lib/workHoursFormat";
+import { createResourceDailyCapacityResolver } from "@/lib/resources/resourceCalendar";
 
 type ValidationContext = {
   projectStartDate: Date;
@@ -79,28 +80,6 @@ const getNextWorkingDay = (
     maxIterations--;
   }
   return current;
-};
-
-/**
- * Gets the daily capacity for a resource on a given date
- */
-const getResourceDailyCapacity = (
-  resourceId: string,
-  date: Date,
-  context: Pick<ValidationContext, "resourceCalendars" | "resources" | "resourceLoads">
-): number => {
-  const { resourceCalendars, resources, resourceLoads } = context;
-  const existing = resourceCalendars.find(cal => cal.resourceId === resourceId);
-  const resource = resources.find(r => r.id === resourceId);
-  const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  let weeklyHours = resource?.maxUnits ?? 8 * workingDays.length;
-  const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
-  const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
-  if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
-    weeklyHours = matchedLoad.maxUnits;
-  }
-
-  return workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
 };
 
 /**
@@ -191,6 +170,7 @@ function validateResourceLoad(
   context: ValidationContext
 ): ScheduleValidationError[] {
   const errors: ScheduleValidationError[] = [];
+  const resolveResourceDailyCapacity = createResourceDailyCapacityResolver(context);
 
   // Aggregate hours per resource per day
   const resourceDailyHours = new Map<string, Map<string, { hours: number; slots: ScenarioCalculatedSlot[] }>>();
@@ -216,7 +196,7 @@ function validateResourceLoad(
   for (const [resourceId, dailyMap] of resourceDailyHours) {
     for (const [dateKey, { hours, slots: daySlots }] of dailyMap) {
       const date = parseDateKey(dateKey);
-      const maxDailyHours = getResourceDailyCapacity(resourceId, date, context);
+      const maxDailyHours = resolveResourceDailyCapacity(resourceId, date);
 
       // Allow small tolerance for floating point errors
       if (hours > maxDailyHours + 0.01) {

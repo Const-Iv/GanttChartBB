@@ -37,6 +37,26 @@ describe("comparisonAnalysis", () => {
       hourlyRate: 20,
       isActive: true,
     },
+    {
+      id: "res-fast",
+      firstName: "F",
+      lastName: "Fast",
+      roleId: "role-design",
+      color: "#10B981",
+      maxUnits: 60,
+      hourlyRate: 30,
+      isActive: true,
+    },
+    {
+      id: "res-slow",
+      firstName: "S",
+      lastName: "Slow",
+      roleId: "role-design",
+      color: "#EF4444",
+      maxUnits: 20,
+      hourlyRate: 10,
+      isActive: true,
+    },
   ];
   const resourceLoads: ResourceLoadEntry[] = [];
   const resourceCalendars: ResourceCalendar[] = [];
@@ -71,7 +91,7 @@ describe("comparisonAnalysis", () => {
     },
   ];
 
-  const createScenario = (id: string, name: string, units: number): Scenario => ({
+  const createScenario = (id: string, name: string, units: number, resourceId = "res-design"): Scenario => ({
     id,
     name,
     createdAt: new Date(2026, 0, 1),
@@ -81,7 +101,7 @@ describe("comparisonAnalysis", () => {
         id: `line-${id}`,
         taskTypeId: "tt-design",
         units,
-        assignments: [{ resourceId: "res-design" }],
+        assignments: [{ resourceId }],
         dependencies: [],
       },
     ],
@@ -101,7 +121,7 @@ describe("comparisonAnalysis", () => {
 
   it("считает baseline-дельты, recurring-сервисы и cost-per-1%", () => {
     const scenarioA = createScenario("sc-a", "A", 200);
-    const scenarioB = createScenario("sc-b", "B", 300);
+    const scenarioB = createScenario("sc-b", "B", 200, "res-fast");
 
     const rows = buildScenarioComparisonRows({
       items: [
@@ -137,9 +157,9 @@ describe("comparisonAnalysis", () => {
     expect(other.costPerPercent).toBeCloseTo(other.totalBudget / 100, 6);
 
     expect(other.delta.budget).toBeGreaterThan(0);
-    expect(other.delta.durationDays).toBeGreaterThanOrEqual(0);
+    expect(other.delta.durationDays).toBeLessThan(0);
     expect(other.totalHeadcount).toBe(1);
-    expect(other.totalWeeklyLoadHours).toBeCloseTo(40, 6);
+    expect(other.totalWeeklyLoadHours).toBeCloseTo(60, 6);
     expect(other.totalRequiredWeeklyCapacityHours).toBeGreaterThan(0);
   });
 
@@ -264,11 +284,14 @@ describe("comparisonAnalysis", () => {
   });
 
   it("выбирает top-2 сценария по метрике", () => {
+    const scenario1 = createScenario("s1", "S1", 200, "res-design");
+    const scenario2 = createScenario("s2", "S2", 200, "res-fast");
+    const scenario3 = createScenario("s3", "S3", 200, "res-slow");
     const rows = buildScenarioComparisonRows({
       items: [
-        { scenario: createScenario("s1", "S1", 150), metrics: calcMetrics(createScenario("s1", "S1", 150).lines) },
-        { scenario: createScenario("s2", "S2", 220), metrics: calcMetrics(createScenario("s2", "S2", 220).lines) },
-        { scenario: createScenario("s3", "S3", 280), metrics: calcMetrics(createScenario("s3", "S3", 280).lines) },
+        { scenario: scenario1, metrics: calcMetrics(scenario1.lines) },
+        { scenario: scenario2, metrics: calcMetrics(scenario2.lines) },
+        { scenario: scenario3, metrics: calcMetrics(scenario3.lines) },
       ],
       catalog,
       serviceExpenses,
@@ -284,5 +307,25 @@ describe("comparisonAnalysis", () => {
 
     const topByDuration = selectTopScenarioRows(rows, "duration", 2);
     expect(topByDuration[0].durationDays).toBeLessThanOrEqual(topByDuration[1].durationDays);
+  });
+
+  it("блокирует сравнение сценария с другим scopeHash до score и delta", () => {
+    const baseline = createScenario("scope-base", "Base", 200);
+    const differentScope = createScenario("scope-other", "Other", 201, "res-fast");
+
+    const rows = buildScenarioComparisonRows({
+      items: [
+        { scenario: baseline, metrics: calcMetrics(baseline.lines) },
+        { scenario: differentScope, metrics: calcMetrics(differentScope.lines) },
+      ],
+      catalog,
+      serviceExpenses,
+      projectStartDate,
+      baselineScenarioId: baseline.id,
+    });
+
+    expect(rows.map(row => row.scenarioId)).toEqual([baseline.id]);
+    expect(rows[0]?.forecastLedger.formulaVersion).toBe("forecast-ledger/v1");
+    expect(rows[0]?.forecastLedger.totalCost).toBe(rows[0]?.totalBudget);
   });
 });

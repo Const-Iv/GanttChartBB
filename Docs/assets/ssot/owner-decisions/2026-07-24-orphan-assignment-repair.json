@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "decision": "approved",
+  "projectName": "MBA RUS",
+  "sourceSha256": "06b520833de7cd85e6b81a5f7d6a1b8712d95824f04a9ad0d2a43e9ea1351b65",
+  "approvedRows": [
+    { "taskId": "task-1779105440866-18", "resourceId": "res-1776940392840", "units": 100 },
+    { "taskId": "task-1779105440866-19", "resourceId": "res-1776940392840", "units": 100 },
+    { "taskId": "task-1779105440866-20", "resourceId": "res-1776940683638", "units": 100 },
+    { "taskId": "task-1779105440866-21", "resourceId": "res-1776940683638", "units": 100 },
+    { "taskId": "task-scenario-1778243843150-339-6", "resourceId": "res-1776940392840", "units": 1.11 },
+    { "taskId": "task-scenario-1778243843150-340-6", "resourceId": "res-1776940683638", "units": 3.57 },
+    { "taskId": "task-scenario-1778243843150-341-6", "resourceId": "res-1776940683638", "units": 4.76 },
+    { "taskId": "task-scenario-1778243843150-342-1", "resourceId": "res-1776940683638", "units": 42.86 }
+  ]
+}

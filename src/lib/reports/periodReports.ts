@@ -132,7 +132,7 @@ type ProgressMetrics = {
   delta: number | null;
 };
 
-type AssignmentPoint = {
+export type AssignmentPoint = {
   task: Task;
   assignment: TaskAssignment;
   dateKey: string;
@@ -284,7 +284,7 @@ const getPlannedTaskDailyHours = (
   return normalized;
 };
 
-const getActualAssignmentDailyHours = (assignment: TaskAssignment, task: Task | null): Record<string, number> => {
+const getActualAssignmentDailyHours = (assignment: TaskAssignment): Record<string, number> => {
   const daily = assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0 ? assignment.actualDaily : null;
   if (daily) {
     const normalized: Record<string, number> = {};
@@ -295,14 +295,10 @@ const getActualAssignmentDailyHours = (assignment: TaskAssignment, task: Task | 
     return normalized;
   }
 
-  const totalHours = assignment.actualHours || 0;
-  if (!Number.isFinite(totalHours) || totalHours <= 0) return {};
-
-  const fallbackDate = task?.startDate ? new Date(task.startDate) : new Date();
-  return { [formatDateKey(fallbackDate)]: totalHours };
+  return {};
 };
 
-const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
+export const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
   const points: AssignmentPoint[] = [];
   const assignmentsByTaskId = new Map<string, TaskAssignment[]>();
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
@@ -359,7 +355,7 @@ const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPo
   return points;
 };
 
-const collectActualAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
+export const collectActualAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
   const tasksById = new Map(snapshot.tasksData.map(task => [task.id, task]));
   const points: AssignmentPoint[] = [];
 
@@ -367,7 +363,7 @@ const collectActualAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoi
     const task = tasksById.get(assignment.taskId) || null;
     if (!task || task.isParent) return;
 
-    const daily = getActualAssignmentDailyHours(assignment, task);
+    const daily = getActualAssignmentDailyHours(assignment);
     Object.entries(daily).forEach(([dateKey, hours]) => {
       const date = parseDateKey(dateKey);
       if (!isDateValid(date)) return;

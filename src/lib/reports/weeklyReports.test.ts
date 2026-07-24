@@ -746,6 +746,59 @@ describe("weeklyReports", () => {
     expect(entry.snapshot?.elapsedToDeadlinePercent).toBe(100);
   });
 
+  it("uses ActualWorkLedger for Weekly scopes while retaining the legacy total as As reported", () => {
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      assignments: [
+        {
+          ...assignments[0],
+          actualHours: 1 / 3600,
+          actualDaily: { "2026-03-09": 1 / 3600 },
+        },
+        {
+          ...assignments[1],
+          actualHours: 1 / 3600,
+          actualDaily: { "2026-03-11": 1 / 3600 },
+        },
+      ],
+    };
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig: [{ id: "line-only-a", title: "Курс 16", sourceType: "group", sourceId: "group-a", order: 0 }],
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.snapshot?.weeklyActualHours).toBe(1 / 3600);
+    expect(entry.snapshot?.totalActualHours).toBe(2 / 3600);
+    expect(entry.snapshot?.actualLedger).toEqual({
+      formulaVersion: "actual-work-ledger-v1",
+      cutoverDate: "2026-07-22",
+      completeness: "complete",
+      asReportedTotalHours: 0,
+      reportLines: {
+        includedTaskCount: 1,
+        excludedTaskCount: 1,
+        includedFactCount: 1,
+        excludedFactCount: 1,
+        actualSeconds: 1,
+      },
+      projectTotal: {
+        includedTaskCount: 2,
+        excludedTaskCount: 0,
+        includedFactCount: 2,
+        excludedFactCount: 0,
+        actualSeconds: 2,
+      },
+    });
+    expect(entry.markdown).toContain("Факт Restated: 0:00:02");
+    expect(entry.markdown).toContain("As reported: 0:00 ч");
+    expect(entry.markdown).toContain("Scope «строки отчёта»");
+  });
+
   it("uses the report period end date for default elapsed-to-deadline progress", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 5, 3));

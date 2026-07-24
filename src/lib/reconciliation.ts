@@ -1,5 +1,10 @@
-import type { ProjectSnapshot, ReportingPeriod, ServiceExpenseKind, Task, TaskAssignment } from "@/lib/types";
+import type { ProjectSnapshot, ReportingPeriod, ServiceExpenseKind, Task } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  collectActualAssignmentPoints,
+  collectPlannedAssignmentPoints,
+  type AssignmentPoint,
+} from "@/lib/reports/periodReports";
 
 const formatDateKey = (date: Date) => {
   const year = date.getFullYear();
@@ -64,51 +69,13 @@ export type ReconciliationTaskProgressRow = {
 
 type DailyHoursMap = Map<string, number>; // dateKey -> hours
 
-const addHoursToMap = (map: DailyHoursMap, dateKey: string, hours: number) => {
-  const next = (map.get(dateKey) || 0) + hours;
-  map.set(dateKey, next);
-};
-
-const buildDailyHoursForAssignment = (
-  assignment: TaskAssignment,
-  taskById: Map<string, Task>
-): DailyHoursMap => {
-  const map: DailyHoursMap = new Map();
-  const task = taskById.get(assignment.taskId);
-  const daily = assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0 ? assignment.actualDaily : null;
-
-  if (daily) {
-    Object.entries(daily).forEach(([dateKey, hours]) => {
-      if (typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0) return;
-      addHoursToMap(map, dateKey, hours);
-    });
-    return map;
-  }
-
-  const totalHours = assignment.actualHours || 0;
-  if (totalHours <= 0) return map;
-
-  // Fallback: без дневной детализации кладем на дату старта задачи (или сегодня).
-  // Для baseline это трактуется как planned, для current — как actual.
-  const fallbackDate = task?.startDate ? new Date(task.startDate) : new Date();
-  addHoursToMap(map, formatDateKey(fallbackDate), totalHours);
-  return map;
-};
-
-const buildResourceDailyMap = (
-  snapshot: ProjectSnapshot,
-) => {
-  const taskById = new Map(snapshot.tasksData.map(task => [task.id, task]));
+const buildResourceDailyMap = (points: AssignmentPoint[]) => {
   const result = new Map<string, DailyHoursMap>(); // resourceId -> DailyHoursMap
-
-  snapshot.assignments.forEach(assignment => {
-    const dailyMap = buildDailyHoursForAssignment(assignment, taskById);
-    if (dailyMap.size === 0) return;
-    const existing = result.get(assignment.resourceId) || new Map<string, number>();
-    dailyMap.forEach((hours, dateKey) => addHoursToMap(existing, dateKey, hours));
-    result.set(assignment.resourceId, existing);
+  points.forEach((point) => {
+    const existing = result.get(point.assignment.resourceId) || new Map<string, number>();
+    existing.set(point.dateKey, (existing.get(point.dateKey) || 0) + point.hours);
+    result.set(point.assignment.resourceId, existing);
   });
-
   return result;
 };
 
@@ -167,8 +134,10 @@ export const reconcilePlanVsFact = (params: {
     ? params.intervalEnd
     : params.intervalStart;
 
-  const baselineDaily = buildResourceDailyMap(params.baseline);
-  const currentDaily = buildResourceDailyMap(params.current);
+  const baselinePoints = collectPlannedAssignmentPoints(params.baseline);
+  const currentPoints = collectActualAssignmentPoints(params.current);
+  const baselineDaily = buildResourceDailyMap(baselinePoints);
+  const currentDaily = buildResourceDailyMap(currentPoints);
 
   const resourceIdSet = new Set<string>([
     ...Array.from(baselineDaily.keys()),
@@ -237,9 +206,13 @@ export const reconcilePlanVsFact = (params: {
 
   resourceRows.sort((a, b) => Math.abs(b.varianceCost) - Math.abs(a.varianceCost));
 
-  const plannedServiceCost = (params.baseline.serviceExpenses || []).reduce((sum, e) => sum + (e?.amount || 0), 0);
+  const plannedServiceCost = (params.baseline.serviceExpenses || [])
+    .filter(e => (e?.kind as ServiceExpenseKind) === "plan")
+    .filter(e => e?.date instanceof Date && isDateInRange(e.date))
+    .reduce((sum, e) => sum + (e?.amount || 0), 0);
   const actualServiceCost = (params.current.serviceExpenses || [])
     .filter(e => (e?.kind as ServiceExpenseKind) === "actual")
+    .filter(e => e?.date instanceof Date && isDateInRange(e.date))
     .reduce((sum, e) => sum + (e?.amount || 0), 0);
 
   const baselineTasksById = new Map(params.baseline.tasksData.map(t => [t.id, t]));
@@ -251,17 +224,17 @@ export const reconcilePlanVsFact = (params: {
   // Для прогресса: подготовим суммарные planned hours по задачам в baseline и planned hours до конца периода.
   const baselinePlannedByTaskTotal = new Map<string, number>();
   const baselinePlannedByTaskToEnd = new Map<string, number>();
-  params.baseline.assignments.forEach(a => {
-    const daily = a.actualDaily && Object.keys(a.actualDaily).length > 0 ? a.actualDaily : null;
-    if (!daily) return;
-    Object.entries(daily).forEach(([dateKey, h]) => {
-      if (typeof h !== "number" || !Number.isFinite(h) || h <= 0) return;
-      baselinePlannedByTaskTotal.set(a.taskId, (baselinePlannedByTaskTotal.get(a.taskId) || 0) + h);
-      const d = parseDateKey(dateKey);
-      if (d.getTime() <= end.getTime()) {
-        baselinePlannedByTaskToEnd.set(a.taskId, (baselinePlannedByTaskToEnd.get(a.taskId) || 0) + h);
-      }
-    });
+  baselinePoints.forEach((point) => {
+    baselinePlannedByTaskTotal.set(
+      point.task.id,
+      (baselinePlannedByTaskTotal.get(point.task.id) || 0) + point.hours
+    );
+    if (point.date.getTime() <= end.getTime()) {
+      baselinePlannedByTaskToEnd.set(
+        point.task.id,
+        (baselinePlannedByTaskToEnd.get(point.task.id) || 0) + point.hours
+      );
+    }
   });
 
   baselineTasksById.forEach((baselineTask, taskId) => {
@@ -440,18 +413,20 @@ const getEntityLabelMap = (params: {
   return labelByEntityId;
 };
 
-const buildDimensionDailyMaps = (snapshot: ProjectSnapshot, dimension: PlanFactDimension) => {
+const buildDimensionDailyMaps = (
+  snapshot: ProjectSnapshot,
+  dimension: PlanFactDimension,
+  nature: "plan" | "actual",
+) => {
   const taskById = new Map(snapshot.tasksData.map(task => [task.id, task]));
   const hoursByEntity = new Map<string, DailyValueMap>();
   const costByEntity = new Map<string, DailyValueMap>();
   const totalPlannedHoursByEntity = new Map<string, number>();
+  const points = nature === "plan"
+    ? collectPlannedAssignmentPoints(snapshot)
+    : collectActualAssignmentPoints(snapshot);
 
-  snapshot.assignments.forEach(assignment => {
-    const dailyHours = buildDailyHoursForAssignment(assignment, taskById);
-    if (dailyHours.size === 0) return;
-    const task = taskById.get(assignment.taskId);
-    if (!task) return;
-
+  points.forEach(({ assignment, task, dateKey, hours, cost }) => {
     let entityId = "";
     if (dimension === "resource") {
       entityId = assignment.resourceId;
@@ -466,16 +441,11 @@ const buildDimensionDailyMaps = (snapshot: ProjectSnapshot, dimension: PlanFactD
 
     const hoursMap = hoursByEntity.get(entityId) || new Map<string, number>();
     const costMap = costByEntity.get(entityId) || new Map<string, number>();
-
-    dailyHours.forEach((hours, dateKey) => {
-      if (hours <= 0) return;
-      addToDailyMap(hoursMap, dateKey, hours);
+    addToDailyMap(hoursMap, dateKey, hours);
+    addToDailyMap(costMap, dateKey, cost);
+    if (nature === "plan") {
       totalPlannedHoursByEntity.set(entityId, (totalPlannedHoursByEntity.get(entityId) || 0) + hours);
-
-      const date = parseDateKey(dateKey);
-      const cost = hours * getHourlyRateForDate(snapshot, assignment.resourceId, date);
-      addToDailyMap(costMap, dateKey, cost);
-    });
+    }
 
     hoursByEntity.set(entityId, hoursMap);
     costByEntity.set(entityId, costMap);
@@ -492,8 +462,8 @@ export const buildPlanFactByPeriods = (params: {
   periods: ReportingPeriod[];
   dimension: PlanFactDimension;
 }): PlanFactPeriodRow[] => {
-  const baselineMaps = buildDimensionDailyMaps(params.baseline, params.dimension);
-  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension);
+  const baselineMaps = buildDimensionDailyMaps(params.baseline, params.dimension, "plan");
+  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension, "actual");
   const entityIdSet = new Set<string>([
     ...Array.from(baselineMaps.hoursByEntity.keys()),
     ...Array.from(currentMaps.hoursByEntity.keys()),

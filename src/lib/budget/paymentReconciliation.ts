@@ -6,6 +6,7 @@ import type {
   TaskAssignment,
 } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
 
 export type PaymentReconciliationDateRange = {
   startDate: Date;
@@ -29,6 +30,25 @@ export type PaymentReconciliationSummary = {
   totalDeltaAmount: number;
   rows: PaymentReconciliationRow[];
 };
+
+export type CanonicalPaymentReconciliationSummary = PaymentReconciliationSummary & {
+  formulaVersion: "payment-reconciliation/v2-actual-ledger";
+  completeness: "complete" | "partial" | "missing";
+  undatedHours: number;
+  unbudgetedHours: number;
+};
+
+export const createEmptyCanonicalPaymentReconciliationSummary = (): CanonicalPaymentReconciliationSummary => ({
+  formulaVersion: "payment-reconciliation/v2-actual-ledger",
+  completeness: "missing",
+  totalHours: 0,
+  totalAccruedAmount: 0,
+  totalPaidAmount: 0,
+  totalDeltaAmount: 0,
+  undatedHours: 0,
+  unbudgetedHours: 0,
+  rows: [],
+});
 
 export const createYesterdayPaymentReconciliationDateRange = (
   referenceDate: Date = new Date()
@@ -176,6 +196,106 @@ export const buildPaymentReconciliation = (params: {
     totalAccruedAmount: round2(rows.reduce((sum, row) => sum + row.accruedAmount, 0)),
     totalPaidAmount: round2(rows.reduce((sum, row) => sum + row.paidAmount, 0)),
     totalDeltaAmount: round2(rows.reduce((sum, row) => sum + row.deltaAmount, 0)),
+    rows,
+  };
+};
+
+export const buildCanonicalPaymentReconciliation = (params: {
+  resources: Resource[];
+  resourceRates: ResourceRateEntry[];
+  resourcePayments: ResourcePayment[];
+  tasks: Task[];
+  assignments: TaskAssignment[];
+  dateRange?: PaymentReconciliationDateRange | null;
+}): CanonicalPaymentReconciliationSummary => {
+  const dateRange = normalizeDateRange(params.dateRange);
+  const ledger = buildActualWorkLedger({
+    tasks: params.tasks,
+    assignments: params.assignments,
+    resources: params.resources,
+    cutoffDate: dateRange?.endDate,
+  });
+  const resourceMap = new Map(params.resources.map((resource) => [resource.id, resource]));
+  const rawRows = new Map<string, {
+    actualSeconds: number;
+    accruedAmount: number;
+    paidAmount: number;
+    paymentCount: number;
+  }>();
+  const ensureRawRow = (resourceId: string) => {
+    const existing = rawRows.get(resourceId);
+    if (existing) return existing;
+    const created = { actualSeconds: 0, accruedAmount: 0, paidAmount: 0, paymentCount: 0 };
+    rawRows.set(resourceId, created);
+    return created;
+  };
+
+  let unbudgetedSeconds = 0;
+  ledger.entries.forEach((entry) => {
+    if (entry.bucket === "unbudgeted") {
+      if (!entry.dateKey || isDateInRange(parseDateKey(entry.dateKey), dateRange)) {
+        unbudgetedSeconds += entry.seconds;
+      }
+      return;
+    }
+    if (!entry.dateKey) return;
+    const date = parseDateKey(entry.dateKey);
+    if (!isDateInRange(date, dateRange)) return;
+    const rawRow = ensureRawRow(entry.resourceId);
+    const rate = getHourlyRateForDate(params.resources, params.resourceRates, entry.resourceId, date);
+    rawRow.actualSeconds += entry.seconds;
+    rawRow.accruedAmount += (entry.seconds / 3600) * rate;
+  });
+
+  params.resourcePayments.forEach((payment) => {
+    if (!isDateInRange(payment.date, dateRange)) return;
+    const rawRow = ensureRawRow(payment.resourceId);
+    rawRow.paidAmount += payment.amount || 0;
+    rawRow.paymentCount += 1;
+  });
+
+  let totalSeconds = 0;
+  let totalAccruedAmountRaw = 0;
+  let totalPaidAmountRaw = 0;
+  const rows = Array.from(rawRows.entries())
+    .map(([resourceId, rawRow]): PaymentReconciliationRow => {
+      totalSeconds += rawRow.actualSeconds;
+      totalAccruedAmountRaw += rawRow.accruedAmount;
+      totalPaidAmountRaw += rawRow.paidAmount;
+      const resource = resourceMap.get(resourceId);
+      const accruedAmount = round2(rawRow.accruedAmount);
+      const paidAmount = round2(rawRow.paidAmount);
+      return {
+        resourceId,
+        resourceName: resource ? getResourceDisplayName(resource) : "Без имени",
+        actualHours: round2(rawRow.actualSeconds / 3600),
+        accruedAmount,
+        paidAmount,
+        deltaAmount: round2(rawRow.accruedAmount - rawRow.paidAmount),
+        paymentCount: rawRow.paymentCount,
+      };
+    })
+    .filter((row) => row.actualHours > 0 || row.paidAmount > 0)
+    .sort((left, right) => Math.abs(right.deltaAmount) - Math.abs(left.deltaAmount));
+
+  const undatedSeconds = ledger.entries
+    .filter((entry) => entry.dateKey === null)
+    .reduce((sum, entry) => sum + entry.seconds, 0);
+  const completeness = rows.length === 0 && undatedSeconds === 0 && unbudgetedSeconds === 0
+    ? "missing"
+    : undatedSeconds > 0 || unbudgetedSeconds > 0
+      ? "partial"
+      : "complete";
+
+  return {
+    formulaVersion: "payment-reconciliation/v2-actual-ledger",
+    completeness,
+    totalHours: round2(totalSeconds / 3600),
+    totalAccruedAmount: round2(totalAccruedAmountRaw),
+    totalPaidAmount: round2(totalPaidAmountRaw),
+    totalDeltaAmount: round2(totalAccruedAmountRaw - totalPaidAmountRaw),
+    undatedHours: round2(undatedSeconds / 3600),
+    unbudgetedHours: round2(unbudgetedSeconds / 3600),
     rows,
   };
 };

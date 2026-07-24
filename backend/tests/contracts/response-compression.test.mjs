@@ -190,6 +190,12 @@ describe("API response compression", () => {
     assert.deepEqual(JSON.parse(first.body.toString("utf8")), {
       state: null,
       viewState: null,
+      revision: {
+        projectRevision: 0,
+        viewRevision: 0,
+        updatedAt: null,
+        viewUpdatedAt: null,
+      },
     });
 
     const wildcard = await requestRaw(
@@ -201,6 +207,12 @@ describe("API response compression", () => {
     assert.deepEqual(JSON.parse(wildcard.body.toString("utf8")), {
       state: null,
       viewState: null,
+      revision: {
+        projectRevision: 0,
+        viewRevision: 0,
+        updatedAt: null,
+        viewUpdatedAt: null,
+      },
     });
 
     const unchanged = await requestRaw(

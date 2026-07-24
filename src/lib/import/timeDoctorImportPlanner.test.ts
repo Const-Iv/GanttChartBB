@@ -988,7 +988,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).toContain(task.id);
     expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
     expect(preview.decisions[0].createNewTaskConfirmed).toBe(false);
-    expect(preview.decisions[0].completionAction).toBe("mark-done");
+    expect(preview.decisions[0].completionAction).toBe("none");
   });
 
   it("не выбирает project-wide задачу другого сотрудника при неоднозначных буквальных совпадениях", () => {
@@ -1290,7 +1290,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
     expect(preview.decisions[0].include).toBe(true);
     expect(preview.decisions[0].groupNameHint).toBe("Админка");
-    expect(preview.decisions[0].completionAction).toBe("mark-done");
+    expect(preview.decisions[0].completionAction).toBe("none");
   });
 
   it("создает русскоязычный recurring дейли в Админке без зависимости от карты названий", () => {
@@ -2532,5 +2532,65 @@ describe("timeDoctorImportPlanner", () => {
         amount: 300,
       },
     ]);
+  });
+
+  it("не применяет повторно строку уже сохраненного Time Doctor batch", () => {
+    const task = createTask({ id: "t-1", name: "Проверка ТЗ", assignedResources: ["r-1"] });
+    const csvText = buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "1:30"]]);
+    const sourceHash = "sha256-fixture";
+    const firstPreview = buildTimeDoctorImportPreview({
+      csvText,
+      fileName: "td.csv",
+      sourceHash,
+      tasks: [task],
+      assignments: [createAssignment({ taskId: task.id, resourceId: "r-1", actualHours: 0 })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+    const firstAssessment = assessTimeDoctorDecision(firstPreview.decisions[0], firstPreview);
+    const sourceRow = firstAssessment.appliedSourceRows[0];
+
+    const repeatedPreview = buildTimeDoctorImportPreview({
+      csvText,
+      fileName: "td.csv",
+      sourceHash,
+      tasks: [task],
+      assignments: [
+        createAssignment({
+          taskId: task.id,
+          resourceId: "r-1",
+          actualHours: 1.5,
+          actualDaily: { "2026-03-03": 1.5 },
+          actualProvenance: {
+            "2026-03-03": [
+              {
+                source: "time-doctor",
+                sourceFileName: "td.csv",
+                sourceHash,
+                batchId: `time-doctor:${sourceHash}`,
+                sourceRowId: sourceRow.sourceRowId,
+                importedAt: "2026-03-03T12:00:00.000Z",
+                operation: "append",
+                seconds: 5400,
+              },
+            ],
+          },
+        }),
+      ],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+    const repeatedAssessment = assessTimeDoctorDecision(repeatedPreview.decisions[0], repeatedPreview);
+
+    expect(firstAssessment.appliedSourceRows).toHaveLength(1);
+    expect(repeatedAssessment.appliedSourceRows).toEqual([]);
+    expect(repeatedAssessment.appliedDaily).toEqual({});
+    expect(repeatedAssessment.mergedActualHours).toBe(1.5);
   });
 });

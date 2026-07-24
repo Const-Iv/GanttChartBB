@@ -81,6 +81,13 @@ export type TimeDoctorImportBlockedItem = {
 
 export type TimeDoctorCompletionAction = "none" | "mark-done";
 
+export type TimeDoctorSourceRowRef = {
+  sourceRowId: string;
+  rowNumber: number;
+  dateKey: string;
+  hours: number;
+};
+
 export type TimeDoctorImportDecisionItem = {
   id: string;
   sourceTaskName: string;
@@ -91,6 +98,7 @@ export type TimeDoctorImportDecisionItem = {
   sourceProjectName: string;
   isForeignProject: boolean;
   incomingDaily: Record<string, number>;
+  sourceRows?: TimeDoctorSourceRowRef[];
   dateKeys: string[];
   totalHours: number;
   selectedTargetTaskId: string | null;
@@ -123,10 +131,12 @@ export type TimeDoctorCompletedConflict = {
   resolution: TimeDoctorCompletedResolution;
   planHours: number;
   actualHoursBefore: number;
+  appliedSourceRows: TimeDoctorSourceRowRef[];
 };
 
 export type TimeDoctorImportPreview = {
   fileName: string;
+  sourceHash?: string | null;
   rawCsvText: string;
   columnOverrides: ImportColumnOverrides;
   availableColumns: ImportColumnOption[];
@@ -152,6 +162,7 @@ export type TimeDoctorDecisionAssessment = {
   mergedDaily: Record<string, number>;
   mergedActualHours: number;
   appliedDaily: Record<string, number>;
+  appliedSourceRows: TimeDoctorSourceRowRef[];
   requiresCollisionPolicy: boolean;
   hasBlockingCollisionPolicy: boolean;
 };
@@ -204,6 +215,7 @@ type ResolveResourceId = (resourceId: string) => string;
 type BuildPreviewParams = {
   csvText: string;
   fileName: string;
+  sourceHash?: string | null;
   columnOverrides?: ImportColumnOverrides;
   tasks: Task[];
   assignments: TaskAssignment[];
@@ -221,6 +233,7 @@ type MutableGroupedRow = {
   resourceId: string;
   resourceName: string;
   daily: Map<string, number>;
+  sourceRows: TimeDoctorSourceRowRef[];
 };
 
 type RowTargetEvaluation = {
@@ -234,6 +247,7 @@ type RowTargetEvaluation = {
   mergedDaily: Record<string, number>;
   mergedActualHours: number;
   appliedDaily: Record<string, number>;
+  appliedSourceRows: TimeDoctorSourceRowRef[];
 };
 
 type TaskMatchIndexEntry = {
@@ -781,6 +795,7 @@ const createTimeDoctorImportProfile = ({
 
 const createEmptyPreview = ({
   fileName,
+  sourceHash,
   rawCsvText,
   columnOverrides,
   tasksSnapshot,
@@ -788,6 +803,7 @@ const createEmptyPreview = ({
   groupsSnapshot,
 }: {
   fileName: string;
+  sourceHash: string | null;
   rawCsvText: string;
   columnOverrides: ImportColumnOverrides;
   tasksSnapshot: Task[];
@@ -795,6 +811,7 @@ const createEmptyPreview = ({
   groupsSnapshot: Group[];
 }): TimeDoctorImportPreview => ({
   fileName,
+  sourceHash,
   rawCsvText,
   columnOverrides,
   availableColumns: [],
@@ -858,6 +875,14 @@ const cloneAssignments = (assignments: TaskAssignment[]) =>
   assignments.map(assignment => ({
     ...assignment,
     actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
+    actualProvenance: assignment.actualProvenance
+      ? Object.fromEntries(
+          Object.entries(assignment.actualProvenance).map(([dateKey, refs]) => [
+            dateKey,
+            refs.map(ref => ({ ...ref })),
+          ]),
+        )
+      : undefined,
   }));
 
 const buildResourceTaskMap = (tasks: Task[], assignments: TaskAssignment[]) => {
@@ -1321,12 +1346,30 @@ const buildTargetEvaluation = (
     ? assignmentByKey.get(`${targetTask.id}|${decision.resourceId}`) || null
     : null;
 
+  const recordedSourceRowIds = new Set(
+    Object.values(targetAssignment?.actualProvenance ?? {})
+      .flat()
+      .map(ref => ref.sourceRowId),
+  );
+  const sourceRows = (decision.sourceRows ?? []).filter(row => !recordedSourceRowIds.has(row.sourceRowId));
+  const incomingDaily = sourceRows.length > 0
+    ? sourceRows.reduce<Record<string, number>>((daily, row) => {
+        daily[row.dateKey] = roundHoursValue(
+          (daily[row.dateKey] ?? 0) + row.hours,
+          TIME_DOCTOR_IMPORTED_HOURS_PRECISION,
+        );
+        return daily;
+      }, {})
+    : (decision.sourceRows?.length ?? 0) > 0
+      ? {}
+      : decision.incomingDaily;
+
   const targetGroupName = targetTask
     ? groupsById.get(targetTask.groupId)?.name || "—"
     : decision.groupNameHint;
 
   if (!targetTask) {
-    const mergedDaily = { ...decision.incomingDaily };
+    const mergedDaily = { ...incomingDaily };
     const dateKeys = Object.keys(mergedDaily).sort();
     const mergedActualHours = roundHoursValue(
       Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
@@ -1343,6 +1386,7 @@ const buildTargetEvaluation = (
       mergedDaily,
       mergedActualHours,
       appliedDaily: mergedDaily,
+      appliedSourceRows: sourceRows,
     };
   }
 
@@ -1359,8 +1403,8 @@ const buildTargetEvaluation = (
   const conflictDateKeys: string[] = [];
   const newDateKeys: string[] = [];
 
-  decision.dateKeys.forEach(dateKey => {
-    const incoming = decision.incomingDaily[dateKey] || 0;
+  Object.keys(incomingDaily).sort().forEach(dateKey => {
+    const incoming = incomingDaily[dateKey] || 0;
     if (Object.prototype.hasOwnProperty.call(existingDaily, dateKey)) {
       const existing = existingDaily[dateKey] || 0;
       if (Math.abs(existing - incoming) < 0.01) {
@@ -1376,12 +1420,12 @@ const buildTargetEvaluation = (
   const mergedDaily: Record<string, number> = { ...existingDaily };
 
   newDateKeys.forEach(dateKey => {
-    mergedDaily[dateKey] = decision.incomingDaily[dateKey] || 0;
+    mergedDaily[dateKey] = incomingDaily[dateKey] || 0;
   });
 
   conflictDateKeys.forEach(dateKey => {
     const existing = existingDaily[dateKey] || 0;
-    const incoming = decision.incomingDaily[dateKey] || 0;
+    const incoming = incomingDaily[dateKey] || 0;
     if (decision.collisionPolicy === "sum") {
       mergedDaily[dateKey] = roundHoursValue(existing + incoming, TIME_DOCTOR_IMPORTED_HOURS_PRECISION);
       return;
@@ -1418,6 +1462,7 @@ const buildTargetEvaluation = (
     mergedDaily,
     mergedActualHours,
     appliedDaily,
+    appliedSourceRows: sourceRows.filter(row => Object.prototype.hasOwnProperty.call(appliedDaily, row.dateKey)),
   };
 };
 
@@ -1884,6 +1929,7 @@ export const deriveTimeDoctorCompletedConflicts = (
       resolution: resolutionByKey?.[key] || "reopen",
       planHours: targetTask.work ?? 0,
       actualHoursBefore: assessment.targetAssignment?.actualHours ?? 0,
+      appliedSourceRows: assessment.appliedSourceRows.map(row => ({ ...row })),
     });
 
     assignmentByKey.set(`${targetTask.id}|${effectiveResourceId}`, {
@@ -1901,6 +1947,7 @@ export const deriveTimeDoctorCompletedConflicts = (
 export const buildTimeDoctorImportPreview = ({
   csvText,
   fileName,
+  sourceHash = null,
   columnOverrides = {},
   tasks,
   assignments,
@@ -1915,6 +1962,7 @@ export const buildTimeDoctorImportPreview = ({
   const groupsSnapshot = groups.map(group => ({ ...group }));
   const preview = createEmptyPreview({
     fileName,
+    sourceHash,
     rawCsvText: csvText,
     columnOverrides,
     tasksSnapshot,
@@ -2016,7 +2064,8 @@ export const buildTimeDoctorImportPreview = ({
   };
 
   let blockedIndex = 0;
-  resolution.dataRows.forEach(row => {
+  const firstDataRowNumber = rows.length - resolution.dataRows.length + 1;
+  resolution.dataRows.forEach((row, rowIndex) => {
     const project = normalizeTextValue(row[projectIndex] || "");
     const taskName = normalizeTextValue(row[taskIndex] || "");
     const userName = normalizeTextValue(row[userIndex] || "");
@@ -2068,6 +2117,7 @@ export const buildTimeDoctorImportPreview = ({
         resourceId: resolvedResource.id,
         resourceName,
         daily: new Map<string, number>(),
+        sourceRows: [],
       };
 
     const mergedHours = roundHoursValue(
@@ -2075,6 +2125,13 @@ export const buildTimeDoctorImportPreview = ({
       TIME_DOCTOR_IMPORTED_HOURS_PRECISION
     );
     grouped.daily.set(dateKey, mergedHours);
+    const rowNumber = firstDataRowNumber + rowIndex;
+    grouped.sourceRows.push({
+      sourceRowId: `${sourceHash ?? "unverified"}:row-${rowNumber}`,
+      rowNumber,
+      dateKey,
+      hours,
+    });
     groupedRows.set(groupedKey, grouped);
   });
 
@@ -2219,6 +2276,7 @@ export const buildTimeDoctorImportPreview = ({
       sourceProjectName: grouped.sourceProjectName,
       isForeignProject: grouped.isForeignProject,
       incomingDaily,
+      sourceRows: grouped.sourceRows.map(row => ({ ...row })),
       dateKeys,
       totalHours: roundHoursValue(
         dateKeys.reduce((sum, dateKey) => sum + (incomingDaily[dateKey] || 0), 0),
@@ -2234,7 +2292,7 @@ export const buildTimeDoctorImportPreview = ({
       autoSkipReason: null,
       collisionPolicy: null,
       groupNameHint: initialGroupName,
-      completionAction: isRecurringTimeDoctorTaskName(grouped.taskName) ? "mark-done" : "none",
+      completionAction: "none",
     };
 
     const assessment = buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);

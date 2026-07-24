@@ -110,6 +110,18 @@ export interface TaskAssignment {
   units: number;
   actualHours: number;
   actualDaily?: Record<string, number>;
+  actualProvenance?: Record<string, ActualWorkSourceRef[]>;
+}
+
+export interface ActualWorkSourceRef {
+  source: "time-doctor";
+  sourceFileName: string;
+  sourceHash: string;
+  batchId: string;
+  sourceRowId: string;
+  importedAt: string;
+  operation: "append" | "sum" | "replace";
+  seconds: number;
 }
 
 export type TaskSegmentStatus = "todo" | "in-progress" | "done";
@@ -392,6 +404,23 @@ export interface WeeklyReportLineFact {
   taskFacts: WeeklyReportLineTaskFact[];
 }
 
+export interface WeeklyReportActualScopeEvidence {
+  includedTaskCount: number;
+  excludedTaskCount: number;
+  includedFactCount: number;
+  excludedFactCount: number;
+  actualSeconds: number;
+}
+
+export interface WeeklyReportActualLedgerEvidence {
+  formulaVersion: "actual-work-ledger-v1";
+  cutoverDate: string;
+  completeness: "complete" | "partial" | "missing";
+  asReportedTotalHours: number;
+  reportLines: WeeklyReportActualScopeEvidence;
+  projectTotal: WeeklyReportActualScopeEvidence;
+}
+
 export interface WeeklyReportComputedSnapshot {
   projectName: string;
   periodId: string;
@@ -416,6 +445,7 @@ export interface WeeklyReportComputedSnapshot {
   milestoneRollups: WeeklyReportSourceRollup[];
   lineSnapshots: WeeklyReportLineSnapshot[];
   lineFacts: WeeklyReportLineFact[];
+  actualLedger?: WeeklyReportActualLedgerEvidence;
 }
 
 export interface WeeklyReportHistoryEntry {
@@ -465,6 +495,8 @@ export interface ProjectRollup {
   criticalPercentLeaf: number;
   calculatedAt: Date;
   isStale: boolean;
+  projectRevision: number | null;
+  scheduleRevision: number | null;
 }
 
 // ============ Scenario Estimation Module ============

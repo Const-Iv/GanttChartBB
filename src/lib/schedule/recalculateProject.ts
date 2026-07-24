@@ -70,6 +70,8 @@ const buildEmptyProjectRollup = (): ProjectRollup => ({
   criticalPercentLeaf: 0,
   calculatedAt: new Date(),
   isStale: false,
+  projectRevision: null,
+  scheduleRevision: null,
 });
 
 export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
@@ -106,6 +108,8 @@ export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
     criticalPercentLeaf,
     calculatedAt: new Date(),
     isStale: false,
+    projectRevision: null,
+    scheduleRevision: null,
   };
 };
 

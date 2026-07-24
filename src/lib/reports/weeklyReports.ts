@@ -1,6 +1,8 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { DEFAULT_WEEKLY_PROJECT_MANAGER_NAME, createDefaultWeeklyProfile } from "@/lib/initialState";
+import { SSOT_CANONICAL_ACTUAL_CUTOVER_DATE } from "@/lib/metrics/canonicalActivation";
+import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
 import {
   buildProgressRollup,
   buildProjectProgressRollup,
@@ -119,6 +121,14 @@ const formatShortYearDate = (date: Date | null) => {
 };
 
 const formatCompactHours = (value: number) => formatWorkHours(value);
+
+export const formatActualLedgerSeconds = (value: number) => {
+  const totalSeconds = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+};
 
 const formatOverallPercent = (value: number) => roundPercent(value).toFixed(2);
 
@@ -711,7 +721,7 @@ const inferProjectDeadlineDate = (snapshot: ProjectSnapshot) =>
     return latest;
   }, null);
 
-const getProjectActualHours = (snapshot: ProjectSnapshot) => {
+const getLegacyProjectActualHours = (snapshot: ProjectSnapshot) => {
   const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
   const projectTaskIds = new Set(getLeafTasks(snapshot).map((task) => task.id));
   return roundHours(
@@ -726,10 +736,73 @@ const getProjectActualHours = (snapshot: ProjectSnapshot) => {
   );
 };
 
-const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod, reportTasks: Task[]) => {
-  const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
+type WeeklyActualLedgerContext = {
+  secondsByTaskIdForPeriod: Map<string, number>;
+  evidence: NonNullable<WeeklyReportComputedSnapshot["actualLedger"]>;
+};
+
+const buildWeeklyActualLedgerContext = (
+  snapshot: ProjectSnapshot,
+  period: ReportingPeriod,
+  reportTasks: Task[]
+): WeeklyActualLedgerContext => {
+  const ledger = buildActualWorkLedger({
+    tasks: snapshot.tasksData,
+    assignments: snapshot.assignments,
+    resources: snapshot.resources,
+  });
+  const leafTasks = getLeafTasks(snapshot);
+  const reportTaskIds = new Set(reportTasks.map(task => task.id));
+  const periodStart = new Date(period.startDate);
+  const periodEnd = new Date(period.endDate);
+  const periodEntries = ledger.entries.filter(entry => {
+    if (!entry.dateKey) return false;
+    return isDateInRange(parseDateKey(entry.dateKey), periodStart, periodEnd);
+  });
+  const reportLineEntries = periodEntries.filter(
+    entry => entry.bucket === "budgeted" && reportTaskIds.has(entry.taskId)
+  );
+  const secondsByTaskIdForPeriod = new Map<string, number>();
+  reportLineEntries.forEach(entry => {
+    secondsByTaskIdForPeriod.set(
+      entry.taskId,
+      (secondsByTaskIdForPeriod.get(entry.taskId) || 0) + entry.seconds
+    );
+  });
+  const projectBudgetedEntries = ledger.entries.filter(entry => entry.bucket === "budgeted");
+
+  return {
+    secondsByTaskIdForPeriod,
+    evidence: {
+      formulaVersion: ledger.formulaVersion,
+      cutoverDate: SSOT_CANONICAL_ACTUAL_CUTOVER_DATE,
+      completeness: ledger.completeness,
+      asReportedTotalHours: getLegacyProjectActualHours(snapshot),
+      reportLines: {
+        includedTaskCount: reportTasks.length,
+        excludedTaskCount: Math.max(0, leafTasks.length - reportTasks.length),
+        includedFactCount: reportLineEntries.length,
+        excludedFactCount: Math.max(0, periodEntries.length - reportLineEntries.length),
+        actualSeconds: reportLineEntries.reduce((sum, entry) => sum + entry.seconds, 0),
+      },
+      projectTotal: {
+        includedTaskCount: leafTasks.length,
+        excludedTaskCount: Math.max(0, snapshot.tasksData.length - leafTasks.length),
+        includedFactCount: projectBudgetedEntries.length,
+        excludedFactCount: Math.max(0, ledger.entries.length - projectBudgetedEntries.length),
+        actualSeconds: ledger.totals.budgetedSeconds,
+      },
+    },
+  };
+};
+
+const getWeeklyHours = (
+  snapshot: ProjectSnapshot,
+  period: ReportingPeriod,
+  reportTasks: Task[],
+  actualLedger: WeeklyActualLedgerContext
+) => {
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
-  const reportTaskIds = new Set(reportTasks.map((task) => task.id));
   const plannedHours = roundHours(
     reportTasks.reduce((sum, task) => {
       const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
@@ -742,19 +815,7 @@ const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod, repo
       );
     }, 0)
   );
-  const actualHours = roundHours(
-    snapshot.assignments.reduce((sum, assignment) => {
-      if (!reportTaskIds.has(assignment.taskId)) return sum;
-      const daily = collectAssignmentActualDailyMap(assignment, taskById.get(assignment.taskId) || null);
-      return (
-        sum +
-        Object.entries(daily).reduce((dailySum, [dateKey, hours]) => {
-          const date = parseDateKey(dateKey);
-          return dailySum + (isDateInRange(date, new Date(period.startDate), new Date(period.endDate)) ? hours : 0);
-        }, 0)
-      );
-    }, 0)
-  );
+  const actualHours = actualLedger.evidence.reportLines.actualSeconds / 3600;
   return { plannedHours, actualHours };
 };
 
@@ -774,23 +835,9 @@ const getTaskWeeklyPlannedHours = (
 
 const getTaskWeeklyActualHours = (
   task: Task,
-  period: ReportingPeriod,
-  assignments: TaskAssignment[]
+  actualLedger: WeeklyActualLedgerContext
 ) =>
-  roundHours(
-    assignments
-      .filter((assignment) => assignment.taskId === task.id)
-      .reduce((sum, assignment) => {
-        const daily = collectAssignmentActualDailyMap(assignment, task);
-        return (
-          sum +
-          Object.entries(daily).reduce((dailySum, [dateKey, hours]) => {
-            const date = parseDateKey(dateKey);
-            return dailySum + (isDateInRange(date, new Date(period.startDate), new Date(period.endDate)) ? hours : 0);
-          }, 0)
-        );
-      }, 0)
-  );
+  (actualLedger.secondsByTaskIdForPeriod.get(task.id) || 0) / 3600;
 
 const inferStageFromText = (value: string) => {
   const normalized = normalizeText(value);
@@ -829,6 +876,7 @@ const buildWeeklyLineFacts = (params: {
   period: ReportingPeriod;
   lineConfig: WeeklyReportLineConfig[];
   workNormByTaskTypeId: Map<string, WorkNorm>;
+  actualLedger: WeeklyActualLedgerContext;
 }): WeeklyReportLineFact[] => {
   const taskTypeNameById = new Map(params.snapshot.taskTypes.map((taskType) => [taskType.id, taskType.name]));
   return params.lineConfig
@@ -841,7 +889,7 @@ const buildWeeklyLineFacts = (params: {
         .map((task) => {
           const taskTypeName = task.taskTypeId ? taskTypeNameById.get(task.taskTypeId) || "" : "";
           const weeklyPlannedHours = getTaskWeeklyPlannedHours(task, params.period, params.workNormByTaskTypeId);
-          const weeklyActualHours = getTaskWeeklyActualHours(task, params.period, params.snapshot.assignments);
+          const weeklyActualHours = getTaskWeeklyActualHours(task, params.actualLedger);
           return {
             taskId: task.id,
             taskName: normalizeText(task.name),
@@ -948,13 +996,15 @@ export const buildWeeklyComputedSnapshot = (params: {
   const groupRollups = buildGroupRollups(snapshot, workNormByTaskTypeId);
   const milestoneRollups = buildMilestoneRollups(snapshot, workNormByTaskTypeId);
   const lineSnapshots = resolveLineSnapshots(effectiveLineConfig, groupRollups, milestoneRollups);
+  const actualLedger = buildWeeklyActualLedgerContext(snapshot, period, reportTasks);
   const lineFacts = buildWeeklyLineFacts({
     snapshot,
     period,
     lineConfig: effectiveLineConfig,
     workNormByTaskTypeId,
+    actualLedger,
   });
-  const weeklyHours = getWeeklyHours(snapshot, period, reportTasks);
+  const weeklyHours = getWeeklyHours(snapshot, period, reportTasks, actualLedger);
   const projectStartDate = snapshot.projectStartDate || kickoffDate;
 
   return {
@@ -975,7 +1025,7 @@ export const buildWeeklyComputedSnapshot = (params: {
     ),
     weeklyPlannedHours: weeklyHours.plannedHours,
     weeklyActualHours: weeklyHours.actualHours,
-    totalActualHours: getProjectActualHours(snapshot),
+    totalActualHours: actualLedger.evidence.projectTotal.actualSeconds / 3600,
     projectManagerName: normalizeText(profile.projectManagerName) || resolveDefaultWeeklyProjectManager(snapshot),
     idealConceptLabel: profile.idealConceptLabel || "ИК",
     idealConceptUrl: profile.idealConceptUrl,
@@ -985,6 +1035,7 @@ export const buildWeeklyComputedSnapshot = (params: {
     milestoneRollups,
     lineSnapshots,
     lineFacts,
+    actualLedger: actualLedger.evidence,
   };
 };
 
@@ -1169,6 +1220,14 @@ export const buildWeeklyMarkdown = (
   const milestoneLines = snapshot.lineSnapshots.map((line) => {
     return `${getLineIcon(line)}${escapeMarkdownPipe(line.title)} (${formatLinePercent(line.progressPercent)}%)`;
   });
+  const actualLedgerLines = snapshot.actualLedger
+    ? [
+        `🧮Факт Restated: ${formatActualLedgerSeconds(snapshot.actualLedger.projectTotal.actualSeconds)} (ActualWorkLedger v1; cutover ${snapshot.actualLedger.cutoverDate})  `,
+        `↔️As reported: ${formatCompactHours(snapshot.actualLedger.asReportedTotalHours)} ч  `,
+        `Scope «строки отчёта»: задач ${snapshot.actualLedger.reportLines.includedTaskCount} включено / ${snapshot.actualLedger.reportLines.excludedTaskCount} исключено; фактов ${snapshot.actualLedger.reportLines.includedFactCount} включено / ${snapshot.actualLedger.reportLines.excludedFactCount} исключено.  `,
+        `Scope «проект всего»: задач ${snapshot.actualLedger.projectTotal.includedTaskCount} включено / ${snapshot.actualLedger.projectTotal.excludedTaskCount} исключено; фактов ${snapshot.actualLedger.projectTotal.includedFactCount} включено / ${snapshot.actualLedger.projectTotal.excludedFactCount} исключено.  `,
+      ]
+    : [];
 
   return [
     `${formatFullDate(snapshot.rangeStartDate)} - ${formatFullDate(snapshot.rangeEndDate)}`,
@@ -1183,6 +1242,7 @@ export const buildWeeklyMarkdown = (
     `⌛️**Время за неделю: ${formatCompactHours(snapshot.weeklyPlannedHours)} ч (план)**  `,
     `**⌛️Время за неделю: ${formatCompactHours(snapshot.weeklyActualHours)} ч (факт)**  `,
     `🗓️Время всего: ${formatCompactHours(snapshot.totalActualHours)} ч (факт)  `,
+    ...actualLedgerLines,
     `${projectManagerLine}  `,
     ...links.map((line) => `${line}  `),
     "",

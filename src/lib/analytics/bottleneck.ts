@@ -1,4 +1,5 @@
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { createResourceDailyCapacityResolver } from "@/lib/resources/resourceCalendar";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { getTaskFinishDateByDuration } from "@/lib/schedule/dates";
 import type {
@@ -11,8 +12,6 @@ import type {
 } from "@/lib/types";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
-const DEFAULT_WEEKLY_HOURS = 40;
 const DEADLINE_IMPACT_ROW_LIMIT = 3;
 const DEADLINE_IMPACT_EXACT_SIMULATION_LIMIT = 40;
 
@@ -183,65 +182,6 @@ const iterateDatesInRange = (
     cb(new Date(cursor), key);
     cursor.setDate(cursor.getDate() + 1);
   }
-};
-
-const buildResourceLoadsByResource = (resourceLoads: ResourceLoadEntry[]) => {
-  const byResource = new Map<string, ResourceLoadEntry[]>();
-  resourceLoads.forEach((entry) => {
-    if (!byResource.has(entry.resourceId)) {
-      byResource.set(entry.resourceId, []);
-    }
-    byResource.get(entry.resourceId)?.push(entry);
-  });
-  byResource.forEach((entries) => {
-    entries.sort(
-      (left, right) => normalizeDate(left.effectiveDate).getTime() - normalizeDate(right.effectiveDate).getTime()
-    );
-  });
-  return byResource;
-};
-
-const buildResourceCalendarByResource = (resourceCalendars: ResourceCalendar[]) => {
-  const map = new Map<string, ResourceCalendar>();
-  resourceCalendars.forEach((calendar) => map.set(calendar.resourceId, calendar));
-  return map;
-};
-
-const isDateWithinRange = (target: Date, start: Date, end: Date) => {
-  const normalizedTarget = normalizeDate(target).getTime();
-  const normalizedStart = normalizeDate(start).getTime();
-  const normalizedEnd = normalizeDate(end).getTime();
-  return normalizedTarget >= normalizedStart && normalizedTarget <= normalizedEnd;
-};
-
-const getResourceDailyCapacity = (params: {
-  resource: Resource;
-  date: Date;
-  resourceLoadsByResource: Map<string, ResourceLoadEntry[]>;
-  resourceCalendarByResource: Map<string, ResourceCalendar>;
-}) => {
-  const { resource, date, resourceLoadsByResource, resourceCalendarByResource } = params;
-  const calendar = resourceCalendarByResource.get(resource.id);
-  const workingDays = calendar?.workingDays?.length ? calendar.workingDays : DEFAULT_WORKING_DAYS;
-  const isWorkingDay = workingDays.includes(date.getDay());
-  if (!isWorkingDay) return 0;
-
-  const hasException = (calendar?.exceptions || []).some((exception) =>
-    isDateWithinRange(date, exception.startDate, exception.endDate)
-  );
-  if (hasException) return 0;
-
-  const loadEntries = resourceLoadsByResource.get(resource.id) || [];
-  const matchedLoad = findEffectiveEntry(loadEntries, date, (entry) => entry.effectiveDate);
-  const weeklyHours =
-    typeof matchedLoad?.maxUnits === "number"
-      ? matchedLoad.maxUnits
-      : typeof resource.maxUnits === "number"
-      ? resource.maxUnits
-      : DEFAULT_WEEKLY_HOURS;
-
-  if (workingDays.length === 0) return 0;
-  return weeklyHours / workingDays.length;
 };
 
 const cloneTaskForSimulation = (task: Task): Task => ({
@@ -599,8 +539,11 @@ export const buildBottleneckAnalysis = (
 
   const activeResources = resources.filter((resource) => resource.isActive !== false);
   const activeResourceById = new Map(activeResources.map((resource) => [resource.id, resource]));
-  const resourceLoadsByResource = buildResourceLoadsByResource(resourceLoads);
-  const resourceCalendarByResource = buildResourceCalendarByResource(resourceCalendars);
+  const resolveResourceDailyCapacity = createResourceDailyCapacityResolver({
+    resources,
+    resourceLoads,
+    resourceCalendars,
+  });
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
 
   const cpTasks = tasks.filter((task) => !task.isParent && task.isCritical === true);
@@ -648,12 +591,7 @@ export const buildBottleneckAnalysis = (
               : plannedHours;
 
           cpHours += hours;
-          capacityHours += getResourceDailyCapacity({
-            resource,
-            date,
-            resourceLoadsByResource,
-            resourceCalendarByResource,
-          });
+          capacityHours += resolveResourceDailyCapacity(resource.id, date);
         });
 
         if (cpHours <= 0 && capacityHours <= 0) return;
@@ -717,12 +655,7 @@ export const buildBottleneckAnalysis = (
       let totalCapacity = 0;
       let workingDaysCount = 0;
       iterateDatesInRange(backlogRange[0], backlogRange[1], (date) => {
-        const dailyCapacity = getResourceDailyCapacity({
-          resource,
-          date,
-          resourceLoadsByResource,
-          resourceCalendarByResource,
-        });
+        const dailyCapacity = resolveResourceDailyCapacity(resource.id, date);
         if (dailyCapacity <= 0) return;
         totalCapacity += dailyCapacity;
         workingDaysCount += 1;
@@ -813,12 +746,7 @@ export const buildBottleneckAnalysis = (
               ? actualHours
               : plannedHours;
           hours += sourceHours;
-          capacityHours += getResourceDailyCapacity({
-            resource,
-            date,
-            resourceLoadsByResource,
-            resourceCalendarByResource,
-          });
+          capacityHours += resolveResourceDailyCapacity(resource.id, date);
         });
 
         const percent = capacityHours > 0 ? (hours / capacityHours) * 100 : 0;

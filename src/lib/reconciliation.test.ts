@@ -8,7 +8,7 @@ import type {
   Task,
   TaskAssignment,
 } from "@/lib/types";
-import { buildPlanFactByPeriods, type PlanFactDimension } from "@/lib/reconciliation";
+import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
 
 const groups: Group[] = [
   { id: "group-a", name: "Группа A", color: "#111111", isCollapsed: false, order: 1 },
@@ -93,6 +93,8 @@ const tasks: Task[] = [
     level: 1,
     order: 1,
     progress: 0,
+    work: 4,
+    plannedDailyHours: { "2025-04-01": 4 },
     breakDates: [],
     manualWorkingDates: [],
   },
@@ -110,6 +112,8 @@ const tasks: Task[] = [
     level: 1,
     order: 2,
     progress: 0,
+    work: 3,
+    plannedDailyHours: { "2025-04-08": 3 },
     breakDates: [],
     manualWorkingDates: [],
   },
@@ -127,6 +131,8 @@ const tasks: Task[] = [
     level: 0,
     order: 3,
     progress: 0,
+    work: 1,
+    plannedDailyHours: { "2025-04-08": 1 },
     breakDates: [],
     manualWorkingDates: [],
   },
@@ -278,5 +284,80 @@ describe("buildPlanFactByPeriods", () => {
       expect(detailLabels).toEqual(expectedLabels[dimension]);
       expect(rows.some(row => row.isPeriodTotal)).toBe(true);
     });
+  });
+
+  it("keeps plan totals independent from baseline actual facts", () => {
+    const changedBaseline = createSnapshot(
+      baselineAssignments.map(assignment => ({
+        ...assignment,
+        actualHours: 999,
+        actualDaily: { "2025-04-14": 999 },
+      }))
+    );
+
+    const originalRows = buildPlanFactByPeriods({
+      baseline,
+      current,
+      periods: reportingPeriods,
+      dimension: "resource",
+    });
+    const changedRows = buildPlanFactByPeriods({
+      baseline: changedBaseline,
+      current,
+      periods: reportingPeriods,
+      dimension: "resource",
+    });
+
+    expect(changedRows.map(row => row.plannedHours)).toEqual(originalRows.map(row => row.plannedHours));
+    expect(changedRows.map(row => row.plannedCost)).toEqual(originalRows.map(row => row.plannedCost));
+  });
+
+  it("does not assign undated aggregate actual hours to a reporting period", () => {
+    const currentWithUndatedActuals = createSnapshot(
+      currentAssignments.map(assignment => ({
+        ...assignment,
+        actualHours: 999,
+        actualDaily: undefined,
+      }))
+    );
+
+    const rows = buildPlanFactByPeriods({
+      baseline,
+      current: currentWithUndatedActuals,
+      periods: reportingPeriods,
+      dimension: "resource",
+    });
+
+    expect(rows.filter(row => row.isPeriodTotal).map(row => row.actualHours)).toEqual([0, 0]);
+  });
+});
+
+describe("reconcilePlanVsFact", () => {
+  it("applies the selected interval to plan and actual service expenses", () => {
+    const baseline = {
+      ...createSnapshot(baselineAssignments),
+      serviceExpenses: [
+        { id: "plan-in", name: "Plan in", date: new Date(2025, 3, 2), amount: 100, kind: "plan" as const },
+        { id: "plan-out", name: "Plan out", date: new Date(2025, 3, 9), amount: 500, kind: "plan" as const },
+      ],
+    };
+    const current = {
+      ...createSnapshot(currentAssignments),
+      serviceExpenses: [
+        { id: "actual-in", name: "Actual in", date: new Date(2025, 3, 3), amount: 60, kind: "actual" as const },
+        { id: "actual-out", name: "Actual out", date: new Date(2025, 3, 10), amount: 700, kind: "actual" as const },
+      ],
+    };
+
+    const result = reconcilePlanVsFact({
+      baseline,
+      current,
+      intervalStart: new Date(2025, 3, 1),
+      intervalEnd: new Date(2025, 3, 7),
+    });
+
+    expect(result.totals.plannedServiceCost).toBe(100);
+    expect(result.totals.actualServiceCost).toBe(60);
+    expect(result.totals.varianceServiceCost).toBe(-40);
   });
 });

@@ -13,6 +13,7 @@ import {
   buildWeeklyProfileFromEntry,
   buildWeeklyMarkdown,
   createEmptyWeeklyNarrative,
+  formatActualLedgerSeconds,
   parseLegacyWeeklyArchive,
   resolveDefaultWeeklyProjectManager,
   upsertWeeklyReportHistoryEntry,
@@ -870,6 +871,26 @@ export default function WeeklyReportPanel({
                 <div className="text-brand-black">{formatWorkHours(previewEntry.snapshot.totalActualHours)} ч</div>
               </div>
             </div>
+
+            {previewEntry.snapshot.actualLedger && (
+              <div
+                className="rounded border border-brand-yellow/70 bg-brand-yellow/10 p-3 text-[10px] text-brand-black"
+                data-testid="weekly-actual-ledger-evidence"
+              >
+                <div className="font-semibold">
+                  ActualWorkLedger v1 активен с {previewEntry.snapshot.actualLedger.cutoverDate}
+                </div>
+                <div className="mt-1">
+                  Restated: {formatActualLedgerSeconds(previewEntry.snapshot.actualLedger.projectTotal.actualSeconds)}. As reported: {formatWorkHours(previewEntry.snapshot.actualLedger.asReportedTotalHours)} ч.
+                </div>
+                <div className="mt-1 text-brand-black/65">
+                  Строки отчёта: задач {previewEntry.snapshot.actualLedger.reportLines.includedTaskCount} включено / {previewEntry.snapshot.actualLedger.reportLines.excludedTaskCount} исключено; фактов {previewEntry.snapshot.actualLedger.reportLines.includedFactCount} / {previewEntry.snapshot.actualLedger.reportLines.excludedFactCount}.
+                </div>
+                <div className="text-brand-black/65">
+                  Проект всего: задач {previewEntry.snapshot.actualLedger.projectTotal.includedTaskCount} включено / {previewEntry.snapshot.actualLedger.projectTotal.excludedTaskCount} исключено; фактов {previewEntry.snapshot.actualLedger.projectTotal.includedFactCount} / {previewEntry.snapshot.actualLedger.projectTotal.excludedFactCount}. Полнота: {previewEntry.snapshot.actualLedger.completeness}.
+                </div>
+              </div>
+            )}
 
             <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">

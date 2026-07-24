@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { createHash } = require("crypto");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload } = require("./periodPlans");
@@ -103,6 +104,41 @@ const parseOptionalJsonField = (value, fallback, context) =>
 
 const isPlainObject = (value) =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const assertAssignmentActualProvenanceUnique = (assignments) => {
+  (Array.isArray(assignments) ? assignments : []).forEach((assignment) => {
+    const provenance = assignment?.actualProvenance;
+    if (provenance === null || provenance === undefined) return;
+    if (!isPlainObject(provenance)) {
+      throw new Error(
+        `Invalid actual provenance for task=${assignment?.taskId || "unknown"}, resource=${assignment?.resourceId || "unknown"}`
+      );
+    }
+
+    Object.entries(provenance).forEach(([dateKey, refs]) => {
+      if (!Array.isArray(refs)) {
+        throw new Error(
+          `Invalid actual provenance rows for task=${assignment?.taskId || "unknown"}, resource=${assignment?.resourceId || "unknown"}, date=${dateKey}`
+        );
+      }
+      const sourceRowIds = new Set();
+      refs.forEach((ref) => {
+        const sourceRowId = typeof ref?.sourceRowId === "string" ? ref.sourceRowId.trim() : "";
+        if (!sourceRowId) {
+          throw new Error(
+            `Missing actual provenance sourceRowId for task=${assignment?.taskId || "unknown"}, resource=${assignment?.resourceId || "unknown"}, date=${dateKey}`
+          );
+        }
+        if (sourceRowIds.has(sourceRowId)) {
+          throw new Error(
+            `Duplicate actual provenance for task=${assignment?.taskId || "unknown"}, resource=${assignment?.resourceId || "unknown"}, date=${dateKey}, sourceRowId=${sourceRowId}`
+          );
+        }
+        sourceRowIds.add(sourceRowId);
+      });
+    });
+  });
+};
 
 const hasProjectPatchOperations = (changes) => {
   if (!isPlainObject(changes)) return false;
@@ -506,6 +542,7 @@ const applyLegacySchemaMigration = () => {
       units REAL NOT NULL,
       actual_hours REAL NOT NULL DEFAULT 0,
       actual_daily TEXT,
+      actual_provenance TEXT,
       PRIMARY KEY (project_id, task_id, resource_id)
     );
 
@@ -1047,6 +1084,33 @@ const applyProjectsReportingTimezoneMigration = () => {
   ).run(DEFAULT_PROJECT_REPORTING_TIMEZONE);
 };
 
+const applyProjectWriteRevisionsMigration = () => {
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (!projectColumns.some((column) => column.name === "business_revision")) {
+    db.prepare("ALTER TABLE projects ADD COLUMN business_revision INTEGER NOT NULL DEFAULT 0").run();
+  }
+  if (!projectColumns.some((column) => column.name === "view_revision")) {
+    db.prepare("ALTER TABLE projects ADD COLUMN view_revision INTEGER NOT NULL DEFAULT 0").run();
+  }
+  if (!projectColumns.some((column) => column.name === "view_updated_at")) {
+    db.prepare("ALTER TABLE projects ADD COLUMN view_updated_at TEXT").run();
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS project_write_receipts (
+      project_id TEXT NOT NULL,
+      change_id TEXT NOT NULL,
+      business_revision INTEGER NOT NULL,
+      view_revision INTEGER NOT NULL,
+      applied INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, change_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_write_receipts_created
+      ON project_write_receipts(project_id, created_at DESC);
+  `);
+};
+
 const applyResourcesTelegramTagRepairMigration = () => {
   const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
   if (resourceColumns.length === 0) {
@@ -1066,6 +1130,93 @@ const applyScenariosPlanningConstraintMigration = () => {
   const hasPlanningConstraint = scenarioColumns.some((column) => column.name === "planning_constraint");
   if (!hasPlanningConstraint) {
     db.prepare("ALTER TABLE scenarios ADD COLUMN planning_constraint TEXT").run();
+  }
+};
+
+const applyAssignmentsActualProvenanceMigration = () => {
+  const assignmentColumns = db.prepare("PRAGMA table_info(assignments)").all();
+  if (assignmentColumns.length === 0) return;
+  const hasActualProvenance = assignmentColumns.some((column) => column.name === "actual_provenance");
+  if (!hasActualProvenance) {
+    db.prepare("ALTER TABLE assignments ADD COLUMN actual_provenance TEXT").run();
+  }
+};
+
+const applyFactNaturalKeyGuardsMigration = () => {
+  const tableExists = (table) => Boolean(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)
+  );
+  const assertNoCollisions = ({ label, sql }) => {
+    const count = Number(db.prepare(sql).get()?.count ?? 0);
+    if (count > 0) {
+      throw new Error(`Natural-key collision preflight failed for ${label}: ${count}`);
+    }
+  };
+
+  if (tableExists("resource_rates")) {
+    assertNoCollisions({
+      label: "resource_rates(project_id, resource_id, effective_date)",
+      sql: `SELECT COUNT(*) AS count FROM (
+        SELECT project_id, resource_id, COALESCE(effective_date, '') AS effective_key
+        FROM resource_rates
+        GROUP BY project_id, resource_id, effective_key
+        HAVING COUNT(*) > 1
+      )`,
+    });
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_resource_rates_natural
+      ON resource_rates(project_id, resource_id, COALESCE(effective_date, ''));
+
+      CREATE TRIGGER IF NOT EXISTS ck_resource_rates_nonnegative_insert
+      BEFORE INSERT ON resource_rates
+      WHEN NEW.hourly_rate < 0
+      BEGIN SELECT RAISE(ABORT, 'resource rate must be nonnegative'); END;
+
+      CREATE TRIGGER IF NOT EXISTS ck_resource_rates_nonnegative_update
+      BEFORE UPDATE OF hourly_rate ON resource_rates
+      WHEN NEW.hourly_rate < 0
+      BEGIN SELECT RAISE(ABORT, 'resource rate must be nonnegative'); END;
+    `);
+  }
+
+  if (tableExists("resource_loads")) {
+    assertNoCollisions({
+      label: "resource_loads(project_id, resource_id, effective_date)",
+      sql: `SELECT COUNT(*) AS count FROM (
+        SELECT project_id, resource_id, COALESCE(effective_date, '') AS effective_key
+        FROM resource_loads
+        GROUP BY project_id, resource_id, effective_key
+        HAVING COUNT(*) > 1
+      )`,
+    });
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_resource_loads_natural
+      ON resource_loads(project_id, resource_id, COALESCE(effective_date, ''));
+
+      CREATE TRIGGER IF NOT EXISTS ck_resource_loads_nonnegative_insert
+      BEFORE INSERT ON resource_loads
+      WHEN NEW.max_units < 0
+      BEGIN SELECT RAISE(ABORT, 'resource load must be nonnegative'); END;
+
+      CREATE TRIGGER IF NOT EXISTS ck_resource_loads_nonnegative_update
+      BEFORE UPDATE OF max_units ON resource_loads
+      WHEN NEW.max_units < 0
+      BEGIN SELECT RAISE(ABORT, 'resource load must be nonnegative'); END;
+    `);
+  }
+
+  if (tableExists("assignments")) {
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS ck_assignments_nonnegative_insert
+      BEFORE INSERT ON assignments
+      WHEN NEW.units < 0 OR NEW.actual_hours < 0
+      BEGIN SELECT RAISE(ABORT, 'assignments units/actual_hours must be nonnegative'); END;
+
+      CREATE TRIGGER IF NOT EXISTS ck_assignments_nonnegative_update
+      BEFORE UPDATE OF units, actual_hours ON assignments
+      WHEN NEW.units < 0 OR NEW.actual_hours < 0
+      BEGIN SELECT RAISE(ABORT, 'assignments units/actual_hours must be nonnegative'); END;
+    `);
   }
 };
 
@@ -1129,6 +1280,21 @@ const MIGRATIONS = [
     id: "20260518_projects_reporting_timezone",
     description: "Persist project reporting timezone for date-only accounting",
     apply: applyProjectsReportingTimezoneMigration,
+  },
+  {
+    id: "20260723_project_write_revisions",
+    description: "Add idempotent project write receipts and separate business/view revisions",
+    apply: applyProjectWriteRevisionsMigration,
+  },
+  {
+    id: "20260723_assignments_actual_provenance",
+    description: "Persist source provenance for dated actual work facts",
+    apply: applyAssignmentsActualProvenanceMigration,
+  },
+  {
+    id: "20260723_fact_natural_key_guards",
+    description: "Add collision-safe natural keys and nonnegative fact guards",
+    apply: applyFactNaturalKeyGuardsMigration,
   },
 ];
 
@@ -1263,7 +1429,9 @@ const assertProjectWritable = (projectId) => {
 const touchProjectUpdatedAt = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const now = new Date().toISOString();
-  db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(now, resolvedProjectId);
+  db.prepare(
+    "UPDATE projects SET updated_at = ?, business_revision = business_revision + 1 WHERE id = ?"
+  ).run(now, resolvedProjectId);
 };
 
 // ============ Project Management ============
@@ -1284,12 +1452,17 @@ const listProjects = () => {
 const getProjectStateMetadata = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const row = db
-    .prepare("SELECT id, updated_at FROM projects WHERE id = ?")
+    .prepare(
+      "SELECT id, updated_at, view_updated_at, business_revision, view_revision FROM projects WHERE id = ?"
+    )
     .get(resolvedProjectId);
   return {
     projectId: resolvedProjectId,
     exists: Boolean(row),
     updatedAt: row?.updated_at ?? null,
+    viewUpdatedAt: row?.view_updated_at ?? null,
+    projectRevision: Number(row?.business_revision ?? 0),
+    viewRevision: Number(row?.view_revision ?? 0),
   };
 };
 
@@ -1377,19 +1550,123 @@ const deleteProject = (id) => {
 
 // ============ Plan Baselines ============
 
+const PLAN_BASELINE_V2_SCHEMA = "metric-baseline/v2";
+
+const buildPlanBaselineScopeHash = (state) => {
+  const taskScope = (Array.isArray(state?.tasksData) ? state.tasksData : [])
+    .map((task) => ({
+      id: String(task?.id || ""),
+      parentId: task?.parentId ? String(task.parentId) : null,
+      groupId: String(task?.groupId || ""),
+      isParent: task?.isParent === true,
+      isMilestone: task?.isMilestone === true,
+    }))
+    .sort((left, right) => left.id.localeCompare(right.id));
+  const assignmentScope = (Array.isArray(state?.assignments) ? state.assignments : [])
+    .map((assignment) => ({
+      taskId: String(assignment?.taskId || ""),
+      resourceId: String(assignment?.resourceId || ""),
+    }))
+    .sort((left, right) =>
+      left.taskId.localeCompare(right.taskId) || left.resourceId.localeCompare(right.resourceId)
+    );
+  return createHash("sha256")
+    .update(JSON.stringify({ taskScope, assignmentScope }))
+    .digest("hex");
+};
+
+const normalizePlanBaselineMetadata = (state, createdAt, input = {}) => {
+  const reportingMode = input.reportingMode === "restated" ? "restated" : "as-reported";
+  const sourceBaselineId = typeof input.sourceBaselineId === "string" && input.sourceBaselineId.trim()
+    ? input.sourceBaselineId.trim()
+    : null;
+  if (reportingMode === "restated" && !sourceBaselineId) {
+    throw new Error("Restated baseline requires sourceBaselineId.");
+  }
+  const effectiveFrom = typeof input.effectiveFrom === "string" && !Number.isNaN(Date.parse(input.effectiveFrom))
+    ? new Date(input.effectiveFrom).toISOString()
+    : createdAt;
+  return {
+    schemaVersion: PLAN_BASELINE_V2_SCHEMA,
+    reportingMode,
+    effectiveFrom,
+    reason: typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : "Snapshot created",
+    scopeHash: buildPlanBaselineScopeHash(state),
+    formulaVersion: "plan-baseline/v2",
+    sourceBaselineId,
+    immutable: true,
+  };
+};
+
+const parsePlanBaselinePayload = (payload) => {
+  if (
+    isPlainObject(payload) &&
+    payload.schemaVersion === PLAN_BASELINE_V2_SCHEMA &&
+    isPlainObject(payload.metadata) &&
+    isProjectSnapshotPayload(payload.state)
+  ) {
+    return { state: payload.state, metadata: payload.metadata };
+  }
+  return {
+    state: payload,
+    metadata: {
+      schemaVersion: "metric-baseline/v1",
+      reportingMode: "legacy",
+      effectiveFrom: null,
+      reason: "Legacy baseline without versioned metadata",
+      scopeHash: null,
+      formulaVersion: "legacy",
+      sourceBaselineId: null,
+      immutable: false,
+    },
+  };
+};
+
+const loadPlanBaselineRecord = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT id, name, created_at, payload FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  if (!row) return null;
+  const payload = parseCriticalJsonField(row.payload, null, {
+    table: "plan_baselines",
+    field: "payload",
+    projectId: resolvedProjectId,
+    rowId: id,
+  });
+  const parsed = parsePlanBaselinePayload(payload);
+  return {
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+    state: parsed.state,
+    metadata: parsed.metadata,
+  };
+};
+
 const listPlanBaselines = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   return db
-    .prepare("SELECT id, name, created_at FROM plan_baselines WHERE project_id = ? ORDER BY created_at DESC")
+    .prepare("SELECT id, name, created_at, payload FROM plan_baselines WHERE project_id = ? ORDER BY created_at DESC")
     .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      createdAt: row.created_at,
-    }));
+    .map((row) => {
+      const payload = parseCriticalJsonField(row.payload, null, {
+        table: "plan_baselines",
+        field: "payload",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      });
+      return {
+        id: row.id,
+        name: row.name,
+        createdAt: row.created_at,
+        ...parsePlanBaselinePayload(payload).metadata,
+      };
+    });
 };
 
-const createPlanBaseline = (name, state, projectId) => {
+const createPlanBaseline = (name, state, projectId, metadataInput = {}) => {
   if (!name || !state) {
     throw new Error("Missing name or state payload.");
   }
@@ -1397,32 +1674,32 @@ const createPlanBaseline = (name, state, projectId) => {
   touchProjectUpdatedAt(projectId);
   const id = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
+  const metadata = normalizePlanBaselineMetadata(state, createdAt, metadataInput);
   const resolvedProjectId = resolveProjectId(projectId);
   db.prepare(`
     INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
     VALUES (?, ?, ?, ?, ?)
-  `).run(id, resolvedProjectId, String(name), createdAt, toJson(state, {}));
-  return { id, name: String(name), createdAt };
+  `).run(
+    id,
+    resolvedProjectId,
+    String(name),
+    createdAt,
+    toJson({ schemaVersion: PLAN_BASELINE_V2_SCHEMA, metadata, state }, {})
+  );
+  return { id, name: String(name), createdAt, ...metadata };
 };
 
 const loadPlanBaseline = (id, projectId) => {
-  if (!id) return null;
-  const resolvedProjectId = resolveProjectId(projectId);
-  const row = db
-    .prepare("SELECT payload FROM plan_baselines WHERE project_id = ? AND id = ?")
-    .get(resolvedProjectId, id);
-  if (!row) return null;
-  return parseCriticalJsonField(row.payload, null, {
-    table: "plan_baselines",
-    field: "payload",
-    projectId: resolvedProjectId,
-    rowId: id,
-  });
+  return loadPlanBaselineRecord(id, projectId)?.state ?? null;
 };
 
 const deletePlanBaseline = (id, projectId) => {
   if (!id) return false;
   assertProjectWritable(projectId);
+  const record = loadPlanBaselineRecord(id, projectId);
+  if (record?.metadata?.immutable === true) {
+    throw new Error("Plan baseline v2 is immutable.");
+  }
   touchProjectUpdatedAt(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const result = db
@@ -1856,6 +2133,7 @@ const saveProjectState = (state, projectId) => {
   const resourcePayments = Array.isArray(statePayload.resourcePayments) ? statePayload.resourcePayments : [];
   const serviceExpenses = Array.isArray(statePayload.serviceExpenses) ? statePayload.serviceExpenses : [];
   const assignments = Array.isArray(statePayload.assignments) ? statePayload.assignments : [];
+  assertAssignmentActualProvenanceUnique(assignments);
   const calendars = Array.isArray(statePayload.resourceCalendars) ? statePayload.resourceCalendars : [];
   const reportingPeriods = Array.isArray(statePayload.reportingPeriods) ? statePayload.reportingPeriods : [];
   const epicTemplates = Array.isArray(statePayload.epicTemplates) ? statePayload.epicTemplates : [];
@@ -2087,8 +2365,8 @@ const saveProjectState = (state, projectId) => {
     });
 
     const insertAssignment = db.prepare(`
-      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours, actual_daily)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours, actual_daily, actual_provenance)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     assignments.forEach((assignment) => {
       insertAssignment.run(
@@ -2097,7 +2375,8 @@ const saveProjectState = (state, projectId) => {
         assignment.resourceId,
         assignment.units,
         assignment.actualHours ?? 0,
-        toJson(assignment.actualDaily ?? null, null)
+        toJson(assignment.actualDaily ?? null, null),
+        toJson(assignment.actualProvenance ?? null, null)
       );
     });
 
@@ -2242,6 +2521,7 @@ const saveProjectState = (state, projectId) => {
 
   transaction();
   touchProjectUpdatedAt(projectId);
+  return getProjectStateMetadata(projectId);
 };
 
 const applyProjectChanges = (payload, projectId) => {
@@ -2249,7 +2529,7 @@ const applyProjectChanges = (payload, projectId) => {
     throw new Error("Invalid changes payload.");
   }
   assertProjectWritable(projectId);
-  const { project, changes } = payload;
+  const { project, changes, write } = payload;
   if (!project || typeof project !== "object") {
     throw new Error("Missing project payload.");
   }
@@ -2258,11 +2538,36 @@ const applyProjectChanges = (payload, projectId) => {
   }
 
   const resolvedProjectId = resolveProjectId(projectId);
+  const changeId = typeof write?.changeId === "string" ? write.changeId.trim() : "";
+  if (changeId.length > 128) {
+    throw new Error("Invalid change id.");
+  }
+  if (changeId) {
+    const receipt = db
+      .prepare(
+        `SELECT business_revision, view_revision, applied
+         FROM project_write_receipts
+         WHERE project_id = ? AND change_id = ?`
+      )
+      .get(resolvedProjectId, changeId);
+    if (receipt) {
+      return {
+        ok: true,
+        changeId,
+        applied: Boolean(receipt.applied),
+        projectRevision: Number(receipt.business_revision),
+        viewRevision: Number(receipt.view_revision),
+        replayed: true,
+      };
+    }
+  }
   const projectName = String(project.name || "Untitled project");
   const projectStartDate = normalizeDateString(project.startDate);
   const existingProjectRow = db
     .prepare(
-      "SELECT name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config, reporting_timezone FROM projects WHERE id = ?"
+      `SELECT name, start_date, view_state, weekly_profile, weekly_report_history,
+              weekly_report_line_config, reporting_timezone, business_revision, view_revision
+       FROM projects WHERE id = ?`
     )
     .get(resolvedProjectId);
   const reportingTimezone = normalizeProjectReportingTimezone(
@@ -2333,6 +2638,47 @@ const applyProjectChanges = (payload, projectId) => {
   );
 
   const hasEntityChanges = hasProjectPatchOperations(changes);
+  const hasViewChanges =
+    !existingProjectRow || existingProjectRow.view_state !== toJson(nextViewState, null);
+  const hasBusinessMetaChanges =
+    !existingProjectRow ||
+    existingProjectRow.name !== projectName ||
+    existingProjectRow.start_date !== projectStartDate ||
+    existingProjectRow.weekly_profile !== toJson(nextWeeklyProfile, null) ||
+    existingProjectRow.weekly_report_history !== toJson(nextWeeklyReportHistory, []) ||
+    existingProjectRow.weekly_report_line_config !== toJson(nextWeeklyReportLineConfig, []) ||
+    existingProjectRow.reporting_timezone !== reportingTimezone;
+  const hasBusinessChanges = hasEntityChanges || hasBusinessMetaChanges;
+  const currentProjectRevision = Number(existingProjectRow?.business_revision ?? 0);
+  const currentViewRevision = Number(existingProjectRow?.view_revision ?? 0);
+  const expectedProjectRevision = Number(write?.baseProjectRevision);
+  const expectedViewRevision = Number(write?.baseViewRevision);
+
+  if (
+    hasBusinessChanges &&
+    Number.isInteger(expectedProjectRevision) &&
+    expectedProjectRevision >= 0 &&
+    expectedProjectRevision !== currentProjectRevision
+  ) {
+    const error = new Error(
+      `Project revision conflict. Expected ${expectedProjectRevision}, current ${currentProjectRevision}.`
+    );
+    error.code = "PROJECT_REVISION_CONFLICT";
+    throw error;
+  }
+  if (
+    hasViewChanges &&
+    Number.isInteger(expectedViewRevision) &&
+    expectedViewRevision >= 0 &&
+    expectedViewRevision !== currentViewRevision
+  ) {
+    const error = new Error(
+      `View revision conflict. Expected ${expectedViewRevision}, current ${currentViewRevision}.`
+    );
+    error.code = "VIEW_REVISION_CONFLICT";
+    throw error;
+  }
+
   const isNoOpProjectPatch =
     existingProjectRow &&
     !hasEntityChanges &&
@@ -2345,8 +2691,33 @@ const applyProjectChanges = (payload, projectId) => {
     existingProjectRow.reporting_timezone === reportingTimezone;
 
   if (isNoOpProjectPatch) {
-    return;
+    const ack = {
+      ok: true,
+      changeId,
+      applied: false,
+      projectRevision: currentProjectRevision,
+      viewRevision: currentViewRevision,
+      replayed: false,
+    };
+    if (changeId) {
+      db.prepare(
+        `INSERT INTO project_write_receipts (
+          project_id, change_id, business_revision, view_revision, applied, created_at
+        ) VALUES (?, ?, ?, ?, 0, ?)`
+      ).run(
+        resolvedProjectId,
+        changeId,
+        ack.projectRevision,
+        ack.viewRevision,
+        new Date().toISOString()
+      );
+    }
+    return ack;
   }
+
+  const nextProjectRevision = currentProjectRevision + (hasBusinessChanges ? 1 : 0);
+  const nextViewRevision = currentViewRevision + (hasViewChanges ? 1 : 0);
+  const writeTimestamp = new Date().toISOString();
 
   const transaction = db.transaction(() => {
     db.prepare(`
@@ -2651,17 +3022,19 @@ const applyProjectChanges = (payload, projectId) => {
       );
     });
 
-    const assignmentsPatch = changes.assignments || {};
+  const assignmentsPatch = changes.assignments || {};
+  assertAssignmentActualProvenanceUnique(assignmentsPatch.upsert);
     const deleteAssignment = db.prepare(
       "DELETE FROM assignments WHERE project_id = ? AND task_id = ? AND resource_id = ?"
     );
     const upsertAssignment = db.prepare(`
-      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours, actual_daily)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours, actual_daily, actual_provenance)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, task_id, resource_id) DO UPDATE SET
         units = excluded.units,
         actual_hours = excluded.actual_hours,
-        actual_daily = excluded.actual_daily
+        actual_daily = excluded.actual_daily,
+        actual_provenance = excluded.actual_provenance
     `);
     (Array.isArray(assignmentsPatch.delete) ? assignmentsPatch.delete : []).forEach((assignment) => {
       if (!assignment || typeof assignment !== "object") return;
@@ -2674,7 +3047,8 @@ const applyProjectChanges = (payload, projectId) => {
         assignment.resourceId,
         assignment.units,
         assignment.actualHours ?? 0,
-        toJson(assignment.actualDaily ?? null, null)
+        toJson(assignment.actualDaily ?? null, null),
+        toJson(assignment.actualProvenance ?? null, null)
       );
     });
 
@@ -2884,10 +3258,48 @@ const applyProjectChanges = (payload, projectId) => {
         task.isCritical ? 1 : 0
       );
     });
+
+    db.prepare(
+      `UPDATE projects
+       SET business_revision = ?,
+           view_revision = ?,
+           updated_at = CASE WHEN ? = 1 THEN ? ELSE updated_at END,
+           view_updated_at = CASE WHEN ? = 1 THEN ? ELSE view_updated_at END
+       WHERE id = ?`
+    ).run(
+      nextProjectRevision,
+      nextViewRevision,
+      hasBusinessChanges ? 1 : 0,
+      writeTimestamp,
+      hasViewChanges ? 1 : 0,
+      writeTimestamp,
+      resolvedProjectId
+    );
+
+    if (changeId) {
+      db.prepare(
+        `INSERT INTO project_write_receipts (
+          project_id, change_id, business_revision, view_revision, applied, created_at
+        ) VALUES (?, ?, ?, ?, 1, ?)`
+      ).run(
+        resolvedProjectId,
+        changeId,
+        nextProjectRevision,
+        nextViewRevision,
+        writeTimestamp
+      );
+    }
   });
 
   transaction();
-  touchProjectUpdatedAt(projectId);
+  return {
+    ok: true,
+    changeId,
+    applied: true,
+    projectRevision: nextProjectRevision,
+    viewRevision: nextViewRevision,
+    replayed: false,
+  };
 };
 
 const loadProjectViewState = (projectId) => {
@@ -3053,6 +3465,12 @@ const loadProjectState = (projectId) => {
       actualDaily: parseCriticalJsonField(row.actual_daily, null, {
         table: "assignments",
         field: "actual_daily",
+        projectId: resolvedProjectId,
+        rowId: `${row.task_id}::${row.resource_id}`,
+      }) ?? undefined,
+      actualProvenance: parseCriticalJsonField(row.actual_provenance, null, {
+        table: "assignments",
+        field: "actual_provenance",
         projectId: resolvedProjectId,
         rowId: `${row.task_id}::${row.resource_id}`,
       }) ?? undefined,
@@ -3261,6 +3679,16 @@ const exportProjectWorkspace = (projectId, overrides = {}) => {
         name: item.name,
         createdAt: item.createdAt,
         state: baselineState,
+        metadata: {
+          schemaVersion: item.schemaVersion,
+          reportingMode: item.reportingMode,
+          effectiveFrom: item.effectiveFrom,
+          reason: item.reason,
+          scopeHash: item.scopeHash,
+          formulaVersion: item.formulaVersion,
+          sourceBaselineId: item.sourceBaselineId,
+          immutable: item.immutable,
+        },
       };
     })
     .filter(Boolean);
@@ -3279,6 +3707,35 @@ const exportProjectWorkspace = (projectId, overrides = {}) => {
   };
 };
 
+const reconcileWorkspaceViewReferences = (viewState, scenarios, planBaselines) => {
+  if (!isPlainObject(viewState)) return null;
+  const scenarioIds = new Set(scenarios.map(item => String(item?.id || "").trim()).filter(Boolean));
+  const planBaselineIds = new Set(planBaselines.map(item => String(item?.id || "").trim()).filter(Boolean));
+  const selectedScenarioIds = Array.isArray(viewState.selectedScenarioIds)
+    ? viewState.selectedScenarioIds.filter(id => typeof id === "string" && scenarioIds.has(id))
+    : [];
+  const comparisonExpandedRoleRows = isPlainObject(viewState.comparisonExpandedRoleRows)
+    ? Object.fromEntries(
+        Object.entries(viewState.comparisonExpandedRoleRows).filter(([scenarioId]) => scenarioIds.has(scenarioId))
+      )
+    : {};
+
+  return {
+    ...viewState,
+    selectedPlanBaselineId:
+      typeof viewState.selectedPlanBaselineId === "string" && planBaselineIds.has(viewState.selectedPlanBaselineId)
+        ? viewState.selectedPlanBaselineId
+        : "",
+    selectedScenarioIds,
+    comparisonBaselineScenarioId:
+      typeof viewState.comparisonBaselineScenarioId === "string" &&
+      scenarioIds.has(viewState.comparisonBaselineScenarioId)
+        ? viewState.comparisonBaselineScenarioId
+        : "",
+    comparisonExpandedRoleRows,
+  };
+};
+
 const normalizeWorkspaceRestorePayload = (payload) => {
   if (!isPlainObject(payload)) {
     throw new Error("Invalid workspace payload.");
@@ -3293,7 +3750,7 @@ const normalizeWorkspaceRestorePayload = (payload) => {
     }
     return {
       state: payload.state,
-      viewState: isPlainObject(payload.viewState) ? payload.viewState : null,
+      viewState: reconcileWorkspaceViewReferences(payload.viewState, payload.scenarios, payload.planBaselines),
       scenarios: payload.scenarios,
       planBaselines: payload.planBaselines,
       periodPlanVersions: payload.periodPlanVersions,
@@ -3326,9 +3783,49 @@ const normalizeWorkspaceRestorePayload = (payload) => {
   throw new Error("Invalid workspace payload.");
 };
 
+const validateProjectWorkspacePayload = (payload) => {
+  const normalized = normalizeWorkspaceRestorePayload(payload);
+  assertAssignmentActualProvenanceUnique(normalized.state.assignments);
+  if (normalized.replaceArtifacts) {
+    normalized.scenarios.forEach((scenario) => {
+      if (!isPlainObject(scenario) || typeof scenario.id !== "string") {
+        throw new Error("Invalid scenario payload.");
+      }
+    });
+    normalized.planBaselines.forEach((baseline) => {
+      if (
+        !isPlainObject(baseline) ||
+        typeof baseline.id !== "string" ||
+        typeof baseline.name !== "string" ||
+        typeof baseline.createdAt !== "string" ||
+        !isProjectSnapshotPayload(baseline.state)
+      ) {
+        throw new Error("Invalid plan baseline payload.");
+      }
+    });
+    normalized.periodPlanVersions.forEach((version) => {
+      if (!isPlainObject(version) || typeof version.id !== "string" || !isPlainObject(version.payload)) {
+        throw new Error("Invalid period plan version payload.");
+      }
+    });
+  }
+  return {
+    version: payload.version === 2 ? 2 : 1,
+    projectName: normalized.state.projectName,
+    taskCount: normalized.state.tasksData.length,
+    groupCount: normalized.state.groups.length,
+    resourceCount: Array.isArray(normalized.state.resources) ? normalized.state.resources.length : 0,
+    assignmentCount: Array.isArray(normalized.state.assignments) ? normalized.state.assignments.length : 0,
+    scenarioCount: normalized.scenarios?.length ?? 0,
+    planBaselineCount: normalized.planBaselines?.length ?? 0,
+    periodPlanVersionCount: normalized.periodPlanVersions?.length ?? 0,
+  };
+};
+
 const restoreProjectWorkspace = (payload, projectId) => {
   assertProjectWritable(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
+  validateProjectWorkspacePayload(payload);
   const normalized = normalizeWorkspaceRestorePayload(payload);
   const targetProject = db.prepare("SELECT name FROM projects WHERE id = ?").get(resolvedProjectId);
   const targetProjectName =
@@ -3411,7 +3908,16 @@ const restoreProjectWorkspace = (payload, projectId) => {
         resolvedProjectId,
         baseline.name,
         baseline.createdAt,
-        toJson(baseline.state, {})
+        baseline.metadata?.schemaVersion === PLAN_BASELINE_V2_SCHEMA
+          ? toJson(
+              {
+                schemaVersion: PLAN_BASELINE_V2_SCHEMA,
+                metadata: baseline.metadata,
+                state: baseline.state,
+              },
+              {}
+            )
+          : toJson(baseline.state, {})
       );
     });
 
@@ -3696,6 +4202,7 @@ module.exports = {
   applyProjectChanges,
   saveProjectState,
   exportProjectWorkspace,
+  validateProjectWorkspacePayload,
   restoreProjectWorkspace,
   listSavedStates,
   saveNamedState,
@@ -3717,6 +4224,7 @@ module.exports = {
   listPlanBaselines,
   createPlanBaseline,
   loadPlanBaseline,
+  loadPlanBaselineRecord,
   deletePlanBaseline,
   // Period plan versions
   listPeriodPlanVersions,

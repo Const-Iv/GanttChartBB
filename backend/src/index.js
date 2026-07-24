@@ -9,6 +9,7 @@ const periodPlansRouter = require("./routes/periodPlans");
 const periodReplansRouter = require("./routes/periodReplans");
 const projectsRouter = require("./routes/projects");
 const crossWorkloadRouter = require("./routes/crossWorkload");
+const workspaceImportRouter = require("./routes/workspaceImport");
 const { initDb } = require("./db");
 
 const PORT = process.env.PORT || 4000;
@@ -219,6 +220,8 @@ const createApp = () => {
       origin: resolveCorsOriginSetting(),
     })
   );
+  app.use("/api/workspace-import", workspaceImportRouter);
+  app.use("/gant/api/workspace-import", workspaceImportRouter);
   app.use(express.json({ limit: "64mb" }));
   app.use(applyMethodOverride);
   app.use(compressApiResponses);

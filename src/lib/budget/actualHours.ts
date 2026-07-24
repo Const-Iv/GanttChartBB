@@ -1,4 +1,5 @@
 import type { Resource, Task, TaskAssignment } from "@/lib/types";
+import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
 
 const roundHoursValue = (value: number, precision = 4) => {
   const factor = 10 ** precision;
@@ -112,14 +113,21 @@ export type BudgetActualFactDiagnostics = {
   unbudgetedFacts: BudgetActualFactIssue[];
 };
 
-const formatDateKey = (date: Date) => {
-  const year = String(date.getFullYear()).padStart(4, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+export type CanonicalBudgetActualGroup = {
+  groupId: string;
+  hours: number;
+  cost: number;
 };
 
-const isValidDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value);
+export type CanonicalBudgetActualSummary = {
+  formulaVersion: "budget-actual/v2-actual-ledger";
+  completeness: "complete" | "partial" | "missing";
+  totalHours: number;
+  totalCost: number;
+  undatedHours: number;
+  unbudgetedHours: number;
+  groups: CanonicalBudgetActualGroup[];
+};
 
 const getResourceDisplayName = (resource: Resource | undefined, fallback: string) => {
   if (!resource) return fallback || "Без имени";
@@ -128,30 +136,6 @@ const getResourceDisplayName = (resource: Resource | undefined, fallback: string
 };
 
 const getTaskDisplayName = (task: Task | undefined, fallback: string) => task?.name || fallback || "Без задачи";
-
-const getAssignmentActualFactEntries = (
-  assignment: Pick<TaskAssignment, "actualHours" | "actualDaily">,
-  fallbackDate?: Date
-) => {
-  const daily = assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0 ? assignment.actualDaily : null;
-  if (daily) {
-    return Object.entries(daily)
-      .filter(([dateKey, hours]) => isValidDateKey(dateKey) && Number.isFinite(hours) && hours > 0)
-      .map(([dateKey, hours]) => ({ dateKey, hours }));
-  }
-
-  const actualHours = Number.isFinite(assignment.actualHours) ? assignment.actualHours || 0 : 0;
-  if (actualHours <= 0) return [];
-  if (!fallbackDate || Number.isNaN(fallbackDate.getTime())) {
-    return [{ dateKey: "undated", hours: actualHours }];
-  }
-  return [{ dateKey: formatDateKey(fallbackDate), hours: actualHours }];
-};
-
-const isDateKeyOnOrBeforeCutoff = (dateKey: string, cutoffDate?: Date) => {
-  if (!cutoffDate || !isValidDateKey(dateKey)) return true;
-  return isOnOrBeforeDate(parseDateKey(dateKey), cutoffDate);
-};
 
 export const collectBudgetActualFactDiagnostics = ({
   tasks,
@@ -166,46 +150,70 @@ export const collectBudgetActualFactDiagnostics = ({
 }): BudgetActualFactDiagnostics => {
   const taskById = new Map(tasks.map(task => [task.id, task]));
   const resourceById = new Map(resources.map(resource => [resource.id, resource]));
-  const unbudgetedFacts: BudgetActualFactIssue[] = [];
-  let countableHours = 0;
-  let unbudgetedHours = 0;
+  const ledger = buildActualWorkLedger({ tasks, assignments, resources, cutoffDate });
+  const unbudgetedFacts: BudgetActualFactIssue[] = ledger.entries
+    .filter((entry) => entry.bucket === "unbudgeted")
+    .map((entry) => ({
+      taskId: entry.taskId,
+      taskName: getTaskDisplayName(taskById.get(entry.taskId), entry.taskId),
+      resourceId: entry.resourceId,
+      resourceName: getResourceDisplayName(resourceById.get(entry.resourceId), entry.resourceId),
+      dateKey: entry.dateKey ?? "undated",
+      hours: entry.seconds / 3600,
+      reason: entry.reason as BudgetActualFactIssueReason,
+    }));
 
-  assignments.forEach(assignment => {
-    const task = taskById.get(assignment.taskId);
-    const resource = resourceById.get(assignment.resourceId);
-    const entries = getAssignmentActualFactEntries(assignment, task?.startDate ? new Date(task.startDate) : undefined)
-      .filter(entry => isDateKeyOnOrBeforeCutoff(entry.dateKey, cutoffDate));
-    if (entries.length === 0) return;
+  return {
+    countableHours: roundHoursValue(ledger.totals.budgetedSeconds / 3600, 8),
+    unbudgetedHours: roundHoursValue(ledger.totals.unbudgetedSeconds / 3600, 8),
+    unbudgetedFacts,
+  };
+};
 
-    const reason: BudgetActualFactIssueReason | null = !task
-      ? "missing-task"
-      : task.isParent
-        ? "parent-task"
-        : !resource
-          ? "missing-resource"
-          : null;
+export const buildCanonicalBudgetActualSummary = ({
+  tasks,
+  assignments,
+  resources,
+  cutoffDate,
+  getHourlyRateForDate,
+}: {
+  tasks: Task[];
+  assignments: TaskAssignment[];
+  resources: Resource[];
+  cutoffDate: Date;
+  getHourlyRateForDate: (resourceId: string, date: Date) => number;
+}): CanonicalBudgetActualSummary => {
+  const taskById = new Map(tasks.map(task => [task.id, task]));
+  const ledger = buildActualWorkLedger({ tasks, assignments, resources, cutoffDate });
+  const rawGroups = new Map<string, { seconds: number; cost: number }>();
+  let totalSeconds = 0;
+  let totalCost = 0;
 
-    entries.forEach(entry => {
-      if (!reason) {
-        countableHours += entry.hours;
-        return;
-      }
-      unbudgetedHours += entry.hours;
-      unbudgetedFacts.push({
-        taskId: assignment.taskId,
-        taskName: getTaskDisplayName(task, assignment.taskId),
-        resourceId: assignment.resourceId,
-        resourceName: getResourceDisplayName(resource, assignment.resourceId),
-        dateKey: entry.dateKey,
-        hours: entry.hours,
-        reason,
-      });
-    });
+  ledger.entries.forEach(entry => {
+    if (entry.bucket !== "budgeted" || !entry.dateKey) return;
+    const task = taskById.get(entry.taskId);
+    if (!task) return;
+    const date = parseDateKey(entry.dateKey);
+    const cost = (entry.seconds / 3600) * getHourlyRateForDate(entry.resourceId, date);
+    const group = rawGroups.get(task.groupId) ?? { seconds: 0, cost: 0 };
+    group.seconds += entry.seconds;
+    group.cost += cost;
+    rawGroups.set(task.groupId, group);
+    totalSeconds += entry.seconds;
+    totalCost += cost;
   });
 
   return {
-    countableHours: roundHoursValue(countableHours, 8),
-    unbudgetedHours: roundHoursValue(unbudgetedHours, 8),
-    unbudgetedFacts,
+    formulaVersion: "budget-actual/v2-actual-ledger",
+    completeness: ledger.completeness,
+    totalHours: totalSeconds / 3600,
+    totalCost,
+    undatedHours: ledger.totals.undatedSeconds / 3600,
+    unbudgetedHours: ledger.totals.unbudgetedSeconds / 3600,
+    groups: Array.from(rawGroups.entries()).map(([groupId, raw]) => ({
+      groupId,
+      hours: raw.seconds / 3600,
+      cost: raw.cost,
+    })),
   };
 };

@@ -8,6 +8,7 @@ import type {
   TaskAssignment,
 } from "@/lib/types";
 import {
+  buildCanonicalPaymentReconciliation,
   buildPaymentReconciliation,
   createYesterdayPaymentReconciliationDateRange,
 } from "@/lib/budget/paymentReconciliation";
@@ -301,5 +302,73 @@ describe("buildPaymentReconciliation", () => {
 
     expect(summary.totalHours).toBe(2);
     expect(summary.totalAccruedAmount).toBe(200);
+  });
+
+  it("canonical formula leaves legacy total-only hours undated and visible", () => {
+    const summary = buildCanonicalPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments: payments,
+      tasks,
+      assignments,
+    });
+
+    expect(summary.formulaVersion).toBe("payment-reconciliation/v2-actual-ledger");
+    expect(summary.totalHours).toBe(6);
+    expect(summary.totalAccruedAmount).toBe(800);
+    expect(summary.totalPaidAmount).toBe(600);
+    expect(summary.totalDeltaAmount).toBe(200);
+    expect(summary.undatedHours).toBe(3);
+    expect(summary.unbudgetedHours).toBe(0);
+    expect(summary.completeness).toBe("partial");
+  });
+
+  it("canonical formula aggregates raw amounts before the final rounding", () => {
+    const summary = buildCanonicalPaymentReconciliation({
+      resources: [{ ...resources[0], hourlyRate: 0.5 }],
+      resourceRates: [],
+      resourcePayments: [],
+      tasks,
+      assignments: [{
+        taskId: "task-1",
+        resourceId: "res-1",
+        units: 100,
+        actualHours: 0.02,
+        actualDaily: {
+          "2026-03-10": 0.01,
+          "2026-03-11": 0.01,
+        },
+      }],
+    });
+
+    expect(summary.totalAccruedAmount).toBe(0.01);
+    expect(summary.rows[0].accruedAmount).toBe(0.01);
+  });
+
+  it("canonical formula exposes parent-task actual as unbudgeted without accrued cost", () => {
+    const parentTask = {
+      ...tasks[0],
+      id: "task-parent",
+      name: "Parent",
+      isParent: true,
+    };
+    const summary = buildCanonicalPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments: [],
+      tasks: [parentTask],
+      assignments: [{
+        taskId: parentTask.id,
+        resourceId: "res-1",
+        units: 100,
+        actualHours: 1,
+        actualDaily: { "2026-03-10": 1 },
+      }],
+    });
+
+    expect(summary.totalHours).toBe(0);
+    expect(summary.totalAccruedAmount).toBe(0);
+    expect(summary.unbudgetedHours).toBe(1);
+    expect(summary.completeness).toBe("partial");
   });
 });

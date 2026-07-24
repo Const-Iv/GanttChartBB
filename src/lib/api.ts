@@ -50,6 +50,27 @@ export type RestoreProjectWorkspaceResult =
   | { ok: true }
   | { ok: false; error: string };
 
+export type WorkspaceImportManifest = {
+  version: number;
+  projectName: string;
+  taskCount: number;
+  groupCount: number;
+  resourceCount: number;
+  assignmentCount: number;
+  scenarioCount: number;
+  planBaselineCount: number;
+  periodPlanVersionCount: number;
+};
+
+export type WorkspaceImportPreflightResult =
+  | {
+      ok: true;
+      sourceHash: string;
+      sizeBytes: number;
+      manifest: WorkspaceImportManifest;
+    }
+  | { ok: false; error: string };
+
 type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish" | "segments"> & {
   startDate: string | null;
   constraintDate?: string | null;
@@ -207,6 +228,12 @@ type PersistedProjectViewStateDto = PersistedProjectViewState;
 export type ProjectStateBundle = {
   state: ProjectSnapshot | null;
   viewState: PersistedProjectViewState | null;
+  revision: {
+    projectRevision: number;
+    viewRevision: number;
+    updatedAt: string | null;
+    viewUpdatedAt: string | null;
+  };
 };
 
 export type ProjectWorkspacePlanBaseline = {
@@ -214,6 +241,7 @@ export type ProjectWorkspacePlanBaseline = {
   name: string;
   createdAt: string;
   state: ProjectSnapshot;
+  metadata?: PlanBaselineMetadata;
 };
 
 export type ProjectWorkspaceDocument = {
@@ -230,6 +258,7 @@ type ProjectWorkspacePlanBaselineDto = {
   name: string;
   createdAt: string;
   state: ProjectSnapshotDto;
+  metadata?: PlanBaselineMetadata;
 };
 
 const parseDateKeyString = (value: string): Date => {
@@ -264,6 +293,11 @@ export type EntityPatch<T, D = string> = {
 };
 
 export type ProjectChangesInput = {
+  write?: {
+    changeId: string;
+    baseProjectRevision?: number;
+    baseViewRevision?: number;
+  };
   project: {
     name: string;
     startDate: Date | null;
@@ -291,6 +325,11 @@ export type ProjectChangesInput = {
 };
 
 type ProjectChangesDto = {
+  write: {
+    changeId: string;
+    baseProjectRevision?: number;
+    baseViewRevision?: number;
+  };
   project: {
     name: string;
     startDate: string | null;
@@ -572,6 +611,7 @@ const serializeEntityPatch = <T, D, U>(
 };
 
 const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto => ({
+  write: input.write ?? { changeId: createProjectChangeId() },
   project: {
     name: input.project.name,
     startDate: toIso(input.project.startDate),
@@ -604,13 +644,73 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
   },
 });
 
+const createProjectChangeId = () => {
+  const randomId = globalThis.crypto?.randomUUID?.();
+  if (randomId) return randomId;
+  return `change-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+export type ProjectWriteAcknowledgment = {
+  ok: true;
+  changeId: string;
+  applied: boolean;
+  projectRevision: number;
+  viewRevision: number;
+  replayed?: boolean;
+};
+
+export class ProjectWriteError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code = "WRITE_FAILED") {
+    super(message);
+    this.name = "ProjectWriteError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const parseProjectWriteAcknowledgment = async (
+  response: Response,
+  expectedChangeId: string
+): Promise<ProjectWriteAcknowledgment> => {
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) {
+    const message = typeof payload?.error === "string" ? payload.error : `Write failed with status ${response.status}.`;
+    const code = typeof payload?.code === "string" ? payload.code : "WRITE_FAILED";
+    throw new ProjectWriteError(message, response.status, code);
+  }
+  if (
+    payload?.ok !== true ||
+    payload.changeId !== expectedChangeId ||
+    typeof payload.applied !== "boolean" ||
+    !Number.isInteger(payload.projectRevision) ||
+    !Number.isInteger(payload.viewRevision)
+  ) {
+    throw new ProjectWriteError("Invalid project write acknowledgment.", response.status, "INVALID_WRITE_ACK");
+  }
+  return payload as ProjectWriteAcknowledgment;
+};
+
 export type SavedStateSummary = {
   id: string;
   name: string;
   createdAt: string;
 };
 
-export type PlanBaselineSummary = {
+export type PlanBaselineMetadata = {
+  schemaVersion: "metric-baseline/v1" | "metric-baseline/v2";
+  reportingMode: "legacy" | "as-reported" | "restated";
+  effectiveFrom: string | null;
+  reason: string;
+  scopeHash: string | null;
+  formulaVersion: string;
+  sourceBaselineId: string | null;
+  immutable: boolean;
+};
+
+export type PlanBaselineSummary = PlanBaselineMetadata & {
   id: string;
   name: string;
   createdAt: string;
@@ -734,6 +834,12 @@ const fetchWithMethodOverride = async (url: string, request: MethodOverrideReque
 const canUseLocalScenarioStore = () =>
   process.env.NODE_ENV === "development" && typeof window !== "undefined";
 
+const LOCAL_SCENARIO_DRAFT_PREFIX = "Черновик · только этот браузер · ";
+const getLocalScenarioDraftName = (name: string) =>
+  `${LOCAL_SCENARIO_DRAFT_PREFIX}${name.startsWith(LOCAL_SCENARIO_DRAFT_PREFIX)
+    ? name.slice(LOCAL_SCENARIO_DRAFT_PREFIX.length)
+    : name}`;
+
 type ScenarioStored = {
   id: string;
   name: string;
@@ -787,7 +893,7 @@ const summarizeScenarioStore = (items: ScenarioStored[]) =>
   items
     .slice()
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-    .map(item => ({ id: item.id, name: item.name, createdAt: item.createdAt }));
+    .map(item => ({ id: item.id, name: getLocalScenarioDraftName(item.name), createdAt: item.createdAt }));
 
 export const loadProjectState = async (projectId?: string): Promise<ProjectStateBundle | null> => {
   const url = buildProjectUrl("/api/state", projectId);
@@ -803,12 +909,27 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectState
     const payloadRecord =
       payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
     if (!payloadRecord?.state) return null;
+    const revisionRecord =
+      payloadRecord.revision && typeof payloadRecord.revision === "object"
+        ? (payloadRecord.revision as Record<string, unknown>)
+        : null;
     return {
       state: deserializeSnapshot(payloadRecord.state as ProjectSnapshotDto),
       viewState:
         payloadRecord.viewState && typeof payloadRecord.viewState === "object"
           ? (payloadRecord.viewState as PersistedProjectViewStateDto)
           : null,
+      revision: {
+        projectRevision: Number.isInteger(revisionRecord?.projectRevision)
+          ? Number(revisionRecord?.projectRevision)
+          : 0,
+        viewRevision: Number.isInteger(revisionRecord?.viewRevision)
+          ? Number(revisionRecord?.viewRevision)
+          : 0,
+        updatedAt: typeof revisionRecord?.updatedAt === "string" ? revisionRecord.updatedAt : null,
+        viewUpdatedAt:
+          typeof revisionRecord?.viewUpdatedAt === "string" ? revisionRecord.viewUpdatedAt : null,
+      },
     };
   } catch (error) {
      
@@ -820,61 +941,38 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectState
 export const saveProjectChanges = async (
   changes: ProjectChangesInput,
   projectId?: string
-): Promise<void> => {
-  try {
-    const url = buildProjectUrl("/api/state", projectId);
-    const payload = serializeProjectChanges(changes);
-    const response = await fetchWithMethodOverride(url, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-    if (!response.ok) {
-      const errorBody = await response
-        .clone()
-        .text()
-        .then(text => text.slice(0, 300))
-        .catch(() => "");
-      throw new Error(
-        `Failed to save project changes (status ${response.status}). ${errorBody}`.trim()
-      );
-    }
-  } catch (error) {
-     
-    console.warn("Не удалось сохранить изменения проекта.", error);
-  }
+): Promise<ProjectWriteAcknowledgment> => {
+  const url = buildProjectUrl("/api/state", projectId);
+  const payload = serializeProjectChanges(changes);
+  const response = await fetchWithMethodOverride(url, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseProjectWriteAcknowledgment(response, payload.write.changeId);
 };
 
 export const saveProjectState = async (
   snapshot: ProjectSnapshot,
   viewState: PersistedProjectViewState | null = null,
   projectId?: string
-): Promise<void> => {
-  try {
-    const url = buildProjectUrl("/api/state", projectId);
-    const response = await fetchWithMethodOverride(url, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ state: serializeSnapshot(snapshot), viewState }),
-    });
-    if (!response.ok) {
-      const errorBody = await response
-        .clone()
-        .text()
-        .then(text => text.slice(0, 300))
-        .catch(() => "");
-      throw new Error(
-        `Failed to save project state (status ${response.status}). ${errorBody}`.trim()
-      );
-    }
-  } catch (error) {
-     
-    console.warn("Не удалось сохранить состояние проекта.", error);
-  }
+): Promise<ProjectWriteAcknowledgment> => {
+  const url = buildProjectUrl("/api/state", projectId);
+  const changeId = createProjectChangeId();
+  const response = await fetchWithMethodOverride(url, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      state: serializeSnapshot(snapshot),
+      viewState,
+      write: { changeId },
+    }),
+  });
+  return parseProjectWriteAcknowledgment(response, changeId);
 };
 
 export const listProjects = async (): Promise<ProjectSummary[]> => {
@@ -1072,6 +1170,65 @@ export const restoreProjectWorkspace = async (
   }
 };
 
+const requestProjectWorkspaceImport = async ({
+  text,
+  mode,
+  sourceHash,
+  projectId,
+}: {
+  text: string;
+  mode: "preflight" | "apply";
+  sourceHash?: string;
+  projectId?: string;
+}): Promise<WorkspaceImportPreflightResult> => {
+  const fallbackMessage = mode === "preflight"
+    ? "Не удалось проверить файл workspace."
+    : "Не удалось импортировать workspace.";
+  try {
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      "X-Workspace-Import-Mode": mode,
+    });
+    if (sourceHash) headers.set("X-Workspace-Source-Sha256", sourceHash);
+    const response = await fetch(buildProjectUrl("/api/workspace-import", projectId), {
+      method: "POST",
+      headers,
+      body: text,
+    });
+    if (!response.ok) {
+      return { ok: false, error: await readApiErrorMessage(response, fallbackMessage) };
+    }
+    const payload = await response.json();
+    if (
+      !payload ||
+      typeof payload.sourceHash !== "string" ||
+      typeof payload.sizeBytes !== "number" ||
+      !payload.manifest ||
+      typeof payload.manifest !== "object"
+    ) {
+      return { ok: false, error: `${fallbackMessage} Backend вернул неполный manifest.` };
+    }
+    return {
+      ok: true,
+      sourceHash: payload.sourceHash,
+      sizeBytes: payload.sizeBytes,
+      manifest: payload.manifest as WorkspaceImportManifest,
+    };
+  } catch (error) {
+    console.warn("Не удалось выполнить workspace import.", error);
+    return { ok: false, error: `${fallbackMessage} Проверьте доступность backend и повторите попытку.` };
+  }
+};
+
+export const preflightProjectWorkspaceText = (text: string, projectId?: string) =>
+  requestProjectWorkspaceImport({ text, mode: "preflight", projectId });
+
+export const applyPreflightedProjectWorkspaceText = (
+  text: string,
+  sourceHash: string,
+  projectId?: string,
+) => requestProjectWorkspaceImport({ text, mode: "apply", sourceHash, projectId });
+
 export const loadSavedWorkspaceDocument = async (
   id: string,
   projectId?: string
@@ -1107,7 +1264,8 @@ export const listPlanBaselines = async (projectId?: string): Promise<PlanBaselin
 export const createPlanBaseline = async (
   name: string,
   snapshot: ProjectSnapshot,
-  projectId?: string
+  projectId?: string,
+  metadata?: Partial<Pick<PlanBaselineMetadata, "reportingMode" | "effectiveFrom" | "reason" | "sourceBaselineId">>,
 ): Promise<PlanBaselineSummary | null> => {
   try {
     const url = buildProjectUrl("/api/plans", projectId);
@@ -1116,7 +1274,7 @@ export const createPlanBaseline = async (
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ name, state: serializeSnapshot(snapshot) }),
+      body: JSON.stringify({ name, state: serializeSnapshot(snapshot), metadata }),
     });
     if (!response.ok) return null;
     const payload = await response.json();
@@ -1368,6 +1526,7 @@ const deserializeProjectWorkspaceDocument = (payload: unknown): ProjectWorkspace
           name: item.name,
           createdAt: item.createdAt,
           state: deserializeSnapshot(item.state),
+          metadata: item.metadata,
         }))
     : [];
   const periodPlanVersions = Array.isArray(record.periodPlanVersions)
@@ -1422,7 +1581,7 @@ export const getScenario = async (
       if (!stored) return null;
       return deserializeScenario({
         id: stored.id,
-        name: stored.name,
+        name: getLocalScenarioDraftName(stored.name),
         createdAt: stored.createdAt,
         startDate: stored.startDate ?? null,
         lines: normalizeScenarioLines(stored.lines),
@@ -1440,7 +1599,7 @@ export const getScenario = async (
       if (!stored) return null;
       return deserializeScenario({
         id: stored.id,
-        name: stored.name,
+        name: getLocalScenarioDraftName(stored.name),
         createdAt: stored.createdAt,
         startDate: stored.startDate ?? null,
         lines: normalizeScenarioLines(stored.lines),
@@ -1497,7 +1656,7 @@ export const createScenario = async (
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
         id,
-        name,
+        name: getLocalScenarioDraftName(name),
         createdAt,
         startDate: toIso(startDate),
         lines,
@@ -1527,7 +1686,7 @@ export const createScenario = async (
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
         id,
-        name,
+        name: getLocalScenarioDraftName(name),
         createdAt,
         startDate: toIso(startDate),
         lines,
@@ -1585,7 +1744,7 @@ export const updateScenario = async (
       writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
       return deserializeScenario({
         id,
-        name,
+        name: getLocalScenarioDraftName(name),
         createdAt: updated.createdAt,
         startDate: updated.startDate ?? null,
         lines: normalizeScenarioLines(updated.lines),
@@ -1615,7 +1774,7 @@ export const updateScenario = async (
       writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
       return deserializeScenario({
         id,
-        name,
+        name: getLocalScenarioDraftName(name),
         createdAt: updated.createdAt,
         startDate: updated.startDate ?? null,
         lines: normalizeScenarioLines(updated.lines),
@@ -1714,7 +1873,7 @@ export const cloneScenario = async (
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
         id: cloneId,
-        name,
+        name: getLocalScenarioDraftName(name),
         createdAt,
         startDate: stored.startDate ?? null,
         lines: stored.lines,
@@ -1747,7 +1906,7 @@ export const cloneScenario = async (
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
         id: cloneId,
-        name,
+        name: getLocalScenarioDraftName(name),
         createdAt,
         startDate: stored.startDate ?? null,
         lines: stored.lines,
