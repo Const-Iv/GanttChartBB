@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-24 10:18:00 — TRIZ_APPLIED
+- Task ID: 20260724-101020-ba6b
+- Branch: codex/20260724-101020-ba6b-qa-night
+- Title: qa night
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Строгий blocking security gate оставлен неизменным, текущий PostCSS advisory закрыт минимальным безопасным override, а повторяющаяся ручная диагностика отделена во времени и по функции в ежедневный read-only post-check после QA Nightly.
+- Details: {"runId":"30070002625","advisory":"GHSA-6g55-p6wh-862q","dependency":"postcss","from":"8.5.10","to":"8.5.12","automationId":"ganttbb-qa-nightly-post-check"}
+
+## 2026-07-24 10:48:58 — TRIZ_TRIGGER
+- Task ID: 20260724-101020-ba6b
+- Branch: codex/20260724-101020-ba6b-qa-night
+- Title: qa night
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
 ## 2026-07-23 15:14:26 — TRIZ_TRIGGER
 - Task ID: 20260722-174218-e8a5
 - Branch: codex/20260722-174218-e8a5-melkie-pravki

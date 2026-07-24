@@ -1,5 +1,121 @@
 # QA implementation log
 
+## 2026-07-24 10:18 MSK — QA Nightly: PostCSS advisory и ежедневная post-check автоматизация
+
+### Intake
+
+- Source: пользовательский запрос после письма GitHub о failed run `30070002625` (`QA Nightly`, `main`, SHA `3c36cd127608661998748897041e9d15f231d9e1`).
+- Environment: managed task worktree `20260724-101020-ba6b`, branch `codex/20260724-101020-ba6b-qa-night`.
+- Severity: `P1` — обязательный security gate nightly был красным, хотя E2E и contracts прошли.
+- Impact zone: `governance / ops / QA`; product UI, API, SQLite и production runtime не менялись.
+
+### Reproduction
+
+- GitHub run:
+  - `qa-nightly / Full nightly E2E`: `PASS`;
+  - `qa-nightly / Contract parity`: `PASS`;
+  - `qa-nightly / Security baseline`: `FAIL`;
+  - advisory: `GHSA-6g55-p6wh-862q`, affected range `postcss <= 8.5.11`.
+- Local command: `npm run qa:security`.
+- Actual before fix: `Dependency audit: FAIL (high=7, critical=0)`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - root override фиксировал `postcss@8.5.10`; после публикации нового advisory одна уязвимая версия окрашивала Next, Tailwind, Vite и Vitest dependency paths;
+  - за 14 дней найдено четыре scheduled failure, а 21–23 июля отдельные advisory уже устранялись с последующим remote PASS.
+- Task:
+  - восстановить nightly без ослабления full-graph security gate и добавить read-only контроль после ночного окна.
+- Action:
+  - override поднят минимально до безопасного `postcss@8.5.12`, lockfile регенерирован;
+  - создан machine-local cron `ganttbb-qa-nightly-post-check`, ежедневно проверяющий latest GitHub run из canonical GanttBB и классифицирующий failure без edits/rerun/push.
+- Result:
+  - clean install и root graph audit: `0 vulnerabilities`;
+  - полный локальный `qa:nightly`: `PASS`;
+  - automation сохранена как `ACTIVE` в canonical project, а не во временном task worktree.
+- profile data:
+  - changed dependency files: `package.json` (107 строк), `package-lock.json` (8454 строки до изменения);
+  - shared security seam: `scripts/security-gate.mjs` (120 строк), не изменялся и не ослаблялся;
+  - dirty-tree signal before task: clean; task `HEAD == origin/main`;
+  - UI/API/core/config migrations: none.
+- repo-RAG:
+  - проверены `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md` и предыдущие QA Nightly incidents;
+  - historical recurrence подтверждён, поэтому выполнен TRIZ pass до выбора fix-path.
+
+### Class-level analysis
+
+- Defect class: live security-advisory drift в full root dependency graph.
+- Broken invariant: nightly dependency graph не должен содержать `high`/`critical` advisory, включая dev dependencies.
+- Shared seam: root `overrides` + `package-lock.json` + `scripts/security-gate.mjs`.
+- Fix path: `Systemic fix` для текущего advisory плюс separate read-only post-check для сокращения времени диагностики следующих независимых advisory.
+
+### TRIZ
+
+- Contradiction: security baseline должен падать немедленно на новом advisory, но ежедневный red без автоматической классификации создаёт повторяющийся ручной разбор.
+- Applied principle: separation by function/time.
+- Decision:
+  - blocking gate остаётся строгим и неизменным;
+  - отдельная post-check автоматизация запускается после nightly window, читает authoritative GitHub result и сообщает точный класс/следующий шаг, не вмешиваясь в workflow.
+
+### Changes
+
+- `package.json`: `postcss` override `8.5.10 -> 8.5.12`.
+- `package-lock.json`: единственный resolved/integrity update для `postcss@8.5.12`.
+- Machine-local Codex automation: `ganttbb-qa-nightly-post-check`, canonical project, daily `09:00 UTC+3`, read-only.
+
+### Stage history
+
+1. Stage: read-only GitHub diagnosis
+- Commands:
+  - `gh run view 30070002625 --repo Const-Iv/GanttChartBB --json ...`
+  - `gh run view 30070002625 --repo Const-Iv/GanttChartBB --log-failed`
+  - `inspect_actions_failures.py --repo-slug Const-Iv/GanttChartBB --since 2026-07-10 --json`
+- Result: `PASS` — first real failing stage `Security baseline`, failure class `deterministic_regression / security advisory drift`.
+
+2. Stage: baseline reproduction
+- Command: `npm run qa:security`.
+- Result: expected `FAIL`, `high=7`, `critical=0`.
+
+3. Stage: minimal dependency fix
+- Commands:
+  - `npm install --package-lock-only --ignore-scripts`
+  - `npm ci`
+  - `npm ls postcss vite next @tailwindcss/postcss vitest --all`
+  - `npm run qa:security`
+- Result: `PASS`, one deduplicated `postcss@8.5.12`, `high=0`, `critical=0`.
+
+4. Stage: full nightly closure
+- Command: `npm run qa:nightly`.
+- Result: `PASS` — browser E2E `4 passed / 1 skipped`, contracts `44/44`, security, critical coverage and critical performance passed.
+
+5. Stage: closing deterministic QA
+- Command: `npm run qa:agent`.
+- Result: `PASS` — lint, typecheck, `793 passed / 2 skipped` tests and production build passed; no failed stages.
+
+6. Stage: post-check automation read-back
+- Evidence:
+  - persisted id `ganttbb-qa-nightly-post-check`;
+  - status `ACTIVE`;
+  - canonical project path `/Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb`;
+  - read-only prompt forbids edit/install/worktree/rerun/commit/push.
+- Result: `PASS`.
+
+### Rollback notes
+
+- Dependency rollback: revert `package.json` and `package-lock.json` together; this intentionally restores the vulnerable graph and is not recommended while the advisory is active.
+- Automation rollback: pause or delete only `ganttbb-qa-nightly-post-check`; source tree is unaffected.
+
+### Codex applicability check
+
+- No process/git/QA rule was added or changed; `AGENTS.md`, `.memory-bank/*` and `.cursorrules` require no sync.
+- No mandatory rule remains only in `.cursorrules`.
+- Eval spec not applicable: no Plan-mode, conversational command, recommendation policy or agent product behavior was changed in the repository.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-07-23 — QA Nightly: Next.js 16.2.11 security advisory drift
 
 ### Связь с charter и scope
