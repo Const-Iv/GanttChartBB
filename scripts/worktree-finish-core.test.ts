@@ -17,6 +17,7 @@ import {
   resolveFinishTaskState,
   restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
+  validateSuccessorCleanupArgs,
 } from "./worktree-finish-core.mjs";
 
 const tempRoots: string[] = [];
@@ -139,6 +140,14 @@ describe("worktree-finish-core helpers", () => {
       "yes",
       "--branch",
       "codex/20260224-010101-abcd-test",
+      "--task-id",
+      "20260224-010101-abcd",
+      "--successor-commit",
+      "abc123",
+      "--preserve-local-only",
+      "backend/data",
+      "--preserve-local-only",
+      "_bmad-output",
       "--max-attempts",
       "5",
       "--triz-summary",
@@ -150,8 +159,52 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.publishMain).toBe("retry");
     expect(parsed.cleanup).toBe("yes");
     expect(parsed.branch).toBe("codex/20260224-010101-abcd-test");
+    expect(parsed.taskId).toBe("20260224-010101-abcd");
+    expect(parsed.successorCommit).toBe("abc123");
+    expect(parsed.preserveLocalOnly).toEqual(["backend/data", "_bmad-output"]);
     expect(parsed.maxAttempts).toBe(5);
     expect(parsed.trizSummary).toBe("Применены принципы 1 и 10");
+  });
+
+  it("resolves one pending cleanup state from main by exact task id", () => {
+    const commonDir = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-main-task-id-"));
+    tempRoots.push(commonDir);
+    const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+    fs.mkdirSync(tasksDir, { recursive: true });
+    for (const taskId of ["task-a", "task-b"]) {
+      const branch = `codex/${taskId}`;
+      fs.writeFileSync(
+        path.join(tasksDir, `${encodeURIComponent(branch)}.json`),
+        JSON.stringify({ taskId, branch, qaAttempts: [], pendingCleanupDecision: true }),
+        "utf8",
+      );
+    }
+    const resolved = resolveFinishTaskState({
+      commonDir,
+      currentBranch: "main",
+      cleanupDecision: "yes",
+      requestedTaskId: "task-b",
+    });
+    expect(resolved.branch).toBe("codex/task-b");
+    expect(resolved.state?.taskId).toBe("task-b");
+  });
+
+  it("keeps successor cleanup explicit and cleanup-only", () => {
+    const base = {
+      cleanup: "1",
+      successorCommit: "abc123",
+      taskId: "task-a",
+      preserveLocalOnly: ["backend/data"],
+    };
+    expect(validateSuccessorCleanupArgs(base)).toBe("yes");
+    expect(() => validateSuccessorCleanupArgs({ ...base, cleanup: "2" })).toThrow(/cleanup-only/);
+    expect(() => validateSuccessorCleanupArgs({ ...base, taskId: null })).toThrow(/exact --task-id/);
+    expect(() => validateSuccessorCleanupArgs({
+      cleanup: "yes",
+      successorCommit: null,
+      taskId: "task-a",
+      preserveLocalOnly: ["backend/data"],
+    })).toThrow(/only with --successor-commit/);
   });
 
   it("resolves a single pending cleanup state from main", () => {

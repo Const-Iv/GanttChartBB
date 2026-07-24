@@ -195,6 +195,7 @@ Execution protocol:
    - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
+   - if later accepted work changed shared task paths, successor-aware cleanup is allowed only as an explicit exact-task exception via `--task-id <id> --successor-commit <sha> --cleanup 1`: preserve the ordinary blob gate, prove task/base/successor ancestry and path continuity, rerun full current-main QA plus applicable browser smoke, seal local-only backups without overwrite, and require pre/post finish verification with exact filesystem/state read-back; never infer this mode from a blob mismatch;
    - on cleanup confirmation, delete the local worktree, the local branch, prune the current managed task container directory `~/.codex/worktrees/<taskId>/` when it is empty or contains only Finder metadata tails, and sweep other orphan empty managed task-id directories under `~/.codex/worktrees/` without touching non-empty/non-managed folders (remote branch stays);
    - write `PREVIEW_READY` only when preview is actually prepared; always write `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
@@ -337,6 +338,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:finish:core -- --decision retry`: continue finish flow after retryable QA chunk decision.
 - `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
 - `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after merge + publish (`codex/* -> local main -> origin/main`).
+- `npm run task:finish:core -- --task-id <id> --successor-commit <sha> --cleanup 1 [--preserve-local-only <path>]`: explicit successor-aware cleanup after a later accepted task changed shared paths; remote branch stays and every lineage/QA/inventory/pre-post gate remains blocking.
 
 ## Commit Message Rules (Mandatory)
 

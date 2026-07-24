@@ -295,6 +295,7 @@ Mandatory order for nightly pipeline:
 - Before push in local `main` publish stages, auto-commit any tracked post-merge changes (if present, including regenerated history snapshot) with mandatory `Ver.` commit format; after push, enforce clean working tree.
 - In local `main` cleanliness preflight for publish/merge, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; stop on any other modified file.
 - If publish fails, require explicit resume command `npm run task:finish:core -- --publish-main retry` before cleanup is allowed.
+- Successor-aware cleanup is an explicit cleanup-only exception, not a weaker equivalence default. Run it from clean synchronized canonical `main` with exact `--task-id` and published `--successor-commit`; require ancestry/base/task-created/task-deleted path guards, `qa:agent`, applicable `qa:smoke:pr`, sealed no-overwrite local-only backup, `task:finish:verify:pre`, canonical deletion, `task:finish:verify:post`, and state/filesystem read-back. Any changed main SHA, unknown ignored path, different existing backup, failed verification, remaining worktree/branch/task root, or missing acceptance evidence blocks success. Eval spec: `eval-specs/successor-aware-worktree-cleanup.md`.
 - Always record each attempt as `QA_ATTEMPT #n` in runtime-history.
 
 ## Conveyor Merge QA (Default Mode)
