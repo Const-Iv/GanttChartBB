@@ -24735,6 +24735,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-24 15:27:09
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+- autocommit_applied: true
+- autocommit_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-24 15:30:50
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: true
+- worktree_direct_path_removal: true
+- worktree_registration_missing: true
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-24 15:30:50
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 2fb31877671b3228ea5d569ee2c224dd49cda32f
+- cleanup_status: done
+
 <!-- /TASK:20260724-114348-d1c3 -->
 
 ## Task 20260724-151207-3670 — Integrate TD API with current main
@@ -24850,4 +24878,117 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-07-24 15:47:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-24 15:50:19
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/tests/contracts/db-project-changes-noop.test.mjs, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["collapse","autosave","меняет","business","revision","contracts","dbprojectchangesnooptest","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"меняет"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"меняет"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"меняет"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_CHECKPOINT — 2026-07-24 15:50:19
+- status: PASS
+- head_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- qa_last_pass_at: 2026-07-24 15:50:19
+
+### PREVIEW_READY — 2026-07-24 15:50:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 8539
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis-dev-all.log
+- prepared_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+
 <!-- /TASK:20260724-151714-7d00 -->
+
+## Task 20260724-153941-11d7 — Successor-aware cleanup для TD worktrees
+<!-- TASK:20260724-153941-11d7 -->
+- Task ID: `20260724-153941-11d7`
+- Title: Successor-aware cleanup для TD worktrees
+- Branch: `codex/20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260724-153941-11d7/gantt-bb-successor-aware-cleanup-dlya-td-worktrees`
+- Created At: 2026-07-24 15:39:42
+- Base Ref: `origin/main`
+- Start SHA: `f1ff71a3593a98fdaa3be2a54523b7dfcf840444`
+
+### START — 2026-07-24 15:39:42
+- task_id: 20260724-153941-11d7
+- title: Successor-aware cleanup для TD worktrees
+- branch: codex/20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260724-153941-11d7/gantt-bb-successor-aware-cleanup-dlya-td-worktrees
+- base_ref: origin/main
+- start_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+- seed_message_preview: Добавить в GanttBB канонический successor-aware cleanup для уже опубликованных managed worktree, когда последующие совместимые commits изменили общие tracked paths. Требования: реж...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-24 15:57:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-24 15:57:35
+- status: required
+- reasons: historical_recurrence
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/triz-usage-log.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-successor-equivalence.mjs, scripts/worktree-successor-equivalence.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["successor","aware","cleanup","worktrees","coderules","qaplaybook","agents","codexmemory","trizusagelog","worktreefinishcore","worktreefinishcoretest","evalspecs","successorawareworktreecleanup","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreesuccessorequivalence","worktreesuccessorequivalencetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-07-24 15:57:35
+- status: PASS
+- head_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+- qa_last_pass_at: 2026-07-24 15:57:35
+
+### PREVIEW_READY — 2026-07-24 15:57:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 45742
+- frontend_url: http://localhost:3487/gant
+- backend_url: http://localhost:4487/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees-dev-all.log
+- prepared_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+
+### QA_REUSE — 2026-07-24 15:58:22
+- status: PASS
+- head_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+- qa_last_pass_at: 2026-07-24 15:57:35
+
+### QA_REUSE — 2026-07-24 15:59:18
+- status: PASS
+- head_sha: f1ff71a3593a98fdaa3be2a54523b7dfcf840444
+- qa_last_pass_at: 2026-07-24 15:57:35
+
+### COMMIT_PUSH — 2026-07-24 15:59:20
+- qa_status: PASS
+- commit_sha: f886f7e4654f4e9451866d8f0455e5965f0fa762
+- commit_message: Ver. 5.78 feat: successor-aware cleanup td worktrees | билд прошел
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-successor-equivalence.mjs, scripts/worktree-successor-equivalence.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-24 15:59:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees
+- merge_commit_sha: 5aed2ce4463940ab3e88130fb9eed7aac13f20bd
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260724-153941-11d7 -->

@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-24 15:53:15 — TRIZ_APPLIED
+- Task ID: 20260724-153941-11d7
+- Branch: codex/20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees
+- Title: Successor-aware cleanup для TD worktrees
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Обычный strict cleanup сохранён, а для exact-task с принятым successor добавлен отдельный fail-closed контур с lineage, current-main acceptance, sealed local-only backup и pre/post verification.
+- Details: {"contradiction":"Нужно удалить уже опубликованный worktree, но exact blob equality законно нарушена более поздней принятой работой; ослабление default gate опасно.","principles":["3: локальное качество — отдельный successor-only режим","10: предварительное действие — lineage, QA и backup до удаления","24: посредник — project-owned pre/post verifier"],"resolved":"Режим не включается автоматически: требует exact task id, explicit successor SHA и owner approval; любой drift блокирует deletion.","fallback":"Remote task branches сохраняются для rollback/audit; production не затрагивается."}
+
+## 2026-07-24 15:57:35 — TRIZ_TRIGGER
+- Task ID: 20260724-153941-11d7
+- Branch: codex/20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees
+- Title: Successor-aware cleanup для TD worktrees
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["successor","aware","cleanup","worktrees","coderules","qaplaybook","agents","codexmemory","trizusagelog","worktreefinishcore","worktreefinishcoretest","evalspecs","successorawareworktreecleanup","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreesuccessorequivalence","worktreesuccessorequivalencetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-07-24 12:25:51 — TRIZ_TRIGGER
 - Task ID: 20260724-114348-d1c3
 - Branch: codex/20260724-114348-d1c3-parole

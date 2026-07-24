@@ -109,6 +109,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -117,6 +118,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-24
+  - Context: Два опубликованных Time Doctor worktree нельзя было удалить по ordinary blob-equivalence gate, потому что их shared paths законно изменили более поздние принятые задачи.
+  - Root cause pattern: Один strict blob gate не различал неопубликованную потерю и принятую successor-эволюцию, а ручное удаление обходило бы task state, local-only inventory и post-cleanup verification.
+  - Prevention rule: Обычный cleanup остаётся strict; successor-aware exception разрешается только для exact task и explicit published successor после owner approval, ancestry/path guards, current-main QA, sealed local-only backup и pre/post project verifier.
+  - Verification check: Unit тесты проверяют accepted/rejected ancestry, path deletion/reintroduction, inventory blockers/no-overwrite и CLI validation; real cleanup считается успешным только после exact state/filesystem read-back.
 
 - 2026-07-24
   - Context: GanttBB ошибочно счёл рабочий Time Doctor JWT ограниченным по тарифу/правам, потому что `/companies` вернул пустой список, хотя `Agent_Const` через `/authorization` видел активную компанию и проекты.
@@ -1138,6 +1145,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1146,6 +1154,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-07-24
+  - Task: Добавить successor-aware cleanup для двух уже опубликованных Time Doctor worktree.
+  - Decision: Добавлен отдельный explicit `--task-id + --successor-commit` режим в canonical `task:finish:core`; default cleanup не ослаблен, remote branches не удаляются.
+  - Impact: Принятые successor-изменения больше не вынуждают оставлять stale local worktree, но deletion всё ещё требует lineage, current-main acceptance, local-only preservation и post-cleanup read-back.
+  - Follow-up: Не переносить этот GanttBB-specific контур в Starter wholesale; если правило станет реузабельным, импортировать его только хирургически через approved rule-share.
 
 - 2026-07-24
   - Task: Add `Connect Time Doctor` through the local companion while reusing the Agent_Const Keychain JWT.
