@@ -1,5 +1,61 @@
 # QA implementation log
 
+## 2026-07-23 — QA Nightly: Next.js 16.2.11 security advisory drift
+
+### Связь с charter и scope
+
+- Восстановлен строгий nightly-сигнал безопасности GanttBB без ослабления full-root audit и без изменений пользовательского поведения, API, backend, SQLite или workflow.
+- Implementation scope ограничен exact framework/lint pins, version-scoped `Next -> sharp` override и воспроизводимым root lockfile.
+
+### STAR + profile data + repo-RAG
+
+- Situation: scheduled GitHub `QA Nightly #157`, run `29982896823`, на `main@e3a69b73` прошёл isolated E2E, `44/44` contracts, secret scan, workflow lint и Actions security, затем детерминированно упал на `qa:security`: direct `next@16.2.6`, audit `high=1`, `critical=0`, patched version `16.2.11`; coverage/perf были пропущены после fail.
+- Task: закрыть новый Next.js advisory без audit suppression, semver-major upgrade, runtime/config изменений и без возврата предыдущего vulnerable `sharp@0.34.5` graph.
+- Action: exact `next` и `eslint-config-next` подняты `16.2.6 -> 16.2.11`; parent selector перенесён `next@16.2.6 -> next@16.2.11` с сохранением `sharp@0.35.3`; lockfile регенерирован штатным npm flow и выровнен через clean `npm ci`.
+- Result: physical tree содержит `next@16.2.11`, `eslint-config-next@16.2.11`, `sharp@0.35.3`; root audit `high=0`, `critical=0`; full nightly browser chain и closing `qa:agent` PASS.
+- Profile data: между предыдущим зелёным run `29904918166` (`main@8591046f`) и failed SHA dependency/source diff был `0`, изменились только operational docs; current implementation diff — `package.json` и `package-lock.json`, `51 insertions / 51 deletions`; UI/API/core/DB source и `next.config.ts` не менялись. Монолит `src/app/page.tsx` (`29831` строк, `538` hook calls) не участвовал в failure/fix seam; lint/typecheck/build остались зелёными, dirty-tree до реализации был пустым.
+- Repo-RAG: historical recurrence подтверждён Next advisory repair 2026-04-15, `brace-expansion` advisory 2026-07-21 и `sharp/libvips` advisory 2026-07-22. Выбран прежний systemic seam `exact pins + scoped override + clean install + browser nightly + closing QA`, с отдельной защитой от selector drift.
+
+### Class-level analysis и TRIZ
+
+- Defect class: live production dependency advisory drift на неизменившемся canonical lockfile; project classification `baseline_debt`, не `retryable_flake`, `infra_blocker` или task-local regression.
+- Broken invariant: canonical clean install не должен разрешать high/critical direct production dependency; framework patch не должен отключать уже применённую child-dependency security correction.
+- Shared seam: root exact pins, version-scoped npm override и `package-lock.json`; `scripts/security-gate.mjs` и QA thresholds оставлены неизменными.
+- Fix path: `Systemic fix`.
+- TRIZ trigger: `historical_recurrence`.
+- TRIZ applied: separation by condition / локальное качество — exact parent selector обновлён вместе с Next, поэтому patched framework и patched `sharp@0.35.3` сосуществуют; blind Next-only bump, который dry-run показал как `sharp 0.35.3 -> 0.34.5`, исключён.
+
+### Deterministic evidence
+
+1. Baseline:
+- Remote run `29982896823`: first real failure `Security baseline`; direct `next@16.2.6`, audit `high=1`, `critical=0`; install, browser E2E and contracts PASS.
+- Local `npm run qa:security`: воспроизведён тот же FAIL; `npm audit --omit=dev --audit-level=high` также FAIL, поэтому finding относится к production graph.
+- Previous green run `29904918166` прошёл до advisory disclosure; dependency/source diff до failed SHA пустой.
+
+2. Dependency batch:
+- `npm install --package-lock-only --ignore-scripts`: PASS, `0 vulnerabilities`.
+- `npm ci`: PASS, `421 packages`, `0 vulnerabilities`.
+- `npm ls next eslint-config-next sharp --all`: PASS — `next@16.2.11 overridden`, `eslint-config-next@16.2.11`, `sharp@0.35.3 overridden`, без invalid/extraneous.
+- `npm run qa:security`: PASS — secret scan PASS, root graph incl. dev `high=0`, `critical=0`.
+- `git diff --check`: PASS.
+
+3. Full nightly browser oracle:
+- `npm run qa:nightly`: PASS на `Next.js 16.2.11`; isolated frontend `http://127.0.0.1:50205`, backend `http://127.0.0.1:50206`, temporary SQLite `tmp/qa-db-runs/nightly-1784807662524-51001.sqlite`.
+- Playwright: `4 passed / 1 skipped`; skip — ожидаемый seed-state path для отсутствующих segment-enabled tasks; QA runner завершил isolated lifecycle без blocking cleanup error.
+- Contracts: `44/44` PASS; security PASS; coverage PASS (`82.16% / 86.98% / 89.63% / 92.24%`, threshold `70%`); critical performance `2/2` PASS.
+
+4. Closing gate:
+- `npm run qa:agent`: PASS — lint, typecheck, `793 passed / 2 skipped`, production static build на `Next.js 16.2.11`.
+- Existing non-blocking warnings сохранены: export-mode rewrites notice и Babel large-file deoptimization для `src/app/page.tsx`; новых ошибок нет.
+
+### Risk, rollback и governance
+
+- Residual risk: remote GitHub rerun/published-SHA read-back ещё не выполнялся; он относится к последующему finish/publish conveyor, а не к локальному implementation claim.
+- Rollback: revert exact `package.json`/`package-lock.json` task diff; это вернёт audit failure и допустимо только как аварийный rollback до повторного patched graph.
+- Baseline debt: новый exception не добавлялся, `Docs/qa-baseline.md` не менялся.
+- Standing Orders compliance: PASS — pre-change explanation, surgical diff, no placeholders, secret redaction, no data/function deletion, isolated QA DB, deterministic checks after dependency batch and at closing gate.
+- Codex applicability: PASS — process/git/QA rules не менялись; новых mandatory rules нет, `.cursorrules` не затронут.
+
 ## 2026-02-20 14:59 MSK — Planning mode governance update
 
 - Plan: `plans/2026-02-20-1453-planning-mode-and-text-plan.md`
@@ -16607,62 +16663,6 @@
 ### Baseline debt changes
 
 - Новых исключений нет. Existing backend low advisory не маскировался и не расширял scope root high/critical incident.
-
-## 2026-07-23 — QA Nightly: Next.js 16.2.11 security advisory drift
-
-### Связь с charter и scope
-
-- Восстановлен строгий nightly-сигнал безопасности GanttBB без ослабления full-root audit и без изменений пользовательского поведения, API, backend, SQLite или workflow.
-- Implementation scope ограничен exact framework/lint pins, version-scoped `Next -> sharp` override и воспроизводимым root lockfile.
-
-### STAR + profile data + repo-RAG
-
-- Situation: scheduled GitHub `QA Nightly #157`, run `29982896823`, на `main@e3a69b73` прошёл isolated E2E, `44/44` contracts, secret scan, workflow lint и Actions security, затем детерминированно упал на `qa:security`: direct `next@16.2.6`, audit `high=1`, `critical=0`, patched version `16.2.11`; coverage/perf были пропущены после fail.
-- Task: закрыть новый Next.js advisory без audit suppression, semver-major upgrade, runtime/config изменений и без возврата предыдущего vulnerable `sharp@0.34.5` graph.
-- Action: exact `next` и `eslint-config-next` подняты `16.2.6 -> 16.2.11`; parent selector перенесён `next@16.2.6 -> next@16.2.11` с сохранением `sharp@0.35.3`; lockfile регенерирован штатным npm flow и выровнен через clean `npm ci`.
-- Result: physical tree содержит `next@16.2.11`, `eslint-config-next@16.2.11`, `sharp@0.35.3`; root audit `high=0`, `critical=0`; full nightly browser chain и closing `qa:agent` PASS.
-- Profile data: между предыдущим зелёным run `29904918166` (`main@8591046f`) и failed SHA dependency/source diff был `0`, изменились только operational docs; current implementation diff — `package.json` и `package-lock.json`, `51 insertions / 51 deletions`; UI/API/core/DB source и `next.config.ts` не менялись. Монолит `src/app/page.tsx` (`29831` строк, `538` hook calls) не участвовал в failure/fix seam; lint/typecheck/build остались зелёными, dirty-tree до реализации был пустым.
-- Repo-RAG: historical recurrence подтверждён Next advisory repair 2026-04-15, `brace-expansion` advisory 2026-07-21 и `sharp/libvips` advisory 2026-07-22. Выбран прежний systemic seam `exact pins + scoped override + clean install + browser nightly + closing QA`, с отдельной защитой от selector drift.
-
-### Class-level analysis и TRIZ
-
-- Defect class: live production dependency advisory drift на неизменившемся canonical lockfile; project classification `baseline_debt`, не `retryable_flake`, `infra_blocker` или task-local regression.
-- Broken invariant: canonical clean install не должен разрешать high/critical direct production dependency; framework patch не должен отключать уже применённую child-dependency security correction.
-- Shared seam: root exact pins, version-scoped npm override и `package-lock.json`; `scripts/security-gate.mjs` и QA thresholds оставлены неизменными.
-- Fix path: `Systemic fix`.
-- TRIZ trigger: `historical_recurrence`.
-- TRIZ applied: separation by condition / локальное качество — exact parent selector обновлён вместе с Next, поэтому patched framework и patched `sharp@0.35.3` сосуществуют; blind Next-only bump, который dry-run показал как `sharp 0.35.3 -> 0.34.5`, исключён.
-
-### Deterministic evidence
-
-1. Baseline:
-- Remote run `29982896823`: first real failure `Security baseline`; direct `next@16.2.6`, audit `high=1`, `critical=0`; install, browser E2E and contracts PASS.
-- Local `npm run qa:security`: воспроизведён тот же FAIL; `npm audit --omit=dev --audit-level=high` также FAIL, поэтому finding относится к production graph.
-- Previous green run `29904918166` прошёл до advisory disclosure; dependency/source diff до failed SHA пустой.
-
-2. Dependency batch:
-- `npm install --package-lock-only --ignore-scripts`: PASS, `0 vulnerabilities`.
-- `npm ci`: PASS, `421 packages`, `0 vulnerabilities`.
-- `npm ls next eslint-config-next sharp --all`: PASS — `next@16.2.11 overridden`, `eslint-config-next@16.2.11`, `sharp@0.35.3 overridden`, без invalid/extraneous.
-- `npm run qa:security`: PASS — secret scan PASS, root graph incl. dev `high=0`, `critical=0`.
-- `git diff --check`: PASS.
-
-3. Full nightly browser oracle:
-- `npm run qa:nightly`: PASS на `Next.js 16.2.11`; isolated frontend `http://127.0.0.1:50205`, backend `http://127.0.0.1:50206`, temporary SQLite `tmp/qa-db-runs/nightly-1784807662524-51001.sqlite`.
-- Playwright: `4 passed / 1 skipped`; skip — ожидаемый seed-state path для отсутствующих segment-enabled tasks; QA runner завершил isolated lifecycle без blocking cleanup error.
-- Contracts: `44/44` PASS; security PASS; coverage PASS (`82.16% / 86.98% / 89.63% / 92.24%`, threshold `70%`); critical performance `2/2` PASS.
-
-4. Closing gate:
-- `npm run qa:agent`: PASS — lint, typecheck, `793 passed / 2 skipped`, production static build на `Next.js 16.2.11`.
-- Existing non-blocking warnings сохранены: export-mode rewrites notice и Babel large-file deoptimization для `src/app/page.tsx`; новых ошибок нет.
-
-### Risk, rollback и governance
-
-- Residual risk: remote GitHub rerun/published-SHA read-back ещё не выполнялся; он относится к последующему finish/publish conveyor, а не к локальному implementation claim.
-- Rollback: revert exact `package.json`/`package-lock.json` task diff; это вернёт audit failure и допустимо только как аварийный rollback до повторного patched graph.
-- Baseline debt: новый exception не добавлялся, `Docs/qa-baseline.md` не менялся.
-- Standing Orders compliance: PASS — pre-change explanation, surgical diff, no placeholders, secret redaction, no data/function deletion, isolated QA DB, deterministic checks after dependency batch and at closing gate.
-- Codex applicability: PASS — process/git/QA rules не менялись; новых mandatory rules нет, `.cursorrules` не затронут.
 
 ## 2026-07-24 10:18 MSK — QA Nightly: PostCSS advisory и ежедневная post-check автоматизация
 

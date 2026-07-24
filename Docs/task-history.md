@@ -23885,6 +23885,80 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-07-24 11:19:20
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-24 11:23:10
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .gitignore, backend/src/db.js, backend/src/index.js, backend/src/routes/crossWorkload.js, backend/src/routes/plans.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-project-changes-noop.test.mjs, backend/tests/contracts/request-body-limit.test.mjs, backend/tests/contracts/response-compression.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, package.json, src/app/_components/WeeklyReportPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/analytics/bottleneck.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/progress/projectProgress.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/reconciliation.test.ts, src/lib/reconciliation.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/validateSchedule.ts, src/lib/schedule/recalculateProject.ts, src/lib/types.ts, Docs/assets/, Docs/ssot-metric-coverage-matrix.md, Docs/ssot-owner-review.md, Docs/ssot-post-implementation-decisions.md, Docs/ssot-recommendations.md, backend/src/lib/orphanAssignmentRepair.js, backend/src/lib/resourceCapacity.js, backend/src/routes/workspaceImport.js, backend/tests/contracts/orphan-assignment-repair.test.mjs, backend/tests/contracts/resource-capacity.test.mjs, scripts/metric-registry-guard.mjs, scripts/metric-registry-guard.test.ts, src/app/_components/MetricProvenancePanel.tsx, src/lib/import/sourceHash.ts, src/lib/import/timeDoctorTaskEffect.test.ts, src/lib/import/timeDoctorTaskEffect.ts, src/lib/metrics/, src/lib/resources/resourceCapacity.fixture.json, src/lib/resources/resourceLoadMetric.test.ts, src/lib/resources/resourceLoadMetric.ts, src/lib/schedule/projectMetricEnvelope.test.ts, src/lib/schedule/projectMetricEnvelope.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["источник","данных","routes","crossworkload","state","contracts","dbjsonsafetytest","dbmigrationstest","dbprojectchangesnooptest","requestbodylimittest","responsecompressiontest","staterestoreroutetest","package","components","weeklyreportpanel","pagebudgetuitest","analytics","bottleneck","keymetricstest","keymetrics","apihttpmethodfallbacktest","budget","actualhourstest","actualhours","paymentreconciliationtest","paymentreconciliation","gantt","helicopterviewtest","helicopterview","import"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"источник"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"источник"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"источник"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"}]}}
+
+### QA_ATTEMPT #2 — 2026-07-24 11:31:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-24 11:34:56
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: .gitignore, Docs/triz-usage-log.md, backend/src/db.js, backend/src/index.js, backend/src/routes/crossWorkload.js, backend/src/routes/plans.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-project-changes-noop.test.mjs, backend/tests/contracts/request-body-limit.test.mjs, backend/tests/contracts/response-compression.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, package.json, src/app/_components/WeeklyReportPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/analytics/bottleneck.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/progress/projectProgress.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/reconciliation.test.ts, src/lib/reconciliation.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/validateSchedule.ts, src/lib/schedule/recalculateProject.ts, src/lib/types.ts, tests/e2e/pr-smoke.spec.ts, Docs/assets/, Docs/ssot-metric-coverage-matrix.md, Docs/ssot-owner-review.md, Docs/ssot-post-implementation-decisions.md, Docs/ssot-recommendations.md, backend/src/lib/orphanAssignmentRepair.js, backend/src/lib/resourceCapacity.js, backend/src/routes/workspaceImport.js, backend/tests/contracts/orphan-assignment-repair.test.mjs, backend/tests/contracts/resource-capacity.test.mjs, scripts/metric-registry-guard.mjs, scripts/metric-registry-guard.test.ts, src/app/_components/MetricProvenancePanel.tsx, src/lib/import/sourceHash.ts, src/lib/import/timeDoctorTaskEffect.test.ts, src/lib/import/timeDoctorTaskEffect.ts, src/lib/metrics/, src/lib/resources/resourceCapacity.fixture.json, src/lib/resources/resourceLoadMetric.test.ts, src/lib/resources/resourceLoadMetric.ts, src/lib/schedule/projectMetricEnvelope.test.ts, src/lib/schedule/projectMetricEnvelope.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["источник","данных","trizusagelog","routes","crossworkload","state","contracts","dbjsonsafetytest","dbmigrationstest","dbprojectchangesnooptest","requestbodylimittest","responsecompressiontest","staterestoreroutetest","package","components","weeklyreportpanel","pagebudgetuitest","analytics","bottleneck","keymetricstest","keymetrics","apihttpmethodfallbacktest","budget","actualhourstest","actualhours","paymentreconciliationtest","paymentreconciliation","gantt","helicopterviewtest","helicopterview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"источник"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"источник"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"источник"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"}]}}
+
+### QA_ATTEMPT #3 — 2026-07-24 11:36:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-24 11:39:17
+- status: PASS
+- head_sha: 3c36cd127608661998748897041e9d15f231d9e1
+- qa_last_pass_at: 2026-07-24 11:39:17
+
+### PREVIEW_READY — 2026-07-24 11:39:18
+- source: qa_cycle
+- status: RUNNING
+- pid: 13974
+- frontend_url: http://localhost:3204/gant
+- backend_url: http://localhost:4204/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260722-162908-443b-istochnik-dannyh-dev-all.log
+- prepared_sha: 3c36cd127608661998748897041e9d15f231d9e1
+
+### QA_REUSE — 2026-07-24 12:24:29
+- status: PASS
+- head_sha: 3c36cd127608661998748897041e9d15f231d9e1
+- qa_last_pass_at: 2026-07-24 11:39:17
+
+### COMMIT_PUSH — 2026-07-24 12:24:34
+- qa_status: PASS
+- commit_sha: 314588337f6d247beb503c13689d4d945720838f
+- commit_message: Ver. 5.72 feat: implement task scope changes | билд прошел
+- changed_files: .gitignore, CODEX_MEMORY.md, Docs/assets/ssot/01-gantt-progress-current.jpg, Docs/assets/ssot/02-timeline-progress-loaded.jpg, Docs/assets/ssot/03-budget-control-current.jpg, Docs/assets/ssot/04-analytics-key-metrics-current.png, Docs/assets/ssot/README.md, Docs/assets/ssot/implementation-comparison/00-comparison-index.md, Docs/assets/ssot/implementation-comparison/01-gantt-main-before.png, Docs/assets/ssot/implementation-comparison/02-gantt-main-after.png, Docs/assets/ssot/implementation-comparison/03-timeline-main-before.png, Docs/assets/ssot/implementation-comparison/04-timeline-main-after.png, Docs/assets/ssot/implementation-comparison/05-budget-main-before.png, Docs/assets/ssot/implementation-comparison/06-budget-main-after.png, Docs/assets/ssot/implementation-comparison/07-analytics-key-metrics-before.png, Docs/assets/ssot/implementation-comparison/08-analytics-key-metrics-after.png, Docs/assets/ssot/implementation-comparison/09-weekly-main-before.png, Docs/assets/ssot/implementation-comparison/10-weekly-main-after.png, Docs/assets/ssot/implementation-comparison/11-resource-load-before.png, Docs/assets/ssot/implementation-comparison/12-resource-load-after.png, Docs/assets/ssot/implementation-comparison/13-planning-main-before.png, Docs/assets/ssot/implementation-comparison/14-planning-main-after.png, Docs/assets/ssot/implementation-comparison/15-scenarios-main-before.png, Docs/assets/ssot/implementation-comparison/16-scenarios-main-after.png, Docs/assets/ssot/implementation-comparison/17-analytics-deeplink-before.png, Docs/assets/ssot/implementation-comparison/18-analytics-deeplink-after.png, Docs/assets/ssot/implementation-comparison/19-budget-canonical-owner-snapshot.png, Docs/assets/ssot/owner-decisions/2026-07-24-orphan-assignment-repair.json, Docs/qa-implementation-log.md, Docs/ssot-metric-coverage-matrix.md, Docs/ssot-owner-review.md, Docs/ssot-post-implementation-decisions.md, Docs/ssot-recommendations.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/index.js, backend/src/lib/orphanAssignmentRepair.js, backend/src/lib/resourceCapacity.js, backend/src/routes/crossWorkload.js, backend/src/routes/plans.js, backend/src/routes/state.js, backend/src/routes/workspaceImport.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-project-changes-noop.test.mjs, backend/tests/contracts/orphan-assignment-repair.test.mjs, backend/tests/contracts/request-body-limit.test.mjs, backend/tests/contracts/resource-capacity.test.mjs, backend/tests/contracts/response-compression.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, package.json, scripts/metric-registry-guard.mjs, scripts/metric-registry-guard.test.ts, src/app/_components/MetricProvenancePanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/analytics/bottleneck.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, src/lib/import/sourceHash.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTaskEffect.test.ts, src/lib/import/timeDoctorTaskEffect.ts, src/lib/metrics/actualWorkLedger.test.ts, src/lib/metrics/actualWorkLedger.ts, src/lib/metrics/canonicalActivation.ts, src/lib/metrics/metricEnvelope.test.ts, src/lib/metrics/metricEnvelope.ts, src/lib/metrics/metricFormatters.test.ts, src/lib/metrics/metricFormatters.ts, src/lib/metrics/metricProvenance.test.ts, src/lib/metrics/metricProvenance.ts, src/lib/metrics/metricRegistry.test.ts, src/lib/metrics/metricRegistry.ts, src/lib/metrics/registry.json, src/lib/progress/projectProgress.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/reconciliation.test.ts, src/lib/reconciliation.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/resources/resourceCapacity.fixture.json, src/lib/resources/resourceLoadMetric.test.ts, src/lib/resources/resourceLoadMetric.ts, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/validateSchedule.ts, src/lib/schedule/projectMetricEnvelope.test.ts, src/lib/schedule/projectMetricEnvelope.ts, src/lib/schedule/recalculateProject.ts, src/lib/types.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-24 12:24:37
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260722-162908-443b-istochnik-dannyh
+- merge_commit_sha: d955c968f7ff75b240ae4429ff35da5653eb02e4
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260722-162908-443b -->
 
 ## Task 20260722-173105-9f61 — демо
@@ -24374,4 +24448,60 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-24 10:49:49
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- autocommit_applied: true
+- autocommit_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-24 11:17:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-24 11:17:45
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 24ae413651ad77c09ada2611c3f86514487d8edf
+- cleanup_status: done
+
 <!-- /TASK:20260724-101020-ba6b -->
+
+## Task 20260724-114348-d1c3 — parole
+<!-- TASK:20260724-114348-d1c3 -->
+- Task ID: `20260724-114348-d1c3`
+- Title: parole
+- Branch: `codex/20260724-114348-d1c3-parole`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260724-114348-d1c3/gantt-bb-parole`
+- Created At: 2026-07-24 11:43:49
+- Base Ref: `origin/main`
+- Start SHA: `a491a8d91e21d74dba68df0b0f1c04335ec8d55a`
+
+### START — 2026-07-24 11:43:49
+- task_id: 20260724-114348-d1c3
+- title: parole
+- branch: codex/20260724-114348-d1c3-parole
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260724-114348-d1c3/gantt-bb-parole
+- base_ref: origin/main
+- start_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) parole
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260724-114348-d1c3 -->

@@ -2,6 +2,51 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-23 15:14:26 — TRIZ_TRIGGER
+- Task ID: 20260722-174218-e8a5
+- Branch: codex/20260722-174218-e8a5-melkie-pravki
+- Title: мелкие правки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелкие","правки","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"правки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"правки"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"правки"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"правки"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"правки"}]}}
+
+## 2026-07-23 15:14:45 — TRIZ_APPLIED
+- Task ID: 20260723-143941-db1b
+- Branch: codex/20260723-143941-db1b-qa-night
+- Title: qa night
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип разделения по условиям: exact parent selector обновлён вместе с Next 16.2.11, поэтому patched framework сохраняет sharp 0.35.3; audit suppression и blind Next-only bump исключены; clean install, full nightly browser QA и qa:agent PASS.
+- Details: {"applied_at":"2026-07-23 15:14:45"}
+
+## 2026-07-23 14:59:31 — TRIZ_TRIGGER
+- Task ID: 20260723-143941-db1b
+- Branch: codex/20260723-143941-db1b-qa-night
+- Title: qa night
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","codexmemory","qaimplementationlog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-07-24 11:23:10 — TRIZ_TRIGGER
+- Task ID: 20260722-162908-443b
+- Branch: codex/20260722-162908-443b-istochnik-dannyh
+- Title: источник данных
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["источник","данных","routes","crossworkload","state","contracts","dbjsonsafetytest","dbmigrationstest","dbprojectchangesnooptest","requestbodylimittest","responsecompressiontest","staterestoreroutetest","package","components","weeklyreportpanel","pagebudgetuitest","analytics","bottleneck","keymetricstest","keymetrics","apihttpmethodfallbacktest","budget","actualhourstest","actualhours","paymentreconciliationtest","paymentreconciliation","gantt","helicopterviewtest","helicopterview","import"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"источник"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"источник"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"источник"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"}]}}
+
+## 2026-07-24 11:34:56 — TRIZ_TRIGGER
+- Task ID: 20260722-162908-443b
+- Branch: codex/20260722-162908-443b-istochnik-dannyh
+- Title: источник данных
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["источник","данных","trizusagelog","routes","crossworkload","state","contracts","dbjsonsafetytest","dbmigrationstest","dbprojectchangesnooptest","requestbodylimittest","responsecompressiontest","staterestoreroutetest","package","components","weeklyreportpanel","pagebudgetuitest","analytics","bottleneck","keymetricstest","keymetrics","apihttpmethodfallbacktest","budget","actualhourstest","actualhours","paymentreconciliationtest","paymentreconciliation","gantt","helicopterviewtest","helicopterview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"источник"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"источник"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"источник"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"}]}}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -3617,33 +3662,6 @@
 - Reasons: historical_recurrence
 - Summary: Применён принцип separation by condition: override ограничен веткой next@16.2.6 -> sharp@0.35.3; downgrade Next и ослабление security gate исключены; совместимость подтверждена clean install, native transform, full nightly и qa:agent.
 - Details: {"applied_at":"2026-07-22 11:36:53","verification":["clean install","sharp native transform","qa:security","qa:nightly","qa:agent"]}
-
-## 2026-07-23 14:59:31 — TRIZ_TRIGGER
-- Task ID: 20260723-143941-db1b
-- Branch: codex/20260723-143941-db1b-qa-night
-- Title: qa night
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","codexmemory","qaimplementationlog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
-
-## 2026-07-23 15:14:26 — TRIZ_TRIGGER
-- Task ID: 20260722-174218-e8a5
-- Branch: codex/20260722-174218-e8a5-melkie-pravki
-- Title: мелкие правки
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелкие","правки","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"правки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"правки"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"правки"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"правки"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"правки"}]}}
-
-## 2026-07-23 15:14:45 — TRIZ_APPLIED
-- Task ID: 20260723-143941-db1b
-- Branch: codex/20260723-143941-db1b-qa-night
-- Title: qa night
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применён принцип разделения по условиям: exact parent selector обновлён вместе с Next 16.2.11, поэтому patched framework сохраняет sharp 0.35.3; audit suppression и blind Next-only bump исключены; clean install, full nightly browser QA и qa:agent PASS.
-- Details: {"applied_at":"2026-07-23 15:14:45"}
 
 ## 2026-07-24 10:18:00 — TRIZ_APPLIED
 - Task ID: 20260724-101020-ba6b
