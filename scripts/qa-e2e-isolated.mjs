@@ -13,6 +13,7 @@ import {
   QA_E2E_ROOT_REQUIRED_FILES,
   validateBackendRuntimeDependencies,
 } from "./dependency-preflight.mjs";
+import { buildLocalQaAuthEnv } from "./qa-auth-fixture.mjs";
 
 const PLAYWRIGHT_DEFAULT_PROJECT = "chromium";
 const PLAYWRIGHT_DEFAULT_REPORTER = "line";
@@ -107,10 +108,18 @@ const normalizeBaseUrl = (value) => {
 
 const resolveSpecFiles = (mode) => {
   if (mode === "smoke") {
-    return ["tests/e2e/pr-smoke.spec.ts", "tests/e2e/project-crud-status.spec.ts"];
+    return [
+      "tests/e2e/auth.spec.ts",
+      "tests/e2e/pr-smoke.spec.ts",
+      "tests/e2e/project-crud-status.spec.ts",
+    ];
   }
   if (mode === "nightly") {
-    return ["tests/e2e/nightly-full.spec.ts", "tests/e2e/project-crud-status.spec.ts"];
+    return [
+      "tests/e2e/auth.spec.ts",
+      "tests/e2e/nightly-full.spec.ts",
+      "tests/e2e/project-crud-status.spec.ts",
+    ];
   }
   if (mode === "prod") {
     return ["tests/e2e/project-crud-status.spec.ts"];
@@ -401,8 +410,7 @@ const buildRunnerEnv = ({
   };
 
   if (mode === "prod") {
-    const baseOrigin = new URL(baseUrl).origin;
-    env.QA_BACKEND_ORIGIN = baseOrigin;
+    env.QA_BACKEND_ORIGIN = normalizeBaseUrl(baseUrl);
     if (createdProjectsFile) {
       env.QA_CREATED_PROJECTS_FILE = createdProjectsFile;
     }
@@ -413,6 +421,7 @@ const buildRunnerEnv = ({
   env.QA_BACKEND_ORIGIN = backendOrigin;
   env.QA_E2E_DB_PATH = dbPath;
   env.NEXT_PUBLIC_API_URL = backendOrigin;
+  Object.assign(env, buildLocalQaAuthEnv(baseUrl));
   if (Number.isInteger(frontendPort) && frontendPort > 0) {
     env.QA_FRONTEND_PORT = String(frontendPort);
   }

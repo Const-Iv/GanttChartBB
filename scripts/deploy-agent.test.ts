@@ -196,6 +196,8 @@ describe("deploy-agent", () => {
 
     expect(history[0]).toContain("local:git branch --show-current");
     expect(history.some((line) => line.includes("remote:cd '/srv/gant/backend'"))).toBe(true);
+    expect(history.some((line) => line.includes("/api/auth/session") && line.includes('= "401"'))).toBe(true);
+    expect(history.some((line) => line.includes("/gant/api/auth/session") && line.includes('= "401"'))).toBe(true);
     expect(history.some((line) => line.includes("local:npm run build"))).toBe(true);
     expect(history.some((line) => line.includes("curl -fsSIL --max-time 20"))).toBe(true);
     expect(history.some((line) => line.includes("local:git push origin main"))).toBe(false);
@@ -247,6 +249,34 @@ describe("deploy-agent", () => {
         && call.command.includes("docker compose up -d"),
     );
     expect(executedUp).toBe(false);
+    expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
+  });
+
+  it("проверяет auth config до остановки работающего backend", () => {
+    const { runtime, calls, logs } = createMockRuntime({
+      remoteResponses: {
+        "createAuthService": {
+          status: 1,
+          stdout: "",
+          stderr: "AUTH_USERS_JSON must contain at least one account.",
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrowError();
+
+    const authPreflight = calls.findIndex(
+      (call) => call.kind === "remote" && call.command.includes("createAuthService"),
+    );
+    const authPreflightCall = calls.find(
+      (call) => call.kind === "remote" && call.command.includes("createAuthService"),
+    );
+    const backendRestart = calls.findIndex(
+      (call) => call.kind === "remote" && call.command.includes("docker compose down"),
+    );
+    expect(authPreflight).toBeGreaterThan(-1);
+    expect(authPreflightCall?.mutating).toBe(true);
+    expect(backendRestart).toBe(-1);
     expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
   });
 

@@ -1348,7 +1348,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
   });
 });
 
-test("PR smoke: time doctor daily import defaults to new done task but stays editable", async ({ page, request }) => {
+test("PR smoke: time doctor daily import defaults to new done task but stays editable", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1366,7 +1366,7 @@ test("PR smoke: time doctor daily import defaults to new done task but stays edi
       throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor daily defaults smoke.");
     }
     const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
-    const loadResponse = await request.get(stateUrl);
+    const loadResponse = await page.request.get(stateUrl);
     expect(loadResponse.ok()).toBe(true);
     const payload = (await loadResponse.json()) as {
       state?: Record<string, unknown>;
@@ -1400,7 +1400,7 @@ test("PR smoke: time doctor daily import defaults to new done task but stays edi
     const tasksData = Array.isArray(state.tasksData) ? state.tasksData : [];
     const assignments = Array.isArray(state.assignments) ? state.assignments : [];
 
-    const saveResponse = await request.put(stateUrl, {
+    const saveResponse = await page.request.put(stateUrl, {
       data: {
         state: {
           ...state,
@@ -1526,7 +1526,7 @@ test("PR smoke: time doctor daily import defaults to new done task but stays edi
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: time doctor import keeps same-run rows after marking shared target done", async ({ page, request }) => {
+test("PR smoke: time doctor import keeps same-run rows after marking shared target done", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1544,7 +1544,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
       throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor same-run done smoke.");
     }
     const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
-    const loadResponse = await request.get(stateUrl);
+    const loadResponse = await page.request.get(stateUrl);
     expect(loadResponse.ok()).toBe(true);
     const payload = (await loadResponse.json()) as {
       state?: Record<string, unknown>;
@@ -1556,7 +1556,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
         ? state.projectStartDate
         : "2026-04-28T00:00:00.000Z";
     const resourceIds = ["qa-res-darya", "qa-res-ekaterina", "qa-res-ilya"];
-    const saveResponse = await request.put(stateUrl, {
+    const saveResponse = await page.request.put(stateUrl, {
       data: {
         state: {
           ...state,
@@ -1724,7 +1724,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: time doctor completed-task actions stay reachable in short viewport", async ({ page, request }) => {
+test("PR smoke: time doctor completed-task actions stay reachable in short viewport", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1744,7 +1744,7 @@ test("PR smoke: time doctor completed-task actions stay reachable in short viewp
       throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor completed action layout smoke.");
     }
     const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
-    const loadResponse = await request.get(stateUrl);
+    const loadResponse = await page.request.get(stateUrl);
     expect(loadResponse.ok()).toBe(true);
     const payload = (await loadResponse.json()) as {
       state?: Record<string, unknown>;
@@ -1760,7 +1760,7 @@ test("PR smoke: time doctor completed-task actions stay reachable in short viewp
       id: `qa-done-layout-task-${index + 1}`,
       name: `Админ ${index + 1}`,
     }));
-    const saveResponse = await request.put(stateUrl, {
+    const saveResponse = await page.request.put(stateUrl, {
       data: {
         state: {
           ...state,
@@ -1869,7 +1869,7 @@ test("PR smoke: time doctor completed-task actions stay reachable in short viewp
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: time doctor import can create a task from catalog search", async ({ page, request }) => {
+test("PR smoke: time doctor import can create a task from catalog search", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1887,7 +1887,7 @@ test("PR smoke: time doctor import can create a task from catalog search", async
       throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor catalog smoke.");
     }
     const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
-    const loadResponse = await request.get(stateUrl);
+    const loadResponse = await page.request.get(stateUrl);
     expect(loadResponse.ok()).toBe(true);
     const payload = (await loadResponse.json()) as {
       state?: Record<string, unknown>;
@@ -1898,7 +1898,7 @@ test("PR smoke: time doctor import can create a task from catalog search", async
       typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
         ? state.projectStartDate
         : "2026-03-01";
-    const saveResponse = await request.put(stateUrl, {
+    const saveResponse = await page.request.put(stateUrl, {
       data: {
         state: {
           ...state,

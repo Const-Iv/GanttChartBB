@@ -81,6 +81,113 @@ describe("qa-cleanup-projects", () => {
     expect(result.deleted).toEqual(["project-1"]);
   });
 
+  it("authenticates cleanup once and reuses the HttpOnly session cookie", async () => {
+    const fetchImpl = vi.fn(async (input: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "POST" && input === "https://vibe.bbooster.io/api/auth/login") {
+        return new Response(JSON.stringify({ authenticated: true }), {
+          status: 200,
+          headers: { "Set-Cookie": "gantt_session=signed-session; Path=/; HttpOnly" },
+        });
+      }
+      const headers = new Headers(init?.headers);
+      if (headers.get("Cookie") !== "gantt_session=signed-session") {
+        return new Response("unauthorized", { status: 401 });
+      }
+      if (method === "DELETE" && input.endsWith("/api/projects/codex-qa-project-1")) {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      return new Response("not-found", { status: 404 });
+    });
+
+    const result = await cleanupQaProjectsViaApi({
+      baseUrl: "https://vibe.bbooster.io/gant",
+      projectIds: ["codex-qa-project-1"],
+      username: "qa-owner",
+      password: "qa-password",
+      fetchImpl,
+    });
+
+    expect(result.deleted).toEqual(["codex-qa-project-1"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("continues auth through backend fallback after a frontend transport error", async () => {
+    const fetchImpl = vi.fn(async (input: string, init?: RequestInit) => {
+      if (new URL(input).origin === "https://frontend.example" && input.endsWith("/auth/login")) {
+        throw new Error("frontend unavailable");
+      }
+      if (input === "http://127.0.0.1:4000/api/auth/login") {
+        return new Response(JSON.stringify({ authenticated: true }), {
+          status: 200,
+          headers: { "Set-Cookie": "gantt_session=signed-session; Path=/; HttpOnly" },
+        });
+      }
+      const headers = new Headers(init?.headers);
+      if (headers.get("Cookie") !== "gantt_session=signed-session") {
+        return new Response("unauthorized", { status: 401 });
+      }
+      if (new URL(input).origin !== "http://127.0.0.1:4000") {
+        throw new Error("session cookie leaked to a different origin");
+      }
+      if (init?.method === "DELETE") {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      return new Response("not-found", { status: 404 });
+    });
+
+    const result = await cleanupQaProjectsViaApi({
+      baseUrl: "https://frontend.example/gant",
+      backendOrigin: "http://127.0.0.1:4000",
+      projectIds: ["codex-qa-project-1"],
+      username: "qa-owner",
+      password: "qa-password",
+      fetchImpl,
+    });
+
+    expect(result.deleted).toEqual(["codex-qa-project-1"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "http://127.0.0.1:4000/api/auth/login",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "http://127.0.0.1:4000/api/projects/codex-qa-project-1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("stops auth fallback after rejected credentials", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ error: "invalid_credentials" }), {
+        status: 401,
+        headers: { "Retry-After": "900" },
+      }));
+
+    await expect(cleanupQaProjectsViaApi({
+      baseUrl: "https://vibe.bbooster.io/gant",
+      backendOrigin: "http://127.0.0.1:4000",
+      projectIds: ["codex-qa-project-1"],
+      username: "qa-owner",
+      password: "wrong-password",
+      fetchImpl,
+    })).rejects.toThrow(/HTTP 401.*Retry-After: 900/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats an empty project registry as an empty explicit scope", async () => {
+    const fetchImpl = vi.fn();
+    const result = await cleanupQaProjectsViaApi({
+      baseUrl: "https://vibe.bbooster.io/gant",
+      projectIdFile: "/tmp/non-existent-codex-qa-registry.txt",
+      fetchImpl,
+    });
+
+    expect(result.candidates).toEqual([]);
+    expect(result.deleted).toEqual([]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("continues past frontend 404 and deletes through local backend origin", async () => {
     const fetchImpl = vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";

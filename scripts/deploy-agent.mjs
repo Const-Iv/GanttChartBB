@@ -368,6 +368,15 @@ const runStep1 = (runtime) => {
   runtime.runRemote({
     remoteCommand:
       `cd ${quoteShellValue(backendServicePath)} && ` +
+      "sudo docker compose run --rm --build -T " +
+      "-e NODE_ENV=production " +
+      "gantt-bb-backend node -e \"require('./src/auth').createAuthService();\"",
+    mutating: true,
+  });
+
+  runtime.runRemote({
+    remoteCommand:
+      `cd ${quoteShellValue(backendServicePath)} && ` +
       "sudo docker compose down && " +
       "sudo docker compose up -d",
     mutating: true,
@@ -382,6 +391,15 @@ const runStep1 = (runtime) => {
     remoteCommand: `curl -fsS ${quoteShellValue(runtime.config.backendHealthUrl)}`,
     mutating: false,
   });
+
+  for (const authSessionPath of ["/api/auth/session", "/gant/api/auth/session"]) {
+    const authSessionUrl = new URL(authSessionPath, runtime.config.backendHealthUrl).toString();
+    runtime.runRemote({
+      remoteCommand:
+        `test "$(curl -sS -o /dev/null -w '%{http_code}' ${quoteShellValue(authSessionUrl)})" = "401"`,
+      mutating: false,
+    });
+  }
 };
 
 const runStep2 = (runtime) => {

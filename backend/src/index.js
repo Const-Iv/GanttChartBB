@@ -10,6 +10,7 @@ const periodReplansRouter = require("./routes/periodReplans");
 const projectsRouter = require("./routes/projects");
 const crossWorkloadRouter = require("./routes/crossWorkload");
 const { initDb } = require("./db");
+const { createAuthService } = require("./auth");
 
 const PORT = process.env.PORT || 4000;
 const isProductionRuntime = process.env.NODE_ENV === "production";
@@ -17,6 +18,9 @@ const METHOD_OVERRIDE_HEADER = "x-http-method-override";
 const METHOD_OVERRIDE_QUERY_PARAM = "_method";
 const ALLOWED_METHOD_OVERRIDES = new Set(["PUT", "PATCH", "DELETE"]);
 const MIN_COMPRESSIBLE_RESPONSE_BYTES = 1024;
+const AUTH_JSON_LIMIT = "8kb";
+const DATA_JSON_LIMIT = "64mb";
+const SAFE_REQUEST_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const COMPRESSIBLE_RESPONSE_TYPES = [
   "application/json",
   "application/javascript",
@@ -56,20 +60,38 @@ const parseCorsOrigins = (rawValue = process.env.FRONTEND_ORIGIN) => {
   return normalized.length > 0 ? [...new Set(normalized)] : null;
 };
 
-const resolveCorsOriginSetting = () => {
-  const origins = parseCorsOrigins();
+const resolveCorsOriginSetting = (
+  authEnabled = false,
+  rawValue = process.env.FRONTEND_ORIGIN,
+) => {
+  const origins = parseCorsOrigins(rawValue);
   if (!origins || origins.length === 0) {
-    return "*";
+    if (!authEnabled) return true;
+    return (origin, callback) => callback(null, !origin);
   }
   if (origins.includes("*")) {
-    return "*";
+    if (!authEnabled) return true;
+    return (origin, callback) => callback(null, !origin);
   }
   return (origin, callback) => {
-    if (!origin || origins.includes(origin)) {
-      callback(null, true);
+    callback(null, !origin || origins.includes(origin));
+  };
+};
+
+const createTrustedOriginGuard = ({ enabled, rawValue = process.env.FRONTEND_ORIGIN }) => {
+  const origins = parseCorsOrigins(rawValue);
+  const allowedOrigins = new Set((origins || []).filter((origin) => origin !== "*"));
+  return (req, res, next) => {
+    if (!enabled || SAFE_REQUEST_METHODS.has(req.method)) {
+      next();
       return;
     }
-    callback(new Error(`Origin not allowed by CORS: ${origin}`));
+    const requestOrigin = req.get("origin");
+    if (!requestOrigin || allowedOrigins.has(requestOrigin)) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "origin_not_allowed" });
   };
 };
 
@@ -211,43 +233,71 @@ const compressApiResponses = (req, res, next) => {
   next();
 };
 
-const createApp = () => {
+const createJsonParser = (limit) => {
+  const parser = express.json({ limit });
+  return (req, res, next) => {
+    parser(req, res, (error) => {
+      if (!error) {
+        next();
+        return;
+      }
+      res.status(error.type === "entity.too.large" ? 413 : 400).json({
+        error: error.type === "entity.too.large" ? "request_too_large" : "invalid_json",
+      });
+    });
+  };
+};
+
+const parseAuthJson = createJsonParser(AUTH_JSON_LIMIT);
+const parseDataJson = createJsonParser(DATA_JSON_LIMIT);
+
+const createApp = ({
+  authService = createAuthService(),
+  frontendOrigin = process.env.FRONTEND_ORIGIN,
+} = {}) => {
   const app = express();
+  const trustedOriginGuard = createTrustedOriginGuard({
+    enabled: authService.enabled,
+    rawValue: frontendOrigin,
+  });
+
+  app.set("trust proxy", ["loopback", "linklocal", "uniquelocal"]);
 
   app.use(
     cors({
-      origin: resolveCorsOriginSetting(),
+      origin: resolveCorsOriginSetting(authService.enabled, frontendOrigin),
+      credentials: true,
     })
   );
-  app.use(express.json({ limit: "64mb" }));
-  app.use(applyMethodOverride);
   app.use(compressApiResponses);
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true });
-  });
+  const mountPublicApi = (prefix) => {
+    app.get(`${prefix}/health`, (_req, res) => {
+      res.json({ ok: true });
+    });
+    app.post(`${prefix}/auth/login`, trustedOriginGuard, parseAuthJson, authService.login);
+    app.get(`${prefix}/auth/session`, authService.session);
+    app.post(`${prefix}/auth/logout`, trustedOriginGuard, authService.logout);
+  };
 
-  app.use("/api/state", stateRouter);
-  app.use("/api/saves", snapshotsRouter);
-  app.use("/api/scenarios", scenariosRouter);
-  app.use("/api/plans", plansRouter);
-  app.use("/api/period-plans", periodPlansRouter);
-  app.use("/api/period-replans", periodReplansRouter);
-  app.use("/api/projects", projectsRouter);
-  app.use("/api/cross-workload", crossWorkloadRouter);
+  mountPublicApi("/api");
+  mountPublicApi("/gant/api");
 
+  const mountProtectedApi = (prefix) => {
+    app.use(prefix, authService.requireSession, trustedOriginGuard, parseDataJson, applyMethodOverride);
+    app.use(`${prefix}/state`, stateRouter);
+    app.use(`${prefix}/saves`, snapshotsRouter);
+    app.use(`${prefix}/scenarios`, scenariosRouter);
+    app.use(`${prefix}/plans`, plansRouter);
+    app.use(`${prefix}/period-plans`, periodPlansRouter);
+    app.use(`${prefix}/period-replans`, periodReplansRouter);
+    app.use(`${prefix}/projects`, projectsRouter);
+    app.use(`${prefix}/cross-workload`, crossWorkloadRouter);
+  };
+
+  mountProtectedApi("/api");
   // Support deployment under /gant (nginx: location /gant/api -> backend)
-  app.get("/gant/api/health", (_req, res) => {
-    res.json({ ok: true });
-  });
-  app.use("/gant/api/state", stateRouter);
-  app.use("/gant/api/saves", snapshotsRouter);
-  app.use("/gant/api/scenarios", scenariosRouter);
-  app.use("/gant/api/plans", plansRouter);
-  app.use("/gant/api/period-plans", periodPlansRouter);
-  app.use("/gant/api/period-replans", periodReplansRouter);
-  app.use("/gant/api/projects", projectsRouter);
-  app.use("/gant/api/cross-workload", crossWorkloadRouter);
+  mountProtectedApi("/gant/api");
 
   return app;
 };
@@ -276,5 +326,6 @@ module.exports = {
   startServer,
   normalizeCorsOriginEntry,
   parseCorsOrigins,
+  resolveCorsOriginSetting,
   selectResponseEncoding,
 };
