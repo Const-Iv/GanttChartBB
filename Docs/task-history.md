@@ -24492,6 +24492,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-24 15:24:34
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d96770d08a98b40d18fe57d1e5aa165d07435622
+- autocommit_applied: true
+- autocommit_sha: d96770d08a98b40d18fe57d1e5aa165d07435622
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260723-160542-468a -->
 
 ## Task 20260724-101020-ba6b — qa night
@@ -24709,6 +24718,22 @@
 - merge_commit_sha: -
 - reason: Авто-merge codex/20260724-114348-d1c3-parole -> main остановлен до real merge: preflight нашел ручные конфликты в backend/src/index.js, tests/e2e/pr-smoke.spec.ts.
 - resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-07-24 15:24:39
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260724-114348-d1c3-parole
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260724-114348-d1c3-parole -> main остановлен до real merge: preflight нашел ручные конфликты в backend/src/index.js, tests/e2e/pr-smoke.spec.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-07-24 15:26:25
+- mode: auto-local
+- status: SUCCESS_RESUMED
+- source_branch: codex/20260724-114348-d1c3-parole
+- merge_commit_sha: a2de4956e51fdef443b89ec8bfa7f0ca19d89b01
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260724-114348-d1c3 -->
 

@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-24 12:25:51 — TRIZ_TRIGGER
+- Task ID: 20260724-114348-d1c3
+- Branch: codex/20260724-114348-d1c3-parole
+- Title: parole
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["parole","deploy","dockercompose","package","deployagent","deployagenttest","qacleanupprojects","qacleanupprojectstest","qae2eisolated","qae2eisolatedtest","layout","helpers","prsmokespec","contracts","authtest","generateauthenv","generateauthenvtest","qaauthfixture","components","authgate","authspec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-07-24 09:36:41 — TRIZ_APPLIED
+- Task ID: 20260724-114348-d1c3
+- Branch: codex/20260724-114348-d1c3-parole
+- Title: parole
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделение лимитов по IP/principal, предварительная резервация до scrypt и изоляция backend за nginx устраняют обход brute-force/CPU DoS без усложнения auth.
+- Details: {"contradiction":"Дорогая scrypt-проверка нужна для безопасности пароля, но должна оставаться недоступной для дешевого обхода limiter через параллелизм, смену логина или proxy IP.","principles":["1: сегментация — независимые IP и principal buckets","10: предварительное действие — попытка резервируется до scrypt","2: вынесение — backend-порт изолируется за nginx","24: посредник — QA выбирает опубликованный API mount"],"resolved":"Каждый IP получает общий предел дорогих проверок, burst учитывается до await, production QA использует /gant/api, transport fallback cleanup не обрывается на первом URL.","fallback":"In-memory limiter сбрасывается при рестарте и не координируется между репликами; для одного backend это допустимо, при горизонтальном масштабировании нужен общий store."}
+
 ## 2026-07-23 23:34:17 — TRIZ_TRIGGER
 - Task ID: 20260723-160542-468a
 - Branch: codex/20260723-160542-468a-td-api
