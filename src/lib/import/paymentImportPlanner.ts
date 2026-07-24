@@ -121,6 +121,7 @@ export type PaymentImportSkip = {
 
 export type PaymentImportPreview = {
   fileName: string;
+  sourceHash?: string | null;
   rawCsvText: string;
   columnOverrides: ImportColumnOverrides;
   availableColumns: ImportColumnOption[];
@@ -161,6 +162,72 @@ export type PaymentImportResult = {
   skippedRateConflictCount: number;
 };
 
+export type PaymentImportEffectSelection = {
+  payments: boolean;
+  rates: boolean;
+  masterData: boolean;
+};
+
+export type PaymentImportEffectManifestRow = {
+  effect: "PaymentFact" | "RateFact" | "MasterData";
+  beforeHash: string;
+  afterHash: string;
+  changed: boolean;
+};
+
+const hashEffectValue = (value: unknown) => {
+  const input = JSON.stringify(value);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a32:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+};
+
+const sortEffectRows = <T,>(rows: T[], getKey: (row: T) => string) =>
+  [...rows].sort((left, right) => getKey(left).localeCompare(getKey(right)));
+
+export const buildPaymentImportEffectManifest = ({
+  result,
+  resourcePayments,
+  resourceRates,
+  roles,
+  resources,
+  resourceLoads,
+  resourceCalendars,
+}: {
+  result: PaymentImportResult;
+  resourcePayments: ResourcePayment[];
+  resourceRates: ResourceRateEntry[];
+  roles: Role[];
+  resources: Resource[];
+  resourceLoads: ResourceLoadEntry[];
+  resourceCalendars: ResourceCalendar[];
+}): PaymentImportEffectManifestRow[] => {
+  const paymentBefore = hashEffectValue(sortEffectRows(resourcePayments, row => row.id));
+  const paymentAfter = hashEffectValue(sortEffectRows(result.resourcePaymentsNext, row => row.id));
+  const rateBefore = hashEffectValue(sortEffectRows(resourceRates, row => row.id));
+  const rateAfter = hashEffectValue(sortEffectRows(result.resourceRatesNext, row => row.id));
+  const masterBefore = hashEffectValue({
+    roles: sortEffectRows(roles, row => row.id),
+    resources: sortEffectRows(resources, row => row.id),
+    loads: sortEffectRows(resourceLoads, row => row.id),
+    calendars: sortEffectRows(resourceCalendars, row => row.resourceId),
+  });
+  const masterAfter = hashEffectValue({
+    roles: sortEffectRows(result.rolesNext, row => row.id),
+    resources: sortEffectRows(result.resourcesNext, row => row.id),
+    loads: sortEffectRows(result.resourceLoadsNext, row => row.id),
+    calendars: sortEffectRows(result.resourceCalendarsNext, row => row.resourceId),
+  });
+  return [
+    { effect: "PaymentFact", beforeHash: paymentBefore, afterHash: paymentAfter, changed: paymentBefore !== paymentAfter },
+    { effect: "RateFact", beforeHash: rateBefore, afterHash: rateAfter, changed: rateBefore !== rateAfter },
+    { effect: "MasterData", beforeHash: masterBefore, afterHash: masterAfter, changed: masterBefore !== masterAfter },
+  ];
+};
+
 export type PaymentImportPersonOverride = {
   matchedResourceId?: string | null;
   createResource?: boolean;
@@ -191,6 +258,7 @@ type BuildPaymentImportResultParams = {
   resourceLoads?: ResourceLoadEntry[];
   resourceCalendars?: ResourceCalendar[];
   hoursPerDay?: number;
+  effects?: PaymentImportEffectSelection;
 };
 
 type PaymentImportNoteMeta = {
@@ -933,11 +1001,12 @@ export const buildPaymentImportResult = ({
   resourceLoads = [],
   resourceCalendars = [],
   hoursPerDay = 8,
+  effects = { payments: true, rates: true, masterData: true },
 }: BuildPaymentImportResultParams): PaymentImportResult => {
   const selectedProjectKeySet = new Set(preview.selectedProjectKeys);
   const selectedPeriods = new Set(preview.entries.map((entry) => entry.periodLabel));
   const basePayments =
-    mode === "replace"
+    effects.payments && mode === "replace"
       ? existingPayments.filter((payment) => !matchesImportScope(payment, selectedProjectKeySet, selectedPeriods))
       : [...existingPayments];
   const nextById = new Map(basePayments.map((payment) => [payment.id, payment]));
@@ -945,7 +1014,7 @@ export const buildPaymentImportResult = ({
   const createdAt = Date.now();
   const rolesNext = [...roles];
   const existingRoleIds = new Set(rolesNext.map((role) => role.id));
-  preview.newRoles.forEach((role) => {
+  if (effects.masterData) preview.newRoles.forEach((role) => {
     if (existingRoleIds.has(role.id)) return;
     existingRoleIds.add(role.id);
     rolesNext.push(role);
@@ -969,7 +1038,7 @@ export const buildPaymentImportResult = ({
   preview.people.forEach((person, index) => {
     if (person.matchedResourceId) {
       resourceIdByPersonId.set(person.id, person.matchedResourceId);
-      if (person.roleDecision?.action === "update-role" && person.roleDecision.csvRoleId) {
+      if (effects.masterData && person.roleDecision?.action === "update-role" && person.roleDecision.csvRoleId) {
         const resourceIndex = resourcesNext.findIndex((resource) => resource.id === person.matchedResourceId);
         if (resourceIndex >= 0 && resourcesNext[resourceIndex]!.roleId !== person.roleDecision.csvRoleId) {
           resourcesNext[resourceIndex] = {
@@ -981,7 +1050,7 @@ export const buildPaymentImportResult = ({
       }
       return;
     }
-    if (!person.createResource) return;
+    if (!effects.masterData || !person.createResource) return;
     const personEntries = (personEntriesByPersonId.get(person.id) ?? []).sort(
       (left, right) => left.periodStartDate.getTime() - right.periodStartDate.getTime(),
     );
@@ -1036,11 +1105,12 @@ export const buildPaymentImportResult = ({
     const person = personById.get(entry.personId);
     const resourceId = person ? resourceIdByPersonId.get(person.id) ?? null : null;
     if (!resourceId || entry.rateDecision?.action === "skip-payment") return;
-    if (entry.rateDecision?.action === "update-rate") {
+    if (effects.rates && entry.rateDecision?.action === "update-rate") {
       upsertRate(resourceId, entry.rateDecision.effectiveDate, entry.rateDecision.csvRate);
-    } else if (person?.createResource && entry.csvRate !== null) {
+    } else if (effects.rates && person?.createResource && entry.csvRate !== null) {
       upsertRate(resourceId, entry.periodStartDate, entry.csvRate);
     }
+    if (!effects.payments) return;
     const note = buildImportNote({
       v: 1,
       kind: "payment_csv_import",
@@ -1074,15 +1144,21 @@ export const buildPaymentImportResult = ({
     ),
     resourceLoadsNext,
     resourceCalendarsNext,
-    importedCount: preview.entries.filter((entry) => {
+    importedCount: effects.payments ? preview.entries.filter((entry) => {
       const person = personById.get(entry.personId);
       return Boolean(person && resourceIdByPersonId.has(person.id) && entry.rateDecision?.action !== "skip-payment");
-    }).length,
-    replacedCount: mode === "replace" ? existingPayments.length - basePayments.length : 0,
-    createdRoleCount: preview.newRoles.length,
-    createdResourceCount: preview.people.filter((person) => person.createResource && !person.matchedResourceId).length,
+    }).length : 0,
+    replacedCount: effects.payments && mode === "replace" ? existingPayments.length - basePayments.length : 0,
+    createdRoleCount: effects.masterData ? preview.newRoles.length : 0,
+    createdResourceCount: effects.masterData
+      ? preview.people.filter((person) => person.createResource && !person.matchedResourceId).length
+      : 0,
     roleUpdateCount,
-    rateUpdateCount: preview.entries.filter((entry) => entry.rateDecision?.action === "update-rate").length,
-    skippedRateConflictCount: preview.entries.filter((entry) => entry.rateDecision?.action === "skip-payment").length,
+    rateUpdateCount: effects.rates
+      ? preview.entries.filter((entry) => entry.rateDecision?.action === "update-rate").length
+      : 0,
+    skippedRateConflictCount: effects.payments
+      ? preview.entries.filter((entry) => entry.rateDecision?.action === "skip-payment").length
+      : 0,
   };
 };

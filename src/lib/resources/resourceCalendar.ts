@@ -10,6 +10,16 @@ type ResourceCalendarContext = {
   defaultHoursPerDay?: number;
 };
 
+const normalizeDay = (value: Date) =>
+  new Date(value.getFullYear(), value.getMonth(), value.getDate());
+
+const isDateInsideException = (date: Date, exception: ResourceCalendar["exceptions"][number]) => {
+  const target = normalizeDay(date).getTime();
+  const start = normalizeDay(new Date(exception.startDate)).getTime();
+  const end = normalizeDay(new Date(exception.endDate)).getTime();
+  return Number.isFinite(start) && Number.isFinite(end) && target >= start && target <= end;
+};
+
 export const resolveResourceCalendarForDate = (
   resourceId: string,
   date: Date,
@@ -34,3 +44,42 @@ export const resolveResourceCalendarForDate = (
     exceptions: existing?.exceptions || [],
   };
 };
+
+export const createResourceDailyCapacityResolver = (context: ResourceCalendarContext) => {
+  const { defaultHoursPerDay = 8 } = context;
+  const resourceById = new Map(context.resources.map((resource) => [resource.id, resource]));
+  const calendarByResourceId = new Map(
+    context.resourceCalendars.map((calendar) => [calendar.resourceId, calendar])
+  );
+  const loadsByResourceId = new Map<string, ResourceLoadEntry[]>();
+  context.resourceLoads.forEach((entry) => {
+    const entries = loadsByResourceId.get(entry.resourceId) ?? [];
+    entries.push(entry);
+    loadsByResourceId.set(entry.resourceId, entries);
+  });
+
+  return (resourceId: string, date: Date): number => {
+    const calendar = calendarByResourceId.get(resourceId);
+    const workingDays = calendar?.workingDays ?? DEFAULT_WORKING_DAYS;
+    if (!workingDays.includes(date.getDay())) return 0;
+    if ((calendar?.exceptions ?? []).some((exception) => isDateInsideException(date, exception))) return 0;
+
+    const resource = resourceById.get(resourceId);
+    const matchedLoad = findEffectiveEntry(
+      loadsByResourceId.get(resourceId) ?? [],
+      date,
+      (entry) => entry.effectiveDate
+    );
+    const weeklyHours =
+      typeof matchedLoad?.maxUnits === "number"
+        ? matchedLoad.maxUnits
+        : resource?.maxUnits ?? defaultHoursPerDay * workingDays.length;
+    return workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
+  };
+};
+
+export const resolveResourceDailyCapacity = (
+  resourceId: string,
+  date: Date,
+  context: ResourceCalendarContext,
+) => createResourceDailyCapacityResolver(context)(resourceId, date);

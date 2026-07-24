@@ -94,6 +94,26 @@ describe("gantt/helicopterView", () => {
     expect(epicRow?.milestoneTitle).not.toContain("Milestone B");
   });
 
+  it("keeps full-scope readiness when filters hide sibling leaf tasks", () => {
+    const groups = [createGroup("g-1", 0)];
+    const allTasks: Task[] = [
+      createTask({ id: "epic-1", groupId: "g-1", order: 0, startDate: "2026-03-01", duration: 3, isParent: true }),
+      createTask({ id: "visible", groupId: "g-1", order: 1, startDate: "2026-03-01", duration: 1, parentId: "epic-1", progress: 10, work: 10 }),
+      createTask({ id: "hidden", groupId: "g-1", order: 2, startDate: "2026-03-02", duration: 1, parentId: "epic-1", progress: 90, work: 30 }),
+    ];
+
+    const rows = buildTimelineHelicopterRows({
+      tasks: allTasks.filter((task) => task.id !== "hidden"),
+      readinessTasks: allTasks,
+      groups,
+      workNorms: [],
+    });
+
+    expect(rows.find((row) => row.kind === "group")?.progress).toBe(70);
+    expect(rows.find((row) => row.kind === "epic")?.progress).toBe(70);
+    expect(rows.find((row) => row.kind === "group")?.leafTaskCount).toBe(1);
+  });
+
   it("skips groups without visible leaf tasks but keeps groups with root-only leaf tasks", () => {
     const groups = [createGroup("empty", 0), createGroup("root", 1)];
     const tasks: Task[] = [

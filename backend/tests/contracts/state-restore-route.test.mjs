@@ -15,6 +15,7 @@ const {
   createProject,
   initDb,
   loadProjectState,
+  loadProjectViewState,
 } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
@@ -93,7 +94,13 @@ describe("state restore route", () => {
         payload: {
           version: 2,
           state: createProjectState("Imported save name"),
-          viewState: null,
+          viewState: {
+            activeTab: "analytics",
+            selectedPlanBaselineId: "missing-baseline",
+            selectedScenarioIds: ["missing-scenario"],
+            comparisonBaselineScenarioId: "missing-scenario",
+            comparisonExpandedRoleRows: { "missing-scenario": true },
+          },
           scenarios: [],
           planBaselines: [],
           periodPlanVersions: [],
@@ -103,11 +110,19 @@ describe("state restore route", () => {
 
     const body = await response.json();
     const restoredState = loadProjectState("qa-route-restore");
+    const restoredViewState = loadProjectViewState("qa-route-restore");
 
     assert.equal(response.status, 200);
     assert.deepEqual(body, { ok: true });
     assert.equal(restoredState.projectName, "QA container name");
     assert.equal(restoredState.tasksData.length, 1);
     assert.equal(restoredState.tasksData[0].name, "Imported task");
+    assert.deepEqual(restoredViewState, {
+      activeTab: "analytics",
+      selectedPlanBaselineId: "",
+      selectedScenarioIds: [],
+      comparisonBaselineScenarioId: "",
+      comparisonExpandedRoleRows: {},
+    });
   });
 });

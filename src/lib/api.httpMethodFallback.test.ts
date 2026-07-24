@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  createScenario,
   createProject,
   deleteProject,
+  applyPreflightedProjectWorkspaceText,
+  listScenarios,
+  preflightProjectWorkspaceText,
   restoreProjectWorkspace,
   saveProjectChanges,
   saveProjectState,
@@ -30,6 +34,7 @@ describe("api method fallback", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it("retries archive toggle via POST method override when PATCH is blocked", async () => {
@@ -75,7 +80,18 @@ describe("api method fallback", () => {
   });
 
   it("retries incremental save via POST method override when PATCH is blocked", async () => {
-    fetchMock.mockResolvedValueOnce(emptyResponse(405)).mockResolvedValueOnce(jsonResponse({ ok: true }));
+    fetchMock
+      .mockResolvedValueOnce(emptyResponse(405))
+      .mockImplementationOnce(async (_url, init) => {
+        const requestBody = JSON.parse(String(init?.body));
+        return jsonResponse({
+          ok: true,
+          changeId: requestBody.write.changeId,
+          applied: true,
+          projectRevision: 4,
+          viewRevision: 2,
+        });
+      });
     const payload: ProjectChangesInput = {
       project: {
         name: "Fallback test",
@@ -99,10 +115,20 @@ describe("api method fallback", () => {
     expect(headers.get("x-http-method-override")).toBe("PATCH");
     const requestBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(requestBody.project.viewState.showCriticalPathVisuals).toBe(false);
+    expect(requestBody.write.changeId).toEqual(expect.any(String));
   });
 
   it("sends full state save with persisted viewState payload", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      const requestBody = JSON.parse(String(init?.body));
+      return jsonResponse({
+        ok: true,
+        changeId: requestBody.write.changeId,
+        applied: true,
+        projectRevision: 5,
+        viewRevision: 3,
+      });
+    });
 
     const snapshot = createInitialSnapshot();
     const viewState = {
@@ -120,6 +146,21 @@ describe("api method fallback", () => {
     expect(requestBody.viewState.activeTab).toBe("analytics");
     expect(requestBody.viewState.showCriticalPathVisuals).toBe(false);
     expect(requestBody.state.reportingTimezone).toBe("Indian/Antananarivo");
+    expect(requestBody.write.changeId).toEqual(expect.any(String));
+  });
+
+  it("rejects an unversioned success response instead of hiding a failed contract", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await expect(
+      saveProjectChanges(
+        {
+          project: { name: "Ack guard", startDate: new Date("2026-03-02T00:00:00.000Z") },
+          changes: {},
+        },
+        "project-ack-guard"
+      )
+    ).rejects.toMatchObject({ code: "INVALID_WRITE_ACK" });
   });
 
   it("creates project placeholder via POST before opening workspace", async () => {
@@ -183,5 +224,66 @@ describe("api method fallback", () => {
       error: "Не удалось восстановить workspace проекта. Проверьте доступность backend и повторите попытку.",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks a development-only local scenario fallback as an unsaved browser draft", async () => {
+    const localItems = new Map<string, string>();
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => localItems.get(key) ?? null,
+        setItem: (key: string, value: string) => localItems.set(key, value),
+      },
+    });
+    fetchMock.mockRejectedValue(new Error("backend unavailable"));
+
+    const created = await createScenario("Offline plan", [], null, null, "project-local-draft");
+    const listed = await listScenarios("project-local-draft");
+
+    expect(created?.id).toMatch(/^local-scenario-/);
+    expect(created?.name).toBe("Черновик · только этот браузер · Offline plan");
+    expect(listed).toHaveLength(1);
+    expect(listed[0].name).toBe("Черновик · только этот браузер · Offline plan");
+  });
+
+  it("preflights and applies the exact raw workspace text with one source hash", async () => {
+    const rawText = '{"version":2,"state":{"projectName":"Import"}}';
+    const manifest = {
+      version: 2,
+      projectName: "Import",
+      taskCount: 0,
+      groupCount: 0,
+      resourceCount: 0,
+      assignmentCount: 0,
+      scenarioCount: 0,
+      planBaselineCount: 0,
+      periodPlanVersionCount: 0,
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        sourceHash: "a".repeat(64),
+        sizeBytes: rawText.length,
+        manifest,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        sourceHash: "a".repeat(64),
+        sizeBytes: rawText.length,
+        manifest,
+      }));
+
+    const preflight = await preflightProjectWorkspaceText(rawText, "project-import");
+    expect(preflight.ok).toBe(true);
+    const applied = await applyPreflightedProjectWorkspaceText(rawText, "a".repeat(64), "project-import");
+    expect(applied.ok).toBe(true);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/workspace-import?projectId=project-import");
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(rawText);
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("x-workspace-import-mode")).toBe("preflight");
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(rawText);
+    const applyHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+    expect(applyHeaders.get("x-workspace-import-mode")).toBe("apply");
+    expect(applyHeaders.get("x-workspace-source-sha256")).toBe("a".repeat(64));
   });
 });

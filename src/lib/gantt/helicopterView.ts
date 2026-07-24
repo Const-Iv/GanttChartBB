@@ -1,5 +1,5 @@
 import { buildTaskSummaryDateWindow } from "@/lib/gantt/taskDateWindow";
-import { buildProgressRollup } from "@/lib/progress/projectProgress";
+import { buildProgressRollup, getDescendantLeafTasks } from "@/lib/progress/projectProgress";
 import type { Group, Task, WorkNorm } from "@/lib/types";
 
 export type TimelineHelicopterRow =
@@ -39,6 +39,7 @@ export type TimelineHelicopterRow =
 
 type BuildTimelineHelicopterRowsParams = {
   tasks: Task[];
+  readinessTasks?: Task[];
   groups: Group[];
   workNorms: WorkNorm[];
 };
@@ -69,6 +70,7 @@ const buildMilestoneTitle = (
 
 export const buildTimelineHelicopterRows = ({
   tasks,
+  readinessTasks = tasks,
   groups,
   workNorms,
 }: BuildTimelineHelicopterRowsParams): TimelineHelicopterRow[] => {
@@ -100,7 +102,10 @@ export const buildTimelineHelicopterRows = ({
         return accumulator;
       }, new Map());
 
-      const groupProgress = buildProgressRollup(groupLeafTasks, workNorms);
+      const groupProgress = buildProgressRollup(
+        readinessTasks.filter((task) => task.groupId === group.id),
+        workNorms
+      );
       rows.push({
         kind: "group",
         id: `group:${group.id}`,
@@ -132,7 +137,10 @@ export const buildTimelineHelicopterRows = ({
           const epicWindow = buildTaskSummaryDateWindow(epicLeafTasks);
           if (!epicTask || !epicWindow) return;
 
-          const epicProgress = buildProgressRollup(epicLeafTasks, workNorms);
+          const epicProgress = buildProgressRollup(
+            getDescendantLeafTasks(readinessTasks, epicTask.id),
+            workNorms
+          );
           rows.push({
             kind: "epic",
             id: `epic:${epicId}`,

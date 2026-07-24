@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCanonicalBudgetActualSummary,
   collectBudgetActualFactDiagnostics,
   getAssignmentActualCost,
   getAssignmentActualCostUntil,
@@ -177,5 +178,39 @@ describe("budget actual hours", () => {
         reason: "parent-task",
       }),
     ]);
+  });
+
+  it("sums raw ledger seconds once instead of accumulating rounded assignment hours", () => {
+    const tasks = [
+      createTask({ id: "task-1", groupId: "group-1" }),
+      createTask({ id: "task-2", groupId: "group-1" }),
+    ];
+    const summary = buildCanonicalBudgetActualSummary({
+      tasks,
+      resources: [createResource({ id: "res-1" })],
+      assignments: [
+        createAssignment({
+          taskId: "task-1",
+          actualDaily: { "2026-04-28": 1 / 3600 },
+        }),
+        createAssignment({
+          taskId: "task-2",
+          actualDaily: { "2026-04-28": 1 / 3600 },
+        }),
+      ],
+      cutoffDate: new Date(2026, 3, 28),
+      getHourlyRateForDate: () => 36,
+    });
+
+    expect(summary.totalHours).toBe(2 / 3600);
+    expect(summary.totalCost).toBe(0.02);
+    expect(summary.groups).toEqual([
+      {
+        groupId: "group-1",
+        hours: 2 / 3600,
+        cost: 0.02,
+      },
+    ]);
+    expect(summary.completeness).toBe("complete");
   });
 });

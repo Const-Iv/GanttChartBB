@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { buildKeyMetricsPeriodRows } from "@/lib/analytics/keyMetrics";
+import {
+  buildKeyMetricsCoverage,
+  buildKeyMetricsPeriodRows,
+  resolveKeyMetricsReportingRange,
+} from "@/lib/analytics/keyMetrics";
 import type { Group, ProjectSnapshot, ReportingPeriod, Resource, Task, TaskAssignment } from "@/lib/types";
 
 const groups: Group[] = [
@@ -136,5 +140,37 @@ describe("buildKeyMetricsPeriodRows", () => {
       plannedCost: 6900,
       averageRate: 11.5,
     });
+  });
+
+  it("reports uncovered leaf tasks instead of silently excluding them", () => {
+    const incompleteSnapshot: ProjectSnapshot = {
+      ...snapshot,
+      tasksData: [
+        ...snapshot.tasksData,
+        task("unassigned", new Date(2026, 3, 2), {}),
+      ],
+    };
+
+    expect(buildKeyMetricsCoverage(incompleteSnapshot)).toMatchObject({
+      completeness: "partial",
+      totalLeafTasks: 3,
+      includedLeafTasks: 2,
+      uncoveredTaskIds: ["unassigned"],
+      reasonCounts: {
+        missingAssignment: 1,
+        missingPlannedHours: 1,
+        missingDate: 0,
+      },
+    });
+  });
+
+  it("derives its range only from project boundaries", () => {
+    const range = resolveKeyMetricsReportingRange({
+      projectStartDate: new Date("2026-04-01T00:00:00.000Z"),
+      projectDeadline: new Date("2026-09-15T00:00:00.000Z"),
+    });
+
+    expect(range.startDate.toISOString()).toBe("2026-04-01T00:00:00.000Z");
+    expect(range.endDate.toISOString()).toBe("2026-09-15T00:00:00.000Z");
   });
 });

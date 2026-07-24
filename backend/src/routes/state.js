@@ -14,7 +14,9 @@ const STATE_RESPONSE_CACHE_LIMIT = 20;
 const stateResponseCache = new Map();
 
 const createStateEtag = (metadata) => {
-  const version = metadata.exists ? metadata.updatedAt ?? "missing-updated-at" : "missing";
+  const version = metadata.exists
+    ? `${metadata.projectRevision}:${metadata.viewRevision}`
+    : "missing";
   const digest = crypto
     .createHash("sha256")
     .update(`${metadata.projectId}\0${version}`)
@@ -65,7 +67,7 @@ router.get("/", (req, res) => {
   const projectId = req.query.projectId;
   const metadata = getProjectStateMetadata(projectId);
   const etag = createStateEtag(metadata);
-  const cacheKey = `${metadata.projectId}:${metadata.updatedAt ?? "missing"}:${etag}`;
+  const cacheKey = `${metadata.projectId}:${metadata.projectRevision}:${metadata.viewRevision}:${etag}`;
 
   res.setHeader("ETag", etag);
   res.setHeader("Cache-Control", "private, no-cache");
@@ -83,7 +85,16 @@ router.get("/", (req, res) => {
 
   const state = loadProjectState(projectId);
   const viewState = loadProjectViewState(projectId);
-  const body = JSON.stringify({ state, viewState });
+  const body = JSON.stringify({
+    state,
+    viewState,
+    revision: {
+      projectRevision: metadata.projectRevision,
+      viewRevision: metadata.viewRevision,
+      updatedAt: metadata.updatedAt,
+      viewUpdatedAt: metadata.viewUpdatedAt,
+    },
+  });
   setCachedStateResponse(cacheKey, body);
   sendStateJson(res, body);
 });
@@ -96,8 +107,14 @@ router.put("/", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    saveProjectState(payload, projectId);
-    res.json({ ok: true });
+    const metadata = saveProjectState(payload, projectId);
+    res.json({
+      ok: true,
+      applied: true,
+      changeId: typeof payload.write?.changeId === "string" ? payload.write.changeId : "full-state",
+      projectRevision: metadata.projectRevision,
+      viewRevision: metadata.viewRevision,
+    });
   } catch (error) {
     const message = error?.message || "Failed to save state.";
     const status = message === "Project is archived." ? 409 : 500;
@@ -113,12 +130,17 @@ router.patch("/", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    applyProjectChanges(payload, projectId);
-    res.json({ ok: true });
+    const acknowledgment = applyProjectChanges(payload, projectId);
+    res.json(acknowledgment);
   } catch (error) {
     const message = error?.message || "Failed to save changes.";
-    const status = message === "Project is archived." ? 409 : 500;
-    res.status(status).json({ error: message });
+    const status =
+      message === "Project is archived." ||
+      error?.code === "PROJECT_REVISION_CONFLICT" ||
+      error?.code === "VIEW_REVISION_CONFLICT"
+        ? 409
+        : 500;
+    res.status(status).json({ error: message, code: error?.code || "WRITE_FAILED" });
   }
 });
 

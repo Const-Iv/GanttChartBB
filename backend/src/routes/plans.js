@@ -2,7 +2,7 @@ const express = require("express");
 const {
   listPlanBaselines,
   createPlanBaseline,
-  loadPlanBaseline,
+  loadPlanBaselineRecord,
   deletePlanBaseline,
 } = require("../db");
 
@@ -18,13 +18,13 @@ router.get("/", (req, res) => {
 // POST /api/plans - create a new plan baseline
 router.post("/", (req, res) => {
   try {
-    const { name, state } = req.body || {};
+    const { name, state, metadata } = req.body || {};
     if (!name || !state) {
       res.status(400).json({ error: "Missing name or state payload." });
       return;
     }
     const projectId = req.query.projectId;
-    const item = createPlanBaseline(name, state, projectId);
+    const item = createPlanBaseline(name, state, projectId, metadata);
     res.status(201).json({ item });
   } catch (error) {
     const message = error?.message || "Failed to create plan baseline.";
@@ -36,12 +36,12 @@ router.post("/", (req, res) => {
 // GET /api/plans/:id - load a plan baseline snapshot
 router.get("/:id", (req, res) => {
   const projectId = req.query.projectId;
-  const state = loadPlanBaseline(req.params.id, projectId);
-  if (!state) {
+  const record = loadPlanBaselineRecord(req.params.id, projectId);
+  if (!record) {
     res.status(404).json({ error: "Plan baseline not found." });
     return;
   }
-  res.json({ state });
+  res.json({ state: record.state, metadata: record.metadata });
 });
 
 // DELETE /api/plans/:id - delete a plan baseline
@@ -56,10 +56,9 @@ router.delete("/:id", (req, res) => {
     res.json({ success: true });
   } catch (error) {
     const message = error?.message || "Failed to delete plan baseline.";
-    const status = message === "Project is archived." ? 409 : 500;
+    const status = message === "Project is archived." || message === "Plan baseline v2 is immutable." ? 409 : 500;
     res.status(status).json({ error: message });
   }
 });
 
 module.exports = router;
-

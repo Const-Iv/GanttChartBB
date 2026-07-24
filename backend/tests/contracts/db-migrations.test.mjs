@@ -18,6 +18,8 @@ const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
 const PROJECTS_VIEW_STATE_MIGRATION_ID = "20260313_projects_view_state";
 const RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID = "20260316_resources_telegram_tag_repair";
 const PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID = "20260518_projects_reporting_timezone";
+const ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID = "20260723_assignments_actual_provenance";
+const FACT_NATURAL_KEY_GUARDS_MIGRATION_ID = "20260723_fact_natural_key_guards";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -56,6 +58,16 @@ const createLegacyAppliedDb = () => {
       is_active INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (project_id, id)
     );
+
+    CREATE TABLE IF NOT EXISTS assignments (
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      units REAL NOT NULL,
+      actual_hours REAL NOT NULL DEFAULT 0,
+      actual_daily TEXT,
+      PRIMARY KEY (project_id, task_id, resource_id)
+    );
   `);
   db.prepare(
     "INSERT INTO schema_migrations (id, description, applied_at) VALUES (?, ?, ?)"
@@ -65,6 +77,13 @@ const createLegacyAppliedDb = () => {
     "2026-02-25T14:27:26.528Z"
   );
   db.close();
+};
+
+const createEmptyDb = () => {
+  if (fs.existsSync(dbPath)) {
+    fs.unlinkSync(dbPath);
+  }
+  fs.mkdirSync(tmpDir, { recursive: true });
 };
 
 const createLegacyAndPlannedAppliedDbMissingPlannedDailyHours = () => {
@@ -178,6 +197,10 @@ describe("DB migrations", () => {
       const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
       assert.equal(hasTelegramTag, true, "resources.telegram_tag column should exist after initDb");
 
+      const assignmentColumns = db.prepare("PRAGMA table_info(assignments)").all();
+      const hasActualProvenance = assignmentColumns.some((column) => column.name === "actual_provenance");
+      assert.equal(hasActualProvenance, true, "assignments.actual_provenance column should exist after initDb");
+
       const periodPlanVersionsMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
@@ -215,6 +238,73 @@ describe("DB migrations", () => {
       assert.ok(
         projectsReportingTimezoneMigrationRow,
         "projects_reporting_timezone migration should be marked as applied"
+      );
+
+      const assignmentsActualProvenanceMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID);
+      assert.ok(
+        assignmentsActualProvenanceMigrationRow,
+        "assignments_actual_provenance migration should be marked as applied"
+      );
+
+      const factNaturalKeyGuardsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(FACT_NATURAL_KEY_GUARDS_MIGRATION_ID);
+      assert.ok(
+        factNaturalKeyGuardsMigrationRow,
+        "fact_natural_key_guards migration should be marked as applied"
+      );
+
+    } finally {
+      db.close();
+    }
+  });
+
+  it("creates natural-key indexes and nonnegative fact guards on the full schema", () => {
+    createEmptyDb();
+
+    const run = runInitDb();
+
+    assert.equal(
+      run.status,
+      0,
+      `Migration process failed: ${run.stderr || run.stdout || "unknown error"}`
+    );
+
+    const db = new Database(dbPath, { fileMustExist: true });
+    try {
+      const rateIndexes = db.prepare("PRAGMA index_list(resource_rates)").all();
+      const loadIndexes = db.prepare("PRAGMA index_list(resource_loads)").all();
+      assert.ok(
+        rateIndexes.some((index) => index.name === "uq_resource_rates_natural" && Number(index.unique) === 1),
+        "resource_rates natural key should be unique"
+      );
+      assert.ok(
+        loadIndexes.some((index) => index.name === "uq_resource_loads_natural" && Number(index.unique) === 1),
+        "resource_loads natural key should be unique"
+      );
+
+      db.prepare(
+        "INSERT INTO resource_rates (id, project_id, resource_id, effective_date, hourly_rate) VALUES (?, ?, ?, ?, ?)"
+      ).run("rate-1", "guard-project", "resource-1", "2026-07-01", 100);
+      assert.throws(
+        () => db.prepare(
+          "INSERT INTO resource_rates (id, project_id, resource_id, effective_date, hourly_rate) VALUES (?, ?, ?, ?, ?)"
+        ).run("rate-2", "guard-project", "resource-1", "2026-07-01", 200),
+        /UNIQUE constraint failed/
+      );
+      assert.throws(
+        () => db.prepare(
+          "INSERT INTO resource_loads (id, project_id, resource_id, effective_date, max_units) VALUES (?, ?, ?, ?, ?)"
+        ).run("load-negative", "guard-project", "resource-1", "2026-07-01", -1),
+        /resource load must be nonnegative/
+      );
+      assert.throws(
+        () => db.prepare(
+          "INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours) VALUES (?, ?, ?, ?, ?)"
+        ).run("guard-project", "task-1", "resource-1", 1, -0.5),
+        /assignments units\/actual_hours must be nonnegative/
       );
     } finally {
       db.close();

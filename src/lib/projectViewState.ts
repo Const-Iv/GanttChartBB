@@ -70,6 +70,19 @@ export type PersistedProjectViewState = {
   comparisonExpandedRoleRows: Record<string, boolean>;
 };
 
+export type ProjectViewReferenceCatalog = {
+  planBaselineIds?: Iterable<string>;
+  scenarioIds?: Iterable<string>;
+};
+
+type ProjectViewReferences = Pick<
+  PersistedProjectViewState,
+  | "selectedPlanBaselineId"
+  | "selectedScenarioIds"
+  | "comparisonBaselineScenarioId"
+  | "comparisonExpandedRoleRows"
+>;
+
 const VALID_HISTORY_TABS = new Set<HistoryTab>([
   "gantt",
   "timeline",
@@ -451,4 +464,49 @@ export const normalizePersistedProjectViewState = (
       : fallback.comparisonTopMetric,
     comparisonExpandedRoleRows: normalizeBooleanRecord(record.comparisonExpandedRoleRows),
   };
+};
+
+export const reconcilePersistedProjectViewReferences = <T extends ProjectViewReferences>(
+  state: T,
+  catalog: ProjectViewReferenceCatalog
+): T => {
+  const validPlanBaselineIds = catalog.planBaselineIds
+    ? new Set(Array.from(catalog.planBaselineIds, id => id.trim()).filter(Boolean))
+    : null;
+  const validScenarioIds = catalog.scenarioIds
+    ? new Set(Array.from(catalog.scenarioIds, id => id.trim()).filter(Boolean))
+    : null;
+
+  const selectedPlanBaselineId =
+    validPlanBaselineIds && !validPlanBaselineIds.has(state.selectedPlanBaselineId)
+      ? ""
+      : state.selectedPlanBaselineId;
+  const selectedScenarioIds = validScenarioIds
+    ? state.selectedScenarioIds.filter(id => validScenarioIds.has(id))
+    : state.selectedScenarioIds;
+  const comparisonBaselineScenarioId =
+    validScenarioIds && !validScenarioIds.has(state.comparisonBaselineScenarioId)
+      ? ""
+      : state.comparisonBaselineScenarioId;
+  const comparisonExpandedRoleRows = validScenarioIds
+    ? Object.fromEntries(
+        Object.entries(state.comparisonExpandedRoleRows).filter(([scenarioId]) => validScenarioIds.has(scenarioId))
+      )
+    : state.comparisonExpandedRoleRows;
+
+  const changed =
+    selectedPlanBaselineId !== state.selectedPlanBaselineId ||
+    selectedScenarioIds.length !== state.selectedScenarioIds.length ||
+    comparisonBaselineScenarioId !== state.comparisonBaselineScenarioId ||
+    Object.keys(comparisonExpandedRoleRows).length !== Object.keys(state.comparisonExpandedRoleRows).length;
+
+  return changed
+    ? ({
+        ...state,
+        selectedPlanBaselineId,
+        selectedScenarioIds,
+        comparisonBaselineScenarioId,
+        comparisonExpandedRoleRows,
+      } as T)
+    : state;
 };

@@ -2,417 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-07-24 10:18:00 — TRIZ_APPLIED
-- Task ID: 20260724-101020-ba6b
-- Branch: codex/20260724-101020-ba6b-qa-night
-- Title: qa night
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Строгий blocking security gate оставлен неизменным, текущий PostCSS advisory закрыт минимальным безопасным override, а повторяющаяся ручная диагностика отделена во времени и по функции в ежедневный read-only post-check после QA Nightly.
-- Details: {"runId":"30070002625","advisory":"GHSA-6g55-p6wh-862q","dependency":"postcss","from":"8.5.10","to":"8.5.12","automationId":"ganttbb-qa-nightly-post-check"}
-
-## 2026-07-24 10:48:58 — TRIZ_TRIGGER
-- Task ID: 20260724-101020-ba6b
-- Branch: codex/20260724-101020-ba6b-qa-night
-- Title: qa night
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
-
-## 2026-07-23 15:14:26 — TRIZ_TRIGGER
-- Task ID: 20260722-174218-e8a5
-- Branch: codex/20260722-174218-e8a5-melkie-pravki
-- Title: мелкие правки
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелкие","правки","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"правки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"правки"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"правки"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"правки"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"правки"}]}}
-
-## 2026-07-23 15:14:45 — TRIZ_APPLIED
-- Task ID: 20260723-143941-db1b
-- Branch: codex/20260723-143941-db1b-qa-night
-- Title: qa night
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применён принцип разделения по условиям: exact parent selector обновлён вместе с Next 16.2.11, поэтому patched framework сохраняет sharp 0.35.3; audit suppression и blind Next-only bump исключены; clean install, full nightly browser QA и qa:agent PASS.
-- Details: {"applied_at":"2026-07-23 15:14:45"}
-
-## 2026-07-23 14:59:31 — TRIZ_TRIGGER
-- Task ID: 20260723-143941-db1b
-- Branch: codex/20260723-143941-db1b-qa-night
-- Title: qa night
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","codexmemory","qaimplementationlog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
-
-## 2026-07-22 11:25:39 — TRIZ_TRIGGER
-- Task ID: 20260722-111746-0493
-- Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
-- Title: Исправить QA Nightly sharp security advisory
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","sharp","security","advisory","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
-
-## 2026-07-22 11:36:53 — TRIZ_APPLIED
-- Task ID: 20260722-111746-0493
-- Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
-- Title: Исправить QA Nightly sharp security advisory
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применён принцип separation by condition: override ограничен веткой next@16.2.6 -> sharp@0.35.3; downgrade Next и ослабление security gate исключены; совместимость подтверждена clean install, native transform, full nightly и qa:agent.
-- Details: {"applied_at":"2026-07-22 11:36:53","verification":["clean install","sharp native transform","qa:security","qa:nightly","qa:agent"]}
-
-## 2026-07-21 16:36:40 — TRIZ_TRIGGER
-- Task ID: 20260721-160503-b476
-- Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
-- Title: Исправить расхождение Budget после импорта Time Doctor
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","расхождение","budget","после","импорта","doctor","pagebudgetuitest","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"после"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"после"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"после"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"после"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"после"}]}}
-
-## 2026-07-21 18:10:50 — TRIZ_APPLIED
-- Task ID: 20260721-160503-b476
-- Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
-- Title: Исправить расхождение Budget после импорта Time Doctor
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Budget включён в общий planned-load worker; silent fallback заменён явными pending/refreshing/error состояниями, а регрессия закрыта unit и browser guard.
-- Details: {"applied_at":"2026-07-21 18:10:50"}
-
-## 2026-07-21 10:25:00 — TRIZ_TRIGGER
-- Task ID: 20260721-101236-a57d
-- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
-- Title: Исправить QA Nightly brace-expansion security advisory
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Новый high advisory повторил класс nightly security drift через сутки после полного dev/tooling audit hardening.
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["qa-nightly","security","advisory","brace-expansion","dev-tooling"],"matches":[{"source":"Docs/qa-implementation-log.md 2026-07-20 dev vulnerabilities","token":"dev-tooling"},{"source":"CODEX_MEMORY.md 2026-04-15 Next advisory","token":"advisory"}]}}
-
-## 2026-07-21 10:25:30 — TRIZ_APPLIED
-- Task ID: 20260721-101236-a57d
-- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
-- Title: Исправить QA Nightly brace-expansion security advisory
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применён принцип 3 «локальное качество» / separation by condition: несовместимые major-линии `brace-expansion` исправлены независимыми nested overrides, а ключ `"."` сохранил прежние parent pins `minimatch`, поэтому строгий audit восстановлен без обновления основного tooling stack.
-- Details: {"applied_at":"2026-07-21 10:25:30","verification":["npm ls brace-expansion --all","npm run qa:security","npm run qa:nightly"]}
-
-## 2026-07-21 10:32:45 — TRIZ_TRIGGER
-- Task ID: 20260721-101236-a57d
-- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
-- Title: Исправить QA Nightly brace-expansion security advisory
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","brace","expansion","security","advisory","codexmemory","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
-
-## 2026-07-20 18:37:49 — TRIZ_TRIGGER
-- Task ID: 20260720-181636-7788
-- Branch: codex/20260720-181636-7788-goal-seed-staged-handoff-rules
-- Title: Goal Seed staged handoff rules
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["staged","handoff","rules","coderules","evalspecs","goalseed","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","readme","worktreestart","worktreestarttest","20260720goalseedstagedhandoffrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
-
-## 2026-07-20 17:05:35 — TRIZ_TRIGGER
-- Task ID: 20260720-170346-74ba
-- Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
-- Title: исправить pre-commit preview residue
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","preview","residue","worktreeoperationaldocs","worktreeoperationaldocstest","tsconfig"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"commit"}]}}
-
-## 2026-07-20 17:08:40 — TRIZ_APPLIED
-- Task ID: 20260720-170346-74ba
-- Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
-- Title: исправить pre-commit preview residue
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены TRIZ-принципы 24 (посредник) и 2 (вынесение): semantic preview classifier перенесён на pre-commit boundary и отделяет только task-specific generated paths от реальных tsconfig-изменений; canonical wildcard сохраняет preview types без накопления residue, а любой non-preview drift остаётся видимым и не скрывается.
-- Details: {"applied_at":"2026-07-20 17:08:40"}
-
-## 2026-07-20 16:59:11 — TRIZ_TRIGGER
-- Task ID: 20260720-165246-f735
-- Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
-- Title: устранение актуальных dev-уязвимостей
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["устранение","актуальных","уязвимостей","qaplaybook","agents","codexmemory","packagelock","package","securitygate","securitygatetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-07-20 17:00:49 — TRIZ_APPLIED
-- Task ID: 20260720-165246-f735
-- Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
-- Title: устранение актуальных dev-уязвимостей
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены TRIZ-принципы 1 (сегментация), 10 (предварительное действие) и 23 (обратная связь): production-only evidence сохранён отдельно, весь исполняемый root dev/tooling graph обновлён совместимыми версиями после clean install, а полный high/critical audit и behavior-test теперь предотвращают повторение без major-upgrade и без ослабления QA.
-- Details: {"applied_at":"2026-07-20 17:00:49"}
-
-## 2026-07-20 16:41:30 — TRIZ_TRIGGER
-- Task ID: 20260720-132003-b1b9
-- Branch: codex/20260720-132003-b1b9-structured-access-rule-import
-- Title: Structured access rule import
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["structured","access","import","coderules","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","readme","connectionaccesspolicy","evalspecs","structuredaccesspolicy","202607201320structuredaccessruleimport","connectionaccesspolicytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-07-20 12:45:30 — TRIZ_TRIGGER
-- Task ID: 20260720-123357-76ed
-- Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
-- Title: Эквивалентность main перед cleanup
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["эквивалентность","перед","cleanup","coderules","projectcontext","qaplaybook","agents","claude","package","finishprofile","finishruntimeverify"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перед"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"перед"}]}}
-
-## 2026-07-20 12:47:00 — TRIZ_APPLIED
-- Task ID: 20260720-123357-76ed
-- Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
-- Status: applied
-- Reasons: historical_recurrence, cross-module finish/runtime boundary
-- Summary: разделить reusable cleanup invariant и project-owned runtime verification.
-- Details: `finish-profile` объявляет SQLite как local-only state; pre/post hook проверяет canonical-main source, наличие DB и API contracts, не выполняя production migration/restart.
-
-## 2026-07-17 — Starter rule-share catch-up (gantt-bb)
-
-- Trigger: не сработал на pre-finish deterministic QA.
-- TRIZ-вклад: не применялось; импорт ограничен exact missing-list и не меняет downstream product identity.
-- Повторная проверка обязательна после canonical task QA/finish; при `TRIZ_TRIGGER` нужно добавить `TRIZ_APPLIED` до закрытия task.
-
-## 2026-07-17 13:29:47 — TRIZ_TRIGGER
-- Task ID: 20260717-124336-80b2
-- Branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
-- Title: Share starter rules with gantt-bb
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","202607171255sharestarterrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
-
-## 2026-07-17T10:30:05.161Z 20260717-124336-80b2 — TRIZ_APPLIED
-
-- **Триггеры:** `historical_recurrence`.
-- **Противоречие:** reusable baseline должен одинаково действовать во всех canonical/mirror surfaces, но downstream product identity, adapters, profiles и local/private state должны остаться уникальными и неизменными.
-- **Принципы:** разделение по объекту, посредник, копирование и предварительное ограничение.
-- **Решение:** exact missing-list отделён от present/partial rules; stable registry id служит посредником; переносимые формулировки копируются только в заявленные существующие surfaces; product charter получает только отдельный identity guard, когда он есть в target contract.
-- **Что устранено:** исключены bulk-copy чужой product identity, повторный импорт present rules и скрытое смешивание operational/local state с governance.
-- **Guard/evidence:** registry/required-fragment check, downstream full QA, canonical task finish и повторный outbound scan.
-- **Fallback/долг:** отсутствующие downstream skill/template surfaces не создаются автоматически; code seam обновлён только там, где exact missing rule не был реализован поведением.
-
-## 2026-07-17 13:30:57 — TRIZ_APPLIED
-- Task ID: 20260717-124336-80b2
-- Branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
-- Title: Share starter rules with gantt-bb
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Разделили переносимый baseline и уникальную identity проекта; stable rule id и exact missing-list ограничили import; registry и full QA служат guard; preview tsconfig residue исключён из task commit.
-- Details: {"applied_at":"2026-07-17 13:30:57"}
-
-## 2026-07-13 17:01:20 — TRIZ_TRIGGER
-- Task ID: 20260713-164311-c770
-- Branch: codex/20260713-164311-c770-job-story-plan-format
-- Title: job story plan format
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["story","format"],"matches":[{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"story"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"story"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"story"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"format"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"story"}]}}
-
-## 2026-07-14 10:43:36 — TRIZ_TRIGGER
-- Task ID: 20260713-175555-64bd
-- Branch: codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera
-- Title: исправить post-commit QA хвосты конвейера
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","хвосты","конвейера","coderules","qaplaybook","agents","worktreedocconflicts","worktreedocconflictstest","worktreefinishcoreintegrationtest","worktreefinishcore","worktreemergemain","worktreemergemaintest","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","evalspecs","postcommitconveyorresidue"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"}]}}
-
-## 2026-06-23 12:00:26 — TRIZ_TRIGGER
-- Task ID: 20260623-115456-0be2
-- Branch: codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne
-- Title: исправить перекрытие дат в таймлайне
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","перекрытие","таймлайне","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"перекрытие"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"таймлайне"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"таймлайне"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"таймлайне"}]}}
-
-## 2026-06-19 12:26:32 — TRIZ_TRIGGER
-- Task ID: 20260619-121010-47a8
-- Branch: codex/20260619-121010-47a8-dorabotki-byudzhet
-- Title: доработки бюджет
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["доработки","бюджет","gantt","timelinebudget","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
-
-## 2026-06-09 10:09:47 — TRIZ_TRIGGER
-- Task ID: 20260609-095421-9de2
-- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
-- Title: Nightly QA recovery system
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Daily `qa-nightly.yml` failures repeated from 2026-06-01 through 2026-06-09 after last green run on 2026-05-31.
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["qa-nightly","qa:perf:critical","qa:agent","dependency-preflight","better-sqlite3","vitest"],"matches":[{"source":"GitHub Actions qa-nightly.yml runs","token":"qa-nightly"},{"source":"package.json qa:perf:critical","token":"qa:perf:critical"},{"source":"scripts/dependency-preflight.mjs","token":"better-sqlite3"},{"source":"scripts/deterministic-feedback-loop.mjs","token":"qa:agent"}]}}
-
-## 2026-06-09 10:09:47 — TRIZ_APPLIED
-- Task ID: 20260609-095421-9de2
-- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
-- Title: Nightly QA recovery system
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Split the recurring nightly failure into two separate recovery seams: CI CLI compatibility and local native backend dependency recovery.
-- Details: {"principle":"separation_by_condition","contradiction":"Nightly QA must be strict enough to fail real regressions, but resilient enough to repair stale local/generated dependency state before deterministic checks.","resolution":["Replace stale Vitest --poolOptions flag with current Vitest 4 worker controls in qa:perf:critical.","Make backend dependency preflight instantiate better-sqlite3 with an in-memory database, because require-only checks miss native ABI drift.","Route qa:agent through the same backend-aware dependency preflight so full QA can recover before running backend contracts and SQLite-backed tests."],"verification":["npm run qa:perf:critical PASS","npm run qa:e2e:nightly PASS","npm run qa:nightly PASS","npm run qa:agent PASS"]}
-
-## 2026-06-09 13:44:32 — TRIZ_TRIGGER
-- Task ID: 20260609-095421-9de2
-- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
-- Title: Nightly QA recovery system
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","recovery","system"],"matches":[{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"recovery"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"system"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"system"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"system"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"system"}]}}
-
-## 2026-06-05 14:18:59 — TRIZ_TRIGGER
-- Task ID: 20260605-131443-efd0
-- Branch: codex/20260605-131443-efd0-vizual-gant
-- Title: визуал гант
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуал","projectviewstatetest","projectviewstate","workspacestore","model","pageganttuitest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
-
-## 2026-06-05 14:55:30 — TRIZ_APPLIED
-- Task ID: 20260605-131443-efd0
-- Branch: codex/20260605-131443-efd0-vizual-gant
-- Title: визуал гант
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: TRIZ: исправлен общий seam Time Doctor import planner вместо локального UI-обхода; строки без кандидатов теперь явно создают новую задачу, recurring Daily остается ручным выбором, регрессии закрыты unit guards и browser smoke.
-- Details: {"applied_at":"2026-06-05 14:55:30"}
-
-## 2026-06-05 14:21:49 — TRIZ_TRIGGER
-- Task ID: 20260605-123212-35fa
-- Branch: codex/20260605-123212-35fa-bagi-importa
-- Title: баги импорта
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplannertest","timedoctorimportplanner","timedoctortitlerulestest","timedoctortitlerules","202606051341tdslidesmatch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
-
-## 2026-06-03 16:57:58 — TRIZ_TRIGGER
-- Task ID: 20260603-153153-95e2
-- Branch: codex/20260603-153153-95e2-import-td-bagi
-- Title: импорт TD баги
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","budget","actualhourstest","actualhours","import","timedoctorimportplannertest","timedoctorimportplanner","202606031551tdliteralresourcematch","timedoctorparentactualrepairtest","timedoctorparentactualrepair"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
-
-## 2026-06-03 16:17:11 — TRIZ_TRIGGER
-- Task ID: 20260603-140010-58da
-- Branch: codex/20260603-140010-58da-weekly-plan
-- Title: weekly план
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["weekly","components","weeklyreportpanel","initialstate","reports","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"weekly"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"reports"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"components"}]}}
-
-## 2026-06-03 12:03:33 — TRIZ_TRIGGER
-- Task ID: 20260603-114422-72bd
-- Branch: codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio
-- Title: skill governance cards and description compaction
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["skill","governance","cards","description","compaction","skillcards","codexcodebasereconad3e9ed8","codexghaddresscommentse39a93f1","codexghfixcif2eb9ea4","codexpluginbrowsercontrolinappbrowser62a33386","codexpluginchromecontrolchrome9d92ff7c","codexplugincoderabbitcodereviewa216ed48","codexplugincodexsecurityattackpathanalysisa4109c84","codexplugincodexsecuritydeepsecurityscanf40a82da","codexplugincodexsecurityfindingdiscoveryd8d01b1d","codexplugincodexsecurityfixfinding480e8e7a","codexplugincodexsecuritysecuritydiffscan4942193b","codexplugincodexsecuritysecurityscan7e667db7","codexplugincodexsecuritythreatmodelea150bf3","codexplugincodexsecurityvalidation48b3215e","codexplugindocumentsdocumentsb9cf69d7","codexpluginfigmafigmacodeconnect0336128e","codexpluginfigmafigmacreatenewfile082f2882","codexpluginfigmafigmageneratedesign658d3b26","codexpluginfigmafigmageneratediagram227f36b9","codexpluginfigmafigmageneratelibrary2f3c08cb","codexpluginfigmafigmauseef07adcf","codexpluginfigmafigmausefigjamfd4eba54","codexpluginfigmafigmauseslidese6ff80e0","codexpluginpresentationspresentations43d9498b"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"governance"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"governance"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"governance"}]}}
-
-## 2026-06-01 16:34:26 — TRIZ_APPLIED
-- Task ID: 20260601-161013-c5a1
-- Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
-- Title: починить автооткрытие codex чата для worktree
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: TRIZ-pass: противоречие между требованием открывать ровно созданный managed worktree в Codex Desktop и тем, что app-level fallback может создать второй worktree или оставить владельца в ручном выборе папки. Выбраны принципы сегментации и посредника: repo conveyor отвечает за branch/task state, `codex://new?path=<exact worktreePath>` регистрирует/выбирает точную папку в Desktop, а read-back остаётся единственным доказательством доставки seed.
-- Details: {"contradiction":"нужно автоматическое открытие нового чата без ручного поиска папки, но нельзя подменять task-state вторым unmanaged worktree","principles":["1: сегментация (создание worktree остаётся в repo conveyor, открытие чата вынесено в Desktop handoff)","24: посредник (deep link регистрирует exact path перед thread fallback)","23: обратная связь (verified только после persisted read-back exact cwd/seed)"],"resolved":"fallback больше не ведёт к ручному поиску папки или второму worktree; проверка остаётся read-back based"}
-
-## 2026-06-01 16:44:44 — TRIZ_TRIGGER
-- Task ID: 20260601-161013-c5a1
-- Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
-- Title: починить автооткрытие codex чата для worktree
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["починить","автооткрытие","codex","worktree","coderules","evalspecs","goalseed","codexmemory","trizusagelog","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
-
-## 2026-06-01 16:42:40 — TRIZ_TRIGGER
-- Task ID: 20260601-163927-1ffe
-- Branch: codex/20260601-163927-1ffe-testovyy-worktree-autoopen
-- Title: тестовый worktree autoopen
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["тестовый","worktree","autoopen"],"matches":[{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"тестовый"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"тестовый"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
-
-## 2026-06-01 15:49:47 — TRIZ_TRIGGER
-- Task ID: 20260601-143235-c855
-- Branch: codex/20260601-143235-c855-skill-cleaner
-- Title: Skill Cleaner
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["skill","cleaner","coderules","evalspecs","goalseed","superpowersrouting","codexmemory","package","worktreestart","worktreestarttest","readme","skillcardtemplate","skillcards","skillcleanerrouting","skillcleaner","skillcleanertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
-
-## 2026-06-01 15:53:02 — TRIZ_APPLIED
-- Task ID: 20260601-143235-c855
-- Branch: codex/20260601-143235-c855-skill-cleaner
-- Title: Skill Cleaner
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: TRIZ-pass: противоречие между строгим persisted read-back автозапуска Codex и нестабильным parallel-test симптомом. Выбран принцип обратной связи и предварительного действия: не менять рабочую логику без устойчивой репродукции, подтвердить узкий и полный тестовый проход, затем продолжить штатный conveyor.
-- Details: {"applied_at":"2026-06-01 15:53:02"}
-
-## 2026-06-01 15:33:23 — TRIZ_TRIGGER
-- Task ID: 20260601-143114-87a5
-- Branch: codex/20260601-143114-87a5-webright
-- Title: Webright
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["webright","skills","initialskill","evalspecs","projectskilloptimizer","qaplaybook"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
-
-## 2026-06-01 11:19:28 — TRIZ_APPLIED
-- Task ID: 20260601-110423-0383
-- Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
-- Title: Fix npm audit vulnerabilities
-- Status: applied
-- Reasons: -
-- Summary: Применены принципы сегментации и обратной связи: audit fixes внесены только в package manifests/locks, generated backend/node_modules использован для runtime smoke и затем откатан из diff.
-- Details: {"applied_at":"2026-06-01 11:19:28"}
-
-## 2026-06-01 11:19:51 — TRIZ_TRIGGER
-- Task ID: 20260601-110423-0383
-- Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
-- Title: Fix npm audit vulnerabilities
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["audit","vulnerabilities","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"audit"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"audit"}]}}
-
-## 2026-06-01 14:02:18 — TRIZ_TRIGGER
-- Task ID: 20260601-105725-0d48
-- Branch: codex/20260601-105725-0d48-webright
-- Title: Webright
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["webright","qae2eisolated","components","crossprojectworkload","scenarios","calculatescenariometrics","schedule","calculateschedule","resourceallocation","helpers","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
-
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -3654,6 +3243,24 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["codex","coderules","codexoperatingplaybook","package","evalspecs","projectskilloptimizer","projectskilloptimizertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
 
+## 2026-06-01 11:19:28 — TRIZ_APPLIED
+- Task ID: 20260601-110423-0383
+- Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
+- Title: Fix npm audit vulnerabilities
+- Status: applied
+- Reasons: -
+- Summary: Применены принципы сегментации и обратной связи: audit fixes внесены только в package manifests/locks, generated backend/node_modules использован для runtime smoke и затем откатан из diff.
+- Details: {"applied_at":"2026-06-01 11:19:28"}
+
+## 2026-06-01 11:19:51 — TRIZ_TRIGGER
+- Task ID: 20260601-110423-0383
+- Branch: codex/20260601-110423-0383-fix-npm-audit-vulnerabilities
+- Title: Fix npm audit vulnerabilities
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["audit","vulnerabilities","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"audit"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"audit"}]}}
+
 ## 2026-06-01 13:05:00 — TRIZ_TRIGGER
 - Task ID: 20260601-124259-ca9d
 - Branch: codex/20260601-124259-ca9d-share-starter-rules-with-gantt-bb
@@ -3662,6 +3269,399 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","projectcontext","starterruleregistry","agents","claude","codexmemory","readme","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-06-01 14:02:18 — TRIZ_TRIGGER
+- Task ID: 20260601-105725-0d48
+- Branch: codex/20260601-105725-0d48-webright
+- Title: Webright
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["webright","qae2eisolated","components","crossprojectworkload","scenarios","calculatescenariometrics","schedule","calculateschedule","resourceallocation","helpers","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
+## 2026-06-01 15:33:23 — TRIZ_TRIGGER
+- Task ID: 20260601-143114-87a5
+- Branch: codex/20260601-143114-87a5-webright
+- Title: Webright
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["webright","skills","initialskill","evalspecs","projectskilloptimizer","qaplaybook"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
+
+## 2026-06-01 15:49:47 — TRIZ_TRIGGER
+- Task ID: 20260601-143235-c855
+- Branch: codex/20260601-143235-c855-skill-cleaner
+- Title: Skill Cleaner
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["skill","cleaner","coderules","evalspecs","goalseed","superpowersrouting","codexmemory","package","worktreestart","worktreestarttest","readme","skillcardtemplate","skillcards","skillcleanerrouting","skillcleaner","skillcleanertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-06-01 15:53:02 — TRIZ_APPLIED
+- Task ID: 20260601-143235-c855
+- Branch: codex/20260601-143235-c855-skill-cleaner
+- Title: Skill Cleaner
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: TRIZ-pass: противоречие между строгим persisted read-back автозапуска Codex и нестабильным parallel-test симптомом. Выбран принцип обратной связи и предварительного действия: не менять рабочую логику без устойчивой репродукции, подтвердить узкий и полный тестовый проход, затем продолжить штатный conveyor.
+- Details: {"applied_at":"2026-06-01 15:53:02"}
+
+## 2026-06-01 16:34:26 — TRIZ_APPLIED
+- Task ID: 20260601-161013-c5a1
+- Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- Title: починить автооткрытие codex чата для worktree
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: TRIZ-pass: противоречие между требованием открывать ровно созданный managed worktree в Codex Desktop и тем, что app-level fallback может создать второй worktree или оставить владельца в ручном выборе папки. Выбраны принципы сегментации и посредника: repo conveyor отвечает за branch/task state, `codex://new?path=<exact worktreePath>` регистрирует/выбирает точную папку в Desktop, а read-back остаётся единственным доказательством доставки seed.
+- Details: {"contradiction":"нужно автоматическое открытие нового чата без ручного поиска папки, но нельзя подменять task-state вторым unmanaged worktree","principles":["1: сегментация (создание worktree остаётся в repo conveyor, открытие чата вынесено в Desktop handoff)","24: посредник (deep link регистрирует exact path перед thread fallback)","23: обратная связь (verified только после persisted read-back exact cwd/seed)"],"resolved":"fallback больше не ведёт к ручному поиску папки или второму worktree; проверка остаётся read-back based"}
+
+## 2026-06-01 16:42:40 — TRIZ_TRIGGER
+- Task ID: 20260601-163927-1ffe
+- Branch: codex/20260601-163927-1ffe-testovyy-worktree-autoopen
+- Title: тестовый worktree autoopen
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["тестовый","worktree","autoopen"],"matches":[{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"тестовый"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"тестовый"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
+## 2026-06-01 16:44:44 — TRIZ_TRIGGER
+- Task ID: 20260601-161013-c5a1
+- Branch: codex/20260601-161013-c5a1-pochinit-avtootkrytie-codex-chata-dlya-worktree
+- Title: починить автооткрытие codex чата для worktree
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["починить","автооткрытие","codex","worktree","coderules","evalspecs","goalseed","codexmemory","trizusagelog","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+## 2026-06-03 12:03:33 — TRIZ_TRIGGER
+- Task ID: 20260603-114422-72bd
+- Branch: codex/20260603-114422-72bd-skill-governance-cards-and-description-compactio
+- Title: skill governance cards and description compaction
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["skill","governance","cards","description","compaction","skillcards","codexcodebasereconad3e9ed8","codexghaddresscommentse39a93f1","codexghfixcif2eb9ea4","codexpluginbrowsercontrolinappbrowser62a33386","codexpluginchromecontrolchrome9d92ff7c","codexplugincoderabbitcodereviewa216ed48","codexplugincodexsecurityattackpathanalysisa4109c84","codexplugincodexsecuritydeepsecurityscanf40a82da","codexplugincodexsecurityfindingdiscoveryd8d01b1d","codexplugincodexsecurityfixfinding480e8e7a","codexplugincodexsecuritysecuritydiffscan4942193b","codexplugincodexsecuritysecurityscan7e667db7","codexplugincodexsecuritythreatmodelea150bf3","codexplugincodexsecurityvalidation48b3215e","codexplugindocumentsdocumentsb9cf69d7","codexpluginfigmafigmacodeconnect0336128e","codexpluginfigmafigmacreatenewfile082f2882","codexpluginfigmafigmageneratedesign658d3b26","codexpluginfigmafigmageneratediagram227f36b9","codexpluginfigmafigmageneratelibrary2f3c08cb","codexpluginfigmafigmauseef07adcf","codexpluginfigmafigmausefigjamfd4eba54","codexpluginfigmafigmauseslidese6ff80e0","codexpluginpresentationspresentations43d9498b"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"governance"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"governance"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"governance"}]}}
+
+## 2026-06-03 16:17:11 — TRIZ_TRIGGER
+- Task ID: 20260603-140010-58da
+- Branch: codex/20260603-140010-58da-weekly-plan
+- Title: weekly план
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["weekly","components","weeklyreportpanel","initialstate","reports","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"weekly"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"reports"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"components"}]}}
+
+## 2026-06-03 16:57:58 — TRIZ_TRIGGER
+- Task ID: 20260603-153153-95e2
+- Branch: codex/20260603-153153-95e2-import-td-bagi
+- Title: импорт TD баги
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","budget","actualhourstest","actualhours","import","timedoctorimportplannertest","timedoctorimportplanner","202606031551tdliteralresourcematch","timedoctorparentactualrepairtest","timedoctorparentactualrepair"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"budget"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+## 2026-06-05 14:18:59 — TRIZ_TRIGGER
+- Task ID: 20260605-131443-efd0
+- Branch: codex/20260605-131443-efd0-vizual-gant
+- Title: визуал гант
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуал","projectviewstatetest","projectviewstate","workspacestore","model","pageganttuitest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+## 2026-06-05 14:21:49 — TRIZ_TRIGGER
+- Task ID: 20260605-123212-35fa
+- Branch: codex/20260605-123212-35fa-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplannertest","timedoctorimportplanner","timedoctortitlerulestest","timedoctortitlerules","202606051341tdslidesmatch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-06-05 14:55:30 — TRIZ_APPLIED
+- Task ID: 20260605-131443-efd0
+- Branch: codex/20260605-131443-efd0-vizual-gant
+- Title: визуал гант
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: TRIZ: исправлен общий seam Time Doctor import planner вместо локального UI-обхода; строки без кандидатов теперь явно создают новую задачу, recurring Daily остается ручным выбором, регрессии закрыты unit guards и browser smoke.
+- Details: {"applied_at":"2026-06-05 14:55:30"}
+
+## 2026-06-09 10:09:47 — TRIZ_APPLIED
+- Task ID: 20260609-095421-9de2
+- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- Title: Nightly QA recovery system
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Split the recurring nightly failure into two separate recovery seams: CI CLI compatibility and local native backend dependency recovery.
+- Details: {"principle":"separation_by_condition","contradiction":"Nightly QA must be strict enough to fail real regressions, but resilient enough to repair stale local/generated dependency state before deterministic checks.","resolution":["Replace stale Vitest --poolOptions flag with current Vitest 4 worker controls in qa:perf:critical.","Make backend dependency preflight instantiate better-sqlite3 with an in-memory database, because require-only checks miss native ABI drift.","Route qa:agent through the same backend-aware dependency preflight so full QA can recover before running backend contracts and SQLite-backed tests."],"verification":["npm run qa:perf:critical PASS","npm run qa:e2e:nightly PASS","npm run qa:nightly PASS","npm run qa:agent PASS"]}
+
+## 2026-06-09 10:09:47 — TRIZ_TRIGGER
+- Task ID: 20260609-095421-9de2
+- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- Title: Nightly QA recovery system
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Daily `qa-nightly.yml` failures repeated from 2026-06-01 through 2026-06-09 after last green run on 2026-05-31.
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["qa-nightly","qa:perf:critical","qa:agent","dependency-preflight","better-sqlite3","vitest"],"matches":[{"source":"GitHub Actions qa-nightly.yml runs","token":"qa-nightly"},{"source":"package.json qa:perf:critical","token":"qa:perf:critical"},{"source":"scripts/dependency-preflight.mjs","token":"better-sqlite3"},{"source":"scripts/deterministic-feedback-loop.mjs","token":"qa:agent"}]}}
+
+## 2026-06-09 13:44:32 — TRIZ_TRIGGER
+- Task ID: 20260609-095421-9de2
+- Branch: codex/20260609-095421-9de2-nightly-qa-recovery-system
+- Title: Nightly QA recovery system
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","recovery","system"],"matches":[{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"recovery"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"system"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"system"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"system"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"system"}]}}
+
+## 2026-06-19 12:26:32 — TRIZ_TRIGGER
+- Task ID: 20260619-121010-47a8
+- Branch: codex/20260619-121010-47a8-dorabotki-byudzhet
+- Title: доработки бюджет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["доработки","бюджет","gantt","timelinebudget","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-06-23 12:00:26 — TRIZ_TRIGGER
+- Task ID: 20260623-115456-0be2
+- Branch: codex/20260623-115456-0be2-ispravit-perekrytie-dat-v-taymlayne
+- Title: исправить перекрытие дат в таймлайне
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","перекрытие","таймлайне","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"перекрытие"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"таймлайне"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"таймлайне"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"таймлайне"}]}}
+
+## 2026-07-13 17:01:20 — TRIZ_TRIGGER
+- Task ID: 20260713-164311-c770
+- Branch: codex/20260713-164311-c770-job-story-plan-format
+- Title: job story plan format
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["story","format"],"matches":[{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"story"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"story"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"story"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"format"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"story"}]}}
+
+## 2026-07-14 10:43:36 — TRIZ_TRIGGER
+- Task ID: 20260713-175555-64bd
+- Branch: codex/20260713-175555-64bd-ispravit-post-commit-qa-hvosty-konveyera
+- Title: исправить post-commit QA хвосты конвейера
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","хвосты","конвейера","coderules","qaplaybook","agents","worktreedocconflicts","worktreedocconflictstest","worktreefinishcoreintegrationtest","worktreefinishcore","worktreemergemain","worktreemergemaintest","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","evalspecs","postcommitconveyorresidue"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"}]}}
+
+## 2026-07-17 — Starter rule-share catch-up (gantt-bb)
+
+- Trigger: не сработал на pre-finish deterministic QA.
+- TRIZ-вклад: не применялось; импорт ограничен exact missing-list и не меняет downstream product identity.
+- Повторная проверка обязательна после canonical task QA/finish; при `TRIZ_TRIGGER` нужно добавить `TRIZ_APPLIED` до закрытия task.
+
+## 2026-07-17 13:29:47 — TRIZ_TRIGGER
+- Task ID: 20260717-124336-80b2
+- Branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","trizusagelog","readme","202607171255sharestarterrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-07-17 13:30:57 — TRIZ_APPLIED
+- Task ID: 20260717-124336-80b2
+- Branch: codex/20260717-124336-80b2-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделили переносимый baseline и уникальную identity проекта; stable rule id и exact missing-list ограничили import; registry и full QA служат guard; preview tsconfig residue исключён из task commit.
+- Details: {"applied_at":"2026-07-17 13:30:57"}
+
+## 2026-07-17T10:30:05.161Z 20260717-124336-80b2 — TRIZ_APPLIED
+
+- **Триггеры:** `historical_recurrence`.
+- **Противоречие:** reusable baseline должен одинаково действовать во всех canonical/mirror surfaces, но downstream product identity, adapters, profiles и local/private state должны остаться уникальными и неизменными.
+- **Принципы:** разделение по объекту, посредник, копирование и предварительное ограничение.
+- **Решение:** exact missing-list отделён от present/partial rules; stable registry id служит посредником; переносимые формулировки копируются только в заявленные существующие surfaces; product charter получает только отдельный identity guard, когда он есть в target contract.
+- **Что устранено:** исключены bulk-copy чужой product identity, повторный импорт present rules и скрытое смешивание operational/local state с governance.
+- **Guard/evidence:** registry/required-fragment check, downstream full QA, canonical task finish и повторный outbound scan.
+- **Fallback/долг:** отсутствующие downstream skill/template surfaces не создаются автоматически; code seam обновлён только там, где exact missing rule не был реализован поведением.
+
+## 2026-07-20 12:45:30 — TRIZ_TRIGGER
+- Task ID: 20260720-123357-76ed
+- Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
+- Title: Эквивалентность main перед cleanup
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["эквивалентность","перед","cleanup","coderules","projectcontext","qaplaybook","agents","claude","package","finishprofile","finishruntimeverify"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перед"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"перед"}]}}
+
+## 2026-07-20 12:47:00 — TRIZ_APPLIED
+- Task ID: 20260720-123357-76ed
+- Branch: codex/20260720-123357-76ed-ekvivalentnost-main-pered-cleanup
+- Status: applied
+- Reasons: historical_recurrence, cross-module finish/runtime boundary
+- Summary: разделить reusable cleanup invariant и project-owned runtime verification.
+- Details: `finish-profile` объявляет SQLite как local-only state; pre/post hook проверяет canonical-main source, наличие DB и API contracts, не выполняя production migration/restart.
+
+## 2026-07-20 16:41:30 — TRIZ_TRIGGER
+- Task ID: 20260720-132003-b1b9
+- Branch: codex/20260720-132003-b1b9-structured-access-rule-import
+- Title: Structured access rule import
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["structured","access","import","coderules","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","qaimplementationlog","readme","connectionaccesspolicy","evalspecs","structuredaccesspolicy","202607201320structuredaccessruleimport","connectionaccesspolicytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-07-20 16:59:11 — TRIZ_TRIGGER
+- Task ID: 20260720-165246-f735
+- Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
+- Title: устранение актуальных dev-уязвимостей
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["устранение","актуальных","уязвимостей","qaplaybook","agents","codexmemory","packagelock","package","securitygate","securitygatetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-07-20 17:00:49 — TRIZ_APPLIED
+- Task ID: 20260720-165246-f735
+- Branch: codex/20260720-165246-f735-ustranenie-aktualnyh-dev-uyazvimostey
+- Title: устранение актуальных dev-уязвимостей
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы 1 (сегментация), 10 (предварительное действие) и 23 (обратная связь): production-only evidence сохранён отдельно, весь исполняемый root dev/tooling graph обновлён совместимыми версиями после clean install, а полный high/critical audit и behavior-test теперь предотвращают повторение без major-upgrade и без ослабления QA.
+- Details: {"applied_at":"2026-07-20 17:00:49"}
+
+## 2026-07-20 17:05:35 — TRIZ_TRIGGER
+- Task ID: 20260720-170346-74ba
+- Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
+- Title: исправить pre-commit preview residue
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","commit","preview","residue","worktreeoperationaldocs","worktreeoperationaldocstest","tsconfig"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"commit"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"commit"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"commit"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"commit"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"commit"}]}}
+
+## 2026-07-20 17:08:40 — TRIZ_APPLIED
+- Task ID: 20260720-170346-74ba
+- Branch: codex/20260720-170346-74ba-ispravit-pre-commit-preview-residue
+- Title: исправить pre-commit preview residue
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы 24 (посредник) и 2 (вынесение): semantic preview classifier перенесён на pre-commit boundary и отделяет только task-specific generated paths от реальных tsconfig-изменений; canonical wildcard сохраняет preview types без накопления residue, а любой non-preview drift остаётся видимым и не скрывается.
+- Details: {"applied_at":"2026-07-20 17:08:40"}
+
+## 2026-07-20 18:37:49 — TRIZ_TRIGGER
+- Task ID: 20260720-181636-7788
+- Branch: codex/20260720-181636-7788-goal-seed-staged-handoff-rules
+- Title: Goal Seed staged handoff rules
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["staged","handoff","rules","coderules","evalspecs","goalseed","projectcontext","qaplaybook","starterruleregistry","agents","claude","codexmemory","readme","worktreestart","worktreestarttest","20260720goalseedstagedhandoffrules"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-07-21 10:25:00 — TRIZ_TRIGGER
+- Task ID: 20260721-101236-a57d
+- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Новый high advisory повторил класс nightly security drift через сутки после полного dev/tooling audit hardening.
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["qa-nightly","security","advisory","brace-expansion","dev-tooling"],"matches":[{"source":"Docs/qa-implementation-log.md 2026-07-20 dev vulnerabilities","token":"dev-tooling"},{"source":"CODEX_MEMORY.md 2026-04-15 Next advisory","token":"advisory"}]}}
+
+## 2026-07-21 10:25:30 — TRIZ_APPLIED
+- Task ID: 20260721-101236-a57d
+- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип 3 «локальное качество» / separation by condition: несовместимые major-линии `brace-expansion` исправлены независимыми nested overrides, а ключ `"."` сохранил прежние parent pins `minimatch`, поэтому строгий audit восстановлен без обновления основного tooling stack.
+- Details: {"applied_at":"2026-07-21 10:25:30","verification":["npm ls brace-expansion --all","npm run qa:security","npm run qa:nightly"]}
+
+## 2026-07-21 10:32:45 — TRIZ_TRIGGER
+- Task ID: 20260721-101236-a57d
+- Branch: codex/20260721-101236-a57d-ispravit-qa-nightly-brace-expansion-security-adv
+- Title: Исправить QA Nightly brace-expansion security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","brace","expansion","security","advisory","codexmemory","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+## 2026-07-21 16:36:40 — TRIZ_TRIGGER
+- Task ID: 20260721-160503-b476
+- Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
+- Title: Исправить расхождение Budget после импорта Time Doctor
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","расхождение","budget","после","импорта","doctor","pagebudgetuitest","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"после"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"после"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"после"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"после"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"после"}]}}
+
+## 2026-07-21 18:10:50 — TRIZ_APPLIED
+- Task ID: 20260721-160503-b476
+- Branch: codex/20260721-160503-b476-ispravit-rashozhdenie-budget-posle-importa-time
+- Title: Исправить расхождение Budget после импорта Time Doctor
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Budget включён в общий planned-load worker; silent fallback заменён явными pending/refreshing/error состояниями, а регрессия закрыта unit и browser guard.
+- Details: {"applied_at":"2026-07-21 18:10:50"}
+
+## 2026-07-22 11:25:39 — TRIZ_TRIGGER
+- Task ID: 20260722-111746-0493
+- Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
+- Title: Исправить QA Nightly sharp security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","sharp","security","advisory","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+## 2026-07-22 11:36:53 — TRIZ_APPLIED
+- Task ID: 20260722-111746-0493
+- Branch: codex/20260722-111746-0493-ispravit-qa-nightly-sharp-security-advisory
+- Title: Исправить QA Nightly sharp security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип separation by condition: override ограничен веткой next@16.2.6 -> sharp@0.35.3; downgrade Next и ослабление security gate исключены; совместимость подтверждена clean install, native transform, full nightly и qa:agent.
+- Details: {"applied_at":"2026-07-22 11:36:53","verification":["clean install","sharp native transform","qa:security","qa:nightly","qa:agent"]}
+
+## 2026-07-23 14:59:31 — TRIZ_TRIGGER
+- Task ID: 20260723-143941-db1b
+- Branch: codex/20260723-143941-db1b-qa-night
+- Title: qa night
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","codexmemory","qaimplementationlog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-07-23 15:14:26 — TRIZ_TRIGGER
+- Task ID: 20260722-174218-e8a5
+- Branch: codex/20260722-174218-e8a5-melkie-pravki
+- Title: мелкие правки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелкие","правки","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"правки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"правки"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"правки"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"правки"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"правки"}]}}
+
+## 2026-07-23 15:14:45 — TRIZ_APPLIED
+- Task ID: 20260723-143941-db1b
+- Branch: codex/20260723-143941-db1b-qa-night
+- Title: qa night
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип разделения по условиям: exact parent selector обновлён вместе с Next 16.2.11, поэтому patched framework сохраняет sharp 0.35.3; audit suppression и blind Next-only bump исключены; clean install, full nightly browser QA и qa:agent PASS.
+- Details: {"applied_at":"2026-07-23 15:14:45"}
+
+## 2026-07-24 10:18:00 — TRIZ_APPLIED
+- Task ID: 20260724-101020-ba6b
+- Branch: codex/20260724-101020-ba6b-qa-night
+- Title: qa night
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Строгий blocking security gate оставлен неизменным, текущий PostCSS advisory закрыт минимальным безопасным override, а повторяющаяся ручная диагностика отделена во времени и по функции в ежедневный read-only post-check после QA Nightly.
+- Details: {"runId":"30070002625","advisory":"GHSA-6g55-p6wh-862q","dependency":"postcss","from":"8.5.10","to":"8.5.12","automationId":"ganttbb-qa-nightly-post-check"}
+
+## 2026-07-24 10:48:58 — TRIZ_TRIGGER
+- Task ID: 20260724-101020-ba6b
+- Branch: codex/20260724-101020-ba6b-qa-night
+- Title: qa night
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["night","qaimplementationlog","trizusagelog","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
 
 ## Формат записи
 

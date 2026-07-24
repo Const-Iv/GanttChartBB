@@ -1,0 +1,26 @@
+{
+  "resources": [{ "id": "res-1", "maxUnits": 40 }],
+  "resourceLoads": [{
+    "id": "load-1",
+    "resourceId": "res-1",
+    "effectiveDate": "2026-03-01T00:00:00.000Z",
+    "maxUnits": 30
+  }],
+  "resourceCalendars": [{
+    "resourceId": "res-1",
+    "workingDays": [1, 2, 3, 4, 5],
+    "workingHoursPerDay": 8,
+    "exceptions": [{
+      "id": "vacation-1",
+      "startDate": "2026-03-18T00:00:00.000Z",
+      "endDate": "2026-03-19T00:00:00.000Z",
+      "type": "vacation"
+    }]
+  }],
+  "expectations": {
+    "2026-03-16": 6,
+    "2026-03-18": 0,
+    "2026-03-19": 0,
+    "2026-03-22": 0
+  }
+}

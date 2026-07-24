@@ -915,8 +915,8 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(keyMetricsPanel.getByText("Анализ ключевых метрик")).toBeVisible();
     await keyMetricsPanel.getByTestId("key-metrics-period-kind").selectOption("cycle");
     await expect(keyMetricsPanel.getByTestId("key-metrics-period-kind")).toHaveValue("cycle");
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Прогресс" })).toBeVisible();
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Стоимость 1%" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Плановая доля объёма" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Плановая стоимость 1%" })).toBeVisible();
     await expect(keyMetricsPanel).toContainText("➡️");
   });
 });
@@ -934,7 +934,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       const progressSummary = page.getByTestId("project-header-progress-summary");
       const maxExpectedHeaderHeight = width >= 1024 ? 104 : 128;
       await expect(progressSummary).toBeVisible();
-      await expect(progressSummary.getByText("Прогресс")).toBeVisible();
+      await expect(progressSummary.getByText("Готовность работ")).toBeVisible();
       await expect(progressSummary.getByText("Время")).toBeVisible();
       await expect(progressSummary.getByText("Дельта")).toBeVisible();
       await expect(header.getByRole("button", { name: "Save" })).toBeVisible();
@@ -1348,7 +1348,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
   });
 });
 
-test("PR smoke: time doctor daily import defaults to new done task but stays editable", async ({ page, request }) => {
+test("PR smoke: time doctor daily import keeps completion opt-in and editable", async ({ page, request }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1513,6 +1513,8 @@ test("PR smoke: time doctor daily import defaults to new done task but stays edi
       .toContainEqual(expect.stringContaining("Daily"));
 
     const completionCheckbox = dailyCard.getByLabel("Завершить задачу");
+    await expect(completionCheckbox).not.toBeChecked();
+    await completionCheckbox.check();
     await expect(completionCheckbox).toBeChecked();
     await completionCheckbox.uncheck();
     await expect(completionCheckbox).not.toBeChecked();

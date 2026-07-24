@@ -70,7 +70,7 @@ export const buildProgressRollup = (tasks: Task[], workNorms: WorkNorm[]): Progr
   };
 };
 
-const getDescendantLeafTasks = (tasks: Task[], parentId: string) => {
+export const getDescendantLeafTasks = (tasks: Task[], parentId: string) => {
   const childrenByParentId = new Map<string, Task[]>();
   tasks.forEach((task) => {
     if (!task.parentId) return;

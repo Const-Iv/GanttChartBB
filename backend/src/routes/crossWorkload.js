@@ -1,12 +1,11 @@
 const express = require("express");
 const { listProjects, loadProjectState } = require("../db");
 const taskLoadModel = require("../lib/taskLoadModel");
+const { createResourceDailyCapacityResolver } = require("../lib/resourceCapacity");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 
 const router = express.Router();
-
-const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 
 /**
  * Build a deterministic match key for a resource across projects.
@@ -49,62 +48,6 @@ const enumerateDays = (from, to) => {
     d.setDate(d.getDate() + 1);
   }
   return days;
-};
-
-/**
- * Find the effective entry from a sorted-by-date list for a given date.
- */
-const findEffectiveEntry = (entries, dateKey) => {
-  let best = null;
-  for (const entry of entries) {
-    const ed = toDateKey(entry.effectiveDate);
-    if (ed && ed <= dateKey) {
-      if (!best || ed > toDateKey(best.effectiveDate)) {
-        best = entry;
-      }
-    }
-  }
-  return best;
-};
-
-/**
- * Resolve daily capacity (hours) for a resource on a specific date.
- */
-const resolveCapacity = (resource, dateKey, resourceLoads, resourceCalendars) => {
-  const calendar = resourceCalendars.find((c) => c.resourceId === resource.id);
-  const workingDays = calendar?.workingDays || DEFAULT_WORKING_DAYS;
-
-  // Check if this date's day-of-week is a working day
-  const date = new Date(dateKey + "T00:00:00");
-  const dow = date.getDay(); // 0=Sun, 1=Mon, ...
-  const isWorkingDay = workingDays.includes(dow);
-
-  // Check exceptions
-  const exceptions = calendar?.exceptions || [];
-  for (const ex of exceptions) {
-    const exDate = toDateKey(ex.date);
-    if (exDate === dateKey) {
-      if (ex.type === "vacation" || ex.type === "sick" || ex.type === "dayoff") {
-        return 0;
-      }
-      if (ex.type === "workday" && !isWorkingDay) {
-        // Override non-working day as working
-        break;
-      }
-    }
-  }
-
-  if (!isWorkingDay) return 0;
-
-  // Weekly hours from resource or load override
-  let weeklyHours = resource.maxUnits ?? 40;
-  const loadsForResource = (resourceLoads || []).filter((e) => e.resourceId === resource.id);
-  const matched = findEffectiveEntry(loadsForResource, dateKey);
-  if (matched && typeof matched.maxUnits === "number") {
-    weeklyHours = matched.maxUnits;
-  }
-
-  return workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
 };
 
 /**
@@ -212,6 +155,11 @@ router.get("/", (req, res) => {
       projectList.push({ id: project.id, name: state.projectName || project.name });
 
       const { resources, assignments, tasksData, resourceCalendars, resourceLoads, groups } = state;
+      const resolveCapacity = createResourceDailyCapacityResolver({
+        resources,
+        resourceLoads,
+        resourceCalendars,
+      });
       const workNormByTaskTypeId = new Map((state.workNorms || []).map((norm) => [norm.taskTypeId, norm]));
       const taskById = new Map();
       for (const task of tasksData) {
@@ -245,7 +193,7 @@ router.get("/", (req, res) => {
 
         // Build capacity for each day (use max capacity across projects)
         for (const dateKey of allDays) {
-          const cap = resolveCapacity(resource, dateKey, resourceLoads, resourceCalendars);
+          const cap = resolveCapacity(resource.id, dateKey);
           employee.dailyCapacity[dateKey] = Math.max(employee.dailyCapacity[dateKey] || 0, cap);
         }
 

@@ -20,6 +20,7 @@ import type {
 } from "@/lib/types";
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { formatWorkHours } from "@/lib/workHoursFormat";
+import { buildScenarioMethodologyScopeFingerprint } from "@/lib/scenarios/methodologyProtocol";
 
 export type TopMetric = "balance" | "duration" | "budget" | "cost_per_percent";
 
@@ -96,6 +97,21 @@ export type ScenarioComparisonRow = {
   bottleneckInsights: ScenarioBottleneckInsight[];
   teamHealthScore: number;
   delta: ScenarioDelta;
+  forecastLedger: ForecastLedger;
+};
+
+export type ForecastLedger = {
+  scenarioId: string;
+  scopeHash: string;
+  inputRevision: string;
+  formulaVersion: "forecast-ledger/v1";
+  plannedHours: number;
+  laborCost: number;
+  serviceCost: number;
+  totalCost: number;
+  costPerPercent: number;
+  completeness: "complete" | "partial";
+  costSource: "cycle-budget" | "dated-schedule" | "estimated-start-rate";
 };
 
 export type ScenarioComparisonInputItem = {
@@ -669,6 +685,25 @@ export const buildScenarioComparisonRow = (
   const recurringServiceCost =
     cycleBudgetTotals?.serviceCost ?? cashFlow.reduce((sum, month) => sum + month.serviceCost, 0);
   const totalBudget = cycleBudgetTotals?.totalCost ?? laborCost + recurringServiceCost;
+  const scopeHash = buildScenarioMethodologyScopeFingerprint(lines).hash;
+  const inputRevision = calculatedSchedule?.inputHash || scopeHash;
+  const forecastLedger: ForecastLedger = {
+    scenarioId,
+    scopeHash,
+    inputRevision,
+    formulaVersion: "forecast-ledger/v1",
+    plannedHours: metrics.totalHours,
+    laborCost,
+    serviceCost: recurringServiceCost,
+    totalCost: totalBudget,
+    costPerPercent: totalBudget / 100,
+    completeness: resolvedLines.some(item => item.hours > 0 && !item.resolvedResource) ? "partial" : "complete",
+    costSource: cycleBudgetTotals
+      ? "cycle-budget"
+      : calculatedSchedule
+        ? "dated-schedule"
+        : "estimated-start-rate",
+  };
   const totalHeadcount = roleBreakdown.reduce((sum, role) => sum + role.headcount, 0);
   const totalWeeklyLoadHours = roleBreakdown.reduce((sum, role) => sum + role.currentWeeklyCapacityHours, 0);
   const totalWeeklyCapacityCost = roleBreakdown.reduce((sum, role) => sum + role.weeklyCapacityCost, 0);
@@ -690,12 +725,12 @@ export const buildScenarioComparisonRow = (
     finishDate,
     durationDays,
     calendarDays,
-    totalHours: metrics.totalHours,
-    laborCost,
+    totalHours: forecastLedger.plannedHours,
+    laborCost: forecastLedger.laborCost,
     teamCapacityCost,
-    recurringServiceCost,
-    totalBudget,
-    costPerPercent: totalBudget / 100,
+    recurringServiceCost: forecastLedger.serviceCost,
+    totalBudget: forecastLedger.totalCost,
+    costPerPercent: forecastLedger.costPerPercent,
     balanceScore: 0,
     roleBreakdown,
     cashFlow,
@@ -708,6 +743,7 @@ export const buildScenarioComparisonRow = (
     bottleneckInsights,
     teamHealthScore,
     delta: createZeroDelta(),
+    forecastLedger,
   };
 };
 
@@ -736,8 +772,12 @@ export const buildScenarioComparisonRows = (
     });
   });
 
-  const withScores = computeBalanceScores(rows);
-  const baselineId = baselineScenarioId ?? withScores[0]?.scenarioId ?? null;
+  const requestedBaseline = rows.find(row => row.scenarioId === baselineScenarioId) ?? rows[0] ?? null;
+  const comparableRows = requestedBaseline
+    ? rows.filter(row => row.forecastLedger.scopeHash === requestedBaseline.forecastLedger.scopeHash)
+    : [];
+  const withScores = computeBalanceScores(comparableRows);
+  const baselineId = requestedBaseline?.scenarioId ?? null;
   return attachDeltas(withScores, baselineId);
 };
 

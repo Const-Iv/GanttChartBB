@@ -503,4 +503,53 @@ describe("paymentImportPlanner", () => {
     expect(result.resourcePaymentsNext).toHaveLength(1);
     expect(result.resourcePaymentsNext[0]?.amount).toBe(150);
   });
+
+  it("разделяет payment-only и RateFact/master-data effects", () => {
+    const csvText = [
+      "ФИО сотрудника,Должность,Период,Код проекта,Название проекта,Ставка в час,Время,Сумма в дол",
+      "Анна Иванова,Project Manager,ФОТ 15.04-28.04.2026,2025-BB-01,MBA Rus,75,2:00:00,150",
+    ].join("\n");
+    const existingPayments: ResourcePayment[] = [];
+    const preview = buildPaymentImportPreview({
+      csvText,
+      fileName: "payments.csv",
+      resources,
+      roles,
+      resourceRates,
+    });
+
+    const paymentOnly = buildPaymentImportResult({
+      preview,
+      existingPayments,
+      mode: "append",
+      resources,
+      roles,
+      resourceRates,
+      resourceLoads: [],
+      resourceCalendars: [],
+      effects: { payments: true, rates: false, masterData: false },
+    });
+
+    expect(paymentOnly.resourcePaymentsNext).toHaveLength(1);
+    expect(paymentOnly.resourceRatesNext).toEqual(resourceRates);
+    expect(paymentOnly.resourcesNext).toEqual(resources);
+    expect(paymentOnly.rolesNext).toEqual(roles);
+    expect(paymentOnly.resourceLoadsNext).toEqual([]);
+    expect(paymentOnly.resourceCalendarsNext).toEqual([]);
+
+    const masterDataOnly = buildPaymentImportResult({
+      preview,
+      existingPayments,
+      mode: "append",
+      resources,
+      roles,
+      resourceRates,
+      resourceLoads: [],
+      resourceCalendars: [],
+      effects: { payments: false, rates: true, masterData: true },
+    });
+
+    expect(masterDataOnly.resourcePaymentsNext).toEqual(existingPayments);
+    expect(masterDataOnly.resourceRatesNext.some(entry => entry.hourlyRate === 75)).toBe(true);
+  });
 });

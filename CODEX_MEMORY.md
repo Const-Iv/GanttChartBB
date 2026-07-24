@@ -106,7 +106,6 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
-
 Template:
 - Date:
 - Context:
@@ -115,12 +114,6 @@ Template:
 - Verification check:
 
 Entries:
-
-- 2026-07-23
-  - Context: `QA Nightly` стал красным на неизменившемся `next@16.2.6` graph после disclosure нового пакета Next.js advisories; прямой bump до `16.2.11` в dry-run одновременно снимал текущий finding и возвращал `sharp@0.34.5`, потому что вчерашний override был привязан к exact parent `next@16.2.6`.
-  - Root cause pattern: Version-scoped child security overrides безопасно локализуют несовместимую ветку, но framework patch меняет parent identity; обновление только direct dependency делает прежнюю child-защиту неактивной и может повторно открыть недавно закрытый advisory.
-  - Prevention rule: При каждом exact parent bump сначала проверять все parent-scoped overrides, переносить только релевантные selectors на новую версию и отклонять dry-run, который downgrade'ит patched child graph; после этого обязательны clean install, `npm ls`, full-root security, browser nightly и closing QA.
-  - Verification check: `npm ls next eslint-config-next sharp --all` показывает `16.2.11 / 16.2.11 / 0.35.3`, `npm run qa:security`, `npm run qa:nightly` и `npm run qa:agent` PASS.
 
 - 2026-07-21
   - Context: `QA Nightly` стал красным через сутки после полного dev/tooling audit hardening, потому что npm registry опубликовал новый high advisory для двух транзитивных `brace-expansion` major-линий.
@@ -1121,7 +1114,6 @@ Entries:
 
 
 
-
 Template:
 - Date:
 - Task:
@@ -1130,12 +1122,6 @@ Template:
 - Follow-up:
 
 Entries:
-
-- 2026-07-23
-  - Task: Restore QA Nightly after the Next.js 16.2.11 security advisory without reopening the Sharp advisory fixed the previous day.
-  - Decision: Upgraded exact `next`/`eslint-config-next` pins to `16.2.11`, moved the version-scoped `sharp@0.35.3` override to parent `next@16.2.11`, regenerated the lockfile and verified the clean physical tree through full browser nightly and closing QA.
-  - Impact: Root production/dev audit is `high=0`, `critical=0`; isolated App Router QA, `44/44` contracts, critical coverage/performance, `793` tests and static production build pass without UI/API/backend/DB/config changes.
-  - Follow-up: Finish/publish through the managed conveyor, then require GitHub `QA Nightly` read-back on the published main SHA before calling the remote incident closed.
 
 - 2026-07-17: из new-project-starter@a5a004a12c0fba151031b337db12a25bbcb36790 импортированы только approved missing reusable rules для gantt-bb; product charter identity, adapters, profiles и local/private state не менялись.
 
