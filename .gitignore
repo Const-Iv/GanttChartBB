@@ -25,6 +25,7 @@
 .DS_Store
 *.pem
 tmp/
+runtime/preserved-worktree-artifacts/
 
 # debug
 npm-debug.log*

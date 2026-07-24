@@ -14,6 +14,7 @@ import {
   parseChangedFilesFromPorcelain,
   pruneEmptyManagedTaskContainers,
   removeTaskWorktreeContainer,
+  resolveTaskWorktreeContainerPath,
   TASK_HISTORY_PATH,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
@@ -49,6 +50,11 @@ import {
   syncOperationalDocs,
 } from "./worktree-operational-docs.mjs";
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
+import { proveSuccessorCleanupLineage } from "./worktree-successor-equivalence.mjs";
+import {
+  prepareLocalOnlyInventory,
+  verifyPreservedLocalOnlyInventory,
+} from "./worktree-local-only-inventory.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
@@ -97,6 +103,9 @@ const parseArgs = (argv) => {
     publishMain: null,
     cleanup: null,
     branch: null,
+    taskId: null,
+    successorCommit: null,
+    preserveLocalOnly: [],
     maxAttempts: 3,
     type: null,
     description: null,
@@ -119,6 +128,21 @@ const parseArgs = (argv) => {
     }
     if (arg === "--branch") {
       parsed.branch = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--task-id") {
+      parsed.taskId = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--successor-commit") {
+      parsed.successorCommit = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--preserve-local-only") {
+      parsed.preserveLocalOnly.push(argv[i + 1] ?? "");
       i += 1;
       continue;
     }
@@ -174,6 +198,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes --branch codex/<task-branch>");
+  console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-commit <sha> --cleanup 1 --preserve-local-only <path>");
   console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
@@ -293,6 +318,7 @@ const resolveMainResumeCandidates = ({ commonDir, mode }) => {
  *   commonDir: string,
  *   currentBranch: string,
  *   requestedBranch?: string | null,
+ *   requestedTaskId?: string | null,
  *   cleanupDecision?: string | null,
  *   publishMain?: string | null,
  * }} input
@@ -301,11 +327,13 @@ const resolveFinishTaskState = ({
   commonDir,
   currentBranch,
   requestedBranch = null,
+  requestedTaskId = null,
   cleanupDecision = null,
   publishMain = null,
 }) => {
   const resumeMode = cleanupDecision ? "cleanup" : (publishMain === "retry" ? "publish" : null);
   const normalizedRequestedBranch = typeof requestedBranch === "string" ? requestedBranch.trim() : "";
+  const normalizedRequestedTaskId = typeof requestedTaskId === "string" ? requestedTaskId.trim() : "";
 
   if (currentBranch !== "main") {
     assertSupportedTaskBranch(currentBranch);
@@ -315,10 +343,14 @@ const resolveFinishTaskState = ({
       );
     }
     const statePath = resolveStatePath(commonDir, currentBranch);
+    const state = loadState(statePath);
+    if (normalizedRequestedTaskId && state?.taskId !== normalizedRequestedTaskId) {
+      throw new Error(`--task-id ${normalizedRequestedTaskId} does not match current task ${state?.taskId ?? "unknown"}.`);
+    }
     return {
       branch: currentBranch,
       statePath,
-      state: loadState(statePath),
+      state,
       resumedFromMain: false,
     };
   }
@@ -329,13 +361,22 @@ const resolveFinishTaskState = ({
     );
   }
 
-  if (normalizedRequestedBranch) {
-    assertSupportedTaskBranch(normalizedRequestedBranch);
-    const statePath = resolveStatePath(commonDir, normalizedRequestedBranch);
+  if (normalizedRequestedBranch || normalizedRequestedTaskId) {
+    const records = loadTaskStateRecords(commonDir);
+    const matches = records.filter((record) =>
+      (!normalizedRequestedBranch || record.state.branch === normalizedRequestedBranch) &&
+      (!normalizedRequestedTaskId || record.state.taskId === normalizedRequestedTaskId));
+    if (matches.length !== 1) {
+      throw new Error(
+        `Не найден единственный task state для branch=${normalizedRequestedBranch || "-"}, taskId=${normalizedRequestedTaskId || "-"}.`,
+      );
+    }
+    const selected = matches[0];
+    assertSupportedTaskBranch(selected.state.branch);
     return {
-      branch: normalizedRequestedBranch,
-      statePath,
-      state: loadState(statePath),
+      branch: selected.state.branch,
+      statePath: selected.statePath,
+      state: selected.state,
       resumedFromMain: true,
     };
   }
@@ -367,6 +408,269 @@ const resolveFinishTaskState = ({
       .map((record) => record.state.branch)
       .join(", ")}. Укажите --branch codex/<task-branch>.`,
   );
+};
+
+const normalizeCleanupDecision = (value) => {
+  if (value === "1") return "yes";
+  if (value === "2") return "no";
+  return value;
+};
+
+const validateSuccessorCleanupArgs = (args) => {
+  const cleanup = normalizeCleanupDecision(args.cleanup);
+  if (cleanup && cleanup !== "yes" && cleanup !== "no") {
+    throw new Error(`Неподдерживаемое значение --cleanup: ${cleanup}. Ожидается 1, 2, yes или no.`);
+  }
+  if (args.successorCommit && cleanup !== "yes") {
+    throw new Error("--successor-commit is cleanup-only and requires --cleanup 1 (or yes).");
+  }
+  if (args.successorCommit && !args.taskId) {
+    throw new Error("--successor-commit requires exact --task-id.");
+  }
+  if (args.preserveLocalOnly.length > 0 && !args.successorCommit) {
+    throw new Error("--preserve-local-only is supported only with --successor-commit cleanup.");
+  }
+  if (args.preserveLocalOnly.some((entry) => !String(entry).trim())) {
+    throw new Error("--preserve-local-only requires one relative path per flag.");
+  }
+  return cleanup;
+};
+
+const parseLastJsonObject = (output) => {
+  const lines = String(output ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    try {
+      const value = JSON.parse(lines[index]);
+      if (value && typeof value === "object" && !Array.isArray(value)) return value;
+    } catch {
+      // Continue until the structured verification result is found.
+    }
+  }
+  return null;
+};
+
+const runSuccessorFinishVerification = ({ controlRoot, commonDir, state, phase, mainSha }) => {
+  const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const contextPath = path.join(artifactDir, `successor-cleanup-${phase}-context.json`);
+  fs.writeFileSync(contextPath, `${JSON.stringify({
+    version: 1,
+    phase,
+    taskId: state.taskId,
+    branch: state.branch,
+    commitSha: state.commitSha,
+    successorCommitSha: state.successorCommitSha,
+    equivalenceMode: "explicit_successor_ancestry_and_acceptance",
+    mainSha,
+    worktreePath: state.worktreePath,
+    mainWorktreePath: controlRoot,
+  }, null, 2)}\n`);
+  const scriptName = phase === "preCleanup" ? "task:finish:verify:pre" : "task:finish:verify:post";
+  const result = runCommand("npm", [
+    "run",
+    "--silent",
+    scriptName,
+    "--",
+    "--phase",
+    phase,
+    "--context",
+    contextPath,
+  ], { cwd: controlRoot, allowFailure: true });
+  const structured = parseLastJsonObject(result.stdout);
+  const runtimeSourcePaths = Array.isArray(structured?.runtimeSourcePaths)
+    ? structured.runtimeSourcePaths.filter((entry) => typeof entry === "string")
+    : [];
+  const taskRoot = path.resolve(state.worktreePath);
+  const mainRoot = path.resolve(controlRoot);
+  const invalidSource = runtimeSourcePaths.find((entry) => {
+    const sourcePath = path.resolve(entry);
+    return sourcePath === taskRoot || sourcePath.startsWith(`${taskRoot}${path.sep}`);
+  });
+  const includesCanonicalMain = runtimeSourcePaths.some((entry) => path.resolve(entry) === mainRoot);
+  if (result.status !== 0 || structured?.status !== "passed" || !includesCanonicalMain || invalidSource) {
+    const details = Array.isArray(structured?.blocked) ? structured.blocked.join("; ") : "invalid structured evidence";
+    throw new Error(`Successor cleanup ${phase} verification failed: ${details}`);
+  }
+  return { contextPath, runtimeSourcePaths };
+};
+
+const prepareSuccessorCleanup = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  successorCommit,
+  preserveLocalOnly,
+}) => {
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`Successor cleanup must run from canonical main: ${controlRoot}`);
+  }
+  if (!state.commitSha || state.mainPublishStatus !== "done" || !state.pendingCleanupDecision) {
+    throw new Error("Successor cleanup requires an already published task with pending cleanup.");
+  }
+  if (!fs.existsSync(state.worktreePath)) {
+    throw new Error(`Successor cleanup requires the exact task worktree: ${state.worktreePath}`);
+  }
+  if (getWorkingTreeStatus(controlRoot).trim()) {
+    throw new Error("Successor cleanup requires a clean canonical main worktree.");
+  }
+  if (getWorkingTreeStatus(state.worktreePath).trim()) {
+    throw new Error("Successor cleanup requires a clean task worktree.");
+  }
+  if (getHeadSha(state.worktreePath) !== state.commitSha) {
+    throw new Error("Successor cleanup task worktree is not at recorded commitSha.");
+  }
+
+  stopPreviewServer(state);
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const mainSha = getHeadSha(controlRoot);
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
+  if (mainSha !== originMainSha) {
+    throw new Error(`Successor cleanup requires main == origin/main: ${mainSha} != ${originMainSha}`);
+  }
+
+  const proof = proveSuccessorCleanupLineage({
+    repoRoot: controlRoot,
+    taskCommitish: state.commitSha,
+    successorCommitish: successorCommit,
+    expectedBaseCommitish: state.startedSha,
+    mainRef: "HEAD",
+  });
+  runCommand("npm", ["run", "qa:agent"], { cwd: controlRoot, stdio: "inherit" });
+  const acceptanceCommands = ["npm run qa:agent"];
+  if (state.previewStatus === "prepared" || state.previewFrontendUrl) {
+    runCommand("npm", ["run", "qa:smoke:pr"], { cwd: controlRoot, stdio: "inherit" });
+    acceptanceCommands.push("npm run qa:smoke:pr");
+  }
+  if (getHeadSha(controlRoot) !== mainSha || getWorkingTreeStatus(controlRoot).trim()) {
+    throw new Error("Successor cleanup acceptance changed canonical main; rerun against a clean exact SHA.");
+  }
+
+  const inventory = prepareLocalOnlyInventory({
+    taskId: state.taskId,
+    worktreePath: state.worktreePath,
+    mainWorktreePath: controlRoot,
+    preservePaths: preserveLocalOnly,
+  });
+  const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const inventoryPath = path.join(artifactDir, "successor-cleanup-local-only-inventory.json");
+  fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+
+  state.equivalenceMode = proof.proofMethod;
+  state.equivalenceMainSha = mainSha;
+  state.equivalenceVerifiedAt = toIsoDateTime(new Date());
+  state.successorCommitSha = proof.successorCommitSha;
+  state.successorTaskBaseSha = proof.taskBaseSha;
+  state.successorTaskPatchId = proof.taskPatchId;
+  state.successorAncestryDigest = proof.ancestryDigest;
+  state.successorChangedFiles = proof.changedFiles;
+  state.successorAcceptanceStatus = "passed";
+  state.successorAcceptanceCommands = acceptanceCommands;
+  state.localOnlyInventoryStatus = "passed";
+  state.localOnlyInventoryPath = inventoryPath;
+  state.localOnlyInventoryFingerprint = inventory.fingerprint;
+  state.localOnlyBackupRoot = inventory.backupRoot;
+  saveState(statePath, state);
+
+  const verification = runSuccessorFinishVerification({
+    controlRoot,
+    commonDir,
+    state,
+    phase: "preCleanup",
+    mainSha,
+  });
+  state.mainVerificationStatus = "passed";
+  state.mainVerificationSha = mainSha;
+  state.mainVerificationAt = toIsoDateTime(new Date());
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "MAIN_EQUIVALENCE",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      mode: proof.proofMethod,
+      task_commit: proof.taskCommitSha,
+      successor_commit: proof.successorCommitSha,
+      main_sha: mainSha,
+      task_patch_id: proof.taskPatchId,
+      ancestry_digest: proof.ancestryDigest,
+      acceptance_commands: acceptanceCommands,
+      inventory_path: inventoryPath,
+      runtime_source_paths: verification.runtimeSourcePaths,
+    },
+  });
+  return { controlRoot, mainSha, inventory };
+};
+
+const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => {
+  try {
+    if (getHeadSha(evidence.controlRoot) !== evidence.mainSha || getWorkingTreeStatus(evidence.controlRoot).trim()) {
+      throw new Error("Canonical main changed before post-cleanup verification.");
+    }
+    const worktreeStillRegistered = runCommand("git", ["worktree", "list", "--porcelain"], {
+      cwd: evidence.controlRoot,
+    }).stdout.includes(path.resolve(state.worktreePath));
+    const branchStillExists = runCommand("git", ["show-ref", "--verify", `refs/heads/${state.branch}`], {
+      cwd: evidence.controlRoot,
+      allowFailure: true,
+    }).status === 0;
+    const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
+      worktreePath: state.worktreePath,
+      taskId: state.taskId,
+    });
+    if (fs.existsSync(state.worktreePath) || worktreeStillRegistered || branchStillExists || (isManagedContainer && fs.existsSync(containerPath))) {
+      throw new Error("Exact worktree, local branch or managed task root remains after cleanup.");
+    }
+    const backupFailures = verifyPreservedLocalOnlyInventory(evidence.inventory);
+    if (backupFailures.length > 0) {
+      throw new Error(`Preserved local-only verification failed: ${backupFailures.join("; ")}`);
+    }
+    const verification = runSuccessorFinishVerification({
+      controlRoot: evidence.controlRoot,
+      commonDir,
+      state,
+      phase: "postCleanup",
+      mainSha: evidence.mainSha,
+    });
+    state.cleanupStatus = "passed";
+    state.cleanupRemovalStatus = "passed";
+    state.localOnlyInventoryStatus = "passed";
+    state.postCleanupVerificationStatus = "passed";
+    state.postCleanupVerificationAt = toIsoDateTime(new Date());
+    saveState(statePath, state);
+    appendTaskHistoryEvent({
+      repoRoot: evidence.controlRoot,
+      taskId: state.taskId,
+      title: state.title,
+      branch: state.branch,
+      worktreePath: state.worktreePath,
+      createdAt: state.createdAt,
+      baseRef: state.baseRef,
+      startedSha: state.startedSha,
+      eventName: "POST_CLEANUP_VERIFY",
+      eventTimestamp: toIsoDateTime(new Date()),
+      fields: {
+        status: "passed",
+        main_sha: evidence.mainSha,
+        runtime_source_paths: verification.runtimeSourcePaths,
+        local_only_fingerprint: evidence.inventory.fingerprint,
+      },
+    });
+  } catch (error) {
+    state.cleanupStatus = "failed";
+    state.postCleanupVerificationStatus = "failed";
+    saveState(statePath, state);
+    throw error;
+  }
 };
 
 const getWorkingTreeStatus = (repoRoot) => {
@@ -2265,6 +2569,7 @@ const run = () => {
   if (args.publishMain && args.publishMain !== "retry") {
     throw new Error(`Неподдерживаемое значение --publish-main: ${args.publishMain}. Ожидается retry.`);
   }
+  args.cleanup = validateSuccessorCleanupArgs(args);
   void args.preview;
   void args.previewMode;
 
@@ -2275,6 +2580,7 @@ const run = () => {
     commonDir,
     currentBranch,
     requestedBranch: args.branch,
+    requestedTaskId: args.taskId,
     cleanupDecision: args.cleanup,
     publishMain: args.publishMain,
   });
@@ -2337,12 +2643,30 @@ const run = () => {
     if (state.mainPublishStatus !== "done") {
       requestMainPublishRetry({ state, statePath });
     }
+    const successorEvidence = args.successorCommit
+      ? prepareSuccessorCleanup({
+          repoRoot,
+          commonDir,
+          state,
+          statePath,
+          successorCommit: args.successorCommit,
+          preserveLocalOnly: args.preserveLocalOnly,
+        })
+      : null;
     performCleanup({
       repoRoot,
       state,
       statePath,
       cleanupDecision: args.cleanup,
     });
+    if (successorEvidence && args.cleanup === "yes") {
+      finalizeSuccessorCleanup({
+        commonDir,
+        state,
+        statePath,
+        evidence: successorEvidence,
+      });
+    }
     console.log("[worktree-finish-core] FINISH completed.");
     return;
   }
@@ -2479,5 +2803,6 @@ export {
   resolveFinishTaskState,
   restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
+  validateSuccessorCleanupArgs,
   run,
 };
