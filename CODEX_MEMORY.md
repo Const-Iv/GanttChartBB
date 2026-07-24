@@ -108,6 +108,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -116,6 +117,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-24
+  - Context: GanttBB ошибочно счёл рабочий Time Doctor JWT ограниченным по тарифу/правам, потому что `/companies` вернул пустой список, хотя `Agent_Const` через `/authorization` видел активную компанию и проекты.
+  - Root cause pattern: альтернативный catalog endpoint был принят за каноническую проверку доступа без сравнения с уже доказанным контуром того же credential.
+  - Prevention rule: При переиспользовании внешнего credential сначала повторять canonical status/catalog seam рабочего клиента; пустой ответ другого endpoint не объявлять permission blocker без cross-check.
+  - Verification check: `/authorization` и `/projects` через общий Keychain JWT дают непустой каталог; authorization-first/fallback и malformed payload закреплены targeted tests.
 
 - 2026-07-24
   - Context: Первичная live-проверка Time Doctor ошибочно трактовала пустой список компаний как тарифный или permission blocker, хотя другой локальный клиент с тем же JWT видел рабочую компанию и проекты.
@@ -1130,6 +1137,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1138,6 +1146,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-07-24
+  - Task: Add `Connect Time Doctor` through the local companion while reusing the Agent_Const Keychain JWT.
+  - Decision: Added mandatory Time Doctor project/date selection, authorization-first catalog loading, loopback-only browser/companion boundaries, and API-row serialization into the existing CSV preview/finalize planner.
+  - Impact: GanttBB can load Time Doctor rows directly without exposing the JWT or duplicating import business logic; live read-only evidence confirmed one company, 354 projects, and a normalized report.
+  - Follow-up: LaunchAgent installation and production deploy remain separate explicit owner actions; local task SQLite view-state drift must not be auto-promoted during finish.
 
 - 2026-07-24
   - Task: Connect Time Doctor through a local Keychain-backed companion and integrate it with current main.

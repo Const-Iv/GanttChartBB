@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-23 23:34:17 — TRIZ_TRIGGER
+- Task ID: 20260723-160542-468a
+- Branch: codex/20260723-160542-468a-td-api
+- Title: TD Api
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["readme","package","202607231633connecttimedoctorapi","timedoctorcompanioninstall","timedoctorcompanionlib","timedoctorcompanion","timedoctorcompaniontest","components","timedoctorconnectdialog","import","timedoctorapisourcetest","timedoctorapisource"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"readme"}]}}
+
+## 2026-07-23 23:53:23 — TRIZ_APPLIED
+- Task ID: 20260723-160542-468a
+- Branch: codex/20260723-160542-468a-td-api
+- Title: TD Api
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Локальный companion-медиатор изолирует JWT, а виртуальный CSV сводит API и файл в единый planner/finalize-контур.
+- Details: Применены принципы 24 Посредник и 5 Объединение; удалённый backend и существующий импорт не дублируются и не получают секрет.
+
 ## 2026-07-24 15:17:47 — TRIZ_TRIGGER
 - Task ID: 20260724-151207-3670
 - Branch: codex/20260724-151207-3670-integrate-td-api-with-current-main
