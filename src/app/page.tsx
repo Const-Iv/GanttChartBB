@@ -229,6 +229,7 @@ import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
+import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
 import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
@@ -298,6 +299,16 @@ import {
 import { workspaceStoreReducer } from "@/lib/workspace-store/reducer";
 import { buildProjectWorkspaceLoadKey } from "@/lib/projectWorkspaceLoadKey";
 import { canPersistProjectWorkspace } from "@/lib/projectWorkspacePersistence";
+import {
+  buildTimeDoctorApiVirtualFileName,
+  serializeTimeDoctorApiReportToCsv,
+} from "@/lib/import/timeDoctorApiSource";
+import {
+  loadTimeDoctorCompanionCatalog,
+  loadTimeDoctorCompanionReport,
+  type TimeDoctorCompanyOption,
+  type TimeDoctorProjectOption,
+} from "@/lib/timeDoctorCompanion";
 import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
 import { buildSavedStateName } from "@/lib/savedStateName";
 import {
@@ -870,6 +881,18 @@ const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE = 40;
+const getTimeDoctorYesterdayDate = (timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const today = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
+  today.setUTCDate(today.getUTCDate() - 1);
+  return today.toISOString().slice(0, 10);
+};
 const BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE = 100;
 const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 180;
 const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 180;
@@ -2190,6 +2213,17 @@ function ProjectApp() {
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
   const [timeDoctorImportParsing, setTimeDoctorImportParsing] = useState(false);
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
+  const [timeDoctorConnectOpen, setTimeDoctorConnectOpen] = useState(false);
+  const [timeDoctorConnectCatalogLoading, setTimeDoctorConnectCatalogLoading] = useState(false);
+  const [timeDoctorConnectReportLoading, setTimeDoctorConnectReportLoading] = useState(false);
+  const [timeDoctorConnectError, setTimeDoctorConnectError] = useState<string | null>(null);
+  const [timeDoctorCompanies, setTimeDoctorCompanies] = useState<TimeDoctorCompanyOption[]>([]);
+  const [timeDoctorProjects, setTimeDoctorProjects] = useState<TimeDoctorProjectOption[]>([]);
+  const [timeDoctorConnectCompanyId, setTimeDoctorConnectCompanyId] = useState("");
+  const [timeDoctorConnectProjectId, setTimeDoctorConnectProjectId] = useState("");
+  const [timeDoctorConnectFrom, setTimeDoctorConnectFrom] = useState(() => getTimeDoctorYesterdayDate());
+  const [timeDoctorConnectTo, setTimeDoctorConnectTo] = useState(() => getTimeDoctorYesterdayDate());
+  const [timeDoctorProjectNameOverride, setTimeDoctorProjectNameOverride] = useState<string | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
   const [timeDoctorColumnMappingExpanded, setTimeDoctorColumnMappingExpanded] = useState(false);
   const [timeDoctorEffectSummaryCollapsed, setTimeDoctorEffectSummaryCollapsed] = useState(false);
@@ -2230,6 +2264,7 @@ function ProjectApp() {
   );
   const [ganttFlatRowRenderLimit, setGanttFlatRowRenderLimit] = useState(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
+  const timeDoctorCatalogRequestIdRef = useRef(0);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
@@ -6754,6 +6789,7 @@ function ProjectApp() {
     event.target.value = "";
     setTimeDoctorImportParsing(true);
     setTimeDoctorImportError(null);
+    setTimeDoctorProjectNameOverride(null);
     setTimeDoctorPreview(null);
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
@@ -6769,7 +6805,12 @@ function ProjectApp() {
 
     try {
       const csvText = await file.text();
-      const preview = buildTimeDoctorPreview(csvText, file.name);
+      const preview = buildTimeDoctorPreview(
+        csvText,
+        file.name,
+        undefined,
+        projectName || TIME_DOCTOR_PROJECT_NAME
+      );
       setTimeDoctorPreview(preview);
       setTimeDoctorImportStep("tasks");
       setTimeDoctorEffectSummaryCollapsed(false);
@@ -6780,6 +6821,145 @@ function ProjectApp() {
       setTimeDoctorImportError("Не удалось разобрать CSV Time Doctor. Проверьте формат файла и попробуйте ещё раз.");
     } finally {
       setTimeDoctorImportParsing(false);
+    }
+  };
+
+  const refreshTimeDoctorConnectCatalog = async () => {
+    const requestId = ++timeDoctorCatalogRequestIdRef.current;
+    setTimeDoctorConnectCatalogLoading(true);
+    setTimeDoctorConnectError(null);
+    setTimeDoctorCompanies([]);
+    setTimeDoctorProjects([]);
+    setTimeDoctorConnectCompanyId("");
+    setTimeDoctorConnectProjectId("");
+    try {
+      const catalog = await loadTimeDoctorCompanionCatalog();
+      if (requestId !== timeDoctorCatalogRequestIdRef.current) return;
+      if (catalog.companies.length === 0) {
+        throw new Error("Companion не нашёл доступных компаний Time Doctor.");
+      }
+      setTimeDoctorCompanies(catalog.companies);
+      setTimeDoctorProjects(catalog.projects);
+      const currentCompanyIsAvailable = catalog.companies.some(
+        company => company.id === timeDoctorConnectCompanyId
+      );
+      const nextCompanyId =
+        catalog.companies.length === 1
+          ? catalog.companies[0].id
+          : currentCompanyIsAvailable
+            ? timeDoctorConnectCompanyId
+            : "";
+      setTimeDoctorConnectCompanyId(nextCompanyId);
+      const company = catalog.companies.find(item => item.id === nextCompanyId) || null;
+      if (company) {
+        const yesterday = getTimeDoctorYesterdayDate(company.timezone);
+        setTimeDoctorConnectFrom(yesterday);
+        setTimeDoctorConnectTo(yesterday);
+      }
+      setTimeDoctorConnectProjectId("");
+    } catch (error) {
+      if (requestId !== timeDoctorCatalogRequestIdRef.current) return;
+      setTimeDoctorCompanies([]);
+      setTimeDoctorProjects([]);
+      setTimeDoctorConnectCompanyId("");
+      setTimeDoctorConnectProjectId("");
+      setTimeDoctorConnectError(
+        error instanceof Error ? error.message : "Не удалось подключиться к Time Doctor companion."
+      );
+    } finally {
+      if (requestId === timeDoctorCatalogRequestIdRef.current) {
+        setTimeDoctorConnectCatalogLoading(false);
+      }
+    }
+  };
+
+  const openTimeDoctorConnect = () => {
+    setTimeDoctorConnectOpen(true);
+    setTimeDoctorConnectError(null);
+    setTimeDoctorConnectProjectId("");
+    const yesterday = getTimeDoctorYesterdayDate();
+    setTimeDoctorConnectFrom(yesterday);
+    setTimeDoctorConnectTo(yesterday);
+    void refreshTimeDoctorConnectCatalog();
+  };
+
+  const closeTimeDoctorConnect = () => {
+    if (timeDoctorConnectReportLoading) return;
+    timeDoctorCatalogRequestIdRef.current += 1;
+    setTimeDoctorConnectCatalogLoading(false);
+    setTimeDoctorConnectOpen(false);
+  };
+
+  const updateTimeDoctorConnectCompany = (companyId: string) => {
+    setTimeDoctorConnectCompanyId(companyId);
+    const company = timeDoctorCompanies.find(item => item.id === companyId) || null;
+    if (company) {
+      const yesterday = getTimeDoctorYesterdayDate(company.timezone);
+      setTimeDoctorConnectFrom(yesterday);
+      setTimeDoctorConnectTo(yesterday);
+    }
+    setTimeDoctorConnectProjectId("");
+  };
+
+  const submitTimeDoctorConnect = async () => {
+    const selectedProject = timeDoctorProjects.find(
+      project =>
+        project.id === timeDoctorConnectProjectId &&
+        project.companyId === timeDoctorConnectCompanyId &&
+        !project.archived
+    );
+    if (!selectedProject || !timeDoctorConnectFrom || !timeDoctorConnectTo) {
+      setTimeDoctorConnectError("Выберите проект Time Doctor и диапазон дат.");
+      return;
+    }
+    if (timeDoctorConnectFrom > timeDoctorConnectTo) {
+      setTimeDoctorConnectError("Дата начала не может быть позже даты окончания.");
+      return;
+    }
+
+    setTimeDoctorConnectReportLoading(true);
+    setTimeDoctorConnectError(null);
+    try {
+      const report = await loadTimeDoctorCompanionReport({
+        companyId: timeDoctorConnectCompanyId,
+        projectId: selectedProject.id,
+        from: timeDoctorConnectFrom,
+        to: timeDoctorConnectTo,
+      });
+      if (report.projectId !== selectedProject.id) {
+        throw new Error("Companion вернул отчёт другого проекта Time Doctor.");
+      }
+      if (report.rows.length === 0) {
+        throw new Error("За выбранный период в этом проекте Time Doctor нет строк отчёта.");
+      }
+      const csvText = serializeTimeDoctorApiReportToCsv(report);
+      const preview = buildTimeDoctorPreview(
+        csvText,
+        buildTimeDoctorApiVirtualFileName(report),
+        undefined,
+        report.projectName
+      );
+      setTimeDoctorProjectNameOverride(report.projectName);
+      setTimeDoctorPreview(preview);
+      setTimeDoctorImportStep("tasks");
+      setTimeDoctorColumnMappingExpanded(false);
+      setTimeDoctorEffectSummaryCollapsed(false);
+      setTimeDoctorDecisionSearch({});
+      setTimeDoctorConflictResolutionByKey({});
+      setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
+      setTimeDoctorExactVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
+      setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
+      setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
+      setPaymentImportPreview(null);
+      setPaymentImportShowColumnMapping(false);
+      setTimeDoctorImportError(null);
+      setTimeDoctorConnectOpen(false);
+    } catch (error) {
+      setTimeDoctorConnectError(
+        error instanceof Error ? error.message : "Не удалось получить отчёт Time Doctor."
+      );
+    } finally {
+      setTimeDoctorConnectReportLoading(false);
     }
   };
 
@@ -7865,6 +8045,7 @@ function ProjectApp() {
       csvText: string,
       fileName: string,
       columnOverrides?: Partial<Record<ImportColumnRole, number | null>>,
+      projectNameOverride?: string | null,
     ): TimeDoctorImportPreview =>
       buildTimeDoctorImportPreview({
         csvText,
@@ -7874,11 +8055,20 @@ function ProjectApp() {
         assignments,
         groups,
         resources,
-        timeDoctorProjectName: projectName || TIME_DOCTOR_PROJECT_NAME,
+        timeDoctorProjectName:
+          projectNameOverride || timeDoctorProjectNameOverride || projectName || TIME_DOCTOR_PROJECT_NAME,
         importGroupLabel: formatTimeDoctorGroupLabel(new Date()),
         getMappedGroupName,
       }),
-    [assignments, formatTimeDoctorGroupLabel, groups, projectName, resources, tasksData]
+    [
+      assignments,
+      formatTimeDoctorGroupLabel,
+      groups,
+      projectName,
+      resources,
+      tasksData,
+      timeDoctorProjectNameOverride,
+    ]
   );
 
   const buildPaymentImportPreviewModel = useCallback(
@@ -21353,6 +21543,27 @@ function ProjectApp() {
 
       {/* Модальное окно удаления исключения календаря сценария удалено - сценарии используют каталог проекта */}
 
+      {timeDoctorConnectOpen && (
+        <TimeDoctorConnectDialog
+          companies={timeDoctorCompanies}
+          projects={timeDoctorProjects}
+          companyId={timeDoctorConnectCompanyId}
+          projectId={timeDoctorConnectProjectId}
+          from={timeDoctorConnectFrom}
+          to={timeDoctorConnectTo}
+          loadingCatalog={timeDoctorConnectCatalogLoading}
+          loadingReport={timeDoctorConnectReportLoading}
+          error={timeDoctorConnectError}
+          onCompanyChange={updateTimeDoctorConnectCompany}
+          onProjectChange={setTimeDoctorConnectProjectId}
+          onFromChange={setTimeDoctorConnectFrom}
+          onToChange={setTimeDoctorConnectTo}
+          onRetryCatalog={() => void refreshTimeDoctorConnectCatalog()}
+          onClose={closeTimeDoctorConnect}
+          onSubmit={() => void submitTimeDoctorConnect()}
+        />
+      )}
+
       {(timeDoctorImportParsing || timeDoctorImportError) && !timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
           <div
@@ -24207,6 +24418,18 @@ function ProjectApp() {
                 >
                   {timeDoctorImportParsing && <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />}
                   Импорт Time Doctor
+                </button>
+                <button
+                  type="button"
+                  onClick={openTimeDoctorConnect}
+                  disabled={timeDoctorImportParsing || timeDoctorConnectReportLoading}
+                  data-testid="time-doctor-connect-button"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow bg-brand-yellow/20 text-brand-black hover:bg-brand-yellow/35 disabled:opacity-60 disabled:cursor-wait"
+                >
+                  {timeDoctorConnectReportLoading && (
+                    <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+                  )}
+                  Connect Time Doctor
                 </button>
                 <span className="text-[10px] text-brand-black/60">
                   Начислено считается по фактическим часам и ставкам на дату, выплачено — по карточкам выплат и CSV{" "}

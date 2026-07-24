@@ -1967,3 +1967,52 @@ test("PR smoke: time doctor import can create a task from catalog search", async
 
   expect(runtimeErrors).toEqual([]);
 });
+
+test("PR smoke: Time Doctor connect discards a stale catalog after refresh failure", async ({ page }) => {
+  let catalogRequests = 0;
+  await page.route("http://127.0.0.1:47831/catalog", async route => {
+    catalogRequests += 1;
+    if (catalogRequests === 1) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify({
+          companies: [{ id: "qa-company", name: "QA Company", timezone: "UTC" }],
+          projects: [{ id: "qa-project", name: "QA Project", companyId: "qa-company", archived: false }],
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: JSON.stringify({
+        error: { code: "invalid_upstream_response", message: "Time Doctor catalog unavailable." },
+      }),
+    });
+  });
+
+  await withQaWorkspace(page, async workspace => {
+    await switchProjectTabForQa(page, workspace, "budget");
+    const connectButton = page.getByTestId("time-doctor-connect-button");
+    await connectButton.click();
+
+    const projectSelect = page.getByTestId("time-doctor-connect-project");
+    const loadReportButton = page.getByRole("button", { name: "Загрузить отчёт" });
+    await expect(projectSelect.locator("option")).toHaveCount(2);
+    await projectSelect.selectOption("qa-project");
+    await expect(loadReportButton).toBeEnabled();
+
+    await page.getByRole("button", { name: "Закрыть подключение Time Doctor" }).click();
+    await connectButton.click();
+
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Time Doctor catalog unavailable." })
+    ).toBeVisible();
+    await expect(projectSelect.locator("option")).toHaveCount(1);
+    await expect(projectSelect).toBeDisabled();
+    await expect(loadReportButton).toBeDisabled();
+  });
+});
