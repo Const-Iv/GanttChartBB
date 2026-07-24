@@ -105,6 +105,64 @@ export const buildProjectApiUrls = (baseUrl, backendOrigin = null) => {
 export const resolveQaProjectCandidates = (items, options = {}) =>
   (Array.isArray(items) ? items : []).filter((item) => isQaProjectName(item?.name, options));
 
+const createAuthenticatedFetch = async ({ baseUrl, backendOrigin, fetchImpl, username, password }) => {
+  const normalizedUsername = typeof username === "string" ? username.trim() : "";
+  const normalizedPassword = typeof password === "string" ? password : "";
+  if (!normalizedUsername && !normalizedPassword) return fetchImpl;
+  if (!normalizedUsername || !normalizedPassword) {
+    throw new Error("QA auth requires both QA_AUTH_USERNAME and QA_AUTH_PASSWORD.");
+  }
+
+  const loginUrls = buildProjectApiUrls(baseUrl, backendOrigin).map((url) =>
+    url.replace(/\/projects$/u, "/auth/login"),
+  );
+  const errors = [];
+  let cookie = null;
+  let authenticatedOrigin = null;
+  for (const loginUrl of loginUrls) {
+    let response;
+    try {
+      response = await fetchImpl(loginUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: normalizedUsername, password: normalizedPassword }),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push(`${loginUrl} -> transport error: ${message}`);
+      continue;
+    }
+    if (!response.ok) {
+      if ([401, 403, 429].includes(response.status)) {
+        const retryAfter = response.headers.get("retry-after");
+        const retryHint = retryAfter ? ` Retry-After: ${retryAfter}.` : "";
+        throw new Error(`QA auth rejected credentials with HTTP ${response.status}.${retryHint}`);
+      }
+      errors.push(`${loginUrl} -> HTTP ${response.status}`);
+      continue;
+    }
+    cookie = (response.headers.get("set-cookie") || "").split(";")[0];
+    if (cookie) {
+      authenticatedOrigin = new URL(loginUrl).origin;
+      break;
+    }
+    errors.push(`${loginUrl} -> cookie missing`);
+  }
+  if (!cookie) {
+    throw new Error(`Не удалось авторизовать QA cleanup: ${errors.join("; ")}`);
+  }
+
+  return (input, init = {}) => {
+    const requestOrigin = new URL(String(input)).origin;
+    if (requestOrigin !== authenticatedOrigin) {
+      throw new Error(`Refusing to send QA session cookie to non-login origin: ${requestOrigin}`);
+    }
+    const headers = new Headers(init.headers);
+    headers.set("Cookie", cookie);
+    return fetchImpl(input, { ...init, headers });
+  };
+};
+
 const readProjectIdsFromFile = (filePath) => {
   if (typeof filePath !== "string" || filePath.trim().length === 0) {
     return [];
@@ -191,10 +249,20 @@ export const cleanupQaProjectsViaApi = async (options = {}) => {
       : (process.env.QA_BACKEND_ORIGIN ?? null);
   const includeLegacy = options.includeLegacy === true;
   const dryRun = options.dryRun === true;
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const baseFetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = await createAuthenticatedFetch({
+    baseUrl,
+    backendOrigin,
+    fetchImpl: baseFetchImpl,
+    username: options.username ?? process.env.QA_AUTH_USERNAME,
+    password: options.password ?? process.env.QA_AUTH_PASSWORD,
+  });
   const directProjectIds = resolveDirectProjectIds(options.projectIds, options.projectIdFile);
+  const hasExplicitProjectScope =
+    (Array.isArray(options.projectIds) && options.projectIds.length > 0) ||
+    (typeof options.projectIdFile === "string" && options.projectIdFile.trim().length > 0);
 
-  if (directProjectIds.length > 0) {
+  if (hasExplicitProjectScope) {
     const invalidProjectIds = directProjectIds.filter((projectId) => !isQaProjectId(projectId));
     if (invalidProjectIds.length > 0) {
       throw new Error(`Refusing to delete non-managed project ids: ${invalidProjectIds.join(", ")}`);

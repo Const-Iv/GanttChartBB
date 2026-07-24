@@ -123,6 +123,59 @@ const resolveQaBackendOrigin = () => {
 const buildQaStateUrl = (projectId: string) =>
   `${resolveQaBackendOrigin()}/api/state?projectId=${encodeURIComponent(projectId)}`;
 
+const resolveQaCredentials = () => {
+  const username = process.env.QA_AUTH_USERNAME?.trim();
+  const password = process.env.QA_AUTH_PASSWORD;
+  if (!username || !password) {
+    throw new Error("QA_AUTH_USERNAME and QA_AUTH_PASSWORD are required for authenticated QA.");
+  }
+  return { username, password };
+};
+
+const authenticateQaApiContext = async (apiContext: APIRequestContext) => {
+  const { username, password } = resolveQaCredentials();
+  const response = await apiContext.post(`${resolveQaBackendOrigin()}/api/auth/login`, {
+    data: { username, password },
+  });
+  if (!response.ok()) {
+    throw new Error(`QA API authentication failed with HTTP ${response.status()}.`);
+  }
+};
+
+const authenticateQaPageContext = async (page: Page) => {
+  const { username, password } = resolveQaCredentials();
+  const response = await page.request.post(`${resolveQaBackendOrigin()}/api/auth/login`, {
+    data: { username, password },
+  });
+  if (!response.ok()) {
+    throw new Error(`QA browser authentication failed with HTTP ${response.status()}.`);
+  }
+};
+
+const authenticateQaPageIfNeeded = async (page: Page) => {
+  const loginScreen = page.getByTestId("auth-login-screen");
+  const authenticatedControl = page.getByTestId("auth-logout");
+  const projectsHeading = page.getByRole("heading", { name: "Проекты" });
+  const projectApp = page.getByTestId("project-app-ready");
+  await expect.poll(async () => {
+    const visibility = await Promise.all([
+      loginScreen.isVisible().catch(() => false),
+      authenticatedControl.isVisible().catch(() => false),
+      projectsHeading.isVisible().catch(() => false),
+      projectApp.isVisible().catch(() => false),
+    ]);
+    return visibility.some(Boolean);
+  }, { timeout: 15_000 }).toBe(true);
+
+  if (!(await loginScreen.isVisible().catch(() => false))) return;
+  const { username, password } = resolveQaCredentials();
+  await page.getByLabel("Логин").fill(username);
+  await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(loginScreen).toHaveCount(0, { timeout: 15_000 });
+  await expect(authenticatedControl).toBeVisible({ timeout: 15_000 });
+};
+
 
 const extractProjectIdFromUrl = (urlString: string): string | null => {
   const match = urlString.match(/\/p\/([^/]+)\//);
@@ -165,7 +218,8 @@ export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandl
     baseUrl: process.env.QA_BASE_URL,
     qaDbPath: process.env.QA_E2E_DB_PATH ?? null,
   });
-  await page.goto("/gant/", { waitUntil: "networkidle" });
+  await page.goto("/gant/", { waitUntil: "domcontentloaded" });
+  await authenticateQaPageIfNeeded(page);
   await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
   const projectName = createQaProjectName();
   const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
@@ -243,6 +297,7 @@ export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandl
   });
 
   try {
+    await authenticateQaApiContext(apiContext);
     for (const url of cleanupUrls) {
       try {
         const response = await apiContext.delete(url);
@@ -271,6 +326,7 @@ export const withQaWorkspace = async <T>(
   if (isProdQaRun()) {
     throw new Error("Prod QA smoke must create the workspace via API and must not mutate UI-created or existing projects.");
   }
+  await authenticateQaPageContext(page);
   const workspace = await openProjectWorkspace(page);
   let runError: unknown = null;
   let result: T | null = null;
@@ -311,6 +367,7 @@ export const createQaWorkspaceViaApi = async (
     baseUrl: process.env.QA_BASE_URL,
     qaDbPath: process.env.QA_E2E_DB_PATH ?? null,
   });
+  await authenticateQaApiContext(apiContext);
 
   const projectId = createQaProjectId();
   const projectName = createQaProjectName();
@@ -351,6 +408,7 @@ export const withQaWorkspaceViaApi = async <T>(
   const workspace = await createQaWorkspaceViaApi(apiContext);
   assertManagedProdQaWorkspace(workspace);
   registerCreatedQaWorkspace(workspace);
+  await authenticateQaPageContext(page);
   let runError: unknown = null;
   let result: T | null = null;
 
@@ -442,6 +500,7 @@ export const openQaWorkspaceRoute = async (
   }
   const targetUrl = `/gant/p/${encodeURIComponent(workspace.projectId)}/?tab=${tabId}`;
   await page.goto(targetUrl, { waitUntil: "domcontentloaded" });
+  await authenticateQaPageIfNeeded(page);
   await waitForProjectWorkspaceReady(page, { expectProjectRoute: true });
 };
 

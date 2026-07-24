@@ -778,6 +778,103 @@ const buildProjectUrl = (path: string, projectId?: string) => {
 
 const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
 
+export const AUTH_REQUIRED_EVENT = "gantt:auth-required";
+
+export type AuthSession = {
+  authenticated: true;
+  authEnabled: boolean;
+  username: string | null;
+};
+
+export class AuthRequestError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+
+  constructor(message: string, status: number, retryAfterSeconds: number | null = null) {
+    super(message);
+    this.name = "AuthRequestError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+const fetchWithSession = async (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> => {
+  const response = await globalThis.fetch(input, {
+    ...init,
+    credentials: "include",
+  });
+  const requestUrl = typeof input === "string" ? input : input.toString();
+  if (
+    response.status === 401 &&
+    !requestUrl.includes("/api/auth/") &&
+    typeof window !== "undefined"
+  ) {
+    window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+  }
+  return response;
+};
+
+const parseAuthSession = async (response: Response): Promise<AuthSession> => {
+  const payload: unknown = await response.json();
+  if (!payload || typeof payload !== "object") {
+    throw new AuthRequestError("Сервер вернул некорректный ответ.", response.status);
+  }
+  const record = payload as Record<string, unknown>;
+  if (
+    record.authenticated !== true ||
+    typeof record.authEnabled !== "boolean" ||
+    !(typeof record.username === "string" || record.username === null)
+  ) {
+    throw new AuthRequestError("Сервер вернул некорректную сессию.", response.status);
+  }
+  return { authenticated: true, authEnabled: record.authEnabled, username: record.username };
+};
+
+export const getAuthSession = async (): Promise<AuthSession | null> => {
+  const response = await fetchWithSession(buildGlobalUrl("/api/auth/session"), {
+    cache: "no-store",
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) {
+    throw new AuthRequestError("Не удалось проверить вход.", response.status);
+  }
+  return parseAuthSession(response);
+};
+
+export const loginWithPassword = async (
+  username: string,
+  password: string,
+): Promise<AuthSession> => {
+  const response = await fetchWithSession(buildGlobalUrl("/api/auth/login"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!response.ok) {
+    const retryAfter = Number.parseInt(response.headers.get("Retry-After") || "", 10);
+    const retryAfterSeconds = Number.isFinite(retryAfter) ? retryAfter : null;
+    const message = response.status === 429
+      ? "Слишком много попыток. Подождите и попробуйте снова."
+      : response.status === 401
+        ? "Неверный логин или пароль."
+        : "Не удалось выполнить вход.";
+    throw new AuthRequestError(message, response.status, retryAfterSeconds);
+  }
+  return parseAuthSession(response);
+};
+
+export const logoutFromSession = async (): Promise<void> => {
+  const response = await fetchWithSession(buildGlobalUrl("/api/auth/logout"), {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new AuthRequestError("Не удалось завершить сессию.", response.status);
+  }
+};
+
 const appendQueryParam = (url: string, key: string, value: string) => {
   const separator = url.includes("?") ? "&" : "?";
   return `${url}${separator}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
@@ -812,7 +909,7 @@ const shouldRetryWithMethodOverride = (response: Response) =>
 const fetchWithMethodOverride = async (url: string, request: MethodOverrideRequest): Promise<Response> => {
   const { method, headers, body } = request;
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method,
       headers,
       body,
@@ -824,7 +921,7 @@ const fetchWithMethodOverride = async (url: string, request: MethodOverrideReque
     // Fall back to POST override on transport/method-level rejection.
   }
 
-  return fetch(withMethodOverrideQuery(url, method), {
+  return fetchWithSession(withMethodOverrideQuery(url, method), {
     method: "POST",
     headers: withMethodOverrideHeaders(headers, method),
     body,
@@ -898,7 +995,7 @@ const summarizeScenarioStore = (items: ScenarioStored[]) =>
 export const loadProjectState = async (projectId?: string): Promise<ProjectStateBundle | null> => {
   const url = buildProjectUrl("/api/state", projectId);
   try {
-    const response = await fetch(url);
+    const response = await fetchWithSession(url);
     if (!response.ok) return null;
     let payload: unknown;
     try {
@@ -977,7 +1074,7 @@ export const saveProjectState = async (
 
 export const listProjects = async (): Promise<ProjectSummary[]> => {
   try {
-    const response = await fetch(buildGlobalUrl("/api/projects"));
+    const response = await fetchWithSession(buildGlobalUrl("/api/projects"));
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items) ? (payload.items as ProjectSummary[]) : [];
@@ -990,7 +1087,7 @@ export const listProjects = async (): Promise<ProjectSummary[]> => {
 
 export const createProject = async (input: CreateProjectInput): Promise<ProjectSummary | null> => {
   try {
-    const response = await fetch(buildGlobalUrl("/api/projects"), {
+    const response = await fetchWithSession(buildGlobalUrl("/api/projects"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1050,7 +1147,7 @@ export const fetchCrossProjectWorkload = async (
 ): Promise<unknown> => {
   try {
     const params = new URLSearchParams({ from, to });
-    const response = await fetch(buildGlobalUrl(`/api/cross-workload?${params.toString()}`));
+    const response = await fetchWithSession(buildGlobalUrl(`/api/cross-workload?${params.toString()}`));
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
@@ -1061,7 +1158,7 @@ export const fetchCrossProjectWorkload = async (
 
 export const listSavedStates = async (projectId?: string): Promise<SavedStateSummary[]> => {
   try {
-    const response = await fetch(buildProjectUrl("/api/saves", projectId));
+    const response = await fetchWithSession(buildProjectUrl("/api/saves", projectId));
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items) ? payload.items : [];
@@ -1088,7 +1185,7 @@ export const createSavedState = async (
             state: serializeSnapshot(snapshot),
             viewState: viewState ?? null,
           };
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1107,7 +1204,7 @@ export const createSavedState = async (
 
 export const loadSavedState = async (id: string, projectId?: string): Promise<unknown | null> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/saves/${id}`, projectId));
+    const response = await fetchWithSession(buildProjectUrl(`/api/saves/${id}`, projectId));
     if (!response.ok) return null;
     const payload = await response.json();
     return payload?.payload ?? payload?.state ?? null;
@@ -1146,7 +1243,7 @@ export const restoreProjectWorkspace = async (
 ): Promise<RestoreProjectWorkspaceResult> => {
   const fallbackMessage = "Не удалось восстановить workspace проекта.";
   try {
-    const response = await fetch(buildProjectUrl("/api/state/restore-workspace", projectId), {
+    const response = await fetchWithSession(buildProjectUrl("/api/state/restore-workspace", projectId), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1250,7 +1347,7 @@ export const loadSavedWorkspaceDocument = async (
 
 export const listPlanBaselines = async (projectId?: string): Promise<PlanBaselineSummary[]> => {
   try {
-    const response = await fetch(buildProjectUrl("/api/plans", projectId));
+    const response = await fetchWithSession(buildProjectUrl("/api/plans", projectId));
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items) ? payload.items : [];
@@ -1269,7 +1366,7 @@ export const createPlanBaseline = async (
 ): Promise<PlanBaselineSummary | null> => {
   try {
     const url = buildProjectUrl("/api/plans", projectId);
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1288,7 +1385,7 @@ export const createPlanBaseline = async (
 
 export const loadPlanBaseline = async (id: string, projectId?: string): Promise<ProjectSnapshot | null> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/plans/${id}`, projectId));
+    const response = await fetchWithSession(buildProjectUrl(`/api/plans/${id}`, projectId));
     if (!response.ok) return null;
     const payload = await response.json();
     if (!payload?.state) return null;
@@ -1302,7 +1399,7 @@ export const loadPlanBaseline = async (id: string, projectId?: string): Promise<
 
 export const deletePlanBaseline = async (id: string, projectId?: string): Promise<boolean> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/plans/${id}`, projectId), { method: "DELETE" });
+    const response = await fetchWithSession(buildProjectUrl(`/api/plans/${id}`, projectId), { method: "DELETE" });
     return response.ok;
   } catch (error) {
      
@@ -1319,7 +1416,7 @@ export const listPeriodPlanVersions = async (
 ): Promise<PeriodPlanVersionSummary[]> => {
   try {
     const url = buildProjectUrl(`/api/period-plans`, projectId);
-    const response = await fetch(kind ? `${url}${url.includes("?") ? "&" : "?"}kind=${encodeURIComponent(kind)}` : url);
+    const response = await fetchWithSession(kind ? `${url}${url.includes("?") ? "&" : "?"}kind=${encodeURIComponent(kind)}` : url);
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items)
@@ -1348,7 +1445,7 @@ export const createPeriodPlanSnapshotVersion = async (
 ): Promise<PeriodPlanVersion | null> => {
   try {
     const { snapshot, ...rest } = input;
-    const response = await fetch(buildProjectUrl("/api/period-plans/snapshot", projectId), {
+    const response = await fetchWithSession(buildProjectUrl("/api/period-plans/snapshot", projectId), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1372,7 +1469,7 @@ export const generatePeriodPlanVersion = async (
   projectId?: string
 ): Promise<PeriodPlanVersion | null> => {
   try {
-    const response = await fetch(buildProjectUrl("/api/period-plans/generate", projectId), {
+    const response = await fetchWithSession(buildProjectUrl("/api/period-plans/generate", projectId), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1390,7 +1487,7 @@ export const generatePeriodPlanVersion = async (
 
 export const loadPeriodPlanVersion = async (id: string, projectId?: string): Promise<PeriodPlanVersion | null> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/period-plans/${id}`, projectId));
+    const response = await fetchWithSession(buildProjectUrl(`/api/period-plans/${id}`, projectId));
     if (!response.ok) return null;
     const payload = await response.json();
     return payload?.item ? deserializePeriodPlanVersion(payload.item as PeriodPlanVersionDto) : null;
@@ -1402,7 +1499,7 @@ export const loadPeriodPlanVersion = async (id: string, projectId?: string): Pro
 
 export const publishPeriodPlanVersion = async (id: string, projectId?: string): Promise<PeriodPlanVersion | null> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/period-plans/${id}/publish`, projectId), {
+    const response = await fetchWithSession(buildProjectUrl(`/api/period-plans/${id}/publish`, projectId), {
       method: "POST",
     });
     if (!response.ok) return null;
@@ -1416,7 +1513,7 @@ export const publishPeriodPlanVersion = async (id: string, projectId?: string): 
 
 export const deletePeriodPlanVersion = async (id: string, projectId?: string): Promise<boolean> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/period-plans/${id}`, projectId), {
+    const response = await fetchWithSession(buildProjectUrl(`/api/period-plans/${id}`, projectId), {
       method: "DELETE",
     });
     return response.ok;
@@ -1437,7 +1534,7 @@ const normalizePeriodReplan = (item: PeriodReplanSummary): PeriodReplanSummary =
 
 export const listPeriodReplans = async (projectId?: string): Promise<PeriodReplanSummary[]> => {
   try {
-    const response = await fetch(buildProjectUrl("/api/period-replans", projectId));
+    const response = await fetchWithSession(buildProjectUrl("/api/period-replans", projectId));
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items)
@@ -1453,7 +1550,7 @@ export const applyPeriodReplan = async (
   input: ApplyPeriodReplanInput,
   projectId?: string
 ): Promise<PeriodReplanSummary> => {
-  const response = await fetch(buildProjectUrl("/api/period-replans/apply", projectId), {
+  const response = await fetchWithSession(buildProjectUrl("/api/period-replans/apply", projectId), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1475,7 +1572,7 @@ export const rollbackPeriodReplan = async (
   id: string,
   projectId?: string
 ): Promise<PeriodReplanSummary> => {
-  const response = await fetch(buildProjectUrl(`/api/period-replans/${id}/rollback`, projectId), {
+  const response = await fetchWithSession(buildProjectUrl(`/api/period-replans/${id}/rollback`, projectId), {
     method: "POST",
   });
   if (!response.ok) {
@@ -1548,7 +1645,7 @@ const deserializeProjectWorkspaceDocument = (payload: unknown): ProjectWorkspace
 
 export const listScenarios = async (projectId?: string): Promise<ScenarioSummary[]> => {
   try {
-    const response = await fetch(buildProjectUrl("/api/scenarios", projectId));
+    const response = await fetchWithSession(buildProjectUrl("/api/scenarios", projectId));
     if (!response.ok) {
       return canUseLocalScenarioStore() ? summarizeScenarioStore(readScenarioStore(projectId)) : [];
     }
@@ -1574,7 +1671,7 @@ export const getScenario = async (
     const url = options?.includeSchedule === false
       ? appendQueryParam(baseUrl, "includeSchedule", "0")
       : baseUrl;
-    const response = await fetch(url);
+    const response = await fetchWithSession(url);
     if (!response.ok) {
       if (!canUseLocalScenarioStore()) return null;
       const stored = readScenarioStore(projectId).find(item => item.id === id) || null;
@@ -1625,7 +1722,7 @@ export const createScenario = async (
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl("/api/scenarios", projectId);
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // catalog не сохраняется - сценарии используют каталог проекта
@@ -1713,7 +1810,7 @@ export const updateScenario = async (
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl(`/api/scenarios/${id}`, projectId);
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       // catalog не сохраняется - сценарии используют каталог проекта
@@ -1796,7 +1893,7 @@ export const updateScenarioSchedule = async (
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl(`/api/scenarios/${id}/schedule`, projectId);
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ calculatedSchedule }),
@@ -1818,7 +1915,7 @@ export const updateScenarioSchedule = async (
 
 export const deleteScenario = async (id: string, projectId?: string): Promise<boolean> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/scenarios/${id}`, projectId), { method: "DELETE" });
+    const response = await fetchWithSession(buildProjectUrl(`/api/scenarios/${id}`, projectId), { method: "DELETE" });
     if (!response.ok) {
       if (!canUseLocalScenarioStore()) return false;
       const items = readScenarioStore(projectId);
@@ -1847,7 +1944,7 @@ export const cloneScenario = async (
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl(`/api/scenarios/${id}/clone`, projectId);
-    const response = await fetch(url, {
+    const response = await fetchWithSession(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: newName }),

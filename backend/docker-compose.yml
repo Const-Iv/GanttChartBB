@@ -6,13 +6,16 @@ services:
     container_name: gantt-bb-backend
     restart: unless-stopped
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     environment:
       PORT: "4000"
       DB_PATH: "/data/gantt-bb.sqlite"
       DB_AUTO_MIGRATE: "0"
       DB_STRICT_SCHEMA: "1"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-}"
+      AUTH_ENABLED: "${AUTH_ENABLED:-}"
+      AUTH_USERS_JSON: "${AUTH_USERS_JSON:-}"
+      AUTH_SESSION_SECRET: "${AUTH_SESSION_SECRET:-}"
     volumes:
       - gantt-bb-backend-data:/data
     healthcheck:

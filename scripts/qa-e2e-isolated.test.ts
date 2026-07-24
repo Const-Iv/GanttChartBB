@@ -73,10 +73,12 @@ describe("qa-e2e-isolated helpers", () => {
 
   it("resolves spec files by mode", () => {
     expect(resolveSpecFiles("smoke")).toEqual([
+      "tests/e2e/auth.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ]);
     expect(resolveSpecFiles("nightly")).toEqual([
+      "tests/e2e/auth.spec.ts",
       "tests/e2e/nightly-full.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ]);
@@ -107,6 +109,12 @@ describe("qa-e2e-isolated helpers", () => {
     expect(env.QA_FRONTEND_PORT).toBe("3101");
     expect(env.QA_BACKEND_PORT).toBe("4101");
     expect(env.NEXT_PUBLIC_API_URL).toBe("http://127.0.0.1:4101");
+    expect(env.AUTH_ENABLED).toBe("1");
+    expect(env.AUTH_USERS_JSON).toContain("qa-owner");
+    expect(env.AUTH_SESSION_SECRET).toBeTruthy();
+    expect(env.FRONTEND_ORIGIN).toBe("http://127.0.0.1:3101");
+    expect(env.QA_AUTH_USERNAME).toBe("qa-owner");
+    expect(env.QA_AUTH_PASSWORD).toBeTruthy();
   });
 
   it("builds prod mode env without isolated DB path", () => {
@@ -120,7 +128,7 @@ describe("qa-e2e-isolated helpers", () => {
 
     expect(env.QA_E2E_MODE).toBe("prod");
     expect(env.QA_SKIP_WEBSERVER).toBe("1");
-    expect(env.QA_BACKEND_ORIGIN).toBe("https://vibe.bbooster.io");
+    expect(env.QA_BACKEND_ORIGIN).toBe("https://vibe.bbooster.io/gant");
     expect(env.QA_CREATED_PROJECTS_FILE).toBe("/tmp/qa-created-projects.txt");
     expect(Object.hasOwn(env, "QA_E2E_DB_PATH")).toBe(false);
   });
