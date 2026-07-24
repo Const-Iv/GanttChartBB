@@ -52,6 +52,7 @@ const formatShortDateLabel = (value: string) => {
 type QaStateTask = {
   id: string;
   name: string;
+  isCollapsed?: boolean | null;
   status?: string | null;
   startDate?: string | null;
   duration?: number | null;
@@ -69,10 +70,22 @@ type QaStateAssignment = {
   actualDaily?: Record<string, number> | null;
 };
 
+type QaStateGroup = {
+  id: string;
+  isCollapsed?: boolean | null;
+};
+
 type QaStatePayload = {
   state?: {
     tasksData?: QaStateTask[];
+    groups?: QaStateGroup[];
     assignments?: QaStateAssignment[];
+  };
+  revision?: {
+    projectRevision?: number;
+    viewRevision?: number;
+    updatedAt?: string | null;
+    viewUpdatedAt?: string | null;
   };
 };
 
@@ -87,6 +100,25 @@ const loadQaProjectState = async (page: Page, projectId: string | null) => {
   const response = await page.request.get(`${backendOrigin}/api/state?projectId=${encodeURIComponent(projectId)}`);
   expect(response.ok()).toBe(true);
   return (await response.json()) as QaStatePayload;
+};
+
+const requireQaRevision = (payload: QaStatePayload) => {
+  const revision = payload.revision;
+  if (
+    !revision ||
+    !Number.isInteger(revision.projectRevision) ||
+    !Number.isInteger(revision.viewRevision) ||
+    typeof revision.updatedAt !== "string" ||
+    revision.updatedAt.length === 0
+  ) {
+    throw new Error("QA state response is missing valid revision metadata.");
+  }
+  return {
+    projectRevision: revision.projectRevision as number,
+    viewRevision: revision.viewRevision as number,
+    updatedAt: revision.updatedAt,
+    viewUpdatedAt: revision.viewUpdatedAt ?? null,
+  };
 };
 
 const expectLocatorCenterReachable = async (locator: Locator) => {
@@ -716,6 +748,25 @@ test("PR smoke: flat leaf click uses drawer while epic bars and nested subtasks 
 
 test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups", async ({ page, request }) => {
   await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    const runtimeErrors: string[] = [];
+    const failedStateResponses: string[] = [];
+    page.on("pageerror", error => runtimeErrors.push(error.message));
+    page.on("console", message => {
+      if (message.type() === "error") runtimeErrors.push(message.text());
+    });
+    page.on("response", response => {
+      if (response.url().includes("/api/state") && response.status() >= 400) {
+        failedStateResponses.push(`${response.status()} ${response.url()}`);
+      }
+    });
+    page.on("requestfailed", failedRequest => {
+      if (failedRequest.url().includes("/api/state")) {
+        failedStateResponses.push(
+          `requestfailed ${failedRequest.url()} ${failedRequest.failure()?.errorText ?? "unknown"}`
+        );
+      }
+    });
+
     await seedTimelineHelicopterQaState(request, workspace);
     await openQaWorkspaceRoute(page, workspace, "gantt");
 
@@ -817,6 +868,10 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(collapseGroupsButton).toBeEnabled();
     await expect(expandAllButton).toBeDisabled();
 
+    await expect(page.getByTestId("workspace-save-status")).toHaveAttribute("data-save-status", "saved");
+    const collapseBaseline = await loadQaProjectState(page, workspace.projectId);
+    const collapseBaselineRevision = requireQaRevision(collapseBaseline);
+
     await collapseEpicsButton.click();
     await expect(ganttGroupHeader).toBeVisible();
     await expect(ganttEpicRow).toBeVisible();
@@ -825,16 +880,89 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(collapseEpicsButton).toBeDisabled();
     await expect(expandAllButton).toBeEnabled();
 
+    await expect
+      .poll(async () => {
+        const payload = await loadQaProjectState(page, workspace.projectId);
+        const epic = payload.state?.tasksData?.find(task => task.id === "qa-epic-1");
+        const revision = requireQaRevision(payload);
+        return {
+          collapsed: epic?.isCollapsed ?? null,
+          projectRevision: revision.projectRevision,
+          viewRevision: revision.viewRevision,
+          updatedAt: revision.updatedAt,
+        };
+      }, { timeout: 30_000 })
+      .toEqual({
+        collapsed: true,
+        projectRevision: collapseBaselineRevision.projectRevision,
+        viewRevision: collapseBaselineRevision.viewRevision + 1,
+        updatedAt: collapseBaselineRevision.updatedAt,
+      });
+    const afterEpicCollapse = await loadQaProjectState(page, workspace.projectId);
+    const afterEpicCollapseRevision = requireQaRevision(afterEpicCollapse);
+    expect(typeof afterEpicCollapseRevision.viewUpdatedAt).toBe("string");
+    expect(afterEpicCollapseRevision.viewUpdatedAt?.length).toBeGreaterThan(0);
+
     await collapseGroupsButton.click();
     await expect(ganttGroupHeader).toBeVisible();
     await expect(ganttEpicRow).toHaveCount(0);
     await expect(expandAllButton).toBeEnabled();
+
+    await expect
+      .poll(async () => {
+        const payload = await loadQaProjectState(page, workspace.projectId);
+        const group = payload.state?.groups?.find(item => item.id === "qa-group-1");
+        const epic = payload.state?.tasksData?.find(task => task.id === "qa-epic-1");
+        const revision = requireQaRevision(payload);
+        return {
+          groupCollapsed: group?.isCollapsed ?? null,
+          epicCollapsed: epic?.isCollapsed ?? null,
+          projectRevision: revision.projectRevision,
+          viewRevision: revision.viewRevision,
+        };
+      }, { timeout: 30_000 })
+      .toEqual({
+        groupCollapsed: true,
+        epicCollapsed: true,
+        projectRevision: collapseBaselineRevision.projectRevision,
+        viewRevision: afterEpicCollapseRevision.viewRevision + 1,
+      });
+    const afterGroupCollapse = await loadQaProjectState(page, workspace.projectId);
+    const afterGroupCollapseRevision = requireQaRevision(afterGroupCollapse);
 
     await expandAllButton.click();
     await expect(ganttGroupHeader).toBeVisible();
     await expect(ganttEpicRow).toBeVisible();
     await expect(ganttChildRow).toBeVisible();
     await expect(expandAllButton).toBeDisabled();
+
+    await expect
+      .poll(async () => {
+        const payload = await loadQaProjectState(page, workspace.projectId);
+        const group = payload.state?.groups?.find(item => item.id === "qa-group-1");
+        const epic = payload.state?.tasksData?.find(task => task.id === "qa-epic-1");
+        const revision = requireQaRevision(payload);
+        return {
+          groupCollapsed: group?.isCollapsed ?? null,
+          epicCollapsed: epic?.isCollapsed ?? null,
+          projectRevision: revision.projectRevision,
+          viewRevision: revision.viewRevision,
+          updatedAt: revision.updatedAt,
+        };
+      }, { timeout: 30_000 })
+      .toEqual({
+        groupCollapsed: false,
+        epicCollapsed: false,
+        projectRevision: collapseBaselineRevision.projectRevision,
+        viewRevision: afterGroupCollapseRevision.viewRevision + 1,
+        updatedAt: collapseBaselineRevision.updatedAt,
+      });
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openGanttTab(page);
+    await expect(ganttGroupHeader).toBeVisible();
+    await expect(ganttEpicRow).toBeVisible();
+    await expect(ganttChildRow).toBeVisible();
 
     await ganttLeftModeSwitch.getByRole("button", { name: "Плоский" }).click();
     await expect(ganttLeftModeSwitch.getByRole("button", { name: "Плоский" })).toHaveAttribute("aria-pressed", "true");
@@ -898,16 +1026,59 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     }
     await expect(collapseAllGroupsButton).toBeEnabled();
     await expect(timelineExpandAllButton).toBeDisabled();
+    await expect(page.getByTestId("workspace-save-status")).toHaveAttribute("data-save-status", "saved");
+    const timelineBaselineRevision = requireQaRevision(
+      await loadQaProjectState(page, workspace.projectId)
+    );
 
     await groupRows.first().getByLabel(/Свернуть группу/).click();
     await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(0);
     await expect(groupRows.first().getByLabel(/Развернуть группу/)).toBeVisible();
     await expect(collapseAllGroupsButton).toBeDisabled();
     await expect(timelineExpandAllButton).toBeEnabled();
+    await expect
+      .poll(async () => {
+        const payload = await loadQaProjectState(page, workspace.projectId);
+        const group = payload.state?.groups?.find(item => item.id === "qa-group-1");
+        const revision = requireQaRevision(payload);
+        return {
+          collapsed: group?.isCollapsed ?? null,
+          projectRevision: revision.projectRevision,
+          viewRevision: revision.viewRevision,
+          updatedAt: revision.updatedAt,
+        };
+      }, { timeout: 30_000 })
+      .toEqual({
+        collapsed: true,
+        projectRevision: timelineBaselineRevision.projectRevision,
+        viewRevision: timelineBaselineRevision.viewRevision + 1,
+        updatedAt: timelineBaselineRevision.updatedAt,
+      });
+    const afterTimelineCollapseRevision = requireQaRevision(
+      await loadQaProjectState(page, workspace.projectId)
+    );
 
     await timelineExpandAllButton.click();
     await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(1);
     await expect(timelineExpandAllButton).toBeDisabled();
+    await expect
+      .poll(async () => {
+        const payload = await loadQaProjectState(page, workspace.projectId);
+        const group = payload.state?.groups?.find(item => item.id === "qa-group-1");
+        const revision = requireQaRevision(payload);
+        return {
+          collapsed: group?.isCollapsed ?? null,
+          projectRevision: revision.projectRevision,
+          viewRevision: revision.viewRevision,
+          updatedAt: revision.updatedAt,
+        };
+      }, { timeout: 30_000 })
+      .toEqual({
+        collapsed: false,
+        projectRevision: timelineBaselineRevision.projectRevision,
+        viewRevision: afterTimelineCollapseRevision.viewRevision + 1,
+        updatedAt: timelineBaselineRevision.updatedAt,
+      });
 
     await page.getByTestId("project-tab-analytics").click();
     const keyMetricsPanel = page.getByTestId("key-metrics-analysis");
@@ -918,6 +1089,8 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(keyMetricsPanel.getByRole("columnheader", { name: "Плановая доля объёма" })).toBeVisible();
     await expect(keyMetricsPanel.getByRole("columnheader", { name: "Плановая стоимость 1%" })).toBeVisible();
     await expect(keyMetricsPanel).toContainText("➡️");
+    expect(failedStateResponses).toEqual([]);
+    expect(runtimeErrors).toEqual([]);
   });
 });
 

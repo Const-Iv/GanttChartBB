@@ -140,16 +140,10 @@ const assertAssignmentActualProvenanceUnique = (assignments) => {
   });
 };
 
-const hasProjectPatchOperations = (changes) => {
-  if (!isPlainObject(changes)) return false;
-  return Object.values(changes).some((patch) => {
-    if (!isPlainObject(patch)) return false;
-    return (
-      (Array.isArray(patch.upsert) && patch.upsert.length > 0) ||
-      (Array.isArray(patch.delete) && patch.delete.length > 0)
-    );
-  });
-};
+const hasEntityPatchOperations = (patch) =>
+  isPlainObject(patch) &&
+  ((Array.isArray(patch.upsert) && patch.upsert.length > 0) ||
+    (Array.isArray(patch.delete) && patch.delete.length > 0));
 
 const isProjectSnapshotPayload = (value) =>
   isPlainObject(value) &&
@@ -466,6 +460,89 @@ const normalizeLoadedTaskLoad = ({
     plannedDailyHours:
       plannedDailyHours ?? (loadModel.source === "legacySegments" ? loadModel.dailyHoursByDate : undefined),
   };
+};
+
+const GROUP_PERSISTENCE_COLUMNS = ["name", "color", "is_collapsed", "order_index"];
+const GROUP_COLLAPSE_COLUMN_INDEX = GROUP_PERSISTENCE_COLUMNS.indexOf("is_collapsed");
+
+const buildGroupPersistenceValues = (group) => [
+  group.name,
+  group.color,
+  group.isCollapsed ? 1 : 0,
+  group.order,
+];
+
+const TASK_PERSISTENCE_COLUMNS = [
+  "name",
+  "start_date",
+  "duration",
+  "dependencies",
+  "status",
+  "group_id",
+  "parent_id",
+  "is_parent",
+  "is_milestone",
+  "is_collapsed",
+  "level",
+  "order_index",
+  "task_type_id",
+  "work_units",
+  "work",
+  "assigned_resources",
+  "constraint_type",
+  "constraint_date",
+  "progress",
+  "actual_start",
+  "actual_finish",
+  "break_dates",
+  "manual_working_dates",
+  "planned_daily_hours",
+  "segments",
+  "early_start",
+  "early_finish",
+  "late_start",
+  "late_finish",
+  "float",
+  "is_critical",
+];
+const TASK_COLLAPSE_COLUMN_INDEX = TASK_PERSISTENCE_COLUMNS.indexOf("is_collapsed");
+
+const buildTaskPersistenceValues = (task) => {
+  const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
+  const normalizedSegments = normalizeSegmentsPayload(task);
+  return [
+    task.name,
+    normalizeDateString(task.startDate),
+    task.duration,
+    toJson(task.dependencies, []),
+    task.status,
+    task.groupId,
+    task.parentId ?? null,
+    task.isParent ? 1 : 0,
+    task.isMilestone ? 1 : 0,
+    task.isCollapsed ? 1 : 0,
+    task.level,
+    task.order,
+    task.taskTypeId ?? null,
+    task.workUnits ?? null,
+    task.work ?? null,
+    toJson(task.assignedResources ?? [], []),
+    task.constraintType ?? null,
+    normalizeDateString(task.constraintDate),
+    task.progress ?? 0,
+    normalizeDateString(task.actualStart),
+    normalizeDateString(task.actualFinish),
+    toJson(task.breakDates ?? [], []),
+    toJson(task.manualWorkingDates ?? [], []),
+    toJson(normalizedPlannedDailyHours ?? {}, {}),
+    toJson(normalizedSegments, []),
+    normalizeDateString(task.earlyStart),
+    normalizeDateString(task.earlyFinish),
+    normalizeDateString(task.lateStart),
+    normalizeDateString(task.lateFinish),
+    task.float ?? null,
+    task.isCritical ? 1 : 0,
+  ];
 };
 
 const applyLegacySchemaMigration = () => {
@@ -2524,6 +2601,177 @@ const saveProjectState = (state, projectId) => {
   return getProjectStateMetadata(projectId);
 };
 
+const PROJECT_PATCH_LOOKUP_CHUNK_SIZE = 400;
+
+const selectProjectRowsByIds = (tableName, columns, projectId, ids) => {
+  const rows = [];
+  for (let index = 0; index < ids.length; index += PROJECT_PATCH_LOOKUP_CHUNK_SIZE) {
+    const chunk = ids.slice(index, index + PROJECT_PATCH_LOOKUP_CHUNK_SIZE);
+    const placeholders = chunk.map(() => "?").join(", ");
+    rows.push(
+      ...db
+        .prepare(
+          `SELECT id, ${columns.join(", ")} FROM ${tableName} WHERE project_id = ? AND id IN (${placeholders})`
+        )
+        .all(projectId, ...chunk)
+    );
+  }
+  return rows;
+};
+
+const getPersistenceDiffIndexes = (row, columns, nextValues) => {
+  if (columns.length !== nextValues.length) {
+    throw new Error(
+      `Persistence projection mismatch: ${columns.length} columns, ${nextValues.length} values.`
+    );
+  }
+  const diffIndexes = [];
+  columns.forEach((column, index) => {
+    if (row[column] !== nextValues[index]) {
+      diffIndexes.push(index);
+    }
+  });
+  return diffIndexes;
+};
+
+const classifyCollapseEntityPatch = ({
+  patch,
+  tableName,
+  columns,
+  collapseColumnIndex,
+  projectId,
+  buildPersistenceValues,
+  isViewEntity,
+}) => {
+  const emptyClassification = {
+    hasEntityChanges: false,
+    hasBusinessEntityChanges: false,
+    hasViewEntityChanges: false,
+  };
+  if (!hasEntityPatchOperations(patch)) {
+    return emptyClassification;
+  }
+
+  const deletes = Array.isArray(patch.delete) ? patch.delete : [];
+  const upserts = Array.isArray(patch.upsert) ? patch.upsert : [];
+  const classification = { ...emptyClassification };
+  if (deletes.length > 0) {
+    classification.hasEntityChanges = true;
+    classification.hasBusinessEntityChanges = true;
+  }
+  const deletedIds = new Set(
+    deletes.filter((id) => typeof id === "string" && id.length > 0)
+  );
+
+  const finalUpsertsById = new Map();
+  upserts.forEach((entity) => {
+    if (!isPlainObject(entity) || typeof entity.id !== "string" || entity.id.length === 0) {
+      classification.hasEntityChanges = true;
+      classification.hasBusinessEntityChanges = true;
+      return;
+    }
+    finalUpsertsById.set(entity.id, entity);
+  });
+
+  const ids = Array.from(finalUpsertsById.keys());
+  const rowsById = new Map(
+    selectProjectRowsByIds(tableName, columns, projectId, ids).map((row) => [row.id, row])
+  );
+  finalUpsertsById.forEach((entity, id) => {
+    if (deletedIds.has(id)) {
+      classification.hasEntityChanges = true;
+      classification.hasBusinessEntityChanges = true;
+      return;
+    }
+
+    const row = rowsById.get(id);
+    if (!row) {
+      classification.hasEntityChanges = true;
+      classification.hasBusinessEntityChanges = true;
+      return;
+    }
+
+    const nextValues = buildPersistenceValues(entity);
+    if (collapseColumnIndex < 0 || collapseColumnIndex >= columns.length) {
+      throw new Error("Persistence projection is missing the collapse column.");
+    }
+    const diffIndexes = getPersistenceDiffIndexes(row, columns, nextValues);
+    if (diffIndexes.length === 0) {
+      return;
+    }
+
+    classification.hasEntityChanges = true;
+    const collapseChanged = diffIndexes.includes(collapseColumnIndex);
+    const businessFieldChanged = diffIndexes.some((index) => index !== collapseColumnIndex);
+    const viewEntity = isViewEntity(row, entity);
+    if (collapseChanged && viewEntity) {
+      classification.hasViewEntityChanges = true;
+    }
+    if (businessFieldChanged || (collapseChanged && !viewEntity)) {
+      classification.hasBusinessEntityChanges = true;
+    }
+  });
+
+  return classification;
+};
+
+const classifyProjectPatchOperations = (changes, projectId) => {
+  const classification = {
+    hasEntityChanges: false,
+    hasBusinessEntityChanges: false,
+    hasViewEntityChanges: false,
+  };
+  if (!isPlainObject(changes)) {
+    return classification;
+  }
+
+  Object.entries(changes).forEach(([key, patch]) => {
+    if (!hasEntityPatchOperations(patch)) {
+      return;
+    }
+
+    let patchClassification;
+    if (key === "groups") {
+      patchClassification = classifyCollapseEntityPatch({
+        patch,
+        tableName: "groups",
+        columns: GROUP_PERSISTENCE_COLUMNS,
+        collapseColumnIndex: GROUP_COLLAPSE_COLUMN_INDEX,
+        projectId,
+        buildPersistenceValues: buildGroupPersistenceValues,
+        isViewEntity: (_row, group) => typeof group.isCollapsed === "boolean",
+      });
+    } else if (key === "tasks") {
+      patchClassification = classifyCollapseEntityPatch({
+        patch,
+        tableName: "tasks",
+        columns: TASK_PERSISTENCE_COLUMNS,
+        collapseColumnIndex: TASK_COLLAPSE_COLUMN_INDEX,
+        projectId,
+        buildPersistenceValues: buildTaskPersistenceValues,
+        isViewEntity: (row, task) =>
+          typeof task.isCollapsed === "boolean" &&
+          task.isParent === true &&
+          task.level === 0 &&
+          row.is_parent === 1 &&
+          row.level === 0,
+      });
+    } else {
+      patchClassification = {
+        hasEntityChanges: true,
+        hasBusinessEntityChanges: true,
+        hasViewEntityChanges: false,
+      };
+    }
+
+    classification.hasEntityChanges ||= patchClassification.hasEntityChanges;
+    classification.hasBusinessEntityChanges ||= patchClassification.hasBusinessEntityChanges;
+    classification.hasViewEntityChanges ||= patchClassification.hasViewEntityChanges;
+  });
+
+  return classification;
+};
+
 const applyProjectChanges = (payload, projectId) => {
   if (!payload || typeof payload !== "object") {
     throw new Error("Invalid changes payload.");
@@ -2637,9 +2885,12 @@ const applyProjectChanges = (payload, projectId) => {
     (item) => item.id
   );
 
-  const hasEntityChanges = hasProjectPatchOperations(changes);
+  const entityChangeClassification = classifyProjectPatchOperations(changes, resolvedProjectId);
+  const hasEntityChanges = entityChangeClassification.hasEntityChanges;
   const hasViewChanges =
-    !existingProjectRow || existingProjectRow.view_state !== toJson(nextViewState, null);
+    !existingProjectRow ||
+    existingProjectRow.view_state !== toJson(nextViewState, null) ||
+    entityChangeClassification.hasViewEntityChanges;
   const hasBusinessMetaChanges =
     !existingProjectRow ||
     existingProjectRow.name !== projectName ||
@@ -2648,7 +2899,8 @@ const applyProjectChanges = (payload, projectId) => {
     existingProjectRow.weekly_report_history !== toJson(nextWeeklyReportHistory, []) ||
     existingProjectRow.weekly_report_line_config !== toJson(nextWeeklyReportLineConfig, []) ||
     existingProjectRow.reporting_timezone !== reportingTimezone;
-  const hasBusinessChanges = hasEntityChanges || hasBusinessMetaChanges;
+  const hasBusinessChanges =
+    entityChangeClassification.hasBusinessEntityChanges || hasBusinessMetaChanges;
   const currentProjectRevision = Number(existingProjectRow?.business_revision ?? 0);
   const currentViewRevision = Number(existingProjectRow?.view_revision ?? 0);
   const expectedProjectRevision = Number(write?.baseProjectRevision);
@@ -2769,10 +3021,7 @@ const applyProjectChanges = (payload, projectId) => {
       upsertGroup.run(
         resolvedProjectId,
         group.id,
-        group.name,
-        group.color,
-        group.isCollapsed ? 1 : 0,
-        group.order
+        ...buildGroupPersistenceValues(group)
       );
     });
 
@@ -3220,42 +3469,10 @@ const applyProjectChanges = (payload, projectId) => {
       deleteTask.run(resolvedProjectId, id);
     });
     (Array.isArray(tasksPatch.upsert) ? tasksPatch.upsert : []).forEach((task) => {
-      const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
-      const normalizedSegments = normalizeSegmentsPayload(task);
       upsertTask.run(
         resolvedProjectId,
         task.id,
-        task.name,
-        normalizeDateString(task.startDate),
-        task.duration,
-        toJson(task.dependencies, []),
-        task.status,
-        task.groupId,
-        task.parentId ?? null,
-        task.isParent ? 1 : 0,
-        task.isMilestone ? 1 : 0,
-        task.isCollapsed ? 1 : 0,
-        task.level,
-        task.order,
-        task.taskTypeId ?? null,
-        task.workUnits ?? null,
-        task.work ?? null,
-        toJson(task.assignedResources ?? [], []),
-        task.constraintType ?? null,
-        normalizeDateString(task.constraintDate),
-        task.progress ?? 0,
-        normalizeDateString(task.actualStart),
-        normalizeDateString(task.actualFinish),
-        toJson(task.breakDates ?? [], []),
-        toJson(task.manualWorkingDates ?? [], []),
-        toJson(normalizedPlannedDailyHours ?? {}, {}),
-        toJson(normalizedSegments, []),
-        normalizeDateString(task.earlyStart),
-        normalizeDateString(task.earlyFinish),
-        normalizeDateString(task.lateStart),
-        normalizeDateString(task.lateFinish),
-        task.float ?? null,
-        task.isCritical ? 1 : 0
+        ...buildTaskPersistenceValues(task)
       );
     });
 
