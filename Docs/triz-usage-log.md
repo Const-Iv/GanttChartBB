@@ -2,6 +2,22 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-24 15:17:47 — TRIZ_TRIGGER
+- Task ID: 20260724-151207-3670
+- Branch: codex/20260724-151207-3670-integrate-td-api-with-current-main
+- Title: Integrate TD API with current main
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["integrate","current","readme","package","202607231633connecttimedoctorapi","timedoctorcompanioninstall","timedoctorcompanioninstalltest","timedoctorcompanionlib","timedoctorcompanion","timedoctorcompaniontest","components","inlinedatepicker","timedoctorconnectdialog","import","timedoctorapisourcetest","timedoctorapisource","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"readme"}]}}
+
+## 2026-07-24 15:29:00 — TRIZ_DECISION
+- Task ID: 20260724-151207-3670
+- Contradiction: подключить новый API-источник и при этом не потерять актуальный SSOT provenance-контракт из `main` и не создать второй импортный контур.
+- Principles: дробление входных адаптеров, посредник в виде канонического CSV, объединение общих preview/finalize стадий.
+- Decision: API-ответ сериализуется в виртуальный CSV, получает тот же `sourceHash`, а имя выбранного TD-проекта передаётся как `projectNameOverride`; далее оба источника используют один `buildTimeDoctorPreview` и один finalize path.
+- Result: конфликт `src/app/page.tsx` разрешён без выбора одной функции в ущерб другой; targeted tests, full QA и live browser oracle прошли.
+
 ## 2026-07-23 15:14:26 — TRIZ_TRIGGER
 - Task ID: 20260722-174218-e8a5
 - Branch: codex/20260722-174218-e8a5-melkie-pravki

@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-05-18 17:53:47
+- Created At: 2026-07-24 12:36:31
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1670,6 +1670,23 @@
 - status: done
 - pending_before: 1
 - pending_after: 0
+
+### DB_PROD_BACKUP — 2026-07-24 12:30:49
+- label: ssot-20260724-b6fbdd1
+- backup_path: /data/backups/ssot-20260724-b6fbdd1-2026-07-24T09-29-37-730Z.sqlite
+- status: done
+
+### DB_PROD_MIGRATE — 2026-07-24 12:33:12
+- label: ssot-20260724-b6fbdd1
+- backup_path: /data/backups/ssot-20260724-b6fbdd1-2026-07-24T09-31-08-241Z.sqlite
+- status: done
+- pending_before: 3
+- pending_after: 0
+
+### DB_PROD_BACKUP — 2026-07-24 12:36:31
+- label: ssot-orphan-repair-20260724-b6fbdd1
+- backup_path: /data/backups/ssot-orphan-repair-20260724-b6fbdd1-2026-07-24T09-35-22-697Z.sqlite
+- status: done
 
 <!-- /TASK:prod-db-maintenance -->
 
@@ -23959,6 +23976,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-24 12:25:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- autocommit_applied: true
+- autocommit_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260722-162908-443b -->
 
 ## Task 20260722-173105-9f61 — демо
@@ -24389,6 +24415,75 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260723-160542-468a-td-api-dev-all.log
 - prepared_sha: 3c36cd127608661998748897041e9d15f231d9e1
 
+### QA_ATTEMPT #6 — 2026-07-24 12:29:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-24 12:32:40
+- status: PASS
+- head_sha: 3c36cd127608661998748897041e9d15f231d9e1
+- qa_last_pass_at: 2026-07-24 12:32:40
+
+### PREVIEW_READY — 2026-07-24 12:32:40
+- source: qa_cycle
+- status: RUNNING
+- pid: 81746
+- frontend_url: http://localhost:3269/gant
+- backend_url: http://localhost:4269/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260723-160542-468a-td-api-dev-all.log
+- prepared_sha: 3c36cd127608661998748897041e9d15f231d9e1
+
+### QA_ATTEMPT #7 — 2026-07-24 12:47:04
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #8 — 2026-07-24 12:50:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-24 12:53:54
+- status: PASS
+- head_sha: 3c36cd127608661998748897041e9d15f231d9e1
+- qa_last_pass_at: 2026-07-24 12:53:54
+
+### PREVIEW_READY — 2026-07-24 12:53:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 81746
+- frontend_url: http://localhost:3269/gant
+- backend_url: http://localhost:4269/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260723-160542-468a-td-api-dev-all.log
+- prepared_sha: 3c36cd127608661998748897041e9d15f231d9e1
+
+### QA_REUSE — 2026-07-24 14:58:43
+- status: PASS
+- head_sha: 3c36cd127608661998748897041e9d15f231d9e1
+- qa_last_pass_at: 2026-07-24 12:53:54
+
+### COMMIT_PUSH — 2026-07-24 14:58:46
+- qa_status: PASS
+- commit_sha: ab0f105b0472f4ffe87a587f36f18738c9eb94cd
+- commit_message: Ver. 5.72 feat: implement task scope changes | билд прошел
+- changed_files: README.md, package.json, plans/2026-07-23-1633-connect-time-doctor-api.md, scripts/time-doctor-companion-install.mjs, scripts/time-doctor-companion-install.test.ts, scripts/time-doctor-companion-lib.mjs, scripts/time-doctor-companion.mjs, scripts/time-doctor-companion.test.ts, src/app/_components/InlineDatePicker.tsx, src/app/_components/TimeDoctorConnectDialog.tsx, src/app/page.tsx, src/lib/import/timeDoctorApiSource.test.ts, src/lib/import/timeDoctorApiSource.ts, src/lib/timeDoctorCompanion.test.ts, src/lib/timeDoctorCompanion.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
 <!-- /TASK:20260723-160542-468a -->
 
 ## Task 20260724-101020-ba6b — qa night
@@ -24504,4 +24599,213 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-07-24 12:23:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-24 12:25:51
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .gitignore, DEPLOY.md, backend/docker-compose.yml, backend/src/index.js, package.json, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/qa-cleanup-projects.mjs, scripts/qa-cleanup-projects.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/layout.tsx, src/lib/api.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, backend/.env.example, backend/src/auth.js, backend/tests/contracts/auth.test.mjs, scripts/generate-auth-env.mjs, scripts/generate-auth-env.test.ts, scripts/qa-auth-fixture.mjs, src/app/_components/AuthGate.tsx, tests/e2e/auth.spec.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["parole","deploy","dockercompose","package","deployagent","deployagenttest","qacleanupprojects","qacleanupprojectstest","qae2eisolated","qae2eisolatedtest","layout","helpers","prsmokespec","contracts","authtest","generateauthenv","generateauthenvtest","qaauthfixture","components","authgate","authspec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+### QA_CHECKPOINT — 2026-07-24 12:25:51
+- status: PASS
+- head_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- qa_last_pass_at: 2026-07-24 12:25:51
+
+### PREVIEW_READY — 2026-07-24 12:25:52
+- source: qa_cycle
+- status: RUNNING
+- pid: 53539
+- frontend_url: http://localhost:3463/gant
+- backend_url: http://localhost:4463/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-114348-d1c3-parole-dev-all.log
+- prepared_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+
+### TRIZ_APPLIED — 2026-07-24 09:36:41
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделение лимитов по IP/principal, предварительная резервация до scrypt и изоляция backend за nginx устраняют обход brute-force/CPU DoS без усложнения auth.
+
+### QA_ATTEMPT #2 — 2026-07-24 12:42:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-24 12:45:12
+- status: PASS
+- head_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- qa_last_pass_at: 2026-07-24 12:45:12
+
+### PREVIEW_READY — 2026-07-24 12:45:13
+- source: qa_cycle
+- status: RUNNING
+- pid: 53539
+- frontend_url: http://localhost:3463/gant
+- backend_url: http://localhost:4463/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-114348-d1c3-parole-dev-all.log
+- prepared_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+
+### QA_ATTEMPT #3 — 2026-07-24 15:18:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-24 15:21:49
+- status: PASS
+- head_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- qa_last_pass_at: 2026-07-24 15:21:49
+
+### PREVIEW_READY — 2026-07-24 15:21:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 53539
+- frontend_url: http://localhost:3463/gant
+- backend_url: http://localhost:4463/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-114348-d1c3-parole-dev-all.log
+- prepared_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+
+### QA_REUSE — 2026-07-24 15:22:09
+- status: PASS
+- head_sha: a491a8d91e21d74dba68df0b0f1c04335ec8d55a
+- qa_last_pass_at: 2026-07-24 15:21:49
+
+### COMMIT_PUSH — 2026-07-24 15:22:11
+- qa_status: PASS
+- commit_sha: 2fb31877671b3228ea5d569ee2c224dd49cda32f
+- commit_message: Ver. 5.74 feat: implement task scope changes | билд прошел
+- changed_files: .gitignore, DEPLOY.md, backend/.env.example, backend/docker-compose.yml, backend/src/auth.js, backend/src/index.js, backend/tests/contracts/auth.test.mjs, package.json, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/generate-auth-env.mjs, scripts/generate-auth-env.test.ts, scripts/qa-auth-fixture.mjs, scripts/qa-cleanup-projects.mjs, scripts/qa-cleanup-projects.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/AuthGate.tsx, src/app/layout.tsx, src/lib/api.ts, tests/e2e/auth.spec.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-24 15:22:15
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260724-114348-d1c3-parole
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260724-114348-d1c3-parole -> main остановлен до real merge: preflight нашел ручные конфликты в backend/src/index.js, tests/e2e/pr-smoke.spec.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260724-114348-d1c3 -->
+
+## Task 20260724-151207-3670 — Integrate TD API with current main
+<!-- TASK:20260724-151207-3670 -->
+- Task ID: `20260724-151207-3670`
+- Title: Integrate TD API with current main
+- Branch: `codex/20260724-151207-3670-integrate-td-api-with-current-main`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260724-151207-3670/gantt-bb-integrate-td-api-with-current-main`
+- Created At: 2026-07-24 15:12:07
+- Base Ref: `origin/main`
+- Start SHA: `b6fbdd1465a7cc61ef4ae547e472123dafcd1887`
+
+### START — 2026-07-24 15:12:07
+- task_id: 20260724-151207-3670
+- title: Integrate TD API with current main
+- branch: codex/20260724-151207-3670-integrate-td-api-with-current-main
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260724-151207-3670/gantt-bb-integrate-td-api-with-current-main
+- base_ref: origin/main
+- start_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- seed_message_preview: Сделай безопасную интеграцию уже опубликованного task-коммита ab0f105b в актуальный main: в отдельном managed worktree от origin/main влей ветку codex/20260723-160542-468a-td-api, ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-24 15:14:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-24 15:17:47
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: README.md, package.json, plans/2026-07-23-1633-connect-time-doctor-api.md, scripts/time-doctor-companion-install.mjs, scripts/time-doctor-companion-install.test.ts, scripts/time-doctor-companion-lib.mjs, scripts/time-doctor-companion.mjs, scripts/time-doctor-companion.test.ts, src/app/_components/InlineDatePicker.tsx, src/app/_components/TimeDoctorConnectDialog.tsx, src/app/page.tsx, src/lib/import/timeDoctorApiSource.test.ts, src/lib/import/timeDoctorApiSource.ts, src/lib/timeDoctorCompanion.test.ts, src/lib/timeDoctorCompanion.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["integrate","current","readme","package","202607231633connecttimedoctorapi","timedoctorcompanioninstall","timedoctorcompanioninstalltest","timedoctorcompanionlib","timedoctorcompanion","timedoctorcompaniontest","components","inlinedatepicker","timedoctorconnectdialog","import","timedoctorapisourcetest","timedoctorapisource","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"readme"}]}}
+
+### QA_CHECKPOINT — 2026-07-24 15:17:48
+- status: PASS
+- head_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- qa_last_pass_at: 2026-07-24 15:17:48
+
+### PREVIEW_READY — 2026-07-24 15:17:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 72155
+- frontend_url: http://localhost:3466/gant
+- backend_url: http://localhost:4466/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-151207-3670-integrate-td-api-with-current-main-dev-all.log
+- prepared_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+
+### QA_REUSE — 2026-07-24 15:22:16
+- status: PASS
+- head_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- qa_last_pass_at: 2026-07-24 15:17:48
+
+### COMMIT_PUSH — 2026-07-24 15:22:19
+- qa_status: PASS
+- commit_sha: b3af2b6cfb68d2da22bb7483fdeeb0d24ac7686d
+- commit_message: Ver. 5.74 feat: integrate td api with current main | билд прошел
+- changed_files: package.json, plans/2026-07-23-1633-connect-time-doctor-api.md, src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-24 15:22:55
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260724-151207-3670-integrate-td-api-with-current-main
+- merge_commit_sha: 708131b03c355b1a9752cc5dd0f3d0b41392e3e2
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260724-151207-3670 -->
+
+## Task 20260724-151714-7d00 — Collapse-only autosave не меняет business revision
+<!-- TASK:20260724-151714-7d00 -->
+- Task ID: `20260724-151714-7d00`
+- Title: Collapse-only autosave не меняет business revision
+- Branch: `codex/20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260724-151714-7d00/gantt-bb-collapse-only-autosave-ne-menyaet-business-revis`
+- Created At: 2026-07-24 15:17:15
+- Base Ref: `origin/main`
+- Start SHA: `b6fbdd1465a7cc61ef4ae547e472123dafcd1887`
+
+### START — 2026-07-24 15:17:15
+- task_id: 20260724-151714-7d00
+- title: Collapse-only autosave не меняет business revision
+- branch: codex/20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260724-151714-7d00/gantt-bb-collapse-only-autosave-ne-menyaet-business-revis
+- base_ref: origin/main
+- start_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- seed_message_preview: Исправить системный дефект GanttBB: изменения только layout-состояния isCollapsed у групп и верхнеуровневых эпиков должны сохраняться как view-изменения, повышать только view_revis...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260724-151714-7d00 -->

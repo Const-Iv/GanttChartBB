@@ -107,6 +107,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -115,6 +116,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-24
+  - Context: Первичная live-проверка Time Doctor ошибочно трактовала пустой список компаний как тарифный или permission blocker, хотя другой локальный клиент с тем же JWT видел рабочую компанию и проекты.
+  - Root cause pattern: Проверка шла через несовпадающий authorization/API seam; пустой ответ одного endpoint был принят за доказательство отсутствия доступа без сравнения с каноническим запросом рабочего клиента.
+  - Prevention rule: Перед выводом о правах Time Doctor сравнивать точный endpoint, заголовки и источник JWT с уже работающим локальным клиентом; пустой `/companies` сам по себе не доказывает permission blocker.
+  - Verification check: Companion с JWT из Keychain вернул одну компанию и 355 проектов, browser oracle загрузил список без ошибок, а отдельный read-only report smoke подтвердил реальные строки отчёта.
 
 - 2026-07-23
   - Context: `QA Nightly` стал красным на неизменившемся `next@16.2.6` graph после disclosure нового пакета Next.js advisories; прямой bump до `16.2.11` в dry-run одновременно снимал текущий finding и возвращал `sharp@0.34.5`, потому что вчерашний override был привязан к exact parent `next@16.2.6`.
@@ -1122,6 +1129,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1130,6 +1138,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-07-24
+  - Task: Connect Time Doctor through a local Keychain-backed companion and integrate it with current main.
+  - Decision: Added project/date selection before import, kept JWT local to the companion, converted API rows into the existing CSV preview/finalize seam, and reconciled current-main `sourceHash` with TD `projectNameOverride` in one shared preview builder.
+  - Impact: Опубликованный GanttBB может получать строки отчёта напрямую из Time Doctor без передачи токена серверу; ручной CSV и API дают одинаковые preview-таблицы и используют один импортный контур.
+  - Follow-up: Установка companion как LaunchAgent и production deploy остаются отдельными явно подтверждаемыми операционными действиями.
 
 - 2026-07-23
   - Task: Restore QA Nightly after the Next.js 16.2.11 security advisory without reopening the Sharp advisory fixed the previous day.
