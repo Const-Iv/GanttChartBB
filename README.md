@@ -133,6 +133,40 @@ npm run bmad:update
 
 Подробная пользовательская памятка в табличном формате: `Docs/task-conveyor-user-guide.md`.
 
+## Локальный Time Doctor companion
+
+Companion позволяет опубликованной странице GanttBB получать строки отчёта Time Doctor без передачи JWT браузеру или серверу GanttBB. JWT читается процессом напрямую из той же macOS Keychain-записи, которую использует `Agent_Const`: service `Agent_Const_Business Booster`, account `timedoctor_jwt`. Сам токен не передаётся через env, аргументы процесса или HTTP; копировать его для GanttBB не нужно.
+
+Если `npm run timedoctor:status -- --json` в canonical `Agent_Const` возвращает `status=ok`, GanttBB сразу использует этот доступ. Новый JWT нужен только когда status сообщает, что токен отсутствует или отклонён. В таком случае создайте read-JWT через официальный Login API Time Doctor и сохраните его локально через скрытый prompt — не вставляйте токен в команду, чат или env:
+
+```bash
+security add-generic-password -U -a timedoctor_jwt -s "Agent_Const_Business Booster" -w
+```
+
+После приглашения в другую компанию, изменения прав или истечения JWT повторите эту команду с новым токеном. `Connect Time Doctor` получает видимые компании через тот же `/authorization`-контур, что и `Agent_Const`, и использует `/companies` только как совместимый fallback.
+
+Процесс слушает только `127.0.0.1:47831` и по умолчанию разрешает только production-origin `https://vibe.bbooster.io`. Для local dev или task preview перед запуском добавьте точный origin в `GANTTBB_TIME_DOCTOR_ALLOWED_ORIGINS` через запятую; wildcard `*` не используйте.
+
+Ручной запуск и проверка из опубликованного canonical `main`:
+
+```bash
+npm run timedoctor:companion:start
+npm run timedoctor:companion:status
+```
+
+Chrome может запросить Local Network Access для `vibe.bbooster.io`. Автозапуск не устанавливается автоматически. Команда без `--yes` показывает только будущие пути, а выполнение разрешено скриптом только из ветки `main`:
+
+```bash
+npm run timedoctor:companion:install
+npm run timedoctor:companion:install -- --yes
+```
+
+Остановка тоже требует `--yes`; plist переименовывается с суффиксом `.disabled`, а не удаляется:
+
+```bash
+npm run timedoctor:companion:uninstall -- --yes
+```
+
 ## История внедрений и стабильные версии
 
 Для сводной истории по plan/task/commit (включая multi-worktree) используйте:

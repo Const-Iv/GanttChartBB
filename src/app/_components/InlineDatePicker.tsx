@@ -37,6 +37,7 @@ type InlineDatePickerProps = {
   actions?: CalendarPopoverAction[];
   offsetY?: number;
   triggerProps?: Record<string, string | number | boolean | undefined>;
+  onOpenChange?: (open: boolean) => void;
 };
 
 export default function InlineDatePicker({
@@ -61,6 +62,7 @@ export default function InlineDatePicker({
   actions,
   offsetY = 6,
   triggerProps,
+  onOpenChange,
 }: InlineDatePickerProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -74,6 +76,10 @@ export default function InlineDatePicker({
   );
 
   const displayedValue = formatCalendarDate(value, format);
+
+  useEffect(() => {
+    onOpenChange?.(isOpen);
+  }, [isOpen, onOpenChange]);
 
   const updatePopupPosition = useCallback(() => {
     setPopupPosition(getCalendarPopoverPosition(triggerRef.current, offsetY));
