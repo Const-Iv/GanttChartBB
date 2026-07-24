@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-24 15:50:19 — TRIZ_TRIGGER
+- Task ID: 20260724-151714-7d00
+- Branch: codex/20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis
+- Title: Collapse-only autosave не меняет business revision
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["collapse","autosave","меняет","business","revision","contracts","dbprojectchangesnooptest","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"меняет"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"меняет"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"меняет"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+## 2026-07-24 16:06:09 — TRIZ_APPLIED
+- Task ID: 20260724-151714-7d00
+- Branch: codex/20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis
+- Title: Collapse-only autosave не меняет business revision
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применён принцип разделения по условию: общий backend persistence seam сравнивает только затронутые строки с canonical SQL projection, относит чистый collapse к view, смешанный diff к обеим ревизиям, а неоднозначные операции оставляет на business fail-safe пути.
+- Details: {"contradiction":"полный entity-upsert должен сохранять layout без business revision, но любые реальные business-поля обязаны оставаться под business conflict gate","principles":["3: локальное качество","24: посредник","23: обратная связь"],"resolved":"server-side conditional classifier плюс bulk lookup затронутых IDs и revision/browser regression guards","rejected":["client-supplied view flag","новая schema/API","полная загрузка проекта","отдельный save path"],"verification":["backend contracts 65/65","perf guard 2/2","qa:agent PASS","isolated browser smoke 17 passed"]}
+
 ## 2026-07-24 15:53:15 — TRIZ_APPLIED
 - Task ID: 20260724-153941-11d7
 - Branch: codex/20260724-153941-11d7-successor-aware-cleanup-dlya-td-worktrees

@@ -23985,6 +23985,31 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-07-24 16:29:02
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-24 16:29:02
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 314588337f6d247beb503c13689d4d945720838f
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-07-24 16:30:58
+- status: passed
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 547abc7988dd5b1c907b14158b462e7f4e9468724199df3fe13c79e782e8bad4
+
 <!-- /TASK:20260722-162908-443b -->
 
 ## Task 20260722-173105-9f61 — демо
@@ -24501,6 +24526,42 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-07-24 16:03:54
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: ab0f105b0472f4ffe87a587f36f18738c9eb94cd
+- successor_commit: b3af2b6cfb68d2da22bb7483fdeeb0d24ac7686d
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- task_patch_id: 20f9a011a31ea3e780e7263bd03513aa7a3ae3c8
+- ancestry_digest: f63319a8f5990c6cbb910584b2b06bb642f527118b56014227b0b903b650c6e0
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260723-160542-468a/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### CLEANUP — 2026-07-24 16:04:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-24 16:04:01
+- qa_attempts: 8
+- qa_final_status: pass
+- commit_sha: ab0f105b0472f4ffe87a587f36f18738c9eb94cd
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-07-24 16:04:02
+- status: passed
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: abcfc90376a5b49a8d1774a8cc4d83e09747add0a20170f1ea77826a3e4cdbfe
+
 <!-- /TASK:20260723-160542-468a -->
 
 ## Task 20260724-101020-ba6b — qa night
@@ -24850,6 +24911,42 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-07-24 16:08:18
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: b3af2b6cfb68d2da22bb7483fdeeb0d24ac7686d
+- successor_commit: a2de4956e51fdef443b89ec8bfa7f0ca19d89b01
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- task_patch_id: aa0c31264bd7c6af20e1c618c08e9fdd81f91614
+- ancestry_digest: 45e6f9665fe1eade2fe8cf26fcd23b22ce6b00d8516ed0d19f29e5edc178add1
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260724-151207-3670/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### CLEANUP — 2026-07-24 16:08:25
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-24 16:08:25
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: b3af2b6cfb68d2da22bb7483fdeeb0d24ac7686d
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-07-24 16:08:26
+- status: passed
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 1fa8bcaec37463db7624b347bb949919a2377f3f94ee54ed5d22b52006505d09
+
 <!-- /TASK:20260724-151207-3670 -->
 
 ## Task 20260724-151714-7d00 — Collapse-only autosave не меняет business revision
@@ -24907,6 +25004,63 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis-dev-all.log
 - prepared_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+
+### QA_ATTEMPT #2 — 2026-07-24 16:02:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-24 16:05:27
+- status: PASS
+- head_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+- qa_last_pass_at: 2026-07-24 16:05:27
+
+### PREVIEW_READY — 2026-07-24 16:05:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 8539
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis-dev-all.log
+- prepared_sha: b6fbdd1465a7cc61ef4ae547e472123dafcd1887
+
+### TRIZ_APPLIED — 2026-07-24 16:06:09
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- contradiction: full entity upsert carries layout and business fields, but collapse must not mutate business revision
+- principles: 3: local quality, 24: intermediary, 23: feedback
+- resolved: server-side conditional classifier with canonical persistence projection, bulk touched-ID lookup and fail-safe business fallback
+- verification: contracts 65/65, perf 2/2, qa agent PASS, browser smoke 17 passed
+
+### QA_ATTEMPT #3 — 2026-07-24 16:34:25
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-24 16:34:28
+- qa_status: PASS
+- commit_sha: 351c19d8df9c052d419ec578d4b60750f2983be1
+- commit_message: Ver. 5.75 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-24 16:34:32
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis
+- merge_commit_sha: e971fbc92135e2606e94fe833922f0c68a96d91c
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260724-151714-7d00 -->
 
@@ -24990,5 +25144,50 @@
 - merge_commit_sha: 5aed2ce4463940ab3e88130fb9eed7aac13f20bd
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-07-24 15:59:59
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- autocommit_applied: true
+- autocommit_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- reason: -
+- resume_command: -
+
+### MAIN_EQUIVALENCE — 2026-07-24 16:13:18
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: f886f7e4654f4e9451866d8f0455e5965f0fa762
+- successor_commit: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- task_patch_id: d94342e6a7fb8692f41f3753784e3267f6e56c3a
+- ancestry_digest: 60a02e4c8bc414989dae707fafd65fde39f439ff5ca0b3f6513a9216fce038d9
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260724-153941-11d7/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### CLEANUP — 2026-07-24 16:13:24
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-24 16:13:24
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: f886f7e4654f4e9451866d8f0455e5965f0fa762
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-07-24 16:13:25
+- status: passed
+- main_sha: fd81500b2fb2a68b919221f956de8a3fb1713b64
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: ba316a1928d7caf9b3903d922c77d550f04510e21352421e4b7753dc0b1dc7d8
 
 <!-- /TASK:20260724-153941-11d7 -->
