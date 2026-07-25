@@ -1,9 +1,17 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
 
 const require = createRequire(import.meta.url);
+const previousDbPath = process.env.DB_PATH;
+const dbPath = path.resolve(process.cwd(), "tmp", `qa-auth-contract-${Date.now()}-${process.pid}.sqlite`);
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+process.env.DB_PATH = dbPath;
+
 const { createAuthService, hashPassword, verifyPassword } = require("../../src/auth");
+const { initDb } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
 const SESSION_SECRET = "test-only-session-secret-that-is-long-enough";
@@ -31,6 +39,28 @@ const requestJson = async (baseUrl, path, options = {}) => {
   const body = await response.json();
   return { response, body };
 };
+
+const removeFixture = (filePath) => {
+  fs.rmSync(filePath, { force: true });
+};
+
+before(() => {
+  initDb();
+});
+
+after(() => {
+  try {
+    removeFixture(dbPath);
+    removeFixture(`${dbPath}-wal`);
+    removeFixture(`${dbPath}-shm`);
+  } finally {
+    if (previousDbPath === undefined) {
+      delete process.env.DB_PATH;
+    } else {
+      process.env.DB_PATH = previousDbPath;
+    }
+  }
+});
 
 describe("password authentication", () => {
   let server;
@@ -144,7 +174,8 @@ describe("password authentication", () => {
     const guarded = await requestJson(baseUrl, "/gant/api/projects", {
       headers: { Cookie: cookie },
     });
-    assert.notEqual(guarded.response.status, 401);
+    assert.equal(guarded.response.status, 200);
+    assert.deepEqual(guarded.body, { items: [] });
 
     for (const prefix of ["/api", "/gant/api"]) {
       const logout = await requestJson(baseUrl, `${prefix}/auth/logout`, {
