@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-25 13:37:46 — TRIZ_APPLIED
+- Task ID: 20260725-101332-6490
+- Branch: codex/20260725-101332-6490-ispravit-qa-nightly-auth-contract-isolated-db
+- Title: Исправить QA Nightly auth contract isolated DB
+- Status: applied
+- Reasons: -
+- Summary: Применены принципы 1 (сегментация), 10 (предварительное действие), 24 (посредник) и 35 (изменение параметров): auth contract изолирован уникальной test-only SQLite; несовместимые minimatch major-lines сохранены, а безопасная brace-expansion@5.0.8 подключена через минимальный dual-API adapter; postcss обновлён в 8.5-линии; security gate не менялся, fallback/skip отсутствуют.
+- Details: {"applied_at":"2026-07-25 13:37:46"}
+
+## 2026-07-25 13:38:21 — TRIZ_TRIGGER
+- Task ID: 20260725-101332-6490
+- Branch: codex/20260725-101332-6490-ispravit-qa-nightly-auth-contract-isolated-db
+- Title: Исправить QA Nightly auth contract isolated DB
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","contract","isolated","trizusagelog","contracts","authtest","packagelock","package","vendor"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
 ## 2026-07-24 15:50:19 — TRIZ_TRIGGER
 - Task ID: 20260724-151714-7d00
 - Branch: codex/20260724-151714-7d00-collapse-only-autosave-ne-menyaet-business-revis
