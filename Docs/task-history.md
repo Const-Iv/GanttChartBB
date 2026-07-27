@@ -25445,4 +25445,178 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-25 13:39:09
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+- autocommit_applied: true
+- autocommit_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-25 15:53:35
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-25 15:53:35
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 5d4aecbea87806ecf22f3ff9eb97e55e2d3e0d59
+- cleanup_status: done
+
 <!-- /TASK:20260725-101332-6490 -->
+
+## Task 20260727-175651-39a7 — Нормализация starter rule share
+<!-- TASK:20260727-175651-39a7 -->
+- Task ID: `20260727-175651-39a7`
+- Title: Нормализация starter rule share
+- Branch: `codex/20260727-175651-39a7-normalizatsiya-starter-rule-share`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260727-175651-39a7/gantt-bb-normalizatsiya-starter-rule-share`
+- Created At: 2026-07-27 17:56:52
+- Base Ref: `origin/main`
+- Start SHA: `f6c87e8325552c74ac2a6105b3d401c473953f55`
+
+### START — 2026-07-27 17:56:52
+- task_id: 20260727-175651-39a7
+- title: Нормализация starter rule share
+- branch: codex/20260727-175651-39a7-normalizatsiya-starter-rule-share
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260727-175651-39a7/gantt-bb-normalizatsiya-starter-rule-share
+- base_ref: origin/main
+- start_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Нормализация starter rule share Задача пользователя: Реализовать утвержденный план rule-share consistency ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-27 18:06:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-27 18:06:46
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["нормализация","starter","share"],"matches":[{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"нормализация"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"share"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"share"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"share"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"share"}]}}
+
+### QA_CHECKPOINT — 2026-07-27 18:06:46
+- status: PASS
+- head_sha: 27ff41f3d625c1aeed2369889ab2fd0a9ebb2397
+- qa_last_pass_at: 2026-07-27 18:06:46
+
+### PREVIEW_READY — 2026-07-27 18:06:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 21019
+- frontend_url: http://localhost:3178/gant
+- backend_url: http://localhost:4178/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-175651-39a7-normalizatsiya-starter-rule-share-dev-all.log
+- prepared_sha: 27ff41f3d625c1aeed2369889ab2fd0a9ebb2397
+
+### QA_REUSE — 2026-07-27 18:52:57
+- status: PASS
+- head_sha: 27ff41f3d625c1aeed2369889ab2fd0a9ebb2397
+- qa_last_pass_at: 2026-07-27 18:06:46
+
+<!-- /TASK:20260727-175651-39a7 -->
+
+## Task 20260727-185812-0f08 — Replacement нормализации starter rule share
+<!-- TASK:20260727-185812-0f08 -->
+- Task ID: `20260727-185812-0f08`
+- Title: Replacement нормализации starter rule share
+- Branch: `codex/20260727-185812-0f08-replacement-normalizatsii-starter-rule-share`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260727-185812-0f08/gantt-bb-replacement-normalizatsii-starter-rule-share`
+- Created At: 2026-07-27 18:58:13
+- Base Ref: `origin/main`
+- Start SHA: `f6c87e8325552c74ac2a6105b3d401c473953f55`
+
+### START — 2026-07-27 18:58:13
+- task_id: 20260727-185812-0f08
+- title: Replacement нормализации starter rule share
+- branch: codex/20260727-185812-0f08-replacement-normalizatsii-starter-rule-share
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260727-185812-0f08/gantt-bb-replacement-normalizatsii-starter-rule-share
+- base_ref: origin/main
+- start_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Replacement нормализации starter rule share Задача пользователя: Replacement publication для GanttBB. Base...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-27 18:59:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-27 18:59:49
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/starter-rule-adoptions.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["replacement","нормализации","starter","share","coderules","starterruleadoptions"],"matches":[{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"share"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"share"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"share"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"share"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"share"}]}}
+
+### QA_CHECKPOINT — 2026-07-27 18:59:49
+- status: PASS
+- head_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+- qa_last_pass_at: 2026-07-27 18:59:49
+
+### PREVIEW_READY — 2026-07-27 18:59:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 70186
+- frontend_url: http://localhost:3264/gant
+- backend_url: http://localhost:4264/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-185812-0f08-replacement-normalizatsii-starter-rule-share-dev-all.log
+- prepared_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+
+### TRIZ_APPLIED — 2026-07-27 19:00:56
+- status: applied
+- reasons: historical_recurrence
+- summary: Противоречие между сохранением уже принятого exact patch и требованием штатного task-state provenance снято разделением по структуре и времени: исходный precommitted worktree сохранён как immutable parallel evidence, а идентичный non-empty tree применён в свежем managed task от того же parent. Git blob и tree equality сохраняют результат без расширения scope, canonical QA/finish восстанавливают publication evidence, четыре implementation_required правила остаются deferred.
+
+### QA_REUSE — 2026-07-27 19:00:57
+- status: PASS
+- head_sha: f6c87e8325552c74ac2a6105b3d401c473953f55
+- qa_last_pass_at: 2026-07-27 18:59:49
+
+### COMMIT_PUSH — 2026-07-27 19:00:59
+- qa_status: PASS
+- commit_sha: a3fd81253e5b9a3cafe02ab57b9ae1673713b26b
+- commit_message: Ver. 5.79 docs: replacement starter rule share | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/starter-rule-adoptions.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-27 19:01:31
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260727-185812-0f08-replacement-normalizatsii-starter-rule-share
+- merge_commit_sha: 77953ea52e99f4794eba2548bdba344adf71b71a
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260727-185812-0f08 -->

@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-27 19:00:56 — TRIZ_APPLIED
+- Task ID: 20260727-185812-0f08
+- Branch: codex/20260727-185812-0f08-replacement-normalizatsii-starter-rule-share
+- Title: Replacement нормализации starter rule share
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Противоречие между сохранением уже принятого exact patch и требованием штатного task-state provenance снято разделением по структуре и времени: исходный precommitted worktree сохранён как immutable parallel evidence, а идентичный non-empty tree применён в свежем managed task от того же parent. Git blob и tree equality сохраняют результат без расширения scope, canonical QA/finish восстанавливают publication evidence, четыре implementation_required правила остаются deferred.
+- Details: {"applied_at":"2026-07-27 19:00:56"}
+
+## 2026-07-27 18:59:49 — TRIZ_TRIGGER
+- Task ID: 20260727-185812-0f08
+- Branch: codex/20260727-185812-0f08-replacement-normalizatsii-starter-rule-share
+- Title: Replacement нормализации starter rule share
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["replacement","нормализации","starter","share","coderules","starterruleadoptions"],"matches":[{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"share"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"share"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"share"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"share"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"share"}]}}
+
 ## 2026-07-25 13:37:46 — TRIZ_APPLIED
 - Task ID: 20260725-101332-6490
 - Branch: codex/20260725-101332-6490-ispravit-qa-nightly-auth-contract-isolated-db
