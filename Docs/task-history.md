@@ -25619,4 +25619,154 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-27 19:02:14
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- autocommit_applied: true
+- autocommit_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260727-185812-0f08 -->
+
+## Task 20260727-223010-6325 — Системная реализация четырех starter contracts GanttBB
+<!-- TASK:20260727-223010-6325 -->
+- Task ID: `20260727-223010-6325`
+- Title: Системная реализация четырех starter contracts GanttBB
+- Branch: `codex/20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260727-223010-6325/gantt-bb-sistemnaya-realizatsiya-chetyreh-starter-contrac`
+- Created At: 2026-07-27 22:30:10
+- Base Ref: `origin/main`
+- Start SHA: `6aec86bdd0dc0f3ee417976a93ad696e4087405f`
+
+### START — 2026-07-27 22:30:10
+- task_id: 20260727-223010-6325
+- title: Системная реализация четырех starter contracts GanttBB
+- branch: codex/20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260727-223010-6325/gantt-bb-sistemnaya-realizatsiya-chetyreh-starter-contrac
+- base_ref: origin/main
+- start_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Системная реализация четырех starter contracts GanttBB Задача пользователя: Реализовать и зарегистрировать...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-27 22:48:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-27 22:48:30
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, package.json, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/time-doctor-companion-install.mjs, scripts/time-doctor-companion-install.test.ts, scripts/worktree-finish-core.mjs, .memory-bank/eval-specs/starter-contracts-systemic-adoption.md, plans/2026-07-27-2230-starter-contracts-systemic-adoption.md, scripts/scoped-health-delta.mjs, scripts/scoped-health-delta.test.ts, scripts/time-doctor-companion-activation.mjs, scripts/time-doctor-companion-activation.test.ts, scripts/worktree-reconcile.mjs, scripts/worktree-reconciliation-contracts.mjs, scripts/worktree-reconciliation-contracts.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["системная","реализация","четырех","starter","contracts","ganttbb","coderules","projectcontext","qaplaybook","starterruleadoptions","package","deployagent","deployagenttest","timedoctorcompanioninstall","timedoctorcompanioninstalltest","worktreefinishcore","evalspecs","startercontractssystemicadoption","202607272230startercontractssystemicadoption","scopedhealthdelta","scopedhealthdeltatest","timedoctorcompanionactivation","timedoctorcompanionactivationtest","worktreereconcile","worktreereconciliationcontracts","worktreereconciliationcontractstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"реализация"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+### QA_CHECKPOINT — 2026-07-27 22:48:30
+- status: PASS
+- head_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- qa_last_pass_at: 2026-07-27 22:48:30
+
+### PREVIEW_READY — 2026-07-27 22:48:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 80674
+- frontend_url: http://localhost:3428/gant
+- backend_url: http://localhost:4428/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac-dev-all.log
+- prepared_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+
+### TRIZ_APPLIED — 2026-07-27 22:48:41
+- status: applied
+- reasons: historical_recurrence
+- summary: Применены принципы 1, 10 и 24: четыре риска разделены на независимые транзакции, exact manifest/baseline/proof фиксируются до mutation, а локальное evidence связывает подтверждение, SHA и read-back без скрытых изменений optional capability.
+
+### QA_REUSE — 2026-07-27 22:48:41
+- status: PASS
+- head_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- qa_last_pass_at: 2026-07-27 22:48:30
+
+### COMMIT_PUSH — 2026-07-27 22:48:44
+- qa_status: PASS
+- commit_sha: 6a64dc78ba04033f516b774989e8ce0d2fdd4e64
+- commit_message: Ver. 5.81 feat: starter contracts ganttbb | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/starter-contracts-systemic-adoption.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, package.json, plans/2026-07-27-2230-starter-contracts-systemic-adoption.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/scoped-health-delta.mjs, scripts/scoped-health-delta.test.ts, scripts/time-doctor-companion-activation.mjs, scripts/time-doctor-companion-activation.test.ts, scripts/time-doctor-companion-install.mjs, scripts/time-doctor-companion-install.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-reconcile.mjs, scripts/worktree-reconciliation-contracts.mjs, scripts/worktree-reconciliation-contracts.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-27 22:48:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac
+- merge_commit_sha: e8a3bf431d56e65468a11abc3fd03635265c013f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260727-223010-6325 -->
+
+## Task 20260727-223501-41a0 — баги
+<!-- TASK:20260727-223501-41a0 -->
+- Task ID: `20260727-223501-41a0`
+- Title: баги
+- Branch: `codex/20260727-223501-41a0-bagi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260727-223501-41a0/gantt-bb-bagi`
+- Created At: 2026-07-27 22:35:01
+- Base Ref: `origin/main`
+- Start SHA: `6aec86bdd0dc0f3ee417976a93ad696e4087405f`
+
+### START — 2026-07-27 22:35:01
+- task_id: 20260727-223501-41a0
+- title: баги
+- branch: codex/20260727-223501-41a0-bagi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260727-223501-41a0/gantt-bb-bagi
+- base_ref: origin/main
+- start_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) баги
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-27 22:39:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-27 22:39:38
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["reports","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"reports"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"reports"},{"source":"Docs/qa-implementation-log.md","token":"reports"}]}}
+
+### QA_CHECKPOINT — 2026-07-27 22:39:38
+- status: PASS
+- head_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+- qa_last_pass_at: 2026-07-27 22:39:38
+
+### PREVIEW_READY — 2026-07-27 22:39:39
+- source: qa_cycle
+- status: RUNNING
+- pid: 80837
+- frontend_url: http://localhost:3343/gant
+- backend_url: http://localhost:4343/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-223501-41a0-bagi-dev-all.log
+- prepared_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
+
+<!-- /TASK:20260727-223501-41a0 -->

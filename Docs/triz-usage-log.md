@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-27 22:48:30 — TRIZ_TRIGGER
+- Task ID: 20260727-223010-6325
+- Branch: codex/20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac
+- Title: Системная реализация четырех starter contracts GanttBB
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["системная","реализация","четырех","starter","contracts","ganttbb","coderules","projectcontext","qaplaybook","starterruleadoptions","package","deployagent","deployagenttest","timedoctorcompanioninstall","timedoctorcompanioninstalltest","worktreefinishcore","evalspecs","startercontractssystemicadoption","202607272230startercontractssystemicadoption","scopedhealthdelta","scopedhealthdeltatest","timedoctorcompanionactivation","timedoctorcompanionactivationtest","worktreereconcile","worktreereconciliationcontracts","worktreereconciliationcontractstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"реализация"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+## 2026-07-27 22:48:41 — TRIZ_APPLIED
+- Task ID: 20260727-223010-6325
+- Branch: codex/20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac
+- Title: Системная реализация четырех starter contracts GanttBB
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены принципы 1, 10 и 24: четыре риска разделены на независимые транзакции, exact manifest/baseline/proof фиксируются до mutation, а локальное evidence связывает подтверждение, SHA и read-back без скрытых изменений optional capability.
+- Details: {"applied_at":"2026-07-27 22:48:41"}
+
 ## 2026-07-27 19:00:56 — TRIZ_APPLIED
 - Task ID: 20260727-185812-0f08
 - Branch: codex/20260727-185812-0f08-replacement-normalizatsii-starter-rule-share
