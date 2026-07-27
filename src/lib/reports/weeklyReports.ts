@@ -1220,14 +1220,6 @@ export const buildWeeklyMarkdown = (
   const milestoneLines = snapshot.lineSnapshots.map((line) => {
     return `${getLineIcon(line)}${escapeMarkdownPipe(line.title)} (${formatLinePercent(line.progressPercent)}%)`;
   });
-  const actualLedgerLines = snapshot.actualLedger
-    ? [
-        `🧮Факт Restated: ${formatActualLedgerSeconds(snapshot.actualLedger.projectTotal.actualSeconds)} (ActualWorkLedger v1; cutover ${snapshot.actualLedger.cutoverDate})  `,
-        `↔️As reported: ${formatCompactHours(snapshot.actualLedger.asReportedTotalHours)} ч  `,
-        `Scope «строки отчёта»: задач ${snapshot.actualLedger.reportLines.includedTaskCount} включено / ${snapshot.actualLedger.reportLines.excludedTaskCount} исключено; фактов ${snapshot.actualLedger.reportLines.includedFactCount} включено / ${snapshot.actualLedger.reportLines.excludedFactCount} исключено.  `,
-        `Scope «проект всего»: задач ${snapshot.actualLedger.projectTotal.includedTaskCount} включено / ${snapshot.actualLedger.projectTotal.excludedTaskCount} исключено; фактов ${snapshot.actualLedger.projectTotal.includedFactCount} включено / ${snapshot.actualLedger.projectTotal.excludedFactCount} исключено.  `,
-      ]
-    : [];
 
   return [
     `${formatFullDate(snapshot.rangeStartDate)} - ${formatFullDate(snapshot.rangeEndDate)}`,
@@ -1242,7 +1234,6 @@ export const buildWeeklyMarkdown = (
     `⌛️**Время за неделю: ${formatCompactHours(snapshot.weeklyPlannedHours)} ч (план)**  `,
     `**⌛️Время за неделю: ${formatCompactHours(snapshot.weeklyActualHours)} ч (факт)**  `,
     `🗓️Время всего: ${formatCompactHours(snapshot.totalActualHours)} ч (факт)  `,
-    ...actualLedgerLines,
     `${projectManagerLine}  `,
     ...links.map((line) => `${line}  `),
     "",
