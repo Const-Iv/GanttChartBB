@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-07-27T18:15:00+03:00",
+  "signals": {
+    "activeRules": "project_local",
+    "reusableSkills": "source_present",
+    "starterReference": "absent"
+  },
+  "rules": [
+    {
+      "id": "starter.ai-behavior.eval-spec-required",
+      "status": "applied_adapted",
+      "evidence": ["AGENTS.md#Changes that affect Plan mode, assistant recommendations, Product Charter gate, Project Intake, rule-sync/rule-share reports, conversational commands, TRIZ decisions, or other AI/agent behavior need an `Eval spec`"],
+      "note": "GanttBB already has a stricter project-local Eval spec contract and routed eval files."
+    },
+    {
+      "id": "starter.agent.blocker-analysis-before-owner-question",
+      "status": "applied_exact",
+      "evidence": [".memory-bank/code-rules.md"]
+    },
+    {
+      "id": "starter.agent.default-goal-loop",
+      "status": "applied_adapted",
+      "evidence": ["AGENTS.md#goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check"],
+      "note": "Project goal loop expresses the same verified-until-done behavior with GanttBB-specific stop conditions."
+    },
+    {
+      "id": "starter.skills.repeated-workflow-skill-proposal",
+      "status": "applied_exact",
+      "evidence": [".memory-bank/code-rules.md"]
+    },
+    {
+      "id": "starter.context.on-demand-tools",
+      "status": "applied_exact",
+      "evidence": [".memory-bank/code-rules.md"]
+    },
+    {
+      "id": "starter.docs.owner-facing-readable-markdown",
+      "status": "applied_exact",
+      "evidence": [".memory-bank/code-rules.md"]
+    },
+    {
+      "id": "starter.conveyor.main-equivalence-before-cleanup",
+      "status": "applied_adapted",
+      "evidence": [".memory-bank/code-rules.md#Для параллельных результатов GanttBB использует переносимые статусы"],
+      "note": "Portable exact/different/not-proven outcome is explicit while GanttBB keeps its own successor-aware cleanup implementation."
+    },
+    {
+      "id": "starter.conveyor.successor-lineage-cleanup",
+      "status": "applied_adapted",
+      "evidence": [".memory-bank/qa-playbook.md#Successor-aware cleanup is an explicit cleanup-only exception"],
+      "note": "GanttBB implements an explicit task/successor ancestry and acceptance proof with project-owned pre/post verification."
+    },
+    {
+      "id": "starter.conveyor.legacy-state-reconciliation",
+      "status": "implementation_required",
+      "evidence": [],
+      "note": "GanttBB has no approved exact-SHA legacy task-state reconciliation flow; documentation must not claim one before code and tests exist."
+    },
+    {
+      "id": "starter.conveyor.precommit-generated-preview-normalization",
+      "status": "implementation_required",
+      "evidence": [],
+      "note": "Current conveyor has post-commit preview residue reconciliation, but no proven pre-commit normalizer matching the portable contract."
+    },
+    {
+      "id": "starter.qa.security-full-dependency-graph",
+      "status": "applied_adapted",
+      "evidence": ["scripts/security-gate.mjs#Dependency audit: PASS (root graph incl. dev; high=0, critical=0)"],
+      "note": "Project security gate audits the root graph including dev dependencies and blocks high/critical findings."
+    },
+    {
+      "id": "starter.agent.scoped-knowledge-truth-contract",
+      "status": "not_applicable",
+      "evidence": [],
+      "note": "GanttBB has no agent knowledge-retrieval capability or model-controlled source scope; adding that product capability is outside this task."
+    },
+    {
+      "id": "starter.integrations.mutating-capability-adapter-gate",
+      "status": "not_applicable",
+      "evidence": [],
+      "note": "GanttBB does not advertise mutating source operations through a versioned capability registry; its REST API is governed by local API/data contracts."
+    },
+    {
+      "id": "starter.conveyor.successor-lineage-refresh",
+      "status": "implementation_required",
+      "evidence": [],
+      "note": "Successor-aware cleanup exists, but append-only refresh of sealed proof after main advances is not implemented or tested."
+    },
+    {
+      "id": "starter.rollout.scoped-health-delta",
+      "status": "implementation_required",
+      "evidence": [],
+      "note": "Deploy preflight and health checks exist, but a persisted owned baseline/residual scoped-delta proof is not implemented."
+    },
+    {
+      "id": "starter.governance.operational-mirror-input-boundary",
+      "status": "applied_adapted",
+      "evidence": [".memory-bank/qa-playbook.md#Shared operational snapshots are single-writer files on local `main` publish"],
+      "note": "GanttBB already separates versioned governance from runtime artifacts and single-writer operational snapshots."
+    },
+    {
+      "id": "starter.rollout.optional-capability-isolation",
+      "status": "not_applicable",
+      "evidence": [],
+      "note": "Primary deploy updates only GanttBB backend/frontend and does not activate optional provider capabilities; connector/runtime installation remains outside this rollout flow."
+    }
+  ]
+}
