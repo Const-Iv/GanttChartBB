@@ -60,7 +60,7 @@
     {
       "id": "starter.conveyor.precommit-generated-preview-normalization",
       "status": "applied_adapted",
-      "evidence": ["scripts/worktree-operational-docs.mjs#captureOperationalDocs", "scripts/worktree-doc-conflicts.mjs#normalizePreviewOnlyTsconfigWorktree", "scripts/worktree-doc-conflicts.test.ts#normalizes only task-specific preview drift before commit"],
+      "evidence": ["scripts/worktree-operational-docs.mjs#captureOperationalDocs", "scripts/worktree-doc-conflicts.mjs#normalizePreviewOnlyTsconfigWorktree", "scripts/worktree-doc-conflicts.test.ts#restores exact committed tsconfig only when drift is preview-only"],
       "note": "Before task commit, operational capture normalizes only preview-specific tsconfig drift when baseline/current collapse to the same canonical config; useful config changes and malformed duplicate entries remain blocking."
     },
     {
