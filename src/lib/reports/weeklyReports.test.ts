@@ -746,7 +746,7 @@ describe("weeklyReports", () => {
     expect(entry.snapshot?.elapsedToDeadlinePercent).toBe(100);
   });
 
-  it("uses ActualWorkLedger for Weekly scopes while retaining the legacy total as As reported", () => {
+  it("uses ActualWorkLedger for Weekly calculations without changing the legacy report format", () => {
     const snapshot: ProjectSnapshot = {
       ...createSnapshot(),
       assignments: [
@@ -794,9 +794,11 @@ describe("weeklyReports", () => {
         actualSeconds: 2,
       },
     });
-    expect(entry.markdown).toContain("Факт Restated: 0:00:02");
-    expect(entry.markdown).toContain("As reported: 0:00 ч");
-    expect(entry.markdown).toContain("Scope «строки отчёта»");
+    expect(entry.markdown).toContain("🗓️Время всего: 0:00 ч (факт)  \n🏄‍♂️Проджект:");
+    expect(entry.markdown).not.toContain("ActualWorkLedger");
+    expect(entry.markdown).not.toContain("Restated");
+    expect(entry.markdown).not.toContain("As reported");
+    expect(entry.markdown).not.toContain("Scope «");
   });
 
   it("uses the report period end date for default elapsed-to-deadline progress", () => {
