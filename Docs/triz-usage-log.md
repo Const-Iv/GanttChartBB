@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-27 22:51:27 — TRIZ_TRIGGER
+- Task ID: 20260727-224955-b6d0
+- Branch: codex/20260727-224955-b6d0-tochnye-evidence-fragments-starter-adoptions
+- Title: Точные evidence fragments starter adoptions
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["точные","evidence","fragments","starter","adoptions","starterruleadoptions"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"точные"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"точные"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"точные"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"точные"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"точные"}]}}
+
 ## 2026-07-27 22:50:16 — TRIZ_APPLIED
 - Task ID: 20260727-223501-41a0
 - Branch: codex/20260727-223501-41a0-bagi

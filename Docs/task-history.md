@@ -25808,6 +25808,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-27 22:51:41
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 50317b8bfddc1f01a892c358b09bf501e20095dc
+- autocommit_applied: true
+- autocommit_sha: 50317b8bfddc1f01a892c358b09bf501e20095dc
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260727-223501-41a0 -->
 
 ## Task 20260727-224955-b6d0 — Точные evidence fragments starter adoptions
@@ -25877,5 +25886,13 @@
 - commit_message: Ver. 5.83 docs: evidence fragments starter adoptions | билд прошел
 - changed_files: .memory-bank/starter-rule-adoptions.json
 - push_status: ok
+
+### MERGE_MAIN — 2026-07-27 22:51:45
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260727-224955-b6d0-tochnye-evidence-fragments-starter-adoptions
+- merge_commit_sha: f97deaec2b262dc3357809f46bc9bc3c467e5b31
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260727-224955-b6d0 -->
