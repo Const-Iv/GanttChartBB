@@ -25711,6 +25711,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-27 22:49:24
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51
+- autocommit_applied: true
+- autocommit_sha: 6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260727-223010-6325 -->
 
 ## Task 20260727-223501-41a0 — баги
@@ -25769,4 +25778,104 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-223501-41a0-bagi-dev-all.log
 - prepared_sha: 6aec86bdd0dc0f3ee417976a93ad696e4087405f
 
+### TRIZ_APPLIED — 2026-07-27 22:50:16
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделение по объекту: прежний бизнес-формат weekly markdown сохранён, а SSOT provenance остаётся в диагностической UI-карточке и snapshot; ActualWorkLedger и расчёты не откатывались.
+
+### QA_ATTEMPT #2 — 2026-07-27 22:50:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-27 22:50:58
+- qa_status: PASS
+- commit_sha: abbb6a463c357d7239f3f41bdd59d553f967739e
+- commit_message: Ver. 5.81 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-27 22:51:02
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260727-223501-41a0-bagi
+- merge_commit_sha: 1ea7579933f1f45b3f176f3660c56bbdde65f9ca
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260727-223501-41a0 -->
+
+## Task 20260727-224955-b6d0 — Точные evidence fragments starter adoptions
+<!-- TASK:20260727-224955-b6d0 -->
+- Task ID: `20260727-224955-b6d0`
+- Title: Точные evidence fragments starter adoptions
+- Branch: `codex/20260727-224955-b6d0-tochnye-evidence-fragments-starter-adoptions`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260727-224955-b6d0/gantt-bb-tochnye-evidence-fragments-starter-adoptions`
+- Created At: 2026-07-27 22:49:56
+- Base Ref: `origin/main`
+- Start SHA: `6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51`
+
+### START — 2026-07-27 22:49:56
+- task_id: 20260727-224955-b6d0
+- title: Точные evidence fragments starter adoptions
+- branch: codex/20260727-224955-b6d0-tochnye-evidence-fragments-starter-adoptions
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260727-224955-b6d0/gantt-bb-tochnye-evidence-fragments-starter-adoptions
+- base_ref: origin/main
+- start_sha: 6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Точные evidence fragments starter adoptions Задача пользователя: Исправить только .memory-bank/starter-rul...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-27 22:51:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-27 22:51:27
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/starter-rule-adoptions.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["точные","evidence","fragments","starter","adoptions","starterruleadoptions"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"точные"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"точные"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"точные"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"точные"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"точные"}]}}
+
+### QA_CHECKPOINT — 2026-07-27 22:51:27
+- status: PASS
+- head_sha: 6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51
+- qa_last_pass_at: 2026-07-27 22:51:27
+
+### PREVIEW_READY — 2026-07-27 22:51:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 83324
+- frontend_url: http://localhost:3436/gant
+- backend_url: http://localhost:4436/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-224955-b6d0-tochnye-evidence-fragments-starter-adoptions-dev-all.log
+- prepared_sha: 6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51
+
+### QA_REUSE — 2026-07-27 22:51:35
+- status: PASS
+- head_sha: 6ccfe1d012ff5173bbda56e3aa1a560e4f9a7b51
+- qa_last_pass_at: 2026-07-27 22:51:27
+
+### COMMIT_PUSH — 2026-07-27 22:51:37
+- qa_status: PASS
+- commit_sha: 332ebcdb1f618baec2cf988c6a1c82b7c7b1f0fa
+- commit_message: Ver. 5.83 docs: evidence fragments starter adoptions | билд прошел
+- changed_files: .memory-bank/starter-rule-adoptions.json
+- push_status: ok
+
+<!-- /TASK:20260727-224955-b6d0 -->

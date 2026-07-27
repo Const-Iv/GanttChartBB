@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-27 22:50:16 — TRIZ_APPLIED
+- Task ID: 20260727-223501-41a0
+- Branch: codex/20260727-223501-41a0-bagi
+- Title: баги
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделение по объекту: прежний бизнес-формат weekly markdown сохранён, а SSOT provenance остаётся в диагностической UI-карточке и snapshot; ActualWorkLedger и расчёты не откатывались.
+- Details: {"applied_at":"2026-07-27 22:50:16"}
+
+## 2026-07-27 22:39:38 — TRIZ_TRIGGER
+- Task ID: 20260727-223501-41a0
+- Branch: codex/20260727-223501-41a0-bagi
+- Title: баги
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["reports","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"reports"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"reports"},{"source":"Docs/qa-implementation-log.md","token":"reports"}]}}
+
+## 2026-07-27 22:43:00 — TRIZ_APPLIED
+- Task ID: 20260727-223501-41a0
+- Branch: codex/20260727-223501-41a0-bagi
+- Title: Вернуть прежний формат weekly-отчёта
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены разделение по объекту и вынесение: управленческий markdown возвращён к прежнему формату, а SSOT provenance сохранён отдельно в диагностической UI-карточке и snapshot; canonical ledger и расчёты не откатывались.
+- Details: {"contradiction":"business readability vs SSOT auditability","principles":["segmentation","extraction"],"guards":["weekly report unit regression","task-scoped browser oracle","qa:agent"]}
+
 ## 2026-07-27 22:48:30 — TRIZ_TRIGGER
 - Task ID: 20260727-223010-6325
 - Branch: codex/20260727-223010-6325-sistemnaya-realizatsiya-chetyreh-starter-contrac
