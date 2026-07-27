@@ -5,6 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import {
+  ACTIVE_VERIFIED,
+  buildActivationPreview,
+  createActivationTransaction,
+} from "./time-doctor-companion-activation.mjs";
 
 const run = promisify(execFile);
 const LABEL = "io.bbooster.ganttbb.timedoctor-companion";
@@ -17,7 +22,10 @@ const scriptPath = path.join(rootDir, "scripts", "time-doctor-companion.mjs");
 const launchAgentsDir = path.join(os.homedir(), "Library", "LaunchAgents");
 const plistPath = path.join(launchAgentsDir, `${LABEL}.plist`);
 const logsDir = path.join(os.homedir(), "Library", "Logs", "GanttBB");
+const stateDir = path.join(os.homedir(), "Library", "Application Support", "GanttBB");
+const statePath = path.join(stateDir, "time-doctor-companion-state.json");
 const domain = `gui/${process.getuid()}`;
+const canaryUrl = `http://127.0.0.1:${process.env.GANTTBB_TIME_DOCTOR_COMPANION_PORT || 47831}/health`;
 
 const buildPlist = () => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -100,7 +108,17 @@ const install = async () => {
     }
     throw error;
   }
-  process.stdout.write(`Companion зарегистрирован: ${plistPath}\n`);
+  return {
+    rollback: async () => {
+      await run("launchctl", ["bootout", domain, plistPath]).catch(() => undefined);
+      if (backupPath) {
+        await fs.copyFile(backupPath, plistPath);
+        await run("launchctl", ["bootstrap", domain, plistPath]);
+      } else {
+        await fs.rename(plistPath, `${plistPath}.failed-${timestamp}`).catch(() => undefined);
+      }
+    },
+  };
 };
 
 const uninstall = async () => {
@@ -114,22 +132,80 @@ const uninstall = async () => {
   }
 };
 
+const readState = async () => {
+  try {
+    return JSON.parse(await fs.readFile(statePath, "utf8"));
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    return null;
+  }
+};
+
+const writeState = async state => {
+  await fs.mkdir(stateDir, { recursive: true });
+  const temporaryPath = `${statePath}.tmp-${process.pid}`;
+  await fs.writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  await fs.rename(temporaryPath, statePath);
+};
+
+const canary = async () => {
+  try {
+    const response = await fetch(canaryUrl, { signal: AbortSignal.timeout(10_000) });
+    const payload = await response.json().catch(() => null);
+    const passed = response.ok && payload?.status === "ok";
+    return { status: passed ? "passed" : "failed", url: canaryUrl, httpStatus: response.status };
+  } catch {
+    return { status: "failed", url: canaryUrl, httpStatus: null };
+  }
+};
+
+const readBack = async () => {
+  try {
+    const { stdout } = await run("launchctl", ["print", `${domain}/${LABEL}`], { encoding: "utf8" });
+    const loaded = stdout.includes(LABEL);
+    const exactScript = stdout.includes(scriptPath);
+    return { status: loaded && exactScript ? "passed" : "failed", loaded, exactScript, label: LABEL, plistPath, scriptPath };
+  } catch {
+    return { status: "failed", loaded: false, exactScript: false, label: LABEL, plistPath, scriptPath };
+  }
+};
+
+const transaction = createActivationTransaction({
+  apply: install,
+  deactivate: uninstall,
+  canary,
+  readBack,
+  readState,
+  writeState,
+});
+
 const args = new Set(process.argv.slice(2));
 const action = args.has("--uninstall") ? "uninstall" : "install";
 if (path.resolve(process.argv[1] || "") === fileURLToPath(import.meta.url)) {
-  if (!args.has("--yes")) {
-    process.stdout.write(
-      [
-        `Действие: ${action}`,
-        `LaunchAgent: ${plistPath}`,
-        `Источник: ${scriptPath}`,
-        `Для выполнения повторите команду с --yes.`,
-      ].join("\n") + "\n"
-    );
+  if (args.has("--status")) {
+    transaction.status().then(result => {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      if (result.status !== ACTIVE_VERIFIED) process.exitCode = 1;
+    }).catch(error => {
+      process.stderr.write(`${error instanceof Error ? error.message : "Status read-back failed."}\n`);
+      process.exitCode = 1;
+    });
+  } else if (!args.has("--yes")) {
+    const preview = buildActivationPreview({
+      action: action === "install" ? "activate" : "disable",
+      plistPath,
+      scriptPath,
+      canaryUrl,
+    });
+    process.stdout.write(`${JSON.stringify(preview, null, 2)}\nДля выполнения повторите команду с --yes.\n`);
   } else {
-    (action === "install" ? install() : uninstall()).catch(error => {
+    (action === "install" ? transaction.activate() : transaction.disable()).then(result => {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    }).catch(error => {
       process.stderr.write(`${error instanceof Error ? error.message : "Операция companion завершилась ошибкой."}\n`);
       process.exitCode = 1;
     });
   }
 }
+
+export { canaryUrl, statePath };

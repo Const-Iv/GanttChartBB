@@ -36,6 +36,9 @@
 - Prod UI smoke (manual-only): `npm run qa:smoke:prod -- --base-url <url>`
 - QA orphan cleanup sweep: `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`
 - Deploy conveyor: `npm run deploy:agent` (steps `1 -> 2`, supports `--from-step/--to-step/--dry-run`)
+- Legacy task-state reconciliation: `npm run task:reconcile:legacy -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
+- Successor proof refresh: `npm run task:refresh:successor -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
+- Time Doctor activation preview/apply/status: `npm run timedoctor:companion:install [-- --yes]` / `npm run timedoctor:companion:status`
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor targeted tests: `npm run task:test -- [vitest args]`
 - Conveyor QA checkpoint: `npm run task:qa:agent`
