@@ -4,6 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  assertScopedHealthDelta,
+  captureScopedHealthSnapshot,
+  evaluateScopedHealthDelta,
+  resolveOwnedCapabilities,
+} from "./scoped-health-delta.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CANONICAL_SSH_KEY = path.resolve(SCRIPT_DIR, "..", "..", "bbai-vibe.pem");
@@ -246,6 +252,20 @@ const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
     runLocal,
     runRemote,
     fileExists: fs.existsSync,
+    persistHealthEvidence: (evidence) => {
+      const commonDirRaw = runSpawn({
+        command: "git",
+        commandArgs: ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        cwd: repoRoot,
+      }).stdout.trim();
+      const commonDir = path.isAbsolute(commonDirRaw) ? commonDirRaw : path.resolve(repoRoot, commonDirRaw);
+      const evidenceDir = path.join(commonDir, "codex-task-pipeline", "deploy-health");
+      fs.mkdirSync(evidenceDir, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const evidencePath = path.join(evidenceDir, `deploy-health-${stamp}.json`);
+      fs.writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`, "utf8");
+      return evidencePath;
+    },
   };
 };
 
@@ -456,6 +476,19 @@ const STEP_RUNNERS = {
 const runPipeline = (runtime) => {
   const results = [];
   const preflightStep = runtime.args.fromStep;
+  let baseline = null;
+  const ownedCapabilities = resolveOwnedCapabilities(runtime.args);
+  let healthFinalized = false;
+  const finalizeHealthDelta = () => {
+    if (!baseline || healthFinalized) return null;
+    healthFinalized = true;
+    const after = captureScopedHealthSnapshot(runtime);
+    const delta = evaluateScopedHealthDelta({ baseline, after, ownedCapabilities });
+    const evidence = { version: 1, baseline, after, delta };
+    const evidencePath = runtime.persistHealthEvidence?.(evidence) ?? null;
+    runtime.logger(`[deploy-agent] Health delta: ${delta.status}; residual=${delta.residualGaps.length}; evidence=${evidencePath ?? "not_persisted"}.`);
+    return { delta, evidencePath };
+  };
 
   try {
     assertDeploySourcePreflight(runtime, preflightStep);
@@ -474,6 +507,13 @@ const runPipeline = (runtime) => {
     throw failure;
   }
 
+  if (!runtime.args.dryRun) {
+    baseline = captureScopedHealthSnapshot(runtime);
+    runtime.logger(`[deploy-agent] Health baseline сохранён до первой mutation; scope=${ownedCapabilities.join(",")}.`);
+  } else {
+    runtime.logger(`[deploy-agent] [DRY-RUN] Health baseline/delta; scope=${ownedCapabilities.join(",")}.`);
+  }
+
   for (let step = runtime.args.fromStep; step <= runtime.args.toStep; step += 1) {
     runtime.logger(`\n[deploy-agent] Шаг ${step}: ${STEP_TITLES[step]}`);
 
@@ -489,6 +529,12 @@ const runPipeline = (runtime) => {
       const message = error instanceof Error ? error.message : String(error);
       const resumeCommand = buildResumeCommand(runtime.args, step);
 
+      try {
+        finalizeHealthDelta();
+      } catch (healthError) {
+        runtime.logger(`[deploy-agent] Health delta evidence failed: ${healthError instanceof Error ? healthError.message : String(healthError)}`);
+      }
+
       runtime.logger(`\n[deploy-agent] FAILED_STEP=${step}`);
       runtime.logger(`[deploy-agent] Причина: ${message}`);
       runtime.logger("[deploy-agent] Предложение: устраните ошибку и повторите с проблемного шага.");
@@ -499,6 +545,13 @@ const runPipeline = (runtime) => {
       failure.resumeCommand = resumeCommand;
       throw failure;
     }
+  }
+
+  const finalizedHealth = finalizeHealthDelta();
+  if (finalizedHealth) {
+    const { delta, evidencePath } = finalizedHealth;
+    assertScopedHealthDelta(delta);
+    results.push({ step: "health-delta", result: { ...delta, evidencePath } });
   }
 
   return results;

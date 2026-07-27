@@ -201,10 +201,12 @@ describe("deploy-agent", () => {
     expect(history.some((line) => line.includes("local:npm run build"))).toBe(true);
     expect(history.some((line) => line.includes("curl -fsSIL --max-time 20"))).toBe(true);
     expect(history.some((line) => line.includes("local:git push origin main"))).toBe(false);
+    expect(history.some((line) => line.includes("timedoctor"))).toBe(false);
 
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);
     expect(logs.some((line) => line.includes(`Шаг 2: ${STEP_TITLES[2]}`))).toBe(true);
     expect(logs.some((line) => line.includes("Шаг 0"))).toBe(false);
+    expect(logs.some((line) => line.includes("Health delta: passed"))).toBe(true);
   });
 
   it("останавливается на ошибке шага 1 и не запускает шаг 2", () => {

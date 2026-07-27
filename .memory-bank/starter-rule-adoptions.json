@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-07-27T18:15:00+03:00",
+  "updatedAt": "2026-07-27T22:42:00+03:00",
   "signals": {
     "activeRules": "project_local",
     "reusableSkills": "source_present",
@@ -53,15 +53,15 @@
     },
     {
       "id": "starter.conveyor.legacy-state-reconciliation",
-      "status": "implementation_required",
-      "evidence": [],
-      "note": "GanttBB has no approved exact-SHA legacy task-state reconciliation flow; documentation must not claim one before code and tests exist."
+      "status": "applied_adapted",
+      "evidence": ["scripts/worktree-reconcile.mjs", "scripts/worktree-reconciliation-contracts.mjs", "scripts/worktree-reconciliation-contracts.test.ts"],
+      "note": "Project-owned cleanup-preparation command validates ignored owner-confirmed exact-SHA manifests, task state hash, single parent, clean worktree, QA/preview and publication history; it appends evidence and leaves ordinary cleanup gates pending."
     },
     {
       "id": "starter.conveyor.precommit-generated-preview-normalization",
-      "status": "implementation_required",
-      "evidence": [],
-      "note": "Current conveyor has post-commit preview residue reconciliation, but no proven pre-commit normalizer matching the portable contract."
+      "status": "applied_adapted",
+      "evidence": ["scripts/worktree-operational-docs.mjs#captureOperationalDocs", "scripts/worktree-doc-conflicts.mjs#normalizePreviewOnlyTsconfigWorktree", "scripts/worktree-doc-conflicts.test.ts#normalizes only task-specific preview drift before commit"],
+      "note": "Before task commit, operational capture normalizes only preview-specific tsconfig drift when baseline/current collapse to the same canonical config; useful config changes and malformed duplicate entries remain blocking."
     },
     {
       "id": "starter.qa.security-full-dependency-graph",
@@ -83,15 +83,15 @@
     },
     {
       "id": "starter.conveyor.successor-lineage-refresh",
-      "status": "implementation_required",
-      "evidence": [],
-      "note": "Successor-aware cleanup exists, but append-only refresh of sealed proof after main advances is not implemented or tested."
+      "status": "applied_adapted",
+      "evidence": ["scripts/worktree-reconcile.mjs#successor-refresh", "scripts/worktree-reconciliation-contracts.mjs#appendSuccessorLineageProof", "scripts/worktree-reconciliation-contracts.test.ts#appends successor proofs without replacing the prior record"],
+      "note": "Refresh verifies immutable previous proof/history and descendant main, reruns acceptance and appends a hash-linked proof record without cleanup."
     },
     {
       "id": "starter.rollout.scoped-health-delta",
-      "status": "implementation_required",
-      "evidence": [],
-      "note": "Deploy preflight and health checks exist, but a persisted owned baseline/residual scoped-delta proof is not implemented."
+      "status": "applied_adapted",
+      "evidence": ["scripts/scoped-health-delta.mjs", "scripts/scoped-health-delta.test.ts", "scripts/deploy-agent.mjs#Health baseline"],
+      "note": "Deploy captures backend/frontend baseline before mutation, persists the after/delta evidence in git-common-dir and permits only exact unchanged outside-scope residual gaps."
     },
     {
       "id": "starter.governance.operational-mirror-input-boundary",
@@ -101,9 +101,9 @@
     },
     {
       "id": "starter.rollout.optional-capability-isolation",
-      "status": "not_applicable",
-      "evidence": [],
-      "note": "Primary deploy updates only GanttBB backend/frontend and does not activate optional provider capabilities; connector/runtime installation remains outside this rollout flow."
+      "status": "applied_adapted",
+      "evidence": ["scripts/time-doctor-companion-activation.mjs", "scripts/time-doctor-companion-activation.test.ts", "scripts/time-doctor-companion-install.mjs", "scripts/deploy-agent.test.ts#does not invoke Time Doctor"],
+      "note": "Time Doctor companion is isolated from primary deploy and uses an explicit preview/confirmation transaction with disabled_unverified default, canary, launchctl read-back and rollback."
     }
   ]
 }

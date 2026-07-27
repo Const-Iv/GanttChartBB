@@ -52,6 +52,11 @@ import {
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 import { proveSuccessorCleanupLineage } from "./worktree-successor-equivalence.mjs";
 import {
+  appendSuccessorLineageProof,
+  resolvePreviousSuccessorProof,
+  sha256Json,
+} from "./worktree-reconciliation-contracts.mjs";
+import {
   prepareLocalOnlyInventory,
   verifyPreservedLocalOnlyInventory,
 } from "./worktree-local-only-inventory.mjs";
@@ -558,16 +563,19 @@ const prepareSuccessorCleanup = ({
   const inventoryPath = path.join(artifactDir, "successor-cleanup-local-only-inventory.json");
   fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
 
-  state.equivalenceMode = proof.proofMethod;
-  state.equivalenceMainSha = mainSha;
-  state.equivalenceVerifiedAt = toIsoDateTime(new Date());
-  state.successorCommitSha = proof.successorCommitSha;
-  state.successorTaskBaseSha = proof.taskBaseSha;
-  state.successorTaskPatchId = proof.taskPatchId;
-  state.successorAncestryDigest = proof.ancestryDigest;
-  state.successorChangedFiles = proof.changedFiles;
+  const recordedAt = toIsoDateTime(new Date());
+  const previousProof = resolvePreviousSuccessorProof(state);
+  if (previousProof && (!Array.isArray(state.successorLineageProofs) || state.successorLineageProofs.length === 0)) {
+    state.successorLineageProofs = [previousProof];
+  }
+  const proofRecord = appendSuccessorLineageProof({
+    state,
+    proof: { ...proof, acceptanceCommands },
+    previousProofSha256: previousProof ? sha256Json(previousProof) : null,
+    now: recordedAt,
+  });
+  state.equivalenceVerifiedAt = recordedAt;
   state.successorAcceptanceStatus = "passed";
-  state.successorAcceptanceCommands = acceptanceCommands;
   state.localOnlyInventoryStatus = "passed";
   state.localOnlyInventoryPath = inventoryPath;
   state.localOnlyInventoryFingerprint = inventory.fingerprint;
@@ -603,6 +611,8 @@ const prepareSuccessorCleanup = ({
       main_sha: mainSha,
       task_patch_id: proof.taskPatchId,
       ancestry_digest: proof.ancestryDigest,
+      proof_sha256: sha256Json(proofRecord),
+      previous_proof_sha256: proofRecord.previousProofSha256 ?? "-",
       acceptance_commands: acceptanceCommands,
       inventory_path: inventoryPath,
       runtime_source_paths: verification.runtimeSourcePaths,
