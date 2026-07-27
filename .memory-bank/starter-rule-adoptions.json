@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-07-27T22:42:00+03:00",
+  "updatedAt": "2026-07-27T22:50:00+03:00",
   "signals": {
     "activeRules": "project_local",
     "reusableSkills": "source_present",
@@ -54,7 +54,7 @@
     {
       "id": "starter.conveyor.legacy-state-reconciliation",
       "status": "applied_adapted",
-      "evidence": ["scripts/worktree-reconcile.mjs", "scripts/worktree-reconciliation-contracts.mjs", "scripts/worktree-reconciliation-contracts.test.ts"],
+      "evidence": ["scripts/worktree-reconcile.mjs#LEGACY_STATE_RECONCILIATION", "scripts/worktree-reconciliation-contracts.mjs#validateLegacyStateReconciliation", "scripts/worktree-reconciliation-contracts.test.ts#validates exact legacy state and applies the bounded repair"],
       "note": "Project-owned cleanup-preparation command validates ignored owner-confirmed exact-SHA manifests, task state hash, single parent, clean worktree, QA/preview and publication history; it appends evidence and leaves ordinary cleanup gates pending."
     },
     {
@@ -90,7 +90,7 @@
     {
       "id": "starter.rollout.scoped-health-delta",
       "status": "applied_adapted",
-      "evidence": ["scripts/scoped-health-delta.mjs", "scripts/scoped-health-delta.test.ts", "scripts/deploy-agent.mjs#Health baseline"],
+      "evidence": ["scripts/scoped-health-delta.mjs#evaluateScopedHealthDelta", "scripts/scoped-health-delta.test.ts#passes after owned critical issues disappear and preserves exact outside residuals", "scripts/deploy-agent.mjs#Health baseline сохранён до первой mutation"],
       "note": "Deploy captures backend/frontend baseline before mutation, persists the after/delta evidence in git-common-dir and permits only exact unchanged outside-scope residual gaps."
     },
     {
@@ -102,7 +102,7 @@
     {
       "id": "starter.rollout.optional-capability-isolation",
       "status": "applied_adapted",
-      "evidence": ["scripts/time-doctor-companion-activation.mjs", "scripts/time-doctor-companion-activation.test.ts", "scripts/time-doctor-companion-install.mjs", "scripts/deploy-agent.test.ts#does not invoke Time Doctor"],
+      "evidence": ["scripts/time-doctor-companion-activation.mjs#disabled_unverified", "scripts/time-doctor-companion-activation.test.ts#marks capability active only after canary and authoritative read-back", "scripts/time-doctor-companion-install.mjs#transaction.activate", "scripts/deploy-agent.test.ts#timedoctor"],
       "note": "Time Doctor companion is isolated from primary deploy and uses an explicit preview/confirmation transaction with disabled_unverified default, canary, launchctl read-back and rollback."
     }
   ]
