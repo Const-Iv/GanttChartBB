@@ -25895,4 +25895,91 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-27 22:52:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 746894aaa977740aca63d6d16726fcf0af101264
+- autocommit_applied: true
+- autocommit_sha: 746894aaa977740aca63d6d16726fcf0af101264
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260727-224955-b6d0 -->
+
+## Task 20260727-225257-a748 — Исправить preview evidence fragment
+<!-- TASK:20260727-225257-a748 -->
+- Task ID: `20260727-225257-a748`
+- Title: Исправить preview evidence fragment
+- Branch: `codex/20260727-225257-a748-ispravit-preview-evidence-fragment`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260727-225257-a748/gantt-bb-ispravit-preview-evidence-fragment`
+- Created At: 2026-07-27 22:52:58
+- Base Ref: `origin/main`
+- Start SHA: `746894aaa977740aca63d6d16726fcf0af101264`
+
+### START — 2026-07-27 22:52:58
+- task_id: 20260727-225257-a748
+- title: Исправить preview evidence fragment
+- branch: codex/20260727-225257-a748-ispravit-preview-evidence-fragment
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260727-225257-a748/gantt-bb-ispravit-preview-evidence-fragment
+- base_ref: origin/main
+- start_sha: 746894aaa977740aca63d6d16726fcf0af101264
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить preview evidence fragment Задача пользователя: Заменить только stale fragment в .memory-bank/sta...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-27 22:53:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-27 22:53:59
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/starter-rule-adoptions.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","preview","evidence","fragment","starterruleadoptions"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"preview"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"preview"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"preview"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"preview"}]}}
+
+### QA_CHECKPOINT — 2026-07-27 22:53:59
+- status: PASS
+- head_sha: 746894aaa977740aca63d6d16726fcf0af101264
+- qa_last_pass_at: 2026-07-27 22:53:59
+
+### PREVIEW_READY — 2026-07-27 22:54:00
+- source: qa_cycle
+- status: RUNNING
+- pid: 39452
+- frontend_url: http://localhost:3404/gant
+- backend_url: http://localhost:4404/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260727-225257-a748-ispravit-preview-evidence-fragment-dev-all.log
+- prepared_sha: 746894aaa977740aca63d6d16726fcf0af101264
+
+### QA_REUSE — 2026-07-27 22:54:04
+- status: PASS
+- head_sha: 746894aaa977740aca63d6d16726fcf0af101264
+- qa_last_pass_at: 2026-07-27 22:53:59
+
+### COMMIT_PUSH — 2026-07-27 22:54:07
+- qa_status: PASS
+- commit_sha: 7d12888da17f3d0e52363a868de9895531c8d47a
+- commit_message: Ver. 5.84 docs: preview evidence fragment | билд прошел
+- changed_files: .memory-bank/starter-rule-adoptions.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-27 22:54:11
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260727-225257-a748-ispravit-preview-evidence-fragment
+- merge_commit_sha: 6e193c1eedda9bb9c5dd6245a1424919c3c444fa
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260727-225257-a748 -->

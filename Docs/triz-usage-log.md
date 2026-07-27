@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-27 22:53:59 — TRIZ_TRIGGER
+- Task ID: 20260727-225257-a748
+- Branch: codex/20260727-225257-a748-ispravit-preview-evidence-fragment
+- Title: Исправить preview evidence fragment
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","preview","evidence","fragment","starterruleadoptions"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"preview"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"preview"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"preview"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"preview"}]}}
+
 ## 2026-07-27 22:51:27 — TRIZ_TRIGGER
 - Task ID: 20260727-224955-b6d0
 - Branch: codex/20260727-224955-b6d0-tochnye-evidence-fragments-starter-adoptions
