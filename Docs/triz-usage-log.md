@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-28 16:18:13 — TRIZ_TRIGGER
+- Task ID: 20260728-123358-ebe1
+- Branch: codex/20260728-123358-ebe1-ui-blocks
+- Title: UI blocks
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["blocks","202607281311restoreuiwithoutssotbadges"],"matches":[{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"blocks"},{"source":"Docs/qa-implementation-log.md","token":"blocks"}]}}
+
+## 2026-07-28 16:37:03 — TRIZ_TRIGGER
+- Task ID: 20260728-123358-ebe1
+- Branch: codex/20260728-123358-ebe1-ui-blocks
+- Title: UI blocks
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["blocks","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","timedoctortitlerulestest","timedoctortitlerules","prsmokespec","tsconfig","output","202607281311restoreuiwithoutssotbadges"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-07-28 17:36:45 — TRIZ_APPLIED
+- Task ID: 20260728-123358-ebe1
+- Branch: codex/20260728-123358-ebe1-ui-blocks
+- Title: UI blocks
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Применено разделение presentation и SSOT: лишние UI-плашки и ошибочные описания удалены без отката расчетов и сохранения; Time Doctor naming вынесен в общий planner/title-rules seam; unit и browser guards закрывают оба пользовательских контура.
+- Details: {"applied_at":"2026-07-28 17:36:45"}
+
 ## 2026-07-28 17:11:05 — TRIZ_TRIGGER
 - Task ID: 20260728-161952-97a7
 - Branch: codex/20260728-161952-97a7-slow

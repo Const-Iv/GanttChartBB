@@ -26376,6 +26376,40 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-123358-ebe1-ui-blocks-dev-all.log
 - prepared_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
 
+### TRIZ_APPLIED — 2026-07-28 17:36:45
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Применено разделение presentation и SSOT: лишние UI-плашки и ошибочные описания удалены без отката расчетов и сохранения; Time Doctor naming вынесен в общий planner/title-rules seam; unit и browser guards закрывают оба пользовательских контура.
+
+### QA_REUSE — 2026-07-28 17:36:45
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 17:12:57
+
+### COMMIT_PUSH — 2026-07-28 17:36:48
+- qa_status: PASS
+- commit_sha: 38a7ebe45f26690be5b6365f61f455a47be37f27
+- commit_message: Ver. 5.88 fix: restore UI presentation and Time Doctor naming controls | билд прошел
+- changed_files: plans/2026-07-28-1311-restore-ui-without-ssot-badges.md, src/app/_components/WeeklyReportPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-28 17:36:52
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260728-123358-ebe1-ui-blocks
+- merge_commit_sha: 0fc1399b2a6bba722cc6dd60b6be66bd7298e730
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-07-28 17:37:27
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260728-123358-ebe1 -->
 
 ## Task 20260728-161952-97a7 — slow
@@ -26491,5 +26525,33 @@
 - merge_commit_sha: 4e5977f7e13b81a5150609fdb2d822678ca96561
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-07-28 17:25:04
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d4c7790656eb07ddc28c3eb468cff7389317b951
+- autocommit_applied: true
+- autocommit_sha: d4c7790656eb07ddc28c3eb468cff7389317b951
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-28 17:35:42
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-28 17:35:42
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 1659ac3a17b8420600e37d1139fc30b9c215913a
+- cleanup_status: done
 
 <!-- /TASK:20260728-161952-97a7 -->
