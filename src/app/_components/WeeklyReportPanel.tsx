@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
+import ResponsiveInput, { ResponsiveTextarea } from "@/app/_components/ResponsiveInput";
 import {
   buildDefaultCourseWeeklyLineConfig,
   buildGeneratedWeeklyReportEntry,
@@ -492,7 +493,7 @@ export default function WeeklyReportPanel({
     return (
       <label className="space-y-1">
         <span className="text-[10px] font-semibold text-brand-black">{label}</span>
-        <textarea
+        <ResponsiveTextarea
           value={displayedNarrative[key]}
           onChange={(event) => handleNarrativeChange(key, event.target.value)}
           disabled={!editableGeneratedEntry}
@@ -652,7 +653,7 @@ export default function WeeklyReportPanel({
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Описание финиша</span>
-                <input
+                <ResponsiveInput
                   type="text"
                   value={resolvedProfile.finishLabel}
                   onChange={(event) => handleProfileField("finishLabel", event.target.value)}
@@ -661,7 +662,7 @@ export default function WeeklyReportPanel({
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Заголовок прогресса</span>
-                <input
+                <ResponsiveInput
                   type="text"
                   value={resolvedProfile.overallProgressLabel}
                   onChange={(event) => handleProfileField("overallProgressLabel", event.target.value)}
@@ -670,7 +671,7 @@ export default function WeeklyReportPanel({
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Проджект</span>
-                <input
+                <ResponsiveInput
                   type="text"
                   value={resolvedProfile.projectManagerName}
                   onChange={(event) => handleProfileField("projectManagerName", event.target.value)}
@@ -679,7 +680,7 @@ export default function WeeklyReportPanel({
               </label>
               <label className="space-y-1">
                 <span className="text-brand-black/60">ИК URL</span>
-                <input
+                <ResponsiveInput
                   type="url"
                   value={resolvedProfile.idealConceptUrl}
                   onChange={(event) => handleProfileField("idealConceptUrl", event.target.value)}
@@ -688,7 +689,7 @@ export default function WeeklyReportPanel({
               </label>
               <label className="space-y-1">
                 <span className="text-brand-black/60">Проект URL</span>
-                <input
+                <ResponsiveInput
                   type="url"
                   value={resolvedProfile.projectLinkUrl}
                   onChange={(event) => handleProfileField("projectLinkUrl", event.target.value)}
@@ -744,7 +745,7 @@ export default function WeeklyReportPanel({
                   <div className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/50">
                     {getEditableLineConfigBase().length + 1}
                   </div>
-                  <input
+                  <ResponsiveInput
                     type="text"
                     value={newLineDraft.title}
                     onChange={(event) => setNewLineDraft({ ...newLineDraft, title: event.target.value })}
@@ -798,13 +799,13 @@ export default function WeeklyReportPanel({
               )}
               {weeklyReportLineConfig.map((line, index) => (
                 <div key={line.id} className="grid grid-cols-1 md:grid-cols-[36px_minmax(0,1fr)_120px_minmax(0,1fr)_auto] gap-2">
-                  <input
+                  <ResponsiveInput
                     type="number"
                     value={index + 1}
                     onChange={(event) => handleLineConfigChange(line.id, "order", Math.max(0, Number(event.target.value) - 1))}
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                   />
-                  <input
+                  <ResponsiveInput
                     type="text"
                     value={line.title}
                     onChange={(event) => handleLineConfigChange(line.id, "title", event.target.value)}
