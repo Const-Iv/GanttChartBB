@@ -959,6 +959,16 @@ export const seedTaskBulkDuplicateQaState = async (
         exceptions: [],
       },
     ],
+    epicTemplates: [
+      {
+        id: "qa-epic-template",
+        name: "QA Template 2026",
+        tasks: [
+          { id: "qa-template-task-1", title: "QA Template Task 16:9", taskTypeId: null },
+          { id: "qa-template-task-2", title: "QA Template Review 2", taskTypeId: null },
+        ],
+      },
+    ],
     tasksData: [
       {
         id: "qa-duplicate-leaf",
@@ -981,7 +991,7 @@ export const seedTaskBulkDuplicateQaState = async (
       },
       {
         id: "qa-duplicate-epic",
-        name: "QA Duplicate Epic",
+        name: "4.1.4 QA Duplicate Epic 2026",
         startDate: projectStartDate,
         duration: 3,
         dependencies: [],
@@ -995,6 +1005,47 @@ export const seedTaskBulkDuplicateQaState = async (
         order: 1,
         progress: 0,
       },
+      {
+        id: "qa-duplicate-epic-child-inactive",
+        name: "4.1.4 QA Child 16:9 2026",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "done",
+        groupId: "qa-group-duplicate",
+        parentId: "qa-duplicate-epic",
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 1,
+        order: 0,
+        taskTypeId: null,
+        work: 8,
+        assignedResources: ["qa-resource-inactive"],
+        progress: 50,
+        actualStart: projectStartDate,
+      },
+      {
+        id: "qa-duplicate-epic-child-active",
+        name: "4.1.4 QA Review 2",
+        startDate: projectStartDate,
+        duration: 1,
+        dependencies: [
+          { predecessorId: "qa-duplicate-epic-child-inactive", type: "FS", lag: 0 },
+          { predecessorId: "qa-duplicate-leaf", type: "SS", lag: 1 },
+        ],
+        status: "in-progress",
+        groupId: "qa-group-duplicate",
+        parentId: "qa-duplicate-epic",
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 1,
+        order: 1,
+        taskTypeId: null,
+        assignedResources: ["qa-resource-source"],
+        progress: 25,
+      },
     ],
     assignments: [
       {
@@ -1002,6 +1053,19 @@ export const seedTaskBulkDuplicateQaState = async (
         resourceId: "qa-resource-source",
         units: 80,
         actualHours: 0,
+      },
+      {
+        taskId: "qa-duplicate-epic-child-inactive",
+        resourceId: "qa-resource-inactive",
+        units: 70,
+        actualHours: 4,
+        actualDaily: { [projectStartDate]: 4 },
+      },
+      {
+        taskId: "qa-duplicate-epic-child-active",
+        resourceId: "qa-resource-source",
+        units: 80,
+        actualHours: 2,
       },
     ],
   };

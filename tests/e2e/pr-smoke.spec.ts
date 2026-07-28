@@ -670,6 +670,108 @@ test("PR smoke: drawer duplicates leaf task for selected employees and keeps epi
   });
 });
 
+test("PR smoke: epic duplication and Alt-create share assignment wizard", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTaskBulkDuplicateQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await openGanttTab(page);
+
+    await openTaskDrawerForTaskId(page, "qa-duplicate-epic");
+    const sourceDrawer = page.getByTestId("task-drawer");
+    const duplicateAction = sourceDrawer.locator("[data-epic-duplicate-action='true']");
+    await expect(duplicateAction).toBeVisible();
+    await duplicateAction.click();
+
+    const dialog = page.getByTestId("epic-creation-dialog");
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByTestId("epic-creation-lesson-number")).toBeFocused();
+    await expect(dialog.getByTestId("epic-creation-lesson-number")).toHaveValue("4.1.5");
+    await dialog.locator("..").click({ position: { x: 2, y: 2 } });
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Duplicate Epic 2026" })).toHaveCount(0);
+    await duplicateAction.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Массовая замена исполнителей")).toBeVisible();
+    await dialog.getByTestId("epic-creation-lesson-number").fill("4.1.5");
+    await dialog.locator("[data-bulk-source-resource='qa-resource-inactive']").selectOption("qa-resource-copy-1");
+    await dialog.locator("[data-task-resource='qa-duplicate-epic-child-active']").selectOption("__none__");
+    await expect(dialog.locator("[data-epic-creation-task='qa-duplicate-epic-child-inactive'] input"))
+      .toHaveValue("4.1.5 QA Child 16:9 2026");
+
+    await dialog.getByTestId("epic-creation-confirm").evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+    const sourceEpicRows = page.locator("[data-task-row-id]").filter({ hasText: "4.1.4 QA Duplicate Epic 2026" });
+    const clonedEpicRows = page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Duplicate Epic 2026" });
+    await expect(sourceEpicRows).toHaveCount(1);
+    await expect(clonedEpicRows).toHaveCount(1);
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Child 16:9 2026" }))
+      .toContainText("Борис Копия");
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Review 2" }))
+      .not.toContainText("Анна Исходная");
+
+    await closeTaskDrawer(page);
+    const saveMarker = `Epic duplicate ${Date.now()}`;
+    await page.getByRole("button", { name: "Save" }).first().click();
+    await page.getByPlaceholder("Например: Итоги спринта").fill(saveMarker);
+    await page.locator("div:has-text('Сохранить состояние') button:has-text('Save')").first().click();
+    await expect(page.getByText(saveMarker).first()).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Закрыть" }).first().click();
+
+    const sourceEpicRow = page.locator("[data-task-row-id='qa-duplicate-epic']");
+    const insertLine = sourceEpicRow.locator("[data-gantt-insert-line='true']");
+    await insertLine.hover({ force: true });
+    const lineId = await insertLine.getAttribute("data-line-id");
+    if (!lineId) throw new Error("Не найден insert line для Alt-create smoke.");
+    const insertButton = sourceEpicRow.locator(`[data-gantt-insert-plus='true'][data-line-id='${lineId}']`);
+    await insertButton.hover();
+    await expect(insertButton).toHaveCSS("opacity", "1");
+    await insertButton.evaluate((button) => button.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true })));
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("epic-creation-template")).toBeVisible();
+    await dialog.getByTestId("epic-creation-lesson-number").fill("4.1.6");
+    await expect(dialog.locator("[data-epic-creation-task]").first().locator("input")).toHaveValue(/^4\.1\.6 /);
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(dialog).toBeHidden();
+    await insertButton.evaluate((button) => button.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true })));
+    await dialog.getByTestId("epic-creation-lesson-number").fill("4.1.6");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: /^4\.1\.6 / })).toHaveCount(0);
+
+    await insertButton.hover();
+    await insertButton.evaluate((button) => button.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true })));
+    await dialog.getByTestId("epic-creation-lesson-number").fill("4.1.6");
+    await dialog.locator("[data-task-resource='qa-template-task-1']").selectOption("qa-resource-copy-2");
+    await dialog.getByTestId("epic-creation-confirm").click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: /^4\.1\.6 / }).first()).toBeVisible();
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.6 QA Template Task 16:9" }))
+      .toContainText("Вера Копия");
+    await closeTaskDrawer(page);
+
+    await page.getByRole("button", { name: "Load" }).first().click();
+    const savedRow = page.locator("div").filter({ hasText: saveMarker }).filter({ has: page.getByRole("button", { name: "Load" }) }).last();
+    await expect(savedRow).toBeVisible({ timeout: 30_000 });
+    await savedRow.getByRole("button", { name: "Load" }).click();
+    const continueButton = page.getByRole("button", { name: "Продолжить" });
+    if (await continueButton.isVisible().catch(() => false)) await continueButton.click();
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Duplicate Epic 2026" })).toHaveCount(1);
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: /^4\.1\.6 / })).toHaveCount(0);
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
 test("PR smoke: drawer parent group filters epic choices and persists task move", async ({ page, request }) => {
   await withQaWorkspaceViaApi(page, request, async (workspace) => {
     await seedDrawerMoveQaState(request, workspace);
