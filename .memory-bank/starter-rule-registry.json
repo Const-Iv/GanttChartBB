@@ -990,6 +990,49 @@
       "sharePolicy": "required"
     },
     {
+      "id": "starter.agent.adaptive-subagent-workflow",
+      "title": "Plans choose an adaptive execution topology",
+      "text": "Каждый нетривиальный plan/spec проходит fail-closed Triviality Gate и фиксирует Adaptive Subagent Workflow: классификацию, топологию `single | sequential | parallel/hybrid`, root owner, ограничения по числу и глубине subagents, workstream ownership, ожидаемый эффект, usage и sync points. `Trivial` допустим только при одновременном выполнении семи условий; failed или unknown condition означает `nontrivial`. Subagents используются только для bounded independently verifiable workstreams без overlapping writers и параллельных live actions; shared contracts, integration, external writes, merge, publication, cleanup и authoritative read-back остаются у одного последовательного владельца. Каждый результат subagent содержит `findings`, `evidence`, `risks`, `unresolved`, `recommended next step`. Reasoning mode выбирается от `Low` до `Ultra` по acceptance и Eval; minimum pass threshold требует корректной топологии, deterministic checks, ноль critical safety/privacy/approval failures и измеримый выигрыш, если растёт total usage.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/index.md",
+        ".memory-bank/code-rules.md",
+        ".memory-bank/context-hygiene.md",
+        ".memory-bank/qa-playbook.md",
+        ".memory-bank/subagent-workflow.md",
+        ".memory-bank/eval-specs/adaptive-subagent-workflow.md",
+        "CODEX_MEMORY.md",
+        "plans/_template.md",
+        "plans/_bugfix_template.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Adaptive Subagent Workflow",
+        "Triviality Gate",
+        "single",
+        "sequential",
+        "parallel/hybrid",
+        "findings",
+        "unresolved",
+        "Ultra",
+        "overlapping writers"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-1a7b582d46",
+          "rs-f28cd65936"
+        ],
+        "approval": "runtime/rule-sync/approvals/2026-07-28-owner-approved-adaptive-subagent-workflow.json",
+        "scan": "runtime/rule-sync/scans/rule-sync-2026-07-28-022554594Z.json",
+        "importedAt": "2026-07-28T07:01:42Z",
+        "note": "Owner approved one complete portable Adaptive Subagent Workflow with Triviality Gate as one section, not a standalone duplicate."
+      },
+      "sharePolicy": "required"
+    },
+    {
       "id": "starter.access.structured-first-ui-last",
       "title": "Structured access precedes browser and Computer Use",
       "text": "При доступе к внешнему сервису агент сначала определяет service, resource, operation, freshness и authoritative read-back. Порядок по умолчанию: достаточный канонический local source -> purpose-built OAuth connector/MCP/app -> официальный API/SDK/CLI -> прямое read-only получение публичного ресурса -> browser -> Computer Use. URL сам по себе не является командой открыть browser или Chrome. Browser допустим только при доказанном structured-access gap, visual/UI oracle, необходимости существующей web-сессии или явном запросе владельца; Computer Use — только для native/OS UI. Product runtime использует project-native adapter над официальным API/OAuth; browser/Computer Use не могут быть скрытым production fallback. Service-specific contracts могут быть строже, а внешняя запись всегда сохраняет draft -> owner confirmation -> execute -> read-back.",

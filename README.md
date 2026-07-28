@@ -213,6 +213,8 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Shared Starter Baseline Rules
 
+- Adaptive Subagent Workflow описан в `.memory-bank/subagent-workflow.md`: семиусловный fail-closed Triviality Gate выбирает `single | sequential | parallel/hybrid`; overlapping writers и параллельные live actions запрещены, а bounded subagent возвращает `findings`, `evidence`, `risks`, `unresolved`, `recommended next step`.
+
 Canonical access routing policy: `.memory-bank/connection-access-policy.md`.
 
 - `starter.conveyor.goal-seed-handoff`: Goal Seed является стандартным self-contained prompt для task conveyor: цель, исходные project sources, `Definition of Done`, зона влияния, safety boundaries, проверки, UI oracle, governance/eval и stop conditions. `task:start` по умолчанию формирует и сохраняет effective Goal Seed; deep-link `prompt=<effectiveSeed>` означает только заполненный composer draft. Отправленный turn подтверждается persisted exact `cwd + first_user_message` read-back; raw seed допустим только через `--no-goal-seed`.
