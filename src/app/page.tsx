@@ -156,7 +156,6 @@ import {
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
 import {
-  buildKeyMetricsCoverage,
   buildKeyMetricsPeriodRows,
   parseKeyMetricsPeriodKind,
   resolveKeyMetricsReportingRange,
@@ -235,7 +234,6 @@ import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
 import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
-import MetricProvenancePanel from "@/app/_components/MetricProvenancePanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -365,7 +363,6 @@ import {
   enqueueProjectRollupStaleSuppression,
 } from "@/lib/schedule/projectRollupStaleness";
 import { isProjectMetricEnvelopeFresh } from "@/lib/schedule/projectMetricEnvelope";
-import { getMetricProvenanceEntries } from "@/lib/metrics/metricProvenance";
 import {
   formatMetricPercent,
   formatMetricPercentValue,
@@ -457,7 +454,6 @@ import {
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
 import {
-  buildPaymentImportEffectManifest,
   buildPaymentImportPreview,
   buildPaymentImportResult,
   getPaymentImportSkipSuggestion,
@@ -475,6 +471,7 @@ import {
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
   getNextTimeDoctorImportStep,
+  getTimeDoctorNewTaskNameError,
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
   hasBlockingTimeDoctorReviewDecisions,
@@ -501,12 +498,10 @@ import { buildSha256Hex } from "@/lib/import/sourceHash";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
 import {
   buildCanonicalPaymentReconciliation,
-  buildPaymentReconciliation,
   createEmptyCanonicalPaymentReconciliationSummary,
   createYesterdayPaymentReconciliationDateRange,
   type PaymentReconciliationSummary,
 } from "@/lib/budget/paymentReconciliation";
-import { SSOT_CANONICAL_ACTUAL_CUTOVER_DATE } from "@/lib/metrics/canonicalActivation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -7278,6 +7273,7 @@ function ProjectApp() {
         | "selectedTargetTaskId"
         | "selectedCatalogTaskTypeId"
         | "createNewTaskConfirmed"
+        | "newTaskName"
         | "collisionPolicy"
         | "completionAction"
       >
@@ -7638,7 +7634,9 @@ function ProjectApp() {
           const isMarkDoneNew = decision.completionAction === "mark-done";
           const newTask: Task = {
             id: taskId,
-            name: catalogTaskType?.name ?? decision.effectiveTaskName,
+            name:
+              catalogTaskType?.name ??
+              ((decision.newTaskName ?? decision.effectiveTaskName).trim() || decision.effectiveTaskName),
             startDate: schedule.startDate,
             duration: schedule.duration,
             dependencies: [],
@@ -15944,15 +15942,6 @@ function ProjectApp() {
       }),
     [keyMetricsReportingRange]
   );
-  const keyMetricsCoverage = useMemo(
-    () => buildKeyMetricsCoverage(keyMetricsSnapshot),
-    [keyMetricsSnapshot]
-  );
-  const keyMetricsBaselineLabel = useMemo(
-    () => planBaselines.find((baseline) => baseline.id === selectedPlanBaselineId)?.name ?? "Текущий план",
-    [planBaselines, selectedPlanBaselineId]
-  );
-
   const keyMetricsRows = useMemo(
     () =>
       isAnalyticsTabActive
@@ -17165,26 +17154,6 @@ function ProjectApp() {
     () => budgetActualFactDiagnostics.unbudgetedFacts.slice(0, 5),
     [budgetActualFactDiagnostics.unbudgetedFacts]
   );
-  const asReportedPaymentReconciliation = useMemo(() => {
-    if (!isBudgetTabActive) return createEmptyPaymentReconciliationSummary();
-    return buildPaymentReconciliation({
-      resources,
-      resourceRates,
-      resourcePayments,
-      tasks,
-      assignments,
-      dateRange: budgetComparisonPaymentDateRange,
-    });
-  }, [
-    assignments,
-    budgetComparisonPaymentDateRange,
-    isBudgetTabActive,
-    resourcePayments,
-    resourceRates,
-    resources,
-    tasks,
-  ]);
-
   const paymentReconciliation = useMemo(
     () =>
       isBudgetTabActive
@@ -17227,42 +17196,6 @@ function ProjectApp() {
     resources,
     tasks,
   ]);
-
-  const activeMetricProvenanceEntries = useMemo(
-    () => getMetricProvenanceEntries(activeTab),
-    [activeTab]
-  );
-  const metricProvenanceRangeLabel = useMemo(() => {
-    if (activeTab === "analytics") {
-      return `${formatShortDateWithYear(keyMetricsReportingRange.startDate)} — ${formatShortDateWithYear(keyMetricsReportingRange.endDate)}`;
-    }
-    if (activeTab === "budget") {
-      return `Срез ${formatShortDateWithYear(budgetComparisonCutoffDate)}; выплаты: ${paymentReconciliationPeriodStatus}`;
-    }
-    return `${formatShortDateWithYear(projectStartDate)} — ${formatShortDateWithYear(projectDeadline)}`;
-  }, [
-    activeTab,
-    budgetComparisonCutoffDate,
-    keyMetricsReportingRange.endDate,
-    keyMetricsReportingRange.startDate,
-    paymentReconciliationPeriodStatus,
-    projectDeadline,
-    projectStartDate,
-  ]);
-  const metricProvenanceCompleteness =
-    activeTab === "analytics"
-      ? keyMetricsCoverage.completeness
-      : activeTab === "budget"
-        ? paymentReconciliation.completeness ?? "missing"
-        : projectHeaderMetricEnvelopeIsFresh
-          ? "complete"
-          : "updating";
-  const metricProvenanceActivationNote =
-    activeTab === "budget"
-      ? `Canonical Budget v2 активен с ${SSOT_CANONICAL_ACTUAL_CUTOVER_DATE}. Restated: начислено ${paymentReconciliation.totalAccruedAmount.toFixed(2)}; As reported: ${asReportedPaymentReconciliation.totalAccruedAmount.toFixed(2)}. Undated ${paymentReconciliation.undatedHours.toFixed(2)} ч, unbudgeted ${paymentReconciliation.unbudgetedHours.toFixed(2)} ч.`
-      : activeTab === "gantt"
-        ? "Heatmap пока использует legacy hybrid-by-presence. Boundary-based load.hybrid/v2 работает в shadow mode до контрольного parity."
-        : null;
 
   const budgetDetailColumns = useMemo<TableColumn<BudgetDetailRow>[]>(() => [
     {
@@ -19879,33 +19812,6 @@ function ProjectApp() {
     resources,
     roles,
   ]);
-  const paymentImportEffectManifests = useMemo(() => {
-    const buildManifest = (result: ReturnType<typeof buildPaymentImportResult> | null) =>
-      result
-        ? buildPaymentImportEffectManifest({
-            result,
-            resourcePayments,
-            resourceRates,
-            roles,
-            resources,
-            resourceLoads,
-            resourceCalendars,
-          })
-        : [];
-    return {
-      paymentOnly: buildManifest(paymentImportResultPreview),
-      masterData: buildManifest(paymentImportMasterDataResultPreview),
-    };
-  }, [
-    paymentImportMasterDataResultPreview,
-    paymentImportResultPreview,
-    resourceCalendars,
-    resourceLoads,
-    resourcePayments,
-    resourceRates,
-    resources,
-    roles,
-  ]);
   const importRoleLabel: Record<ImportColumnRole, string> = {
     project: "Проект",
     task: "Задача",
@@ -20180,6 +20086,7 @@ function ProjectApp() {
       column === "review" && assessment ? getTimeDoctorDecisionReviewReason(decision, assessment) : null;
     const hasNoSearchResults = deferredSearchValue.trim().length > 0 && visibleCandidates.length === 0;
     const hasNormalizedTaskTitle = decision.sourceTaskName !== decision.effectiveTaskName;
+    const newTaskNameError = getTimeDoctorNewTaskNameError(decision);
 
     return (
       <div key={decision.id} className="border border-brand-gray/60 rounded p-2 space-y-2">
@@ -20286,6 +20193,36 @@ function ProjectApp() {
                 </select>
               </div>
             </div>
+            {decision.createNewTaskConfirmed && (
+              <div>
+                <label
+                  htmlFor={`time-doctor-new-task-name-${decision.id}`}
+                  className="mb-1 block text-[10px] text-brand-black/60"
+                >
+                  Название новой задачи
+                </label>
+                <input
+                  id={`time-doctor-new-task-name-${decision.id}`}
+                  type="text"
+                  value={decision.newTaskName ?? decision.effectiveTaskName}
+                  onChange={(event) => updateTimeDoctorDecision(decision.id, { newTaskName: event.target.value })}
+                  aria-invalid={Boolean(newTaskNameError)}
+                  aria-describedby={newTaskNameError ? `time-doctor-new-task-name-error-${decision.id}` : undefined}
+                  className={`w-full rounded border px-2 py-1 text-xs ${
+                    newTaskNameError ? "border-red-300" : "border-brand-gray"
+                  }`}
+                />
+                {newTaskNameError && (
+                  <div
+                    id={`time-doctor-new-task-name-error-${decision.id}`}
+                    role="alert"
+                    className="mt-1 text-[10px] text-red-600"
+                  >
+                    {newTaskNameError}
+                  </div>
+                )}
+              </div>
+            )}
             {assessment && decision.selectedTargetTaskId && (
               <div className="text-[10px] text-brand-black/60">
                 Новые даты: {assessment.newDateKeys.length} • Дубликаты: {assessment.duplicateDateKeys.length} • Конфликты:{" "}
@@ -20414,17 +20351,7 @@ function ProjectApp() {
   };
 
   const timeDoctorEffectSummaryPanel = timeDoctorImportEffectSummary && timeDoctorPreview ? (
-    <div className="space-y-2" data-testid="time-doctor-effect-manifest">
-      <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
-        <div className="font-semibold">Режим: только часы</div>
-        <div className="mt-0.5">
-          Источник: {timeDoctorPreview.fileName} · SHA-256:{" "}
-          {timeDoctorPreview.sourceHash ? `${timeDoctorPreview.sourceHash.slice(0, 12)}…` : "не подтверждён"}
-        </div>
-        <div className="mt-0.5 text-blue-800/80">
-          Прогресс, статус и расписание не изменятся. Завершение применяется только отдельным действием «Завершить задачу».
-        </div>
-      </div>
+    <div className="space-y-2" data-testid="time-doctor-effect-summary">
       <TimeDoctorEffectSummaryPanel
         summary={timeDoctorImportEffectSummary}
         collapsed={timeDoctorEffectSummaryCollapsed}
@@ -22930,29 +22857,6 @@ function ProjectApp() {
                   )}
                 </div>
 
-                <div className="rounded border border-blue-200 bg-blue-50 px-3 py-2" data-testid="payment-effect-manifest">
-                  <div className="text-[10px] text-blue-900">
-                    Источник: {paymentImportPreview.fileName} · SHA-256:{" "}
-                    {paymentImportPreview.sourceHash ? `${paymentImportPreview.sourceHash.slice(0, 12)}…` : "не подтверждён"}
-                  </div>
-                  <div className="mt-2 grid gap-2 xl:grid-cols-2">
-                    {([
-                      ["Payment-only", paymentImportEffectManifests.paymentOnly],
-                      ["Справочники + ставки", paymentImportEffectManifests.masterData],
-                    ] as const).map(([label, rows]) => (
-                      <div key={label} className="rounded border border-blue-100 bg-white/80 p-2">
-                        <div className="font-semibold text-blue-900">{label}</div>
-                        {rows.map(row => (
-                          <div key={row.effect} className="mt-1 flex items-center justify-between gap-2 text-[9px] text-blue-900/75">
-                            <span>{row.effect}: {row.changed ? "изменится" : "без изменений"}</span>
-                            <span className="font-mono">{row.beforeHash.slice(-8)} → {row.afterHash.slice(-8)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
                 {paymentImportHasBlockingPeople && (
                   <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">
                     Есть несопоставленные сотрудники. Пока это не исправлено, импорт применить нельзя.
@@ -22961,8 +22865,7 @@ function ProjectApp() {
 
                 {paymentImportRequiresMasterData && (
                   <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
-                    Payment-only пока недоступен: сначала отдельной командой создайте подтверждённых сотрудников,
-                    должности, календари и ставки. Эта команда не запишет выплаты.
+                    Сначала примените справочники и ставки. Выплаты пока не записываются.
                   </div>
                 )}
 
@@ -23083,7 +22986,7 @@ function ProjectApp() {
                                     checked={decision.action === "update-role"}
                                     onChange={() => updatePaymentImportRoleAction(person.id, "update-role")}
                                   />
-                                  <span>Обновить должность отдельным master-data effect</span>
+                                   <span>Обновить должность в проекте</span>
                                 </label>
                                 <label className="flex items-start gap-2">
                                   <input
@@ -23131,7 +23034,7 @@ function ProjectApp() {
                                     checked={decision.action === "update-rate"}
                                     onChange={() => updatePaymentImportRateAction(entry.importId, "update-rate")}
                                   />
-                                  <span>Изменить ставку отдельным RateFact effect с начала ФОТ-периода</span>
+                                   <span>Изменить ставку с начала ФОТ-периода</span>
                                 </label>
                                 <label className="flex items-start gap-2">
                                   <input
@@ -23153,7 +23056,7 @@ function ProjectApp() {
                 {paymentImportResultPreview && (
                   <div className="border border-brand-gray rounded-md px-3 py-2">
                     <div className="text-xs font-semibold text-brand-black mb-1">
-                      Что будет применено · Manifest PaymentFact (payment-only)
+                      Что будет применено
                     </div>
                     <div className="grid grid-cols-2 xl:grid-cols-7 gap-2">
                       <div className="rounded bg-surface-muted/40 px-2 py-1">
@@ -23230,8 +23133,7 @@ function ProjectApp() {
                 )}
 
                 <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
-                  Payment-only записывает только выплаты. Ставки, часы, роли, сотрудники, календари и capacity не меняются.
-                  Master-data/RateFact применяется отдельной кнопкой и не записывает выплаты.
+                  Будут записаны только выплаты. Справочники и ставки применяются отдельно.
                 </div>
               </div>
             )}
@@ -25113,19 +25015,6 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div
-              className="rounded-md border border-brand-yellow/70 bg-brand-yellow/10 px-4 py-3 text-xs text-brand-black"
-              data-testid="budget-ssot-restatement"
-            >
-              <div className="font-semibold">
-                Canonical Budget v2 активен с {formatShortDateWithYear(parseDateKey(SSOT_CANONICAL_ACTUAL_CUTOVER_DATE))}
-              </div>
-              <div className="mt-1 leading-relaxed">
-                Restated: {formatHoursValue(paymentReconciliation.totalHours)} ч / начислено {formatMoney(paymentReconciliation.totalAccruedAmount)} / сальдо {formatMoney(paymentReconciliation.totalDeltaAmount)}.
-                {" "}As reported: {formatHoursValue(asReportedPaymentReconciliation.totalHours)} ч / начислено {formatMoney(asReportedPaymentReconciliation.totalAccruedAmount)} / сальдо {formatMoney(asReportedPaymentReconciliation.totalDeltaAmount)}.
-              </div>
-            </div>
-
             {budgetActualFactDiagnostics.unbudgetedFacts.length > 0 && (
               <div
                 className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
@@ -25476,31 +25365,7 @@ function ProjectApp() {
 
             <div className="bb-panel" data-testid="key-metrics-analysis">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>Анализ ключевых метрик</span>
-                  <span className="rounded-full border border-brand-gray bg-white px-2 py-0.5 text-[9px] font-medium text-brand-black/70">
-                    Охват: весь проект · {keyMetricsCoverage.totalLeafTasks} leaf-задач
-                  </span>
-                  <span className="rounded-full border border-brand-gray bg-white px-2 py-0.5 text-[9px] font-medium text-brand-black/70">
-                    Baseline: {keyMetricsBaselineLabel}
-                  </span>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[9px] font-medium ${
-                      keyMetricsCoverage.completeness === "complete"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border-amber-200 bg-amber-50 text-amber-800"
-                    }`}
-                    title={
-                      keyMetricsCoverage.completeness === "complete"
-                        ? "Все leaf-задачи имеют дату, плановые часы и назначение"
-                        : `Неполные данные: ${keyMetricsCoverage.uncoveredTaskIds.length}; без назначения ${keyMetricsCoverage.reasonCounts.missingAssignment}; без плановых часов ${keyMetricsCoverage.reasonCounts.missingPlannedHours}; без даты ${keyMetricsCoverage.reasonCounts.missingDate}`
-                    }
-                  >
-                    {keyMetricsCoverage.completeness === "complete"
-                      ? "Данные: complete"
-                      : `Данные: partial · ${keyMetricsCoverage.includedLeafTasks}/${keyMetricsCoverage.totalLeafTasks}`}
-                  </span>
-                </div>
+                <span>Анализ ключевых метрик</span>
                 <label className="flex items-center gap-2 text-[10px] font-normal">
                   <span className="text-brand-black/60">Период</span>
                   <select
@@ -25833,7 +25698,7 @@ function ProjectApp() {
                     <option value="">— выберите план —</option>
                     {planBaselines.map((plan) => (
                       <option key={plan.id} value={plan.id}>
-                        {plan.name} · {plan.reportingMode === "restated" ? "Restated" : plan.reportingMode === "as-reported" ? "As reported" : "Legacy read-only"}
+                        {plan.name}
                       </option>
                     ))}
                   </select>
@@ -27165,40 +27030,38 @@ function ProjectApp() {
               </div>
             )}
 
-            <div
-              className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
-                workspaceSaveStatus === "error" || workspaceSaveStatus === "conflict"
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : workspaceSaveStatus === "saving" || workspaceSaveStatus === "dirty"
-                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-              }`}
-              data-testid="workspace-save-status"
-              data-save-status={workspaceSaveStatus}
-              title={workspaceSaveError || `Business revision ${projectRevisionRef.current}`}
-            >
-              <span>
-                {workspaceSaveStatus === "saved"
-                  ? `Сохранено · r${projectRevisionRef.current}`
-                  : workspaceSaveStatus === "saving"
+            {workspaceSaveStatus !== "saved" && (
+              <div
+                className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
+                  workspaceSaveStatus === "error" || workspaceSaveStatus === "conflict"
+                    ? "border-red-200 bg-red-50 text-red-700"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+                data-testid="workspace-save-status"
+                data-save-status={workspaceSaveStatus}
+                title={workspaceSaveError || `Business revision ${projectRevisionRef.current}`}
+              >
+                <span>
+                  {workspaceSaveStatus === "saving"
                     ? "Сохранение…"
                     : workspaceSaveStatus === "dirty"
                       ? "Есть изменения"
                       : workspaceSaveStatus === "conflict"
                         ? "Конфликт версии"
                         : "Не сохранено"}
-              </span>
-              {workspaceSaveStatus === "error" && (
-                <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
-                  Повторить
-                </button>
-              )}
-              {workspaceSaveStatus === "conflict" && (
-                <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>
-                  Перезагрузить
-                </button>
-              )}
-            </div>
+                </span>
+                {workspaceSaveStatus === "error" && (
+                  <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
+                    Повторить
+                  </button>
+                )}
+                {workspaceSaveStatus === "conflict" && (
+                  <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>
+                    Перезагрузить
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <div
             className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-brand-gray/80 bg-white p-1"
@@ -27306,14 +27169,14 @@ function ProjectApp() {
             }`}
             title={
               !projectHeaderMetricEnvelopeIsFresh
-                ? `KPI обновляются · projectRevision ${projectRollup.projectRevision ?? "—"} · scheduleRevision ${projectRollup.scheduleRevision ?? "—"}/${scheduleInputRevision}`
+                ? "KPI обновляются"
                 : projectProgressDelta.elapsedPercent === null
                   ? "Календарный прогресс недоступен без дедлайна проекта"
-                  : `Рабочий прогресс считается по плановым часам · projectRevision ${projectRollup.projectRevision ?? "—"} · scheduleRevision ${projectRollup.scheduleRevision}`
+                  : "Рабочий прогресс считается по плановым часам"
             }
           >
             <div className="min-w-0 px-2 leading-none">
-              <div className="truncate text-[8px] leading-none text-brand-black/55">Готовность работ</div>
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Прогресс</div>
               <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
                 {projectHeaderMetricEnvelopeIsFresh
                   ? formatProgressPercent(projectProgressDelta.workProgressPercent)
@@ -27414,17 +27277,6 @@ function ProjectApp() {
           </div>
         </div>
       </header>
-      <MetricProvenancePanel
-        entries={activeMetricProvenanceEntries}
-        baselineLabel={keyMetricsBaselineLabel}
-        rangeLabel={metricProvenanceRangeLabel}
-        completeness={metricProvenanceCompleteness}
-        projectRevision={projectRollup.projectRevision ?? projectRevisionRef.current}
-        scheduleRevision={projectRollup.scheduleRevision ?? scheduleInputRevision}
-        asOf={formatDateTimeStamp(projectRollup.calculatedAt)}
-        timezone={DEFAULT_PROJECT_REPORTING_TIMEZONE}
-        activationNote={metricProvenanceActivationNote}
-      />
       <div
         key="project-main-content"
         className={`order-40 flex flex-col min-h-0 ${
@@ -29283,8 +29135,7 @@ function ProjectApp() {
 
                     {!comparisonLoading && comparisonScopeStatus.excludedCount > 0 && (
                       <div className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
-                        Сравнение заблокировано для {comparisonScopeStatus.excludedCount} сцен.: scopeHash отличается от baseline.
-                        Сценарии с другим составом работ не участвуют в delta, score и Top-2.
+                        Сценарии нельзя сравнить: отличается состав работ.
                       </div>
                     )}
 
@@ -29305,9 +29156,6 @@ function ProjectApp() {
                               ))}
                             </select>
                           </label>
-                          <span className="text-brand-black/55">
-                            ForecastLedger v1 · scope {comparisonScopeStatus.baselineScopeHash ?? "—"}
-                          </span>
                           <label className="flex items-center gap-2">
                             <span className="text-brand-black/60">Top-2 метрика:</span>
                             <select

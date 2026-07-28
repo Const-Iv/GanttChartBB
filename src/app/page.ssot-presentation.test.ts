@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const readSource = (relativePath: string) =>
+  readFileSync(path.resolve(process.cwd(), relativePath), "utf8");
+
+const sliceBetween = (source: string, startMarker: string, endMarker: string) => {
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start + startMarker.length);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  return source.slice(start, end);
+};
+
+describe("owner-facing SSOT presentation contract", () => {
+  it("hides the normal saved acknowledgement and keeps actionable save states", () => {
+    const source = readSource("src/app/page.tsx");
+    const saveStatusBlock = sliceBetween(
+      source,
+      'data-testid="workspace-save-status"',
+      'data-testid="project-header-date-group"'
+    );
+
+    expect(source).toContain('workspaceSaveStatus !== "saved"');
+    expect(saveStatusBlock).not.toContain("Сохранено · r");
+    expect(saveStatusBlock).toContain("Сохранение…");
+    expect(saveStatusBlock).toContain("Есть изменения");
+    expect(saveStatusBlock).toContain("Конфликт версии");
+    expect(saveStatusBlock).toContain("Повторить");
+    expect(saveStatusBlock).toContain("Перезагрузить");
+  });
+
+  it("keeps the header business wording without revision details", () => {
+    const source = readSource("src/app/page.tsx");
+    const progressBlock = sliceBetween(
+      source,
+      'data-testid="project-header-progress-summary"',
+      'data-testid="project-header-tabs"'
+    );
+
+    expect(progressBlock).toContain(">Прогресс<");
+    expect(progressBlock).not.toContain("Готовность работ");
+    expect(progressBlock).not.toContain("projectRevision");
+    expect(progressBlock).not.toContain("scheduleRevision");
+    expect(progressBlock).toContain("Рабочий прогресс считается по плановым часам");
+  });
+
+  it("removes passive provenance UI while preserving the approved Analytics headings", () => {
+    const source = readSource("src/app/page.tsx");
+    const keyMetricsBlock = sliceBetween(
+      source,
+      'data-testid="key-metrics-analysis"',
+      "Bottleneck-анализ"
+    );
+
+    expect(source).not.toContain("<MetricProvenancePanel");
+    expect(keyMetricsBlock).not.toContain("Охват: весь проект");
+    expect(keyMetricsBlock).not.toContain("Baseline:");
+    expect(keyMetricsBlock).not.toContain("Данные: complete");
+    expect(keyMetricsBlock).not.toContain("Данные: partial");
+    expect(keyMetricsBlock).toContain("Плановая доля объёма");
+    expect(keyMetricsBlock).toContain("Плановый бюджет");
+    expect(keyMetricsBlock).toContain("Плановые часы");
+    expect(keyMetricsBlock).toContain("Плановая стоимость 1%");
+    expect(keyMetricsBlock).toContain("Средняя плановая ставка");
+  });
+
+  it("keeps import actions but removes technical manifests and jargon", () => {
+    const pageSource = readSource("src/app/page.tsx");
+    const timeDoctorBlock = sliceBetween(
+      pageSource,
+      "const timeDoctorEffectSummaryPanel",
+      "if (workspaceLoadError)"
+    );
+    const paymentBlock = sliceBetween(
+      pageSource,
+      "Импорт выплат CSV",
+      '{activeTab === "dict" &&'
+    );
+    const paymentPlannerSource = readSource("src/lib/import/paymentImportPlanner.ts");
+    const timeDoctorPlannerSource = readSource("src/lib/import/timeDoctorImportPlanner.ts");
+
+    expect(timeDoctorBlock).not.toContain("Режим: только часы");
+    expect(timeDoctorBlock).not.toContain("SHA-256");
+    expect(timeDoctorBlock).toContain("<TimeDoctorEffectSummaryPanel");
+    expect(paymentBlock).not.toContain('data-testid="payment-effect-manifest"');
+    expect(paymentBlock).not.toContain("Manifest PaymentFact");
+    expect(paymentBlock).not.toContain("Payment-only");
+    expect(paymentBlock).not.toContain("RateFact");
+    expect(paymentBlock).not.toContain("Master-data");
+    expect(paymentBlock).not.toContain("master-data effect");
+    expect(paymentBlock).not.toContain("capacity");
+    expect(paymentBlock).toContain("Сначала примените справочники и ставки. Выплаты пока не записываются.");
+    expect(paymentBlock).toContain("Будут записаны только выплаты. Справочники и ставки применяются отдельно.");
+    expect(paymentPlannerSource).toContain("buildPaymentImportEffectManifest");
+    expect(timeDoctorPlannerSource).toContain("sourceHash");
+  });
+
+  it("removes passive budget and Weekly evidence cards while retaining their core ledgers", () => {
+    const pageSource = readSource("src/app/page.tsx");
+    const weeklyPanelSource = readSource("src/app/_components/WeeklyReportPanel.tsx");
+    const weeklyCoreSource = readSource("src/lib/reports/weeklyReports.ts");
+    const budgetCoreSource = readSource("src/lib/budget/paymentReconciliation.ts");
+
+    expect(pageSource).not.toContain('data-testid="budget-ssot-restatement"');
+    expect(weeklyPanelSource).not.toContain('data-testid="weekly-actual-ledger-evidence"');
+    expect(weeklyPanelSource).not.toContain("ActualWorkLedger v1");
+    expect(weeklyCoreSource).toContain("actualLedger");
+    expect(budgetCoreSource).toContain("buildCanonicalPaymentReconciliation");
+    expect(pageSource).toContain('data-testid="budget-unbudgeted-actual-warning"');
+  });
+
+  it("uses plain plan names without reporting-mode suffixes", () => {
+    const pageSource = readSource("src/app/page.tsx");
+
+    expect(pageSource).toContain("{plan.name}");
+    expect(pageSource).not.toContain('{plan.name} · {plan.reportingMode === "restated"');
+    expect(pageSource).not.toContain('plan.reportingMode === "as-reported" ? "As reported"');
+    expect(pageSource).not.toContain('"Legacy read-only"');
+  });
+
+  it("uses user-facing scenario comparison text while retaining the core scope guard", () => {
+    const pageSource = readSource("src/app/page.tsx");
+    const scenarioBlock = sliceBetween(
+      pageSource,
+      "comparisonScopeStatus.excludedCount > 0",
+      "comparisonRows.length > 0"
+    );
+    const scenarioCoreSource = readSource("src/lib/scenarios/comparisonAnalysis.ts");
+
+    expect(pageSource).not.toContain("ForecastLedger v1 · scope");
+    expect(scenarioBlock).not.toContain("scopeHash");
+    expect(scenarioBlock).not.toContain("delta");
+    expect(scenarioBlock).not.toContain("score");
+    expect(scenarioBlock).toContain("Сценарии нельзя сравнить: отличается состав работ.");
+    expect(scenarioCoreSource).toContain("forecastLedger");
+    expect(scenarioCoreSource).toContain("scopeHash");
+  });
+});

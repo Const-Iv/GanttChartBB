@@ -158,17 +158,14 @@ describe("Budget tab UI contracts", () => {
     expect(source).not.toContain('activeTab !== "gantt" && activeTab !== "timeline" && activeTab !== "analytics"');
   });
 
-  it("shows canonical Budget as Restated and keeps the previous calculation as As reported", () => {
+  it("keeps canonical Budget calculations without a passive restatement card", () => {
     const source = pageSource();
-    const restatementIndex = source.indexOf('data-testid="budget-ssot-restatement"');
 
-    expect(restatementIndex).toBeGreaterThanOrEqual(0);
-    expect(source.indexOf("Canonical Budget v2 активен с", restatementIndex)).toBeGreaterThan(restatementIndex);
-    expect(source.indexOf("Restated:", restatementIndex)).toBeGreaterThan(restatementIndex);
-    expect(source.indexOf("As reported:", restatementIndex)).toBeGreaterThan(restatementIndex);
+    expect(source).not.toContain('data-testid="budget-ssot-restatement"');
+    expect(source).not.toContain("Canonical Budget v2 активен с");
     expect(source).toContain("buildCanonicalBudgetActualSummary({");
-    expect(source).toContain("const asReportedPaymentReconciliation = useMemo");
     expect(source).toContain("const paymentReconciliation = useMemo");
     expect(source).toContain("return buildCanonicalPaymentReconciliation({");
+    expect(source).toContain('data-testid="budget-unbudgeted-actual-warning"');
   });
 });

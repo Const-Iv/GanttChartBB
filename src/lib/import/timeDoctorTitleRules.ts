@@ -299,15 +299,15 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
 
   const definition = RULE_DEFINITIONS.find((rule) => rule.matchers.includes(extracted.taskTail));
   if (!definition) {
-    const canonicalTaskName = `Курс ${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`;
-    const canonicalGroupName = extracted.localTaskNumber
-      ? `Курс ${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)}`
-      : `Курс ${extracted.courseNumber}`;
     const structuredLessonKey = buildStructuredLessonKey(
       extracted.courseNumber,
       extracted.lessonNumber,
       extracted.localTaskNumber
     );
+    const canonicalTaskName = `Курс ${structuredLessonKey} ${displayTaskTail}`;
+    const canonicalGroupName = extracted.localTaskNumber
+      ? `Курс ${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)}`
+      : `Курс ${extracted.courseNumber}`;
     const canonicalTaskKey = normalizeTimeDoctorTitleMatchKey(
       extracted.localTaskNumber ? `${structuredLessonKey} ${displayTaskTail}` : canonicalTaskName
     );
