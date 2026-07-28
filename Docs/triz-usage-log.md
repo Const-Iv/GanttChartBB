@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-28 17:11:05 — TRIZ_TRIGGER
+- Task ID: 20260728-161952-97a7
+- Branch: codex/20260728-161952-97a7-slow
+- Title: slow
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","components","weeklyreportpanel","pageperformancetest","tsconfig","output","responsiveinput"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"components"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"}]}}
+
+## 2026-07-28 17:24:00 — TRIZ_APPLIED
+- Task ID: 20260728-161952-97a7
+- Branch: codex/20260728-161952-97a7-slow
+- Title: slow
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделение во времени: shared responsive-input seam немедленно обновляет локальный черновик, объединяет тяжелые parent-state обновления после короткой паузы и немедленно сбрасывает последнее изменение на blur/pagehide; все controlled text и numeric editors покрыты без широкого рефакторинга монолитного экрана.
+- Details: {"applied_at":"2026-07-28 17:24:00"}
+
 ## 2026-07-28 11:14:23 — TRIZ_TRIGGER
 - Task ID: 20260728-110029-6c7b
 - Branch: codex/20260728-110029-6c7b-importirovat-adaptive-subagent-workflow

@@ -1,5 +1,80 @@
 # QA implementation log
 
+## 2026-07-28 17:13 MSK — отзывчивый ввод во всех controlled editors проекта
+
+### Intake
+
+- Source: сообщение коллеги «когда я пишу в проекте что-либо, у меня дико висит, потом появляется текст с опозданием» и screenshot поля `Ключевые цели` в Weekly.
+- Environment: managed task worktree `20260728-161952-97a7`, branch `codex/20260728-161952-97a7-slow`, task-scoped preview `3197/4197`, локальная копия БД.
+- Goal / DoD: символы во вводе отображаются немедленно; последнее значение доходит в существующий parent-state/autosave seam; исправление действует не только в Weekly, но и в остальных controlled text/numeric editors; lint, typecheck, targeted regression, perf gate, full QA, build и browser smoke проходят.
+- Impact zone: `ui`; API, schema, migrations, production runtime и canonical DB не менялись.
+
+### Reproduction
+
+- Browser baseline на проекте `project-1771832570089-doqac`:
+  - Weekly `Ключевые цели`: один символ — `1264 ms`;
+  - Weekly profile `Описание финиша`: один символ — `1270 ms`;
+  - Analytics table filter: один символ — `1288 ms`;
+  - ввод 36 символов в Weekly блокировал browser command более чем на 30 секунд.
+- CPU profile одного символа в Analytics: `1339 ms`, `19189` samples; верх профиля занят созданием JSX (`jsxDEV`), сетевых ошибок и console errors нет.
+- Control case: Analytics filter не участвует в autosave Weekly, но задерживается так же; значит, проблема находится в общем render path, а не в генерации/сохранении Weekly.
+
+### STAR + profile data + repo-RAG
+
+- Situation: `src/app/page.tsx` объединяет все основные вкладки и на каждое controlled `onChange` заново создаёт активное большое JSX-дерево.
+- Task: сохранить немедленный визуальный отклик и существующие контракты сохранения без широкого рискованного разделения монолита.
+- Action: добавлен общий `ResponsiveInput` / `ResponsiveTextarea`: локальный draft обновляется сразу, parent update объединяется на `300 ms` и выполняется transition; blur/pagehide/hidden сбрасывают последний pending change немедленно. На seam переведены controlled text/url/number/decimal inputs в Weekly и `page.tsx`.
+- Result: browser typing — Weekly `32` символа за `53 ms`, Analytics filter `10` символов за `20 ms`; immediate/settled values полные, blur снимает focus, reload подтверждает восстановленное сохранённое значение, console errors `0`.
+- profile data:
+  - `src/app/page.tsx`: `30717` строк, `649` React hook calls, `163` occurrences `onChange` до изменения;
+  - Babel подтверждает legacy hot path: файл больше `500 KB`, code generation deoptimized;
+  - source audit после изменения: `72` responsive controls в `page.tsx` + Weekly; controlled text/url/number/search/email/tel/password native inputs с `value + onChange` не остались;
+  - dirty-tree signal before task: clean.
+- repo-RAG:
+  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/qa-baseline.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - `QAB-002/QAB-003` и SSOT-рекомендации уже отмечают монолитный `page.tsx` как legacy debt, поэтому historical recurrence подтверждён и до окончательного fix-path выполнен TRIZ pass.
+
+### Class-level analysis
+
+- Defect class: high-frequency controlled input вызывает полный тяжёлый render общего screen component на каждый keystroke.
+- Broken invariant: локальное отображение введённого символа не должно ждать расчёта и reconciliation всего активного экрана.
+- Shared seam: `src/app/_components/ResponsiveInput.tsx`.
+- Fix path: `Systemic fix` — общий draft/coalesced-commit adapter для всех controlled text и numeric editors; широкая декомпозиция `page.tsx` остаётся отдельным architectural debt и не входит в безопасный bugfix.
+
+### Changes
+
+- `src/app/_components/ResponsiveInput.tsx`: общий responsive input/textarea seam с локальным draft, coalescing, transition и lifecycle flush.
+- `src/app/_components/WeeklyReportPanel.tsx`: narratives, profile и line configuration переведены на shared seam.
+- `src/app/page.tsx`: controlled editors Ганта, Каталога, Бюджета, Планирования, Аналитики, сценариев и заголовка проекта переведены на shared seam; blur commits читают актуальное DOM value.
+- `src/app/page.performance.test.ts`: source-contract guards на shared seam, межвкладочное покрытие, numeric editors и lifecycle flush.
+- `Docs/triz-usage-log.md`: записан TRIZ contribution.
+
+### Stage history
+
+1. Baseline task QA: `npm run task:qa:agent -- --preview-mode auto` — PASS, `898 passed / 2 skipped`, build PASS, preview `3197/4197`.
+2. TDD regressions: новые source-contract тесты падали до подключения Weekly/common/text/numeric/coalescing seams и проходили после каждого логического batch.
+3. Targeted checks: lint PASS; `page.performance + weeklyReports` — `28/28` PASS; typecheck PASS.
+4. Critical performance gate: `npm run qa:perf:critical` — `2/2` PASS.
+5. Browser oracle: Weekly/profile/Analytics/task/project/numeric editor; immediate visibility, settled value, blur/focus, save/reload read-back; console errors `0`; все временные значения восстановлены.
+6. Full QA attempt 1: unrelated `worktree-finish-core.integration` timeout at `5000 ms`; isolated retry — `3/3` PASS, classified `retryable_flake`, no timeout relaxation.
+7. Final `npm run task:qa:agent -- --preview-mode restart`: lint/typecheck/tests/build PASS, `902 passed / 2 skipped`; isolated PR smoke `19 passed / 5 skipped`; preview restarted at `3197/4197`.
+
+### Rollback notes
+
+- Revert the four source/test files together to return to synchronous parent updates per key; no schema/data rollback is required.
+- `ResponsiveInput` is the single functional seam, so partial rollback of only some consumers would restore lag on those surfaces and is not recommended.
+
+### Codex applicability check
+
+- No process/git/QA rule was added or changed; `AGENTS.md`, `.memory-bank/*` and `.cursorrules` require no sync.
+- No mandatory rule remains only in `.cursorrules`.
+- Eval spec not applicable: Plan-mode, assistant recommendations, conversational commands and agent behavior were not changed.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся; новый baseline debt не добавлен.
+- Существующий долг декомпозиции `src/app/page.tsx` не маскировался и не расширял scope bugfix.
+
 ## 2026-07-23 — QA Nightly: Next.js 16.2.11 security advisory drift
 
 ### Связь с charter и scope

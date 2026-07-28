@@ -26227,4 +26227,269 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-28 11:24:09
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- autocommit_applied: true
+- autocommit_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-28 11:37:09
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-28 11:37:09
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: ff3d990e6f6cc6b29ae8606643e2b040e15fe838
+- cleanup_status: done
+
 <!-- /TASK:20260728-110029-6c7b -->
+
+## Task 20260728-123358-ebe1 — UI blocks
+<!-- TASK:20260728-123358-ebe1 -->
+- Task ID: `20260728-123358-ebe1`
+- Title: UI blocks
+- Branch: `codex/20260728-123358-ebe1-ui-blocks`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260728-123358-ebe1/gantt-bb-ui-blocks`
+- Created At: 2026-07-28 12:33:58
+- Base Ref: `origin/main`
+- Start SHA: `d21cf25a0ecc787d1852048b956de9ca3c68be0c`
+
+### START — 2026-07-28 12:33:58
+- task_id: 20260728-123358-ebe1
+- title: UI blocks
+- branch: codex/20260728-123358-ebe1-ui-blocks
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260728-123358-ebe1/gantt-bb-ui-blocks
+- base_ref: origin/main
+- start_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) UI blocks
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-28 16:18:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-28 16:18:13
+- status: required
+- reasons: historical_recurrence
+- changed_files: plans/2026-07-28-1311-restore-ui-without-ssot-badges.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["blocks","202607281311restoreuiwithoutssotbadges"],"matches":[{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"blocks"},{"source":"Docs/qa-implementation-log.md","token":"blocks"}]}}
+
+### QA_CHECKPOINT — 2026-07-28 16:18:13
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 16:18:13
+
+### PREVIEW_READY — 2026-07-28 16:18:14
+- source: qa_cycle
+- status: RUNNING
+- pid: 93483
+- frontend_url: http://localhost:3350/gant
+- backend_url: http://localhost:4350/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-123358-ebe1-ui-blocks-dev-all.log
+- prepared_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+
+### QA_ATTEMPT #2 — 2026-07-28 16:33:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-28 16:37:03
+- status: required
+- reasons: cross_module_conflict
+- changed_files: Docs/triz-usage-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json, output/, plans/2026-07-28-1311-restore-ui-without-ssot-badges.md
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["blocks","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","timedoctortitlerulestest","timedoctortitlerules","prsmokespec","tsconfig","output","202607281311restoreuiwithoutssotbadges"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-07-28 16:37:03
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 16:37:03
+
+### PREVIEW_READY — 2026-07-28 16:37:03
+- source: qa_cycle
+- status: RUNNING
+- pid: 93483
+- frontend_url: http://localhost:3350/gant
+- backend_url: http://localhost:4350/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-123358-ebe1-ui-blocks-dev-all.log
+- prepared_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+
+### QA_ATTEMPT #3 — 2026-07-28 17:05:05
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #4 — 2026-07-28 17:09:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-28 17:12:57
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 17:12:57
+
+### PREVIEW_READY — 2026-07-28 17:12:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 93483
+- frontend_url: http://localhost:3350/gant
+- backend_url: http://localhost:4350/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-123358-ebe1-ui-blocks-dev-all.log
+- prepared_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+
+<!-- /TASK:20260728-123358-ebe1 -->
+
+## Task 20260728-161952-97a7 — slow
+<!-- TASK:20260728-161952-97a7 -->
+- Task ID: `20260728-161952-97a7`
+- Title: slow
+- Branch: `codex/20260728-161952-97a7-slow`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260728-161952-97a7/gantt-bb-slow`
+- Created At: 2026-07-28 16:19:53
+- Base Ref: `origin/main`
+- Start SHA: `d21cf25a0ecc787d1852048b956de9ca3c68be0c`
+
+### START — 2026-07-28 16:19:53
+- task_id: 20260728-161952-97a7
+- title: slow
+- branch: codex/20260728-161952-97a7-slow
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260728-161952-97a7/gantt-bb-slow
+- base_ref: origin/main
+- start_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) slow
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-28 16:27:00
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-28 16:27:00
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 16:27:00
+
+### PREVIEW_READY — 2026-07-28 16:27:01
+- source: qa_cycle
+- status: RUNNING
+- pid: 49067
+- frontend_url: http://localhost:3197/gant
+- backend_url: http://localhost:4197/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-161952-97a7-slow-dev-all.log
+- prepared_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+
+### QA_ATTEMPT #2 — 2026-07-28 17:11:05
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-07-28 17:11:05
+- status: required
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, src/app/_components/WeeklyReportPanel.tsx, src/app/page.performance.test.ts, src/app/page.tsx, tsconfig.json, output/, src/app/_components/ResponsiveInput.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","components","weeklyreportpanel","pageperformancetest","tsconfig","output","responsiveinput"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"components"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"}]}}
+
+### QA_ATTEMPT #3 — 2026-07-28 17:12:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-28 17:15:35
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 17:15:35
+
+### PREVIEW_READY — 2026-07-28 17:15:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 86478
+- frontend_url: http://localhost:3197/gant
+- backend_url: http://localhost:4197/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-161952-97a7-slow-dev-all.log
+- prepared_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+
+### TRIZ_APPLIED — 2026-07-28 17:24:00
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделение во времени: shared responsive-input seam немедленно обновляет локальный черновик, объединяет тяжелые parent-state обновления после короткой паузы и немедленно сбрасывает последнее изменение на blur/pagehide; все controlled text и numeric editors покрыты без широкого рефакторинга монолитного экрана.
+
+### QA_REUSE — 2026-07-28 17:24:00
+- status: PASS
+- head_sha: d21cf25a0ecc787d1852048b956de9ca3c68be0c
+- qa_last_pass_at: 2026-07-28 17:15:35
+
+### COMMIT_PUSH — 2026-07-28 17:24:04
+- qa_status: PASS
+- commit_sha: 1659ac3a17b8420600e37d1139fc30b9c215913a
+- commit_message: Ver. 5.88 feat: implement task scope changes | билд прошел
+- changed_files: src/app/_components/ResponsiveInput.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.performance.test.ts, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-28 17:24:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260728-161952-97a7-slow
+- merge_commit_sha: 4e5977f7e13b81a5150609fdb2d822678ca96561
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260728-161952-97a7 -->
