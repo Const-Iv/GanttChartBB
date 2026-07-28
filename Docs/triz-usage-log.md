@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-28 18:32:03 — TRIZ_TRIGGER
+- Task ID: 20260728-180844-75a6
+- Branch: codex/20260728-180844-75a6-double
+- Title: double
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["double","202607281818epicduplication"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"double"}]}}
+
+## 2026-07-28 19:24:33 — TRIZ_TRIGGER
+- Task ID: 20260728-180844-75a6
+- Branch: codex/20260728-180844-75a6-double
+- Title: double
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["double","trizusagelog","helpers","prsmokespec","202607281818epicduplication","components","epiccreationdialog","gantt","epiccreationtest","epiccreation"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-07-28 19:35:00 — TRIZ_APPLIED
+- Task ID: 20260728-180844-75a6
+- Branch: codex/20260728-180844-75a6-double
+- Title: double
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Объединение + посредник: единый pure draft/materialize seam обслуживает template и duplicate, page.tsx остаётся UI-адаптером.
+- Details: Противоречие «единый UX без третьего расходящегося clone-handler» разрешено общим валидируемым materializer и тонкими UI entry points.
+
 ## 2026-07-28 16:18:13 — TRIZ_TRIGGER
 - Task ID: 20260728-123358-ebe1
 - Branch: codex/20260728-123358-ebe1-ui-blocks
