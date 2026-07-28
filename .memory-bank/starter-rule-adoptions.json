@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-07-27T22:50:00+03:00",
+  "updatedAt": "2026-07-28T11:25:00+03:00",
   "signals": {
     "activeRules": "project_local",
     "reusableSkills": "source_present",
@@ -98,6 +98,16 @@
       "status": "applied_adapted",
       "evidence": [".memory-bank/qa-playbook.md#Shared operational snapshots are single-writer files on local `main` publish"],
       "note": "GanttBB already separates versioned governance from runtime artifacts and single-writer operational snapshots."
+    },
+    {
+      "id": "starter.agent.adaptive-subagent-workflow",
+      "status": "applied_exact",
+      "evidence": [
+        ".memory-bank/subagent-workflow.md#Adaptive Subagent Workflow",
+        ".memory-bank/eval-specs/adaptive-subagent-workflow.md#Eval spec: Adaptive Subagent Workflow",
+        "plans/_template.md#Карта выполнения"
+      ],
+      "note": "GanttBB применяет portable workflow без изменения product charter, API/SQLite contracts, deploy/runtime gates или finish conveyor."
     },
     {
       "id": "starter.rollout.optional-capability-isolation",

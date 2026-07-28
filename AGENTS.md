@@ -426,6 +426,8 @@ Canonical long-lived knowledge lives in `.memory-bank/`.
 
 ## Shared Starter Baseline Rules Pointer
 
+- Полный Adaptive Subagent Workflow находится в `.memory-bank/subagent-workflow.md`; каждый нетривиальный plan/spec проходит его семиусловный fail-closed Triviality Gate и фиксирует `single | sequential | parallel/hybrid`, ownership и sync points.
+
 Shared starter baseline rules are long-lived reusable knowledge and must stay in `.memory-bank/*`, not duplicated in `AGENTS.md`.
 
 - Primary current registry: `.memory-bank/code-rules.md` and `.memory-bank/starter-rule-registry.json`.

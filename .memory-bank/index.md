@@ -29,6 +29,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/finish-generated-dependency-artifacts.md` checks that finish/publish conveyors normalize QA-generated dependency artifacts without hiding real task changes.
 `eval-specs/post-commit-conveyor-residue.md` checks that late operational residue is recovered after task commit without hiding ordinary changes or bypassing standard finish/publish gates.
 `eval-specs/successor-aware-worktree-cleanup.md` checks the explicit, fail-closed cleanup path for published tasks whose shared files were later changed by an accepted successor.
+`subagent-workflow.md` is the canonical Adaptive Subagent Workflow; `eval-specs/adaptive-subagent-workflow.md` checks its Triviality Gate, topology, ownership and live-action boundaries.
 
 ## Retrieval Rules
 
@@ -44,6 +45,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist only in `Plan` mode; otherwise direct implementation with QA evidence |
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
 | Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance; include eval evidence for agent/process behavior changes |
+| Nontrivial plan / agent workflow | `product-charter.md`, `subagent-workflow.md`, `code-rules.md`, `qa-playbook.md` | `eval-specs/adaptive-subagent-workflow.md` | Execution map with topology, ownership, sync points and deterministic evidence |
 | OpenAI Codex operating practice import | `codex-operating-playbook.md`, `code-rules.md`, `qa-playbook.md`, `superpowers-routing.md` | `product-charter.md`, `project-context.md` | Adapt OpenAI practices into existing GanttBB source ownership; do not create duplicate QA/smoke/conveyor rules |
 | CodeGraph / structural code graph routing | `codex-operating-playbook.md`, `code-rules.md`, `eval-specs/codegraph-routing.md` | `architecture-map.md`, `qa-playbook.md` | Use CodeGraph as local read-only map for recon; keep `.codegraph/` ignored and do not replace deterministic checks or browser evidence |
 | Superpowers plugin routing or agent process choice | `superpowers-routing.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md`, `product-charter.md` | Use Superpowers as a process layer without bypassing local conveyor, QA, eval, safety, or Plan-mode rules |
