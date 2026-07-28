@@ -31,6 +31,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
+import ResponsiveInput from "@/app/_components/ResponsiveInput";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
 import type {
   CalendarException,
@@ -15314,7 +15315,7 @@ function ProjectApp() {
 
             return (
               <th key={`${tableId}-${column.key}-filter`} className={`px-3 py-1 ${alignClass}`}>
-                <input
+                <ResponsiveInput
                   type="text"
                   value={value}
                   onChange={(event) => updateTableFilter(tableId, column.key, event.target.value)}
@@ -15387,7 +15388,7 @@ function ProjectApp() {
             {selectedValues.length ? `Выбрано: ${selectedValues.length}` : "Нет выбора"}
           </div>
         </div>
-        <input
+        <ResponsiveInput
           type="text"
           data-testid="budget-multi-value-search"
           value={budgetTableFilterPopover.search}
@@ -17862,21 +17863,20 @@ function ProjectApp() {
 
               {/* Task Name - Editable */}
               {isEditingName ? (
-                <input
+                <ResponsiveInput
                   data-gantt-task-name-editor="true"
                   type="text"
                   value={task.name}
                   onChange={(e) => {
                     setTaskNameDraft(task.id, e.target.value);
                   }}
-                  onBlur={() => {
-                    commitTaskName(task.id, task.name);
+                  onBlur={(event) => {
+                    commitTaskName(task.id, event.currentTarget.value);
                     setEditingNameId(null);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      commitTaskName(task.id, task.name);
-                      setEditingNameId(null);
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.currentTarget.blur();
                     }
                   }}
                   autoFocus
@@ -17992,7 +17992,7 @@ function ProjectApp() {
                 >
                   {/* Header */}
                   <div className="flex items-center justify-between gap-3 border-b border-brand-gray px-4 py-3">
-                    <input
+                    <ResponsiveInput
                       type="text"
                       value={task.name}
                       onChange={(event) => setTaskNameDraft(task.id, event.target.value)}
@@ -18071,7 +18071,7 @@ function ProjectApp() {
                         </select>
                         {taskNorm ? (
                           <div className="flex items-center gap-1">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               inputMode="decimal"
                               value={formatDecimalInput(task.workUnits ?? null, 1)}
@@ -18165,7 +18165,7 @@ function ProjectApp() {
                               Авто: {task.duration}д
                             </button>
                           ) : isEditingDuration ? (
-                            <input
+                            <ResponsiveInput
                               type="number"
                               min="1"
                               value={task.duration}
@@ -18349,7 +18349,7 @@ function ProjectApp() {
                               </div>
                               <div className="space-y-1">
                                 <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Длительность</div>
-                                <input
+                                <ResponsiveInput
                                   type="number"
                                   min="1"
                                   step="1"
@@ -18409,7 +18409,7 @@ function ProjectApp() {
                             <Minus className="w-2.5 h-2.5" />
                           </button>
                           {editingProgressId === task.id ? (
-                            <input
+                            <ResponsiveInput
                               type="number"
                               min="0"
                               max="100"
@@ -18617,7 +18617,7 @@ function ProjectApp() {
                                       </span>
                                       <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
                                       {isSelected && (
-                                        <input
+                                        <ResponsiveInput
                                           type="number"
                                           min="10"
                                           max="200"
@@ -18663,7 +18663,7 @@ function ProjectApp() {
                                       </span>
                                       <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
                                       {isSelected && (
-                                        <input
+                                        <ResponsiveInput
                                           type="number"
                                           min="10"
                                           max="200"
@@ -18708,7 +18708,7 @@ function ProjectApp() {
                                       <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
                                       <span className="text-[9px] text-brand-black/40">неактивен</span>
                                       {assignment && (
-                                        <input
+                                        <ResponsiveInput
                                           type="number"
                                           min="10"
                                           max="200"
@@ -18769,7 +18769,7 @@ function ProjectApp() {
                               Зависимости (Тип + Lag)
                             </div>
                             <div className="px-2 py-1 border-b border-brand-gray bg-white">
-                              <input
+                              <ResponsiveInput
                                 type="text"
                                 value={dependencySearchValue}
                                 onChange={(e) => setDependencySearchValue(e.target.value)}
@@ -18860,7 +18860,7 @@ function ProjectApp() {
                                           <option value="FF">FF</option>
                                           <option value="SF">SF</option>
                                         </select>
-                                        <input
+                                        <ResponsiveInput
                                           type="number"
                                           value={existingDep?.lag || 0}
                                           onChange={(e) => {
@@ -20227,7 +20227,7 @@ function ProjectApp() {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <div className="text-[10px] text-brand-black/60 mb-1">Поиск задачи</div>
-                <input
+                <ResponsiveInput
                   type="text"
                   value={searchValue}
                   onChange={(event) =>
@@ -20510,7 +20510,7 @@ function ProjectApp() {
               </div>
               <div>
                 <div className="text-[10px] text-brand-black/60 mb-1">Номер</div>
-                <input
+                <ResponsiveInput
                   type="text"
                   value={epicInsertPrompt.lessonNumberDraft}
                   onChange={(e) =>
@@ -23368,7 +23368,7 @@ function ProjectApp() {
                         triggerClassName="h-6 w-6 rounded"
                         swatchClassName="h-4 w-4 rounded-[4px]"
                       />
-                      <input
+                      <ResponsiveInput
                         type="text"
                         value={role.name}
                         onChange={(e) => updateRole(role.id, { name: e.target.value })}
@@ -23407,7 +23407,7 @@ function ProjectApp() {
                   return (
                     <div key={taskType.id} className="border border-brand-gray rounded p-2 mb-2">
                       <div className="flex items-center gap-2">
-                        <input
+                        <ResponsiveInput
                           type="text"
                           value={taskType.name}
                           onChange={(e) => updateTaskTypeEntry(taskType.id, { name: e.target.value })}
@@ -23422,7 +23422,7 @@ function ProjectApp() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-2">
                         <span className="text-[10px] font-semibold text-brand-black/70">Норматив:</span>
-                        <input
+                        <ResponsiveInput
                           type="text"
                           inputMode="decimal"
                           value={formatDecimalInput(norm ? norm.unitCount : null, 1)}
@@ -23435,7 +23435,7 @@ function ProjectApp() {
                           placeholder="Кол-во"
                           title="Количество единиц измерения"
                         />
-                        <input
+                        <ResponsiveInput
                           type="text"
                           value={norm?.unitName || ""}
                           maxLength={15}
@@ -23446,7 +23446,7 @@ function ProjectApp() {
                           placeholder="Единица"
                           title="Единица измерения (до 15 символов)"
                         />
-                        <input
+                        <ResponsiveInput
                           type="text"
                           inputMode="decimal"
                           value={formatDecimalInput(norm ? norm.minutesPerUnit : null, 1)}
@@ -23545,7 +23545,7 @@ function ProjectApp() {
                     </div>
                     <div>
                       <div className="text-[10px] text-brand-black/60 mb-1">Номер урока</div>
-                      <input
+                      <ResponsiveInput
                         type="text"
                         value={epicLessonNumberDraft}
                         onChange={(e) => setEpicLessonNumberDraft(e.target.value)}
@@ -23569,7 +23569,7 @@ function ProjectApp() {
                 {epicTemplates.map(template => (
                   <div key={template.id} className="border border-brand-gray rounded p-3 mb-3">
                     <div className="flex items-center gap-2 mb-2">
-                      <input
+                      <ResponsiveInput
                         type="text"
                         value={template.name}
                         onChange={(e) => updateEpicTemplate(template.id, { name: e.target.value })}
@@ -23593,7 +23593,7 @@ function ProjectApp() {
                     <div className="space-y-2">
                       {template.tasks.map(task => (
                         <div key={task.id} className="flex items-center gap-2">
-                          <input
+                          <ResponsiveInput
                             type="text"
                             list={`epic-tasktype-names-${template.id}`}
                             value={task.title}
@@ -23908,7 +23908,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-2 py-1">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={resource.firstName}
                               onChange={(e) => updateResource(resource.id, { firstName: e.target.value })}
@@ -23916,7 +23916,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-2 py-1">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={resource.lastName}
                               onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
@@ -23924,7 +23924,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-2 py-1">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={resource.nickname || ""}
                               onChange={(e) => updateResource(resource.id, { nickname: e.target.value })}
@@ -23933,7 +23933,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-2 py-1">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={resource.telegramTag || ""}
                               onChange={(e) => updateResource(resource.id, { telegramTag: e.target.value })}
@@ -23964,7 +23964,7 @@ function ProjectApp() {
                                 Текущая: {formatLoadValue(currentLoad)} ч/нед
                               </span>
                               <div className="flex items-center gap-1">
-                                <input
+                                <ResponsiveInput
                                   type="text"
                                   inputMode="decimal"
                                   value={loadDraft?.load || ""}
@@ -23972,7 +23972,7 @@ function ProjectApp() {
                                   className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
                                   placeholder="Новая"
                                 />
-                                <input
+                                <ResponsiveInput
                                   type="text"
                                   inputMode="numeric"
                                   value={loadDraft?.date || formatShortDateWithYear(new Date())}
@@ -23995,7 +23995,7 @@ function ProjectApp() {
                                 Текущая: {formatMoney(currentRate)}/ч
                               </span>
                               <div className="flex items-center gap-1">
-                                <input
+                                <ResponsiveInput
                                   type="number"
                                   min="0"
                                   step="50"
@@ -24004,7 +24004,7 @@ function ProjectApp() {
                                   className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
                                   placeholder="Новая"
                                 />
-                                <input
+                                <ResponsiveInput
                                   type="text"
                                   inputMode="numeric"
                                   value={rateDraft?.date || formatShortDateWithYear(new Date())}
@@ -24032,7 +24032,7 @@ function ProjectApp() {
                           </td>
                           <td className="px-2 py-1">
                             <div className="flex items-center gap-1">
-                              <input
+                              <ResponsiveInput
                                 type="number"
                                 min="0"
                                 step="50"
@@ -24041,7 +24041,7 @@ function ProjectApp() {
                                 className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
                                 placeholder="Сумма"
                               />
-                              <input
+                              <ResponsiveInput
                                 type="text"
                                 inputMode="numeric"
                                 value={paymentDraft?.date || formatShortDateWithYear(new Date())}
@@ -24214,7 +24214,7 @@ function ProjectApp() {
                                       <option value="sick">Больничный</option>
                                       <option value="dayoff">Отгул</option>
                                     </select>
-                                    <input
+                                    <ResponsiveInput
                                       type="text"
                                       value={exception.description || ""}
                                       onChange={(e) =>
@@ -24414,7 +24414,7 @@ function ProjectApp() {
                                                     />
                                                   </td>
                                                   <td className="px-2 py-1">
-                                                    <input
+                                                    <ResponsiveInput
                                                       type="text"
                                                       inputMode="decimal"
                                                       value={formatDecimalInput(entry.hourlyRate ?? null, 2)}
@@ -24513,7 +24513,7 @@ function ProjectApp() {
                                                   />
                                                 </td>
                                                 <td className="px-2 py-1">
-                                                  <input
+                                                  <ResponsiveInput
                                                     type="text"
                                                     inputMode="decimal"
                                                     value={formatDecimalInput(entry.amount ?? null, 2)}
@@ -24687,7 +24687,7 @@ function ProjectApp() {
                       {serviceExpensesByKind.plan.map(expense => (
                         <tr key={expense.id} className="border-b border-brand-gray/60">
                           <td className="px-3 py-2">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={expense.name}
                               onChange={(e) => updateServiceExpense(expense.id, { name: e.target.value })}
@@ -24709,7 +24709,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               inputMode="decimal"
                               value={formatDecimalInput(expense.amount, 2)}
@@ -24721,7 +24721,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={expense.note ?? ""}
                               onChange={(e) => updateServiceExpense(expense.id, { note: e.target.value })}
@@ -24768,7 +24768,7 @@ function ProjectApp() {
                       {serviceExpensesByKind.actual.map(expense => (
                         <tr key={expense.id} className="border-b border-brand-gray/60">
                           <td className="px-3 py-2">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={expense.name}
                               onChange={(e) => updateServiceExpense(expense.id, { name: e.target.value })}
@@ -24790,7 +24790,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               inputMode="decimal"
                               value={formatDecimalInput(expense.amount, 2)}
@@ -24802,7 +24802,7 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <input
+                            <ResponsiveInput
                               type="text"
                               value={expense.note ?? ""}
                               onChange={(e) => updateServiceExpense(expense.id, { note: e.target.value })}
@@ -26814,7 +26814,7 @@ function ProjectApp() {
               </button>
             </div>
             <label className="text-[10px] text-brand-black/60">Название</label>
-            <input
+            <ResponsiveInput
               value={saveNameDraft}
               onChange={(e) => setSaveNameDraft(e.target.value)}
               autoFocus
@@ -27061,7 +27061,7 @@ function ProjectApp() {
               </button>
             </div>
             <label className="text-[10px] text-brand-black/60">Название проекта</label>
-            <input
+            <ResponsiveInput
               value={newProjectNameDraft}
               onChange={(e) => setNewProjectNameDraft(e.target.value)}
               autoFocus
@@ -27120,23 +27120,21 @@ function ProjectApp() {
 
             {/* Editable Project Name */}
             {editingProjectName ? (
-              <input
+              <ResponsiveInput
                 type="text"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 disabled={isProjectArchived}
-                onBlur={() => {
-                  if (projectName.trim().length === 0) {
-                    setProjectName("Разработка нового ББ");
-                  }
+                onBlur={(event) => {
+                  const nextProjectName = event.currentTarget.value.trim()
+                    ? event.currentTarget.value
+                    : "Разработка нового ББ";
+                  setProjectName(nextProjectName);
                   setEditingProjectName(false);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    if (projectName.trim().length === 0) {
-                      setProjectName("Разработка нового ББ");
-                    }
-                    setEditingProjectName(false);
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
                   }
                 }}
                 autoFocus
@@ -27486,7 +27484,7 @@ function ProjectApp() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="text-xs text-brand-black/60">Название:</label>
-                    <input
+                    <ResponsiveInput
                       type="text"
                       value={scenarioNameDraft}
                       onChange={(e) => setScenarioNameDraft(e.target.value)}
@@ -27683,7 +27681,7 @@ function ProjectApp() {
                       <label className="text-[11px] text-brand-black/70">
                         Бюджет на цикл
                       </label>
-                      <input
+                      <ResponsiveInput
                         type="number"
                         min="0"
                         step="1000"
@@ -27776,7 +27774,7 @@ function ProjectApp() {
                       <label className="text-[11px] text-brand-black/70">
                         WIP на сотрудника
                       </label>
-                      <input
+                      <ResponsiveInput
                         type="number"
                         min={SCENARIO_MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE}
                         max={SCENARIO_MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE}
@@ -28241,7 +28239,7 @@ function ProjectApp() {
 
                     <div className="flex flex-wrap items-center gap-1 rounded border border-brand-gray bg-white p-1">
                       <span className="text-[10px] text-brand-black/70 whitespace-nowrap">Шаг 1: группы</span>
-                      <input
+                      <ResponsiveInput
                         type="text"
                         value={scenarioGroupBaseNameDraft}
                         onChange={(e) => setScenarioGroupBaseNameDraft(e.target.value)}
@@ -28249,7 +28247,7 @@ function ProjectApp() {
                         placeholder="Курс №"
                         title="Базовое имя групп"
                       />
-                      <input
+                      <ResponsiveInput
                         type="number"
                         min="1"
                         step="1"
@@ -28387,7 +28385,7 @@ function ProjectApp() {
                                     ⚠
                                   </span>
                                 )}
-                                <input
+                                <ResponsiveInput
                                   type="text"
                                   list="scenario-tasktype-names"
                                   value={(line.title ?? taskType?.name ?? "").trimStart()}
@@ -28501,7 +28499,7 @@ function ProjectApp() {
                               </select>
                             </td>
                             <td className="py-2 px-2">
-                              <input
+                              <ResponsiveInput
                                 type="number"
                                 min="0"
                                 step="1"
@@ -28543,7 +28541,7 @@ function ProjectApp() {
                               />
                             </td>
                             <td className="py-2 px-2">
-                              <input
+                              <ResponsiveInput
                                 type="number"
                                 min="0"
                                 step="0.1"
@@ -28608,7 +28606,7 @@ function ProjectApp() {
                                     <span className="text-[11px] font-semibold text-brand-black/70 whitespace-nowrap">
                                       {groupIndex + 1}.
                                     </span>
-                                    <input
+                                    <ResponsiveInput
                                       type="text"
                                       value={group.name}
                                       onChange={(e) => renameScenarioEpicGroup(group.id, e.target.value)}
@@ -28639,7 +28637,7 @@ function ProjectApp() {
                                         </option>
                                       ))}
                                     </select>
-                                    <input
+                                    <ResponsiveInput
                                       type="text"
                                       value={groupDraft.epicBaseName}
                                       onChange={(e) =>
@@ -28649,7 +28647,7 @@ function ProjectApp() {
                                       placeholder="Урок №"
                                       title={`Базовое имя эпика для группы "${group.name}"`}
                                     />
-                                    <input
+                                    <ResponsiveInput
                                       type="number"
                                       min="1"
                                       step="1"
@@ -28739,7 +28737,7 @@ function ProjectApp() {
                                             )}
                                           </button>
                                           <Folders className="w-4 h-4 text-brand-yellow" />
-                                          <input
+                                          <ResponsiveInput
                                             type="text"
                                             value={epic.name}
                                             onChange={(e) => renameScenarioEpic(epic.id, e.target.value)}
@@ -28760,7 +28758,7 @@ function ProjectApp() {
                                           </select>
                                           <label className="flex items-center gap-1 rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/70">
                                             <span className="whitespace-nowrap">Единиц всем:</span>
-                                            <input
+                                            <ResponsiveInput
                                               type="number"
                                               min="0"
                                               step="1"
@@ -28857,7 +28855,7 @@ function ProjectApp() {
                                                   ⚠
                                                 </span>
                                               )}
-                                              <input
+                                              <ResponsiveInput
                                                 type="text"
                                                 list="scenario-tasktype-names"
                                                 value={(line.title ?? taskType?.name ?? "").trimStart()}
@@ -28971,7 +28969,7 @@ function ProjectApp() {
                                             </select>
                                           </td>
                                           <td className="py-2 px-2">
-                                            <input
+                                            <ResponsiveInput
                                               type="number"
                                               min="0"
                                               step="1"
@@ -29013,7 +29011,7 @@ function ProjectApp() {
                                             />
                                           </td>
                                           <td className="py-2 px-2">
-                                            <input
+                                            <ResponsiveInput
                                               type="number"
                                               min="0"
                                               step="0.1"
@@ -29060,7 +29058,7 @@ function ProjectApp() {
                                       <span className="inline-flex h-4 items-center rounded bg-brand-yellow/30 px-1 text-[9px] font-semibold text-brand-black">
                                         ◆
                                       </span>
-                                      <input
+                                      <ResponsiveInput
                                         type="text"
                                         value={milestone.title ?? "Веха"}
                                         onChange={(e) => updateScenarioLine(milestone.id, { title: e.target.value })}
@@ -30245,7 +30243,7 @@ function ProjectApp() {
 
                         {/* Editable Group Name */}
                         {editingGroupId === group.id ? (
-                          <input
+                          <ResponsiveInput
                             type="text"
                             value={group.name}
                             onChange={(e) => {
@@ -30256,14 +30254,13 @@ function ProjectApp() {
                                 )
                               );
                             }}
-                            onBlur={() => {
-                              updateGroupName(group.id, group.name);
+                            onBlur={(event) => {
+                              updateGroupName(group.id, event.currentTarget.value);
                               setEditingGroupId(null);
                             }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                updateGroupName(group.id, group.name);
-                                setEditingGroupId(null);
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.currentTarget.blur();
                               }
                             }}
                             autoFocus

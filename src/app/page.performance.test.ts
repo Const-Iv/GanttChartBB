@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
+const weeklyPanelSource = () =>
+  readFileSync(path.resolve(process.cwd(), "src/app/_components/WeeklyReportPanel.tsx"), "utf8");
+const responsiveInputSource = () =>
+  readFileSync(path.resolve(process.cwd(), "src/app/_components/ResponsiveInput.tsx"), "utf8");
 const expectSourceToInclude = (source: string, snippet: string) => {
   expect(source.includes(snippet), `missing source snippet: ${snippet}`).toBe(true);
 };
@@ -54,4 +58,49 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(source, "createSnapshotRef.current()");
     expectSourceToInclude(source, "[activeHistoryScope, workspaceDomainRevision]");
   });
+
+  it("keeps high-frequency text entry local while parent updates run as transitions", () => {
+    const page = pageSource();
+    const weeklyPanel = weeklyPanelSource();
+
+    expectSourceToInclude(page, 'import ResponsiveInput from "@/app/_components/ResponsiveInput";');
+    expectSourceToInclude(page, "<ResponsiveInput");
+    expectSourceToInclude(weeklyPanel, 'import ResponsiveInput, { ResponsiveTextarea } from "@/app/_components/ResponsiveInput";');
+    expectSourceToInclude(weeklyPanel, "<ResponsiveInput");
+    expectSourceToInclude(weeklyPanel, "<ResponsiveTextarea");
+  });
+
+  it("routes project text editors across tabs through the responsive input seam", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, '<ResponsiveInput\n                  data-gantt-task-name-editor="true"');
+    expectSourceToInclude(source, '<ResponsiveInput\n                        type="text"\n                        value={role.name}');
+    expectSourceToInclude(source, '<ResponsiveInput\n                              type="text"\n                              value={resource.firstName}');
+    expectSourceToInclude(source, '<ResponsiveInput\n                type="text"\n                value={projectName}');
+    expectSourceToInclude(source, '<ResponsiveInput\n                      type="text"\n                      value={scenarioNameDraft}');
+    expectSourceToInclude(source, '<ResponsiveInput\n                            type="text"\n                            value={group.name}');
+    expectSourceToInclude(source, "commitTaskName(task.id, event.currentTarget.value);");
+    expectSourceToInclude(source, "const nextProjectName = event.currentTarget.value.trim()");
+    expectSourceToInclude(source, "updateGroupName(group.id, event.currentTarget.value);");
+  });
+
+  it("routes controlled numeric editors through the same responsive seam", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, '<ResponsiveInput\n                                  type="number"\n                                  min="1"\n                                  step="1"\n                                  title="Длительность сегмента"');
+    expectSourceToInclude(source, '<ResponsiveInput\n                              type="text"\n                              inputMode="decimal"\n                              value={formatDecimalInput(expense.amount, 2)}');
+    expectSourceToInclude(source, '<ResponsiveInput\n                        type="number"\n                        min="0"\n                        step="1000"');
+  });
+
+  it("coalesces parent updates and flushes the latest draft at lifecycle boundaries", () => {
+    const source = responsiveInputSource();
+
+    expectSourceToInclude(source, "RESPONSIVE_INPUT_COMMIT_DELAY_MS = 300");
+    expectSourceToInclude(source, "const scheduleChange = useCallback");
+    expectSourceToInclude(source, "const flushPendingChange = useCallback");
+    expectSourceToInclude(source, "const flushPendingChangeImmediately = useCallback");
+    expectSourceToInclude(source, 'window.addEventListener("pagehide", flushPendingChangeImmediately);');
+    expectSourceToInclude(source, 'document.addEventListener("visibilitychange", flushWhenHidden);');
+  });
+
 });
