@@ -32,6 +32,7 @@ import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
+import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
 import type {
   CalendarException,
@@ -173,6 +174,12 @@ import {
   type DependencyRemovalImpact,
 } from "@/lib/gantt/dependencyTopology";
 import { duplicateLeafTaskForResources } from "@/lib/gantt/taskBulkDuplicate";
+import {
+  buildDuplicateEpicCreationDraft,
+  buildTemplateEpicCreationDraft,
+  materializeEpicCreation,
+  type EpicCreationDraft,
+} from "@/lib/gantt/epicCreation";
 import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
@@ -2411,15 +2418,13 @@ function ProjectApp() {
   const taskPopupRef = useRef<HTMLDivElement>(null);
   const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
-  const [epicInsertPrompt, setEpicInsertPrompt] = useState<{
-    position: { top: number; left: number };
-    groupId: string;
-    afterTaskId: string | null;
-    templateId: string;
-    lessonNumberDraft: string;
+  const [epicCreationDialog, setEpicCreationDialog] = useState<{
+    draft: EpicCreationDraft;
     error: string | null;
+    pendingGroup: Group | null;
   } | null>(null);
-  const epicInsertPromptRef = useRef<HTMLDivElement>(null);
+  const [isEpicCreationSubmitting, setIsEpicCreationSubmitting] = useState(false);
+  const epicCreationSubmittingRef = useRef(false);
 
   // State для dropdown зависимостей
   const [dependencyDropdownOpen, setDependencyDropdownOpen] = useState<string | null>(null);
@@ -8083,9 +8088,16 @@ function ProjectApp() {
       const savedStateName = buildSavedStateName(trimmed, projectName, new Date());
       const snapshot = createSnapshot();
       const viewState = createPersistedViewStateRef.current();
-      await saveProjectState(snapshot, viewState, projectId);
+      const acknowledgment = await saveProjectState(snapshot, viewState, projectId);
+      projectRevisionRef.current = acknowledgment.projectRevision;
+      viewRevisionRef.current = acknowledgment.viewRevision;
       const saved = await createSavedState(savedStateName, projectId);
       if (saved) {
+        const refreshedState = await loadProjectState(projectId);
+        if (refreshedState) {
+          projectRevisionRef.current = refreshedState.revision.projectRevision;
+          viewRevisionRef.current = refreshedState.revision.viewRevision;
+        }
         await refreshSavedStates();
         setSaveNameDraft("");
         setSavedStateDateFilter("");
@@ -11064,260 +11076,130 @@ function ProjectApp() {
     return resolveDefaultTaskWorkUnitsModel(taskType, norm);
   };
 
-  const createEpicFromTemplateAtPosition = (
+  const resolveRootTaskId = (taskId: string | null): string | null => {
+    if (!taskId) return null;
+    let current = tasksById.get(taskId) ?? null;
+    while (current?.parentId) current = tasksById.get(current.parentId) ?? null;
+    return current?.id ?? taskId;
+  };
+
+  const buildTemplateDraft = (
     templateId: string,
-    lessonNumberInput: string,
+    lessonNumber: string,
     groupId: string,
-    afterTaskId: string | null
+    afterTaskId: string | null,
   ) => {
-    const lessonNumber = normalizeTextValue(lessonNumberInput);
-    if (!lessonNumber) {
-      setEpicInsertPrompt(prev => (prev ? { ...prev, error: "Введите номер урока." } : prev));
-      return;
-    }
-    const template = epicTemplates.find(item => item.id === templateId);
-    if (!template) {
-      setEpicInsertPrompt(prev => (prev ? { ...prev, error: "Выберите тип эпика." } : prev));
-      return;
-    }
-
-    const getRootTaskId = (taskId: string | null): string | null => {
-      if (!taskId) return null;
-      let current = tasksById.get(taskId) || null;
-      while (current && current.parentId) {
-        current = tasksById.get(current.parentId) || null;
-      }
-      return current ? current.id : taskId;
-    };
-
-    const resolvedAfterId = getRootTaskId(afterTaskId);
-    const siblings = tasksData
-      .filter(t => t.groupId === groupId && t.parentId === null)
-      .slice()
-      .sort((a, b) => a.order - b.order);
-
-    let newOrder = 0;
-    if (resolvedAfterId === null) {
-      newOrder = siblings.length > 0 ? siblings[0].order - 1 : 0;
-    } else {
-      const index = siblings.findIndex(t => t.id === resolvedAfterId);
-      if (index >= 0) {
-        const afterTask = siblings[index];
-        const nextTask = siblings[index + 1];
-        newOrder = nextTask ? (afterTask.order + nextTask.order) / 2 : afterTask.order + 1;
-      } else {
-        newOrder = siblings.length > 0 ? Math.max(...siblings.map(t => t.order)) + 1 : 0;
-      }
-    }
-
-    const baseId = Date.now();
-    const epicId = `epic-${baseId}`;
-    const epicName = normalizeTextValue(`${template.name} ${lessonNumber}`);
-
-    const epicTask: Task = {
-      id: epicId,
-      name: epicName,
-      startDate: new Date(projectStartDate),
-      duration: 1,
-      dependencies: [],
-      status: "todo",
+    const template = epicTemplates.find((item) => item.id === templateId);
+    if (!template) throw new Error("Выберите тип эпика.");
+    return buildTemplateEpicCreationDraft({
+      template,
+      lessonNumber,
       groupId,
-      parentId: null,
-      isParent: true,
-      isMilestone: false,
-      isCollapsed: false,
-      level: 0,
-      order: newOrder,
-      taskTypeId: null,
-      workUnits: undefined,
-      work: undefined,
-      assignedResources: [],
-      constraintType: "ASAP",
-      constraintDate: null,
-      progress: 0,
-      actualStart: null,
-      actualFinish: null,
-      breakDates: [],
-    };
-
-    const createdTasks: Task[] = [];
-    const createdAssignments: TaskAssignment[] = [];
-    let previousTaskId: string | null = null;
-
-    template.tasks.forEach((templateTask, index) => {
-      const taskId = `task-${baseId}-${index}`;
-      const taskTypeId = templateTask.taskTypeId ?? null;
-      const defaultResource = getDefaultResourceForTaskType(taskTypeId);
-      const workUnits = getDefaultWorkUnitsForTaskType(taskTypeId);
-      const dependencies: Dependency[] = previousTaskId
-        ? [{ predecessorId: previousTaskId, type: "FS", lag: 0 }]
-        : [];
-      const taskName = normalizeTextValue(`${lessonNumber} ${templateTask.title}`);
-
-      createdTasks.push({
-        id: taskId,
-        name: taskName,
-        startDate: new Date(projectStartDate),
-        duration: 1,
-        dependencies,
-        status: "todo",
-        groupId,
-        parentId: epicId,
-        isParent: false,
-        isMilestone: false,
-        isCollapsed: false,
-        level: 1,
-        order: index,
-        taskTypeId,
-        workUnits,
-        work: undefined,
-        assignedResources: defaultResource ? [defaultResource.id] : [],
-        constraintType: "ASAP",
-        constraintDate: null,
-        progress: 0,
-        actualStart: null,
-        actualFinish: null,
-        breakDates: [],
-      });
-
-      if (defaultResource) {
-        createdAssignments.push({
-          taskId,
-          resourceId: defaultResource.id,
-          units: 100,
-          actualHours: 0,
-        });
-      }
-
-      previousTaskId = taskId;
+      afterTaskId: resolveRootTaskId(afterTaskId),
+      getDefaultResourceId: (taskTypeId) => getDefaultResourceForTaskType(taskTypeId)?.id ?? null,
+      getDefaultWorkUnits: getDefaultWorkUnitsForTaskType,
     });
+  };
 
-    setTasksData(prev => [...prev, epicTask, ...createdTasks]);
-    if (createdAssignments.length > 0) {
-      setAssignments(prev => [...prev, ...createdAssignments]);
+  const openTemplateEpicCreation = ({
+    templateId,
+    lessonNumber,
+    groupId,
+    afterTaskId,
+    pendingGroup = null,
+  }: {
+    templateId: string;
+    lessonNumber: string;
+    groupId: string;
+    afterTaskId: string | null;
+    pendingGroup?: Group | null;
+  }) => {
+    try {
+      const draft = buildTemplateDraft(templateId, lessonNumber, groupId, afterTaskId);
+      epicCreationSubmittingRef.current = false;
+      setIsEpicCreationSubmitting(false);
+      setEpicCreationDialog({ draft, error: null, pendingGroup });
+    } catch (error) {
+      setEpicCreateError(error instanceof Error ? error.message : "Не удалось подготовить создание эпика.");
     }
-    setEpicInsertPrompt(null);
-    setTimeout(() => setEditingNameId(epicId), 0);
   };
 
   const createEpicFromTemplate = () => {
-    const lessonNumber = normalizeTextValue(epicLessonNumberDraft);
-    if (!lessonNumber) {
-      setEpicCreateError("Введите номер урока.");
-      return;
-    }
-    const template = epicTemplates.find(item => item.id === epicTemplateToCreateId);
+    const template = epicTemplates.find((item) => item.id === epicTemplateToCreateId);
     if (!template) {
       setEpicCreateError("Выберите тип эпика.");
       return;
     }
-    setEpicCreateError(null);
-
-    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
-    let targetGroup = sortedGroups[0];
-    if (!targetGroup) {
-      const fallbackGroup: Group = {
-        id: `group-${Date.now()}`,
-        name: "Новая группа",
-        color: "#FFD200",
-        isCollapsed: false,
-        order: groups.length,
-      };
-      targetGroup = fallbackGroup;
-      setGroups(prev => [...prev, fallbackGroup]);
-    }
-
-    const rootTasks = tasksData.filter(task => task.groupId === targetGroup.id && task.parentId === null);
-    const nextOrder =
-      rootTasks.length > 0 ? Math.max(...rootTasks.map(task => task.order)) + 1 : 0;
-
-    const baseId = Date.now();
-    const epicId = `epic-${baseId}`;
-    const epicName = normalizeTextValue(`${template.name} ${lessonNumber}`);
-
-    const epicTask: Task = {
-      id: epicId,
-      name: epicName,
-      startDate: new Date(projectStartDate),
-      duration: 1,
-      dependencies: [],
-      status: "todo",
-      groupId: targetGroup.id,
-      parentId: null,
-      isParent: true,
-      isMilestone: false,
+    const targetGroup = [...groups].sort((left, right) => left.order - right.order)[0] ?? {
+      id: `group-${Date.now()}`,
+      name: "Новая группа",
+      color: "#FFD200",
       isCollapsed: false,
-      level: 0,
-      order: nextOrder,
-      taskTypeId: null,
-      workUnits: undefined,
-      work: undefined,
-      assignedResources: [],
-      constraintType: "ASAP",
-      constraintDate: null,
-      progress: 0,
-      actualStart: null,
-      actualFinish: null,
-      breakDates: [],
+      order: groups.length,
     };
-
-    const createdTasks: Task[] = [];
-    const createdAssignments: TaskAssignment[] = [];
-    let previousTaskId: string | null = null;
-
-    template.tasks.forEach((templateTask, index) => {
-      const taskId = `task-${baseId}-${index}`;
-      const taskTypeId = templateTask.taskTypeId ?? null;
-      const defaultResource = getDefaultResourceForTaskType(taskTypeId);
-      const workUnits = getDefaultWorkUnitsForTaskType(taskTypeId);
-      const dependencies: Dependency[] = previousTaskId
-        ? [{ predecessorId: previousTaskId, type: "FS", lag: 0 }]
-        : [];
-      const taskName = normalizeTextValue(`${lessonNumber} ${templateTask.title}`);
-
-      createdTasks.push({
-        id: taskId,
-        name: taskName,
-        startDate: new Date(projectStartDate),
-        duration: 1,
-        dependencies,
-        status: "todo",
-        groupId: targetGroup.id,
-        parentId: epicId,
-        isParent: false,
-        isMilestone: false,
-        isCollapsed: false,
-        level: 1,
-        order: index,
-        taskTypeId,
-        workUnits,
-        work: undefined,
-        assignedResources: defaultResource ? [defaultResource.id] : [],
-        constraintType: "ASAP",
-        constraintDate: null,
-        progress: 0,
-        actualStart: null,
-        actualFinish: null,
-        breakDates: [],
-      });
-
-      if (defaultResource) {
-        createdAssignments.push({
-          taskId,
-          resourceId: defaultResource.id,
-          units: 100,
-          actualHours: 0,
-        });
-      }
-
-      previousTaskId = taskId;
+    const rootTasks = tasksData
+      .filter((task) => task.groupId === targetGroup.id && task.parentId === null)
+      .sort((left, right) => left.order - right.order);
+    setEpicCreateError(null);
+    openTemplateEpicCreation({
+      templateId: template.id,
+      lessonNumber: epicLessonNumberDraft,
+      groupId: targetGroup.id,
+      afterTaskId: rootTasks.at(-1)?.id ?? null,
+      pendingGroup: groups.some((group) => group.id === targetGroup.id) ? null : targetGroup,
     });
+  };
 
-    setTasksData(prev => [...prev, epicTask, ...createdTasks]);
-    if (createdAssignments.length > 0) {
-      setAssignments(prev => [...prev, ...createdAssignments]);
+  const openDuplicateEpicCreation = (sourceEpic: Task) => {
+    try {
+      const draft = buildDuplicateEpicCreationDraft({
+        sourceEpic,
+        tasks: tasksData,
+        assignments,
+        lessonNumber: "",
+      });
+      epicCreationSubmittingRef.current = false;
+      setIsEpicCreationSubmitting(false);
+      setEpicCreationDialog({ draft, error: null, pendingGroup: null });
+    } catch (error) {
+      setEpicCreationDialog(null);
+      setEpicCreateError(error instanceof Error ? error.message : "Не удалось подготовить дублирование эпика.");
     }
-    setEpicLessonNumberDraft("");
+  };
+
+  const confirmEpicCreation = () => {
+    if (!epicCreationDialog || epicCreationSubmittingRef.current) return;
+    epicCreationSubmittingRef.current = true;
+    setIsEpicCreationSubmitting(true);
+    try {
+      const result = materializeEpicCreation({
+        draft: epicCreationDialog.draft,
+        tasks: tasksData,
+        assignments,
+        resources,
+        projectStartDate,
+        createId: (kind) => {
+          const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          return `${kind}-${randomId}`;
+        },
+      });
+      if (epicCreationDialog.pendingGroup) {
+        setGroups((previous) => previous.some((group) => group.id === epicCreationDialog.pendingGroup?.id)
+          ? previous
+          : [...previous, epicCreationDialog.pendingGroup!]);
+      }
+      setTasksData(result.tasksNext);
+      setAssignments(result.assignmentsNext);
+      setEpicLessonNumberDraft("");
+      setEpicCreationDialog(null);
+      setTaskPopupOpenId(result.epicId);
+    } catch (error) {
+      setEpicCreationDialog((previous) => previous
+        ? { ...previous, error: error instanceof Error ? error.message : "Не удалось создать эпик." }
+        : previous);
+      epicCreationSubmittingRef.current = false;
+      setIsEpicCreationSubmitting(false);
+    }
   };
 
   const addResource = () => {
@@ -13733,24 +13615,6 @@ function ProjectApp() {
       window.removeEventListener("resize", closePopup);
     };
   }, [violationsPopupOpenId]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (epicInsertPromptRef.current && epicInsertPromptRef.current.contains(target)) return;
-      if (epicInsertPrompt) {
-        setEpicInsertPrompt(null);
-      }
-    };
-
-    if (epicInsertPrompt) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [epicInsertPrompt]);
 
   // Закрытие popup задачи при клике вне
   useEffect(() => {
@@ -17414,16 +17278,12 @@ function ProjectApp() {
     const lineId = `insert-${afterTaskId || 'start'}-${groupId}-${parentId || 'root'}`;
     const handleInsertClick = (event: React.MouseEvent<HTMLButtonElement>) => {
       if (event.altKey) {
-        const pos = getPopupPosition(event.currentTarget as HTMLElement, 6) ?? null;
-        if (!pos) return;
         const defaultTemplateId = epicTemplates[0]?.id ?? "";
-        setEpicInsertPrompt({
-          position: pos,
+        openTemplateEpicCreation({
+          templateId: defaultTemplateId,
+          lessonNumber: "",
           groupId,
           afterTaskId,
-          templateId: defaultTemplateId,
-          lessonNumberDraft: "",
-          error: null,
         });
         return;
       }
@@ -19013,6 +18873,22 @@ function ProjectApp() {
                           </div>
                         </div>
                       )}
+                      {task.isParent && task.parentId === null && (
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            data-epic-duplicate-action="true"
+                            onClick={() => openDuplicateEpicCreation(task)}
+                            onMouseDown={stopMouseDown}
+                            className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand-gray bg-white px-3 py-2 text-[11px] font-medium text-brand-black transition-colors hover:bg-surface-muted"
+                          >
+                            <span>Дублировать эпик…</span>
+                          </button>
+                          <div className="text-[10px] text-brand-black/45">
+                            Создаст независимую копию структуры сразу после текущего эпика. Исходный эпик не изменится.
+                          </div>
+                        </div>
+                      )}
                       {canBulkDuplicateTask && (
                         <div className="space-y-1.5">
                           <button
@@ -20405,81 +20281,41 @@ function ProjectApp() {
 
   return (
     <div className="flex h-screen flex-col bg-white overflow-hidden" data-testid="project-app-ready">
-      {epicInsertPrompt &&
-        createPortal(
-          <div
-            ref={epicInsertPromptRef}
-            className="absolute z-[1300] pointer-events-auto w-[320px] bg-white border border-brand-gray rounded-lg shadow-lg p-3"
-            style={{
-              top: epicInsertPrompt.position.top,
-              left: epicInsertPrompt.position.left,
-            }}
-          >
-            <div className="text-xs font-semibold text-brand-black mb-2">Создать эпик</div>
-            <div className="space-y-2">
-              <div>
-                <div className="text-[10px] text-brand-black/60 mb-1">Тип эпика</div>
-                <select
-                  value={epicInsertPrompt.templateId}
-                  onChange={(e) =>
-                    setEpicInsertPrompt(prev => (prev ? { ...prev, templateId: e.target.value, error: null } : prev))
-                  }
-                  className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
-                  disabled={epicTemplates.length === 0}
-                >
-                  {epicTemplates.length === 0 && <option value="">Нет шаблонов</option>}
-                  {epicTemplates.map(template => (
-                    <option key={template.id} value={template.id}>
-                      {template.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <div className="text-[10px] text-brand-black/60 mb-1">Номер</div>
-                <ResponsiveInput
-                  type="text"
-                  value={epicInsertPrompt.lessonNumberDraft}
-                  onChange={(e) =>
-                    setEpicInsertPrompt(prev =>
-                      prev ? { ...prev, lessonNumberDraft: e.target.value, error: null } : prev
-                    )
-                  }
-                  placeholder="1.1"
-                  className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] text-red-600">{epicInsertPrompt.error || ""}</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEpicInsertPrompt(null)}
-                    className="px-2 py-1 text-[11px] border border-brand-gray rounded text-brand-black hover:bg-surface-muted"
-                  >
-                    Отмена
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      createEpicFromTemplateAtPosition(
-                        epicInsertPrompt.templateId,
-                        epicInsertPrompt.lessonNumberDraft,
-                        epicInsertPrompt.groupId,
-                        epicInsertPrompt.afterTaskId
-                      )
-                    }
-                    className="px-2 py-1 text-[11px] bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 disabled:opacity-60"
-                    disabled={!epicInsertPrompt.templateId}
-                  >
-                    Создать
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      {epicCreationDialog && createPortal(
+        <EpicCreationDialog
+          draft={epicCreationDialog.draft}
+          error={epicCreationDialog.error}
+          isSubmitting={isEpicCreationSubmitting}
+          templates={epicTemplates}
+          resources={resources}
+          getResourceName={getResourceDisplayName}
+          onDraftChange={(draft) => setEpicCreationDialog((previous) => previous
+            ? { ...previous, draft, error: null }
+            : previous)}
+          onTemplateChange={(templateId) => setEpicCreationDialog((previous) => {
+            if (!previous) return previous;
+            try {
+              return {
+                ...previous,
+                draft: buildTemplateDraft(
+                  templateId,
+                  previous.draft.lessonNumber,
+                  previous.draft.groupId,
+                  previous.draft.afterTaskId,
+                ),
+                error: null,
+              };
+            } catch (error) {
+              return { ...previous, error: error instanceof Error ? error.message : "Не удалось сменить шаблон." };
+            }
+          })}
+          onCancel={() => {
+            if (!epicCreationSubmittingRef.current) setEpicCreationDialog(null);
+          }}
+          onConfirm={confirmEpicCreation}
+        />,
+        document.body,
+      )}
 
       {projectStartChangeConfirm && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
