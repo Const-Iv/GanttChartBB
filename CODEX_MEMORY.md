@@ -110,6 +110,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -118,6 +119,8 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-07-28 — Adaptive Subagent Workflow живёт в `.memory-bank/subagent-workflow.md`: каждый нетривиальный plan/spec проходит семиусловный fail-closed Triviality Gate, выбирает `single | sequential | parallel/hybrid`, фиксирует ownership/sync/usage и сохраняет shared writes, live actions, integration, publication и read-back у одного последовательного владельца.
 
 - 2026-07-24
   - Context: Два опубликованных Time Doctor worktree нельзя было удалить по ordinary blob-equivalence gate, потому что их shared paths законно изменили более поздние принятые задачи.
@@ -1113,6 +1116,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

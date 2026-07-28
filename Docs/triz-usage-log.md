@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-28 11:14:23 — TRIZ_TRIGGER
+- Task ID: 20260728-110029-6c7b
+- Branch: codex/20260728-110029-6c7b-importirovat-adaptive-subagent-workflow
+- Title: Импортировать Adaptive Subagent Workflow
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импортировать","adaptive","subagent","workflow","coderules","contexthygiene","qaplaybook","starterruleadoptions","starterruleregistry","agents","claude","codexmemory","readme","bugfixtemplate","template","plantemplatetest","evalspecs","adaptivesubagentworkflow","subagentworkflow","20260728adaptivesubagentworkflow"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"workflow"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-07-27 22:53:59 — TRIZ_TRIGGER
 - Task ID: 20260727-225257-a748
 - Branch: codex/20260727-225257-a748-ispravit-preview-evidence-fragment

@@ -25720,6 +25720,25 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-07-27 23:07:15
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-27 23:07:15
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 6a64dc78ba04033f516b774989e8ce0d2fdd4e64
+- cleanup_status: done
+
 <!-- /TASK:20260727-223010-6325 -->
 
 ## Task 20260727-223501-41a0 — баги
@@ -25817,6 +25836,25 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-07-27 23:05:33
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260720-093127-78e0, 20260724-203332-c17e
+
+### FINISH — 2026-07-27 23:05:33
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: abbb6a463c357d7239f3f41bdd59d553f967739e
+- cleanup_status: done
+
 <!-- /TASK:20260727-223501-41a0 -->
 
 ## Task 20260727-224955-b6d0 — Точные evidence fragments starter adoptions
@@ -25904,6 +25942,25 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-07-27 23:07:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-27 23:07:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 332ebcdb1f618baec2cf988c6a1c82b7c7b1f0fa
+- cleanup_status: done
+
 <!-- /TASK:20260727-224955-b6d0 -->
 
 ## Task 20260727-225257-a748 — Исправить preview evidence fragment
@@ -25982,4 +26039,192 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-27 22:54:54
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- autocommit_applied: true
+- autocommit_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-27 23:06:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-27 23:06:44
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 7d12888da17f3d0e52363a868de9895531c8d47a
+- cleanup_status: done
+
 <!-- /TASK:20260727-225257-a748 -->
+
+## Task 20260728-110029-6c7b — Импортировать Adaptive Subagent Workflow
+<!-- TASK:20260728-110029-6c7b -->
+- Task ID: `20260728-110029-6c7b`
+- Title: Импортировать Adaptive Subagent Workflow
+- Branch: `codex/20260728-110029-6c7b-importirovat-adaptive-subagent-workflow`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260728-110029-6c7b/gantt-bb-importirovat-adaptive-subagent-workflow`
+- Created At: 2026-07-28 11:00:30
+- Base Ref: `origin/main`
+- Start SHA: `8055d742021154f5c1e8080a75f39d4988e3718c`
+
+### START — 2026-07-28 11:00:30
+- task_id: 20260728-110029-6c7b
+- title: Импортировать Adaptive Subagent Workflow
+- branch: codex/20260728-110029-6c7b-importirovat-adaptive-subagent-workflow
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260728-110029-6c7b/gantt-bb-importirovat-adaptive-subagent-workflow
+- base_ref: origin/main
+- start_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Импортировать Adaptive Subagent Workflow Задача пользователя: Owner-approved starter-rule-share manual-rev...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-28 11:14:23
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-28 11:14:23
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/context-hygiene.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, README.md, plans/_bugfix_template.md, plans/_template.md, tests/unit/plan-template.test.mjs, .memory-bank/eval-specs/adaptive-subagent-workflow.md, .memory-bank/subagent-workflow.md, plans/2026-07-28-adaptive-subagent-workflow.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импортировать","adaptive","subagent","workflow","coderules","contexthygiene","qaplaybook","starterruleadoptions","starterruleregistry","agents","claude","codexmemory","readme","bugfixtemplate","template","plantemplatetest","evalspecs","adaptivesubagentworkflow","subagentworkflow","20260728adaptivesubagentworkflow"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"workflow"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-07-28 11:14:23
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:14:23
+
+### PREVIEW_READY — 2026-07-28 11:14:24
+- source: qa_cycle
+- status: RUNNING
+- pid: 19316
+- frontend_url: http://localhost:3288/gant
+- backend_url: http://localhost:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-110029-6c7b-importirovat-adaptive-subagent-workflow-dev-all.log
+- prepared_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+
+### QA_ATTEMPT #2 — 2026-07-28 11:15:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-28 11:15:28
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:15:28
+
+### PREVIEW_READY — 2026-07-28 11:15:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 19316
+- frontend_url: http://localhost:3288/gant
+- backend_url: http://localhost:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-110029-6c7b-importirovat-adaptive-subagent-workflow-dev-all.log
+- prepared_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+
+### QA_REUSE — 2026-07-28 11:21:10
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:15:28
+
+### QA_ATTEMPT #3 — 2026-07-28 11:22:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-28 11:22:16
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:22:16
+
+### PREVIEW_READY — 2026-07-28 11:22:17
+- source: qa_cycle
+- status: RUNNING
+- pid: 19316
+- frontend_url: http://localhost:3288/gant
+- backend_url: http://localhost:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-110029-6c7b-importirovat-adaptive-subagent-workflow-dev-all.log
+- prepared_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+
+### QA_REUSE — 2026-07-28 11:22:17
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:22:16
+
+### QA_ATTEMPT #4 — 2026-07-28 11:23:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-28 11:23:27
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:23:27
+
+### PREVIEW_READY — 2026-07-28 11:23:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 19316
+- frontend_url: http://localhost:3288/gant
+- backend_url: http://localhost:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260728-110029-6c7b-importirovat-adaptive-subagent-workflow-dev-all.log
+- prepared_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+
+### QA_REUSE — 2026-07-28 11:23:27
+- status: PASS
+- head_sha: 8055d742021154f5c1e8080a75f39d4988e3718c
+- qa_last_pass_at: 2026-07-28 11:23:27
+
+### COMMIT_PUSH — 2026-07-28 11:23:30
+- qa_status: PASS
+- commit_sha: ff3d990e6f6cc6b29ae8606643e2b040e15fe838
+- commit_message: Ver. 5.86 feat: adaptive subagent workflow | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/context-hygiene.md, .memory-bank/eval-specs/adaptive-subagent-workflow.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, .memory-bank/starter-rule-registry.json, .memory-bank/subagent-workflow.md, AGENTS.md, CLAUDE.md, README.md, plans/2026-07-28-adaptive-subagent-workflow.md, plans/_bugfix_template.md, plans/_template.md, tests/unit/plan-template.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-28 11:23:33
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260728-110029-6c7b-importirovat-adaptive-subagent-workflow
+- merge_commit_sha: 5083748bb336fab741446689e755e1942c412942
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260728-110029-6c7b -->
