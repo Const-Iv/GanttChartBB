@@ -85,7 +85,7 @@ describe("timeDoctorTitleRules", () => {
     expect(keys).not.toContain("2 1 тз слайды");
   });
 
-  it("не дублирует lesson.localTask в generic canonical display", () => {
+  it("сохраняет трехчастный номер в generic canonical display", () => {
     const ruleMatch = matchTimeDoctorTitleRule("1.3.6 Актуализация слайды");
 
     expect(ruleMatch).not.toBeNull();
@@ -93,7 +93,7 @@ describe("timeDoctorTitleRules", () => {
     expect(ruleMatch?.courseNumber).toBe("1");
     expect(ruleMatch?.lessonNumber).toBe("3");
     expect(ruleMatch?.localTaskNumber).toBe("6");
-    expect(ruleMatch?.canonicalTaskName).toBe("Курс 1.3 Актуализация слайды");
+    expect(ruleMatch?.canonicalTaskName).toBe("Курс 1.3.6 Актуализация слайды");
     expect(ruleMatch?.canonicalGroupName).toBe("Курс 1.3");
     expect(ruleMatch?.taskTailKey).toBe("3 6 актуализация слайды");
   });

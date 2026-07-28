@@ -868,7 +868,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(collapseGroupsButton).toBeEnabled();
     await expect(expandAllButton).toBeDisabled();
 
-    await expect(page.getByTestId("workspace-save-status")).toHaveAttribute("data-save-status", "saved");
+    await expect(page.getByTestId("workspace-save-status")).toHaveCount(0);
     const collapseBaseline = await loadQaProjectState(page, workspace.projectId);
     const collapseBaselineRevision = requireQaRevision(collapseBaseline);
 
@@ -1026,7 +1026,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     }
     await expect(collapseAllGroupsButton).toBeEnabled();
     await expect(timelineExpandAllButton).toBeDisabled();
-    await expect(page.getByTestId("workspace-save-status")).toHaveAttribute("data-save-status", "saved");
+    await expect(page.getByTestId("workspace-save-status")).toHaveCount(0);
     const timelineBaselineRevision = requireQaRevision(
       await loadQaProjectState(page, workspace.projectId)
     );
@@ -1107,7 +1107,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       const progressSummary = page.getByTestId("project-header-progress-summary");
       const maxExpectedHeaderHeight = width >= 1024 ? 104 : 128;
       await expect(progressSummary).toBeVisible();
-      await expect(progressSummary.getByText("Готовность работ")).toBeVisible();
+      await expect(progressSummary.getByText("Прогресс", { exact: true })).toBeVisible();
       await expect(progressSummary.getByText("Время")).toBeVisible();
       await expect(progressSummary.getByText("Дельта")).toBeVisible();
       await expect(header.getByRole("button", { name: "Save" })).toBeVisible();
@@ -1450,9 +1450,9 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
 
     const csvText = [
       "Project,Task,User,Date,Time",
-      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-05-18,1:00`,
-      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-05-19,1:00`,
-      `${workspace.projectName},ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-05-21,1:00`,
+      `${workspace.projectName},ст 1 К 17.6.1 Проверка ТЗ,Наталья Лаврик,2026-05-18,1:00`,
+      `${workspace.projectName},ст 1 К 17.6.1 Проверка ТЗ,Наталья Лаврик,2026-05-19,1:00`,
+      `${workspace.projectName},ст 1 К 17.6.1 Проверка ТЗ,Наталья Лаврик,2026-05-21,1:00`,
     ].join("\n");
 
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-structured-unknown.csv", csvText);
@@ -1461,7 +1461,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
     await expect(
-      page.getByText(/TD:\s*ст 1 К 17\.6 Проверка ТЗ\s*->\s*Импорт:\s*Курс 17\.6 Проверка ТЗ/),
+      page.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*->\s*Импорт:\s*Курс 17\.6\.1 Проверка ТЗ/),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
@@ -1474,14 +1474,14 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
 
     await openTasksTab(page);
     await expect(
-      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6 Проверка ТЗ" }).first()
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6.1 Проверка ТЗ" }).first()
     ).toBeVisible();
 
     let importedTask: QaStateTask | undefined;
     await expect
       .poll(async () => {
         const payload = await loadQaProjectState(page, workspace.projectId);
-        importedTask = payload.state?.tasksData?.find(task => task.name === "Курс 17.6 Проверка ТЗ");
+        importedTask = payload.state?.tasksData?.find(task => task.name === "Курс 17.6.1 Проверка ТЗ");
         return importedTask?.segments?.length ?? 0;
       }, { timeout: 30_000 })
       .toBe(3);
@@ -1519,6 +1519,55 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
       .first();
     await expect(timelineGroupRow).toContainText("18.05–21.05");
   });
+});
+
+test("PR smoke: time doctor import requires editable three-part name for a new structured task", async ({ page }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspace(page, async (workspace) => {
+    if (!workspace.projectId) {
+      throw new Error("Невозможно подготовить QA state без projectId.");
+    }
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},3.3 Проверка видео,Наталья Лаврик,2026-05-18,1:00`,
+    ].join("\n");
+
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-editable-task-name.csv", csvText);
+
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    const confirmTasksButton = page.getByRole("button", { name: "Подтвердить задачи" });
+    const newTaskNameInput = page.getByLabel("Название новой задачи");
+    await expect(newTaskNameInput).toHaveValue("Курс 3.3 Проверка видео");
+    await expect(page.getByText("Укажите номер задачи из трех частей, например 3.3.2.")).toBeVisible();
+    await expect(confirmTasksButton).toBeDisabled();
+
+    await newTaskNameInput.fill("Курс 3.3.2 Проверка видео");
+    await expect(page.getByText("Укажите номер задачи из трех частей, например 3.3.2.")).toBeHidden();
+    await expect(confirmTasksButton).toBeEnabled();
+    await confirmTasksButton.click();
+
+    const confirmStaffButton = page.getByRole("button", { name: "Подтвердить сотрудников" });
+    if (await confirmStaffButton.isVisible()) await confirmStaffButton.click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
+
+    await openTasksTab(page);
+    await expect(
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 3.3.2 Проверка видео" }).first()
+    ).toBeVisible();
+
+    const payload = await loadQaProjectState(page, workspace.projectId);
+    expect(payload.state?.tasksData?.some(task => task.name === "Курс 3.3.2 Проверка видео")).toBe(true);
+  });
+
+  expect(runtimeErrors).toEqual([]);
 });
 
 test("PR smoke: time doctor daily import keeps completion opt-in and editable", async ({ page }) => {

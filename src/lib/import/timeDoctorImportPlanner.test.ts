@@ -609,7 +609,7 @@ describe("timeDoctorImportPlanner", () => {
     });
 
     expect(preview.decisions).toHaveLength(1);
-    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 1.3 Актуализация слайды");
+    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 1.3.6 Актуализация слайды");
     expect(preview.decisions[0].selectedTargetTaskId).toBe("t-actualization-1-3-6");
     const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
     expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("needs-review");
@@ -943,6 +943,75 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].createNewTaskConfirmed).toBe(true);
     expect(preview.decisions[0].include).toBe(true);
 
+    const assessments = buildTimeDoctorDecisionAssessments({ preview });
+    expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(false);
+  });
+
+  it("блокирует создание структурной задачи без третьей части номера", () => {
+    const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "3.3 Проверка видео", "Наталья Лаврик", "2026-03-10", "1:30"]]),
+      fileName: "td-two-part-task-name.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 10.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 3.3 Проверка видео");
+    expect(preview.decisions[0].newTaskName).toBe("Курс 3.3 Проверка видео");
+    expect(preview.decisions[0].createNewTaskConfirmed).toBe(true);
+
+    const assessments = buildTimeDoctorDecisionAssessments({ preview });
+    expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(true);
+  });
+
+  it("разрешает подтверждение после ручного трехчастного имени новой задачи", () => {
+    const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "3.3 Проверка видео", "Наталья Лаврик", "2026-03-10", "1:30"]]),
+      fileName: "td-custom-task-name.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 10.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const decision = {
+      ...preview.decisions[0],
+      newTaskName: "  Курс 3.3.2 Проверка видео  ",
+    };
+    const assessments = buildTimeDoctorDecisionAssessments({
+      preview: { ...preview, decisions: [decision] },
+    });
+
+    expect(hasBlockingTimeDoctorReviewDecisions([decision], assessments)).toBe(false);
+    expect(
+      hasBlockingTimeDoctorReviewDecisions([{ ...decision, newTaskName: "   " }], assessments)
+    ).toBe(true);
+  });
+
+  it("не требует трехчастный номер у неструктурного имени новой задачи", () => {
+    const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "External catalog work", "Наталья Лаврик", "2026-03-10", "1:30"]]),
+      fileName: "td-unstructured-task-name.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 10.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0].newTaskName).toBe("External catalog work");
     const assessments = buildTimeDoctorDecisionAssessments({ preview });
     expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(false);
   });

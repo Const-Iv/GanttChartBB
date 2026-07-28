@@ -92,6 +92,7 @@ export type TimeDoctorImportDecisionItem = {
   id: string;
   sourceTaskName: string;
   effectiveTaskName: string;
+  newTaskName?: string;
   taskRuleMatch: TimeDoctorTitleRuleMatch | null;
   resourceId: string;
   resourceName: string;
@@ -1819,9 +1820,21 @@ export const hasBlockingTimeDoctorReviewDecisions = (
     if (!decision.include) return false;
     const assessment = assessments.get(decision.id);
     if (!assessment) return true;
+    if (getTimeDoctorNewTaskNameError(decision)) return true;
     if (getTimeDoctorDecisionReviewBucket(decision, assessment) !== "needs-review") return false;
     return !decision.selectedTargetTaskId && !decision.selectedCatalogTaskTypeId && !decision.createNewTaskConfirmed;
   });
+
+export const getTimeDoctorNewTaskNameError = (decision: TimeDoctorImportDecisionItem) => {
+  if (!decision.createNewTaskConfirmed) return null;
+  const newTaskName = (decision.newTaskName ?? decision.effectiveTaskName).trim();
+  if (!newTaskName) return "Введите название новой задачи.";
+  if (!decision.taskRuleMatch) return null;
+  if (!matchTimeDoctorTitleRule(newTaskName)?.localTaskNumber) {
+    return "Укажите номер задачи из трех частей, например 3.3.2.";
+  }
+  return null;
+};
 
 export const getTimeDoctorDecisionReviewBucket = (
   decision: TimeDoctorImportDecisionItem,
@@ -2270,6 +2283,7 @@ export const buildTimeDoctorImportPreview = ({
       id: `td-decision-${decisionIndex}`,
       sourceTaskName: grouped.taskName,
       effectiveTaskName,
+      newTaskName: effectiveTaskName,
       taskRuleMatch,
       resourceId: grouped.resourceId,
       resourceName: grouped.resourceName,
