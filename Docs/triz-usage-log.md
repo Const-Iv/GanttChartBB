@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-29 16:11:05 — TRIZ_TRIGGER
+- Task ID: 20260729-105304-372c
+- Branch: codex/20260729-105304-372c-bagi-ui
+- Title: баги UI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["deploy","dockercompose","contracts","dbmigrationstest","routeparitytest","timedoctorcompanionlib","components","timedoctorconnectdialog","prsmokespec","routes","timedoctor","timedoctorapi","timedoctorconnectionservice","timedoctorcredentialcrypto","timedoctorapitest","timedoctorconnectionservicetest","timedoctorconnectionstoretest","timedoctorcredentialcryptotest","timedoctorroutestest","202607291536timedoctorpersonalapi","timedoctorconnectdialogtest","timedoctorconnectiontest","timedoctorconnection"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"}]}}
+
 ## 2026-07-28 18:32:03 — TRIZ_TRIGGER
 - Task ID: 20260728-180844-75a6
 - Branch: codex/20260728-180844-75a6-double
