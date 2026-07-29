@@ -20,6 +20,7 @@ const RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID = "20260316_resources_telegram_
 const PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID = "20260518_projects_reporting_timezone";
 const ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID = "20260723_assignments_actual_provenance";
 const FACT_NATURAL_KEY_GUARDS_MIGRATION_ID = "20260723_fact_natural_key_guards";
+const TIME_DOCTOR_CONNECTIONS_MIGRATION_ID = "20260729_time_doctor_connections";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -254,6 +255,28 @@ describe("DB migrations", () => {
       assert.ok(
         factNaturalKeyGuardsMigrationRow,
         "fact_natural_key_guards migration should be marked as applied"
+      );
+
+      const timeDoctorConnectionsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(TIME_DOCTOR_CONNECTIONS_MIGRATION_ID);
+      assert.ok(
+        timeDoctorConnectionsMigrationRow,
+        "time_doctor_connections migration should be marked as applied"
+      );
+      const timeDoctorConnectionColumns = db.prepare("PRAGMA table_info(time_doctor_connections)").all();
+      assert.deepEqual(
+        timeDoctorConnectionColumns.map((column) => column.name),
+        [
+          "username_key",
+          "envelope_json",
+          "auth_type",
+          "account_label",
+          "created_at",
+          "updated_at",
+          "last_verified_at",
+          "reconnect_required",
+        ],
       );
 
     } finally {

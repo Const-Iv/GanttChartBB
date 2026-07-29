@@ -168,4 +168,32 @@ describe("Budget tab UI contracts", () => {
     expect(source).toContain("return buildCanonicalPaymentReconciliation({");
     expect(source).toContain('data-testid="budget-unbudgeted-actual-warning"');
   });
+
+  it("keeps blocking Time Doctor task warnings in the footer beside the actions", () => {
+    const source = pageSource();
+    const tasksStepIndex = source.indexOf('{timeDoctorImportStep === "tasks" && (');
+    const staffStepIndex = source.indexOf('{timeDoctorImportStep === "staff" && (', tasksStepIndex);
+    const tasksStepSource = source.slice(tasksStepIndex, staffStepIndex);
+    const effectSummaryIndex = tasksStepSource.indexOf("{timeDoctorEffectSummaryPanel}");
+    const footerIndex = tasksStepSource.indexOf('data-testid="time-doctor-task-footer"');
+    const footerWarningIndex = tasksStepSource.indexOf('data-testid="time-doctor-task-footer-warning"');
+    const cancelIndex = tasksStepSource.indexOf("Отменить", footerIndex);
+    const confirmIndex = tasksStepSource.indexOf("Подтвердить задачи", footerIndex);
+    const collisionWarning = "Для включенных конфликтных задач выберите политику";
+    const reviewWarning = "Для включенных задач на проверке выберите задачу для склейки";
+
+    expect(tasksStepIndex).toBeGreaterThanOrEqual(0);
+    expect(staffStepIndex).toBeGreaterThan(tasksStepIndex);
+    expect(effectSummaryIndex).toBeGreaterThanOrEqual(0);
+    expect(footerIndex).toBeGreaterThan(effectSummaryIndex);
+    expect(footerWarningIndex).toBeGreaterThan(footerIndex);
+    expect(cancelIndex).toBeGreaterThan(footerWarningIndex);
+    expect(confirmIndex).toBeGreaterThan(cancelIndex);
+    expect(tasksStepSource.indexOf(collisionWarning)).toBeGreaterThan(footerWarningIndex);
+    expect(tasksStepSource.indexOf(reviewWarning)).toBeGreaterThan(footerWarningIndex);
+    expect(tasksStepSource.slice(0, effectSummaryIndex)).not.toContain(collisionWarning);
+    expect(tasksStepSource.slice(0, effectSummaryIndex)).not.toContain(reviewWarning);
+    expect(tasksStepSource.match(new RegExp(collisionWarning, "g"))).toHaveLength(1);
+    expect(tasksStepSource.match(new RegExp(reviewWarning, "g"))).toHaveLength(1);
+  });
 });

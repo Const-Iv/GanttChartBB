@@ -319,11 +319,18 @@ import {
   serializeTimeDoctorApiReportToCsv,
 } from "@/lib/import/timeDoctorApiSource";
 import {
-  loadTimeDoctorCompanionCatalog,
-  loadTimeDoctorCompanionReport,
   type TimeDoctorCompanyOption,
   type TimeDoctorProjectOption,
 } from "@/lib/timeDoctorCompanion";
+import {
+  connectTimeDoctor,
+  disconnectTimeDoctor,
+  getTimeDoctorConnectionStatus,
+  loadTimeDoctorCatalog,
+  loadTimeDoctorReport,
+  TimeDoctorConnectionClientError,
+  type TimeDoctorConnectionStatus,
+} from "@/lib/timeDoctorConnection";
 import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
 import { buildSavedStateName } from "@/lib/savedStateName";
 import {
@@ -2261,6 +2268,11 @@ function ProjectApp() {
   const [timeDoctorImportParsing, setTimeDoctorImportParsing] = useState(false);
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
   const [timeDoctorConnectOpen, setTimeDoctorConnectOpen] = useState(false);
+  const [timeDoctorConnectionStatus, setTimeDoctorConnectionStatus] = useState<TimeDoctorConnectionStatus>({
+    status: "disconnected",
+  });
+  const [timeDoctorConnectionLoading, setTimeDoctorConnectionLoading] = useState(false);
+  const [timeDoctorConnectionMutating, setTimeDoctorConnectionMutating] = useState(false);
   const [timeDoctorConnectCatalogLoading, setTimeDoctorConnectCatalogLoading] = useState(false);
   const [timeDoctorConnectReportLoading, setTimeDoctorConnectReportLoading] = useState(false);
   const [timeDoctorConnectError, setTimeDoctorConnectError] = useState<string | null>(null);
@@ -7036,8 +7048,8 @@ function ProjectApp() {
     }
   };
 
-  const refreshTimeDoctorConnectCatalog = async () => {
-    const requestId = ++timeDoctorCatalogRequestIdRef.current;
+  const refreshTimeDoctorConnectCatalog = async (activeRequestId?: number) => {
+    const requestId = activeRequestId ?? ++timeDoctorCatalogRequestIdRef.current;
     setTimeDoctorConnectCatalogLoading(true);
     setTimeDoctorConnectError(null);
     setTimeDoctorCompanies([]);
@@ -7045,10 +7057,10 @@ function ProjectApp() {
     setTimeDoctorConnectCompanyId("");
     setTimeDoctorConnectProjectId("");
     try {
-      const catalog = await loadTimeDoctorCompanionCatalog();
+      const catalog = await loadTimeDoctorCatalog();
       if (requestId !== timeDoctorCatalogRequestIdRef.current) return;
       if (catalog.companies.length === 0) {
-        throw new Error("Companion не нашёл доступных компаний Time Doctor.");
+        throw new Error("Time Doctor не вернул доступных компаний. Проверьте права Open API.");
       }
       setTimeDoctorCompanies(catalog.companies);
       setTimeDoctorProjects(catalog.projects);
@@ -7076,8 +7088,16 @@ function ProjectApp() {
       setTimeDoctorConnectCompanyId("");
       setTimeDoctorConnectProjectId("");
       setTimeDoctorConnectError(
-        error instanceof Error ? error.message : "Не удалось подключиться к Time Doctor companion."
+        error instanceof Error ? error.message : "Не удалось загрузить проекты Time Doctor."
       );
+      if (
+        error instanceof TimeDoctorConnectionClientError &&
+        ["reconnect_required", "time_doctor_authorization_failed"].includes(error.code)
+      ) {
+        setTimeDoctorConnectionStatus(current => current.status === "disconnected"
+          ? current
+          : { ...current, status: "reconnect_required" });
+      }
     } finally {
       if (requestId === timeDoctorCatalogRequestIdRef.current) {
         setTimeDoctorConnectCatalogLoading(false);
@@ -7085,21 +7105,80 @@ function ProjectApp() {
     }
   };
 
-  const openTimeDoctorConnect = () => {
+  const openTimeDoctorConnect = async () => {
+    const requestId = ++timeDoctorCatalogRequestIdRef.current;
     setTimeDoctorConnectOpen(true);
+    setTimeDoctorConnectionLoading(true);
     setTimeDoctorConnectError(null);
+    setTimeDoctorCompanies([]);
+    setTimeDoctorProjects([]);
+    setTimeDoctorConnectCompanyId("");
     setTimeDoctorConnectProjectId("");
     const yesterday = getTimeDoctorYesterdayDate();
     setTimeDoctorConnectFrom(yesterday);
     setTimeDoctorConnectTo(yesterday);
-    void refreshTimeDoctorConnectCatalog();
+    try {
+      const status = await getTimeDoctorConnectionStatus();
+      if (requestId !== timeDoctorCatalogRequestIdRef.current) return;
+      setTimeDoctorConnectionStatus(status);
+      if (status.status === "connected") {
+        await refreshTimeDoctorConnectCatalog(requestId);
+      }
+    } catch (error) {
+      if (requestId !== timeDoctorCatalogRequestIdRef.current) return;
+      setTimeDoctorConnectionStatus({ status: "disconnected" });
+      setTimeDoctorConnectError(
+        error instanceof Error ? error.message : "Не удалось проверить подключение Time Doctor."
+      );
+    } finally {
+      if (requestId === timeDoctorCatalogRequestIdRef.current) {
+        setTimeDoctorConnectionLoading(false);
+      }
+    }
   };
 
   const closeTimeDoctorConnect = () => {
-    if (timeDoctorConnectReportLoading) return;
+    if (timeDoctorConnectReportLoading || timeDoctorConnectionMutating) return;
     timeDoctorCatalogRequestIdRef.current += 1;
     setTimeDoctorConnectCatalogLoading(false);
     setTimeDoctorConnectOpen(false);
+  };
+
+  const saveTimeDoctorConnection = async (token: string) => {
+    setTimeDoctorConnectionMutating(true);
+    setTimeDoctorConnectError(null);
+    try {
+      const status = await connectTimeDoctor({ token });
+      setTimeDoctorConnectionStatus(status);
+      await refreshTimeDoctorConnectCatalog();
+      return true;
+    } catch (error) {
+      setTimeDoctorConnectError(
+        error instanceof Error ? error.message : "Не удалось подключить Time Doctor."
+      );
+      return false;
+    } finally {
+      setTimeDoctorConnectionMutating(false);
+    }
+  };
+
+  const removeTimeDoctorConnection = async () => {
+    setTimeDoctorConnectionMutating(true);
+    setTimeDoctorConnectError(null);
+    try {
+      const status = await disconnectTimeDoctor();
+      setTimeDoctorConnectionStatus(status);
+      setTimeDoctorCompanies([]);
+      setTimeDoctorProjects([]);
+      setTimeDoctorConnectCompanyId("");
+      setTimeDoctorConnectProjectId("");
+    } catch (error) {
+      setTimeDoctorConnectError(
+        error instanceof Error ? error.message : "Не удалось отключить Time Doctor."
+      );
+    } finally {
+      setTimeDoctorConnectionMutating(false);
+    }
   };
 
   const updateTimeDoctorConnectCompany = (companyId: string) => {
@@ -7132,14 +7211,14 @@ function ProjectApp() {
     setTimeDoctorConnectReportLoading(true);
     setTimeDoctorConnectError(null);
     try {
-      const report = await loadTimeDoctorCompanionReport({
+      const report = await loadTimeDoctorReport({
         companyId: timeDoctorConnectCompanyId,
         projectId: selectedProject.id,
         from: timeDoctorConnectFrom,
         to: timeDoctorConnectTo,
       });
       if (report.projectId !== selectedProject.id) {
-        throw new Error("Companion вернул отчёт другого проекта Time Doctor.");
+        throw new Error("Сервер вернул отчёт другого проекта Time Doctor.");
       }
       if (report.rows.length === 0) {
         throw new Error("За выбранный период в этом проекте Time Doctor нет строк отчёта.");
@@ -21788,19 +21867,24 @@ function ProjectApp() {
 
       {timeDoctorConnectOpen && (
         <TimeDoctorConnectDialog
+          connectionStatus={timeDoctorConnectionStatus}
           companies={timeDoctorCompanies}
           projects={timeDoctorProjects}
           companyId={timeDoctorConnectCompanyId}
           projectId={timeDoctorConnectProjectId}
           from={timeDoctorConnectFrom}
           to={timeDoctorConnectTo}
+          loadingConnection={timeDoctorConnectionLoading}
           loadingCatalog={timeDoctorConnectCatalogLoading}
           loadingReport={timeDoctorConnectReportLoading}
+          mutatingConnection={timeDoctorConnectionMutating}
           error={timeDoctorConnectError}
           onCompanyChange={updateTimeDoctorConnectCompany}
           onProjectChange={setTimeDoctorConnectProjectId}
           onFromChange={setTimeDoctorConnectFrom}
           onToChange={setTimeDoctorConnectTo}
+          onConnect={saveTimeDoctorConnection}
+          onDisconnect={removeTimeDoctorConnection}
           onRetryCatalog={() => void refreshTimeDoctorConnectCatalog()}
           onClose={closeTimeDoctorConnect}
           onSubmit={() => void submitTimeDoctorConnect()}
@@ -21874,17 +21958,6 @@ function ProjectApp() {
                   collapsed: !timeDoctorColumnMappingExpanded,
                   onToggleCollapsed: () => setTimeDoctorColumnMappingExpanded(expanded => !expanded),
                 })}
-                {timeDoctorHasBlockingCollisionPolicies && (
-                  <div className="border border-red-200 bg-red-50 text-red-700 text-[11px] rounded-md px-3 py-2">
-                    Для включенных конфликтных задач выберите политику (`суммировать` или `заменить`), иначе переход к
-                    следующему шагу невозможен.
-                  </div>
-                )}
-                {timeDoctorHasBlockingReviewDecisions && (
-                  <div className="border border-red-200 bg-red-50 text-red-700 text-[11px] rounded-md px-3 py-2">
-                    Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку.
-                  </div>
-                )}
                 {timeDoctorPreview.newResources.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
                     Найдены новые сотрудники: {timeDoctorPreview.newResources.length}. После проверки задач откроется
@@ -22033,27 +22106,45 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
-                  <button
-                    onClick={cancelTimeDoctorImport}
-                    className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
-                  >
-                    Отменить
-                  </button>
-                  <button
-                    onClick={confirmTimeDoctorTasks}
-                    disabled={
-                      timeDoctorHasBlockingColumnIssues ||
-                      timeDoctorHasBlockingCollisionPolicies ||
-                      timeDoctorHasBlockingReviewDecisions ||
-                      isActionBusy("time-doctor-finalize-import")
-                    }
-                    aria-busy={isActionBusy("time-doctor-finalize-import")}
-                    className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
-                  >
-                    {renderBusySpinner(isActionBusy("time-doctor-finalize-import"), "h-4 w-4")}
-                    <span>Подтвердить задачи</span>
-                  </button>
+                <div
+                  className="flex items-end justify-between gap-3 pt-2 border-t border-brand-gray/60"
+                  data-testid="time-doctor-task-footer"
+                >
+                  <div className="min-w-0 flex-1 space-y-1" data-testid="time-doctor-task-footer-warning">
+                    {timeDoctorHasBlockingCollisionPolicies && (
+                      <div className="text-[11px] leading-relaxed text-red-700" role="alert">
+                        Для включенных конфликтных задач выберите политику (`суммировать` или `заменить`), иначе переход к
+                        следующему шагу невозможен.
+                      </div>
+                    )}
+                    {timeDoctorHasBlockingReviewDecisions && (
+                      <div className="text-[11px] leading-relaxed text-red-700" role="alert">
+                        Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку.
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 gap-3">
+                    <button
+                      onClick={cancelTimeDoctorImport}
+                      className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                    >
+                      Отменить
+                    </button>
+                    <button
+                      onClick={confirmTimeDoctorTasks}
+                      disabled={
+                        timeDoctorHasBlockingColumnIssues ||
+                        timeDoctorHasBlockingCollisionPolicies ||
+                        timeDoctorHasBlockingReviewDecisions ||
+                        isActionBusy("time-doctor-finalize-import")
+                      }
+                      aria-busy={isActionBusy("time-doctor-finalize-import")}
+                      className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
+                    >
+                      {renderBusySpinner(isActionBusy("time-doctor-finalize-import"), "h-4 w-4")}
+                      <span>Подтвердить задачи</span>
+                    </button>
+                  </div>
                 </div>
               </>
             )}
