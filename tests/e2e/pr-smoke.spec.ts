@@ -2009,6 +2009,8 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
 
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-same-run-done.csv", csvText);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByText("Режим: только часы", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("time-doctor-effect-manifest")).toHaveCount(0);
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("1:11");
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
 
@@ -2294,30 +2296,126 @@ test("PR smoke: time doctor import can create a task from catalog search", async
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: Time Doctor connect discards a stale catalog after refresh failure", async ({ page }) => {
-  let catalogRequests = 0;
-  await page.route("http://127.0.0.1:47831/catalog", async route => {
-    catalogRequests += 1;
-    if (catalogRequests === 1) {
+test("PR smoke: personal Time Doctor token connects and loads the existing import preview", async ({ page }) => {
+  const token = "qa-personal-time-doctor-token";
+  const invalidToken = "qa-invalid-replacement-token";
+  const catalogProjects = [
+    { id: "qa-project", name: "QA Project", companyId: "qa-company", archived: false },
+    { id: "qa-project-prefix", name: "Project Alpha", companyId: "qa-company", archived: false },
+    { id: "qa-project-substring", name: "Clone Project Alpha", companyId: "qa-company", archived: false },
+    { id: "qa-project-archived", name: "Project Alpha Archived", companyId: "qa-company", archived: true },
+    { id: "qa-project-foreign", name: "Project Alpha Foreign", companyId: "qa-company-other", archived: false },
+  ];
+  let connected = false;
+  let catalogReadCount = 0;
+  let tokenWriteCount = 0;
+  let invalidWriteCount = 0;
+  let reportedProjectId: string | null = null;
+  await page.route("**/api/time-doctor/**", async route => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.endsWith("/connection") && request.method() === "GET") {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify(connected
+          ? {
+              status: "connected",
+              authType: "legacy_jwt",
+              accountLabel: null,
+              lastVerifiedAt: "2026-07-29T12:00:00.000Z",
+            }
+          : { status: "disconnected" }),
+      });
+      return;
+    }
+    if (pathname.endsWith("/connection") && request.method() === "PUT") {
+      const input = request.postDataJSON() as { token: string };
+      if (input.token === invalidToken) {
+        invalidWriteCount += 1;
+        await route.fulfill({
+          status: 401,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "time_doctor_authorization_failed",
+              message: "Time Doctor отклонил новый токен.",
+            },
+          }),
+        });
+        return;
+      }
+      expect(input).toEqual({ token });
+      tokenWriteCount += 1;
+      connected = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
         body: JSON.stringify({
-          companies: [{ id: "qa-company", name: "QA Company", timezone: "UTC" }],
-          projects: [{ id: "qa-project", name: "QA Project", companyId: "qa-company", archived: false }],
+          status: "connected",
+          authType: "legacy_jwt",
+          accountLabel: null,
+          lastVerifiedAt: "2026-07-29T12:00:00.000Z",
         }),
       });
       return;
     }
-    await route.fulfill({
-      status: 502,
-      contentType: "application/json",
-      headers: { "Access-Control-Allow-Origin": "*" },
-      body: JSON.stringify({
-        error: { code: "invalid_upstream_response", message: "Time Doctor catalog unavailable." },
-      }),
-    });
+    if (pathname.endsWith("/connection") && request.method() === "DELETE") {
+      connected = false;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ status: "disconnected" }),
+      });
+      return;
+    }
+    if (pathname.endsWith("/catalog") && request.method() === "GET") {
+      catalogReadCount += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          companies: [
+            { id: "qa-company", name: "QA Company", timezone: "UTC" },
+            { id: "qa-company-other", name: "Other Company", timezone: "UTC" },
+          ],
+          projects: catalogProjects,
+        }),
+      });
+      return;
+    }
+    if (pathname.endsWith("/report") && request.method() === "POST") {
+      const selectors = request.postDataJSON() as {
+        companyId: string;
+        projectId: string;
+        from: string;
+        to: string;
+      };
+      expect(JSON.stringify(selectors)).not.toContain(token);
+      reportedProjectId = selectors.projectId;
+      const selectedProject = catalogProjects.find(project => project.id === selectors.projectId);
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...selectors,
+          companyTimezone: "UTC",
+          projectName: selectedProject?.name || "Unknown project",
+          rows: [{
+            projectId: selectors.projectId,
+            projectName: selectedProject?.name || "Unknown project",
+            userId: "qa-user",
+            userName: "QA User",
+            taskId: "qa-task",
+            taskName: "3.3 Проверка видео",
+            date: selectors.from,
+            timeSeconds: 3600,
+          }],
+        }),
+      });
+      return;
+    }
+    await route.abort("failed");
   });
 
   await withQaWorkspace(page, async workspace => {
@@ -2325,20 +2423,119 @@ test("PR smoke: Time Doctor connect discards a stale catalog after refresh failu
     const connectButton = page.getByTestId("time-doctor-connect-button");
     await connectButton.click();
 
+    const tokenInput = page.getByTestId("time-doctor-connect-token");
+    await expect(page.getByText("Не подключено", { exact: true })).toBeVisible();
+    await expect(tokenInput).toBeFocused();
+    await tokenInput.fill(token);
+    await page.getByTestId("time-doctor-connect-save-token").click();
+
+    await expect(page.getByText("Подключено", { exact: true })).toBeVisible();
+    await expect(tokenInput).toHaveCount(0);
+    expect(tokenWriteCount).toBe(1);
+    expect(page.url()).not.toContain(token);
+    const browserStorage = await page.evaluate(() => JSON.stringify({
+      local: { ...localStorage },
+      session: { ...sessionStorage },
+    }));
+    expect(browserStorage).not.toContain(token);
+
     const projectSelect = page.getByTestId("time-doctor-connect-project");
+    const projectSearch = page.getByTestId("time-doctor-connect-project-search");
+    const projectResults = page.getByTestId("time-doctor-connect-project-results");
+    const companySelect = page.getByTestId("time-doctor-connect-company");
     const loadReportButton = page.getByRole("button", { name: "Загрузить отчёт" });
-    await expect(projectSelect.locator("option")).toHaveCount(2);
+    await companySelect.selectOption("qa-company");
+    await expect(projectSelect.locator("option")).toHaveCount(4);
+
+    await projectSearch.fill("project alpha");
+    await expect(projectResults.getByRole("option")).toHaveCount(2);
+    await expect(projectResults.getByRole("option").nth(0)).toHaveText("Project Alpha");
+    await expect(projectResults.getByRole("option").nth(1)).toHaveText("Clone Project Alpha");
+    await projectSearch.press("ArrowDown");
+    await projectSearch.press("Enter");
+    await expect(projectSelect).toHaveValue("qa-project-substring");
+    await expect(projectSearch).toHaveValue("Clone Project Alpha");
+    expect(catalogReadCount).toBe(1);
+
     await projectSelect.selectOption("qa-project");
-    await expect(loadReportButton).toBeEnabled();
+    await expect(projectSearch).toHaveValue("QA Project");
 
-    await page.getByRole("button", { name: "Закрыть подключение Time Doctor" }).click();
+    await companySelect.selectOption("qa-company-other");
+    await expect(projectSearch).toHaveValue("");
+    await expect(projectSelect.locator("option")).toHaveCount(2);
+    await companySelect.selectOption("qa-company");
+    await expect(projectSearch).toHaveValue("");
+    await expect(projectSelect.locator("option")).toHaveCount(4);
+    expect(catalogReadCount).toBe(1);
+
+    await projectSearch.fill("project alpha");
+    await projectResults.getByRole("option", { name: "Project Alpha", exact: true }).click();
+    await expect(projectSelect).toHaveValue("qa-project-prefix");
+    await expect(projectSearch).toHaveValue("Project Alpha");
+
+    await projectSearch.fill("project alpha");
+    await expect(projectResults).toBeVisible();
+    await projectSearch.press("Tab");
+    await page.keyboard.press("Escape");
+    await expect(projectResults).toBeHidden();
+    await expect(page.getByTestId("time-doctor-connect-dialog")).toBeVisible();
+
+    await projectSearch.focus();
+    await projectSearch.fill("project alpha");
+    await expect(projectResults).toBeVisible();
+    await projectSearch.press("Escape");
+    await expect(projectResults).toBeHidden();
+    await expect(page.getByTestId("time-doctor-connect-dialog")).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("time-doctor-connect-dialog")).toBeHidden();
     await connectButton.click();
+    await expect(page.getByText("Подключено", { exact: true })).toBeVisible();
 
+    await page.getByRole("button", { name: "Заменить токен" }).click();
+    await expect(tokenInput).toBeFocused();
+    await tokenInput.fill(invalidToken);
+    await page.getByTestId("time-doctor-connect-save-token").click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Time Doctor catalog unavailable." })
+      page.getByRole("alert").filter({ hasText: "Time Doctor отклонил новый токен." })
     ).toBeVisible();
-    await expect(projectSelect.locator("option")).toHaveCount(1);
-    await expect(projectSelect).toBeDisabled();
-    await expect(loadReportButton).toBeDisabled();
+    expect(connected).toBe(true);
+    expect(invalidWriteCount).toBe(1);
+    await page.getByRole("button", { name: "Отмена замены" }).click();
+    await expect(page.getByText("Подключено", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Отключить" }).click();
+    await expect(page.getByText("Не подключено", { exact: true })).toBeVisible();
+    await tokenInput.fill(token);
+    await page.getByTestId("time-doctor-connect-save-token").click();
+    await expect(page.getByText("Подключено", { exact: true })).toBeVisible();
+    expect(tokenWriteCount).toBe(2);
+
+    await companySelect.selectOption("qa-company");
+    await projectSearch.fill("project alpha");
+    await projectSearch.press("ArrowDown");
+    await projectSearch.press("Enter");
+    await expect(projectSelect).toHaveValue("qa-project-substring");
+    await expect(loadReportButton).toBeEnabled();
+    await loadReportButton.click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    expect(reportedProjectId).toBe("qa-project-substring");
+
+    const footer = page.getByTestId("time-doctor-task-footer");
+    const footerWarning = page.getByTestId("time-doctor-task-footer-warning");
+    const cancelButton = footer.getByRole("button", { name: "Отменить" });
+    await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeDisabled();
+    await expect(footerWarning).toContainText(
+      "Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку."
+    );
+    await expect(page.getByText(
+      "Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку.",
+      { exact: true }
+    )).toHaveCount(1);
+    const warningBox = await footerWarning.boundingBox();
+    const cancelBox = await cancelButton.boundingBox();
+    expect(warningBox).not.toBeNull();
+    expect(cancelBox).not.toBeNull();
+    expect((warningBox?.x || 0) + (warningBox?.width || 0)).toBeLessThanOrEqual(cancelBox?.x || 0);
   });
 });

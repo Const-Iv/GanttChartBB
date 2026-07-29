@@ -776,7 +776,7 @@ const buildProjectUrl = (path: string, projectId?: string) => {
   return `${API_URL}${path}?${query}`;
 };
 
-const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
+export const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
 
 export const AUTH_REQUIRED_EVENT = "gantt:auth-required";
 
@@ -798,7 +798,7 @@ export class AuthRequestError extends Error {
   }
 }
 
-const fetchWithSession = async (
+export const fetchWithSession = async (
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> => {

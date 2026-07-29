@@ -10,8 +10,10 @@ const periodReplansRouter = require("./routes/periodReplans");
 const projectsRouter = require("./routes/projects");
 const crossWorkloadRouter = require("./routes/crossWorkload");
 const workspaceImportRouter = require("./routes/workspaceImport");
+const { createTimeDoctorRouter } = require("./routes/timeDoctor");
 const { initDb } = require("./db");
 const { createAuthService } = require("./auth");
+const { createTimeDoctorConnectionService } = require("./timeDoctorConnectionService");
 
 const PORT = process.env.PORT || 4000;
 const isProductionRuntime = process.env.NODE_ENV === "production";
@@ -255,6 +257,7 @@ const parseDataJson = createJsonParser(DATA_JSON_LIMIT);
 const createApp = ({
   authService = createAuthService(),
   frontendOrigin = process.env.FRONTEND_ORIGIN,
+  timeDoctorConnectionService = createTimeDoctorConnectionService(),
 } = {}) => {
   const app = express();
   const trustedOriginGuard = createTrustedOriginGuard({
@@ -295,6 +298,10 @@ const createApp = ({
     app.use(`${prefix}/period-replans`, periodReplansRouter);
     app.use(`${prefix}/projects`, projectsRouter);
     app.use(`${prefix}/cross-workload`, crossWorkloadRouter);
+    app.use(`${prefix}/time-doctor`, createTimeDoctorRouter({
+      service: timeDoctorConnectionService,
+      authEnabled: authService.enabled,
+    }));
   };
 
   mountProtectedApi("/api");

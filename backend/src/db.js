@@ -1297,6 +1297,21 @@ const applyFactNaturalKeyGuardsMigration = () => {
   }
 };
 
+const applyTimeDoctorConnectionsMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS time_doctor_connections (
+      username_key TEXT PRIMARY KEY,
+      envelope_json TEXT NOT NULL,
+      auth_type TEXT NOT NULL,
+      account_label TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_verified_at TEXT NOT NULL,
+      reconnect_required INTEGER NOT NULL DEFAULT 0 CHECK (reconnect_required IN (0, 1))
+    );
+  `);
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -1372,6 +1387,11 @@ const MIGRATIONS = [
     id: "20260723_fact_natural_key_guards",
     description: "Add collision-safe natural keys and nonnegative fact guards",
     apply: applyFactNaturalKeyGuardsMigration,
+  },
+  {
+    id: "20260729_time_doctor_connections",
+    description: "Store encrypted personal Time Doctor connections by authenticated principal",
+    apply: applyTimeDoctorConnectionsMigration,
   },
 ];
 
@@ -1491,6 +1511,88 @@ const runIntegrityCheck = () => {
     throw new Error(`PRAGMA integrity_check failed: ${values.join("; ") || "unknown_error"}`);
   }
   return "ok";
+};
+
+const normalizeTimeDoctorUsername = (username) => {
+  const normalized = typeof username === "string" ? username.trim().toLowerCase() : "";
+  if (!normalized) throw new Error("Authenticated username is required for Time Doctor connection.");
+  return normalized;
+};
+
+const mapTimeDoctorConnectionRow = (row) => {
+  if (!row) return null;
+  return {
+    usernameKey: row.username_key,
+    envelope: parseJsonField(row.envelope_json, null, {
+      mode: "critical",
+      table: "time_doctor_connections",
+      field: "envelope_json",
+      rowId: row.username_key,
+    }),
+    authType: row.auth_type,
+    accountLabel: row.account_label,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastVerifiedAt: row.last_verified_at,
+    reconnectRequired: Number(row.reconnect_required) === 1,
+  };
+};
+
+const getTimeDoctorConnection = (username) => {
+  const usernameKey = normalizeTimeDoctorUsername(username);
+  const row = db
+    .prepare("SELECT * FROM time_doctor_connections WHERE username_key = ?")
+    .get(usernameKey);
+  return mapTimeDoctorConnectionRow(row);
+};
+
+const upsertTimeDoctorConnection = (username, {
+  envelope,
+  authType = "legacy_jwt",
+  accountLabel = null,
+  verifiedAt,
+} = {}) => {
+  const usernameKey = normalizeTimeDoctorUsername(username);
+  const timestamp = typeof verifiedAt === "string" && verifiedAt ? verifiedAt : new Date().toISOString();
+  const envelopeJson = JSON.stringify(envelope);
+  db.prepare(`
+    INSERT INTO time_doctor_connections (
+      username_key, envelope_json, auth_type, account_label,
+      created_at, updated_at, last_verified_at, reconnect_required
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+    ON CONFLICT(username_key) DO UPDATE SET
+      envelope_json = excluded.envelope_json,
+      auth_type = excluded.auth_type,
+      account_label = excluded.account_label,
+      updated_at = excluded.updated_at,
+      last_verified_at = excluded.last_verified_at,
+      reconnect_required = 0
+  `).run(
+    usernameKey,
+    envelopeJson,
+    String(authType || "legacy_jwt"),
+    typeof accountLabel === "string" && accountLabel.trim() ? accountLabel.trim() : null,
+    timestamp,
+    timestamp,
+    timestamp,
+  );
+  return getTimeDoctorConnection(usernameKey);
+};
+
+const deleteTimeDoctorConnection = (username) => {
+  const usernameKey = normalizeTimeDoctorUsername(username);
+  return db
+    .prepare("DELETE FROM time_doctor_connections WHERE username_key = ?")
+    .run(usernameKey).changes > 0;
+};
+
+const markTimeDoctorConnectionReconnectRequired = (username) => {
+  const usernameKey = normalizeTimeDoctorUsername(username);
+  return db.prepare(`
+    UPDATE time_doctor_connections
+    SET reconnect_required = 1, updated_at = ?
+    WHERE username_key = ?
+  `).run(new Date().toISOString(), usernameKey).changes > 0;
 };
 
 // ============ Project Archive & Timestamp Helpers ============
@@ -4414,6 +4516,10 @@ module.exports = {
   getMigrationStatus,
   applyPendingMigrations,
   runIntegrityCheck,
+  getTimeDoctorConnection,
+  upsertTimeDoctorConnection,
+  deleteTimeDoctorConnection,
+  markTimeDoctorConnectionReconnectRequired,
   loadProjectState,
   loadProjectViewState,
   applyProjectChanges,
