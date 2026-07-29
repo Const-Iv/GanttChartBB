@@ -2009,6 +2009,8 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
 
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-same-run-done.csv", csvText);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByText("Режим: только часы", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("time-doctor-effect-manifest")).toHaveCount(0);
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("1:11");
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
 
