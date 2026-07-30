@@ -26896,6 +26896,40 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-29 17:41:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b811316dca98648b95925956eacf04f363588759
+- autocommit_applied: true
+- autocommit_sha: b811316dca98648b95925956eacf04f363588759
+- reason: -
+- resume_command: -
+
+### DB_PROMOTE_LOCAL — 2026-07-29 17:43:02
+- source_db: /Users/constantine.ivshin/.codex/worktrees/20260729-105304-372c/gantt-bb-bagi-ui/backend/data/gantt-bb.sqlite
+- target_db: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- backup_db: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/db/backups/local-main/gantt-bb-2026-07-29-17-43-02.sqlite
+- sidecars: -
+
+### CLEANUP — 2026-07-29 17:51:02
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-29 17:51:02
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 56ffd23e89531494e110795368f01fa515c5c3f5
+- cleanup_status: done
+
 <!-- /TASK:20260729-105304-372c -->
 
 ## Task 20260729-160028-b735 — импорт ТД цифры
@@ -26962,6 +26996,50 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-160028-b735-import-td-tsifry-dev-all.log
 - prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
+### QA_ATTEMPT #3 — 2026-07-29 18:07:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-29 18:11:11
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-29 18:11:11
+
+### PREVIEW_READY — 2026-07-29 18:11:11
+- source: qa_cycle
+- status: RUNNING
+- pid: 84029
+- frontend_url: http://localhost:3153/gant
+- backend_url: http://localhost:4153/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-160028-b735-import-td-tsifry-dev-all.log
+- prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
+### QA_REUSE — 2026-07-30 10:15:00
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-29 18:11:11
+
+### COMMIT_PUSH — 2026-07-30 10:15:04
+- qa_status: PASS
+- commit_sha: f6b612570e8177a021ebb5f22e2c7a6b659b63e2
+- commit_message: Ver. 5.92 feat: implement task scope changes | билд прошел
+- changed_files: package.json, plans/2026-07-29-1627-key-metrics-manual-refresh-plan-fact.md, scripts/coverage-critical.mjs, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/analytics/keyMetrics.performance.test.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/calculation/projectCalculationState.test.ts, src/lib/calculation/projectCalculationState.ts, src/lib/metrics/registry.json, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-30 10:15:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260729-160028-b735-import-td-tsifry
+- merge_commit_sha: 885063846b614d115e2367ab7a0d0e8dd0b45561
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260729-160028-b735 -->
 
@@ -27093,6 +27171,39 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
 - prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
 
+### QA_ATTEMPT #6 — 2026-07-29 18:06:56
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #7 — 2026-07-29 18:11:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-29 18:15:29
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-29 18:15:29
+
+### PREVIEW_READY — 2026-07-29 18:15:29
+- source: qa_cycle
+- status: RUNNING
+- pid: 31137
+- frontend_url: http://localhost:3478/gant
+- backend_url: http://localhost:4478/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
+- prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
 <!-- /TASK:20260729-161955-fe79 -->
 
 ## Task 20260729-162501-1461 — planbaseline
@@ -27122,3 +27233,31 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260729-162501-1461 -->
+
+## Task 20260729-175822-affe — save DB
+<!-- TASK:20260729-175822-affe -->
+- Task ID: `20260729-175822-affe`
+- Title: save DB
+- Branch: `codex/20260729-175822-affe-save-db`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260729-175822-affe/gantt-bb-save-db`
+- Created At: 2026-07-29 17:58:22
+- Base Ref: `origin/main`
+- Start SHA: `b811316dca98648b95925956eacf04f363588759`
+
+### START — 2026-07-29 17:58:22
+- task_id: 20260729-175822-affe
+- title: save DB
+- branch: codex/20260729-175822-affe-save-db
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260729-175822-affe/gantt-bb-save-db
+- base_ref: origin/main
+- start_sha: b811316dca98648b95925956eacf04f363588759
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) save DB
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260729-175822-affe -->
