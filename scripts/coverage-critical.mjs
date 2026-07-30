@@ -22,6 +22,18 @@ const dedupeOrdered = (items) => {
 
 export const criticalCoverageTargets = [
   {
+    id: "project-calculation-state",
+    match: "src/lib/calculation/projectCalculationState.ts",
+    threshold: 90,
+    seedTests: ["src/lib/calculation/projectCalculationState.test.ts"],
+  },
+  {
+    id: "key-metrics",
+    match: "src/lib/analytics/keyMetrics.ts",
+    threshold: 70,
+    seedTests: ["src/lib/analytics/keyMetrics.test.ts"],
+  },
+  {
     id: "schedule",
     match: "src/lib/schedule/calculateSchedule.ts",
     threshold: 70,

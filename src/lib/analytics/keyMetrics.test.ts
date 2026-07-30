@@ -101,8 +101,12 @@ const snapshot: ProjectSnapshot = {
   resourcePayments: [],
   serviceExpenses: [
     { id: "svc-1", name: "Сервис", date: new Date(2026, 3, 10), amount: 9252, kind: "plan" },
+    { id: "svc-actual-1", name: "Сервис факт", date: new Date(2026, 3, 10), amount: 500, kind: "actual" },
   ],
-  assignments,
+  assignments: [
+    { ...assignments[0], actualDaily: { "2026-04-01": 200 }, actualHours: 200 },
+    assignments[1],
+  ],
   resourceCalendars: [],
   reportingPeriods,
   weeklyProfile: null,
@@ -123,22 +127,34 @@ describe("buildKeyMetricsPeriodRows", () => {
     expect(rows.map((row) => row.periodId)).toEqual(["cycle-1", "cycle-2"]);
     expect(rows[0]).toMatchObject({
       periodLabel: "Цикл 1",
-      progressDelta: 40,
-      progressStart: 0,
-      progressEnd: 40,
+      plannedProgressDelta: 40,
+      plannedProgressStart: 0,
+      plannedProgressEnd: 40,
+      actualProgressDelta: 20,
+      actualProgressStart: 0,
+      actualProgressEnd: 20,
       plannedHours: 400,
+      actualHours: 200,
       plannedLaborCost: 4600,
+      actualLaborCost: 2300,
       plannedCost: 13852,
+      actualCost: 2800,
       plannedCostPer1Percent: 346.3,
-      averageRate: 11.5,
+      actualCostPer1Percent: 140,
+      plannedAverageRate: 11.5,
+      actualAverageRate: 11.5,
     });
     expect(rows[1]).toMatchObject({
-      progressDelta: 60,
-      progressStart: 40,
-      progressEnd: 100,
+      plannedProgressDelta: 60,
+      plannedProgressStart: 40,
+      plannedProgressEnd: 100,
+      actualProgressDelta: null,
       plannedHours: 600,
+      actualHours: null,
       plannedCost: 6900,
-      averageRate: 11.5,
+      actualCost: null,
+      plannedAverageRate: 11.5,
+      actualAverageRate: null,
     });
   });
 

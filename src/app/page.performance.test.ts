@@ -59,6 +59,43 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(source, "[activeHistoryScope, workspaceDomainRevision]");
   });
 
+  it("keeps full project calculation behind the initial/manual revision gate", () => {
+    const source = pageSource();
+
+    expect(source).not.toContain("const schedulePreview = useMemo<RecalculateProjectResult>");
+    expectSourceToInclude(source, "const runProjectCalculation = useCallback");
+    expectSourceToInclude(source, "startProjectCalculation(previous)");
+    expectSourceToInclude(source, "completeProjectCalculation({ state: current, sourceRevision, snapshot })");
+    expectSourceToInclude(source, "invalidateProjectCalculation(previous)");
+    expectSourceToInclude(source, "viewOnlyCalculationChangeRef.current = true;");
+    expectSourceToInclude(source, "const applyLiveCollapseState = useCallback");
+    expectSourceToInclude(source, "isCollapsed: liveTask.isCollapsed");
+    expectSourceToInclude(source, "if (!targetTask || targetTask.name === nextName) return prevTasks;");
+  });
+
+  it("renders key metrics as five adjacent Plan and Fact column pairs", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, '>Доля объёма</th>');
+    expectSourceToInclude(source, '>Средняя ставка</th>');
+    expectSourceToInclude(source, "row.actualProgressDelta");
+    expectSourceToInclude(source, "row.actualCostPer1Percent");
+    expectSourceToInclude(source, "row.actualAverageRate");
+  });
+
+  it("fits all key metrics columns inside the panel without horizontal scrolling", () => {
+    const source = pageSource();
+    const keyMetricsBlock = source.slice(
+      source.indexOf('data-testid="key-metrics-analysis"'),
+      source.indexOf("Bottleneck-анализ")
+    );
+
+    expectSourceToInclude(keyMetricsBlock, 'data-testid="key-metrics-table-container"');
+    expectSourceToInclude(keyMetricsBlock, "table-fixed");
+    expect(keyMetricsBlock).not.toContain("overflow-x-auto");
+    expect(keyMetricsBlock).not.toContain("min-w-[1360px]");
+  });
+
   it("keeps high-frequency text entry local while parent updates run as transitions", () => {
     const page = pageSource();
     const weeklyPanel = weeklyPanelSource();

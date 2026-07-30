@@ -1,6 +1,6 @@
 import { getOrderedReportingPeriodsByKind } from "@/lib/planFactControls";
 import { getTaskPlannedHours } from "@/lib/progress/projectProgress";
-import { buildPeriodPlanReport, type PeriodReportRange } from "@/lib/reports/periodReports";
+import { buildPeriodPlanFactSummaryIndex, type PeriodReportRange } from "@/lib/reports/periodReports";
 import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 
 export type KeyMetricsPeriodKind = "week" | "cycle" | "quarter";
@@ -10,14 +10,22 @@ export type KeyMetricsPeriodRow = {
   periodLabel: string;
   startDate: Date;
   endDate: Date;
-  progressDelta: number | null;
-  progressStart: number | null;
-  progressEnd: number | null;
+  plannedProgressDelta: number | null;
+  plannedProgressStart: number | null;
+  plannedProgressEnd: number | null;
+  actualProgressDelta: number | null;
+  actualProgressStart: number | null;
+  actualProgressEnd: number | null;
   plannedHours: number;
+  actualHours: number | null;
   plannedLaborCost: number;
+  actualLaborCost: number | null;
   plannedCost: number;
+  actualCost: number | null;
   plannedCostPer1Percent: number | null;
-  averageRate: number | null;
+  actualCostPer1Percent: number | null;
+  plannedAverageRate: number | null;
+  actualAverageRate: number | null;
 };
 
 export type KeyMetricsCoverage = {
@@ -103,30 +111,47 @@ export const parseKeyMetricsPeriodKind = (
 
 export const buildKeyMetricsPeriodRows = (params: {
   snapshot: ProjectSnapshot;
+  baseline?: ProjectSnapshot;
   periods: ReportingPeriod[];
   kind: KeyMetricsPeriodKind;
-}): KeyMetricsPeriodRow[] =>
-  getOrderedReportingPeriodsByKind(params.periods, params.kind).map((period) => {
-    // ponytail: reuse period report formulas; extract shared aggregation only if this panel becomes slow on large projects.
-    const report = buildPeriodPlanReport({
-      baseline: params.snapshot,
-      range: toPeriodReportRange(period),
-    });
-    const averageRate =
-      report.summary.plannedHours > 0 ? report.summary.plannedLaborCost / report.summary.plannedHours : null;
+}): KeyMetricsPeriodRow[] => {
+  const periods = getOrderedReportingPeriodsByKind(params.periods, params.kind);
+  const reports = buildPeriodPlanFactSummaryIndex({
+    baseline: params.baseline ?? params.snapshot,
+    current: params.snapshot,
+    ranges: periods.map(toPeriodReportRange),
+  });
 
+  return periods.map((period, index) => {
+    const report = reports[index];
+    const summary = report.summary;
+    const plannedAverageRate =
+      summary.plannedHours > 0 ? summary.plannedLaborCost / summary.plannedHours : null;
+    const actualAverageRate =
+      report.hasActualData && summary.actualHours > 0
+        ? summary.actualLaborCost / summary.actualHours
+        : null;
     return {
       periodId: period.id,
       periodLabel: period.label,
       startDate: new Date(period.startDate),
       endDate: new Date(period.endDate),
-      progressDelta: report.summary.plannedProgressDelta,
-      progressStart: report.summary.plannedProgressStart,
-      progressEnd: report.summary.plannedProgressEnd,
-      plannedHours: report.summary.plannedHours,
-      plannedLaborCost: report.summary.plannedLaborCost,
-      plannedCost: report.summary.plannedCost,
-      plannedCostPer1Percent: report.summary.plannedCostPer1Percent,
-      averageRate,
+      plannedProgressDelta: summary.plannedProgressDelta,
+      plannedProgressStart: summary.plannedProgressStart,
+      plannedProgressEnd: summary.plannedProgressEnd,
+      actualProgressDelta: report.hasActualData ? summary.actualProgressDelta : null,
+      actualProgressStart: report.hasActualData ? summary.actualProgressStart : null,
+      actualProgressEnd: report.hasActualData ? summary.actualProgressEnd : null,
+      plannedHours: summary.plannedHours,
+      actualHours: report.hasActualData ? summary.actualHours : null,
+      plannedLaborCost: summary.plannedLaborCost,
+      actualLaborCost: report.hasActualData ? summary.actualLaborCost : null,
+      plannedCost: summary.plannedCost,
+      actualCost: report.hasActualData ? summary.actualCost : null,
+      plannedCostPer1Percent: summary.plannedCostPer1Percent,
+      actualCostPer1Percent: report.hasActualData ? summary.actualCostPer1Percent : null,
+      plannedAverageRate,
+      actualAverageRate,
     };
   });
+};

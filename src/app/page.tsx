@@ -21,6 +21,7 @@ import {
   useMemo,
   useRef,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useDeferredValue,
   useReducer,
@@ -162,7 +163,6 @@ import {
   parseKeyMetricsPeriodKind,
   resolveKeyMetricsReportingRange,
   type KeyMetricsPeriodKind,
-  type KeyMetricsPeriodRow,
 } from "@/lib/analytics/keyMetrics";
 import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
 import {
@@ -192,7 +192,6 @@ import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/
 import {
   buildEmptyPlannedResourceAllocation,
   calculatePlannedResourceAllocationFromSnapshot,
-  deserializePlannedResourceAllocation,
   type PlannedResourceLoadSnapshot,
 } from "@/lib/schedule/plannedResourceLoadSnapshot";
 import {
@@ -200,9 +199,14 @@ import {
   type PlannedResourceLoadComputationStatus,
 } from "@/lib/schedule/plannedResourceLoadPresentation";
 import {
-  type PlannedResourceLoadWorkerRequest,
-  type PlannedResourceLoadWorkerResponse,
-} from "@/lib/schedule/plannedResourceLoadWorker";
+  completeProjectCalculation,
+  createProjectCalculationState,
+  failProjectCalculation,
+  invalidateProjectCalculation,
+  isProjectCalculationCurrent,
+  startProjectCalculation,
+  type ProjectCalculationState,
+} from "@/lib/calculation/projectCalculationState";
 import {
   isTaskCanonicalScheduleConsistent,
   syncTaskToCanonicalSchedule,
@@ -295,7 +299,6 @@ import {
   normalizeGanttTaskNameWidth,
   normalizePersistedProjectViewState,
   reconcilePersistedProjectViewReferences,
-  shouldTabComputePlannedResourceLoad,
   type GanttPresentationMode,
   type GanttTimelineScale,
   type PersistedProjectViewState,
@@ -373,10 +376,6 @@ import {
   recalculateProject,
   type RecalculateProjectResult,
 } from "@/lib/schedule/recalculateProject";
-import {
-  consumeProjectRollupStaleSuppression,
-  enqueueProjectRollupStaleSuppression,
-} from "@/lib/schedule/projectRollupStaleness";
 import { isProjectMetricEnvelopeFresh } from "@/lib/schedule/projectMetricEnvelope";
 import {
   formatMetricPercent,
@@ -954,23 +953,13 @@ const createEmptyScenarioMetrics = (projectStartDate: Date): ScenarioMetrics => 
   forecastCalendarDurationDays: 1,
 });
 
-type PlannedResourceLoadComputationState = {
-  status: PlannedResourceLoadComputationStatus;
-  allocation: import("@/lib/schedule/resourceAllocation").PlannedResourceAllocation | null;
-  error: string | null;
-  requestId: string | null;
-  computedAt: Date | null;
-  computeMs: number | null;
+type ProjectCalculationSnapshot = {
+  schedule: RecalculateProjectResult;
+  analyticsSnapshot: ProjectSnapshot;
+  plannedResourceLoad: import("@/lib/schedule/resourceAllocation").PlannedResourceAllocation;
+  calculatedAt: Date;
+  computeMs: number;
 };
-
-const createInitialPlannedResourceLoadState = (): PlannedResourceLoadComputationState => ({
-  status: "computing",
-  allocation: null,
-  error: null,
-  requestId: null,
-  computedAt: null,
-  computeMs: null,
-});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const mixHexWithWhite = (hex: string, alpha: number) => {
@@ -1721,23 +1710,9 @@ function ProjectApp() {
     [resources]
   );
 
-  const [projectRollup, setProjectRollup] = useState<ProjectRollup>({
-    startDate: null,
-    deadlineDate: null,
-    taskCountLeaf: 0,
-    projectDaysCalendar: null,
-    criticalCountLeaf: 0,
-    criticalPercentLeaf: 0,
-    calculatedAt: new Date(initialSnapshot.projectStartDate),
-    isStale: true,
-    projectRevision: null,
-    scheduleRevision: null,
-  });
-  const [scheduleInputRevision, setScheduleInputRevision] = useState(0);
-  const [plannedResourceLoadState, setPlannedResourceLoadState] = useState<PlannedResourceLoadComputationState>(
-    () => createInitialPlannedResourceLoadState()
-  );
-  const [plannedResourceLoadRefreshNonce, setPlannedResourceLoadRefreshNonce] = useState(0);
+  const [projectCalculationState, setProjectCalculationState] = useState<
+    ProjectCalculationState<ProjectCalculationSnapshot>
+  >(() => createProjectCalculationState<ProjectCalculationSnapshot>());
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
@@ -1791,14 +1766,11 @@ function ProjectApp() {
     weeklyReportHistory: new Map<string, string>(),
     weeklyReportLineConfig: new Map<string, string>(),
   });
-  const staleSuppressionRef = useRef(0);
   const autoRecalcRevisionRef = useRef<number | null>(null);
-  const plannedResourceLoadStateRef = useRef<PlannedResourceLoadComputationState>(
-    createInitialPlannedResourceLoadState()
+  const viewOnlyCalculationChangeRef = useRef(false);
+  const projectCalculationStateRef = useRef<ProjectCalculationState<ProjectCalculationSnapshot>>(
+    createProjectCalculationState<ProjectCalculationSnapshot>()
   );
-  const plannedResourceLoadWorkerRef = useRef<Worker | null>(null);
-  const plannedResourceLoadRequestRef = useRef<string | null>(null);
-  const plannedResourceLoadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
@@ -2081,92 +2053,27 @@ function ProjectApp() {
     new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
   );
   const scenarioMetricsCacheRef = useRef(new Map<string, { hash: string; metrics: ScenarioMetrics }>());
-  useEffect(() => {
-    plannedResourceLoadStateRef.current = plannedResourceLoadState;
-  }, [plannedResourceLoadState]);
-
-  const clearPlannedResourceLoadTimeout = useCallback(() => {
-    if (!plannedResourceLoadTimeoutRef.current) return;
-    clearTimeout(plannedResourceLoadTimeoutRef.current);
-    plannedResourceLoadTimeoutRef.current = null;
-  }, []);
-
-  const resetPlannedResourceLoadWorker = useCallback(() => {
-    clearPlannedResourceLoadTimeout();
-    if (plannedResourceLoadWorkerRef.current) {
-      plannedResourceLoadWorkerRef.current.terminate();
-      plannedResourceLoadWorkerRef.current = null;
-    }
-    plannedResourceLoadRequestRef.current = null;
-  }, [clearPlannedResourceLoadTimeout]);
-
-  const createPlannedResourceLoadWorker = useCallback(() => {
-    if (typeof Worker === "undefined") return null;
-
-    const worker = new Worker(new URL("../workers/plannedResourceLoad.worker.ts", import.meta.url));
-    worker.onmessage = (event: MessageEvent<PlannedResourceLoadWorkerResponse>) => {
-      const response = event.data;
-      if (response.requestId !== plannedResourceLoadRequestRef.current) return;
-      clearPlannedResourceLoadTimeout();
-      plannedResourceLoadRequestRef.current = null;
-
-      if (!response.ok) {
-        setPlannedResourceLoadState((previous) => ({
-          ...previous,
-          status: "error",
-          error: response.error,
-          requestId: null,
-          computeMs: response.computeMs,
-        }));
-        return;
-      }
-
-      if (process.env.NODE_ENV !== "production") {
-        console.info("[planned-load-worker]", {
-          computeMs: response.computeMs,
-          stats: response.stats,
-        });
-      }
-
-      setPlannedResourceLoadState({
-        status: "fresh",
-        allocation: deserializePlannedResourceAllocation(response.result),
-        error: null,
-        requestId: null,
-        computedAt: new Date(),
-        computeMs: response.computeMs,
+  const updateProjectCalculationState = useCallback(
+    (
+      updater: (
+        previous: ProjectCalculationState<ProjectCalculationSnapshot>
+      ) => ProjectCalculationState<ProjectCalculationSnapshot>
+    ) => {
+      setProjectCalculationState(previous => {
+        const next = updater(previous);
+        projectCalculationStateRef.current = next;
+        return next;
       });
-    };
-    worker.onerror = () => {
-      clearPlannedResourceLoadTimeout();
-      plannedResourceLoadRequestRef.current = null;
-      if (plannedResourceLoadWorkerRef.current === worker) {
-        plannedResourceLoadWorkerRef.current = null;
-      }
-      worker.terminate();
-      setPlannedResourceLoadState((previous) => ({
-        ...previous,
-        status: "error",
-        error: "Ошибка фонового пересчёта карты загрузки. Нажмите «Пересчитать», чтобы повторить.",
-        requestId: null,
-      }));
-    };
-    plannedResourceLoadWorkerRef.current = worker;
-    return worker;
-  }, [clearPlannedResourceLoadTimeout]);
+    },
+    []
+  );
 
   useEffect(() => {
-    return () => {
-      resetPlannedResourceLoadWorker();
-    };
-  }, [resetPlannedResourceLoadWorker]);
-
-  useEffect(() => {
-    resetPlannedResourceLoadWorker();
-    const nextState = createInitialPlannedResourceLoadState();
-    plannedResourceLoadStateRef.current = nextState;
-    setPlannedResourceLoadState(nextState);
-  }, [resetPlannedResourceLoadWorker, workspaceLoadKey]);
+    const nextState = createProjectCalculationState<ProjectCalculationSnapshot>();
+    autoRecalcRevisionRef.current = null;
+    projectCalculationStateRef.current = nextState;
+    setProjectCalculationState(nextState);
+  }, [workspaceLoadKey]);
 
   const scenarioEpicGroupsSorted = useMemo(
     () =>
@@ -3209,18 +3116,6 @@ function ProjectApp() {
   const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
     const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
     updateWorkspaceDomain(() => hydratedDomain);
-    setProjectRollup({
-      startDate: null,
-      deadlineDate: null,
-      taskCountLeaf: 0,
-      projectDaysCalendar: null,
-      criticalCountLeaf: 0,
-      criticalPercentLeaf: 0,
-      calculatedAt: new Date(),
-      isStale: true,
-      projectRevision: null,
-      scheduleRevision: null,
-    });
     setSnapshotRevision(previous => previous + 1);
   }, [hydrateWorkspaceDomainSnapshot, updateWorkspaceDomain]);
 
@@ -3262,18 +3157,6 @@ function ProjectApp() {
       setGanttResourceFilterDraftImplicitAll(hydratedView.ganttResourceFilterImplicitAll);
       setGanttIncludeUnassignedDraft(hydratedView.ganttIncludeUnassigned);
       setTaskViewShowCompletedDraft(hydratedView.taskViewShowCompleted);
-      setProjectRollup({
-        startDate: null,
-        deadlineDate: null,
-        taskCountLeaf: 0,
-        projectDaysCalendar: null,
-        criticalCountLeaf: 0,
-        criticalPercentLeaf: 0,
-        calculatedAt: new Date(),
-        isStale: true,
-        projectRevision: null,
-        scheduleRevision: null,
-      });
       setSnapshotRevision(previous => previous + 1);
     },
     [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory, seedPreviousEntitiesFromSnapshot]
@@ -8918,139 +8801,224 @@ function ProjectApp() {
     }, 0);
   }, [getResourceCalendar, getTaskAssignments, rawTaskById, resourceById]);
 
-  const schedulePreview = useMemo<RecalculateProjectResult>(
-    () =>
-      recalculateProject({
-        tasksData,
-        projectStartDate,
-        activeResources,
-        groups,
-        assignmentsByResourceIdMap,
-        assignmentsByTaskIdMap,
-        resourceByIdMap: resourceById,
-        shouldUseLightweightResourceCalcs,
-        maxLevelingIterations: MAX_LEVELING_ITERATIONS,
-        maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-        getTaskWorkHours,
-        getTaskDailyCapacityHours,
-        getResourceCalendar,
-        isResourceAvailableOnDate,
+  const isCalculationCurrent = isProjectCalculationCurrent(projectCalculationState);
+  const calculationSnapshot = projectCalculationState.snapshot;
+  const applyLiveCollapseState = useCallback(
+    (calculatedTasks: Task[]) =>
+      calculatedTasks.map(task => {
+        const liveTask = rawTaskById.get(task.id);
+        return liveTask && liveTask.isCollapsed !== task.isCollapsed
+          ? { ...task, isCollapsed: liveTask.isCollapsed }
+          : task;
       }),
-    [
-      activeResources,
-      assignmentsByResourceIdMap,
-      assignmentsByTaskIdMap,
-      groups,
-      projectStartDate,
-      getResourceCalendar,
-      getTaskDailyCapacityHours,
-      getTaskWorkHours,
-      isResourceAvailableOnDate,
-      resourceById,
-      shouldUseLightweightResourceCalcs,
-      tasksData,
-    ]
+    [rawTaskById]
   );
-
-  const tasksForSchedule = schedulePreview.tasksForSchedule;
-  const tasks = schedulePreview.scheduledTasks;
-  const plannedResourceLoadSnapshot = useMemo<PlannedResourceLoadSnapshot>(
+  const tasksForSchedule = useMemo(
+    () =>
+      isCalculationCurrent
+        ? applyLiveCollapseState(calculationSnapshot?.schedule.tasksForSchedule ?? tasksData)
+        : tasksData,
+    [applyLiveCollapseState, calculationSnapshot, isCalculationCurrent, tasksData]
+  );
+  const tasks = useMemo(
+    () =>
+      isCalculationCurrent
+        ? applyLiveCollapseState(calculationSnapshot?.schedule.scheduledTasks ?? tasksData)
+        : tasksData,
+    [applyLiveCollapseState, calculationSnapshot, isCalculationCurrent, tasksData]
+  );
+  const scheduleInputRevision = projectCalculationState.inputRevision;
+  const projectRollup = useMemo<ProjectRollup>(() => {
+    const lastGood = calculationSnapshot?.schedule.projectRollup;
+    return {
+      startDate: lastGood?.startDate ?? null,
+      deadlineDate: lastGood?.deadlineDate ?? null,
+      taskCountLeaf: lastGood?.taskCountLeaf ?? 0,
+      projectDaysCalendar: lastGood?.projectDaysCalendar ?? null,
+      criticalCountLeaf: lastGood?.criticalCountLeaf ?? 0,
+      criticalPercentLeaf: lastGood?.criticalPercentLeaf ?? 0,
+      calculatedAt: calculationSnapshot?.calculatedAt ?? new Date(initialSnapshot.projectStartDate),
+      isStale: !isCalculationCurrent,
+      projectRevision: calculationSnapshot ? projectRevisionRef.current : null,
+      scheduleRevision: projectCalculationState.calculatedRevision,
+    };
+  }, [
+    calculationSnapshot,
+    initialSnapshot.projectStartDate,
+    isCalculationCurrent,
+    projectCalculationState.calculatedRevision,
+  ]);
+  const plannedResourceLoadState = useMemo(
     () => ({
-      tasks,
-      groups,
-      assignments,
-      resources,
-      resourceCalendars,
-      resourceLoads,
-      workNorms,
-      maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+      status: projectCalculationState.status as PlannedResourceLoadComputationStatus,
+      allocation: calculationSnapshot?.plannedResourceLoad ?? null,
+      error: projectCalculationState.error,
+      requestId:
+        projectCalculationState.sourceRevision === null
+          ? null
+          : `project-calculation-${projectCalculationState.sourceRevision}`,
+      computedAt: calculationSnapshot?.calculatedAt ?? null,
+      computeMs: calculationSnapshot?.computeMs ?? null,
     }),
-    [assignments, groups, resourceCalendars, resourceLoads, resources, tasks, workNorms]
+    [calculationSnapshot, projectCalculationState]
   );
 
-  const computePlannedResourceLoadDirectly = useCallback(
-    (snapshot: PlannedResourceLoadSnapshot, requestId: string) => {
-      const startedAt = Date.now();
-
-      try {
-        const allocation = calculatePlannedResourceAllocationFromSnapshot(snapshot);
-        if (plannedResourceLoadRequestRef.current !== requestId) return;
-        plannedResourceLoadRequestRef.current = null;
-        const computeMs = Date.now() - startedAt;
-        if (process.env.NODE_ENV !== "production") {
-          console.info("[planned-load-direct]", {
-            computeMs,
-            stats: {
-              tasks: snapshot.tasks.length,
-              assignments: snapshot.assignments.length,
-              resources: snapshot.resources.length,
-            },
-          });
-        }
-        setPlannedResourceLoadState({
-          status: "fresh",
-          allocation,
-          error: null,
-          requestId: null,
-          computedAt: new Date(),
-          computeMs,
-        });
-      } catch (error) {
-        if (plannedResourceLoadRequestRef.current !== requestId) return;
-        plannedResourceLoadRequestRef.current = null;
-        setPlannedResourceLoadState((previous) => ({
-          ...previous,
-          status: "error",
-          error:
-            error instanceof Error
-              ? error.message
-              : "Ошибка прямого пересчёта карты загрузки. Нажмите «Пересчитать», чтобы повторить.",
-          requestId: null,
-          computeMs: Date.now() - startedAt,
-        }));
-      }
-    },
-    []
-  );
-
-  const applyProjectRecalculation = useCallback((result: RecalculateProjectResult) => {
-    staleSuppressionRef.current = enqueueProjectRollupStaleSuppression(staleSuppressionRef.current);
-    setProjectRollup({
-      ...result.projectRollup,
-      calculatedAt: new Date(),
-      isStale: false,
-      projectRevision: projectRevisionRef.current,
-      scheduleRevision: scheduleInputRevision,
-    });
-  }, [scheduleInputRevision]);
-
-  const recalculateProjectNow = useCallback(() => {
-    if (isProjectArchived) return;
-    void runWithBusy(
+  const runProjectCalculation = useCallback(() => {
+    if (isProjectArchived) return Promise.resolve();
+    return runWithBusy(
       "project-rollup-recalculate",
-      () => {
-        applyProjectRecalculation(schedulePreview);
-        setPlannedResourceLoadRefreshNonce((previous) => previous + 1);
+      async () => {
+        const previous = projectCalculationStateRef.current;
+        const started = startProjectCalculation(previous);
+        if (started === previous || started.sourceRevision === null) return;
+        projectCalculationStateRef.current = started;
+        setProjectCalculationState(started);
+        const sourceRevision = started.sourceRevision;
+        const startedAt = performance.now();
+
+        try {
+          await waitForBrowserPaint();
+          const schedule = recalculateProject({
+            tasksData,
+            projectStartDate,
+            activeResources,
+            groups,
+            assignmentsByResourceIdMap,
+            assignmentsByTaskIdMap,
+            resourceByIdMap: resourceById,
+            shouldUseLightweightResourceCalcs,
+            maxLevelingIterations: MAX_LEVELING_ITERATIONS,
+            maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+            getTaskWorkHours,
+            getTaskDailyCapacityHours,
+            getResourceCalendar,
+            isResourceAvailableOnDate,
+          });
+          const analyticsSnapshot: ProjectSnapshot = {
+            tasksData: schedule.scheduledTasks,
+            groups,
+            roles,
+            taskTypes,
+            workNorms,
+            epicTemplates,
+            resources,
+            resourceRates,
+            resourceLoads,
+            resourcePayments,
+            serviceExpenses,
+            assignments,
+            resourceCalendars,
+            reportingPeriods,
+            weeklyProfile,
+            weeklyReportHistory,
+            weeklyReportLineConfig,
+            projectStartDate,
+            projectName,
+          };
+          const plannedResourceLoadSnapshot: PlannedResourceLoadSnapshot = {
+            tasks: schedule.scheduledTasks,
+            groups,
+            assignments,
+            resources,
+            resourceCalendars,
+            resourceLoads,
+            workNorms,
+            maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+          };
+          const plannedResourceLoad = calculatePlannedResourceAllocationFromSnapshot(
+            plannedResourceLoadSnapshot
+          );
+          const calculatedAt = new Date();
+          const snapshot: ProjectCalculationSnapshot = {
+            schedule,
+            analyticsSnapshot,
+            plannedResourceLoad,
+            calculatedAt,
+            computeMs: performance.now() - startedAt,
+          };
+
+          await waitForBrowserPaint();
+          updateProjectCalculationState(current =>
+            completeProjectCalculation({ state: current, sourceRevision, snapshot }).state
+          );
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
+          updateProjectCalculationState(current =>
+            failProjectCalculation({ state: current, sourceRevision, error: message })
+          );
+        }
       },
       { yieldBeforeRun: true }
     );
-  }, [applyProjectRecalculation, isProjectArchived, runWithBusy, schedulePreview]);
+  }, [
+    activeResources,
+    assignments,
+    assignmentsByResourceIdMap,
+    assignmentsByTaskIdMap,
+    epicTemplates,
+    getResourceCalendar,
+    getTaskDailyCapacityHours,
+    getTaskWorkHours,
+    groups,
+    isProjectArchived,
+    isResourceAvailableOnDate,
+    projectName,
+    projectStartDate,
+    reportingPeriods,
+    resourceById,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    roles,
+    runWithBusy,
+    serviceExpenses,
+    shouldUseLightweightResourceCalcs,
+    taskTypes,
+    tasksData,
+    updateProjectCalculationState,
+    waitForBrowserPaint,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
+    workNorms,
+  ]);
+
+  const recalculateProjectNow = useCallback(() => {
+    void runProjectCalculation();
+  }, [runProjectCalculation]);
+
+  useLayoutEffect(() => {
+    if (!isStateReady) return;
+    if (viewOnlyCalculationChangeRef.current) {
+      viewOnlyCalculationChangeRef.current = false;
+      return;
+    }
+    updateProjectCalculationState(previous => invalidateProjectCalculation(previous));
+  }, [
+    assignments,
+    groups,
+    isStateReady,
+    projectStartDate,
+    reportingPeriods,
+    resourceCalendars,
+    resourceLoads,
+    resourceRates,
+    resources,
+    serviceExpenses,
+    tasksData,
+    updateProjectCalculationState,
+    workNorms,
+  ]);
 
   useEffect(() => {
     if (!isStateReady) return;
     if (autoRecalcRevisionRef.current === snapshotRevision) return;
     autoRecalcRevisionRef.current = snapshotRevision;
-    applyProjectRecalculation(schedulePreview);
-  }, [applyProjectRecalculation, isStateReady, schedulePreview, snapshotRevision]);
-
-  useEffect(() => {
-    if (!isStateReady) return;
-    const staleSuppression = consumeProjectRollupStaleSuppression(staleSuppressionRef.current);
-    staleSuppressionRef.current = staleSuppression.pendingCount;
-    if (staleSuppression.shouldSuppress) return;
-    setScheduleInputRevision(previous => previous + 1);
-    setProjectRollup(previous => (previous.isStale ? previous : { ...previous, isStale: true }));
-  }, [assignments, isStateReady, projectStartDate, resourceCalendars, resourceLoads, resources, tasksData]);
+    void runProjectCalculation();
+  }, [isStateReady, runProjectCalculation, snapshotRevision]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
@@ -9064,104 +9032,6 @@ function ProjectApp() {
       });
     }
   }, [tasks]);
-
-  useEffect(() => {
-    if (!isStateReady) return;
-    if (!shouldTabComputePlannedResourceLoad(activeTab)) return;
-
-    const requestId = `planned-load-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const hadAllocation = Boolean(plannedResourceLoadStateRef.current.allocation);
-    const hadPendingRequest = plannedResourceLoadRequestRef.current !== null;
-
-    if (hadPendingRequest) {
-      resetPlannedResourceLoadWorker();
-    }
-
-    plannedResourceLoadRequestRef.current = requestId;
-    setPlannedResourceLoadState((previous) => ({
-      ...previous,
-      status: hadAllocation ? "stale" : "computing",
-      error: null,
-      requestId,
-    }));
-
-    let isCancelled = false;
-    const usesAnimationFrame =
-      typeof window !== "undefined" && typeof window.requestAnimationFrame === "function";
-    let animationFrameId: number | null = null;
-    let timeoutFrameId: number | null = null;
-
-    const startComputation = () => {
-      if (isCancelled || plannedResourceLoadRequestRef.current !== requestId) return;
-
-      setPlannedResourceLoadState((previous) =>
-        previous.requestId !== requestId
-          ? previous
-          : {
-              ...previous,
-              status: "computing",
-            }
-      );
-
-      if (typeof Worker === "undefined") {
-        computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
-        return;
-      }
-
-      const worker = plannedResourceLoadWorkerRef.current ?? createPlannedResourceLoadWorker();
-      if (!worker) {
-        computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
-        return;
-      }
-
-      clearPlannedResourceLoadTimeout();
-      plannedResourceLoadTimeoutRef.current = setTimeout(() => {
-        if (plannedResourceLoadRequestRef.current !== requestId) return;
-        resetPlannedResourceLoadWorker();
-        setPlannedResourceLoadState((previous) => ({
-          ...previous,
-          status: "error",
-          error: "Фоновый пересчёт карты загрузки занял слишком много времени. Нажмите «Пересчитать», чтобы повторить.",
-          requestId: null,
-        }));
-      }, 20000);
-
-      const request: PlannedResourceLoadWorkerRequest = {
-        requestId,
-        snapshot: plannedResourceLoadSnapshot,
-      };
-      worker.postMessage(request);
-    };
-
-    if (usesAnimationFrame) {
-      animationFrameId = window.requestAnimationFrame(() => {
-        timeoutFrameId = window.setTimeout(startComputation, 250);
-      });
-    } else {
-      timeoutFrameId = window.setTimeout(startComputation, 250);
-    }
-
-    return () => {
-      isCancelled = true;
-      if (usesAnimationFrame && animationFrameId !== null) {
-        window.cancelAnimationFrame(animationFrameId);
-      }
-      if (timeoutFrameId !== null) {
-        clearTimeout(timeoutFrameId);
-      }
-    };
-  }, [
-    clearPlannedResourceLoadTimeout,
-    computePlannedResourceLoadDirectly,
-    createPlannedResourceLoadWorker,
-    activeTab,
-    isStateReady,
-    plannedResourceLoadRefreshNonce,
-    plannedResourceLoadSnapshot,
-    projectStartDate,
-    resetPlannedResourceLoadWorker,
-    resourceCalcComplexityScore,
-  ]);
 
   const taskViewSelectedGroupIdsForFilter = useMemo(() => {
     if (ganttGroupFilterImplicitAll) {
@@ -10168,13 +10038,15 @@ function ProjectApp() {
     const validName = newName.trim();
     const nextName = validName.length > 0 ? validName : "Без названия";
 
-    setTasksData(prevTasks =>
-      prevTasks.map(task =>
+    setTasksData(prevTasks => {
+      const targetTask = prevTasks.find(task => task.id === taskId);
+      if (!targetTask || targetTask.name === nextName) return prevTasks;
+      return prevTasks.map(task =>
         task.id === taskId
           ? { ...task, name: nextName }
           : task
-      )
-    );
+      );
+    });
   };
 
   const updateTaskSegmentFields = (
@@ -12581,6 +12453,7 @@ function ProjectApp() {
 
   // Переключение состояния collapse группы
   const toggleGroupCollapse = (groupId: string) => {
+    viewOnlyCalculationChangeRef.current = true;
     setGroups(prevGroups =>
       prevGroups.map(g =>
         g.id === groupId ? { ...g, isCollapsed: !g.isCollapsed } : g
@@ -12589,6 +12462,7 @@ function ProjectApp() {
   };
 
   const setAllGroupsCollapsed = (isCollapsed: boolean) => {
+    viewOnlyCalculationChangeRef.current = true;
     setGroups((prevGroups) =>
       prevGroups.map((group) =>
         group.isCollapsed === isCollapsed ? group : { ...group, isCollapsed }
@@ -12597,6 +12471,7 @@ function ProjectApp() {
   };
 
   const setAllTopLevelEpicsCollapsed = (isCollapsed: boolean) => {
+    viewOnlyCalculationChangeRef.current = true;
     setTasksData((prevTasks) =>
       prevTasks.map((task) =>
         task.isParent && task.level === 0 && task.isCollapsed !== isCollapsed
@@ -12828,6 +12703,7 @@ function ProjectApp() {
 
   // Переключение состояния collapse задачи
   const toggleTaskCollapse = (taskId: string) => {
+    viewOnlyCalculationChangeRef.current = true;
     setTasksData(prevTasks =>
       prevTasks.map(t =>
         t.id === taskId ? { ...t, isCollapsed: !t.isCollapsed } : t
@@ -14967,7 +14843,8 @@ function ProjectApp() {
     return formatKeyMetricNumber(roundMoneyForDisplay(value || 0, fractionDigits), fractionDigits);
   };
 
-  const formatKeyMetricBudget = (value: number) => `$${formatKeyMetricMoneyAmount(value)}`;
+  const formatKeyMetricBudget = (value: number | null) =>
+    value === null ? "—" : `$${formatKeyMetricMoneyAmount(value)}`;
 
   const formatKeyMetricCostPerPercent = (value: number | null) =>
     value === null ? "—" : `${formatKeyMetricMoneyAmount(value)}$`;
@@ -14975,8 +14852,8 @@ function ProjectApp() {
   const formatKeyMetricRate = (value: number | null) =>
     value === null ? "—" : `$${formatKeyMetricNumber(roundMoneyForDisplay(value, 1), 1)}`;
 
-  const formatKeyMetricHours = (hours: number) => {
-    if (!Number.isFinite(hours)) return "0 ч 00 мин";
+  const formatKeyMetricHours = (hours: number | null) => {
+    if (hours === null || !Number.isFinite(hours)) return "—";
     const totalMinutes = Math.round(Math.abs(hours) * 60);
     const wholeHours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
@@ -14984,11 +14861,15 @@ function ProjectApp() {
     return `${sign}${wholeHours} ч ${String(minutes).padStart(2, "0")} мин`;
   };
 
-  const formatKeyMetricProgress = (row: KeyMetricsPeriodRow) => {
-    if (row.progressDelta === null || row.progressStart === null || row.progressEnd === null) return "—";
-    return `${formatKeyMetricPercentValue(row.progressDelta)}% (${formatKeyMetricPercentValue(
-      row.progressStart
-    )}% ➡️ ${formatKeyMetricPercentValue(row.progressEnd)}%)`;
+  const formatKeyMetricProgress = (
+    start: number | null,
+    end: number | null,
+    delta: number | null
+  ) => {
+    if (delta === null || start === null || end === null) return "—";
+    return `${formatKeyMetricPercentValue(delta)}% (${formatKeyMetricPercentValue(
+      start
+    )}% ➡️ ${formatKeyMetricPercentValue(end)}%)`;
   };
 
   function formatSelectionLabel(selectedIds: string[], getLabel: (id: string) => string) {
@@ -15824,7 +15705,7 @@ function ProjectApp() {
     tasksForSchedule,
   ]);
 
-  const currentSnapshotForAnalytics = useMemo<ProjectSnapshot>(() => {
+  const liveSnapshotForAnalytics = useMemo<ProjectSnapshot>(() => {
     return {
       tasksData,
       groups,
@@ -15868,6 +15749,8 @@ function ProjectApp() {
     workNorms,
   ]);
 
+  const currentSnapshotForAnalytics = calculationSnapshot?.analyticsSnapshot ?? liveSnapshotForAnalytics;
+
   const keyMetricsSnapshot = selectedPlanBaseline ?? currentSnapshotForAnalytics;
   const keyMetricsReportingRange = useMemo(
     () =>
@@ -15890,13 +15773,15 @@ function ProjectApp() {
     () =>
       isAnalyticsTabActive
         ? buildKeyMetricsPeriodRows({
-            snapshot: keyMetricsSnapshot,
+            snapshot: currentSnapshotForAnalytics,
+            baseline: keyMetricsSnapshot,
             periods: keyMetricsReportingPeriods,
             kind: keyMetricsPeriodKind,
           })
         : [],
     [
       isAnalyticsTabActive,
+      currentSnapshotForAnalytics,
       keyMetricsSnapshot,
       keyMetricsPeriodKind,
       keyMetricsReportingPeriods,
@@ -25292,61 +25177,132 @@ function ProjectApp() {
 
             <div className="bb-panel" data-testid="key-metrics-analysis">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                <span>Анализ ключевых метрик</span>
-                <label className="flex items-center gap-2 text-[10px] font-normal">
-                  <span className="text-brand-black/60">Период</span>
-                  <select
-                    data-testid="key-metrics-period-kind"
-                    value={keyMetricsPeriodKind}
-                    onChange={(event) =>
-                      setKeyMetricsPeriodKind(parseKeyMetricsPeriodKind(event.target.value, keyMetricsPeriodKind))
-                    }
-                    className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Анализ ключевых метрик</span>
+                  <span
+                    className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                      projectCalculationState.status === "fresh"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : projectCalculationState.status === "error"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                    data-testid="key-metrics-calculation-status"
+                    data-calculation-status={projectCalculationState.status}
                   >
-                    <option value="week">Недели</option>
-                    <option value="cycle">Циклы</option>
-                    <option value="quarter">Кварталы</option>
-                  </select>
-                </label>
+                    {projectCalculationState.status === "fresh"
+                      ? "Расчёт актуален"
+                      : projectCalculationState.status === "computing"
+                        ? "Пересчитываю…"
+                        : projectCalculationState.status === "error"
+                          ? "Не обновлено · Повторить"
+                          : "Показан последний расчёт · Обновить"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {projectCalculationState.status === "error" && (
+                    <button
+                      type="button"
+                      onClick={recalculateProjectNow}
+                      className="text-[10px] font-semibold text-red-700 underline"
+                    >
+                      Повторить
+                    </button>
+                  )}
+                  <label className="flex items-center gap-2 text-[10px] font-normal">
+                    <span className="text-brand-black/60">Период</span>
+                    <select
+                      data-testid="key-metrics-period-kind"
+                      value={keyMetricsPeriodKind}
+                      onChange={(event) =>
+                        setKeyMetricsPeriodKind(parseKeyMetricsPeriodKind(event.target.value, keyMetricsPeriodKind))
+                      }
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                    >
+                      <option value="week">Недели</option>
+                      <option value="cycle">Циклы</option>
+                      <option value="quarter">Кварталы</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-              <div className="overflow-x-auto p-4">
-                <table className="min-w-[920px] w-full text-xs">
+              <div className="p-3" data-testid="key-metrics-table-container">
+                <table className="w-full table-fixed border-separate border-spacing-0 text-[11px] leading-tight tabular-nums">
+                  <colgroup>
+                    <col className="w-[14%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[5%]" />
+                  </colgroup>
                   <thead>
-                    <tr className="border-b border-brand-gray/60 bg-white">
-                      <th className="px-3 py-2 text-left">Период</th>
-                      <th className="px-3 py-2 text-left">Даты</th>
-                      <th className="px-3 py-2 text-right">Плановая доля объёма</th>
-                      <th className="px-3 py-2 text-right">Плановый бюджет</th>
-                      <th className="px-3 py-2 text-right">Плановые часы</th>
-                      <th className="px-3 py-2 text-right">Плановая стоимость 1%</th>
-                      <th className="px-3 py-2 text-right">Средняя плановая ставка</th>
+                    <tr className="bg-surface-muted text-brand-black">
+                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Период</th>
+                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Даты</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Доля объёма</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Бюджет</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Часы</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Стоимость 1%</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Средняя ставка</th>
+                    </tr>
+                    <tr className="border-b border-brand-gray/60 bg-white text-brand-black/70">
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <React.Fragment key={`key-metrics-plan-fact-${index}`}>
+                          <th className="border-b border-l border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">План</th>
+                          <th className="border-b border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">Факт</th>
+                        </React.Fragment>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
                     {keyMetricsRows.map((row) => (
                       <tr key={row.periodId} className="border-b border-brand-gray/60 bg-white">
-                        <td className="px-3 py-2 font-medium text-brand-black">{row.periodLabel}</td>
-                        <td className="px-3 py-2 text-brand-black/70">
+                        <td className="px-1.5 py-2 font-medium text-brand-black">{row.periodLabel}</td>
+                        <td className="px-1.5 py-2 text-brand-black/70">
                           {formatShortDateWithYear(row.startDate)} — {formatShortDateWithYear(row.endDate)}
                         </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">{formatKeyMetricProgress(row)}</td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricProgress(row.plannedProgressStart, row.plannedProgressEnd, row.plannedProgressDelta)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricProgress(row.actualProgressStart, row.actualProgressEnd, row.actualProgressDelta)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
                           {formatKeyMetricBudget(row.plannedCost)}
                         </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricBudget(row.actualCost)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
                           {formatKeyMetricHours(row.plannedHours)}
                         </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricHours(row.actualHours)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
                           {formatKeyMetricCostPerPercent(row.plannedCostPer1Percent)}
                         </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricRate(row.averageRate)}
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricCostPerPercent(row.actualCostPer1Percent)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricRate(row.plannedAverageRate)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricRate(row.actualAverageRate)}
                         </td>
                       </tr>
                     ))}
                     {keyMetricsRows.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="px-3 py-4 text-center text-brand-black/40">
+                        <td colSpan={12} className="px-3 py-4 text-center text-brand-black/40">
                           Нет отчетных периодов выбранного типа.
                         </td>
                       </tr>
@@ -26996,24 +26952,43 @@ function ProjectApp() {
               onClick={recalculateProjectNow}
               disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
               aria-busy={isActionBusy("project-rollup-recalculate")}
-              aria-label={projectRollup.isStale ? "Пересчитать расчет проекта" : "Расчет актуален"}
+              aria-label={
+                projectCalculationState.status === "fresh"
+                  ? "Расчёт актуален"
+                  : "Пересчитать расчёт проекта"
+              }
               data-testid="project-header-recalculate"
-              className={`flex h-7 w-10 shrink-0 items-center justify-center rounded px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                projectRollup.isStale
-                  ? "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80"
-                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+              data-calculation-status={projectCalculationState.status}
+              className={`flex h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                projectCalculationState.status === "fresh"
+                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                  : projectCalculationState.status === "error"
+                    ? "bg-red-100 text-red-700 hover:bg-red-200"
+                    : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80"
               }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
               title={
-                projectRollup.isStale
-                  ? "Пересчитать проектные даты, KPI и карту загрузки"
-                  : "Расчет проекта актуален. Нажмите, чтобы принудительно обновить KPI и карту загрузки"
+                projectCalculationState.status === "fresh"
+                  ? "Расчёт проекта актуален"
+                  : projectCalculationState.status === "error"
+                    ? "Последний пересчёт не завершён. Повторить"
+                    : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
               }
             >
-              {isActionBusy("project-rollup-recalculate")
-                ? renderBusySpinner(true)
-                : projectRollup.isStale
-                ? <span>Upd</span>
-                : <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />}
+              {isActionBusy("project-rollup-recalculate") ? (
+                <>
+                  {renderBusySpinner(true)}
+                  <span>Пересчитываю…</span>
+                </>
+              ) : projectCalculationState.status === "fresh" ? (
+                <>
+                  <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />
+                  <span>Расчёт актуален</span>
+                </>
+              ) : projectCalculationState.status === "error" ? (
+                <span>Не обновлено · Повторить</span>
+              ) : (
+                <span>↻ Обновить</span>
+              )}
             </button>
             <div className="relative shrink-0">
               <button
@@ -27085,7 +27060,7 @@ function ProjectApp() {
           </div>
           <div
             data-testid="project-header-progress-summary"
-            className={`grid h-7 w-full max-w-[260px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs ${
+            className={`grid h-7 w-full max-w-[208px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs lg:max-w-[260px] ${
               !projectHeaderMetricEnvelopeIsFresh || projectProgressDelta.status === "unknown"
                 ? "bg-white text-brand-black"
                 : projectProgressDelta.status === "behind"

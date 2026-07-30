@@ -111,6 +111,12 @@ export type PeriodPlanFactReport = {
   groupRows: PeriodPlanFactGroupRow[];
 };
 
+export type PeriodPlanFactSummaryIndexRow = {
+  range: PeriodReportRange;
+  summary: PeriodPlanFactSummary;
+  hasActualData: boolean;
+};
+
 export type PeriodReportMarkdownPayload = {
   generatedAt: Date;
   mode: "plan" | "plan-fact";
@@ -564,6 +570,140 @@ export const resolveReportRange = (params: {
   return createRangeFromReportingPeriod(kind, canonical || matched);
 };
 
+type PeriodPlanFactAggregation = {
+  baselineHoursSeries: NumericSeries;
+  baselineCostSeries: NumericSeries;
+  currentHoursSeries: NumericSeries;
+  currentCostSeries: NumericSeries;
+  baselineHoursByGroup: Map<string, NumericSeries>;
+  baselineCostByGroup: Map<string, NumericSeries>;
+  currentHoursByGroup: Map<string, NumericSeries>;
+  currentCostByGroup: Map<string, NumericSeries>;
+};
+
+const buildPeriodPlanFactAggregation = (
+  baseline: ProjectSnapshot,
+  current: ProjectSnapshot,
+): PeriodPlanFactAggregation => {
+  const aggregation: PeriodPlanFactAggregation = {
+    baselineHoursSeries: new Map(),
+    baselineCostSeries: new Map(),
+    currentHoursSeries: new Map(),
+    currentCostSeries: new Map(),
+    baselineHoursByGroup: new Map(),
+    baselineCostByGroup: new Map(),
+    currentHoursByGroup: new Map(),
+    currentCostByGroup: new Map(),
+  };
+
+  collectPlannedAssignmentPoints(baseline).forEach(point => {
+    addSeriesValue(aggregation.baselineHoursSeries, point.dateKey, point.hours);
+    addSeriesValue(aggregation.baselineCostSeries, point.dateKey, point.cost);
+    const groupId = point.task.groupId || "—";
+    addSeriesValue(getOrCreateSeries(aggregation.baselineHoursByGroup, groupId), point.dateKey, point.hours);
+    addSeriesValue(getOrCreateSeries(aggregation.baselineCostByGroup, groupId), point.dateKey, point.cost);
+  });
+
+  collectActualAssignmentPoints(current).forEach(point => {
+    addSeriesValue(aggregation.currentHoursSeries, point.dateKey, point.hours);
+    addSeriesValue(aggregation.currentCostSeries, point.dateKey, point.cost);
+    const groupId = point.task.groupId || "—";
+    addSeriesValue(getOrCreateSeries(aggregation.currentHoursByGroup, groupId), point.dateKey, point.hours);
+    addSeriesValue(getOrCreateSeries(aggregation.currentCostByGroup, groupId), point.dateKey, point.cost);
+  });
+
+  return aggregation;
+};
+
+const buildPeriodPlanFactSummaryFromAggregation = ({
+  baseline,
+  current,
+  range,
+  aggregation,
+}: {
+  baseline: ProjectSnapshot;
+  current: ProjectSnapshot;
+  range: PeriodReportRange;
+  aggregation: PeriodPlanFactAggregation;
+}): PeriodPlanFactSummaryIndexRow => {
+  const plannedHours = roundHours(getRangeSeries(aggregation.baselineHoursSeries, range.startDate, range.endDate));
+  const actualHours = roundHours(getRangeSeries(aggregation.currentHoursSeries, range.startDate, range.endDate));
+  const plannedLaborCost = roundMoney(
+    getRangeSeries(aggregation.baselineCostSeries, range.startDate, range.endDate)
+  );
+  const actualLaborCost = roundMoney(
+    getRangeSeries(aggregation.currentCostSeries, range.startDate, range.endDate)
+  );
+  const plannedServiceCost = roundMoney(
+    (baseline.serviceExpenses || [])
+      .filter(expense => expense.kind === "plan")
+      .filter(expense => isDateInRange(expense.date, range.startDate, range.endDate))
+      .reduce((sum, expense) => sum + (expense.amount || 0), 0)
+  );
+  const actualServiceCost = roundMoney(
+    (current.serviceExpenses || [])
+      .filter(expense => expense.kind === "actual")
+      .filter(expense => isDateInRange(expense.date, range.startDate, range.endDate))
+      .reduce((sum, expense) => sum + (expense.amount || 0), 0)
+  );
+  const plannedCost = roundMoney(plannedLaborCost + plannedServiceCost);
+  const actualCost = roundMoney(actualLaborCost + actualServiceCost);
+  const totalProgress = getProgressMetrics(
+    aggregation.baselineHoursSeries,
+    aggregation.currentHoursSeries,
+    range
+  );
+  const plannedCostPer1Percent = calculateCostPer1Percent(plannedCost, totalProgress.planned.delta);
+  const actualCostPer1Percent = calculateCostPer1Percent(actualCost, totalProgress.actual.delta);
+
+  return {
+    range,
+    hasActualData: actualHours > 0 || actualServiceCost > 0,
+    summary: {
+      plannedHours,
+      actualHours,
+      deltaHours: roundHours(actualHours - plannedHours),
+      plannedLaborCost,
+      actualLaborCost,
+      deltaLaborCost: roundMoney(actualLaborCost - plannedLaborCost),
+      plannedServiceCost,
+      actualServiceCost,
+      deltaServiceCost: roundMoney(actualServiceCost - plannedServiceCost),
+      plannedCost,
+      actualCost,
+      deltaCost: roundMoney(actualCost - plannedCost),
+      plannedProgressStart: totalProgress.planned.start,
+      plannedProgressEnd: totalProgress.planned.end,
+      plannedProgressDelta: totalProgress.planned.delta,
+      actualProgressStart: totalProgress.actual.start,
+      actualProgressEnd: totalProgress.actual.end,
+      actualProgressDelta: totalProgress.actual.delta,
+      plannedCostPer1Percent,
+      actualCostPer1Percent,
+      deltaCostPer1Percent:
+        plannedCostPer1Percent === null || actualCostPer1Percent === null
+          ? null
+          : roundMoney(actualCostPer1Percent - plannedCostPer1Percent),
+    },
+  };
+};
+
+export const buildPeriodPlanFactSummaryIndex = (params: {
+  baseline: ProjectSnapshot;
+  current: ProjectSnapshot;
+  ranges: PeriodReportRange[];
+}): PeriodPlanFactSummaryIndexRow[] => {
+  const aggregation = buildPeriodPlanFactAggregation(params.baseline, params.current);
+  return params.ranges.map(rawRange =>
+    buildPeriodPlanFactSummaryFromAggregation({
+      baseline: params.baseline,
+      current: params.current,
+      range: normalizeRange(rawRange),
+      aggregation,
+    })
+  );
+};
+
 export const buildPeriodPlanReport = (params: {
   baseline: ProjectSnapshot;
   range: PeriodReportRange;
@@ -701,86 +841,20 @@ export const buildPeriodPlanFactReport = (params: {
   range: PeriodReportRange;
 }): PeriodPlanFactReport => {
   const range = normalizeRange(params.range);
-  const baselinePoints = collectPlannedAssignmentPoints(params.baseline);
-  const currentPoints = collectActualAssignmentPoints(params.current);
+  const aggregation = buildPeriodPlanFactAggregation(params.baseline, params.current);
+  const summary = buildPeriodPlanFactSummaryFromAggregation({
+    baseline: params.baseline,
+    current: params.current,
+    range,
+    aggregation,
+  }).summary;
 
-  const baselineHoursSeries: NumericSeries = new Map();
-  const baselineCostSeries: NumericSeries = new Map();
-  const currentHoursSeries: NumericSeries = new Map();
-  const currentCostSeries: NumericSeries = new Map();
-
-  const baselineHoursByGroup = new Map<string, NumericSeries>();
-  const baselineCostByGroup = new Map<string, NumericSeries>();
-  const currentHoursByGroup = new Map<string, NumericSeries>();
-  const currentCostByGroup = new Map<string, NumericSeries>();
-
-  baselinePoints.forEach(point => {
-    addSeriesValue(baselineHoursSeries, point.dateKey, point.hours);
-    addSeriesValue(baselineCostSeries, point.dateKey, point.cost);
-    const groupId = point.task.groupId || "—";
-    addSeriesValue(getOrCreateSeries(baselineHoursByGroup, groupId), point.dateKey, point.hours);
-    addSeriesValue(getOrCreateSeries(baselineCostByGroup, groupId), point.dateKey, point.cost);
-  });
-
-  currentPoints.forEach(point => {
-    addSeriesValue(currentHoursSeries, point.dateKey, point.hours);
-    addSeriesValue(currentCostSeries, point.dateKey, point.cost);
-    const groupId = point.task.groupId || "—";
-    addSeriesValue(getOrCreateSeries(currentHoursByGroup, groupId), point.dateKey, point.hours);
-    addSeriesValue(getOrCreateSeries(currentCostByGroup, groupId), point.dateKey, point.cost);
-  });
-
-  const plannedHours = roundHours(getRangeSeries(baselineHoursSeries, range.startDate, range.endDate));
-  const actualHours = roundHours(getRangeSeries(currentHoursSeries, range.startDate, range.endDate));
-  const plannedLaborCost = roundMoney(getRangeSeries(baselineCostSeries, range.startDate, range.endDate));
-  const actualLaborCost = roundMoney(getRangeSeries(currentCostSeries, range.startDate, range.endDate));
-
-  const plannedServiceCost = roundMoney(
-    (params.baseline.serviceExpenses || [])
-      .filter(expense => expense.kind === "plan")
-      .filter(expense => isDateInRange(expense.date, range.startDate, range.endDate))
-      .reduce((sum, expense) => sum + (expense.amount || 0), 0)
-  );
-  const actualServiceCost = roundMoney(
-    (params.current.serviceExpenses || [])
-      .filter(expense => expense.kind === "actual")
-      .filter(expense => isDateInRange(expense.date, range.startDate, range.endDate))
-      .reduce((sum, expense) => sum + (expense.amount || 0), 0)
-  );
-
-  const plannedCost = roundMoney(plannedLaborCost + plannedServiceCost);
-  const actualCost = roundMoney(actualLaborCost + actualServiceCost);
-
-  const totalProgress = getProgressMetrics(baselineHoursSeries, currentHoursSeries, range);
-
-  const summary: PeriodPlanFactSummary = {
-    plannedHours,
-    actualHours,
-    deltaHours: roundHours(actualHours - plannedHours),
-    plannedLaborCost,
-    actualLaborCost,
-    deltaLaborCost: roundMoney(actualLaborCost - plannedLaborCost),
-    plannedServiceCost,
-    actualServiceCost,
-    deltaServiceCost: roundMoney(actualServiceCost - plannedServiceCost),
-    plannedCost,
-    actualCost,
-    deltaCost: roundMoney(actualCost - plannedCost),
-    plannedProgressStart: totalProgress.planned.start,
-    plannedProgressEnd: totalProgress.planned.end,
-    plannedProgressDelta: totalProgress.planned.delta,
-    actualProgressStart: totalProgress.actual.start,
-    actualProgressEnd: totalProgress.actual.end,
-    actualProgressDelta: totalProgress.actual.delta,
-    plannedCostPer1Percent: calculateCostPer1Percent(plannedCost, totalProgress.planned.delta),
-    actualCostPer1Percent: calculateCostPer1Percent(actualCost, totalProgress.actual.delta),
-    deltaCostPer1Percent: (() => {
-      const planned = calculateCostPer1Percent(plannedCost, totalProgress.planned.delta);
-      const actual = calculateCostPer1Percent(actualCost, totalProgress.actual.delta);
-      if (planned === null || actual === null) return null;
-      return roundMoney(actual - planned);
-    })(),
-  };
+  const {
+    baselineHoursByGroup,
+    baselineCostByGroup,
+    currentHoursByGroup,
+    currentCostByGroup,
+  } = aggregation;
 
   const groupById = new Map<string, Group>();
   params.current.groups.forEach(group => groupById.set(group.id, group));
@@ -842,7 +916,7 @@ export const buildPeriodPlanFactReport = (params: {
     return compareByGroupOrder(groupA, groupB, a.groupLabel, b.groupLabel);
   });
 
-  if (plannedServiceCost > 0 || actualServiceCost > 0) {
+  if (summary.plannedServiceCost > 0 || summary.actualServiceCost > 0) {
     groupRows.push({
       groupId: SERVICE_ROW_ID,
       groupLabel: SERVICE_ROW_LABEL,
@@ -850,9 +924,9 @@ export const buildPeriodPlanFactReport = (params: {
       plannedHours: 0,
       actualHours: 0,
       deltaHours: 0,
-      plannedCost: plannedServiceCost,
-      actualCost: actualServiceCost,
-      deltaCost: roundMoney(actualServiceCost - plannedServiceCost),
+      plannedCost: summary.plannedServiceCost,
+      actualCost: summary.actualServiceCost,
+      deltaCost: roundMoney(summary.actualServiceCost - summary.plannedServiceCost),
       plannedProgressStart: null,
       plannedProgressEnd: null,
       plannedProgressDelta: null,
