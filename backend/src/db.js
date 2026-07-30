@@ -39,6 +39,8 @@ const SCHEMA_MIGRATIONS_TABLE = "schema_migrations";
 
 const DEFAULT_PROJECT_ID = "default";
 const DEFAULT_PROJECT_REPORTING_TIMEZONE = "Indian/Antananarivo";
+const SAVED_STATE_ORDINARY_LIMIT = 20;
+const SAVED_STATE_PINNED_LIMIT = 10;
 
 const normalizeProjectReportingTimezone = (value) =>
   String(value || "").trim() === DEFAULT_PROJECT_REPORTING_TIMEZONE
@@ -555,7 +557,8 @@ const applyLegacySchemaMigration = () => {
       weekly_profile TEXT NOT NULL DEFAULT 'null',
       weekly_report_history TEXT NOT NULL DEFAULT '[]',
       weekly_report_line_config TEXT NOT NULL DEFAULT '[]',
-      reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}'
+      reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}',
+      saved_state_retention_enabled_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS groups (
@@ -733,7 +736,9 @@ const applyLegacySchemaMigration = () => {
       project_id TEXT NOT NULL,
       name TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      payload TEXT NOT NULL
+      payload TEXT NOT NULL,
+      is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
+      pinned_at TEXT
     );
     CREATE TABLE IF NOT EXISTS scenarios (
       id TEXT NOT NULL,
@@ -1312,6 +1317,42 @@ const applyTimeDoctorConnectionsMigration = () => {
   `);
 };
 
+const applySavedStateRetentionMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS saved_states (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
+      pinned_at TEXT
+    );
+  `);
+
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (!projectColumns.some((column) => column.name === "saved_state_retention_enabled_at")) {
+    db.prepare("ALTER TABLE projects ADD COLUMN saved_state_retention_enabled_at TEXT").run();
+  }
+
+  const savedStateColumns = db.prepare("PRAGMA table_info(saved_states)").all();
+  if (!savedStateColumns.some((column) => column.name === "is_pinned")) {
+    db.prepare(
+      "ALTER TABLE saved_states ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1))"
+    ).run();
+  }
+  if (!savedStateColumns.some((column) => column.name === "pinned_at")) {
+    db.prepare("ALTER TABLE saved_states ADD COLUMN pinned_at TEXT").run();
+  }
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_saved_states_project_created
+      ON saved_states(project_id, created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_saved_states_project_pinned_created
+      ON saved_states(project_id, is_pinned, created_at ASC, id ASC);
+  `);
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -1392,6 +1433,11 @@ const MIGRATIONS = [
     id: "20260729_time_doctor_connections",
     description: "Store encrypted personal Time Doctor connections by authenticated principal",
     apply: applyTimeDoctorConnectionsMigration,
+  },
+  {
+    id: "20260730_saved_state_retention_20_10",
+    description: "Add opt-in saved-state retention metadata and project-scoped indexes",
+    apply: applySavedStateRetentionMigration,
   },
 ];
 
@@ -1667,10 +1713,13 @@ const createProject = (id, input = {}) => {
   const reportingTimezone = normalizeProjectReportingTimezone(input.reportingTimezone);
   db.prepare(
     `
-      INSERT INTO projects (id, name, start_date, archived_at, updated_at, reporting_timezone)
-      VALUES (?, ?, ?, NULL, ?, ?)
+      INSERT INTO projects (
+        id, name, start_date, archived_at, updated_at, reporting_timezone,
+        saved_state_retention_enabled_at
+      )
+      VALUES (?, ?, ?, NULL, ?, ?, ?)
     `
-  ).run(id, name, startDate, now, reportingTimezone);
+  ).run(id, name, startDate, now, reportingTimezone, now);
   return {
     id,
     name,
@@ -2333,9 +2382,10 @@ const saveProjectState = (state, projectId) => {
         weekly_profile,
         weekly_report_history,
         weekly_report_line_config,
-        reporting_timezone
+        reporting_timezone,
+        saved_state_retention_enabled_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -2352,7 +2402,8 @@ const saveProjectState = (state, projectId) => {
       toJson(weeklyProfile, null),
       toJson(weeklyReportHistory, []),
       toJson(weeklyReportLineConfig, []),
-      reportingTimezone
+      reportingTimezone,
+      new Date().toISOString()
     );
 
     clearProjectData(resolvedProjectId);
@@ -3083,9 +3134,10 @@ const applyProjectChanges = (payload, projectId) => {
         weekly_profile,
         weekly_report_history,
         weekly_report_line_config,
-        reporting_timezone
+        reporting_timezone,
+        saved_state_retention_enabled_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -3102,7 +3154,8 @@ const applyProjectChanges = (payload, projectId) => {
       toJson(nextWeeklyProfile, null),
       toJson(nextWeeklyReportHistory, []),
       toJson(nextWeeklyReportLineConfig, []),
-      reportingTimezone
+      reportingTimezone,
+      writeTimestamp
     );
 
     const groupsPatch = changes.groups || {};
@@ -4273,26 +4326,105 @@ const restoreProjectWorkspace = (payload, projectId) => {
   return { ok: true };
 };
 
-const listSavedStates = (projectId) => {
+const createSavedStatePolicyError = (code, message, details = {}) => {
+  const error = new Error(message);
+  error.code = code;
+  error.details = details;
+  return error;
+};
+
+const mapSavedStateSummary = (row) => row ? ({
+  id: row.id,
+  name: row.name,
+  createdAt: row.created_at,
+  isPinned: Number(row.is_pinned) === 1,
+  pinnedAt: row.pinned_at ?? null,
+}) : null;
+
+const getSavedStateCounts = (resolvedProjectId) => {
+  const row = db.prepare(`
+    SELECT
+      COUNT(*) AS total_count,
+      SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END) AS pinned_count,
+      SUM(CASE WHEN is_pinned = 0 THEN 1 ELSE 0 END) AS ordinary_count
+    FROM saved_states
+    WHERE project_id = ?
+  `).get(resolvedProjectId);
+  return {
+    totalCount: Number(row?.total_count ?? 0),
+    pinnedCount: Number(row?.pinned_count ?? 0),
+    ordinaryCount: Number(row?.ordinary_count ?? 0),
+  };
+};
+
+const getSavedStatePolicy = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
-  return db
-    .prepare(
-      "SELECT id, name, created_at FROM saved_states WHERE project_id = ? ORDER BY created_at DESC"
-    )
+  const project = db.prepare(`
+    SELECT saved_state_retention_enabled_at
+    FROM projects
+    WHERE id = ?
+  `).get(resolvedProjectId);
+  const counts = getSavedStateCounts(resolvedProjectId);
+  return {
+    status: project?.saved_state_retention_enabled_at ? "active" : "retention_pending",
+    enabledAt: project?.saved_state_retention_enabled_at ?? null,
+    ordinaryLimit: SAVED_STATE_ORDINARY_LIMIT,
+    pinnedLimit: SAVED_STATE_PINNED_LIMIT,
+    ...counts,
+  };
+};
+
+const getSavedStateCatalog = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const items = db
+    .prepare(`
+      SELECT id, name, created_at, is_pinned, pinned_at
+      FROM saved_states
+      WHERE project_id = ?
+      ORDER BY created_at DESC, id DESC
+    `)
     .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      createdAt: row.created_at,
-    }));
+    .map(mapSavedStateSummary);
+  return { items, policy: getSavedStatePolicy(resolvedProjectId) };
+};
+
+const listSavedStates = (projectId) => getSavedStateCatalog(projectId).items;
+
+const getOldestSavedState = (resolvedProjectId, isPinned, excludeId = null) => {
+  const exclusionSql = excludeId ? " AND id <> ?" : "";
+  const params = excludeId
+    ? [resolvedProjectId, isPinned ? 1 : 0, excludeId]
+    : [resolvedProjectId, isPinned ? 1 : 0];
+  return db.prepare(`
+    SELECT id, name, created_at, is_pinned, pinned_at
+    FROM saved_states
+    WHERE project_id = ? AND is_pinned = ?${exclusionSql}
+    ORDER BY created_at ASC, id ASC
+    LIMIT 1
+  `).get(...params);
+};
+
+const assertActiveSavedStatePolicyInvariant = (resolvedProjectId) => {
+  const policy = getSavedStatePolicy(resolvedProjectId);
+  if (
+    policy.status === "active" &&
+    (policy.ordinaryCount > SAVED_STATE_ORDINARY_LIMIT ||
+      policy.pinnedCount > SAVED_STATE_PINNED_LIMIT ||
+      policy.totalCount > SAVED_STATE_ORDINARY_LIMIT + SAVED_STATE_PINNED_LIMIT)
+  ) {
+    throw createSavedStatePolicyError(
+      "SAVED_STATE_RETENTION_INVARIANT",
+      "Лимит сохранений нарушен. Автоматическое удаление остановлено.",
+      { policy }
+    );
+  }
+  return policy;
 };
 
 const saveNamedState = (name, state, projectId) => {
   if (!name) {
     throw new Error("Missing name or state payload.");
   }
-  assertProjectWritable(projectId);
-  touchProjectUpdatedAt(projectId);
   const id = `save-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
@@ -4309,13 +4441,227 @@ const saveNamedState = (name, state, projectId) => {
   if (!workspace) {
     throw new Error("Missing name or state payload.");
   }
-  db.prepare(
-    `
-      INSERT INTO saved_states (id, project_id, name, created_at, payload)
-      VALUES (?, ?, ?, ?, ?)
-    `
-  ).run(id, resolvedProjectId, String(name), createdAt, toJson(workspace, {}));
-  return { id, name: String(name), createdAt };
+  const payload = toJson(workspace, {});
+
+  const transaction = db.transaction(() => {
+    const project = db.prepare(`
+      SELECT archived_at, saved_state_retention_enabled_at
+      FROM projects
+      WHERE id = ?
+    `).get(resolvedProjectId);
+    if (!project) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_PROJECT_NOT_FOUND",
+        "Project not found."
+      );
+    }
+    if (project.archived_at !== null) {
+      throw new Error("Project is archived.");
+    }
+
+    const policyBefore = assertActiveSavedStatePolicyInvariant(resolvedProjectId);
+    db.prepare(`
+      INSERT INTO saved_states (
+        id, project_id, name, created_at, payload, is_pinned, pinned_at
+      ) VALUES (?, ?, ?, ?, ?, 0, NULL)
+    `).run(id, resolvedProjectId, String(name), createdAt, payload);
+
+    let replacedItem = null;
+    if (
+      project.saved_state_retention_enabled_at &&
+      policyBefore.ordinaryCount === SAVED_STATE_ORDINARY_LIMIT
+    ) {
+      const oldestOrdinary = getOldestSavedState(resolvedProjectId, false, id);
+      if (!oldestOrdinary) {
+        throw createSavedStatePolicyError(
+          "SAVED_STATE_RETENTION_INVARIANT",
+          "Не удалось определить старейшее обычное сохранение. Операция отменена."
+        );
+      }
+      const deleted = db.prepare(
+        "DELETE FROM saved_states WHERE project_id = ? AND id = ? AND is_pinned = 0"
+      ).run(resolvedProjectId, oldestOrdinary.id);
+      if (deleted.changes !== 1) {
+        throw createSavedStatePolicyError(
+          "SAVED_STATE_RETENTION_CONFLICT",
+          "Список сохранений изменился. Операция отменена."
+        );
+      }
+      replacedItem = mapSavedStateSummary(oldestOrdinary);
+    }
+
+    touchProjectUpdatedAt(resolvedProjectId);
+    const policy = assertActiveSavedStatePolicyInvariant(resolvedProjectId);
+    return {
+      item: { id, name: String(name), createdAt, isPinned: false, pinnedAt: null },
+      replacedItem,
+      policy,
+    };
+  });
+
+  const result = transaction();
+  return { ...result.item, replacedItem: result.replacedItem, policy: result.policy };
+};
+
+const setSavedStatePinned = (id, pinned, projectId, options = {}) => {
+  if (!id || typeof pinned !== "boolean") {
+    throw createSavedStatePolicyError(
+      "SAVED_STATE_INVALID_PIN_REQUEST",
+      "Нужно указать сохранение и новое состояние закрепления."
+    );
+  }
+  const resolvedProjectId = resolveProjectId(projectId);
+  const transaction = db.transaction(() => {
+    const target = db.prepare(`
+      SELECT id, name, created_at, is_pinned, pinned_at
+      FROM saved_states
+      WHERE project_id = ? AND id = ?
+    `).get(resolvedProjectId, id);
+    if (!target) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_NOT_FOUND",
+        "Saved state not found."
+      );
+    }
+    if ((Number(target.is_pinned) === 1) === pinned) {
+      return {
+        item: mapSavedStateSummary(target),
+        displacedItem: null,
+        deletedItem: null,
+        policy: getSavedStatePolicy(resolvedProjectId),
+      };
+    }
+
+    const policyBefore = assertActiveSavedStatePolicyInvariant(resolvedProjectId);
+    let displacedItem = null;
+    let deletedItem = null;
+
+    if (pinned) {
+      if (policyBefore.pinnedCount >= SAVED_STATE_PINNED_LIMIT) {
+        const oldestPinned = getOldestSavedState(resolvedProjectId, true);
+        if (!options.replaceOldestPinned) {
+          throw createSavedStatePolicyError(
+            "SAVED_STATE_PIN_LIMIT",
+            "Уже закреплено 10 сохранений.",
+            { oldestPinned: mapSavedStateSummary(oldestPinned), policy: policyBefore }
+          );
+        }
+        if (!oldestPinned || options.expectedOldestPinnedId !== oldestPinned.id) {
+          throw createSavedStatePolicyError(
+            "SAVED_STATE_RETENTION_CONFLICT",
+            "Список закреплённых сохранений изменился. Повторите действие.",
+            { oldestPinned: mapSavedStateSummary(oldestPinned), policy: policyBefore }
+          );
+        }
+        db.prepare(`
+          UPDATE saved_states
+          SET is_pinned = 0, pinned_at = NULL
+          WHERE project_id = ? AND id = ? AND is_pinned = 1
+        `).run(resolvedProjectId, oldestPinned.id);
+        displacedItem = { ...mapSavedStateSummary(oldestPinned), isPinned: false, pinnedAt: null };
+      }
+      const pinnedAt = new Date().toISOString();
+      const updated = db.prepare(`
+        UPDATE saved_states
+        SET is_pinned = 1, pinned_at = ?
+        WHERE project_id = ? AND id = ? AND is_pinned = 0
+      `).run(pinnedAt, resolvedProjectId, id);
+      if (updated.changes !== 1) {
+        throw createSavedStatePolicyError(
+          "SAVED_STATE_RETENTION_CONFLICT",
+          "Сохранение изменилось. Повторите действие."
+        );
+      }
+    } else {
+      if (
+        policyBefore.status === "active" &&
+        policyBefore.ordinaryCount >= SAVED_STATE_ORDINARY_LIMIT
+      ) {
+        const oldestOrdinary = getOldestSavedState(resolvedProjectId, false);
+        if (!options.deleteOldestOrdinary) {
+          throw createSavedStatePolicyError(
+            "SAVED_STATE_UNPIN_REQUIRES_DELETE",
+            "Снятие закрепления превысит лимит обычных сохранений.",
+            { oldestOrdinary: mapSavedStateSummary(oldestOrdinary), policy: policyBefore }
+          );
+        }
+        if (!oldestOrdinary || options.expectedDeleteId !== oldestOrdinary.id) {
+          throw createSavedStatePolicyError(
+            "SAVED_STATE_RETENTION_CONFLICT",
+            "Список обычных сохранений изменился. Повторите действие.",
+            { oldestOrdinary: mapSavedStateSummary(oldestOrdinary), policy: policyBefore }
+          );
+        }
+        const deleted = db.prepare(
+          "DELETE FROM saved_states WHERE project_id = ? AND id = ? AND is_pinned = 0"
+        ).run(resolvedProjectId, oldestOrdinary.id);
+        if (deleted.changes !== 1) {
+          throw createSavedStatePolicyError(
+            "SAVED_STATE_RETENTION_CONFLICT",
+            "Список обычных сохранений изменился. Повторите действие."
+          );
+        }
+        deletedItem = mapSavedStateSummary(oldestOrdinary);
+      }
+      const updated = db.prepare(`
+        UPDATE saved_states
+        SET is_pinned = 0, pinned_at = NULL
+        WHERE project_id = ? AND id = ? AND is_pinned = 1
+      `).run(resolvedProjectId, id);
+      if (updated.changes !== 1) {
+        throw createSavedStatePolicyError(
+          "SAVED_STATE_RETENTION_CONFLICT",
+          "Сохранение изменилось. Повторите действие."
+        );
+      }
+    }
+
+    touchProjectUpdatedAt(resolvedProjectId);
+    const item = db.prepare(`
+      SELECT id, name, created_at, is_pinned, pinned_at
+      FROM saved_states
+      WHERE project_id = ? AND id = ?
+    `).get(resolvedProjectId, id);
+    return {
+      item: mapSavedStateSummary(item),
+      displacedItem,
+      deletedItem,
+      policy: assertActiveSavedStatePolicyInvariant(resolvedProjectId),
+    };
+  });
+  return transaction();
+};
+
+const deleteSavedState = (id, projectId) => {
+  if (!id) {
+    throw createSavedStatePolicyError("SAVED_STATE_NOT_FOUND", "Saved state not found.");
+  }
+  const resolvedProjectId = resolveProjectId(projectId);
+  const transaction = db.transaction(() => {
+    const target = db.prepare(`
+      SELECT id, name, created_at, is_pinned, pinned_at
+      FROM saved_states
+      WHERE project_id = ? AND id = ?
+    `).get(resolvedProjectId, id);
+    if (!target) {
+      throw createSavedStatePolicyError("SAVED_STATE_NOT_FOUND", "Saved state not found.");
+    }
+    const deleted = db.prepare(
+      "DELETE FROM saved_states WHERE project_id = ? AND id = ?"
+    ).run(resolvedProjectId, id);
+    if (deleted.changes !== 1) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_RETENTION_CONFLICT",
+        "Сохранение изменилось. Повторите действие."
+      );
+    }
+    touchProjectUpdatedAt(resolvedProjectId);
+    return {
+      deletedItem: mapSavedStateSummary(target),
+      policy: assertActiveSavedStatePolicyInvariant(resolvedProjectId),
+    };
+  });
+  return transaction();
 };
 
 const loadSavedState = (id, projectId) => {
@@ -4528,7 +4874,11 @@ module.exports = {
   validateProjectWorkspacePayload,
   restoreProjectWorkspace,
   listSavedStates,
+  getSavedStateCatalog,
+  getSavedStatePolicy,
   saveNamedState,
+  setSavedStatePinned,
+  deleteSavedState,
   loadSavedState,
   listScenarios,
   getScenario,

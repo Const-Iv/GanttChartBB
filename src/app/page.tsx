@@ -15,6 +15,7 @@ import {
   GripVertical,
   Filter,
   Save,
+  Pin,
 } from "lucide-react";
 import {
   useState,
@@ -82,6 +83,7 @@ import {
 } from "@/lib/initialState";
 import {
   createSavedState,
+  deleteSavedState,
   createPlanBaseline,
   listSavedStates,
   listPlanBaselines,
@@ -105,12 +107,15 @@ import {
   deleteScenario,
   cloneScenario,
   listProjects,
+  setSavedStatePin,
+  SavedStateClientError,
 } from "@/lib/api";
 import type {
   AssignmentKey,
   PlanBaselineSummary,
   ProjectChangesInput,
   ProjectSummary,
+  SavedStatePolicy,
   SavedStateSummary,
   ScenarioSummary,
 } from "@/lib/api";
@@ -684,6 +689,43 @@ type CrewHistoryKind = "load" | "rate" | "payment";
 type AppTab = HistoryTab;
 
 type WorkspaceSaveStatus = "saved" | "dirty" | "saving" | "error" | "conflict";
+
+type SavedStateBoundaryPrompt =
+  | {
+      kind: "replace-oldest-pin";
+      target: SavedStateSummary;
+      candidate: SavedStateSummary;
+    }
+  | {
+      kind: "unpin-delete-oldest";
+      target: SavedStateSummary;
+      candidate: SavedStateSummary;
+    }
+  | {
+      kind: "delete";
+      target: SavedStateSummary;
+    };
+
+const DEFAULT_SAVED_STATE_POLICY: SavedStatePolicy = {
+  status: "retention_pending",
+  enabledAt: null,
+  ordinaryLimit: 20,
+  pinnedLimit: 10,
+  ordinaryCount: 0,
+  pinnedCount: 0,
+  totalCount: 0,
+};
+
+const isSavedStateSummary = (value: unknown): value is SavedStateSummary => {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<SavedStateSummary>;
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.name === "string" &&
+    typeof candidate.createdAt === "string" &&
+    typeof candidate.isPinned === "boolean"
+  );
+};
 
 const createAutosaveChangeId = () =>
   globalThis.crypto?.randomUUID?.() ?? `autosave-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -1779,6 +1821,12 @@ function ProjectApp() {
   const [saveNameDraft, setSaveNameDraft] = useState("");
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
+  const [savedStatePolicy, setSavedStatePolicy] = useState<SavedStatePolicy>(DEFAULT_SAVED_STATE_POLICY);
+  const [savedStateFeedback, setSavedStateFeedback] = useState<{
+    kind: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [savedStateBoundaryPrompt, setSavedStateBoundaryPrompt] = useState<SavedStateBoundaryPrompt | null>(null);
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
   // Plan baselines (Plan-vs-Fact)
   const [planBaselines, setPlanBaselines] = useState<PlanBaselineSummary[]>([]);
@@ -3788,8 +3836,18 @@ function ProjectApp() {
   };
 
   const refreshSavedStates = useCallback(async () => {
-    const items = await listSavedStates(projectId);
-    setSavedStates(items);
+    try {
+      const catalog = await listSavedStates(projectId);
+      setSavedStates(catalog.items);
+      setSavedStatePolicy(catalog.policy);
+      return catalog;
+    } catch (error) {
+      setSavedStateFeedback({
+        kind: "error",
+        message: error instanceof Error ? error.message : "Не удалось загрузить список сохранений.",
+      });
+      return null;
+    }
   }, [projectId]);
 
   const refreshPlanBaselines = useCallback(async () => {
@@ -6748,6 +6806,7 @@ function ProjectApp() {
 
   const openSaveDialog = () => {
     void runWithBusy("header-open-save-dialog", async () => {
+      setSavedStateFeedback(null);
       await refreshSavedStates();
       setSavedStateDateFilter("");
       setSaveNameDraft("");
@@ -6757,6 +6816,7 @@ function ProjectApp() {
 
   const openLoadDialog = () => {
     void runWithBusy("header-open-load-dialog", async () => {
+      setSavedStateFeedback(null);
       await refreshSavedStates();
       setSavedStateDateFilter("");
       setLoadFileError(null);
@@ -8047,14 +8107,16 @@ function ProjectApp() {
     const trimmed = saveNameDraft.trim();
     if (!trimmed) return;
     void runWithBusy("dialog-save-state", async () => {
-      const savedStateName = buildSavedStateName(trimmed, projectName, new Date());
-      const snapshot = createSnapshot();
-      const viewState = createPersistedViewStateRef.current();
-      const acknowledgment = await saveProjectState(snapshot, viewState, projectId);
-      projectRevisionRef.current = acknowledgment.projectRevision;
-      viewRevisionRef.current = acknowledgment.viewRevision;
-      const saved = await createSavedState(savedStateName, projectId);
-      if (saved) {
+      setSavedStateFeedback(null);
+      try {
+        const savedStateName = buildSavedStateName(trimmed, projectName, new Date());
+        const snapshot = createSnapshot();
+        const viewState = createPersistedViewStateRef.current();
+        const acknowledgment = await saveProjectState(snapshot, viewState, projectId);
+        projectRevisionRef.current = acknowledgment.projectRevision;
+        viewRevisionRef.current = acknowledgment.viewRevision;
+        const result = await createSavedState(savedStateName, projectId);
+        setSavedStatePolicy(result.policy);
         const refreshedState = await loadProjectState(projectId);
         if (refreshedState) {
           projectRevisionRef.current = refreshedState.revision.projectRevision;
@@ -8063,28 +8125,133 @@ function ProjectApp() {
         await refreshSavedStates();
         setSaveNameDraft("");
         setSavedStateDateFilter("");
+        setSavedStateFeedback({
+          kind: "success",
+          message: result.replacedItem
+            ? `Сохранено. Заменён самый старый снимок «${result.replacedItem.name}».`
+            : "Состояние проекта сохранено.",
+        });
+      } catch (error) {
+        setSavedStateFeedback({
+          kind: "error",
+          message: error instanceof Error ? error.message : "Не удалось сохранить состояние проекта.",
+        });
+      }
+    });
+  };
+
+  const handleSavedStatePin = (item: SavedStateSummary) => {
+    void runWithBusy(`dialog-pin-saved-state:${item.id}`, async () => {
+      setSavedStateFeedback(null);
+      try {
+        const result = await setSavedStatePin(item.id, !item.isPinned, projectId);
+        setSavedStatePolicy(result.policy);
+        await refreshSavedStates();
+        setSavedStateFeedback({
+          kind: "success",
+          message: result.item.isPinned ? "Сохранение закреплено." : "Закрепление снято.",
+        });
+      } catch (error) {
+        if (error instanceof SavedStateClientError) {
+          const oldestPinned = error.details?.oldestPinned;
+          if (error.code === "SAVED_STATE_PIN_LIMIT" && isSavedStateSummary(oldestPinned)) {
+            setSavedStateBoundaryPrompt({
+              kind: "replace-oldest-pin",
+              target: item,
+              candidate: oldestPinned,
+            });
+            return;
+          }
+          const oldestOrdinary = error.details?.oldestOrdinary;
+          if (
+            error.code === "SAVED_STATE_UNPIN_REQUIRES_DELETE" &&
+            isSavedStateSummary(oldestOrdinary)
+          ) {
+            setSavedStateBoundaryPrompt({
+              kind: "unpin-delete-oldest",
+              target: item,
+              candidate: oldestOrdinary,
+            });
+            return;
+          }
+        }
+        setSavedStateFeedback({
+          kind: "error",
+          message: error instanceof Error ? error.message : "Не удалось изменить закрепление.",
+        });
+      }
+    });
+  };
+
+  const confirmSavedStateBoundary = () => {
+    const prompt = savedStateBoundaryPrompt;
+    if (!prompt) return;
+    void runWithBusy("dialog-confirm-saved-state-boundary", async () => {
+      setSavedStateFeedback(null);
+      try {
+        if (prompt.kind === "delete") {
+          const result = await deleteSavedState(prompt.target.id, projectId);
+          setSavedStatePolicy(result.policy);
+          setSavedStateFeedback({ kind: "success", message: "Сохранение удалено." });
+        } else if (prompt.kind === "replace-oldest-pin") {
+          const result = await setSavedStatePin(prompt.target.id, true, projectId, {
+            replaceOldestPinned: true,
+            expectedOldestPinnedId: prompt.candidate.id,
+          });
+          setSavedStatePolicy(result.policy);
+          setSavedStateFeedback({
+            kind: "success",
+            message: `Сохранение закреплено вместо «${prompt.candidate.name}».`,
+          });
+        } else {
+          const result = await setSavedStatePin(prompt.target.id, false, projectId, {
+            deleteOldestOrdinary: true,
+            expectedDeleteId: prompt.candidate.id,
+          });
+          setSavedStatePolicy(result.policy);
+          setSavedStateFeedback({
+            kind: "success",
+            message: `Закрепление снято; удалён снимок «${prompt.candidate.name}».`,
+          });
+        }
+        setSavedStateBoundaryPrompt(null);
+        await refreshSavedStates();
+      } catch (error) {
+        setSavedStateBoundaryPrompt(null);
+        await refreshSavedStates();
+        setSavedStateFeedback({
+          kind: "error",
+          message: error instanceof Error ? error.message : "Список сохранений изменился. Повторите действие.",
+        });
       }
     });
   };
 
   const handleLoadState = async (id: string) => {
-    const loaded = await loadSavedState(id, projectId);
-    if (!loaded) return;
-    if (hasProjectData) {
-      setPendingLoadAction({
-        payload: loaded,
-        label: "Загрузка сохранения заменит текущие данные проекта.",
+    setSavedStateFeedback(null);
+    try {
+      const loaded = await loadSavedState(id, projectId);
+      if (hasProjectData) {
+        setPendingLoadAction({
+          payload: loaded,
+          label: "Загрузка сохранения заменит текущие данные проекта.",
+        });
+        setPendingLoadError(null);
+        setLoadDialogOpen(false);
+        return;
+      }
+      const restored = await restoreWorkspacePayloadAndReload(loaded);
+      if (restored.ok) {
+        setLoadDialogOpen(false);
+        return;
+      }
+      setLoadFileError(restored.error);
+    } catch (error) {
+      setSavedStateFeedback({
+        kind: "error",
+        message: error instanceof Error ? error.message : "Не удалось загрузить сохранение.",
       });
-      setPendingLoadError(null);
-      setLoadDialogOpen(false);
-      return;
     }
-    const restored = await restoreWorkspacePayloadAndReload(loaded);
-    if (restored.ok) {
-      setLoadDialogOpen(false);
-      return;
-    }
-    setLoadFileError(restored.error);
   };
 
   const handleLoadFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -8148,9 +8315,20 @@ function ProjectApp() {
   };
 
   const handleDownloadSavedState = async (id: string, name: string) => {
-    const payload = await loadSavedState(id, projectId);
-    if (!payload) return;
-    downloadJsonFile(payload, name);
+    setSavedStateFeedback(null);
+    try {
+      const payload = await loadSavedState(id, projectId);
+      downloadJsonFile(payload, name);
+    } catch (error) {
+      setSavedStateFeedback({
+        kind: "error",
+        message: error instanceof Error ? error.message : "Не удалось скачать сохранение.",
+      });
+    }
+  };
+
+  const requestDeleteSavedState = (item: SavedStateSummary) => {
+    setSavedStateBoundaryPrompt({ kind: "delete", target: item });
   };
 
   const handleCreateNewProject = () => {
@@ -26595,7 +26773,28 @@ function ProjectApp() {
             <div className="mt-4 border-t border-brand-gray/60 pt-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-semibold text-brand-black">Сохранения проекта</span>
+                <div className="flex items-center gap-2 text-[10px] text-brand-black/60">
+                  <span>Обычные {savedStatePolicy.ordinaryCount}/{savedStatePolicy.ordinaryLimit}</span>
+                  <span>Закреплённые {savedStatePolicy.pinnedCount}/{savedStatePolicy.pinnedLimit}</span>
+                </div>
               </div>
+              {savedStatePolicy.status === "retention_pending" && (
+                <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-800">
+                  Для существующего проекта лимит ещё не активирован; текущие снимки не удаляются автоматически.
+                </div>
+              )}
+              {savedStateFeedback && (
+                <div
+                  role={savedStateFeedback.kind === "error" ? "alert" : "status"}
+                  className={`mb-2 rounded border px-2 py-1 text-[10px] ${
+                    savedStateFeedback.kind === "error"
+                      ? "border-red-200 bg-red-50 text-red-700"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  }`}
+                >
+                  {savedStateFeedback.message}
+                </div>
+              )}
               <div className="mb-2 flex items-center gap-2 text-[10px] text-brand-black/60">
                 <span>Фильтр по дате</span>
                 <InlineDatePicker
@@ -26620,25 +26819,49 @@ function ProjectApp() {
               <div className="max-h-64 overflow-y-auto rounded-md border border-brand-gray">
                 {filteredSavedStates.map(item => (
                   <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
-                    <div>
-                      <div className="text-xs text-brand-black">{item.name}</div>
+                    <div className="min-w-0 flex-1 pr-2">
+                      <div className="truncate text-xs text-brand-black">{item.name}</div>
                       <div className="text-[10px] text-brand-black/60">
                         {formatDateTimeStamp(new Date(item.createdAt))}
                       </div>
                     </div>
-                    <button
-                      onClick={() => {
-                        void runWithBusy(`dialog-download-saved-state:${item.id}`, async () => {
-                          await handleDownloadSavedState(item.id, item.name);
-                        });
-                      }}
-                      disabled={isActionBusy(`dialog-download-saved-state:${item.id}`)}
-                      aria-busy={isActionBusy(`dialog-download-saved-state:${item.id}`)}
-                      className={`inline-flex items-center gap-2 px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-download-saved-state:${item.id}`))}`}
-                    >
-                      {renderBusySpinner(isActionBusy(`dialog-download-saved-state:${item.id}`), "h-3 w-3")}
-                      <span>Скачать</span>
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSavedStatePin(item)}
+                        disabled={isActionBusy(`dialog-pin-saved-state:${item.id}`)}
+                        aria-label={item.isPinned ? `Снять закрепление «${item.name}»` : `Закрепить «${item.name}»`}
+                        aria-pressed={item.isPinned}
+                        title={item.isPinned ? "Снять закрепление" : "Закрепить"}
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded border bg-white hover:bg-brand-yellow/10 disabled:opacity-50 ${
+                          item.isPinned ? "border-brand-yellow text-brand-black" : "border-brand-gray text-brand-black/45"
+                        }`}
+                      >
+                        <Pin className="h-3.5 w-3.5" fill={item.isPinned ? "currentColor" : "none"} />
+                      </button>
+                      <button
+                        onClick={() => {
+                          void runWithBusy(`dialog-download-saved-state:${item.id}`, async () => {
+                            await handleDownloadSavedState(item.id, item.name);
+                          });
+                        }}
+                        disabled={isActionBusy(`dialog-download-saved-state:${item.id}`)}
+                        aria-busy={isActionBusy(`dialog-download-saved-state:${item.id}`)}
+                        className={`inline-flex items-center gap-2 px-2 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-download-saved-state:${item.id}`))}`}
+                      >
+                        {renderBusySpinner(isActionBusy(`dialog-download-saved-state:${item.id}`), "h-3 w-3")}
+                        <span>Скачать</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => requestDeleteSavedState(item)}
+                        aria-label={`Удалить сохранение «${item.name}»`}
+                        title="Удалить сохранение"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-gray bg-white text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
                 {filteredSavedStates.length === 0 && (
@@ -26664,6 +26887,27 @@ function ProjectApp() {
                 Закрыть
               </button>
             </div>
+            <div className="mb-2 flex items-center gap-2 text-[10px] text-brand-black/60">
+              <span>Обычные {savedStatePolicy.ordinaryCount}/{savedStatePolicy.ordinaryLimit}</span>
+              <span>Закреплённые {savedStatePolicy.pinnedCount}/{savedStatePolicy.pinnedLimit}</span>
+            </div>
+            {savedStatePolicy.status === "retention_pending" && (
+              <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-800">
+                Лимит ещё не активирован; текущие снимки не удаляются автоматически.
+              </div>
+            )}
+            {savedStateFeedback && (
+              <div
+                role={savedStateFeedback.kind === "error" ? "alert" : "status"}
+                className={`mb-2 rounded border px-2 py-1 text-[10px] ${
+                  savedStateFeedback.kind === "error"
+                    ? "border-red-200 bg-red-50 text-red-700"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                {savedStateFeedback.message}
+              </div>
+            )}
             <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
               <input
                 ref={loadFileInputRef}
@@ -26705,25 +26949,49 @@ function ProjectApp() {
             <div className="max-h-72 overflow-y-auto rounded-md border border-brand-gray">
               {filteredSavedStates.map(item => (
                 <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
-                  <div>
-                    <div className="text-xs text-brand-black">{item.name}</div>
+                  <div className="min-w-0 flex-1 pr-2">
+                    <div className="truncate text-xs text-brand-black">{item.name}</div>
                     <div className="text-[10px] text-brand-black/60">
                       {formatDateTimeStamp(new Date(item.createdAt))}
                     </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      void runWithBusy(`dialog-load-saved-state:${item.id}`, async () => {
-                        await handleLoadState(item.id);
-                      });
-                    }}
-                    disabled={isActionBusy(`dialog-load-saved-state:${item.id}`)}
-                    aria-busy={isActionBusy(`dialog-load-saved-state:${item.id}`)}
-                    className={`inline-flex items-center gap-2 px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-load-saved-state:${item.id}`))}`}
-                  >
-                    {renderBusySpinner(isActionBusy(`dialog-load-saved-state:${item.id}`), "h-3 w-3")}
-                    <span>Load</span>
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleSavedStatePin(item)}
+                      disabled={isActionBusy(`dialog-pin-saved-state:${item.id}`)}
+                      aria-label={item.isPinned ? `Снять закрепление «${item.name}»` : `Закрепить «${item.name}»`}
+                      aria-pressed={item.isPinned}
+                      title={item.isPinned ? "Снять закрепление" : "Закрепить"}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded border bg-white hover:bg-brand-yellow/10 disabled:opacity-50 ${
+                        item.isPinned ? "border-brand-yellow text-brand-black" : "border-brand-gray text-brand-black/45"
+                      }`}
+                    >
+                      <Pin className="h-3.5 w-3.5" fill={item.isPinned ? "currentColor" : "none"} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        void runWithBusy(`dialog-load-saved-state:${item.id}`, async () => {
+                          await handleLoadState(item.id);
+                        });
+                      }}
+                      disabled={isActionBusy(`dialog-load-saved-state:${item.id}`)}
+                      aria-busy={isActionBusy(`dialog-load-saved-state:${item.id}`)}
+                      className={`inline-flex items-center gap-2 px-2 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-load-saved-state:${item.id}`))}`}
+                    >
+                      {renderBusySpinner(isActionBusy(`dialog-load-saved-state:${item.id}`), "h-3 w-3")}
+                      <span>Load</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => requestDeleteSavedState(item)}
+                      aria-label={`Удалить сохранение «${item.name}»`}
+                      title="Удалить сохранение"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-gray bg-white text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
               {filteredSavedStates.length === 0 && (
@@ -26731,6 +26999,113 @@ function ProjectApp() {
                   Нет сохраненных состояний
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {savedStateBoundaryPrompt && (
+        <div className="fixed inset-0 z-[2100] flex items-center justify-center bg-black/45">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="saved-state-boundary-title"
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                !isActionBusy("dialog-confirm-saved-state-boundary")
+              ) {
+                setSavedStateBoundaryPrompt(null);
+              }
+            }}
+            className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span id="saved-state-boundary-title" className="text-sm font-semibold text-brand-black">
+                {savedStateBoundaryPrompt.kind === "replace-oldest-pin"
+                  ? "Лимит закреплений достигнут"
+                  : savedStateBoundaryPrompt.kind === "unpin-delete-oldest"
+                    ? "Снять закрепление"
+                    : "Удалить сохранение"}
+              </span>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setSavedStateBoundaryPrompt(null)}
+                disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
+                className="text-xs text-brand-black/60 hover:text-brand-black disabled:opacity-50"
+              >
+                Закрыть
+              </button>
+            </div>
+
+            {savedStateBoundaryPrompt.kind === "replace-oldest-pin" && (
+              <>
+                <p className="mb-3 text-xs text-brand-black/70">
+                  Уже закреплено {savedStatePolicy.pinnedLimit} сохранений. Можно закрепить
+                  «{savedStateBoundaryPrompt.target.name}» вместо самого старого закреплённого.
+                  Ни один снимок не будет удалён.
+                </p>
+                <div className="mb-4 rounded border border-brand-gray bg-brand-gray/10 p-3 text-xs text-brand-black/75">
+                  <div className="font-medium">Будет откреплено: {savedStateBoundaryPrompt.candidate.name}</div>
+                  <div className="mt-1 text-[10px] text-brand-black/55">
+                    {formatDateTimeStamp(new Date(savedStateBoundaryPrompt.candidate.createdAt))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {savedStateBoundaryPrompt.kind === "unpin-delete-oldest" && (
+              <>
+                <p className="mb-3 text-xs text-brand-black/70">
+                  После снятия закрепления обычных снимков стало бы больше {savedStatePolicy.ordinaryLimit}.
+                  Для продолжения нужно удалить указанный самый старый обычный снимок.
+                </p>
+                <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  <div className="font-medium">Будет удалено: {savedStateBoundaryPrompt.candidate.name}</div>
+                  <div className="mt-1 text-[10px] text-red-600">
+                    {formatDateTimeStamp(new Date(savedStateBoundaryPrompt.candidate.createdAt))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {savedStateBoundaryPrompt.kind === "delete" && (
+              <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                Сохранение «{savedStateBoundaryPrompt.target.name}» будет удалено без возможности
+                восстановить его из интерфейса.
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSavedStateBoundaryPrompt(null)}
+                disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
+                className="rounded-md border border-brand-gray bg-white px-3 py-1.5 text-xs text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+              >
+                {savedStateBoundaryPrompt.kind === "replace-oldest-pin" ? "Отказаться" : "Отмена"}
+              </button>
+              <button
+                type="button"
+                onClick={confirmSavedStateBoundary}
+                disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
+                aria-busy={isActionBusy("dialog-confirm-saved-state-boundary")}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                  savedStateBoundaryPrompt.kind === "replace-oldest-pin"
+                    ? "bg-brand-yellow text-brand-black"
+                    : "bg-red-600 text-white hover:bg-red-700"
+                }${busyButtonClassName(isActionBusy("dialog-confirm-saved-state-boundary"))}`}
+              >
+                {renderBusySpinner(isActionBusy("dialog-confirm-saved-state-boundary"), "h-3 w-3")}
+                <span>
+                  {savedStateBoundaryPrompt.kind === "replace-oldest-pin"
+                    ? "Закрепить вместо самого старого"
+                    : savedStateBoundaryPrompt.kind === "unpin-delete-oldest"
+                      ? "Снять закрепление и удалить снимок"
+                      : "Удалить сохранение"}
+                </span>
+              </button>
             </div>
           </div>
         </div>

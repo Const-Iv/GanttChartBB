@@ -21,6 +21,25 @@ const PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID = "20260518_projects_reporting_ti
 const ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID = "20260723_assignments_actual_provenance";
 const FACT_NATURAL_KEY_GUARDS_MIGRATION_ID = "20260723_fact_natural_key_guards";
 const TIME_DOCTOR_CONNECTIONS_MIGRATION_ID = "20260729_time_doctor_connections";
+const SAVED_STATE_RETENTION_MIGRATION_ID = "20260730_saved_state_retention_20_10";
+const PRE_RETENTION_MIGRATION_IDS = [
+  LEGACY_MIGRATION_ID,
+  PLANNED_DAILY_HOURS_MIGRATION_ID,
+  LEGACY_REPAIR_MIGRATION_ID,
+  TASKS_IS_MILESTONE_MIGRATION_ID,
+  PERIOD_PLAN_VERSIONS_MIGRATION_ID,
+  PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID,
+  PROJECTS_WEEKLY_FIELDS_MIGRATION_ID,
+  PROJECTS_VIEW_STATE_MIGRATION_ID,
+  RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID,
+  "20260422_scenarios_planning_constraint",
+  "20260518_period_replans",
+  PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID,
+  "20260723_project_write_revisions",
+  ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID,
+  FACT_NATURAL_KEY_GUARDS_MIGRATION_ID,
+  TIME_DOCTOR_CONNECTIONS_MIGRATION_ID,
+];
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -120,6 +139,62 @@ const createLegacyAppliedDbWithGlobalPlanBaselinesKey = () => {
     "Legacy baseline",
     "2026-03-24T08:00:00.000Z",
     JSON.stringify({ projectName: "Legacy baseline" })
+  );
+  db.close();
+};
+
+const createPreRetentionDbWithSavedStates = () => {
+  if (fs.existsSync(dbPath)) {
+    fs.unlinkSync(dbPath);
+  }
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE schema_migrations (
+      id TEXT PRIMARY KEY,
+      description TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+    CREATE TABLE projects (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      start_date TEXT,
+      archived_at TEXT,
+      updated_at TEXT
+    );
+    CREATE TABLE saved_states (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL
+    );
+  `);
+  const insertMigration = db.prepare(
+    "INSERT INTO schema_migrations (id, description, applied_at) VALUES (?, ?, ?)"
+  );
+  PRE_RETENTION_MIGRATION_IDS.forEach((id) => {
+    insertMigration.run(id, id, "2026-07-29T00:00:00.000Z");
+  });
+  db.prepare(
+    "INSERT INTO projects (id, name, start_date, archived_at, updated_at) VALUES (?, ?, ?, NULL, ?)"
+  ).run("legacy-retention-project", "Legacy retention", "2026-01-01", "2026-07-29T00:00:00.000Z");
+  const insertSavedState = db.prepare(
+    "INSERT INTO saved_states (id, project_id, name, created_at, payload) VALUES (?, ?, ?, ?, ?)"
+  );
+  insertSavedState.run(
+    "legacy-save-1",
+    "legacy-retention-project",
+    "Legacy 1",
+    "2026-01-01T00:00:00.000Z",
+    JSON.stringify({ marker: "preserve-1" }),
+  );
+  insertSavedState.run(
+    "legacy-save-2",
+    "legacy-retention-project",
+    "Legacy 2",
+    "2026-01-02T00:00:00.000Z",
+    JSON.stringify({ marker: "preserve-2" }),
   );
   db.close();
 };
@@ -278,6 +353,34 @@ describe("DB migrations", () => {
           "reconnect_required",
         ],
       );
+
+      const savedStateColumns = db.prepare("PRAGMA table_info(saved_states)").all();
+      assert.ok(savedStateColumns.some((column) => column.name === "is_pinned"));
+      assert.ok(savedStateColumns.some((column) => column.name === "pinned_at"));
+      const savedStateIndexes = db.prepare("PRAGMA index_list(saved_states)").all();
+      assert.ok(savedStateIndexes.some((index) => index.name === "idx_saved_states_project_created"));
+      assert.ok(savedStateIndexes.some((index) => index.name === "idx_saved_states_project_pinned_created"));
+      const listQueryPlan = db.prepare(`
+        EXPLAIN QUERY PLAN
+        SELECT id, name, created_at, is_pinned, pinned_at
+        FROM saved_states
+        WHERE project_id = ?
+        ORDER BY created_at DESC, id DESC
+      `).all("default").map((row) => row.detail).join("\n");
+      assert.match(listQueryPlan, /idx_saved_states_project_created/u);
+      const oldestQueryPlan = db.prepare(`
+        EXPLAIN QUERY PLAN
+        SELECT id, name, created_at, is_pinned, pinned_at
+        FROM saved_states
+        WHERE project_id = ? AND is_pinned = 0
+        ORDER BY created_at ASC, id ASC
+        LIMIT 1
+      `).all("default").map((row) => row.detail).join("\n");
+      assert.match(oldestQueryPlan, /idx_saved_states_project_pinned_created/u);
+      const savedStateRetentionMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(SAVED_STATE_RETENTION_MIGRATION_ID);
+      assert.ok(savedStateRetentionMigrationRow);
 
     } finally {
       db.close();
@@ -457,6 +560,44 @@ describe("DB migrations", () => {
         planBaselinesScopeRepairMigrationRow,
         "plan_baselines project-scope repair migration should be marked as applied"
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds retention metadata without deleting or activating existing saved states", () => {
+    createPreRetentionDbWithSavedStates();
+
+    const before = new Database(dbPath, { fileMustExist: true });
+    const beforeRows = before
+      .prepare("SELECT id, project_id, name, created_at, payload FROM saved_states ORDER BY id")
+      .all();
+    before.close();
+
+    const run = runInitDb();
+    assert.equal(
+      run.status,
+      0,
+      `Migration process failed: ${run.stderr || run.stdout || "unknown error"}`
+    );
+
+    const db = new Database(dbPath, { fileMustExist: true });
+    try {
+      const afterRows = db
+        .prepare("SELECT id, project_id, name, created_at, payload FROM saved_states ORDER BY id")
+        .all();
+      assert.deepEqual(afterRows, beforeRows);
+      const flags = db
+        .prepare("SELECT id, is_pinned, pinned_at FROM saved_states ORDER BY id")
+        .all();
+      assert.deepEqual(flags, [
+        { id: "legacy-save-1", is_pinned: 0, pinned_at: null },
+        { id: "legacy-save-2", is_pinned: 0, pinned_at: null },
+      ]);
+      const project = db
+        .prepare("SELECT saved_state_retention_enabled_at FROM projects WHERE id = ?")
+        .get("legacy-retention-project");
+      assert.equal(project.saved_state_retention_enabled_at, null);
     } finally {
       db.close();
     }

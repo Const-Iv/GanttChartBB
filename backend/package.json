@@ -9,7 +9,8 @@
     "db:migrate": "node src/db-cli.js migrate",
     "db:integrity-check": "node src/db-cli.js integrity-check",
     "db:backup": "node src/db-cli.js backup",
-    "db:restore": "node src/db-cli.js restore"
+    "db:restore": "node src/db-cli.js restore",
+    "db:retention": "node src/saved-state-retention-cli.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.8.0",
