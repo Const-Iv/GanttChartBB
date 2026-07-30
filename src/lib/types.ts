@@ -349,6 +349,169 @@ export interface PeriodPlanVersion extends PeriodPlanVersionSummary {
   markdown: string;
 }
 
+export type PmPlanScopeKind = "project" | "day" | "week" | "cycle" | "quarter" | "custom";
+export type PmPlanVersionStatus = "draft" | "approved" | "archived";
+
+export interface PmPlanManifestTask {
+  id: string;
+  name: string;
+  isMilestone: boolean;
+  plannedFinish: string | null;
+  plannedHours: number;
+  provenance: "approved_plan";
+}
+
+export interface PmPlanManifest {
+  schemaVersion: "pm-plan-manifest/v1";
+  scopeKind: PmPlanScopeKind;
+  scopeKey: string;
+  rangeStart: string;
+  rangeEnd: string;
+  tasks: PmPlanManifestTask[];
+  plannedHours: number;
+  plannedLaborCost: number;
+  plannedServiceCost: number;
+  scopeHash: string | null;
+}
+
+export interface PmPlanVersion {
+  id: string;
+  scopeKind: PmPlanScopeKind;
+  scopeKey: string;
+  name: string;
+  status: PmPlanVersionStatus;
+  baselineId: string;
+  rangeStart: string | null;
+  rangeEnd: string | null;
+  manifest: PmPlanManifest;
+  reason: string;
+  effectiveFrom: string | null;
+  formulaVersion: "pm-kpi/v1";
+  createdAt: string;
+  approvedAt: string | null;
+  archivedAt: string | null;
+  isCorrect: boolean;
+  isReferenced: boolean;
+}
+
+export interface PmCostLaborRow {
+  resourceId: string | null;
+  resourceLabel: string;
+  hourlyRate: number;
+  rateSource: "resource_rate" | "resource_base" | "missing";
+  rateEffectiveDate: string | null;
+  dateFrom: string;
+  dateTo: string;
+  hours: number;
+  cost: number;
+  taskCount: number;
+  sharePercent: number | null;
+  isRateOutlier: boolean;
+  hasUndatedHours: boolean;
+}
+
+export interface PmCostServiceRow {
+  id: string;
+  name: string;
+  date: string | null;
+  amount: number;
+  note: string;
+}
+
+export interface PmCostBreakdown {
+  laborHours: number;
+  laborCost: number;
+  serviceCost: number;
+  totalCost: number;
+  progressDelta: number | null;
+  costPerProgressPercent: number | null;
+  laborRows: PmCostLaborRow[];
+  serviceRows: PmCostServiceRow[];
+  attributionMethod: "approved_schedule" | "dated_actuals" | "current_weighted_progress" | "restated_by_actual_daily";
+  completeness?: "complete" | "partial" | "legacy-undated";
+  diagnostics?: { missingRateCount: number; usedLegacyUndatedHours: boolean };
+}
+
+export interface PmPlanCostBreakdownResponse {
+  versionId: string;
+  versionName: string;
+  baselineId: string;
+  scopeKind: PmPlanScopeKind;
+  scopeKey: string;
+  rangeStart: string | null;
+  rangeEnd: string | null;
+  manifestLaborCost: number;
+  manifestServiceCost: number;
+  breakdown: PmCostBreakdown;
+}
+
+export interface PmKpiMetrics {
+  formulaVersion: "pm-kpi/v1" | "pm-kpi/v2";
+  tasks: {
+    plan: number;
+    fact: number;
+    completedInPlanTaskIds: string[];
+    approvedChangeTaskIds: string[];
+    unplannedActualTaskIds: string[];
+  };
+  taskCompletionPercent: { plan: 100; fact: number | null };
+  weightedProgressPercent: number | null;
+  progress: {
+    plan: number | null;
+    fact: number | null;
+    totalProjectPlannedHours: number;
+    earnedPlannedHours: number;
+    unattributedEarnedPlannedHours: number;
+    attributionMethod: "current_weighted_progress" | "restated_by_actual_daily";
+  };
+  costPerProgressPercent: { plan: number | null; fact: number | null };
+  costBreakdown: { plan: PmCostBreakdown; fact: PmCostBreakdown };
+  totals: {
+    plannedHours: number;
+    earnedPlannedHours: number;
+    plannedLaborCost: number;
+    plannedServiceCost: number;
+    actualLaborCost: number;
+    actualServiceCost: number;
+  };
+  actualCostCompleteness: "complete" | "partial" | "legacy-undated";
+  actualCostDiagnostics: { missingRateCount: number; usedLegacyUndatedHours: boolean };
+}
+
+export type PmKpiResponse =
+  | {
+      available: false;
+      missing: string[];
+      scope: { scopeKind: PmPlanScopeKind; scopeKey: string };
+      cutoff: string;
+    }
+  | {
+      available: true;
+      scope: {
+        scopeKind: PmPlanScopeKind;
+        scopeKey: string;
+        rangeStart: string | null;
+        rangeEnd: string | null;
+      };
+      cutoff: string;
+      mode: "as-reported" | "restated";
+      metrics: PmKpiMetrics;
+      sources: {
+        taskPlan: PmKpiSource;
+        projectPlan: PmKpiSource;
+      };
+    };
+
+export interface PmKpiSource {
+  id: string;
+  name: string;
+  baselineId: string;
+  approvedAt: string | null;
+  effectiveFrom: string | null;
+  scopeHash: string | null;
+  formulaVersion: "pm-kpi/v1";
+}
+
 export type WeeklyReportSourceType = "group" | "milestone";
 
 export type WeeklyReportEntrySource = "generated" | "legacy";

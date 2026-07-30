@@ -109,6 +109,9 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
       path: "/state/resource-safety/resource-source",
       query: "?projectId=qa-contracts&targetResourceId=missing",
     },
+    { name: "pm-plans", path: "/pm-plans", query: "?projectId=qa-contracts&scopeKind=project&scopeKey=project" },
+    { name: "pm-plan-kpi", path: "/pm-plans/kpi", query: "?projectId=qa-contracts&scopeKind=project&scopeKey=project&cutoff=2026-07-30T12%3A00%3A00.000Z" },
+    { name: "pm-plan-breakdown", path: "/pm-plans/missing/breakdown", query: "?projectId=qa-contracts" },
   ];
 
   endpointCases.forEach(({ name, path: endpointPath, query }) => {

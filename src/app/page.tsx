@@ -99,7 +99,6 @@ import {
   applyPreflightedProjectWorkspaceText,
   preflightProjectWorkspaceText,
   restoreProjectWorkspace,
-  deletePlanBaseline,
   saveProjectChanges,
   saveProjectState,
   ProjectWriteError,
@@ -161,20 +160,6 @@ import {
   type PlanFactMetric,
   type PlanFactPeriodKind,
 } from "@/lib/planFactControls";
-import {
-  buildAutoPlanBaselinePrefix,
-  buildPeriodPlanFactReport,
-  buildPeriodPlanReport,
-  buildPeriodReportMarkdown,
-  buildPeriodReportTitle,
-  createAutoPlanBaselineName,
-  parsePeriodReportDayValue,
-  resolveReportRange,
-  type PeriodPlanFactReport,
-  type PeriodPlanReport,
-  type PeriodReportKind,
-  type PeriodReportRange,
-} from "@/lib/reports/periodReports";
 import {
   buildBottleneckAnalysis,
   type BottleneckAnalysisResult,
@@ -275,6 +260,8 @@ import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
 import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
+import PmKpiPanel from "@/app/_components/PmKpiPanel";
+import PmPlanGovernancePanel from "@/app/_components/PmPlanGovernancePanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -1919,9 +1906,6 @@ function ProjectApp() {
     bottleneckMode,
     bottleneckPastPeriodKind,
     bottleneckPastPeriodId,
-    periodReportKind,
-    periodReportDay,
-    periodReportPeriodId,
     selectedScenarioIds,
     comparisonBaselineScenarioId,
     comparisonTopMetric,
@@ -2038,15 +2022,6 @@ function ProjectApp() {
   }, [updateWorkspaceViewField]);
   const setBottleneckPastPeriodId = useCallback((value: React.SetStateAction<string>) => {
     updateWorkspaceViewField("bottleneckPastPeriodId", value);
-  }, [updateWorkspaceViewField]);
-  const setPeriodReportKind = useCallback((value: React.SetStateAction<PeriodReportKind>) => {
-    updateWorkspaceViewField("periodReportKind", value);
-  }, [updateWorkspaceViewField]);
-  const setPeriodReportDay = useCallback((value: React.SetStateAction<string>) => {
-    updateWorkspaceViewField("periodReportDay", value);
-  }, [updateWorkspaceViewField]);
-  const setPeriodReportPeriodId = useCallback((value: React.SetStateAction<string>) => {
-    updateWorkspaceViewField("periodReportPeriodId", value);
   }, [updateWorkspaceViewField]);
   const setSelectedScenarioIds = useCallback((value: React.SetStateAction<string[]>) => {
     updateWorkspaceViewField("selectedScenarioIds", value);
@@ -2699,13 +2674,6 @@ function ProjectApp() {
   const [analyticsResourcePopupOpen, setAnalyticsResourcePopupOpen] = useState(false);
   const [analyticsResourceDraftIds, setAnalyticsResourceDraftIds] = useState<string[]>([]);
   const [keyMetricsPeriodKind, setKeyMetricsPeriodKind] = useState<KeyMetricsPeriodKind>("week");
-  const [periodPlanReport, setPeriodPlanReport] = useState<PeriodPlanReport | null>(null);
-  const [periodPlanFactReport, setPeriodPlanFactReport] = useState<PeriodPlanFactReport | null>(null);
-  const [periodReportMarkdown, setPeriodReportMarkdown] = useState("");
-  const [periodReportMarkdownTitle, setPeriodReportMarkdownTitle] = useState("");
-  const [periodReportMarkdownOpen, setPeriodReportMarkdownOpen] = useState(false);
-  const [periodReportLoading, setPeriodReportLoading] = useState(false);
-  const [periodReportError, setPeriodReportError] = useState<string | null>(null);
   const [teamPlansPanelRevision, setTeamPlansPanelRevision] = useState(0);
 
   const mainTabs = [
@@ -4013,12 +3981,6 @@ function ProjectApp() {
     return "Без имени";
   }, []);
 
-  const formatTelegramTag = (value?: string | null) => {
-    const normalized = (value || "").trim();
-    if (!normalized) return "—";
-    return normalized.startsWith("@") ? normalized : `@${normalized}`;
-  };
-
   const getHeatmapResourceName = (resource: Resource) => {
     const firstName = resource.firstName?.trim() || "";
     const lastName = resource.lastName?.trim() || "";
@@ -4070,540 +4032,6 @@ function ProjectApp() {
       await refreshPlanBaselines();
     });
   };
-
-  const handleDeleteSelectedPlanBaseline = () => {
-    if (!selectedPlanBaselineId) return;
-    const selected = planBaselines.find(item => item.id === selectedPlanBaselineId);
-    if (selected?.immutable) {
-      setPlanBaselineError("Baseline v2 неизменяем: выберите другую версию вместо удаления истории.");
-      return;
-    }
-    void runWithBusy("analytics-delete-plan-baseline", async () => {
-      const ok = await deletePlanBaseline(selectedPlanBaselineId, projectId);
-      if (!ok) {
-        setPlanBaselineError("Не удалось удалить план.");
-        return;
-      }
-      setSelectedPlanBaselineId("");
-      setSelectedPlanBaseline(null);
-      await refreshPlanBaselines();
-    });
-  };
-
-  const renderReportRangeLabel = (range: PeriodReportRange | null) => {
-    if (!range) return "—";
-    return `${range.label} (${formatShortDateWithYear(range.startDate)} — ${formatShortDateWithYear(range.endDate)})`;
-  };
-
-  const setPeriodReportMarkdownState = (
-    mode: "plan" | "plan-fact",
-    range: PeriodReportRange,
-    planReport: PeriodPlanReport | null,
-    planFactReport: PeriodPlanFactReport | null
-  ) => {
-    const markdown = buildPeriodReportMarkdown({
-      generatedAt: new Date(),
-      mode,
-      range,
-      planReport,
-      planFactReport,
-    });
-    setPeriodReportMarkdown(markdown);
-    setPeriodReportMarkdownTitle(buildPeriodReportTitle(mode, range));
-    setPeriodReportMarkdownOpen(true);
-  };
-
-  const findLatestAutoPlanBaseline = (items: PlanBaselineSummary[], autoPrefix: string) => {
-    return (
-      items
-        .filter(item => item.name.startsWith(autoPrefix))
-        .slice()
-        .sort((a, b) => {
-          const at = Number.isFinite(new Date(a.createdAt).getTime()) ? new Date(a.createdAt).getTime() : 0;
-          const bt = Number.isFinite(new Date(b.createdAt).getTime()) ? new Date(b.createdAt).getTime() : 0;
-          if (at !== bt) return bt - at;
-          return b.id.localeCompare(a.id, "ru", { sensitivity: "base" });
-        })[0] || null
-    );
-  };
-
-  const resolveBaselineForPeriodReport = async (range: PeriodReportRange): Promise<ProjectSnapshot | null> => {
-    const autoPrefix = buildAutoPlanBaselinePrefix(range);
-    let autoBaseline = findLatestAutoPlanBaseline(planBaselines, autoPrefix);
-    if (!autoBaseline) {
-      const refreshed = await refreshPlanBaselines();
-      autoBaseline = findLatestAutoPlanBaseline(refreshed, autoPrefix);
-    }
-
-    if (autoBaseline) {
-      const loadedAuto = await loadPlanBaseline(autoBaseline.id, projectId);
-      if (loadedAuto) {
-        setSelectedPlanBaselineId(autoBaseline.id);
-        setSelectedPlanBaseline(loadedAuto);
-        return loadedAuto;
-      }
-    }
-
-    if (selectedPlanBaseline) {
-      return selectedPlanBaseline;
-    }
-
-    if (selectedPlanBaselineId) {
-      const loadedSelected = await loadPlanBaseline(selectedPlanBaselineId, projectId);
-      if (loadedSelected) {
-        setSelectedPlanBaseline(loadedSelected);
-        return loadedSelected;
-      }
-    }
-
-    return null;
-  };
-
-  const handleGeneratePeriodPlan = () => {
-    if (!selectedPeriodReportRange) {
-      setPeriodReportError("Не удалось определить период отчета.");
-      return;
-    }
-    void runWithBusy("analytics-generate-period-plan", async () => {
-      setPeriodReportLoading(true);
-      setPeriodReportError(null);
-      try {
-        const baselineName = createAutoPlanBaselineName(selectedPeriodReportRange);
-        const created = await createPlanBaseline(baselineName, currentSnapshotForAnalytics, projectId);
-        if (!created) {
-          setPeriodReportError("Не удалось зафиксировать baseline для выбранного периода.");
-          return;
-        }
-
-        setSelectedPlanBaselineId(created.id);
-        setSelectedPlanBaseline(currentSnapshotForAnalytics);
-        await refreshPlanBaselines();
-
-        const planReport = buildPeriodPlanReport({
-          baseline: currentSnapshotForAnalytics,
-          range: selectedPeriodReportRange,
-        });
-        setPeriodPlanReport(planReport);
-        setPeriodPlanFactReport(null);
-        setPeriodReportMarkdownState("plan", selectedPeriodReportRange, planReport, null);
-      } catch (error) {
-        console.warn("Не удалось сформировать план периода.", error);
-        setPeriodReportError("Не удалось сформировать план периода.");
-      } finally {
-        setPeriodReportLoading(false);
-      }
-    });
-  };
-
-  const handleGeneratePeriodPlanFact = () => {
-    if (!selectedPeriodReportRange) {
-      setPeriodReportError("Не удалось определить период отчета.");
-      return;
-    }
-    void runWithBusy("analytics-generate-period-plan-fact", async () => {
-      setPeriodReportLoading(true);
-      setPeriodReportError(null);
-      try {
-        const baselineSnapshot = await resolveBaselineForPeriodReport(selectedPeriodReportRange);
-        if (!baselineSnapshot) {
-          setPeriodReportError(
-            "Не найден baseline для выбранного периода. Сначала сформируйте план периода или выберите baseline вручную."
-          );
-          return;
-        }
-
-        const planReport = buildPeriodPlanReport({
-          baseline: baselineSnapshot,
-          range: selectedPeriodReportRange,
-        });
-        const planFactReport = buildPeriodPlanFactReport({
-          baseline: baselineSnapshot,
-          current: currentSnapshotForAnalytics,
-          range: selectedPeriodReportRange,
-        });
-
-        setPeriodPlanReport(planReport);
-        setPeriodPlanFactReport(planFactReport);
-        setPeriodReportMarkdownState("plan-fact", selectedPeriodReportRange, planReport, planFactReport);
-      } catch (error) {
-        console.warn("Не удалось сформировать план-факт отчёт.", error);
-        setPeriodReportError("Не удалось сформировать план-факт отчёт.");
-      } finally {
-        setPeriodReportLoading(false);
-      }
-    });
-  };
-
-  const handleCopyPeriodReportMarkdown = async () => {
-    if (!periodReportMarkdown) {
-      setPeriodReportError("Текст отчета пуст.");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(periodReportMarkdown);
-      setPeriodReportError(null);
-    } catch (error) {
-      console.warn("Не удалось скопировать текст отчета.", error);
-      setPeriodReportError("Не удалось скопировать текст отчета в буфер обмена.");
-    }
-  };
-
-  const handleDownloadPeriodReportMarkdown = () => {
-    if (!periodReportMarkdown) {
-      setPeriodReportError("Текст отчета пуст.");
-      return;
-    }
-    const title = periodReportMarkdownTitle || "Period Report";
-    const fileName = `${sanitizeFileName(title)}_${formatFileTimestamp(new Date())}.md`;
-    const blob = new Blob([periodReportMarkdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  const renderPeriodAutoReportPanel = () => (
-    <div className="bb-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-        <span>Автоотчет периода</span>
-        <span className="text-[10px] font-normal text-brand-black/60">
-          Формирование плана и план-факта по Daily/Weekly/Cycle/Quarter
-        </span>
-      </div>
-
-      <div className="p-4 space-y-4">
-        <div className="flex flex-wrap items-center gap-2 text-[10px]">
-          <label className="flex items-center gap-1">
-            <span className="text-brand-black/60">Тип периода</span>
-            <select
-              value={periodReportKind}
-              onChange={(event) => setPeriodReportKind(event.target.value as PeriodReportKind)}
-              className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-            >
-              <option value="day">Daily</option>
-              <option value="week">Weekly</option>
-              <option value="cycle">Cycle</option>
-              <option value="quarter">Quarter</option>
-            </select>
-          </label>
-
-          {periodReportKind === "day" || periodReportKind === "week" ? (
-            <label className="flex items-center gap-1">
-              <span className="text-brand-black/60">
-                {periodReportKind === "week" ? "Старт недели" : "Дата"}
-              </span>
-              <InlineDatePicker
-                value={periodReportDay ? parseDateKey(periodReportDay) : null}
-                onChange={(date) => setPeriodReportDay(date ? formatDateInput(date) : "")}
-                ariaLabel={periodReportKind === "week" ? "Старт недели отчета" : "Дата отчета"}
-                triggerClassName="min-w-[132px] justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                textClassName="text-[10px] text-brand-black"
-                format="long"
-                getRowLabel={getWeekCycleLabelByDate}
-              />
-            </label>
-          ) : (
-            <label className="flex items-center gap-1">
-              <span className="text-brand-black/60">Период</span>
-              <select
-                value={periodReportPeriodId}
-                onChange={(event) => setPeriodReportPeriodId(event.target.value)}
-                className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-              >
-                {periodReportPeriods.map(period => (
-                  <option key={period.id} value={period.id}>
-                    {period.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <span className="text-brand-black/50">
-            {renderReportRangeLabel(selectedPeriodReportRange)}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleGeneratePeriodPlan}
-            disabled={
-              periodReportLoading || !selectedPeriodReportRange || isActionBusy("analytics-generate-period-plan")
-            }
-            aria-busy={isActionBusy("analytics-generate-period-plan")}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-yellow/70 text-[10px] text-brand-black bg-brand-yellow/30 hover:bg-brand-yellow/50 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan"))}`}
-          >
-            {renderBusySpinner(isActionBusy("analytics-generate-period-plan"), "h-3 w-3")}
-            <span>Сформировать план периода</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleGeneratePeriodPlanFact}
-            disabled={
-              periodReportLoading ||
-              !selectedPeriodReportRange ||
-              isActionBusy("analytics-generate-period-plan-fact")
-            }
-            aria-busy={isActionBusy("analytics-generate-period-plan-fact")}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan-fact"))}`}
-          >
-            {renderBusySpinner(isActionBusy("analytics-generate-period-plan-fact"), "h-3 w-3")}
-            <span>Сформировать план-факт</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPeriodReportMarkdownOpen(true)}
-            disabled={!periodReportMarkdown}
-            className="px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
-          >
-            Открыть текст отчета
-          </button>
-          {periodReportLoading && (
-            <span className="text-[10px] text-brand-black/60">Формирование...</span>
-          )}
-          {periodReportError && (
-            <span className="text-[10px] text-red-600">{periodReportError}</span>
-          )}
-        </div>
-
-        {periodPlanReport && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
-              <div className="rounded border border-brand-gray/60 bg-white p-3">
-                <div className="text-brand-black/60 mb-1">Плановые часы</div>
-                <div className="text-brand-black">
-                  {formatLoadValue(periodPlanReport.summary.plannedHours)} ч
-                </div>
-              </div>
-              <div className="rounded border border-brand-gray/60 bg-white p-3">
-                <div className="text-brand-black/60 mb-1">Прогресс (план)</div>
-                <div className="text-brand-black">
-                  {periodPlanReport.summary.plannedProgressStart === null ||
-                  periodPlanReport.summary.plannedProgressEnd === null ||
-                  periodPlanReport.summary.plannedProgressDelta === null
-                    ? "—"
-                    : `${periodPlanReport.summary.plannedProgressStart.toFixed(2)}% -> ${periodPlanReport.summary.plannedProgressEnd.toFixed(2)}% (Δ ${periodPlanReport.summary.plannedProgressDelta.toFixed(2)}%)`}
-                </div>
-              </div>
-              <div className="rounded border border-brand-gray/60 bg-white p-3">
-                <div className="text-brand-black/60 mb-1">Период</div>
-                <div className="text-brand-black">
-                  {formatShortDateWithYear(periodPlanReport.range.startDate)} -{" "}
-                  {formatShortDateWithYear(periodPlanReport.range.endDate)}
-                </div>
-              </div>
-            </div>
-
-            <div className="bb-panel">
-              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                План по группам
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-brand-gray/60 bg-white">
-                      <th className="px-3 py-2 text-left">Группа</th>
-                      <th className="px-3 py-2 text-right">План, ч</th>
-                      <th className="px-3 py-2 text-right">Прогресс</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {periodPlanReport.groupRows.filter(row => !row.isServiceRow).map(row => (
-                      <tr key={row.groupId} className="border-b border-brand-gray/60">
-                        <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatLoadValue(row.plannedHours)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {row.plannedProgressStart === null ||
-                          row.plannedProgressEnd === null ||
-                          row.plannedProgressDelta === null
-                            ? "—"
-                            : `${row.plannedProgressStart.toFixed(2)} -> ${row.plannedProgressEnd.toFixed(2)} (Δ ${row.plannedProgressDelta.toFixed(2)})`}
-                        </td>
-                      </tr>
-                    ))}
-                    {periodPlanReport.groupRows.filter(row => !row.isServiceRow).length === 0 && (
-                      <tr>
-                        <td colSpan={3} className="px-3 py-4 text-center text-brand-black/40">
-                          Нет данных по группам
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="text-xs font-semibold text-brand-black">По сотрудникам</div>
-              {Array.from(
-                periodPlanReport.resourceTaskRows.reduce<
-                  Map<
-                    string,
-                    {
-                      resourceLabel: string;
-                      telegramTag?: string;
-                      rows: typeof periodPlanReport.resourceTaskRows;
-                    }
-                  >
-                >((map, row) => {
-                  const existing = map.get(row.resourceId) || {
-                    resourceLabel: row.resourceLabel,
-                    telegramTag: row.telegramTag,
-                    rows: [],
-                  };
-                  existing.rows.push(row);
-                  map.set(row.resourceId, existing);
-                  return map;
-                }, new Map())
-              )
-                .sort((left, right) => left[1].resourceLabel.localeCompare(right[1].resourceLabel, "ru"))
-                .map(([resourceId, resource]) => (
-                  <div key={resourceId} className="bb-panel">
-                    <div className="px-4 py-2 bg-surface-muted">
-                      <div className="text-xs font-semibold text-brand-black">{resource.resourceLabel}</div>
-                      <div className="text-[10px] text-brand-black/60">
-                        Telegram: {formatTelegramTag(resource.telegramTag)}
-                      </div>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="border-b border-brand-gray/60 bg-white">
-                            <th className="px-3 py-2 text-left">Задача</th>
-                            <th className="px-3 py-2 text-left">Группа</th>
-                            <th className="px-3 py-2 text-right">План, ч</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {resource.rows.map(row => (
-                            <tr key={`${resourceId}-${row.taskId}`} className="border-b border-brand-gray/60">
-                              <td className="px-3 py-2 text-brand-black/80">{row.taskLabel}</td>
-                              <td className="px-3 py-2 text-brand-black/70">{row.groupLabel}</td>
-                              <td className="px-3 py-2 text-right text-brand-black/70">
-                                {formatLoadValue(row.plannedHours)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ))}
-              {periodPlanReport.resourceTaskRows.length === 0 && (
-                <div className="rounded border border-brand-gray px-3 py-4 text-center text-xs text-brand-black/40">
-                  Нет задач в выбранном периоде
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {periodPlanFactReport && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
-              <div className="rounded border border-brand-gray/60 bg-white p-3">
-                <div className="text-brand-black/60 mb-1">Часы</div>
-                <div className="text-brand-black">
-                  План: {formatLoadValue(periodPlanFactReport.summary.plannedHours)} • Факт:{" "}
-                  {formatLoadValue(periodPlanFactReport.summary.actualHours)} • Δ{" "}
-                  {formatLoadValue(periodPlanFactReport.summary.deltaHours)}
-                </div>
-              </div>
-              <div className="rounded border border-brand-gray/60 bg-white p-3">
-                <div className="text-brand-black/60 mb-1">Бюджет total</div>
-                <div className="text-brand-black">
-                  План: {formatMoney(periodPlanFactReport.summary.plannedCost)} • Факт:{" "}
-                  {formatMoney(periodPlanFactReport.summary.actualCost)} • Δ{" "}
-                  {formatMoney(periodPlanFactReport.summary.deltaCost)}
-                </div>
-              </div>
-              <div className="rounded border border-brand-gray/60 bg-white p-3">
-                <div className="text-brand-black/60 mb-1">Себестоимость 1%</div>
-                <div className="text-brand-black">
-                  План:{" "}
-                  {periodPlanFactReport.summary.plannedCostPer1Percent === null
-                    ? "—"
-                    : formatMoney(periodPlanFactReport.summary.plannedCostPer1Percent)}{" "}
-                  • Факт:{" "}
-                  {periodPlanFactReport.summary.actualCostPer1Percent === null
-                    ? "—"
-                    : formatMoney(periodPlanFactReport.summary.actualCostPer1Percent)}
-                </div>
-              </div>
-            </div>
-
-            <div className="bb-panel">
-              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                План-факт по группам
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-brand-gray/60 bg-white">
-                      <th className="px-3 py-2 text-left">Группа</th>
-                      <th className="px-3 py-2 text-right">План, ч</th>
-                      <th className="px-3 py-2 text-right">Факт, ч</th>
-                      <th className="px-3 py-2 text-right">Δ, ч</th>
-                      <th className="px-3 py-2 text-right">План, $</th>
-                      <th className="px-3 py-2 text-right">Факт, $</th>
-                      <th className="px-3 py-2 text-right">Δ, $</th>
-                      <th className="px-3 py-2 text-right">Себест. 1% план</th>
-                      <th className="px-3 py-2 text-right">Себест. 1% факт</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {periodPlanFactReport.groupRows.map(row => (
-                      <tr key={row.groupId} className="border-b border-brand-gray/60">
-                        <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatLoadValue(row.plannedHours)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatLoadValue(row.actualHours)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatLoadValue(row.deltaHours)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(row.plannedCost)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(row.actualCost)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(row.deltaCost)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {row.plannedCostPer1Percent === null ? "—" : formatMoney(row.plannedCostPer1Percent)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {row.actualCostPer1Percent === null ? "—" : formatMoney(row.actualCostPer1Percent)}
-                        </td>
-                      </tr>
-                    ))}
-                    {periodPlanFactReport.groupRows.length === 0 && (
-                      <tr>
-                        <td colSpan={9} className="px-3 py-4 text-center text-brand-black/40">
-                          Нет данных для выбранного периода
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
 
   // ============ Scenario Management Functions ============
   const refreshScenarios = useCallback(async () => {
@@ -15133,7 +14561,6 @@ function ProjectApp() {
     addCandidate(addCalendarDays(projectStartDate, Math.max(0, totalProjectDays - 1)));
     addCandidate(analyticsIntervalStart);
     addCandidate(analyticsIntervalEnd);
-    addCandidate(parsePeriodReportDayValue(periodReportDay));
     addCandidate(new Date());
 
     if (candidates.length === 0) {
@@ -15149,7 +14576,6 @@ function ProjectApp() {
   }, [
     analyticsIntervalEnd,
     analyticsIntervalStart,
-    periodReportDay,
     projectDeadline,
     projectStartDate,
     totalProjectDays,
@@ -16095,40 +15521,6 @@ function ProjectApp() {
       period.endDate
     )}`;
   };
-
-  const periodReportPeriods = useMemo(
-    () =>
-      canonicalReportingPeriods
-        .filter(period => period.kind === periodReportKind)
-        .slice()
-        .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
-    [periodReportKind, canonicalReportingPeriods]
-  );
-
-  useEffect(() => {
-    if (periodReportKind === "day" || periodReportKind === "week") {
-      if (periodReportPeriodId) setPeriodReportPeriodId("");
-      return;
-    }
-    if (periodReportPeriods.length === 0) {
-      if (periodReportPeriodId) setPeriodReportPeriodId("");
-      return;
-    }
-    const hasSelected = periodReportPeriods.some(period => period.id === periodReportPeriodId);
-    if (!hasSelected) {
-      setPeriodReportPeriodId(periodReportPeriods[0].id);
-    }
-  }, [periodReportKind, periodReportPeriodId, periodReportPeriods, setPeriodReportPeriodId]);
-
-  const selectedPeriodReportRange = useMemo<PeriodReportRange | null>(() => {
-    const dayDate = parsePeriodReportDayValue(periodReportDay);
-    return resolveReportRange({
-      kind: periodReportKind,
-      reportingPeriods: canonicalReportingPeriods,
-      periodId: periodReportKind === "day" || periodReportKind === "week" ? undefined : periodReportPeriodId || undefined,
-      dayDate,
-    });
-  }, [canonicalReportingPeriods, periodReportDay, periodReportKind, periodReportPeriodId]);
 
   const getWeekCycleLabelByDate = (date: Date) => {
     return resolveReportingDateInfo(date)?.weekCode ?? "";
@@ -25832,49 +25224,6 @@ function ProjectApp() {
         </div>
       )}
 
-      {periodReportMarkdownOpen && (
-        <div className="fixed inset-0 bg-black/40 z-[1700] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-4 shadow-xl w-full max-w-4xl max-h-[80vh] overflow-hidden flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-brand-black">Текст отчета</h3>
-                <div className="text-[10px] text-brand-black/60">{periodReportMarkdownTitle || "Периодический отчет"}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPeriodReportMarkdownOpen(false)}
-                className="px-2 py-1 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-              >
-                Закрыть
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyPeriodReportMarkdown}
-                className="px-3 py-1.5 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-              >
-                Копировать
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadPeriodReportMarkdown}
-                className="px-3 py-1.5 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-              >
-                Скачать .md
-              </button>
-            </div>
-
-            <textarea
-              readOnly
-              value={periodReportMarkdown}
-              className="w-full flex-1 min-h-[320px] text-[11px] font-mono border border-brand-gray rounded p-3 bg-surface-muted/20 text-brand-black"
-            />
-          </div>
-        </div>
-      )}
-
       {activeTab === "budget" && (
         <div
           className="order-30 flex-1 overflow-auto bg-white"
@@ -26563,6 +25912,11 @@ function ProjectApp() {
               reportingPeriods={canonicalReportingPeriods}
             />
           </div>
+          <PmPlanGovernancePanel
+            projectId={projectId}
+            snapshot={currentSnapshotForAnalytics}
+            disabled={isProjectArchived}
+          />
         </div>
       )}
 
@@ -26576,7 +25930,17 @@ function ProjectApp() {
               </span>
             </div>
 
-            {renderPeriodAutoReportPanel()}
+            <PmKpiPanel
+              projectId={projectId}
+              reportingPeriods={canonicalReportingPeriods}
+              liveProjectProgressPercent={projectWorkProgressRollup.progressPercent}
+              onOpenPlanning={(versionId) => {
+                if (versionId && typeof window !== "undefined") {
+                  window.sessionStorage.setItem("gantt-bb:pm-plan-focus", versionId);
+                }
+                setActiveTab("planning");
+              }}
+            />
 
             <section
               className="grid grid-cols-2 gap-2 lg:grid-cols-4"
@@ -27047,20 +26411,6 @@ function ProjectApp() {
                   >
                     {renderBusySpinner(isActionBusy("analytics-refresh-plan-baselines"), "h-3 w-3")}
                     <span>Обновить</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteSelectedPlanBaseline}
-                    disabled={
-                      !selectedPlanBaselineId ||
-                      planBaselines.find(plan => plan.id === selectedPlanBaselineId)?.immutable === true ||
-                      isActionBusy("analytics-delete-plan-baseline")
-                    }
-                    aria-busy={isActionBusy("analytics-delete-plan-baseline")}
-                    className={`inline-flex items-center gap-2 px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-delete-plan-baseline"))}`}
-                  >
-                    {renderBusySpinner(isActionBusy("analytics-delete-plan-baseline"), "h-3 w-3")}
-                    <span>Удалить</span>
                   </button>
                   {planBaselineLoading && (
                     <span className="text-[10px] text-brand-black/60">Загрузка…</span>

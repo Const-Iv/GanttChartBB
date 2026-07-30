@@ -1,0 +1,49 @@
+{
+  "plan": {
+    "tasks": [
+      { "id": "parent", "name": "Родитель", "isParent": true, "progress": 100, "plannedHours": 0 },
+      { "id": "task-1", "name": "Большая задача", "progress": 100, "plannedHours": 5000 },
+      { "id": "task-2", "name": "Невыполненная большая задача", "progress": 0, "plannedHours": 5000 },
+      { "id": "task-3", "name": "Задача 3", "progress": 100, "plannedHours": 0 },
+      { "id": "task-4", "name": "Задача 4", "progress": 100, "plannedHours": 0 },
+      { "id": "task-5", "name": "Задача 5", "progress": 100, "plannedHours": 0 },
+      { "id": "task-6", "name": "Задача 6", "progress": 100, "plannedHours": 0 },
+      { "id": "task-7", "name": "Задача 7", "progress": 100, "plannedHours": 0 },
+      { "id": "task-8", "name": "Задача 8", "progress": 100, "plannedHours": 0 },
+      { "id": "task-9", "name": "Задача 9", "progress": 100, "plannedHours": 0 },
+      { "id": "milestone-1", "name": "Milestone", "isMilestone": true, "progress": 100, "plannedHours": 0 }
+    ],
+    "plannedLaborCost": 4500,
+    "plannedServiceCost": 500
+  },
+  "actual": {
+    "completedTaskIds": [
+      "task-1",
+      "task-3",
+      "task-4",
+      "task-5",
+      "task-6",
+      "task-7",
+      "task-8",
+      "task-9",
+      "milestone-1",
+      "approved-change-extra",
+      "time-doctor-extra"
+    ],
+    "taskProvenance": {
+      "approved-change-extra": "approved_change",
+      "time-doctor-extra": "unplanned_actual"
+    },
+    "laborCost": 10500,
+    "serviceCost": 500
+  },
+  "expected": {
+    "plannedTaskCount": 10,
+    "actualTaskCount": 11,
+    "taskCompletionPercent": 110,
+    "weightedProgressPercent": 50,
+    "plannedCostPerPercent": 50,
+    "actualCostPerPercent": 220,
+    "unplannedActualTaskIds": ["time-doctor-extra"]
+  }
+}

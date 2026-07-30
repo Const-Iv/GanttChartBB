@@ -1099,6 +1099,101 @@ const applyPeriodReplansMigration = () => {
   `);
 };
 
+const applyPmPlanGovernanceMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pm_plan_versions (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      scope_kind TEXT NOT NULL,
+      scope_key TEXT NOT NULL,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      baseline_id TEXT NOT NULL,
+      range_start TEXT,
+      range_end TEXT,
+      manifest_json TEXT NOT NULL DEFAULT '{}',
+      reason TEXT NOT NULL DEFAULT '',
+      effective_from TEXT,
+      formula_version TEXT NOT NULL DEFAULT 'pm-kpi/v1',
+      created_at TEXT NOT NULL,
+      approved_at TEXT,
+      archived_at TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_pm_plan_versions_scope_created
+      ON pm_plan_versions(project_id, scope_kind, scope_key, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS pm_plan_correct_assignments (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      scope_kind TEXT NOT NULL,
+      scope_key TEXT NOT NULL,
+      version_id TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      effective_from TEXT NOT NULL,
+      selected_at TEXT NOT NULL,
+      replaced_at TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_pm_plan_correct_assignment_active
+      ON pm_plan_correct_assignments(project_id, scope_kind, scope_key)
+      WHERE replaced_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_pm_plan_correct_assignment_history
+      ON pm_plan_correct_assignments(project_id, scope_kind, scope_key, effective_from DESC, selected_at DESC);
+
+    CREATE TABLE IF NOT EXISTS pm_plan_deletion_backups (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      version_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS task_completion_events (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      is_countable INTEGER NOT NULL DEFAULT 1,
+      event_type TEXT NOT NULL,
+      occurred_at TEXT NOT NULL,
+      source TEXT NOT NULL,
+      change_id TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_task_completion_events_project_time
+      ON task_completion_events(project_id, occurred_at, task_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_task_completion_events_transition
+      ON task_completion_events(project_id, task_id, event_type, occurred_at, source);
+  `);
+};
+
+const applyTaskCompletionCountableMigration = () => {
+  const columns = db.prepare("PRAGMA table_info(task_completion_events)").all();
+  if (columns.length === 0) {
+    applyPmPlanGovernanceMigration();
+    return;
+  }
+  if (!columns.some((column) => column.name === "is_countable")) {
+    db.prepare(
+      "ALTER TABLE task_completion_events ADD COLUMN is_countable INTEGER NOT NULL DEFAULT 1"
+    ).run();
+  }
+  db.exec(`
+    UPDATE task_completion_events
+    SET is_countable = 0
+    WHERE EXISTS (
+      SELECT 1
+      FROM tasks
+      WHERE tasks.project_id = task_completion_events.project_id
+        AND tasks.id = task_completion_events.task_id
+        AND tasks.is_parent = 1
+    );
+  `);
+};
+
 const applyPlanBaselinesProjectScopeRepairMigration = () => {
   ensurePlanBaselinesTableSchema();
 };
@@ -1554,6 +1649,16 @@ const MIGRATIONS = [
     apply: applyProjectImportHistoryMigration,
   },
   {
+    id: "20260730_pm_plan_governance",
+    description: "Add immutable PM plan lifecycle, correct assignments, deletion backups and completion ledger",
+    apply: applyPmPlanGovernanceMigration,
+  },
+  {
+    id: "20260730_task_completion_countable",
+    description: "Persist countable-task semantics for historical completion events",
+    apply: applyTaskCompletionCountableMigration,
+  },
+  {
     id: "20260730_saved_state_retention_20_10",
     description: "Add opt-in saved-state retention metadata and project-scoped indexes",
     apply: applySavedStateRetentionMigration,
@@ -1895,6 +2000,10 @@ const deleteProject = (id) => {
     // Delete saved states
     db.prepare("DELETE FROM saved_states WHERE project_id = ?").run(id);
     // Delete plan baselines
+    db.prepare("DELETE FROM pm_plan_correct_assignments WHERE project_id = ?").run(id);
+    db.prepare("DELETE FROM pm_plan_deletion_backups WHERE project_id = ?").run(id);
+    db.prepare("DELETE FROM task_completion_events WHERE project_id = ?").run(id);
+    db.prepare("DELETE FROM pm_plan_versions WHERE project_id = ?").run(id);
     db.prepare("DELETE FROM plan_baselines WHERE project_id = ?").run(id);
     db.prepare("DELETE FROM period_plan_versions WHERE project_id = ?").run(id);
     // Delete the project itself
@@ -2063,6 +2172,363 @@ const deletePlanBaseline = (id, projectId) => {
     .prepare("DELETE FROM plan_baselines WHERE project_id = ? AND id = ?")
     .run(resolvedProjectId, id);
   return result.changes > 0;
+};
+
+const PM_PLAN_SCOPE_KINDS = new Set(["project", "day", "week", "cycle", "quarter", "custom"]);
+
+const normalizePmPlanScope = (scopeKind, scopeKey) => {
+  const normalizedKind = String(scopeKind || "").trim().toLowerCase();
+  if (!PM_PLAN_SCOPE_KINDS.has(normalizedKind)) {
+    throw new Error("Invalid PM plan scope kind.");
+  }
+  const normalizedKey = normalizedKind === "project"
+    ? "project"
+    : String(scopeKey || "").trim();
+  if (!normalizedKey) {
+    throw new Error("Missing PM plan scope key.");
+  }
+  return { scopeKind: normalizedKind, scopeKey: normalizedKey };
+};
+
+const mapPmPlanVersionRow = (row) => ({
+  id: row.id,
+  scopeKind: row.scope_kind,
+  scopeKey: row.scope_key,
+  name: row.name,
+  status: row.status,
+  baselineId: row.baseline_id,
+  rangeStart: row.range_start ?? null,
+  rangeEnd: row.range_end ?? null,
+  manifest: parseCriticalJsonField(row.manifest_json, {}, {
+    table: "pm_plan_versions",
+    field: "manifest_json",
+    projectId: row.project_id,
+    rowId: row.id,
+  }),
+  reason: row.reason,
+  effectiveFrom: row.effective_from ?? null,
+  formulaVersion: row.formula_version,
+  createdAt: row.created_at,
+  approvedAt: row.approved_at ?? null,
+  archivedAt: row.archived_at ?? null,
+  isCorrect: Boolean(row.is_correct),
+  isReferenced: Boolean(row.is_referenced),
+});
+
+const PM_PLAN_VERSION_SELECT = `
+  SELECT v.*,
+    EXISTS(
+      SELECT 1 FROM pm_plan_correct_assignments active
+      WHERE active.project_id = v.project_id
+        AND active.version_id = v.id
+        AND active.replaced_at IS NULL
+    ) AS is_correct,
+    EXISTS(
+      SELECT 1 FROM pm_plan_correct_assignments history
+      WHERE history.project_id = v.project_id
+        AND history.version_id = v.id
+    ) AS is_referenced
+  FROM pm_plan_versions v
+`;
+
+const listPmPlanVersions = (projectId, scopeKind, scopeKey) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const scope = normalizePmPlanScope(scopeKind, scopeKey);
+  return db.prepare(`${PM_PLAN_VERSION_SELECT}
+    WHERE v.project_id = ? AND v.scope_kind = ? AND v.scope_key = ?
+    ORDER BY v.created_at DESC, v.id DESC
+  `).all(resolvedProjectId, scope.scopeKind, scope.scopeKey).map(mapPmPlanVersionRow);
+};
+
+const loadPmPlanVersion = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db.prepare(`${PM_PLAN_VERSION_SELECT}
+    WHERE v.project_id = ? AND v.id = ?
+  `).get(resolvedProjectId, id);
+  return row ? mapPmPlanVersionRow(row) : null;
+};
+
+const createPmPlanDraft = (input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const scope = normalizePmPlanScope(input?.scopeKind, input?.scopeKey);
+  if (!isProjectSnapshotPayload(input?.snapshot)) {
+    throw new Error("Invalid PM plan snapshot.");
+  }
+  const name = String(input?.name || "").trim();
+  if (!name) throw new Error("Missing PM plan name.");
+
+  const createdAt = new Date().toISOString();
+  const versionId = `pm-plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const baselineId = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const baselineMetadata = normalizePlanBaselineMetadata(input.snapshot, createdAt, {
+    reportingMode: "as-reported",
+    effectiveFrom: input.effectiveFrom || createdAt,
+    reason: String(input.reason || "Черновик плана"),
+  });
+
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
+      baselineId,
+      resolvedProjectId,
+      name,
+      createdAt,
+      toJson({
+        schemaVersion: PLAN_BASELINE_V2_SCHEMA,
+        metadata: baselineMetadata,
+        state: input.snapshot,
+      }, {})
+    );
+    db.prepare(`
+      INSERT INTO pm_plan_versions (
+        id, project_id, scope_kind, scope_key, name, status, baseline_id,
+        range_start, range_end, manifest_json, reason, effective_from,
+        formula_version, created_at, approved_at, archived_at
+      ) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, 'pm-kpi/v1', ?, NULL, NULL)
+    `).run(
+      versionId,
+      resolvedProjectId,
+      scope.scopeKind,
+      scope.scopeKey,
+      name,
+      baselineId,
+      normalizeDateString(input.rangeStart),
+      normalizeDateString(input.rangeEnd),
+      toJson(input.manifest || {}, {}),
+      String(input.reason || "Черновик плана"),
+      normalizeDateString(input.effectiveFrom) || createdAt,
+      createdAt
+    );
+  });
+  transaction();
+  touchProjectUpdatedAt(resolvedProjectId);
+  return loadPmPlanVersion(versionId, resolvedProjectId);
+};
+
+const approvePmPlanVersion = (id, input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const existing = loadPmPlanVersion(id, resolvedProjectId);
+  if (!existing) return null;
+  if (existing.status !== "draft") {
+    throw new Error("Only a draft PM plan can be approved.");
+  }
+  const now = new Date().toISOString();
+  const reason = String(input?.reason || "").trim();
+  if (!reason) throw new Error("Approval reason is required.");
+  const effectiveFrom = normalizeDateString(input?.effectiveFrom) || now;
+  db.prepare(`
+    UPDATE pm_plan_versions
+    SET status = 'approved', approved_at = ?, effective_from = ?, reason = ?
+    WHERE project_id = ? AND id = ? AND status = 'draft'
+  `).run(now, effectiveFrom, reason, resolvedProjectId, id);
+  touchProjectUpdatedAt(resolvedProjectId);
+  return loadPmPlanVersion(id, resolvedProjectId);
+};
+
+const assignCorrectPmPlanVersion = (id, input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const existing = loadPmPlanVersion(id, resolvedProjectId);
+  if (!existing) return null;
+  if (existing.status !== "approved") {
+    throw new Error("Only an approved PM plan can be selected as correct.");
+  }
+  const reason = String(input?.reason || "").trim();
+  if (!reason) throw new Error("Correct-plan reason is required.");
+  const selectedAt = new Date().toISOString();
+  const effectiveFrom = normalizeDateString(input?.effectiveFrom) || selectedAt;
+  const assignmentId = `pm-correct-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      UPDATE pm_plan_correct_assignments
+      SET replaced_at = ?
+      WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL
+    `).run(selectedAt, resolvedProjectId, existing.scopeKind, existing.scopeKey);
+    db.prepare(`
+      INSERT INTO pm_plan_correct_assignments (
+        id, project_id, scope_kind, scope_key, version_id, reason,
+        effective_from, selected_at, replaced_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+    `).run(
+      assignmentId,
+      resolvedProjectId,
+      existing.scopeKind,
+      existing.scopeKey,
+      existing.id,
+      reason,
+      effectiveFrom,
+      selectedAt
+    );
+  });
+  transaction();
+  touchProjectUpdatedAt(resolvedProjectId);
+  return loadPmPlanVersion(id, resolvedProjectId);
+};
+
+const resolveCorrectPmPlanVersion = (projectId, scopeKind, scopeKey, asOf) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const scope = normalizePmPlanScope(scopeKind, scopeKey);
+  const normalizedAsOf = normalizeDateString(asOf);
+  const assignment = normalizedAsOf
+    ? db.prepare(`
+        SELECT * FROM pm_plan_correct_assignments
+        WHERE project_id = ?
+          AND scope_kind = ?
+          AND scope_key = ?
+          AND effective_from <= ?
+          AND selected_at <= ?
+          AND (replaced_at IS NULL OR replaced_at > ?)
+        ORDER BY selected_at DESC, effective_from DESC LIMIT 1
+      `).get(
+        resolvedProjectId,
+        scope.scopeKind,
+        scope.scopeKey,
+        normalizedAsOf,
+        normalizedAsOf,
+        normalizedAsOf
+      )
+    : db.prepare(`
+        SELECT * FROM pm_plan_correct_assignments
+        WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL
+        ORDER BY selected_at DESC LIMIT 1
+      `).get(resolvedProjectId, scope.scopeKind, scope.scopeKey);
+  if (!assignment) return null;
+  const version = loadPmPlanVersion(assignment.version_id, resolvedProjectId);
+  return version ? {
+    ...version,
+    correctAssignment: {
+      id: assignment.id,
+      reason: assignment.reason,
+      effectiveFrom: assignment.effective_from,
+      selectedAt: assignment.selected_at,
+      replacedAt: assignment.replaced_at ?? null,
+    },
+  } : null;
+};
+
+const deleteOrArchivePmPlanVersion = (id, input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const existing = loadPmPlanVersion(id, resolvedProjectId);
+  if (!existing) return null;
+  if (input?.confirmed !== true || String(input?.confirmationName || "") !== existing.name) {
+    throw new Error("PM plan deletion confirmation does not match.");
+  }
+  if (existing.isCorrect) {
+    throw new Error("Correct PM plan requires a replacement before deletion.");
+  }
+
+  const baseline = loadPlanBaselineRecord(existing.baselineId, resolvedProjectId);
+  const now = new Date().toISOString();
+  const action = existing.isReferenced ? "archived" : "deleted";
+  const backupId = `pm-delete-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO pm_plan_deletion_backups (
+        id, project_id, version_id, action, payload_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      backupId,
+      resolvedProjectId,
+      existing.id,
+      action,
+      toJson({ version: existing, baseline }, {}),
+      now
+    );
+    if (action === "archived") {
+      db.prepare(`
+        UPDATE pm_plan_versions SET status = 'archived', archived_at = ?
+        WHERE project_id = ? AND id = ?
+      `).run(now, resolvedProjectId, existing.id);
+      return;
+    }
+    db.prepare("DELETE FROM pm_plan_versions WHERE project_id = ? AND id = ?")
+      .run(resolvedProjectId, existing.id);
+    const otherPmReference = db.prepare(
+      "SELECT 1 FROM pm_plan_versions WHERE project_id = ? AND baseline_id = ? LIMIT 1"
+    ).get(resolvedProjectId, existing.baselineId);
+    const periodReference = db.prepare(
+      "SELECT 1 FROM period_plan_versions WHERE project_id = ? AND baseline_id = ? LIMIT 1"
+    ).get(resolvedProjectId, existing.baselineId);
+    if (!otherPmReference && !periodReference) {
+      db.prepare("DELETE FROM plan_baselines WHERE project_id = ? AND id = ?")
+        .run(resolvedProjectId, existing.baselineId);
+    }
+  });
+  transaction();
+  touchProjectUpdatedAt(resolvedProjectId);
+  return { action, backupId, item: action === "archived" ? loadPmPlanVersion(id, resolvedProjectId) : null };
+};
+
+const isTaskCompletionState = (task) =>
+  task?.status === "done" || (Number.isFinite(Number(task?.progress)) && Number(task.progress) >= 99.95);
+
+const appendTaskCompletionTransition = ({ projectId, task, previous, source, changeId, now }) => {
+  const wasComplete = previous ? isTaskCompletionState({
+    status: previous.status,
+    progress: previous.progress,
+  }) : false;
+  const isComplete = isTaskCompletionState(task);
+  if (wasComplete === isComplete) return;
+  const eventType = isComplete ? "completed" : "reopened";
+  const occurredAt = isComplete
+    ? normalizeDateString(task.actualFinish) || now
+    : now;
+  const eventId = `task-event-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  db.prepare(`
+    INSERT OR IGNORE INTO task_completion_events (
+      id, project_id, task_id, is_countable, event_type, occurred_at, source, change_id, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    eventId,
+    projectId,
+    task.id,
+    task?.isParent === true ? 0 : 1,
+    eventType,
+    occurredAt,
+    String(source || "state_save"),
+    changeId || null,
+    now
+  );
+};
+
+const listTaskCompletionEvents = (projectId, { taskId, startDate, endDate } = {}) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const conditions = ["project_id = ?"];
+  const params = [resolvedProjectId];
+  if (taskId) {
+    conditions.push("task_id = ?");
+    params.push(String(taskId));
+  }
+  if (startDate) {
+    conditions.push("occurred_at >= ?");
+    params.push(normalizeDateString(startDate));
+  }
+  if (endDate) {
+    conditions.push("occurred_at <= ?");
+    params.push(normalizeDateString(endDate));
+  }
+  return db.prepare(`
+    SELECT id, task_id, is_countable, event_type, occurred_at, source, change_id, created_at
+    FROM task_completion_events
+    WHERE ${conditions.join(" AND ")}
+    ORDER BY created_at ASC, rowid ASC
+  `).all(...params).map((row) => ({
+    id: row.id,
+    taskId: row.task_id,
+    isCountable: row.is_countable !== 0,
+    eventType: row.event_type,
+    occurredAt: row.occurred_at,
+    source: row.source,
+    changeId: row.change_id ?? null,
+    createdAt: row.created_at,
+  }));
 };
 
 const mapPeriodPlanVersionRow = (row) => ({
@@ -2503,6 +2969,14 @@ const saveProjectState = (state, projectId) => {
   const weeklyReportLineConfig = Array.isArray(statePayload.weeklyReportLineConfig)
     ? statePayload.weeklyReportLineConfig
     : [];
+  const previousCompletionRows = db.prepare(`
+    SELECT id, status, progress, actual_finish
+    FROM tasks WHERE project_id = ?
+  `).all(resolvedProjectId);
+  const previousCompletionByTaskId = new Map(previousCompletionRows.map((row) => [row.id, row]));
+  const completionEventSource = String(state?.write?.source || "state_save");
+  const completionChangeId = typeof state?.write?.changeId === "string" ? state.write.changeId : null;
+  const completionTimestamp = new Date().toISOString();
 
   const transaction = db.transaction(() => {
     const preservedRollbackRows = db.prepare(`
@@ -2964,6 +3438,14 @@ const saveProjectState = (state, projectId) => {
         task.float ?? null,
         task.isCritical ? 1 : 0
       );
+      appendTaskCompletionTransition({
+        projectId: resolvedProjectId,
+        task,
+        previous: previousCompletionByTaskId.get(task.id) || null,
+        source: completionEventSource,
+        changeId: completionChangeId,
+        now: completionTimestamp,
+      });
     });
 
   });
@@ -4003,6 +4485,16 @@ const applyProjectChanges = (payload, projectId) => {
     });
 
     const tasksPatch = changes.tasks || {};
+    const taskUpserts = Array.isArray(tasksPatch.upsert) ? tasksPatch.upsert : [];
+    const previousTaskCompletionRows = taskUpserts.length > 0
+      ? selectProjectRowsByIds(
+          "tasks",
+          ["status", "progress", "actual_finish"],
+          resolvedProjectId,
+          taskUpserts.map((task) => task.id)
+        )
+      : [];
+    const previousTaskCompletionById = new Map(previousTaskCompletionRows.map((row) => [row.id, row]));
     const deleteTask = db.prepare("DELETE FROM tasks WHERE project_id = ? AND id = ?");
     const upsertTask = db.prepare(`
       INSERT INTO tasks (
@@ -4077,12 +4569,20 @@ const applyProjectChanges = (payload, projectId) => {
     (Array.isArray(tasksPatch.delete) ? tasksPatch.delete : []).forEach((id) => {
       deleteTask.run(resolvedProjectId, id);
     });
-    (Array.isArray(tasksPatch.upsert) ? tasksPatch.upsert : []).forEach((task) => {
+    taskUpserts.forEach((task) => {
       upsertTask.run(
         resolvedProjectId,
         task.id,
         ...buildTaskPersistenceValues(task)
       );
+      appendTaskCompletionTransition({
+        projectId: resolvedProjectId,
+        task,
+        previous: previousTaskCompletionById.get(task.id) || null,
+        source: write?.source || "state_patch",
+        changeId,
+        now: writeTimestamp,
+      });
     });
 
     if (pendingImportApply) {
@@ -4605,13 +5105,57 @@ const exportProjectWorkspace = (projectId, overrides = {}) => {
     .map((item) => loadPeriodPlanVersion(item.id, projectId))
     .filter(Boolean);
 
+  const resolvedProjectId = resolveProjectId(projectId);
+  const pmPlanVersions = db.prepare(`${PM_PLAN_VERSION_SELECT}
+    WHERE v.project_id = ?
+    ORDER BY v.created_at ASC, v.id ASC
+  `).all(resolvedProjectId).map(mapPmPlanVersionRow);
+  const pmPlanCorrectAssignments = db.prepare(`
+    SELECT id, scope_kind, scope_key, version_id, reason,
+      effective_from, selected_at, replaced_at
+    FROM pm_plan_correct_assignments
+    WHERE project_id = ?
+    ORDER BY selected_at ASC, id ASC
+  `).all(resolvedProjectId).map((row) => ({
+    id: row.id,
+    scopeKind: row.scope_kind,
+    scopeKey: row.scope_key,
+    versionId: row.version_id,
+    reason: row.reason,
+    effectiveFrom: row.effective_from,
+    selectedAt: row.selected_at,
+    replacedAt: row.replaced_at ?? null,
+  }));
+  const pmPlanDeletionBackups = db.prepare(`
+    SELECT id, version_id, action, payload_json, created_at
+    FROM pm_plan_deletion_backups
+    WHERE project_id = ?
+    ORDER BY created_at ASC, id ASC
+  `).all(resolvedProjectId).map((row) => ({
+    id: row.id,
+    versionId: row.version_id,
+    action: row.action,
+    payload: parseCriticalJsonField(row.payload_json, {}, {
+      table: "pm_plan_deletion_backups",
+      field: "payload_json",
+      projectId: resolvedProjectId,
+      rowId: row.id,
+    }),
+    createdAt: row.created_at,
+  }));
+  const taskCompletionEvents = listTaskCompletionEvents(resolvedProjectId);
+
   return {
-    version: 2,
+    version: 3,
     state,
     viewState,
     scenarios,
     planBaselines,
     periodPlanVersions,
+    pmPlanVersions,
+    pmPlanCorrectAssignments,
+    pmPlanDeletionBackups,
+    taskCompletionEvents,
   };
 };
 
@@ -4649,6 +5193,36 @@ const normalizeWorkspaceRestorePayload = (payload) => {
     throw new Error("Invalid workspace payload.");
   }
 
+  if (payload.version === 3) {
+    if (!isProjectSnapshotPayload(payload.state)) {
+      throw new Error("Invalid workspace state payload.");
+    }
+    if (
+      !Array.isArray(payload.scenarios) ||
+      !Array.isArray(payload.planBaselines) ||
+      !Array.isArray(payload.periodPlanVersions) ||
+      !Array.isArray(payload.pmPlanVersions) ||
+      !Array.isArray(payload.pmPlanCorrectAssignments) ||
+      !Array.isArray(payload.pmPlanDeletionBackups) ||
+      !Array.isArray(payload.taskCompletionEvents)
+    ) {
+      throw new Error("Invalid workspace artifacts payload.");
+    }
+    return {
+      state: payload.state,
+      viewState: reconcileWorkspaceViewReferences(payload.viewState, payload.scenarios, payload.planBaselines),
+      scenarios: payload.scenarios,
+      planBaselines: payload.planBaselines,
+      periodPlanVersions: payload.periodPlanVersions,
+      pmPlanVersions: payload.pmPlanVersions,
+      pmPlanCorrectAssignments: payload.pmPlanCorrectAssignments,
+      pmPlanDeletionBackups: payload.pmPlanDeletionBackups,
+      taskCompletionEvents: payload.taskCompletionEvents,
+      replaceArtifacts: true,
+      replacePmArtifacts: true,
+    };
+  }
+
   if (payload.version === 2) {
     if (!isProjectSnapshotPayload(payload.state)) {
       throw new Error("Invalid workspace state payload.");
@@ -4662,7 +5236,12 @@ const normalizeWorkspaceRestorePayload = (payload) => {
       scenarios: payload.scenarios,
       planBaselines: payload.planBaselines,
       periodPlanVersions: payload.periodPlanVersions,
+      pmPlanVersions: null,
+      pmPlanCorrectAssignments: null,
+      pmPlanDeletionBackups: null,
+      taskCompletionEvents: null,
       replaceArtifacts: true,
+      replacePmArtifacts: false,
     };
   }
 
@@ -4673,7 +5252,12 @@ const normalizeWorkspaceRestorePayload = (payload) => {
       scenarios: null,
       planBaselines: null,
       periodPlanVersions: null,
+      pmPlanVersions: null,
+      pmPlanCorrectAssignments: null,
+      pmPlanDeletionBackups: null,
+      taskCompletionEvents: null,
       replaceArtifacts: false,
+      replacePmArtifacts: false,
     };
   }
 
@@ -4684,7 +5268,12 @@ const normalizeWorkspaceRestorePayload = (payload) => {
       scenarios: null,
       planBaselines: null,
       periodPlanVersions: null,
+      pmPlanVersions: null,
+      pmPlanCorrectAssignments: null,
+      pmPlanDeletionBackups: null,
+      taskCompletionEvents: null,
       replaceArtifacts: false,
+      replacePmArtifacts: false,
     };
   }
 
@@ -4717,8 +5306,69 @@ const validateProjectWorkspacePayload = (payload) => {
       }
     });
   }
+  if (normalized.replacePmArtifacts) {
+    const baselineIds = new Set(normalized.planBaselines.map((baseline) => baseline.id));
+    const versionById = new Map();
+    normalized.pmPlanVersions.forEach((version) => {
+      if (
+        !isPlainObject(version) ||
+        typeof version.id !== "string" ||
+        typeof version.scopeKind !== "string" ||
+        typeof version.scopeKey !== "string" ||
+        typeof version.name !== "string" ||
+        typeof version.baselineId !== "string" ||
+        !isPlainObject(version.manifest) ||
+        !baselineIds.has(version.baselineId)
+      ) {
+        throw new Error("Invalid PM plan version payload.");
+      }
+      versionById.set(version.id, version);
+    });
+    normalized.pmPlanCorrectAssignments.forEach((assignment) => {
+      const referencedVersion = isPlainObject(assignment)
+        ? versionById.get(assignment.versionId)
+        : null;
+      if (
+        !isPlainObject(assignment) ||
+        typeof assignment.id !== "string" ||
+        typeof assignment.versionId !== "string" ||
+        !referencedVersion ||
+        referencedVersion.scopeKind !== assignment.scopeKind ||
+        referencedVersion.scopeKey !== assignment.scopeKey ||
+        typeof assignment.selectedAt !== "string" ||
+        typeof assignment.effectiveFrom !== "string"
+      ) {
+        throw new Error("Invalid PM correct assignment payload.");
+      }
+    });
+    normalized.pmPlanDeletionBackups.forEach((backup) => {
+      if (
+        !isPlainObject(backup) ||
+        typeof backup.id !== "string" ||
+        typeof backup.versionId !== "string" ||
+        typeof backup.action !== "string" ||
+        !isPlainObject(backup.payload) ||
+        typeof backup.createdAt !== "string"
+      ) {
+        throw new Error("Invalid PM plan deletion backup payload.");
+      }
+    });
+    normalized.taskCompletionEvents.forEach((event) => {
+      if (
+        !isPlainObject(event) ||
+        typeof event.id !== "string" ||
+        typeof event.taskId !== "string" ||
+        !["completed", "reopened"].includes(event.eventType) ||
+        typeof event.occurredAt !== "string" ||
+        typeof event.source !== "string" ||
+        typeof event.createdAt !== "string"
+      ) {
+        throw new Error("Invalid task completion event payload.");
+      }
+    });
+  }
   return {
-    version: payload.version === 2 ? 2 : 1,
+    version: payload.version === 3 ? 3 : payload.version === 2 ? 2 : 1,
     projectName: normalized.state.projectName,
     taskCount: normalized.state.tasksData.length,
     groupCount: normalized.state.groups.length,
@@ -4727,6 +5377,8 @@ const validateProjectWorkspacePayload = (payload) => {
     scenarioCount: normalized.scenarios?.length ?? 0,
     planBaselineCount: normalized.planBaselines?.length ?? 0,
     periodPlanVersionCount: normalized.periodPlanVersions?.length ?? 0,
+    pmPlanVersionCount: normalized.pmPlanVersions?.length ?? 0,
+    taskCompletionEventCount: normalized.taskCompletionEvents?.length ?? 0,
   };
 };
 
@@ -4760,6 +5412,30 @@ const restoreProjectWorkspace = (payload, projectId) => {
     )
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
+  const insertPmPlanVersion = db.prepare(`
+    INSERT INTO pm_plan_versions (
+      id, project_id, scope_kind, scope_key, name, status, baseline_id,
+      range_start, range_end, manifest_json, reason, effective_from,
+      formula_version, created_at, approved_at, archived_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertPmPlanCorrectAssignment = db.prepare(`
+    INSERT INTO pm_plan_correct_assignments (
+      id, project_id, scope_kind, scope_key, version_id, reason,
+      effective_from, selected_at, replaced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertPmPlanDeletionBackup = db.prepare(`
+    INSERT INTO pm_plan_deletion_backups (
+      id, project_id, version_id, action, payload_json, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  const insertTaskCompletionEvent = db.prepare(`
+    INSERT INTO task_completion_events (
+      id, project_id, task_id, is_countable, event_type,
+      occurred_at, source, change_id, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
 
   const transaction = db.transaction(() => {
     saveProjectState({ state: restoredState, viewState: normalized.viewState }, projectId);
@@ -4771,6 +5447,12 @@ const restoreProjectWorkspace = (payload, projectId) => {
     db.prepare("DELETE FROM scenarios WHERE project_id = ?").run(resolvedProjectId);
     db.prepare("DELETE FROM plan_baselines WHERE project_id = ?").run(resolvedProjectId);
     db.prepare("DELETE FROM period_plan_versions WHERE project_id = ?").run(resolvedProjectId);
+    if (normalized.replacePmArtifacts) {
+      db.prepare("DELETE FROM pm_plan_correct_assignments WHERE project_id = ?").run(resolvedProjectId);
+      db.prepare("DELETE FROM pm_plan_deletion_backups WHERE project_id = ?").run(resolvedProjectId);
+      db.prepare("DELETE FROM task_completion_events WHERE project_id = ?").run(resolvedProjectId);
+      db.prepare("DELETE FROM pm_plan_versions WHERE project_id = ?").run(resolvedProjectId);
+    }
 
     // Defensive: remove baselines/scenarios/versions whose IDs collide with
     // incoming data but belong to a different project.  This can happen when
@@ -4854,6 +5536,70 @@ const restoreProjectWorkspace = (payload, projectId) => {
         typeof version.createdAt === "string" ? version.createdAt : new Date().toISOString(),
         typeof version.updatedAt === "string" ? version.updatedAt : new Date().toISOString(),
         normalizeDateString(version.publishedAt)
+      );
+    });
+
+    if (!normalized.replacePmArtifacts) {
+      return;
+    }
+
+    normalized.pmPlanVersions.forEach((version) => {
+      insertPmPlanVersion.run(
+        version.id,
+        resolvedProjectId,
+        String(version.scopeKind || ""),
+        String(version.scopeKey || ""),
+        version.name,
+        String(version.status || "draft"),
+        version.baselineId,
+        normalizeDateString(version.rangeStart),
+        normalizeDateString(version.rangeEnd),
+        toJson(version.manifest, {}),
+        String(version.reason || ""),
+        normalizeDateString(version.effectiveFrom),
+        String(version.formulaVersion || "pm-kpi/v1"),
+        normalizeDateString(version.createdAt) || new Date().toISOString(),
+        normalizeDateString(version.approvedAt),
+        normalizeDateString(version.archivedAt)
+      );
+    });
+
+    normalized.pmPlanCorrectAssignments.forEach((assignment) => {
+      insertPmPlanCorrectAssignment.run(
+        assignment.id,
+        resolvedProjectId,
+        String(assignment.scopeKind || ""),
+        String(assignment.scopeKey || ""),
+        assignment.versionId,
+        String(assignment.reason || ""),
+        normalizeDateString(assignment.effectiveFrom),
+        normalizeDateString(assignment.selectedAt),
+        normalizeDateString(assignment.replacedAt)
+      );
+    });
+
+    normalized.pmPlanDeletionBackups.forEach((backup) => {
+      insertPmPlanDeletionBackup.run(
+        backup.id,
+        resolvedProjectId,
+        backup.versionId,
+        backup.action,
+        toJson(backup.payload, {}),
+        normalizeDateString(backup.createdAt) || new Date().toISOString()
+      );
+    });
+
+    normalized.taskCompletionEvents.forEach((event) => {
+      insertTaskCompletionEvent.run(
+        event.id,
+        resolvedProjectId,
+        event.taskId,
+        event.isCountable === false ? 0 : 1,
+        event.eventType,
+        normalizeDateString(event.occurredAt),
+        event.source,
+        event.changeId || null,
+        normalizeDateString(event.createdAt) || new Date().toISOString()
       );
     });
   });
@@ -5436,6 +6182,15 @@ module.exports = {
   loadPlanBaseline,
   loadPlanBaselineRecord,
   deletePlanBaseline,
+  // PM plan governance and historical task facts
+  listPmPlanVersions,
+  loadPmPlanVersion,
+  createPmPlanDraft,
+  approvePmPlanVersion,
+  assignCorrectPmPlanVersion,
+  resolveCorrectPmPlanVersion,
+  deleteOrArchivePmPlanVersion,
+  listTaskCompletionEvents,
   // Period plan versions
   listPeriodPlanVersions,
   createPeriodPlanVersion,

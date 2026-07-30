@@ -7,6 +7,7 @@ const scenariosRouter = require("./routes/scenarios");
 const plansRouter = require("./routes/plans");
 const periodPlansRouter = require("./routes/periodPlans");
 const periodReplansRouter = require("./routes/periodReplans");
+const pmPlansRouter = require("./routes/pmPlans");
 const projectsRouter = require("./routes/projects");
 const crossWorkloadRouter = require("./routes/crossWorkload");
 const workspaceImportRouter = require("./routes/workspaceImport");
@@ -296,6 +297,7 @@ const createApp = ({
     app.use(`${prefix}/plans`, plansRouter);
     app.use(`${prefix}/period-plans`, periodPlansRouter);
     app.use(`${prefix}/period-replans`, periodReplansRouter);
+    app.use(`${prefix}/pm-plans`, pmPlansRouter);
     app.use(`${prefix}/projects`, projectsRouter);
     app.use(`${prefix}/cross-workload`, crossWorkloadRouter);
     app.use(`${prefix}/time-doctor`, createTimeDoctorRouter({

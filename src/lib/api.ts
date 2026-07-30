@@ -9,6 +9,10 @@ import type {
   PeriodPlanRange,
   PeriodPlanVersion,
   PeriodPlanVersionSummary,
+  PmKpiResponse,
+  PmPlanCostBreakdownResponse,
+  PmPlanScopeKind,
+  PmPlanVersion,
   ProjectSnapshot,
   ProjectImportHistoryEntry,
   ProjectImportHistoryKind,
@@ -1844,6 +1848,129 @@ export const deletePeriodPlanVersion = async (id: string, projectId?: string): P
     console.warn("Не удалось удалить план команды.", error);
     return false;
   }
+};
+
+// ============ PM Plan Governance / KPI ============
+
+export type PmPlanMutationResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string };
+
+const readPmPlanError = (response: Response, fallback: string) =>
+  readApiErrorMessage(response, fallback);
+
+export const listPmPlanVersions = async (
+  scopeKind: PmPlanScopeKind,
+  scopeKey: string,
+  projectId?: string,
+): Promise<PmPlanVersion[]> => {
+  const url = buildProjectUrl("/api/pm-plans", projectId);
+  const separator = url.includes("?") ? "&" : "?";
+  const response = await fetchWithSession(
+    `${url}${separator}scopeKind=${encodeURIComponent(scopeKind)}&scopeKey=${encodeURIComponent(scopeKey)}`
+  );
+  if (!response.ok) return [];
+  const payload = await response.json();
+  return Array.isArray(payload?.items) ? payload.items as PmPlanVersion[] : [];
+};
+
+export const loadPmPlanCostBreakdown = async (
+  id: string,
+  projectId?: string,
+): Promise<PmPlanCostBreakdownResponse | null> => {
+  const response = await fetchWithSession(buildProjectUrl(`/api/pm-plans/${id}/breakdown`, projectId));
+  if (!response.ok) return null;
+  const payload = await response.json() as { item?: PmPlanCostBreakdownResponse };
+  return payload.item || null;
+};
+
+export const createPmPlanDraft = async (
+  input: {
+    scopeKind: PmPlanScopeKind;
+    scopeKey: string;
+    name: string;
+    rangeStart?: string | null;
+    rangeEnd?: string | null;
+    reason?: string;
+    effectiveFrom?: string | null;
+  },
+  projectId?: string,
+): Promise<PmPlanMutationResult<PmPlanVersion>> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/pm-plans/draft", projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) return { ok: false, error: await readPmPlanError(response, "Не удалось создать черновик.") };
+  const payload = await response.json();
+  return { ok: true, value: payload.item as PmPlanVersion };
+};
+
+const mutatePmPlanVersion = async (
+  id: string,
+  action: "approve" | "correct",
+  input: { reason: string; effectiveFrom?: string | null },
+  projectId?: string,
+): Promise<PmPlanMutationResult<PmPlanVersion>> => {
+  const response = await fetchWithSession(buildProjectUrl(`/api/pm-plans/${id}/${action}`, projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    return { ok: false, error: await readPmPlanError(response, "Не удалось изменить версию плана.") };
+  }
+  const payload = await response.json();
+  return { ok: true, value: payload.item as PmPlanVersion };
+};
+
+export const approvePmPlanVersion = (
+  id: string,
+  input: { reason: string; effectiveFrom?: string | null },
+  projectId?: string,
+) => mutatePmPlanVersion(id, "approve", input, projectId);
+
+export const selectCorrectPmPlanVersion = (
+  id: string,
+  input: { reason: string; effectiveFrom?: string | null },
+  projectId?: string,
+) => mutatePmPlanVersion(id, "correct", input, projectId);
+
+export const deletePmPlanVersion = async (
+  id: string,
+  confirmationName: string,
+  projectId?: string,
+): Promise<PmPlanMutationResult<{ action: "deleted" | "archived"; backupId: string }>> => {
+  const response = await fetchWithSession(buildProjectUrl(`/api/pm-plans/${id}`, projectId), {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirmed: true, confirmationName }),
+  });
+  if (!response.ok) {
+    return { ok: false, error: await readPmPlanError(response, "Не удалось удалить версию плана.") };
+  }
+  const payload = await response.json();
+  return { ok: true, value: { action: payload.action, backupId: payload.backupId } };
+};
+
+export const loadPmKpi = async (
+  input: {
+    scopeKind: PmPlanScopeKind;
+    scopeKey: string;
+    cutoff?: string;
+    mode?: "as-reported" | "restated";
+    asReportedAt?: string;
+  },
+  projectId?: string,
+): Promise<PmKpiResponse | null> => {
+  const url = buildProjectUrl("/api/pm-plans/kpi", projectId);
+  const params = new URLSearchParams({ scopeKind: input.scopeKind, scopeKey: input.scopeKey });
+  if (input.cutoff) params.set("cutoff", input.cutoff);
+  if (input.mode) params.set("mode", input.mode);
+  if (input.asReportedAt) params.set("asReportedAt", input.asReportedAt);
+  const response = await fetchWithSession(`${url}${url.includes("?") ? "&" : "?"}${params.toString()}`);
+  if (!response.ok) return null;
+  return await response.json() as PmKpiResponse;
 };
 
 // ============ Period Replans ============

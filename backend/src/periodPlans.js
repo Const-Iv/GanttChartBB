@@ -160,17 +160,23 @@ const findEffectiveEntry = (entries, date, getDate) => {
   const target = normalizeToLocalMidnight(date);
   if (!target) return null;
   let matched = null;
+  let matchedDayTime = Number.NEGATIVE_INFINITY;
+  let matchedExactTime = Number.NEGATIVE_INFINITY;
   for (const entry of entries) {
-    const effectiveDate = normalizeToLocalMidnight(getDate(entry));
+    const entryDateValue = getDate(entry);
+    const effectiveDate = normalizeToLocalMidnight(entryDateValue);
     if (!effectiveDate) continue;
-    if (effectiveDate.getTime() > target.getTime()) continue;
-    if (!matched) {
+    const effectiveDayTime = effectiveDate.getTime();
+    if (effectiveDayTime > target.getTime()) continue;
+    const exactDate = entryDateValue instanceof Date ? new Date(entryDateValue) : new Date(entryDateValue);
+    const effectiveExactTime = Number.isNaN(exactDate.getTime()) ? effectiveDayTime : exactDate.getTime();
+    if (
+      effectiveDayTime > matchedDayTime ||
+      (effectiveDayTime === matchedDayTime && effectiveExactTime > matchedExactTime)
+    ) {
       matched = entry;
-      continue;
-    }
-    const matchedDate = normalizeToLocalMidnight(getDate(matched));
-    if (matchedDate && effectiveDate.getTime() > matchedDate.getTime()) {
-      matched = entry;
+      matchedDayTime = effectiveDayTime;
+      matchedExactTime = effectiveExactTime;
     }
   }
   return matched;
@@ -249,14 +255,28 @@ const formatTelegramTag = (value) => {
   return normalized ? `@${normalized}` : "—";
 };
 
-const getHourlyRateForDate = (snapshot, resourceId, date) => {
-  if (!resourceId || resourceId === UNASSIGNED_RESOURCE_ID) return 0;
+const getHourlyRateDetailsForDate = (snapshot, resourceId, date) => {
+  if (!resourceId || resourceId === UNASSIGNED_RESOURCE_ID) {
+    return { hourlyRate: 0, source: "missing", effectiveDate: null };
+  }
   const entries = (snapshot.resourceRates || []).filter((entry) => entry.resourceId === resourceId);
   const matched = findEffectiveEntry(entries, date, (entry) => entry.effectiveDate);
-  if (matched && typeof matched.hourlyRate === "number") return matched.hourlyRate;
+  if (matched && typeof matched.hourlyRate === "number") {
+    return {
+      hourlyRate: matched.hourlyRate,
+      source: "resource_rate",
+      effectiveDate: matched.effectiveDate || null,
+    };
+  }
   const resource = (snapshot.resources || []).find((item) => item.id === resourceId);
-  return resource && typeof resource.hourlyRate === "number" ? resource.hourlyRate : 0;
+  if (resource && typeof resource.hourlyRate === "number") {
+    return { hourlyRate: resource.hourlyRate, source: "resource_base", effectiveDate: null };
+  }
+  return { hourlyRate: 0, source: "missing", effectiveDate: null };
 };
+
+const getHourlyRateForDate = (snapshot, resourceId, date) =>
+  getHourlyRateDetailsForDate(snapshot, resourceId, date).hourlyRate;
 
 const isWorkingDay = (date) => {
   const day = date.getDay();
@@ -374,7 +394,8 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
       assignments.forEach((assignment) => {
         const plannedHours = roundHours(taskHours * assignment.share);
         if (!Number.isFinite(plannedHours) || plannedHours <= 0) return;
-        const plannedCost = roundMoney(plannedHours * getHourlyRateForDate(snapshot, assignment.resourceId, date));
+        const rateDetails = getHourlyRateDetailsForDate(snapshot, assignment.resourceId, date);
+        const plannedCost = roundMoney(plannedHours * rateDetails.hourlyRate);
         const resourceId = assignment.resourceId || UNASSIGNED_RESOURCE_ID;
         const resourceLabel = getResourceDisplayName(snapshot, resourceId);
         const taskRowKey = `${resourceId}::${task.id}::${dateKey}`;
@@ -411,6 +432,9 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
             dateLabel: formatFullDate(date),
             plannedHours: 0,
             plannedCost: 0,
+            hourlyRate: rateDetails.hourlyRate,
+            rateSource: rateDetails.source,
+            rateEffectiveDate: rateDetails.effectiveDate,
             isUnassigned: resourceId === UNASSIGNED_RESOURCE_ID,
           });
         }
@@ -644,4 +668,7 @@ module.exports = {
   resolveReportRange,
   createAutoPlanBaselineName,
   buildPeriodPlanPayload,
+  getTaskPlannedDailyMap,
+  getHourlyRateForDate,
+  getHourlyRateDetailsForDate,
 };
