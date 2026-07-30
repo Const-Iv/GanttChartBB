@@ -557,7 +557,7 @@
     "completeness": "missing when hours are absent; partial with missing rates",
     "regressionGuard": "payments/services never change average labor rate",
     "evidence": ["Analytics contract test"],
-    "sourceRefs": [{ "file": "src/lib/analytics/keyMetrics.ts", "pattern": "averageRate" }],
+    "sourceRefs": [{ "file": "src/lib/analytics/keyMetrics.ts", "pattern": "plannedAverageRate" }],
     "recommendations": ["P1-7", "P1-23", "P2-1", "P2-9"]
   },
   {

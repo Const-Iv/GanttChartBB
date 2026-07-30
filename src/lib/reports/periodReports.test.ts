@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Group, ProjectSnapshot, ReportingPeriod, Resource, Task, TaskAssignment, TaskSegment } from "@/lib/types";
 import {
   buildPeriodPlanFactReport,
+  buildPeriodPlanFactSummaryIndex,
   buildPeriodPlanReport,
   buildPeriodReportMarkdown,
   calculateCostPer1Percent,
@@ -345,6 +346,23 @@ describe("period report aggregation", () => {
     expect(emptyDayReport.summary.actualProgressDelta).toBe(0);
     expect(emptyDayReport.summary.plannedCostPer1Percent).toBeNull();
     expect(emptyDayReport.summary.actualCostPer1Percent).toBeNull();
+  });
+
+  it("keeps indexed summaries in parity with the canonical single-range report", () => {
+    const ranges = reportingPeriods.map((period) => ({
+      id: period.id,
+      kind: period.kind as "week" | "cycle" | "quarter",
+      label: period.label,
+      startDate: new Date(period.startDate),
+      endDate: new Date(period.endDate),
+    }));
+    const indexed = buildPeriodPlanFactSummaryIndex({ baseline, current, ranges });
+
+    indexed.forEach((row) => {
+      const canonical = buildPeriodPlanFactReport({ baseline, current, range: row.range });
+      expect(row.summary).toEqual(canonical.summary);
+      expect(row.hasActualData).toBe(true);
+    });
   });
 
   it("uses planned task schedule for future plan even when actual assignment hours are zero", () => {

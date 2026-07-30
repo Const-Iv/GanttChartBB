@@ -59,11 +59,13 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(keyMetricsBlock).not.toContain("Baseline:");
     expect(keyMetricsBlock).not.toContain("Данные: complete");
     expect(keyMetricsBlock).not.toContain("Данные: partial");
-    expect(keyMetricsBlock).toContain("Плановая доля объёма");
-    expect(keyMetricsBlock).toContain("Плановый бюджет");
-    expect(keyMetricsBlock).toContain("Плановые часы");
-    expect(keyMetricsBlock).toContain("Плановая стоимость 1%");
-    expect(keyMetricsBlock).toContain("Средняя плановая ставка");
+    expect(keyMetricsBlock).toContain(">Доля объёма</th>");
+    expect(keyMetricsBlock).toContain(">Бюджет</th>");
+    expect(keyMetricsBlock).toContain(">Часы</th>");
+    expect(keyMetricsBlock).toContain(">Стоимость 1%</th>");
+    expect(keyMetricsBlock).toContain(">Средняя ставка</th>");
+    expect(keyMetricsBlock).toContain(">План</th>");
+    expect(keyMetricsBlock).toContain(">Факт</th>");
   });
 
   it("keeps import actions but removes technical manifests and jargon", () => {

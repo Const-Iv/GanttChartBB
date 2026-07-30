@@ -1188,9 +1188,20 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(keyMetricsPanel.getByText("Анализ ключевых метрик")).toBeVisible();
     await keyMetricsPanel.getByTestId("key-metrics-period-kind").selectOption("cycle");
     await expect(keyMetricsPanel.getByTestId("key-metrics-period-kind")).toHaveValue("cycle");
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Плановая доля объёма" })).toBeVisible();
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Плановая стоимость 1%" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Доля объёма" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Бюджет" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Часы" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Стоимость 1%" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Средняя ставка" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "План", exact: true })).toHaveCount(5);
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Факт", exact: true })).toHaveCount(5);
     await expect(keyMetricsPanel).toContainText("➡️");
+    const keyMetricsTableContainer = keyMetricsPanel.getByTestId("key-metrics-table-container");
+    const keyMetricsTableDimensions = await keyMetricsTableContainer.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(keyMetricsTableDimensions.scrollWidth).toBeLessThanOrEqual(keyMetricsTableDimensions.clientWidth + 1);
     expect(failedStateResponses).toEqual([]);
     expect(runtimeErrors).toEqual([]);
   });

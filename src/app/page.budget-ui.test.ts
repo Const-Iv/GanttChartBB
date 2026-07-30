@@ -151,10 +151,13 @@ describe("Budget tab UI contracts", () => {
     );
   });
 
-  it("uses the shared planned-load tab policy instead of an inline tab allowlist", () => {
+  it("publishes planned load through the shared manual project calculation gate", () => {
     const source = pageSource();
 
-    expect(source).toContain("shouldTabComputePlannedResourceLoad(activeTab)");
+    expect(source).toContain("const runProjectCalculation = useCallback");
+    expect(source).toContain("calculatePlannedResourceAllocationFromSnapshot(");
+    expect(source).toContain("plannedResourceLoad,");
+    expect(source).not.toContain("shouldTabComputePlannedResourceLoad(activeTab)");
     expect(source).not.toContain('activeTab !== "gantt" && activeTab !== "timeline" && activeTab !== "analytics"');
   });
 
