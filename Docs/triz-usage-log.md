@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-30 11:56:46 — TRIZ_TRIGGER
+- Task ID: 20260729-175822-affe
+- Branch: codex/20260729-175822-affe-save-db
+- Title: save DB
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["package","routes","snapshots","contracts","dbmigrationstest","savedstateretentioncli","savedstateretentionoperator","savedstateretentionoperatortest","savedstateretentiontest","202607301048savedstateretention2010"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-07-30 12:28:17 — TRIZ_APPLIED
+- Task ID: 20260729-175822-affe
+- Branch: codex/20260729-175822-affe-save-db
+- Title: save DB
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделение по условию и времени: legacy-проекты остаются retention_pending до sealed hash-confirmation; новые проекты работают по 20+10. Предварительное действие: export и backup; обратная связь: drift hash; локальное качество: pinned не ротируются.
+- Details: {"applied_at":"2026-07-30 12:28:17"}
+
 ## 2026-07-29 16:11:05 — TRIZ_TRIGGER
 - Task ID: 20260729-105304-372c
 - Branch: codex/20260729-105304-372c-bagi-ui
