@@ -697,6 +697,63 @@ export type SavedStateSummary = {
   id: string;
   name: string;
   createdAt: string;
+  isPinned: boolean;
+  pinnedAt: string | null;
+};
+
+export type SavedStatePolicy = {
+  status: "active" | "retention_pending";
+  enabledAt: string | null;
+  ordinaryLimit: number;
+  pinnedLimit: number;
+  ordinaryCount: number;
+  pinnedCount: number;
+  totalCount: number;
+};
+
+export type SavedStateCatalog = {
+  items: SavedStateSummary[];
+  policy: SavedStatePolicy;
+};
+
+export type SavedStateMutationResult = {
+  item: SavedStateSummary;
+  displacedItem: SavedStateSummary | null;
+  deletedItem: SavedStateSummary | null;
+  policy: SavedStatePolicy;
+};
+
+type SavedStateBoundaryResponse = {
+  boundary: {
+    code: string;
+    message: string;
+    details: Record<string, unknown> | null;
+  };
+};
+
+export type CreateSavedStateResult = {
+  item: SavedStateSummary;
+  replacedItem: SavedStateSummary | null;
+  policy: SavedStatePolicy;
+};
+
+export class SavedStateClientError extends Error {
+  status: number;
+  code: string;
+  details: Record<string, unknown> | null;
+
+  constructor(
+    message: string,
+    status: number,
+    code = "SAVED_STATE_WRITE_FAILED",
+    details: Record<string, unknown> | null = null,
+  ) {
+    super(message);
+    this.name = "SavedStateClientError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
 };
 
 export type PlanBaselineMetadata = {
@@ -1156,16 +1213,62 @@ export const fetchCrossProjectWorkload = async (
   }
 };
 
-export const listSavedStates = async (projectId?: string): Promise<SavedStateSummary[]> => {
+const EMPTY_SAVED_STATE_POLICY: SavedStatePolicy = {
+  status: "retention_pending",
+  enabledAt: null,
+  ordinaryLimit: 20,
+  pinnedLimit: 10,
+  ordinaryCount: 0,
+  pinnedCount: 0,
+  totalCount: 0,
+};
+
+const readSavedStateResponse = async <T>(
+  response: Response,
+  fallbackMessage: string,
+): Promise<T> => {
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) {
+    const message = typeof payload?.error === "string" ? payload.error : fallbackMessage;
+    const code = typeof payload?.code === "string" ? payload.code : "SAVED_STATE_WRITE_FAILED";
+    const details = payload?.details && typeof payload.details === "object"
+      ? payload.details as Record<string, unknown>
+      : null;
+    throw new SavedStateClientError(message, response.status, code, details);
+  }
+  if (!payload) {
+    throw new SavedStateClientError(
+      "Сервер вернул пустой ответ.",
+      response.status,
+      "SAVED_STATE_INVALID_RESPONSE",
+    );
+  }
+  return payload as T;
+};
+
+const normalizeSavedStatePolicy = (policy: Partial<SavedStatePolicy> | null | undefined): SavedStatePolicy => ({
+  ...EMPTY_SAVED_STATE_POLICY,
+  ...(policy || {}),
+});
+
+export const listSavedStates = async (projectId?: string): Promise<SavedStateCatalog> => {
   try {
     const response = await fetchWithSession(buildProjectUrl("/api/saves", projectId));
-    if (!response.ok) return [];
-    const payload = await response.json();
-    return Array.isArray(payload?.items) ? payload.items : [];
+    const payload = await readSavedStateResponse<Partial<SavedStateCatalog>>(
+      response,
+      "Не удалось загрузить список сохранений.",
+    );
+    return {
+      items: Array.isArray(payload.items) ? payload.items : [],
+      policy: normalizeSavedStatePolicy(payload.policy),
+    };
   } catch (error) {
-     
-    console.warn("Не удалось загрузить список сохранений.", error);
-    return [];
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось загрузить список сохранений.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
   }
 };
 
@@ -1174,7 +1277,7 @@ export const createSavedState = async (
   projectId?: string,
   snapshot?: ProjectSnapshot,
   viewState?: PersistedProjectViewState | null
-): Promise<SavedStateSummary | null> => {
+): Promise<CreateSavedStateResult> => {
   try {
     const url = buildProjectUrl("/api/saves", projectId);
     const payload =
@@ -1192,26 +1295,116 @@ export const createSavedState = async (
       },
       body: JSON.stringify(payload),
     });
-    if (!response.ok) return null;
-    const responsePayload = await response.json();
-    return responsePayload?.item ?? null;
+    const responsePayload = await readSavedStateResponse<CreateSavedStateResult>(
+      response,
+      "Не удалось сохранить состояние проекта.",
+    );
+    return {
+      ...responsePayload,
+      policy: normalizeSavedStatePolicy(responsePayload.policy),
+    };
   } catch (error) {
-     
-    console.warn("Не удалось сохранить состояние проекта.", error);
-    return null;
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось сохранить состояние проекта.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
   }
 };
 
-export const loadSavedState = async (id: string, projectId?: string): Promise<unknown | null> => {
+export const setSavedStatePin = async (
+  id: string,
+  pinned: boolean,
+  projectId?: string,
+  options: {
+    replaceOldestPinned?: boolean;
+    expectedOldestPinnedId?: string;
+    deleteOldestOrdinary?: boolean;
+    expectedDeleteId?: string;
+  } = {},
+): Promise<SavedStateMutationResult> => {
   try {
-    const response = await fetchWithSession(buildProjectUrl(`/api/saves/${id}`, projectId));
-    if (!response.ok) return null;
-    const payload = await response.json();
-    return payload?.payload ?? payload?.state ?? null;
+    const response = await fetchWithSession(
+      buildProjectUrl(`/api/saves/${encodeURIComponent(id)}/pin`, projectId),
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinned, ...options }),
+      },
+    );
+    const payload = await readSavedStateResponse<SavedStateMutationResult | SavedStateBoundaryResponse>(
+      response,
+      "Не удалось изменить закрепление сохранения.",
+    );
+    if ("boundary" in payload) {
+      throw new SavedStateClientError(
+        payload.boundary.message,
+        response.status,
+        payload.boundary.code,
+        payload.boundary.details,
+      );
+    }
+    return { ...payload, policy: normalizeSavedStatePolicy(payload.policy) };
   } catch (error) {
-     
-    console.warn("Не удалось загрузить сохраненное состояние.", error);
-    return null;
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось изменить закрепление сохранения.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
+  }
+};
+
+export const deleteSavedState = async (
+  id: string,
+  projectId?: string,
+): Promise<{ deletedItem: SavedStateSummary; policy: SavedStatePolicy }> => {
+  try {
+    const response = await fetchWithSession(
+      buildProjectUrl(`/api/saves/${encodeURIComponent(id)}`, projectId),
+      { method: "DELETE" },
+    );
+    const payload = await readSavedStateResponse<{
+      deletedItem: SavedStateSummary;
+      policy: SavedStatePolicy;
+    }>(response, "Не удалось удалить сохранение.");
+    return { ...payload, policy: normalizeSavedStatePolicy(payload.policy) };
+  } catch (error) {
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось удалить сохранение.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
+  }
+};
+
+export const loadSavedState = async (id: string, projectId?: string): Promise<unknown> => {
+  try {
+    const response = await fetchWithSession(
+      buildProjectUrl(`/api/saves/${encodeURIComponent(id)}`, projectId),
+    );
+    const payload = await readSavedStateResponse<{ payload?: unknown; state?: unknown }>(
+      response,
+      "Не удалось загрузить сохранение.",
+    );
+    const savedState = payload.payload ?? payload.state;
+    if (savedState === null || savedState === undefined) {
+      throw new SavedStateClientError(
+        "Сервер вернул неполное сохранение.",
+        response.status,
+        "SAVED_STATE_INVALID_RESPONSE",
+      );
+    }
+    return savedState;
+  } catch (error) {
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось загрузить сохранение.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
   }
 };
 
