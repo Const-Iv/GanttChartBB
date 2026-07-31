@@ -48,6 +48,7 @@
   ],
   "exclude": [
     "node_modules",
-    "_bmad-output"
+    "_bmad-output",
+    "runtime/preserved-worktree-artifacts"
   ]
 }
