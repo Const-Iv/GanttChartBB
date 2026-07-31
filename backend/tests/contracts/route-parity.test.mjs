@@ -10,7 +10,7 @@ const dbPath = path.resolve(process.cwd(), "tmp", `qa-contracts-${Date.now()}.sq
 process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
 
-const { initDb } = require("../../src/db");
+const { initDb, saveProjectState } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
 let server;
@@ -44,6 +44,27 @@ const fetchJson = async (route) => {
 
 before(() => {
   initDb();
+  saveProjectState({
+    projectName: "Route parity",
+    projectStartDate: "2026-07-01T00:00:00.000Z",
+    tasksData: [], groups: [], roles: [], taskTypes: [], workNorms: [], epicTemplates: [],
+    resources: [], resourceRates: [], resourceLoads: [], resourcePayments: [], serviceExpenses: [],
+    assignments: [], resourceCalendars: [], reportingPeriods: [], weeklyProfile: null,
+    weeklyReportHistory: [], weeklyReportLineConfig: [],
+    importHistory: [{
+      id: "parity-history",
+      kind: "payment-csv",
+      importedAt: "2026-07-29T12:00:00.000Z",
+      sourceHash: null,
+      sourceFileName: null,
+      previewHours: null,
+      actualHours: null,
+      previewAccruedAmount: null,
+      actualAccruedAmount: null,
+      previewPaidAmount: 100,
+      actualPaidAmount: 90,
+    }],
+  }, "qa-contracts");
   const app = createApp();
   server = app.listen(0);
   const address = server.address();
@@ -84,6 +105,139 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
         normalizeJson(apiResponse.body),
         normalizeJson(gantResponse.body),
       );
+      if (name === "state") {
+        assert.equal(apiResponse.body.state.importHistory[0].id, "parity-history");
+      }
     });
+  });
+
+  it("rejects direct incremental import history writes through both mounts", async () => {
+    const writeHistory = async (prefix, id) => {
+      const response = await fetch(`${baseUrl}/${prefix}/state?projectId=qa-contracts`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          write: { changeId: `parity-${id}` },
+          project: { name: "Route parity", startDate: "2026-07-01T00:00:00.000Z" },
+          changes: { importHistory: { upsert: [{
+            id,
+            kind: "payment-csv",
+            importedAt: "2026-07-29T13:00:00.000Z",
+            sourceHash: null,
+            sourceFileName: null,
+            previewHours: null,
+            actualHours: null,
+            previewAccruedAmount: null,
+            actualAccruedAmount: null,
+            previewPaidAmount: 50,
+            actualPaidAmount: 50,
+          }] } },
+        }),
+      });
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).code, "IMPORT_HISTORY_PROTECTED");
+    };
+
+    await writeHistory("api", "api-write");
+    await writeHistory("gant/api", "gant-write");
+
+    const [apiResponse, gantResponse] = await Promise.all([
+      fetchJson("/api/state?projectId=qa-contracts"),
+      fetchJson("/gant/api/state?projectId=qa-contracts"),
+    ]);
+    assert.deepEqual(normalizeJson(apiResponse.body), normalizeJson(gantResponse.body));
+    assert.deepEqual(
+      apiResponse.body.state.importHistory.map((entry) => entry.id),
+      ["parity-history"]
+    );
+  });
+
+  it("applies and rolls back imports through either state mount with the same LIFO contract", async () => {
+    const initial = await fetchJson("/api/state?projectId=qa-contracts");
+    const baseProjectRevision = initial.body.revision.projectRevision;
+    const applyResponse = await fetch(`${baseUrl}/api/state?projectId=qa-contracts`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        write: { changeId: "parity-import-apply", baseProjectRevision },
+        project: { name: "Route parity", startDate: "2026-07-01T00:00:00.000Z" },
+        changes: {
+          resourcePayments: {
+            upsert: [{
+              id: "parity-payment",
+              resourceId: "resource-1",
+              date: "2026-07-31T00:00:00.000Z",
+              amount: 25,
+            }],
+          },
+        },
+        importOperation: {
+          type: "apply",
+          kind: "payment-csv",
+          entry: {
+            id: "parity-reversible",
+            kind: "payment-csv",
+            importedAt: "2000-01-01T00:00:00.000Z",
+            sourceHash: null,
+            sourceFileName: null,
+            previewHours: null,
+            actualHours: null,
+            previewAccruedAmount: null,
+            actualAccruedAmount: null,
+            previewPaidAmount: 25,
+            actualPaidAmount: 25,
+          },
+        },
+      }),
+    });
+    assert.equal(applyResponse.status, 200);
+    const applyAck = await applyResponse.json();
+
+    const [apiAfterApply, gantAfterApply] = await Promise.all([
+      fetchJson("/api/state?projectId=qa-contracts"),
+      fetchJson("/gant/api/state?projectId=qa-contracts"),
+    ]);
+    assert.deepEqual(normalizeJson(apiAfterApply.body), normalizeJson(gantAfterApply.body));
+    assert.equal(apiAfterApply.body.state.importHistory[0].id, "parity-reversible");
+    assert.equal(apiAfterApply.body.state.importHistory[0].rollbackAvailable, true);
+
+    const nonLatestResponse = await fetch(`${baseUrl}/gant/api/state?projectId=qa-contracts`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        write: { changeId: "parity-import-wrong", baseProjectRevision: applyAck.projectRevision },
+        project: { name: "Route parity", startDate: "2026-07-01T00:00:00.000Z" },
+        changes: {},
+        importOperation: { type: "rollback", importId: "parity-history" },
+      }),
+    });
+    assert.equal(nonLatestResponse.status, 409);
+    assert.equal((await nonLatestResponse.json()).code, "IMPORT_NOT_LATEST");
+
+    const rollbackResponse = await fetch(`${baseUrl}/gant/api/state?projectId=qa-contracts`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        write: { changeId: "parity-import-rollback", baseProjectRevision: applyAck.projectRevision },
+        project: { name: "Route parity", startDate: "2026-07-01T00:00:00.000Z" },
+        changes: {},
+        importOperation: { type: "rollback", importId: "parity-reversible" },
+      }),
+    });
+    assert.equal(rollbackResponse.status, 200);
+
+    const [apiAfterRollback, gantAfterRollback] = await Promise.all([
+      fetchJson("/api/state?projectId=qa-contracts"),
+      fetchJson("/gant/api/state?projectId=qa-contracts"),
+    ]);
+    assert.deepEqual(normalizeJson(apiAfterRollback.body), normalizeJson(gantAfterRollback.body));
+    assert.equal(
+      apiAfterRollback.body.state.resourcePayments.some((payment) => payment.id === "parity-payment"),
+      false
+    );
+    assert.equal(
+      apiAfterRollback.body.state.importHistory.some((entry) => entry.id === "parity-reversible"),
+      false
+    );
   });
 });

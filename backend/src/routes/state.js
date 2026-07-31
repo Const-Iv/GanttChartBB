@@ -12,6 +12,26 @@ const {
 const router = express.Router();
 const STATE_RESPONSE_CACHE_LIMIT = 20;
 const stateResponseCache = new Map();
+const PROJECT_WRITE_CONFLICT_CODES = new Set([
+  "PROJECT_REVISION_CONFLICT",
+  "VIEW_REVISION_CONFLICT",
+  "IMPORT_NOT_LATEST",
+  "IMPORT_ROLLBACK_UNAVAILABLE",
+  "IMPORT_ROLLBACK_CONFLICT",
+  "IMPORT_HISTORY_PROTECTED",
+]);
+const PROJECT_WRITE_INVALID_CODES = new Set([
+  "IMPORT_OPERATION_INVALID",
+  "IMPORT_ROLLBACK_CORRUPT",
+  "IMPORT_ROLLBACK_TOO_LARGE",
+]);
+
+const getProjectWriteErrorStatus = (error) => {
+  if (error?.message === "Project is archived." || PROJECT_WRITE_CONFLICT_CODES.has(error?.code)) {
+    return 409;
+  }
+  return PROJECT_WRITE_INVALID_CODES.has(error?.code) ? 422 : 500;
+};
 
 const createStateEtag = (metadata) => {
   const version = metadata.exists
@@ -117,8 +137,10 @@ router.put("/", (req, res) => {
     });
   } catch (error) {
     const message = error?.message || "Failed to save state.";
-    const status = message === "Project is archived." ? 409 : 500;
-    res.status(status).json({ error: message });
+    res.status(getProjectWriteErrorStatus(error)).json({
+      error: message,
+      code: error?.code || "WRITE_FAILED",
+    });
   }
 });
 
@@ -134,13 +156,10 @@ router.patch("/", (req, res) => {
     res.json(acknowledgment);
   } catch (error) {
     const message = error?.message || "Failed to save changes.";
-    const status =
-      message === "Project is archived." ||
-      error?.code === "PROJECT_REVISION_CONFLICT" ||
-      error?.code === "VIEW_REVISION_CONFLICT"
-        ? 409
-        : 500;
-    res.status(status).json({ error: message, code: error?.code || "WRITE_FAILED" });
+    res.status(getProjectWriteErrorStatus(error)).json({
+      error: message,
+      code: error?.code || "WRITE_FAILED",
+    });
   }
 });
 
@@ -156,8 +175,11 @@ router.post("/restore-workspace", (req, res) => {
     res.json({ ok: true });
   } catch (error) {
     const message = error?.message || "Failed to restore workspace.";
-    const status = message === "Project is archived." ? 409 : 400;
-    res.status(status).json({ error: message });
+    const writeStatus = getProjectWriteErrorStatus(error);
+    res.status(writeStatus === 500 ? 400 : writeStatus).json({
+      error: message,
+      code: error?.code || "RESTORE_FAILED",
+    });
   }
 });
 

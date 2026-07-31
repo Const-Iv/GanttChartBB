@@ -40,6 +40,8 @@ const PRE_RETENTION_MIGRATION_IDS = [
   FACT_NATURAL_KEY_GUARDS_MIGRATION_ID,
   TIME_DOCTOR_CONNECTIONS_MIGRATION_ID,
 ];
+const PROJECT_IMPORT_HISTORY_MIGRATION_ID = "20260729_project_import_history";
+const PROJECT_IMPORT_ROLLBACK_MIGRATION_ID = "20260731_project_import_rollbacks";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -381,6 +383,30 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(SAVED_STATE_RETENTION_MIGRATION_ID);
       assert.ok(savedStateRetentionMigrationRow);
+
+      const importHistoryMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECT_IMPORT_HISTORY_MIGRATION_ID);
+      assert.ok(importHistoryMigrationRow, "project import history migration should be marked as applied");
+      const importHistoryColumns = db.prepare("PRAGMA table_info(project_import_history)").all();
+      assert.ok(importHistoryColumns.some((column) => column.name === "actual_paid_amount"));
+      const importHistoryIndexes = db.prepare("PRAGMA index_list(project_import_history)").all();
+      assert.ok(importHistoryIndexes.some((index) => index.name === "idx_project_import_history_latest"));
+      const importHistoryTable = db
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project_import_history'")
+        .get();
+      assert.match(importHistoryTable.sql, /kind = 'time-doctor'/);
+      assert.match(importHistoryTable.sql, /kind = 'payment-csv'/);
+      const importRollbackMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECT_IMPORT_ROLLBACK_MIGRATION_ID);
+      assert.ok(importRollbackMigrationRow, "project import rollback migration should be marked as applied");
+      assert.ok(importHistoryColumns.some((column) => column.name === "applied_revision"));
+      const importRollbackColumns = db.prepare("PRAGMA table_info(project_import_rollbacks)").all();
+      assert.ok(importRollbackColumns.some((column) => column.name === "manifest_json"));
+      assert.ok(importRollbackColumns.some((column) => column.name === "checksum"));
+      const rollbackForeignKeys = db.prepare("PRAGMA foreign_key_list(project_import_rollbacks)").all();
+      assert.ok(rollbackForeignKeys.some((foreignKey) => foreignKey.table === "project_import_history"));
 
     } finally {
       db.close();

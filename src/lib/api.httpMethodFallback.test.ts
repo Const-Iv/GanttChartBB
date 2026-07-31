@@ -118,6 +118,55 @@ describe("api method fallback", () => {
     expect(requestBody.write.changeId).toEqual(expect.any(String));
   });
 
+  it("serializes import transaction metadata through the same PATCH fallback", async () => {
+    fetchMock
+      .mockResolvedValueOnce(emptyResponse(405))
+      .mockImplementationOnce(async (_url, init) => {
+        const requestBody = JSON.parse(String(init?.body));
+        return jsonResponse({
+          ok: true,
+          changeId: requestBody.write.changeId,
+          applied: true,
+          projectRevision: 8,
+          viewRevision: 2,
+        });
+      });
+    const importedAt = new Date("2026-07-31T08:00:00.000Z");
+    await saveProjectChanges({
+      write: { changeId: "apply-import", baseProjectRevision: 7 },
+      project: { name: "Import", startDate: new Date("2026-07-01") },
+      changes: { resourcePayments: { delete: ["old-payment"] } },
+      importOperation: {
+        type: "apply",
+        kind: "payment-csv",
+        entry: {
+          id: "import-1",
+          kind: "payment-csv",
+          importedAt,
+          sourceHash: null,
+          sourceFileName: "payments.csv",
+          previewHours: null,
+          actualHours: null,
+          previewAccruedAmount: null,
+          actualAccruedAmount: null,
+          previewPaidAmount: 10,
+          actualPaidAmount: 10,
+          appliedRevision: null,
+          rollbackAvailable: false,
+        },
+      },
+    }, "project-import");
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(requestBody.importOperation).toMatchObject({
+      type: "apply",
+      kind: "payment-csv",
+      entry: { id: "import-1", importedAt: importedAt.toISOString() },
+    });
+    expect(requestBody.write.baseProjectRevision).toBe(7);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/state?projectId=project-import&_method=PATCH");
+  });
+
   it("sends full state save with persisted viewState payload", async () => {
     fetchMock.mockImplementationOnce(async (_url, init) => {
       const requestBody = JSON.parse(String(init?.body));

@@ -10,6 +10,8 @@ import type {
   PeriodPlanVersion,
   PeriodPlanVersionSummary,
   ProjectSnapshot,
+  ProjectImportHistoryEntry,
+  ProjectImportHistoryKind,
   ReportingPeriod,
   ResourceCalendar,
   ResourceLoadEntry,
@@ -101,6 +103,10 @@ type ResourceRateEntryDto = Omit<ResourceRateEntry, "effectiveDate"> & {
 
 type ResourcePaymentDto = Omit<ResourcePayment, "date"> & {
   date: string | null;
+};
+
+type ProjectImportHistoryEntryDto = Omit<ProjectImportHistoryEntry, "importedAt"> & {
+  importedAt: string | null;
 };
 
 type ResourceLoadEntryDto = Omit<ResourceLoadEntry, "effectiveDate"> & {
@@ -204,6 +210,7 @@ type ProjectSnapshotDto = Omit<
   | "resourceRates"
   | "resourceLoads"
   | "resourcePayments"
+  | "importHistory"
   | "serviceExpenses"
   | "reportingPeriods"
   | "weeklyProfile"
@@ -216,6 +223,7 @@ type ProjectSnapshotDto = Omit<
   resourceRates: ResourceRateEntryDto[];
   resourceLoads: ResourceLoadEntryDto[];
   resourcePayments: ResourcePaymentDto[];
+  importHistory?: ProjectImportHistoryEntryDto[];
   serviceExpenses: ServiceExpenseDto[];
   reportingPeriods: ReportingPeriodDto[];
   weeklyProfile: WeeklyReportProfileDto | null;
@@ -292,6 +300,17 @@ export type EntityPatch<T, D = string> = {
   delete?: D[];
 };
 
+export type ProjectImportOperation =
+  | {
+      type: "apply";
+      kind: ProjectImportHistoryKind;
+      entry: ProjectImportHistoryEntry;
+    }
+  | {
+      type: "rollback";
+      importId: string;
+    };
+
 export type ProjectChangesInput = {
   write?: {
     changeId: string;
@@ -313,6 +332,7 @@ export type ProjectChangesInput = {
     resourceRates?: EntityPatch<ResourceRateEntry>;
     resourceLoads?: EntityPatch<ResourceLoadEntry>;
     resourcePayments?: EntityPatch<ResourcePayment>;
+    importHistory?: EntityPatch<ProjectImportHistoryEntry>;
     serviceExpenses?: EntityPatch<ServiceExpense>;
     assignments?: EntityPatch<TaskAssignment, AssignmentKey>;
     resourceCalendars?: EntityPatch<ResourceCalendar>;
@@ -322,6 +342,7 @@ export type ProjectChangesInput = {
     weeklyReportHistory?: EntityPatch<WeeklyReportHistoryEntry>;
     weeklyReportLineConfig?: EntityPatch<WeeklyReportLineConfig>;
   };
+  importOperation?: ProjectImportOperation;
 };
 
 type ProjectChangesDto = {
@@ -345,6 +366,7 @@ type ProjectChangesDto = {
     resourceRates?: EntityPatch<ResourceRateEntryDto>;
     resourceLoads?: EntityPatch<ResourceLoadEntryDto>;
     resourcePayments?: EntityPatch<ResourcePaymentDto>;
+    importHistory?: EntityPatch<ProjectImportHistoryEntryDto>;
     serviceExpenses?: EntityPatch<ServiceExpenseDto>;
     assignments?: EntityPatch<TaskAssignment, AssignmentKey>;
     resourceCalendars?: EntityPatch<ResourceCalendarDto>;
@@ -354,6 +376,16 @@ type ProjectChangesDto = {
     weeklyReportHistory?: EntityPatch<WeeklyReportHistoryEntryDto>;
     weeklyReportLineConfig?: EntityPatch<WeeklyReportLineConfigDto>;
   };
+  importOperation?:
+    | {
+        type: "apply";
+        kind: ProjectImportHistoryKind;
+        entry: ProjectImportHistoryEntryDto;
+      }
+    | {
+        type: "rollback";
+        importId: string;
+      };
 };
 
 const serializeTask = (task: Task): TaskDto => ({
@@ -446,6 +478,13 @@ const serializeWeeklyHistoryEntry = (entry: WeeklyReportHistoryEntry): WeeklyRep
   snapshot: serializeWeeklyComputedSnapshot(entry.snapshot),
 });
 
+const serializeProjectImportHistoryEntry = (
+  entry: ProjectImportHistoryEntry
+): ProjectImportHistoryEntryDto => ({
+  ...entry,
+  importedAt: toIso(entry.importedAt),
+});
+
 export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
   tasksData: snapshot.tasksData.map(serializeTask),
   groups: snapshot.groups,
@@ -457,6 +496,7 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   resourceRates: snapshot.resourceRates.map(serializeResourceRate),
   resourceLoads: (snapshot.resourceLoads || []).map(serializeResourceLoad),
   resourcePayments: snapshot.resourcePayments.map(serializeResourcePayment),
+  importHistory: (snapshot.importHistory ?? []).map(serializeProjectImportHistoryEntry),
   serviceExpenses: (snapshot.serviceExpenses || []).map(serializeServiceExpense),
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(serializeResourceCalendar),
@@ -541,6 +581,12 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   resourcePayments: (snapshot.resourcePayments || []).map(payment => ({
     ...payment,
     date: fromIsoRequired(payment.date),
+  })),
+  importHistory: (snapshot.importHistory ?? []).map(entry => ({
+    ...entry,
+    importedAt: fromIsoRequired(entry.importedAt),
+    appliedRevision: Number.isInteger(entry.appliedRevision) ? entry.appliedRevision : null,
+    rollbackAvailable: entry.rollbackAvailable === true,
   })),
   serviceExpenses: (snapshot.serviceExpenses || []).map(expense => ({
     ...expense,
@@ -627,6 +673,7 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
     resourceRates: serializeEntityPatch(input.changes.resourceRates, serializeResourceRate),
     resourceLoads: serializeEntityPatch(input.changes.resourceLoads, serializeResourceLoad),
     resourcePayments: serializeEntityPatch(input.changes.resourcePayments, serializeResourcePayment),
+    importHistory: serializeEntityPatch(input.changes.importHistory, serializeProjectImportHistoryEntry),
     serviceExpenses: serializeEntityPatch(input.changes.serviceExpenses, serializeServiceExpense),
     assignments: serializeEntityPatch(input.changes.assignments, assignment => assignment),
     resourceCalendars: serializeEntityPatch(input.changes.resourceCalendars, serializeResourceCalendar),
@@ -642,6 +689,16 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
     weeklyReportHistory: serializeEntityPatch(input.changes.weeklyReportHistory, serializeWeeklyHistoryEntry),
     weeklyReportLineConfig: serializeEntityPatch(input.changes.weeklyReportLineConfig, item => ({ ...item })),
   },
+  ...(input.importOperation
+    ? {
+        importOperation: input.importOperation.type === "apply"
+          ? {
+              ...input.importOperation,
+              entry: serializeProjectImportHistoryEntry(input.importOperation.entry),
+            }
+          : input.importOperation,
+      }
+    : {}),
 });
 
 const createProjectChangeId = () => {
