@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-07-24 12:36:31
+- Created At: 2026-07-30 12:35:15
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1687,6 +1687,13 @@
 - label: ssot-orphan-repair-20260724-b6fbdd1
 - backup_path: /data/backups/ssot-orphan-repair-20260724-b6fbdd1-2026-07-24T09-35-22-697Z.sqlite
 - status: done
+
+### DB_PROD_MIGRATE — 2026-07-30 12:35:15
+- label: saved-state-retention-20260730
+- backup_path: /data/backups/saved-state-retention-20260730-2026-07-30T09-32-31-978Z.sqlite
+- status: done
+- pending_before: 2
+- pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
 
@@ -27322,6 +27329,39 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
 - prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
 
+### QA_ATTEMPT #13 — 2026-07-30 13:29:57
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #14 — 2026-07-30 13:47:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-30 13:52:02
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-30 13:52:02
+
+### PREVIEW_READY — 2026-07-30 13:52:02
+- source: qa_cycle
+- status: RUNNING
+- pid: 22546
+- frontend_url: http://localhost:3478/gant
+- backend_url: http://localhost:4478/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
+- prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
 <!-- /TASK:20260729-161955-fe79 -->
 
 ## Task 20260729-162501-1461 — planbaseline
@@ -27388,6 +27428,15 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-162501-1461-planbaseline-dev-all.log
 - prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
+### QA_ATTEMPT #3 — 2026-07-30 12:28:43
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
 
 <!-- /TASK:20260729-162501-1461 -->
 
@@ -27520,4 +27569,191 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-30 12:29:38
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- autocommit_applied: true
+- autocommit_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-30 13:36:34
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-30 13:36:34
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: bf334340a5032c72837481d9c208bbcaf299b7d9
+- cleanup_status: done
+
 <!-- /TASK:20260729-175822-affe -->
+
+## Task 20260731-101954-9d99 — double epic
+<!-- TASK:20260731-101954-9d99 -->
+- Task ID: `20260731-101954-9d99`
+- Title: double epic
+- Branch: `codex/20260731-101954-9d99-double-epic`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260731-101954-9d99/gantt-bb-double-epic`
+- Created At: 2026-07-31 10:19:54
+- Base Ref: `origin/main`
+- Start SHA: `6c94853fb6acac4c215d3dd7e770839da9bfe22c`
+
+### START — 2026-07-31 10:19:54
+- task_id: 20260731-101954-9d99
+- title: double epic
+- branch: codex/20260731-101954-9d99-double-epic
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260731-101954-9d99/gantt-bb-double-epic
+- base_ref: origin/main
+- start_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) double epic
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-31 10:33:47
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-31 10:33:47
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/gantt/epicCreation.test.ts, src/lib/gantt/epicCreation.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["double","gantt","epiccreationtest","epiccreation"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-07-31 10:33:47
+- status: PASS
+- head_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- qa_last_pass_at: 2026-07-31 10:33:47
+
+### PREVIEW_READY — 2026-07-31 10:33:47
+- source: qa_cycle
+- status: RUNNING
+- pid: 26430
+- frontend_url: http://localhost:3264/gant
+- backend_url: http://localhost:4264/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-101954-9d99-double-epic-dev-all.log
+- prepared_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+
+### QA_ATTEMPT #2 — 2026-07-31 10:40:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 10:40:37
+- status: PASS
+- head_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- qa_last_pass_at: 2026-07-31 10:40:37
+
+### PREVIEW_READY — 2026-07-31 10:40:37
+- source: qa_cycle
+- status: RUNNING
+- pid: 26430
+- frontend_url: http://localhost:3264/gant
+- backend_url: http://localhost:4264/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-101954-9d99-double-epic-dev-all.log
+- prepared_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+
+### QA_ATTEMPT #3 — 2026-07-31 10:43:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 10:43:10
+- status: PASS
+- head_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- qa_last_pass_at: 2026-07-31 10:43:10
+
+### PREVIEW_READY — 2026-07-31 10:43:10
+- source: qa_cycle
+- status: RUNNING
+- pid: 26430
+- frontend_url: http://localhost:3264/gant
+- backend_url: http://localhost:4264/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-101954-9d99-double-epic-dev-all.log
+- prepared_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+
+### TRIZ_APPLIED — 2026-07-31 11:05:03
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделены source snapshot и target draft: верхний номер заменяет предыдущий префикс, multi-assignee источник допускается, копия получает одного выбранного исполнителя; регрессии закреплены unit и isolated browser smoke.
+
+### QA_REUSE — 2026-07-31 11:05:03
+- status: PASS
+- head_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- qa_last_pass_at: 2026-07-31 10:43:10
+
+### COMMIT_PUSH — 2026-07-31 11:05:06
+- qa_status: PASS
+- commit_sha: c7cf2795684230b1a228b8cbbd69380d653c6a61
+- commit_message: Ver. 5.96 fix: исправить дублирование номера и выбор исполнителя копии эпика | билд прошел
+- changed_files: src/lib/gantt/epicCreation.test.ts, src/lib/gantt/epicCreation.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-31 11:05:09
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260731-101954-9d99-double-epic
+- merge_commit_sha: 6891e3469cb84793f6085cecf15512d05ce2d748
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260731-101954-9d99 -->
+
+## Task 20260731-104944-afba — TD token
+<!-- TASK:20260731-104944-afba -->
+- Task ID: `20260731-104944-afba`
+- Title: TD token
+- Branch: `codex/20260731-104944-afba-td-token`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260731-104944-afba/gantt-bb-td-token`
+- Created At: 2026-07-31 10:49:44
+- Base Ref: `origin/main`
+- Start SHA: `6c94853fb6acac4c215d3dd7e770839da9bfe22c`
+
+### START — 2026-07-31 10:49:44
+- task_id: 20260731-104944-afba
+- title: TD token
+- branch: codex/20260731-104944-afba-td-token
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260731-104944-afba/gantt-bb-td-token
+- base_ref: origin/main
+- start_sha: 6c94853fb6acac4c215d3dd7e770839da9bfe22c
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) TD token
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260731-104944-afba -->
