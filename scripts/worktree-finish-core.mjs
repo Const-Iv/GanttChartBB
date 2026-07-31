@@ -51,8 +51,10 @@ import {
 } from "./worktree-operational-docs.mjs";
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 import { proveSuccessorCleanupLineage } from "./worktree-successor-equivalence.mjs";
+import { proveRewrittenSuccessorLineage } from "./worktree-rewritten-successor-lineage.mjs";
 import {
   appendSuccessorLineageProof,
+  readApprovedIgnoredManifest,
   resolvePreviousSuccessorProof,
   sha256Json,
 } from "./worktree-reconciliation-contracts.mjs";
@@ -110,6 +112,7 @@ const parseArgs = (argv) => {
     branch: null,
     taskId: null,
     successorCommit: null,
+    successorLineage: null,
     preserveLocalOnly: [],
     maxAttempts: 3,
     type: null,
@@ -143,6 +146,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--successor-commit") {
       parsed.successorCommit = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--successor-lineage") {
+      parsed.successorLineage = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -204,6 +212,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes --branch codex/<task-branch>");
   console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-commit <sha> --cleanup 1 --preserve-local-only <path>");
+  console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-lineage <ignored-manifest.json> --cleanup 1 --preserve-local-only <path>");
   console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
@@ -423,17 +432,24 @@ const normalizeCleanupDecision = (value) => {
 
 const validateSuccessorCleanupArgs = (args) => {
   const cleanup = normalizeCleanupDecision(args.cleanup);
+  const successorMode = Boolean(args.successorCommit || args.successorLineage);
   if (cleanup && cleanup !== "yes" && cleanup !== "no") {
     throw new Error(`Неподдерживаемое значение --cleanup: ${cleanup}. Ожидается 1, 2, yes или no.`);
+  }
+  if (args.successorCommit && args.successorLineage) {
+    throw new Error("Use exactly one successor cleanup mode: --successor-commit or --successor-lineage.");
   }
   if (args.successorCommit && cleanup !== "yes") {
     throw new Error("--successor-commit is cleanup-only and requires --cleanup 1 (or yes).");
   }
-  if (args.successorCommit && !args.taskId) {
-    throw new Error("--successor-commit requires exact --task-id.");
+  if (args.successorLineage && cleanup !== "yes") {
+    throw new Error("--successor-lineage is cleanup-only and requires --cleanup 1 (or yes).");
   }
-  if (args.preserveLocalOnly.length > 0 && !args.successorCommit) {
-    throw new Error("--preserve-local-only is supported only with --successor-commit cleanup.");
+  if (successorMode && !args.taskId) {
+    throw new Error("Successor cleanup requires exact --task-id.");
+  }
+  if (args.preserveLocalOnly.length > 0 && !successorMode) {
+    throw new Error("--preserve-local-only is supported only with successor cleanup.");
   }
   if (args.preserveLocalOnly.some((entry) => !String(entry).trim())) {
     throw new Error("--preserve-local-only requires one relative path per flag.");
@@ -454,7 +470,14 @@ const parseLastJsonObject = (output) => {
   return null;
 };
 
-const runSuccessorFinishVerification = ({ controlRoot, commonDir, state, phase, mainSha }) => {
+const runSuccessorFinishVerification = ({
+  controlRoot,
+  commonDir,
+  state,
+  phase,
+  mainSha,
+  verificationMode = "explicit_successor_ancestry_and_acceptance",
+}) => {
   const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
   fs.mkdirSync(artifactDir, { recursive: true });
   const contextPath = path.join(artifactDir, `successor-cleanup-${phase}-context.json`);
@@ -465,7 +488,10 @@ const runSuccessorFinishVerification = ({ controlRoot, commonDir, state, phase, 
     branch: state.branch,
     commitSha: state.commitSha,
     successorCommitSha: state.successorCommitSha,
-    equivalenceMode: "explicit_successor_ancestry_and_acceptance",
+    equivalenceMode: verificationMode === "explicit_successor_ancestry_and_acceptance" ? verificationMode : null,
+    supersessionMode: verificationMode === "declared_rewritten_successor_lineage" ? verificationMode : null,
+    successorLineageManifestPath: state.successorLineageManifestPath ?? null,
+    successorLineageManifestSha256: state.successorLineageManifestSha256 ?? null,
     mainSha,
     worktreePath: state.worktreePath,
     mainWorktreePath: controlRoot,
@@ -621,6 +647,155 @@ const prepareSuccessorCleanup = ({
   return { controlRoot, mainSha, inventory };
 };
 
+const runExactAcceptance = ({ root, expectedSha, includeSmoke, label }) => {
+  runCommand("npm", ["run", "qa:agent"], { cwd: root, stdio: "inherit" });
+  const commands = ["npm run qa:agent"];
+  if (includeSmoke) {
+    runCommand("npm", ["run", "qa:smoke:pr"], { cwd: root, stdio: "inherit" });
+    commands.push("npm run qa:smoke:pr");
+  }
+  if (getHeadSha(root) !== expectedSha || getWorkingTreeStatus(root).trim()) {
+    throw new Error(`${label} acceptance changed its exact clean SHA.`);
+  }
+  return commands;
+};
+
+const prepareRewrittenSuccessorCleanup = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  manifestPath,
+  preserveLocalOnly,
+}) => {
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`Rewritten successor cleanup must run from canonical main: ${controlRoot}`);
+  }
+  if (!fs.existsSync(state.worktreePath)) {
+    throw new Error(`Rewritten successor cleanup requires the exact original worktree: ${state.worktreePath}`);
+  }
+  if (getWorkingTreeStatus(controlRoot).trim()) {
+    throw new Error("Rewritten successor cleanup requires a clean canonical main worktree.");
+  }
+  if (getWorkingTreeStatus(state.worktreePath).trim()) {
+    throw new Error("Rewritten successor cleanup requires a clean original task worktree.");
+  }
+
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const approval = readApprovedIgnoredManifest({
+    repoRoot: controlRoot,
+    manifestPath,
+    type: "ganttbb-rewritten-successor-lineage",
+  });
+  const proof = proveRewrittenSuccessorLineage({
+    repoRoot: controlRoot,
+    commonDir,
+    state,
+    manifest: approval.manifest,
+  });
+  const mainSha = proof.currentMainSha;
+  const includeSmoke = state.previewStatus === "prepared" || Boolean(state.previewFrontendUrl);
+
+  stopPreviewServer(state);
+  const originalAcceptanceCommands = runExactAcceptance({
+    root: state.worktreePath,
+    expectedSha: proof.taskCommitSha,
+    includeSmoke,
+    label: "Original task",
+  });
+  const mainAcceptanceCommands = runExactAcceptance({
+    root: controlRoot,
+    expectedSha: mainSha,
+    includeSmoke,
+    label: "Canonical main",
+  });
+
+  const inventory = prepareLocalOnlyInventory({
+    taskId: state.taskId,
+    worktreePath: state.worktreePath,
+    mainWorktreePath: controlRoot,
+    preservePaths: preserveLocalOnly,
+  });
+  const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const inventoryPath = path.join(artifactDir, "rewritten-successor-cleanup-local-only-inventory.json");
+  const proofPath = path.join(artifactDir, "rewritten-successor-lineage-proof.json");
+  fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+  fs.writeFileSync(proofPath, `${JSON.stringify({
+    ...proof,
+    manifestPath: approval.manifestPath,
+    manifestSha256: approval.manifestSha256,
+    originalAcceptanceCommands,
+    mainAcceptanceCommands,
+  }, null, 2)}\n`);
+
+  const recordedAt = toIsoDateTime(new Date());
+  state.supersessionMode = proof.proofMethod;
+  state.supersessionStatus = proof.result;
+  state.supersessionVerifiedAt = recordedAt;
+  state.supersessionMainSha = mainSha;
+  state.successorLineageManifestPath = approval.manifestPath;
+  state.successorLineageManifestSha256 = approval.manifestSha256;
+  state.successorLineageProofPath = proofPath;
+  state.successorLineageProofDigest = proof.proofDigest;
+  state.successorLineageTaskIds = proof.successors.map((entry) => entry.taskId);
+  state.originalAcceptanceCommands = originalAcceptanceCommands;
+  state.successorAcceptanceCommands = mainAcceptanceCommands;
+  state.successorAcceptanceStatus = "passed";
+  state.localOnlyInventoryStatus = "passed";
+  state.localOnlyInventoryPath = inventoryPath;
+  state.localOnlyInventoryFingerprint = inventory.fingerprint;
+  state.localOnlyBackupRoot = inventory.backupRoot;
+  state.pendingCleanupDecision = true;
+
+  const verification = runSuccessorFinishVerification({
+    controlRoot,
+    commonDir,
+    state,
+    phase: "preCleanup",
+    mainSha,
+    verificationMode: proof.proofMethod,
+  });
+  state.mainVerificationStatus = "passed";
+  state.mainVerificationSha = mainSha;
+  state.mainVerificationAt = toIsoDateTime(new Date());
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "SUCCESSOR_LINEAGE_SUPERSESSION",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      mode: proof.proofMethod,
+      result: proof.result,
+      task_commit: proof.taskCommitSha,
+      successor_tasks: proof.successors.map((entry) => entry.taskId),
+      successor_commits: proof.successors.map((entry) => entry.commitSha),
+      main_sha: mainSha,
+      proof_digest: proof.proofDigest,
+      proof_path: proofPath,
+      manifest_sha256: approval.manifestSha256,
+      original_acceptance_commands: originalAcceptanceCommands,
+      main_acceptance_commands: mainAcceptanceCommands,
+      inventory_path: inventoryPath,
+      runtime_source_paths: verification.runtimeSourcePaths,
+    },
+  });
+  return {
+    controlRoot,
+    mainSha,
+    inventory,
+    verificationMode: proof.proofMethod,
+  };
+};
+
 const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => {
   try {
     if (getHeadSha(evidence.controlRoot) !== evidence.mainSha || getWorkingTreeStatus(evidence.controlRoot).trim()) {
@@ -650,6 +825,7 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
       state,
       phase: "postCleanup",
       mainSha: evidence.mainSha,
+      verificationMode: evidence.verificationMode,
     });
     state.cleanupStatus = "passed";
     state.cleanupRemovalStatus = "passed";
@@ -2586,7 +2762,7 @@ const run = () => {
   const repoRoot = resolveRepoRoot();
   const commonDir = resolveGitCommonDir(repoRoot);
   const currentBranch = getCurrentBranch(repoRoot);
-  const { statePath, state } = resolveFinishTaskState({
+  const resolvedTask = resolveFinishTaskState({
     commonDir,
     currentBranch,
     requestedBranch: args.branch,
@@ -2594,10 +2770,28 @@ const run = () => {
     cleanupDecision: args.cleanup,
     publishMain: args.publishMain,
   });
+  const { statePath } = resolvedTask;
+  const state = args.successorLineage ? loadState(statePath) : resolvedTask.state;
   if (!state) {
     console.error(`[worktree-finish-core] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
   }
+  if (args.successorLineage) {
+    const successorEvidence = prepareRewrittenSuccessorCleanup({
+      repoRoot,
+      commonDir,
+      state,
+      statePath,
+      manifestPath: args.successorLineage,
+      preserveLocalOnly: args.preserveLocalOnly,
+    });
+    ensureStateDefaults(state);
+    performCleanup({ repoRoot, state, statePath, cleanupDecision: args.cleanup });
+    finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: successorEvidence });
+    console.log("[worktree-finish-core] FINISH completed with rewritten successor supersession.");
+    return;
+  }
+
   ensureStateDefaults(state);
   normalizePreviewStateForFinish(state);
   const trizSummary = typeof args.trizSummary === "string" ? args.trizSummary.trim() : "";
