@@ -27362,6 +27362,30 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
 - prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
 
+### QA_ATTEMPT #15 — 2026-07-31 11:14:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 11:18:54
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-31 11:18:54
+
+### PREVIEW_READY — 2026-07-31 11:18:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 22546
+- frontend_url: http://localhost:3478/gant
+- backend_url: http://localhost:4478/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
+- prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
 <!-- /TASK:20260729-161955-fe79 -->
 
 ## Task 20260729-162501-1461 — planbaseline
@@ -27728,6 +27752,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-31 11:05:58
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1bf4c027c66ceef230ef745318921f6af835c064
+- autocommit_applied: true
+- autocommit_sha: 1bf4c027c66ceef230ef745318921f6af835c064
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-31 11:42:28
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-31 11:42:28
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: c7cf2795684230b1a228b8cbbd69380d653c6a61
+- cleanup_status: done
+
 <!-- /TASK:20260731-101954-9d99 -->
 
 ## Task 20260731-104944-afba — TD token
@@ -27755,5 +27807,41 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-07-31 11:42:02
+- status: required
+- reasons: historical_recurrence
+- changed_files: DEPLOY.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["token","deploy","deployagent","deployagenttest"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"token"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"token"},{"source":"plans/2026-05-27-1153-openai-codex-rules-audit.md","token":"deploy"}]}}
+
+### QA_ATTEMPT #1 — 2026-07-31 11:42:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-31 11:42:04
+- qa_status: PASS
+- commit_sha: f04f7cc60d483d001910f0de71010a743e1cfb43
+- commit_message: Ver. 5.98 fix: guard Time Doctor production activation | билд прошел
+- changed_files: DEPLOY.md, Docs/triz-usage-log.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-31 11:42:17
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260731-104944-afba-td-token
+- merge_commit_sha: b685f2e02a4db3650f59a4f80779586177dfd900
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-07-31 11:43:54
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделены provisioning и rollout: канонический Time Doctor crypto-validator проверяет server capability до остановки backend; тесты фиксируют fail-closed порядок и отсутствие frontend шага при ошибке.
 
 <!-- /TASK:20260731-104944-afba -->

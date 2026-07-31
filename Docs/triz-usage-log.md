@@ -2,6 +2,60 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-31 11:43:54 — TRIZ_APPLIED
+- Task ID: 20260731-104944-afba
+- Branch: codex/20260731-104944-afba-td-token
+- Title: TD token
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделены provisioning и rollout: канонический Time Doctor crypto-validator проверяет server capability до остановки backend; тесты фиксируют fail-closed порядок и отсутствие frontend шага при ошибке.
+- Details: {"applied_at":"2026-07-31 11:43:54"}
+
+## 2026-07-31 10:33:47 — TRIZ_TRIGGER
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: double epic
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["double","gantt","epiccreationtest","epiccreation"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-07-31 10:35:00 — TRIZ_APPLIED
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: Устранить накопительное дублирование номера при копировании эпика
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Верхнее поле номера закреплено как единственный источник; общий helper снимает предыдущий ведущий draft-префикс перед применением нового и сохраняет описательную часть названия.
+- Details: {"principles":["24: посредник","2: вынесение","10: предварительное действие"],"verification":["focused unit 23/23","full QA 945 tests","browser 21 tasks","console errors 0"]}
+
+## 2026-07-31 10:41:00 — TRIZ_APPLIED
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: Разрешить выбор одного исполнителя копии из нескольких исполнителей источника
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Валидация разделена по состояниям: fingerprint сохраняет неизменность multi-assignee источника, а итоговый draft создаёт копию ровно с одним явно выбранным исполнителем.
+- Details: {"principles":["1: сегментация","24: посредник","3: локальное качество"],"verification":["focused unit 23/23","isolated browser smoke 1/1","Save/Load PASS","full QA 945 tests"]}
+
+## 2026-07-31 11:05:03 — TRIZ_APPLIED
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: double epic
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделены source snapshot и target draft: верхний номер заменяет предыдущий префикс, multi-assignee источник допускается, копия получает одного выбранного исполнителя; регрессии закреплены unit и isolated browser smoke.
+- Details: {"applied_at":"2026-07-31 11:05:03"}
+
+## 2026-07-31 11:42:02 — TRIZ_TRIGGER
+- Task ID: 20260731-104944-afba
+- Branch: codex/20260731-104944-afba-td-token
+- Title: TD token
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["token","deploy","deployagent","deployagenttest"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"token"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"token"},{"source":"plans/2026-05-27-1153-openai-codex-rules-audit.md","token":"deploy"}]}}
+
 ## 2026-07-30 11:56:46 — TRIZ_TRIGGER
 - Task ID: 20260729-175822-affe
 - Branch: codex/20260729-175822-affe-save-db
