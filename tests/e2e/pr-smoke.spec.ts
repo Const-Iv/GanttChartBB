@@ -700,7 +700,8 @@ test("PR smoke: epic duplication and Alt-create share assignment wizard", async 
     await expect(dialog.getByText("Массовая замена исполнителей")).toBeVisible();
     await dialog.getByTestId("epic-creation-lesson-number").fill("4.1.5");
     await dialog.locator("[data-bulk-source-resource='qa-resource-inactive']").selectOption("qa-resource-copy-1");
-    await dialog.locator("[data-task-resource='qa-duplicate-epic-child-active']").selectOption("__none__");
+    await dialog.locator("[data-task-resource='qa-duplicate-epic-child-active']")
+      .selectOption("qa-resource-copy-2");
     await expect(dialog.locator("[data-epic-creation-task='qa-duplicate-epic-child-inactive'] input"))
       .toHaveValue("4.1.5 QA Child 16:9 2026");
 
@@ -716,6 +717,8 @@ test("PR smoke: epic duplication and Alt-create share assignment wizard", async 
     await expect(clonedEpicRows).toHaveCount(1);
     await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Child 16:9 2026" }))
       .toContainText("Борис Копия");
+    await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Review 2" }))
+      .toContainText("Вера Копия");
     await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Review 2" }))
       .not.toContainText("Анна Исходная");
 
