@@ -201,7 +201,11 @@ describe("deploy-agent", () => {
     expect(history.some((line) => line.includes("local:npm run build"))).toBe(true);
     expect(history.some((line) => line.includes("curl -fsSIL --max-time 20"))).toBe(true);
     expect(history.some((line) => line.includes("local:git push origin main"))).toBe(false);
-    expect(history.some((line) => line.includes("timedoctor"))).toBe(false);
+    const timeDoctorPreflight = history.findIndex((line) => line.includes("timeDoctorCredentialCrypto"));
+    const backendRestart = history.findIndex((line) => line.includes("docker compose down"));
+    expect(timeDoctorPreflight).toBeGreaterThan(-1);
+    expect(backendRestart).toBeGreaterThan(timeDoctorPreflight);
+    expect(history[timeDoctorPreflight]).not.toContain("--build");
 
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);
     expect(logs.some((line) => line.includes(`Шаг 2: ${STEP_TITLES[2]}`))).toBe(true);
@@ -279,6 +283,35 @@ describe("deploy-agent", () => {
     expect(authPreflight).toBeGreaterThan(-1);
     expect(authPreflightCall?.mutating).toBe(true);
     expect(backendRestart).toBe(-1);
+    expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
+  });
+
+  it("останавливается до docker compose down, если Time Doctor key отсутствует или невалиден", () => {
+    const { runtime, calls, logs } = createMockRuntime({
+      remoteResponses: {
+        "timeDoctorCredentialCrypto": {
+          status: 1,
+          stdout: "",
+          stderr: "TIME_DOCTOR_CREDENTIALS_KEY_BASE64 is missing or invalid.",
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrowError();
+
+    const keyPreflight = calls.findIndex(
+      (call) => call.kind === "remote" && call.command.includes("timeDoctorCredentialCrypto"),
+    );
+    const backendRestart = calls.findIndex(
+      (call) => call.kind === "remote" && call.command.includes("docker compose down"),
+    );
+    const frontendBuild = calls.findIndex(
+      (call) => call.kind === "local" && call.command === "npm" && call.args.join(" ") === "run build",
+    );
+    expect(keyPreflight).toBeGreaterThan(-1);
+    expect(calls[keyPreflight]?.mutating).toBe(false);
+    expect(backendRestart).toBe(-1);
+    expect(frontendBuild).toBe(-1);
     expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
   });
 

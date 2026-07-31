@@ -102,6 +102,18 @@ const buildResumeCommand = (args, failedStep) => {
   return parts.join(" ");
 };
 
+const buildTimeDoctorCredentialPreflightCommand = (backendServicePath) =>
+  `cd ${quoteShellValue(backendServicePath)} && ` +
+  "sudo docker compose run --rm -T " +
+  "-e NODE_ENV=production " +
+  "-e DB_STRICT_SCHEMA=1 " +
+  "-e DB_AUTO_MIGRATE=0 " +
+  "gantt-bb-backend node -e " +
+  quoteShellValue(
+    "const { createTimeDoctorCredentialCrypto } = require('./src/timeDoctorCredentialCrypto'); " +
+      "createTimeDoctorCredentialCrypto({ encodedKey: process.env.TIME_DOCTOR_CREDENTIALS_KEY_BASE64 });",
+  );
+
 const parseArgs = (argv) => {
   const parsed = {
     fromStep: 1,
@@ -392,6 +404,11 @@ const runStep1 = (runtime) => {
       "-e NODE_ENV=production " +
       "gantt-bb-backend node -e \"require('./src/auth').createAuthService();\"",
     mutating: true,
+  });
+
+  runtime.runRemote({
+    remoteCommand: buildTimeDoctorCredentialPreflightCommand(backendServicePath),
+    mutating: false,
   });
 
   runtime.runRemote({
