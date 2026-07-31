@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-31 12:57:56 — TRIZ_TRIGGER
+- Task ID: 20260731-125136-ae01
+- Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- Title: интеграция безопасного отката импорта
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["интеграция","безопасного","отката","импорта"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"отката"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"отката"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"отката"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"отката"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"отката"}]}}
+
+## 2026-07-31 13:10:53 — TRIZ_APPLIED
+- Task ID: 20260731-125136-ae01
+- Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- Title: интеграция безопасного отката импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Сегментация по состоянию сохранила строгий блокер для нерешённых строк и разрешила подтверждение только для уже валидного решения «создать новую задачу» с непустым нормализованным названием; production-логика не ослаблялась, устаревшее smoke-ожидание синхронизировано с действующим контрактом.
+- Details: {"situation":"personal Time Doctor preview already selected create-new with a non-empty normalized title","task":"preserve unresolved-row safety while accepting valid create-new decisions","action":"reuse the shared row-decision invariant and update only the stale browser oracle","result":"targeted 1/1 and full 25 passed / 3 skipped","guards":["named unresolved-row footer blocker","arbitrary non-empty task title","valid create-new preview"]}
+
 ## 2026-07-31 11:43:54 — TRIZ_APPLIED
 - Task ID: 20260731-104944-afba
 - Branch: codex/20260731-104944-afba-td-token

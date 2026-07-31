@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-07-30 12:35:15
+- Created At: 2026-07-31 12:34:12
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1694,6 +1694,11 @@
 - status: done
 - pending_before: 2
 - pending_after: 0
+
+### DB_PROD_BACKUP — 2026-07-31 12:34:12
+- label: time-doctor-key-activation-20260731
+- backup_path: /data/backups/time-doctor-key-activation-20260731-2026-07-31T09-33-32-460Z.sqlite
+- status: done
 
 <!-- /TASK:prod-db-maintenance -->
 
@@ -25635,6 +25640,44 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-07-31 13:04:37
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: a3fd81253e5b9a3cafe02ab57b9ae1673713b26b
+- successor_commit: 6a64dc78ba04033f516b774989e8ce0d2fdd4e64
+- main_sha: bf16ebe43fdff4f99a98142756eb0a76653f3a14
+- task_patch_id: 5aab551b36a38fb2ff5ce7c28d2c97025299aa59
+- ancestry_digest: 4f28e83af466fb9d3075d2b63f24b8b35ddf892a356508e5765b01765ae7dd00
+- proof_sha256: 8f7f5605c832f7ed2e76ac8c0f43634123001ca0b4808d8f8181a907c8902ee8
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260727-185812-0f08/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### CLEANUP — 2026-07-31 13:04:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-31 13:04:44
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: a3fd81253e5b9a3cafe02ab57b9ae1673713b26b
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-07-31 13:04:44
+- status: passed
+- main_sha: bf16ebe43fdff4f99a98142756eb0a76653f3a14
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 51e248bb67b18e2da5f16708bc8bc67d8d30de4caaf8b124f80e3e05ff173d96
+
 <!-- /TASK:20260727-185812-0f08 -->
 
 ## Task 20260727-223010-6325 — Системная реализация четырех starter contracts GanttBB
@@ -27386,6 +27429,83 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
 - prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
 
+### QA_ATTEMPT #16 — 2026-07-31 12:03:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 12:07:58
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-31 12:07:58
+
+### PREVIEW_READY — 2026-07-31 12:07:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 22546
+- frontend_url: http://localhost:3478/gant
+- backend_url: http://localhost:4478/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
+- prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
+### QA_ATTEMPT #17 — 2026-07-31 12:26:15
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #18 — 2026-07-31 12:32:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 12:36:41
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-31 12:36:41
+
+### PREVIEW_READY — 2026-07-31 12:36:42
+- source: qa_cycle
+- status: RUNNING
+- pid: 22546
+- frontend_url: http://localhost:3478/gant
+- backend_url: http://localhost:4478/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-161955-fe79-byudzhet-import-dev-all.log
+- prepared_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+
+### QA_REUSE — 2026-07-31 12:46:58
+- status: PASS
+- head_sha: 7e0f4654f8d1746dfa1f1ee88a645c24248dee0a
+- qa_last_pass_at: 2026-07-31 12:36:41
+
+### COMMIT_PUSH — 2026-07-31 12:47:02
+- qa_status: PASS
+- commit_sha: 49b5874e85125f78723dc9f6932d22a0f2b6a6e9
+- commit_message: Ver. 5.92 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/importRollback.js, backend/src/routes/state.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-project-import-history.test.mjs, backend/tests/contracts/db-project-import-rollback.test.mjs, backend/tests/contracts/import-rollback-helper.test.mjs, backend/tests/contracts/route-parity.test.mjs, eslint.config.mjs, plans/2026-07-29-1604-budget-import-actual-history.md, plans/2026-07-31-1117-safe-import-lifo-rollback.md, src/app/_components/BudgetImportHistoryPanel.test.ts, src/app/_components/BudgetImportHistoryPanel.tsx, src/app/_components/ImportRollbackDialog.test.ts, src/app/_components/ImportRollbackDialog.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.snapshotSerialization.test.ts, src/lib/api.ts, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/history/moduleHistory.test.ts, src/lib/history/moduleHistory.ts, src/lib/import/projectImportHistory.test.ts, src/lib/import/projectImportHistory.ts, src/lib/import/projectImportRollback.test.ts, src/lib/import/projectImportRollback.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, src/lib/initialState.ts, src/lib/types.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-31 12:49:38
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260729-161955-fe79-byudzhet-import
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260729-161955-fe79-byudzhet-import -> main остановлен до real merge: preflight нашел ручные конфликты в backend/src/db.js, backend/tests/contracts/db-migrations.test.mjs, plans/2026-07-29-1604-budget-import-actual-history.md, src/app/page.tsx.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260729-161955-fe79 -->
 
 ## Task 20260729-162501-1461 — planbaseline
@@ -27844,4 +27964,135 @@
 - reasons: historical_recurrence
 - summary: Разделены provisioning и rollout: канонический Time Doctor crypto-validator проверяет server capability до остановки backend; тесты фиксируют fail-closed порядок и отсутствие frontend шага при ошибке.
 
+### PUSH_MAIN — 2026-07-31 11:44:26
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: bf16ebe43fdff4f99a98142756eb0a76653f3a14
+- autocommit_applied: true
+- autocommit_sha: bf16ebe43fdff4f99a98142756eb0a76653f3a14
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-31 12:39:26
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-31 12:39:26
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: f04f7cc60d483d001910f0de71010a743e1cfb43
+- cleanup_status: done
+
 <!-- /TASK:20260731-104944-afba -->
+
+## Task 20260731-125136-ae01 — интеграция безопасного отката импорта
+<!-- TASK:20260731-125136-ae01 -->
+- Task ID: `20260731-125136-ae01`
+- Title: интеграция безопасного отката импорта
+- Branch: `codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260731-125136-ae01/gantt-bb-byudzhet-import-integratsiya-bezopasnogo-otkata-importa`
+- Created At: 2026-07-31 12:51:36
+- Base Ref: `origin/main`
+- Start SHA: `bf16ebe43fdff4f99a98142756eb0a76653f3a14`
+
+### START — 2026-07-31 12:51:36
+- task_id: 20260731-125136-ae01
+- title: интеграция безопасного отката импорта
+- branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260731-125136-ae01/gantt-bb-byudzhet-import-integratsiya-bezopasnogo-otkata-importa
+- base_ref: origin/main
+- start_sha: bf16ebe43fdff4f99a98142756eb0a76653f3a14
+- seed_message_preview: Интегрировать коммит 49b5874e85125f78723dc9f6932d22a0f2b6a6e9 с актуальным main bf16ebe43fdff4f99a98142756eb0a76653f3a14. Сохранить безопасный LIFO-откат импортов Time Doctor и вып...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-07-31 12:57:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-07-31 12:57:56
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["интеграция","безопасного","отката","импорта"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"отката"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"отката"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"отката"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"отката"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"отката"}]}}
+
+### QA_CHECKPOINT — 2026-07-31 12:57:56
+- status: PASS
+- head_sha: 2f69efe4345abbbef5eb3c3d37ac23734f284ade
+- qa_last_pass_at: 2026-07-31 12:57:56
+
+### PREVIEW_READY — 2026-07-31 12:57:57
+- source: qa_cycle
+- status: RUNNING
+- pid: 22265
+- frontend_url: http://localhost:3147/gant
+- backend_url: http://localhost:4147/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa-dev-all.log
+- prepared_sha: 2f69efe4345abbbef5eb3c3d37ac23734f284ade
+
+### QA_ATTEMPT #2 — 2026-07-31 13:12:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 13:12:18
+- status: PASS
+- head_sha: 762d17161e61bedb252af5ed8832a353050aca2a
+- qa_last_pass_at: 2026-07-31 13:12:18
+
+### PREVIEW_READY — 2026-07-31 13:12:18
+- source: qa_cycle
+- status: RUNNING
+- pid: 22265
+- frontend_url: http://localhost:3147/gant
+- backend_url: http://localhost:4147/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa-dev-all.log
+- prepared_sha: 762d17161e61bedb252af5ed8832a353050aca2a
+
+### QA_REUSE — 2026-07-31 13:12:34
+- status: PASS
+- head_sha: 762d17161e61bedb252af5ed8832a353050aca2a
+- qa_last_pass_at: 2026-07-31 13:12:18
+
+### COMMIT_PUSH — 2026-07-31 13:12:37
+- qa_status: PASS
+- commit_sha: 105aa302abd523229a936f86ce5b448c68ed01fd
+- commit_message: Ver. 6.01 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-31 13:14:14
+- mode: manual-publish
+- status: SUCCESS
+- source_branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- source_ref: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- merge_commit_sha: 2bea34303440c7e8423a4227041aa42d2acc3a15
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260731-125136-ae01 -->
