@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-31 16:31:00 — TRIZ_APPLIED
+- Task ID: 20260731-161557-7ab0
+- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- Title: successor-lineage для переписанного импорта
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Применено разделение по условию: ordinary ancestry/equivalence gate оставлен строгим, а conflict-resolved перенос получил отдельный manifest-based supersession gate с результатом `superseded_verified`, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
+- Details: {"originalTaskId":"20260729-161955-fe79","successorTaskId":"20260731-125136-ae01","proof":"38/38 functional paths","negativeGuards":["state/main drift","incomplete coverage","undeclared mutation","custom merge resolution","missing runtime provenance"]}
+
+## 2026-07-31 16:32:54 — TRIZ_APPLIED
+- Task ID: 20260731-161557-7ab0
+- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- Title: successor-lineage для переписанного импорта
+- Status: applied
+- Reasons: -
+- Summary: Применено разделение по условию: строгий ancestry cleanup сохранён, а conflict-resolved перенос получил отдельный manifest-based supersession gate с immutable provenance, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
+- Details: {"applied_at":"2026-07-31 16:32:54"}
+
+## 2026-07-31 16:33:32 — TRIZ_TRIGGER
+- Task ID: 20260731-161557-7ab0
+- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- Title: successor-lineage для переписанного импорта
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["successor","lineage","переписанного","импорта","coderules","evalspecs","successorawareworktreecleanup","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-07-31 12:57:56 — TRIZ_TRIGGER
 - Task ID: 20260731-125136-ae01
 - Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa

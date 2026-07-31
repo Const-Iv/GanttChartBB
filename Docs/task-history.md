@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-07-31 12:34:12
+- Created At: 2026-07-31 13:22:56
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1699,6 +1699,13 @@
 - label: time-doctor-key-activation-20260731
 - backup_path: /data/backups/time-doctor-key-activation-20260731-2026-07-31T09-33-32-460Z.sqlite
 - status: done
+
+### DB_PROD_MIGRATE — 2026-07-31 13:22:56
+- label: 2026-07-31-v5.92-import-history-rollbacks
+- backup_path: /data/backups/2026-07-31-v5.92-import-history-rollbacks-2026-07-31T10-21-55-553Z.sqlite
+- status: done
+- pending_before: 2
+- pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
 
@@ -28095,4 +28102,124 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-31 13:14:51
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+- autocommit_applied: true
+- autocommit_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-07-31 16:07:32
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-07-31 16:07:32
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 105aa302abd523229a936f86ce5b448c68ed01fd
+- cleanup_status: done
+
 <!-- /TASK:20260731-125136-ae01 -->
+
+## Task 20260731-160442-a539 — UI
+<!-- TASK:20260731-160442-a539 -->
+- Task ID: `20260731-160442-a539`
+- Title: UI
+- Branch: `codex/20260731-160442-a539-ui`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260731-160442-a539/gantt-bb-ui`
+- Created At: 2026-07-31 16:04:42
+- Base Ref: `origin/main`
+- Start SHA: `803b80c7c5fc919030455eee9e00b001613a64ba`
+
+### START — 2026-07-31 16:04:42
+- task_id: 20260731-160442-a539
+- title: UI
+- branch: codex/20260731-160442-a539-ui
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260731-160442-a539/gantt-bb-ui
+- base_ref: origin/main
+- start_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) UI
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260731-160442-a539 -->
+
+## Task 20260731-161557-7ab0 — successor-lineage для переписанного импорта
+<!-- TASK:20260731-161557-7ab0 -->
+- Task ID: `20260731-161557-7ab0`
+- Title: successor-lineage для переписанного импорта
+- Branch: `codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260731-161557-7ab0/gantt-bb-successor-lineage-dlya-perepisannogo-importa`
+- Created At: 2026-07-31 16:15:57
+- Base Ref: `origin/main`
+- Start SHA: `803b80c7c5fc919030455eee9e00b001613a64ba`
+
+### START — 2026-07-31 16:15:57
+- task_id: 20260731-161557-7ab0
+- title: successor-lineage для переписанного импорта
+- branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260731-161557-7ab0/gantt-bb-successor-lineage-dlya-perepisannogo-importa
+- base_ref: origin/main
+- start_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+- seed_message_preview: Добавить в GanttBB manifest-based successor-lineage для безопасного cleanup исходного task 20260729-161955-fe79, чья принятая реализация была переписана через conflict-resolved che...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-07-31 16:32:54
+- status: applied
+- reasons: -
+- summary: Применено разделение по условию: строгий ancestry cleanup сохранён, а conflict-resolved перенос получил отдельный manifest-based supersession gate с immutable provenance, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
+
+### TRIZ_TRIGGER — 2026-07-31 16:33:32
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-rewritten-successor-lineage.mjs, scripts/worktree-rewritten-successor-lineage.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["successor","lineage","переписанного","импорта","coderules","evalspecs","successorawareworktreecleanup","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-07-31 16:33:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-31 16:33:35
+- qa_status: PASS
+- commit_sha: 08425d645e1c286ea08e22594a7a4f28c13b979e
+- commit_message: Ver. 6.03 feat: add rewritten successor cleanup proof | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-rewritten-successor-lineage.mjs, scripts/worktree-rewritten-successor-lineage.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-31 16:33:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- merge_commit_sha: f355e1b3cbc7b9896c5847d7c938f656d16686f8
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260731-161557-7ab0 -->

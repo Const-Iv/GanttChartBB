@@ -1,5 +1,37 @@
 # QA implementation log
 
+## 2026-07-31 — Rewritten successor lineage для безопасного cleanup
+
+### STAR + repo-RAG
+
+- Situation: original import-rollback commit `49b5874e85125f78723dc9f6932d22a0f2b6a6e9` конфликтно перенесён в successor task `20260731-125136-ae01`; successor опубликован, original commit не является его предком.
+- Task: удалить original worktree штатно, без повторного merge, ложной Git-эквивалентности и потери local SQLite.
+- Action: добавлен ignored manifest-based `declared_rewritten_successor_lineage`, immutable state/SHA/path gates, terminal successor runtime provenance, original/current-main acceptance и отдельный `SUCCESSOR_LINEAGE_SUPERSESSION` event.
+- Result: real read-only proof подтвердил `superseded_verified`, exact `38/38` functional paths и digest `ac58cff96bde1ab1232f1b6c5bb8f9b67a7be67b059fdde55ddc634c13e15e95` на pre-publication main `803b80c7c5fc919030455eee9e00b001613a64ba`.
+- repo-RAG: проверены existing successor cleanup/reconciliation contracts, `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, Eval spec и `CODEX_MEMORY.md`; historical recurrence потребовал TRIZ pass до выбора fix path.
+
+### Deterministic checks
+
+- Targeted regression: `39 passed` в пяти finish/reconciliation test files.
+- `npm run qa:agent`: `PASS` — lint, typecheck, `987 passed / 2 skipped`, production build.
+- `npm run qa:contracts`: `PASS` — `121/121`.
+- `npm run qa:security`: `PASS` — secret scan, root dependency graph high=0, critical=0.
+- `npm run qa:coverage:critical`: `PASS` — все thresholds выполнены.
+- `npm run qa:perf:critical`: `PASS` — `3/3`.
+- `git diff --check`: `PASS`.
+
+### Safety and rollback
+
+- Default `--successor-commit` ancestry mode не ослаблен; rewritten mode взаимоисключающий и cleanup-only.
+- Manifest/state/main drift, incomplete path coverage, undeclared later path mutation, custom merge resolution, missing successor history, unknown ignored path и backup digest mismatch блокируют deletion.
+- Rollback кода: revert task commit до использования нового флага. Remote branches не удаляются; local-only backup создаётся no-overwrite до canonical cleanup.
+
+### Codex applicability check
+
+- Обновлены Codex-primary `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md` и `.memory-bank/eval-specs/successor-aware-worktree-cleanup.md`.
+- Новое mandatory правило не оставлено только в `.cursorrules`.
+- Baseline debt не добавлен.
+
 ## 2026-07-28 17:13 MSK — отзывчивый ввод во всех controlled editors проекта
 
 ### Intake
