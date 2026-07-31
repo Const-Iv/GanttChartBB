@@ -233,14 +233,23 @@ export const proveRewrittenSuccessorLineage = ({ repoRoot, commonDir, state, man
     assertAncestor(repoRoot, commitSha, currentMainSha, `Successor ${entry.taskId} is not published in current main`);
     const actualPaths = functionalChangedPaths(repoRoot, baseSha, commitSha);
     assertSamePaths(actualPaths, declaredPaths, `Successor ${entry.taskId} declared paths`);
-    for (const filePath of declaredPaths) {
-      if (!originalPaths.includes(filePath)) {
-        throw new Error(`Successor ${entry.taskId} changes path outside the original task: ${filePath}.`);
-      }
+    const coveredOriginalPaths = declaredPaths.filter((filePath) => originalPaths.includes(filePath));
+    if (coveredOriginalPaths.length === 0) {
+      throw new Error(`Successor ${entry.taskId} does not change any original task path.`);
+    }
+    for (const filePath of coveredOriginalPaths) {
       declaredUnion.add(filePath);
       lastCommitByPath.set(filePath, commitSha);
     }
-    successorProofs.push({ taskId: entry.taskId, branch: entry.branch, baseSha, commitSha, paths: declaredPaths, rangeCommits });
+    successorProofs.push({
+      taskId: entry.taskId,
+      branch: entry.branch,
+      baseSha,
+      commitSha,
+      paths: declaredPaths,
+      coveredOriginalPaths,
+      rangeCommits,
+    });
     previousCommitSha = commitSha;
   }
 

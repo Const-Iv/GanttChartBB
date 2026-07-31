@@ -9,6 +9,7 @@ import {
   classifyQaFailure,
   determineQaAttemptBudget,
   ensureStateDefaults,
+  formatCommandFailureDetails,
   forecastMergeConflicts,
   normalizePreviewStateForFinish,
   parsePreviewRuntimeInfoFromLog,
@@ -42,6 +43,12 @@ const runCommand = (cwd: string, command: string, args: string[]) => {
 };
 
 describe("worktree-finish-core helpers", () => {
+  it("keeps inherited subprocess failures null-safe", () => {
+    expect(formatCommandFailureDetails({ stderr: null, stdout: null })).toBe("unknown error");
+    expect(formatCommandFailureDetails({ stderr: "", stdout: "fallback output\n" })).toBe("fallback output");
+    expect(formatCommandFailureDetails({ stderr: "explicit stderr\n", stdout: "ignored" })).toBe("explicit stderr");
+  });
+
   it("fills backward-compatible local merge defaults", () => {
     const state = ensureStateDefaults({
       taskId: "20260224-010101-abcd",

@@ -56,6 +56,7 @@ const createFixture = () => {
   git(main, ["switch", "-c", "successor"]);
   fs.writeFileSync(path.join(main, "result.txt"), "conflict-resolved implementation\n");
   fs.writeFileSync(path.join(main, "created.txt"), "created by successor\n");
+  fs.writeFileSync(path.join(main, "support.txt"), "successor-only support\n");
   fs.rmSync(path.join(main, "deleted.txt"));
   const successorQaSha = commitAll(main, "successor implementation");
   fs.writeFileSync(path.join(main, "CODEX_MEMORY.md"), "operational only\n");
@@ -102,7 +103,7 @@ const createFixture = () => {
       expectedStateSha256: sha256Json(successorState),
       baseSha: successorBaseSha,
       commitSha: successorCommitSha,
-      paths: ["created.txt", "deleted.txt", "result.txt"],
+      paths: ["created.txt", "deleted.txt", "result.txt", "support.txt"],
     }],
   };
   return { main, commonDir, originalState, successorState, manifest };
@@ -124,6 +125,8 @@ describe("proveRewrittenSuccessorLineage", () => {
     expect(proof.proofMethod).toBe("declared_rewritten_successor_lineage");
     expect(proof.result).toBe("superseded_verified");
     expect(proof.originalPaths).toEqual(["created.txt", "deleted.txt", "result.txt"]);
+    expect(proof.successors[0].paths).toEqual(["created.txt", "deleted.txt", "result.txt", "support.txt"]);
+    expect(proof.successors[0].coveredOriginalPaths).toEqual(["created.txt", "deleted.txt", "result.txt"]);
     expect(proof.proofDigest).toMatch(/^[0-9a-f]{64}$/);
   });
 
