@@ -95,6 +95,29 @@ export const replaceLeadingLessonNumber = (name: string, lessonNumber: string) =
   return normalize(`${normalizedLessonNumber} ${normalizedName}`);
 };
 
+const replaceDraftLessonNumber = (
+  name: string,
+  previousLessonNumber: string,
+  lessonNumber: string,
+) => {
+  const normalizedPreviousLessonNumber = normalizeLessonNumber(previousLessonNumber);
+  const normalizedLessonNumber = normalizeLessonNumber(lessonNumber);
+  let description = normalize(name);
+
+  if (
+    normalizedPreviousLessonNumber &&
+    (description === normalizedPreviousLessonNumber || description.startsWith(`${normalizedPreviousLessonNumber} `))
+  ) {
+    description = description.slice(normalizedPreviousLessonNumber.length).trim();
+  } else if (LESSON_NUMBER_PATTERN.test(description)) {
+    description = normalize(description.replace(LESSON_NUMBER_PATTERN, ""));
+  }
+
+  return normalizedLessonNumber
+    ? normalize(`${normalizedLessonNumber} ${description}`)
+    : description;
+};
+
 const cloneDate = (value?: Date | null) => {
   if (value === undefined) return undefined;
   return value ? new Date(value) : null;
@@ -250,10 +273,10 @@ export const updateEpicCreationLessonNumber = (
   return {
     ...draft,
     lessonNumber: normalizedLessonNumber,
-    epicName: replaceLeadingLessonNumber(draft.epicName, normalizedLessonNumber),
+    epicName: replaceDraftLessonNumber(draft.epicName, draft.lessonNumber, normalizedLessonNumber),
     tasks: draft.tasks.map((task) => ({
       ...task,
-      name: replaceLeadingLessonNumber(task.name, normalizedLessonNumber),
+      name: replaceDraftLessonNumber(task.name, draft.lessonNumber, normalizedLessonNumber),
     })),
   };
 };
@@ -361,10 +384,6 @@ export const materializeEpicCreation = ({
       const currentTask = tasks.find((task) => task.id === taskDraft.sourceTaskId);
       if (!currentTask || fingerprintTask(currentTask) !== taskDraft.sourceTaskFingerprint) {
         throw new Error("Исходный эпик изменился. Откройте дублирование заново.");
-      }
-      const currentAssignments = assignments.filter((assignment) => assignment.taskId === currentTask.id);
-      if (currentAssignments.length > 1) {
-        throw new Error(`У задачи «${currentTask.name}» несколько исполнителей. Оставьте одного перед дублированием.`);
       }
       if (fingerprintAssignments(currentTask.id, assignments) !== taskDraft.sourceAssignmentsFingerprint) {
         throw new Error("Назначения исходного эпика изменились. Откройте дублирование заново.");

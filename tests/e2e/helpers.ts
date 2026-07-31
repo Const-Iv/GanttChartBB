@@ -1043,7 +1043,7 @@ export const seedTaskBulkDuplicateQaState = async (
         level: 1,
         order: 1,
         taskTypeId: null,
-        assignedResources: ["qa-resource-source"],
+        assignedResources: ["qa-resource-source", "qa-resource-copy-2"],
         progress: 25,
       },
     ],
@@ -1066,6 +1066,12 @@ export const seedTaskBulkDuplicateQaState = async (
         resourceId: "qa-resource-source",
         units: 80,
         actualHours: 2,
+      },
+      {
+        taskId: "qa-duplicate-epic-child-active",
+        resourceId: "qa-resource-copy-2",
+        units: 60,
+        actualHours: 1,
       },
     ],
   };

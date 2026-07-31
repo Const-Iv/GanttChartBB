@@ -7,6 +7,7 @@ import {
   materializeEpicCreation,
   replaceEpicCreationResource,
   replaceLeadingLessonNumber,
+  updateEpicCreationLessonNumber,
   updateEpicCreationTaskResource,
 } from "@/lib/gantt/epicCreation";
 import type { EpicTemplate, Resource, Task, TaskAssignment } from "@/lib/types";
@@ -73,6 +74,33 @@ describe("epic creation", () => {
   it("derives the next canonical lesson number for duplicate mode", () => {
     expect(deriveNextLessonNumber("4.1.4 Монтаж 16:9, версия 2026")).toBe("4.1.5");
     expect(deriveNextLessonNumber("Урок 2026")).toBe("");
+  });
+
+  it("replaces the previous draft lesson prefix while typing and removes it when cleared", () => {
+    const epic = task({
+      id: "epic-source",
+      name: "4.1.4 Урок 2026",
+      parentId: null,
+      isParent: true,
+      level: 0,
+    });
+    const child = task({ id: "child", parentId: epic.id });
+    let draft = buildDuplicateEpicCreationDraft({
+      sourceEpic: epic,
+      tasks: [epic, child],
+      assignments: [],
+      lessonNumber: "",
+    });
+
+    for (const partialLessonNumber of ["6", "6.", "6.2", "6.2.", "6.2.5"]) {
+      draft = updateEpicCreationLessonNumber(draft, partialLessonNumber);
+      expect(draft.epicName).toBe(`${partialLessonNumber} Урок 2026`);
+      expect(draft.tasks[0]?.name).toBe(`${partialLessonNumber} Монтаж 16:9, версия 2026`);
+    }
+
+    draft = updateEpicCreationLessonNumber(draft, "");
+    expect(draft.epicName).toBe("Урок 2026");
+    expect(draft.tasks[0]?.name).toBe("Монтаж 16:9, версия 2026");
   });
 
   it("builds template defaults before creation and chains future tasks", () => {
@@ -215,7 +243,7 @@ describe("epic creation", () => {
     })).toThrow("Исходный эпик изменился");
   });
 
-  it("rejects assignment drift and ambiguous multiple assignees", () => {
+  it("rejects assignment drift and materializes one selected assignee from a multi-assigned source", () => {
     const epic = task({ id: "epic-source", parentId: null, isParent: true, level: 0 });
     const child = task({ id: "child", parentId: epic.id, assignedResources: ["active"] });
     const sourceAssignments = [{ taskId: child.id, resourceId: "active", units: 100, actualHours: 0 }];
@@ -238,13 +266,37 @@ describe("epic creation", () => {
       ...params,
       assignments: [{ ...sourceAssignments[0]!, units: 80 }],
     })).toThrow("Назначения исходного эпика изменились");
-    expect(() => materializeEpicCreation({
+
+    const multiAssignedChild = { ...child, assignedResources: ["active", "replacement"] };
+    const multiAssignments = [
+      sourceAssignments[0]!,
+      { taskId: child.id, resourceId: "replacement", units: 50, actualHours: 0 },
+    ];
+    const multiSourceSnapshot = structuredClone({ tasks: [epic, multiAssignedChild], assignments: multiAssignments });
+    const multiAssignedDraft = updateEpicCreationTaskResource(
+      buildDuplicateEpicCreationDraft({
+        sourceEpic: epic,
+        tasks: [epic, multiAssignedChild],
+        assignments: multiAssignments,
+        lessonNumber: "4.1.5",
+      }),
+      child.id,
+      "replacement",
+    );
+    const result = materializeEpicCreation({
       ...params,
-      assignments: [
-        sourceAssignments[0]!,
-        { taskId: child.id, resourceId: "replacement", units: 50, actualHours: 0 },
-      ],
-    })).toThrow("несколько исполнителей");
+      draft: multiAssignedDraft,
+      tasks: [epic, multiAssignedChild],
+      assignments: multiAssignments,
+    });
+    const clonedChild = result.createdTasks.find((item) => item.parentId === result.epicId)!;
+
+    expect(clonedChild.assignedResources).toEqual(["replacement"]);
+    expect(result.createdAssignments).toEqual([
+      expect.objectContaining({ taskId: clonedChild.id, resourceId: "replacement", units: 100 }),
+    ]);
+    expect(structuredClone({ tasks: [epic, multiAssignedChild], assignments: multiAssignments }))
+      .toEqual(multiSourceSnapshot);
   });
 
   it("inserts before the first root of the selected group instead of the global list start", () => {
