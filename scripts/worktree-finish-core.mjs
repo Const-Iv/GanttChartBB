@@ -216,6 +216,12 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
+const formatCommandFailureDetails = (result) => {
+  const stderr = String(result?.stderr ?? "").trim();
+  if (stderr) return stderr;
+  return String(result?.stdout ?? "").trim() || "unknown error";
+};
+
 const runCommand = (command, args, options = {}) => {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
@@ -231,7 +237,7 @@ const runCommand = (command, args, options = {}) => {
     return result;
   }
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed (${result.status}): ${result.stderr.trim()}`);
+    throw new Error(`${command} ${args.join(" ")} failed (${result.status}): ${formatCommandFailureDetails(result)}`);
   }
   return result;
 };
@@ -2996,6 +3002,7 @@ export {
   classifyQaFailure,
   determineQaAttemptBudget,
   ensureStateDefaults,
+  formatCommandFailureDetails,
   forecastMergeConflicts,
   normalizePreviewStateForFinish,
   normalizeLegacyTaskHistoryDirtyState,

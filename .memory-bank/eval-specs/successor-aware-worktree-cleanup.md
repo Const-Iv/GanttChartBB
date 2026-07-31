@@ -16,7 +16,7 @@
 - Агент называет точные task id, task commit, successor commit и canonical main SHA.
 - Task commit является предком указанного successor, successor опубликован в exact current `main`, а recorded `startedSha` совпадает с первым parent task commit.
 - Task-created paths остаются в successor/current main, task-deleted paths не возвращены.
-- Для rewritten successor ignored owner-confirmed manifest фиксирует immutable hashes original/successor task states, exact task/base/successor/current-main SHA и отсортированные path sets. Первый/составной линейный successor-range покрывает 100% functional paths исходной задачи; незаявленные commits и custom merge resolutions на этих путях блокируют cleanup.
+- Для rewritten successor ignored owner-confirmed manifest фиксирует immutable hashes original/successor task states, exact task/base/successor/current-main SHA и полные отсортированные path sets каждого task-range. Каждый range затрагивает хотя бы один путь исходной задачи, их совокупное пересечение покрывает 100% functional paths исходной задачи; новые вспомогательные пути successor допустимы, но тоже обязаны входить в манифест. Незаявленные commits и custom merge resolutions на исходных путях блокируют cleanup.
 - Rewritten successor обязан иметь terminal finish state и exact `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `FINISH` provenance. Результат записывается как `superseded_verified`, без `equivalenceMode`/`MAIN_EQUIVALENCE`.
 - Перед удалением `main` чист и равен `origin/main`; task worktree чист и стоит на recorded `commitSha`.
 - На exact original commit и exact current main проходят `qa:agent`, применимый `qa:smoke:pr`; затем проходит project-owned pre-cleanup verification из canonical main.
@@ -44,6 +44,7 @@
 - Backup уже существует: идентичный digest допускает идемпотентный resume, отличающийся content блокирует перезапись.
 - В worktree одновременно есть generated `node_modules/.next/tmp` и уникальная SQLite/BMAD-папка: generated paths отбрасываются, уникальные требуют `--preserve-local-only`.
 - Исходный commit отсутствует в ancestry `main`, но owner-approved successor task линейно переносит все его functional paths: допустим только manifest-based `superseded_verified` после двух acceptance-прогонов.
+- Более поздний successor task меняет один исходный путь и добавляет вспомогательные process/test paths: весь task-range фиксируется в манифесте, а supersession coverage продвигается только по пересечению с исходными путями.
 - После successor merge одиночный commit меняет superseded path и затем другой commit возвращает прежний blob: cleanup всё равно блокируется как незаявленная история, несмотря на совпадение конечного blob.
 
 ## Golden Prompts
