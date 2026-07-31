@@ -196,6 +196,7 @@ Execution protocol:
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
    - if later accepted work changed shared task paths, successor-aware cleanup is allowed only as an explicit exact-task exception via `--task-id <id> --successor-commit <sha> --cleanup 1`: preserve the ordinary blob gate, prove task/base/successor ancestry and path continuity, rerun full current-main QA plus applicable browser smoke, seal local-only backups without overwrite, and require pre/post finish verification with exact filesystem/state read-back; never infer this mode from a blob mismatch;
+   - if a conflict-resolved/reimplemented successor intentionally does not contain the original commit in ancestry, cleanup is allowed only via the mutually exclusive `--task-id <id> --successor-lineage <ignored-manifest.json> --cleanup 1`: bind immutable original/successor task-state hashes and exact main/SHA/path ranges, require terminal successor publish/finish history, full path coverage with no undeclared later mutations/custom merge resolutions, rerun original and current-main acceptance, and record `superseded_verified` without equivalence fields/events before the ordinary inventory/pre-post gates;
    - on cleanup confirmation, delete the local worktree, the local branch, prune the current managed task container directory `~/.codex/worktrees/<taskId>/` when it is empty or contains only Finder metadata tails, and sweep other orphan empty managed task-id directories under `~/.codex/worktrees/` without touching non-empty/non-managed folders (remote branch stays);
    - write `PREVIEW_READY` only when preview is actually prepared; always write `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
@@ -339,6 +340,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
 - `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after merge + publish (`codex/* -> local main -> origin/main`).
 - `npm run task:finish:core -- --task-id <id> --successor-commit <sha> --cleanup 1 [--preserve-local-only <path>]`: explicit successor-aware cleanup after a later accepted task changed shared paths; remote branch stays and every lineage/QA/inventory/pre-post gate remains blocking.
+- `npm run task:finish:core -- --task-id <id> --successor-lineage <ignored-manifest.json> --cleanup 1 [--preserve-local-only <path>]`: explicit rewritten-successor supersession cleanup when conflict resolution removed original ancestry; it requires immutable owner-approved manifest evidence, original/current-main acceptance, and records supersession rather than equivalence.
 
 ## Commit Message Rules (Mandatory)
 

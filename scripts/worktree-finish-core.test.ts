@@ -161,6 +161,7 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.branch).toBe("codex/20260224-010101-abcd-test");
     expect(parsed.taskId).toBe("20260224-010101-abcd");
     expect(parsed.successorCommit).toBe("abc123");
+    expect(parsed.successorLineage).toBeNull();
     expect(parsed.preserveLocalOnly).toEqual(["backend/data", "_bmad-output"]);
     expect(parsed.maxAttempts).toBe(5);
     expect(parsed.trizSummary).toBe("Применены принципы 1 и 10");
@@ -204,7 +205,24 @@ describe("worktree-finish-core helpers", () => {
       successorCommit: null,
       taskId: "task-a",
       preserveLocalOnly: ["backend/data"],
-    })).toThrow(/only with --successor-commit/);
+    })).toThrow(/only with successor cleanup/);
+  });
+
+  it("keeps rewritten successor lineage manifest-only and mutually exclusive", () => {
+    const parsed = parseArgs([
+      "--task-id",
+      "task-a",
+      "--successor-lineage",
+      "runtime/approved.json",
+      "--cleanup",
+      "1",
+      "--preserve-local-only",
+      "backend/data/gantt-bb.sqlite",
+    ]);
+    expect(parsed.successorLineage).toBe("runtime/approved.json");
+    expect(validateSuccessorCleanupArgs(parsed)).toBe("yes");
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, cleanup: "no" })).toThrow(/cleanup-only/);
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, successorCommit: "a".repeat(40) })).toThrow(/exactly one/);
   });
 
   it("resolves a single pending cleanup state from main", () => {
