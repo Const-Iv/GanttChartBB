@@ -15,6 +15,7 @@ import {
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   removeTaskWorktreeForCleanup,
+  resetFailedPublishForNewHead,
   resolveFinishTaskState,
   restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
@@ -47,6 +48,47 @@ describe("worktree-finish-core helpers", () => {
     expect(formatCommandFailureDetails({ stderr: null, stdout: null })).toBe("unknown error");
     expect(formatCommandFailureDetails({ stderr: "", stdout: "fallback output\n" })).toBe("fallback output");
     expect(formatCommandFailureDetails({ stderr: "explicit stderr\n", stdout: "ignored" })).toBe("explicit stderr");
+  });
+
+  it("reopens a failed publish for a QA-verified linear task head", () => {
+    const state = {
+      commitSha: "old-sha",
+      commitMessage: "old message",
+      pushStatus: "ok",
+      pendingCleanupDecision: true,
+      mainMergeStatus: "done",
+      mainMergeCommitSha: "old-main-merge",
+      mainMergedAt: "earlier",
+      localMainMergeStatus: "done",
+      localMainMergeCommitSha: "old-local-merge",
+      localMainMergedAt: "earlier",
+      mainPublishStatus: "fail",
+      mainPublishCommitSha: null,
+      mainPublishedAt: null,
+      mainPublishQaStatus: "fail",
+    };
+
+    expect(resetFailedPublishForNewHead({
+      state,
+      headSha: "new-sha",
+      commitMessage: "new message",
+    })).toBe("old-sha");
+    expect(state).toMatchObject({
+      commitSha: "new-sha",
+      commitMessage: "new message",
+      pushStatus: "ok",
+      pendingCleanupDecision: false,
+      mainMergeStatus: null,
+      mainMergeCommitSha: null,
+      mainMergedAt: null,
+      localMainMergeStatus: null,
+      localMainMergeCommitSha: null,
+      localMainMergedAt: null,
+      mainPublishStatus: null,
+      mainPublishCommitSha: null,
+      mainPublishedAt: null,
+      mainPublishQaStatus: null,
+    });
   });
 
   it("fills backward-compatible local merge defaults", () => {

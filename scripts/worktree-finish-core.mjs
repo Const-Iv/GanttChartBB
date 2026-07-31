@@ -1741,6 +1741,94 @@ const getCommitChangedFiles = (repoRoot, sha) => {
     .filter((line) => line.length > 0);
 };
 
+const resetFailedPublishForNewHead = ({ state, headSha, commitMessage }) => {
+  const previousCommitSha = state.commitSha;
+  state.commitSha = headSha;
+  state.commitMessage = commitMessage;
+  state.pushStatus = "ok";
+  state.pendingCleanupDecision = false;
+  state.mainMergeStatus = null;
+  state.mainMergeCommitSha = null;
+  state.mainMergedAt = null;
+  state.localMainMergeStatus = null;
+  state.localMainMergeCommitSha = null;
+  state.localMainMergedAt = null;
+  state.mainPublishStatus = null;
+  state.mainPublishCommitSha = null;
+  state.mainPublishedAt = null;
+  state.mainPublishQaStatus = null;
+  return previousCommitSha;
+};
+
+const adoptFailedPublishRetryHead = ({ repoRoot, state, statePath, publishMain }) => {
+  if (
+    publishMain !== "retry"
+    || state.mainPublishStatus !== "fail"
+    || state.mainPublishQaStatus !== "fail"
+    || !state.commitSha
+  ) {
+    return false;
+  }
+  const taskRoot = typeof state.worktreePath === "string" && fs.existsSync(state.worktreePath)
+    ? state.worktreePath
+    : repoRoot;
+  const headSha = getHeadSha(taskRoot);
+  if (headSha === state.commitSha) return false;
+
+  ensureWorkingTreeClean({
+    repoRoot: taskRoot,
+    contextLabel: "Publish retry с новым task HEAD запрещён.",
+  });
+  if (getCurrentBranch(taskRoot) !== state.branch) {
+    throw new Error("Publish retry с новым task HEAD требует exact recorded task branch.");
+  }
+  const linearContinuation = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, headSha], {
+    cwd: taskRoot,
+    allowFailure: true,
+  });
+  if (linearContinuation.status !== 0) {
+    throw new Error("Publish retry не принимает rewritten или non-linear task HEAD.");
+  }
+
+  runCommand("git", ["fetch", "origin", state.branch], { cwd: taskRoot, stdio: "inherit" });
+  const remoteHeadSha = runCommand("git", ["rev-parse", `origin/${state.branch}`], { cwd: taskRoot }).stdout.trim();
+  if (remoteHeadSha !== headSha) {
+    throw new Error("Publish retry не принимает task HEAD, который не совпадает с origin task branch.");
+  }
+
+  const qaResult = runQaChunk({ repoRoot: taskRoot, state, statePath, maxAttempts: 1 });
+  if (qaResult.status !== "pass") {
+    throw new Error("Publish retry не принимает новый task HEAD без passing qa:agent.");
+  }
+
+  const commitMessage = runCommand("git", ["log", "-1", "--pretty=%B", headSha], { cwd: taskRoot }).stdout.trim();
+  const previousCommitSha = resetFailedPublishForNewHead({ state, headSha, commitMessage });
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: taskRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "COMMIT_PUSH",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      qa_status: "PASS",
+      commit_sha: headSha,
+      previous_commit_sha: previousCommitSha,
+      commit_message: commitMessage,
+      changed_files: getCommitChangedFiles(taskRoot, headSha),
+      push_status: "ok",
+      resume_reason: "linear task head after failed local-main QA",
+    },
+  });
+  console.log(`[worktree-finish-core] Adopted QA-verified linear retry HEAD ${headSha}.`);
+  return true;
+};
+
 const maybeAutoCommitMainTrackedChanges = ({
   controlRoot,
   state,
@@ -2799,6 +2887,12 @@ const run = () => {
   }
 
   ensureStateDefaults(state);
+  adoptFailedPublishRetryHead({
+    repoRoot,
+    state,
+    statePath,
+    publishMain: args.publishMain,
+  });
   normalizePreviewStateForFinish(state);
   const trizSummary = typeof args.trizSummary === "string" ? args.trizSummary.trim() : "";
   if (trizSummary.length > 0) {
@@ -3010,6 +3104,7 @@ export {
   parseArgs,
   pullMainWithTaskHistoryNormalization,
   removeTaskWorktreeForCleanup,
+  resetFailedPublishForNewHead,
   resolveControlRoot,
   resolveFinishTaskState,
   restoreGeneratedDependencyArtifacts,
