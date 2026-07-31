@@ -182,7 +182,7 @@ export type TimeDoctorImportEffectSummary = {
   rows: TimeDoctorImportEffectSummaryRow[];
 };
 
-export type TimeDoctorDecisionReviewBucket = "needs-review" | "exact-match" | "skipped";
+export type TimeDoctorDecisionReviewBucket = "needs-review" | "matched-except-date" | "exact-match" | "skipped";
 
 export const getNextTimeDoctorImportStep = ({
   currentStep,
@@ -257,6 +257,7 @@ type TaskMatchIndexEntry = {
   groupKey: string;
   literalTaskKeys: string[];
   taskKeys: string[];
+  taskTailKeys: string[];
 };
 
 type TimeDoctorTaskMatchIndex = {
@@ -438,6 +439,35 @@ const hasCompatibleTimeDoctorTailKey = (targetKeys: string[], sourceTailKey: str
   );
 };
 
+const buildTimeDoctorTailMatchKeys = (taskName: string) => {
+  const taskRuleMatch = matchTimeDoctorTitleRule(taskName);
+  const keys = new Set<string>();
+  const normalizedTaskName = normalizeTaskMatchKey(taskName);
+  if (normalizedTaskName) {
+    keys.add(normalizedTaskName);
+  }
+  if (taskRuleMatch?.taskTailKey) {
+    keys.add(taskRuleMatch.taskTailKey);
+  }
+
+  Array.from(keys).forEach(current => {
+    const normalizedSlideBrief = normalizeTaskMatchKey(current.replace(/\bтз\s+на\s+слайды\b/giu, "тз слайды"));
+    if (normalizedSlideBrief) keys.add(normalizedSlideBrief);
+    const normalizedSlideBriefLegacy = normalizeTaskMatchKey(current.replace(/\bтз\s+слайды\b/giu, "тз на слайды"));
+    if (normalizedSlideBriefLegacy) keys.add(normalizedSlideBriefLegacy);
+    const normalizedActualizationPlural = normalizeTaskMatchKey(
+      current.replace(/\bактуализация\s+слайды\b/giu, "актуализация слайдов")
+    );
+    if (normalizedActualizationPlural) keys.add(normalizedActualizationPlural);
+    const normalizedActualizationShort = normalizeTaskMatchKey(
+      current.replace(/\bактуализация\s+слайдов\b/giu, "актуализация слайды")
+    );
+    if (normalizedActualizationShort) keys.add(normalizedActualizationShort);
+  });
+
+  return Array.from(keys);
+};
+
 const isRecurringTimeDoctorTaskName = (value: string) => {
   const key = normalizeTaskMatchKey(value);
   return key === "daily" || key === "дейли" || key === "дэйли";
@@ -543,7 +573,7 @@ const buildTaskCandidateFromEntry = ({
   const isCourseRuleMatch =
     context.sourceRuleMatch &&
     isTimeDoctorCourseGroupMatch(context.sourceRuleMatch, groupName) &&
-    hasCompatibleTimeDoctorTailKey(taskKeys, context.sourceRuleMatch.taskTailKey);
+    hasCompatibleTimeDoctorTailKey(entry.taskTailKeys, context.sourceRuleMatch.taskTailKey);
 
   if (isLiteralKeyMatch || isExactKeyMatch || isCourseRuleMatch) {
     return {
@@ -611,7 +641,7 @@ const buildManualTaskCandidateFromEntry = ({
   const isCourseRuleMatch =
     context.sourceRuleMatch &&
     isTimeDoctorCourseGroupMatch(context.sourceRuleMatch, entry.groupName) &&
-    hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch.taskTailKey);
+    hasCompatibleTimeDoctorTailKey(entry.taskTailKeys, context.sourceRuleMatch.taskTailKey);
 
   if (isExactKeyMatch || isCourseRuleMatch) {
     return buildTaskCandidateFromEntry({ context, entry, scope });
@@ -931,6 +961,7 @@ const buildTimeDoctorTaskMatchIndex = (
       groupKey: normalizeTaskMatchKey(groupsById.get(task.groupId)?.name || "—"),
       literalTaskKeys: buildLiteralTaskMatchKeys(task.name),
       taskKeys: buildTaskMatchKeys(task.name),
+      taskTailKeys: buildTimeDoctorTailMatchKeys(task.name),
     };
     entriesByTaskId.set(task.id, entry);
     nonParentEntries.push(entry);
@@ -969,6 +1000,7 @@ export const buildTimeDoctorTaskSearchIndex = (
       groupKey: normalizeTaskMatchKey(groupsById.get(task.groupId)?.name || "—"),
       literalTaskKeys: buildLiteralTaskMatchKeys(task.name),
       taskKeys: buildTaskMatchKeys(task.name),
+      taskTailKeys: buildTimeDoctorTailMatchKeys(task.name),
     };
     entriesByTaskId.set(task.id, entry);
     nonParentEntries.push(entry);
@@ -1032,7 +1064,7 @@ const buildTaskMatchCandidatesForResource = ({
       const entry = index.entriesByTaskId.get(taskId);
       if (!entry) return;
       if (!isTimeDoctorCourseGroupMatch(context.sourceRuleMatch!, entry.groupName)) return;
-      if (!hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch!.taskTailKey)) return;
+      if (!hasCompatibleTimeDoctorTailKey(entry.taskTailKeys, context.sourceRuleMatch!.taskTailKey)) return;
       exactTaskIds.add(taskId);
     });
   }
@@ -1093,7 +1125,7 @@ const buildProjectWideAutoTargetCandidates = ({
     taskMatchIndex.nonParentEntries.forEach(entry => {
       if (excludeTaskIds.has(entry.task.id)) return;
       if (!isTimeDoctorCourseGroupMatch(context.sourceRuleMatch!, entry.groupName)) return;
-      if (!hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch!.taskTailKey)) return;
+      if (!hasCompatibleTimeDoctorTailKey(entry.taskTailKeys, context.sourceRuleMatch!.taskTailKey)) return;
       exactTaskIds.add(entry.task.id);
     });
   }
@@ -1135,7 +1167,7 @@ const buildProjectExactSearchCandidates = ({
     index.nonParentEntries.forEach(entry => {
       if (excludeTaskIds.has(entry.task.id)) return;
       if (!isTimeDoctorCourseGroupMatch(context.sourceRuleMatch!, entry.groupName)) return;
-      if (!hasCompatibleTimeDoctorTailKey(entry.taskKeys, context.sourceRuleMatch!.taskTailKey)) return;
+      if (!hasCompatibleTimeDoctorTailKey(entry.taskTailKeys, context.sourceRuleMatch!.taskTailKey)) return;
       exactTaskIds.add(entry.task.id);
     });
   }
@@ -1307,8 +1339,26 @@ const pickDateSafeExactTargetTaskId = (
 const getLiteralExactCandidates = (candidates: TimeDoctorTaskMatchCandidate[]) =>
   candidates.filter(candidate => candidate.kind === "exact" && candidate.matchEvidence === "literal");
 
-const hasStrictTimeDoctorTitleMatch = (sourceTaskName: string, targetTaskName: string) =>
-  normalizeTaskMatchKey(sourceTaskName) === normalizeTaskMatchKey(targetTaskName);
+const hasStrictTimeDoctorTitleMatch = (sourceTaskName: string, targetTaskName: string) => {
+  if (normalizeTaskMatchKey(sourceTaskName) === normalizeTaskMatchKey(targetTaskName)) return true;
+  const sourceRuleMatch = matchTimeDoctorTitleRule(sourceTaskName);
+  const targetRuleMatch = matchTimeDoctorTitleRule(targetTaskName);
+  return Boolean(
+    sourceRuleMatch &&
+      targetRuleMatch &&
+      sourceRuleMatch.canonicalTaskKey === targetRuleMatch.canonicalTaskKey
+  );
+};
+
+const hasTimeDoctorResourceMatch = (
+  decision: Pick<TimeDoctorImportDecisionItem, "resourceId">,
+  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask"> &
+    Partial<Pick<TimeDoctorDecisionAssessment, "targetAssignment">>
+) => {
+  if (!assessment.targetTask) return false;
+  if (assessment.targetAssignment) return true;
+  return assessment.targetTask.assignedResources?.includes(decision.resourceId) ?? false;
+};
 
 const pickAutoTargetTaskId = (
   candidates: TimeDoctorTaskMatchCandidate[],
@@ -1812,46 +1862,97 @@ export const deriveTimeDoctorDecisionHeuristic = (
   };
 };
 
+const getTimeDoctorDecisionReviewDescriptor = (
+  decision: TimeDoctorImportDecisionItem,
+  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask" | "targetAssignment">
+) => {
+  if (!decision.include) {
+    return {
+      bucket: "skipped" as const,
+      reason: null,
+      isBlocking: false,
+    };
+  }
+
+  if (!decision.selectedTargetTaskId || !assessment.targetTask) {
+    return {
+      bucket: "needs-review" as const,
+      reason: "Не выбрана задача для склейки.",
+      isBlocking: true,
+    };
+  }
+
+  if (!hasTimeDoctorResourceMatch(decision, assessment)) {
+    return {
+      bucket: "needs-review" as const,
+      reason: "Исполнитель не совпадает с выбранной задачей.",
+      isBlocking: false,
+    };
+  }
+
+  if (!hasStrictTimeDoctorTitleMatch(decision.effectiveTaskName, assessment.targetTask.name)) {
+    return {
+      bucket: "needs-review" as const,
+      reason: `Название не совпадает: импорт «${decision.effectiveTaskName.trim()}», задача в проекте «${assessment.targetTask.name.trim()}».`,
+      isBlocking: false,
+    };
+  }
+
+  const targetDateKeys = getTaskWorkingDates(assessment.targetTask).map(formatDateKey);
+  if (targetDateKeys.length === 0) {
+    return {
+      bucket: "needs-review" as const,
+      reason: "У выбранной задачи нет даты в проекте.",
+      isBlocking: false,
+    };
+  }
+
+  if (decision.dateKeys.every(dateKey => targetDateKeys.includes(dateKey))) {
+    return {
+      bucket: "exact-match" as const,
+      reason: null,
+      isBlocking: false,
+    };
+  }
+
+  return {
+    bucket: "matched-except-date" as const,
+    reason: `Дата не совпадает: Time Doctor ${formatReviewDateKeys(decision.dateKeys)}, задача в проекте ${formatReviewDateKeys(
+      targetDateKeys
+    )}.`,
+    isBlocking: false,
+  };
+};
+
+export const getBlockingTimeDoctorReviewDecisionIds = (
+  decisions: TimeDoctorImportDecisionItem[],
+  assessments: Map<string, Pick<TimeDoctorDecisionAssessment, "targetTask" | "targetAssignment">>
+) =>
+  decisions.flatMap(decision => {
+    if (!decision.include) return [];
+    const assessment = assessments.get(decision.id);
+    if (!assessment) return [decision.id];
+    if (getTimeDoctorNewTaskNameError(decision)) return [decision.id];
+    if (decision.selectedCatalogTaskTypeId || decision.createNewTaskConfirmed) return [];
+    return getTimeDoctorDecisionReviewDescriptor(decision, assessment).isBlocking ? [decision.id] : [];
+  });
+
 export const hasBlockingTimeDoctorReviewDecisions = (
   decisions: TimeDoctorImportDecisionItem[],
-  assessments: Map<string, Pick<TimeDoctorDecisionAssessment, "targetTask">>
-) =>
-  decisions.some(decision => {
-    if (!decision.include) return false;
-    const assessment = assessments.get(decision.id);
-    if (!assessment) return true;
-    if (getTimeDoctorNewTaskNameError(decision)) return true;
-    if (getTimeDoctorDecisionReviewBucket(decision, assessment) !== "needs-review") return false;
-    return !decision.selectedTargetTaskId && !decision.selectedCatalogTaskTypeId && !decision.createNewTaskConfirmed;
-  });
+  assessments: Map<string, Pick<TimeDoctorDecisionAssessment, "targetTask" | "targetAssignment">>
+) => getBlockingTimeDoctorReviewDecisionIds(decisions, assessments).length > 0;
 
 export const getTimeDoctorNewTaskNameError = (decision: TimeDoctorImportDecisionItem) => {
   if (!decision.createNewTaskConfirmed) return null;
   const newTaskName = (decision.newTaskName ?? decision.effectiveTaskName).trim();
   if (!newTaskName) return "Введите название новой задачи.";
-  if (!decision.taskRuleMatch) return null;
-  if (!matchTimeDoctorTitleRule(newTaskName)?.localTaskNumber) {
-    return "Укажите номер задачи из трех частей, например 3.3.2.";
-  }
   return null;
 };
 
 export const getTimeDoctorDecisionReviewBucket = (
   decision: TimeDoctorImportDecisionItem,
-  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask">
-): TimeDoctorDecisionReviewBucket => {
-  if (!decision.include) return "skipped";
-  if (!decision.selectedTargetTaskId || !assessment.targetTask) return "needs-review";
-
-  const selectedCandidate = decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId);
-  if (selectedCandidate?.kind !== "exact" || selectedCandidate.scope !== "resource") return "needs-review";
-  if (!hasStrictTimeDoctorTitleMatch(decision.sourceTaskName, assessment.targetTask.name)) return "needs-review";
-
-  const targetDateKeys = new Set(getTaskWorkingDates(assessment.targetTask).map(formatDateKey));
-  if (targetDateKeys.size === 0) return "needs-review";
-
-  return decision.dateKeys.every(dateKey => targetDateKeys.has(dateKey)) ? "exact-match" : "needs-review";
-};
+  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask" | "targetAssignment">
+): TimeDoctorDecisionReviewBucket => getTimeDoctorDecisionReviewDescriptor(decision, assessment).bucket;
 
 const formatReviewDateKey = (dateKey: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
@@ -1871,24 +1972,9 @@ const formatReviewDateKeys = (dateKeys: string[]) => {
 
 export const getTimeDoctorDecisionReviewReason = (
   decision: TimeDoctorImportDecisionItem,
-  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask">
+  assessment: Pick<TimeDoctorDecisionAssessment, "targetTask" | "targetAssignment">
 ) => {
-  if (getTimeDoctorDecisionReviewBucket(decision, assessment) !== "needs-review") return null;
-  if (!decision.selectedTargetTaskId || !assessment.targetTask) return "Не выбрана задача для склейки.";
-
-  const selectedCandidate = decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId);
-  if (selectedCandidate?.scope !== "resource") return "Исполнитель не совпадает с выбранной задачей.";
-
-  if (selectedCandidate.kind !== "exact" || !hasStrictTimeDoctorTitleMatch(decision.sourceTaskName, assessment.targetTask.name)) {
-    return `Название не совпадает: Time Doctor «${decision.sourceTaskName.trim()}», задача в проекте «${assessment.targetTask.name.trim()}».`;
-  }
-
-  const targetDateKeys = getTaskWorkingDates(assessment.targetTask).map(formatDateKey);
-  if (targetDateKeys.length === 0) return "У выбранной задачи нет даты в проекте.";
-
-  return `Дата не совпадает: Time Doctor ${formatReviewDateKeys(decision.dateKeys)}, задача в проекте ${formatReviewDateKeys(
-    targetDateKeys
-  )}.`;
+  return getTimeDoctorDecisionReviewDescriptor(decision, assessment).reason;
 };
 
 export const deriveTimeDoctorCompletedConflicts = (

@@ -8,6 +8,7 @@ import {
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
+  getBlockingTimeDoctorReviewDecisionIds,
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
   getNextTimeDoctorImportStep,
@@ -529,7 +530,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].selectedTargetTaskId).toBe("t-brief-2-1-12");
     expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).not.toContain("t-brief-2-1-10");
     const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
-    expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("needs-review");
+    expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("matched-except-date");
   });
 
   it("сопоставляет Актуализация слайды со слайдов по тому же структурному номеру", () => {
@@ -947,7 +948,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(false);
   });
 
-  it("блокирует создание структурной задачи без третьей части номера", () => {
+  it("блокирует создание структурной задачи только при пустом имени", () => {
     const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv([[PROJECT_NAME, "3.3 Проверка видео", "Наталья Лаврик", "2026-03-10", "1:30"]]),
@@ -966,11 +967,16 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].newTaskName).toBe("Курс 3.3 Проверка видео");
     expect(preview.decisions[0].createNewTaskConfirmed).toBe(true);
 
+    const nonEmptyDecision = {
+      ...preview.decisions[0],
+      newTaskName: "Моя новая задача",
+    };
     const assessments = buildTimeDoctorDecisionAssessments({ preview });
-    expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(true);
+    expect(hasBlockingTimeDoctorReviewDecisions([{ ...preview.decisions[0], newTaskName: "   " }], assessments)).toBe(true);
+    expect(hasBlockingTimeDoctorReviewDecisions([nonEmptyDecision], assessments)).toBe(false);
   });
 
-  it("разрешает подтверждение после ручного трехчастного имени новой задачи", () => {
+  it("разрешает подтверждение после ручного непустого имени новой задачи", () => {
     const resource = createResource({ id: "r-natalia", firstName: "Наталья", lastName: "Лаврик", nickname: "" });
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv([[PROJECT_NAME, "3.3 Проверка видео", "Наталья Лаврик", "2026-03-10", "1:30"]]),
@@ -985,7 +991,7 @@ describe("timeDoctorImportPlanner", () => {
     });
     const decision = {
       ...preview.decisions[0],
-      newTaskName: "  Курс 3.3.2 Проверка видео  ",
+      newTaskName: "  Моя новая задача  ",
     };
     const assessments = buildTimeDoctorDecisionAssessments({
       preview: { ...preview, decisions: [decision] },
@@ -1534,7 +1540,7 @@ describe("timeDoctorImportPlanner", () => {
     });
     const dateMismatchAssessment = assessTimeDoctorDecision(dateMismatchPreview.decisions[0], dateMismatchPreview);
     expect(getTimeDoctorDecisionReviewBucket(dateMismatchPreview.decisions[0], dateMismatchAssessment)).toBe(
-      "needs-review"
+      "matched-except-date"
     );
     expect(getTimeDoctorDecisionReviewReason(dateMismatchPreview.decisions[0], dateMismatchAssessment)).toBe(
       "Дата не совпадает: Time Doctor 03.03.26, задача в проекте 02.03.26."
@@ -1598,6 +1604,229 @@ describe("timeDoctorImportPlanner", () => {
     });
     const duplicateAssessment = assessTimeDoctorDecision(duplicatePreview.decisions[0], duplicatePreview);
     expect(getTimeDoctorDecisionReviewBucket(duplicatePreview.decisions[0], duplicateAssessment)).toBe("skipped");
+  });
+
+  it("автовыбирает только полное трехчастное совпадение, а не соседние course numbers", () => {
+    const courseGroup1: Group = {
+      id: "g-1-1",
+      name: "Курс 1.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 0,
+    };
+    const courseGroup4: Group = {
+      id: "g-4-1",
+      name: "Курс 4.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const courseGroup5: Group = {
+      id: "g-5-1",
+      name: "Курс 5.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 2,
+    };
+    const tasks = [
+      createTask({
+        id: "t-1-1-6",
+        name: "1.1.6 ТЗ слайды",
+        groupId: courseGroup1.id,
+        startDate: new Date("2026-03-02T00:00:00.000Z"),
+        assignedResources: ["r-1"],
+      }),
+      createTask({
+        id: "t-4-1-6",
+        name: "4.1.6 ТЗ слайды",
+        groupId: courseGroup4.id,
+        startDate: new Date("2026-03-02T00:00:00.000Z"),
+        assignedResources: ["r-1"],
+      }),
+      createTask({
+        id: "t-5-1-6",
+        name: "5.1.6 ТЗ слайды",
+        groupId: courseGroup5.id,
+        startDate: new Date("2026-03-02T00:00:00.000Z"),
+        assignedResources: ["r-1"],
+      }),
+    ];
+    const assignments = tasks.map(task =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: "r-1",
+      })
+    );
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "4.1.6 ТЗ на слайды", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-three-part-exact.csv",
+      tasks,
+      assignments,
+      groups: [courseGroup1, courseGroup4, courseGroup5],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-4-1-6");
+    expect(
+      preview.decisions[0].targetCandidates
+        .filter(candidate => candidate.kind === "exact")
+        .map(candidate => candidate.id)
+    ).toEqual(["t-4-1-6"]);
+  });
+
+  it("снимает ложный title mismatch после ручного выбора canonical задачи", () => {
+    const courseGroup1: Group = {
+      id: "g-1-1",
+      name: "Курс 1.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 0,
+    };
+    const courseGroup4: Group = {
+      id: "g-4-1",
+      name: "Курс 4.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const courseGroup5: Group = {
+      id: "g-5-1",
+      name: "Курс 5.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 2,
+    };
+    const tasks = [
+      createTask({
+        id: "t-1-1-6",
+        name: "1.1.6 ТЗ слайды",
+        groupId: courseGroup1.id,
+        startDate: new Date("2026-03-02T00:00:00.000Z"),
+        assignedResources: ["r-1"],
+      }),
+      createTask({
+        id: "t-4-1-6",
+        name: "4.1.6 ТЗ слайды",
+        groupId: courseGroup4.id,
+        startDate: new Date("2026-03-02T00:00:00.000Z"),
+        assignedResources: ["r-1"],
+      }),
+      createTask({
+        id: "t-5-1-6",
+        name: "5.1.6 ТЗ слайды",
+        groupId: courseGroup5.id,
+        startDate: new Date("2026-03-02T00:00:00.000Z"),
+        assignedResources: ["r-1"],
+      }),
+    ];
+    const assignments = tasks.map(task =>
+      createAssignment({
+        taskId: task.id,
+        resourceId: "r-1",
+      })
+    );
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "4.1.6 ТЗ на слайды", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-manual-canonical.csv",
+      tasks,
+      assignments,
+      groups: [courseGroup1, courseGroup4, courseGroup5],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const manualDecision = {
+      ...preview.decisions[0],
+      selectedTargetTaskId: "t-4-1-6",
+    };
+    const assessment = assessTimeDoctorDecision(manualDecision, preview);
+
+    expect(getTimeDoctorDecisionReviewBucket(manualDecision, assessment)).toBe("exact-match");
+    expect(getTimeDoctorDecisionReviewReason(manualDecision, assessment)).toBeNull();
+  });
+
+  it("снимает ложный title mismatch для legacy-варианта canonical задачи", () => {
+    const courseGroup: Group = {
+      id: "g-4-1",
+      name: "Курс 4.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 0,
+    };
+    const targetTask = createTask({
+      id: "t-4-1-6-legacy",
+      name: "4.1.6 ТЗ на слайды",
+      groupId: courseGroup.id,
+      startDate: new Date("2026-03-02T00:00:00.000Z"),
+      assignedResources: ["r-1"],
+    });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "4.1.6 ТЗ слайды", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-legacy-canonical.csv",
+      tasks: [targetTask],
+      assignments: [createAssignment({ taskId: targetTask.id, resourceId: "r-1" })],
+      groups: [courseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
+
+    expect(preview.decisions[0].selectedTargetTaskId).toBe(targetTask.id);
+    expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("exact-match");
+    expect(getTimeDoctorDecisionReviewReason(preview.decisions[0], assessment)).toBeNull();
+  });
+
+  it("сохраняет resource mismatch даже если вручную выбрана project-wide canonical задача", () => {
+    const courseGroup4: Group = {
+      id: "g-4-1",
+      name: "Курс 4.1",
+      color: "#111827",
+      isCollapsed: false,
+      order: 0,
+    };
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "4.1.6 ТЗ на слайды", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-project-wide-manual.csv",
+      tasks: [
+        createTask({
+          id: "t-4-1-6-r2",
+          name: "4.1.6 ТЗ слайды",
+          groupId: courseGroup4.id,
+          startDate: new Date("2026-03-02T00:00:00.000Z"),
+          assignedResources: ["r-2"],
+        }),
+      ],
+      assignments: [createAssignment({ taskId: "t-4-1-6-r2", resourceId: "r-2" })],
+      groups: [courseGroup4],
+      resources: [
+        createResource({ id: "r-1" }),
+        createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" }),
+      ],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const manualDecision = {
+      ...preview.decisions[0],
+      selectedTargetTaskId: "t-4-1-6-r2",
+    };
+    const assessment = assessTimeDoctorDecision(manualDecision, preview);
+
+    expect(getTimeDoctorDecisionReviewBucket(manualDecision, assessment)).toBe("needs-review");
+    expect(getTimeDoctorDecisionReviewReason(manualDecision, assessment)).toBe(
+      "Исполнитель не совпадает с выбранной задачей."
+    );
   });
 
   it("формирует completedConflict для done-задачи при включенном конфликте", () => {
@@ -1738,6 +1967,49 @@ describe("timeDoctorImportPlanner", () => {
         currentTargetStatus: "done",
       })
     ).toBe(false);
+  });
+
+  it("возвращает только реально блокирующие review-решения через общий helper", () => {
+    const task = createTask({
+      id: "t-review-helper",
+      name: "Проверка ТЗ",
+      startDate: new Date("2026-03-02T00:00:00.000Z"),
+      assignedResources: ["r-1"],
+    });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-03", "1:00"],
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-04", "1:00"],
+      ]),
+      fileName: "td-review-helper.csv",
+      tasks: [task],
+      assignments: [createAssignment({ taskId: task.id, resourceId: "r-1" })],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const blockingDecision = {
+      ...preview.decisions[0],
+      id: "d-blocking-review-helper",
+      selectedTargetTaskId: null,
+    };
+    const matchedExceptDateDecision = {
+      ...preview.decisions[0],
+      id: "d-matched-except-date-review-helper",
+    };
+    const assessments = buildTimeDoctorDecisionAssessments({
+      preview: {
+        ...preview,
+        decisions: [blockingDecision, matchedExceptDateDecision],
+      },
+    });
+
+    expect(getBlockingTimeDoctorReviewDecisionIds([blockingDecision, matchedExceptDateDecision], assessments)).toEqual([
+      blockingDecision.id,
+    ]);
   });
 
   it("пересчитывает кандидатов склейки после remap нового сотрудника", () => {

@@ -31,6 +31,7 @@ const createSnapshot = (overrides: Partial<ProjectSnapshot> = {}): ProjectSnapsh
   resourceRates: [],
   resourceLoads: [],
   resourcePayments: [],
+  importHistory: [],
   serviceExpenses: [],
   assignments: [],
   resourceCalendars: [],

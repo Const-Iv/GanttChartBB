@@ -85,6 +85,19 @@ describe("timeDoctorTitleRules", () => {
     expect(keys).not.toContain("2 1 тз слайды");
   });
 
+  it("не добавляет course-less tail в global exact keys для трехчастных задач", () => {
+    const ruleMatch = matchTimeDoctorTitleRule("4.1.6 ТЗ на слайды");
+    const keys = buildTimeDoctorTitleMatchKeys("4.1.6 ТЗ на слайды");
+
+    expect(ruleMatch).not.toBeNull();
+    expect(ruleMatch?.taskTailKey).toBe("1 6 тз на слайды");
+    expect(ruleMatch?.legacyAliasKeys).not.toContain("1 6 тз на слайды");
+    expect(keys).toContain("4 1 6 тз на слайды");
+    expect(keys).toContain("4 1 6 тз слайды");
+    expect(keys).not.toContain("1 6 тз на слайды");
+    expect(keys).not.toContain("1 6 тз слайды");
+  });
+
   it("сохраняет трехчастный номер в generic canonical display", () => {
     const ruleMatch = matchTimeDoctorTitleRule("1.3.6 Актуализация слайды");
 

@@ -180,7 +180,7 @@ export const buildCanonicalBudgetActualSummary = ({
   tasks: Task[];
   assignments: TaskAssignment[];
   resources: Resource[];
-  cutoffDate: Date;
+  cutoffDate?: Date;
   getHourlyRateForDate: (resourceId: string, date: Date) => number;
 }): CanonicalBudgetActualSummary => {
   const taskById = new Map(tasks.map(task => [task.id, task]));

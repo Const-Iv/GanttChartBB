@@ -55,6 +55,7 @@ export const PROJECT_SNAPSHOT_SECTION_KEYS = [
   "resourceRates",
   "resourceLoads",
   "resourcePayments",
+  "importHistory",
   "serviceExpenses",
   "assignments",
   "resourceCalendars",

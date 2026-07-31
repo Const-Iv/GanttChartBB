@@ -80,6 +80,14 @@ type QaStatePayload = {
     tasksData?: QaStateTask[];
     groups?: QaStateGroup[];
     assignments?: QaStateAssignment[];
+    resourcePayments?: Array<{ id: string; amount?: number | null }>;
+    importHistory?: Array<{
+      id: string;
+      kind: string;
+      actualPaidAmount?: number | null;
+      appliedRevision?: number | null;
+      rollbackAvailable?: boolean;
+    }>;
   };
   revision?: {
     projectRevision?: number;
@@ -1471,14 +1479,14 @@ test("PR smoke: Budget planned load is exact on first open and stable across tab
   expect(runtimeErrors).toEqual([]);
 });
 
-test.fixme("PR smoke: payment import resolves shuffled columns and applies import", async ({ page }) => {
+test("PR smoke: payment import resolves shuffled columns and persists import history", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт выплат CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Импорт выплат", exact: true })).toBeVisible();
 
     const csvText = [
       "Название проекта,Период,Сумма оплаты,ФИО сотрудника,Код проекта,Должность",
-      "Новый ББ,ФОТ 04.03-17.03.2026,62.5,Наталья Лаврик,BB-13,Developer",
+      `${workspace.projectName},ФОТ 04.03-17.03.2026,62.5,Наталья Лаврик,BB-13,Developer`,
     ].join("\n");
 
     await uploadCsvToHiddenInput(page, "payment-import-file-input", "payments.csv", csvText);
@@ -1488,17 +1496,138 @@ test.fixme("PR smoke: payment import resolves shuffled columns and applies impor
     await expect(page.getByRole("button", { name: "Подтвердить проекты" })).toBeEnabled();
 
     await page.getByRole("button", { name: "Подтвердить проекты" }).click();
-    await expect(page.getByText("Сотрудники (1)")).toBeVisible();
-
-    await page.getByRole("button", { name: "Подтвердить сотрудников" }).click();
+    await expect(page.getByText("Выплаты по сотрудникам (1)")).toBeVisible();
     await expect(page.getByText("Режим повторного импорта")).toBeVisible();
-
-    await page.getByRole("button", { name: "Применить выплаты" }).click();
+    await page.getByRole("button", { name: "Отдельно применить справочники и ставки" }).click();
     await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeHidden({ timeout: 30_000 });
+    await expect.poll(async () => {
+      const payload = await loadQaProjectState(page, workspace.projectId);
+      return payload.state?.importHistory?.filter(entry => entry.kind === "payment-csv").length ?? 0;
+    }).toBe(0);
+
+    await uploadCsvToHiddenInput(page, "payment-import-file-input", "payments.csv", csvText);
+    await page.getByRole("button", { name: "Подтвердить проекты" }).click();
+    await expect(page.getByRole("button", { name: "Применить только выплаты" })).toBeEnabled();
+    await page.getByRole("button", { name: "Применить только выплаты" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId("budget-import-history-payments")).toContainText("+$62.5");
+    await expect.poll(async () => {
+      const payload = await loadQaProjectState(page, workspace.projectId);
+      return payload.state?.importHistory?.filter(entry => entry.kind === "payment-csv").length ?? 0;
+    }).toBe(1);
+    await page.reload();
+    await expect(page.getByTestId("budget-import-history-payments")).toContainText("+$62.5");
+
+    const rollbackButton = page.getByTestId("budget-import-history-rollback");
+    await expect(rollbackButton).toBeEnabled();
+    await rollbackButton.click();
+    await expect(page.getByTestId("import-rollback-step-1")).toBeVisible();
+    expect((await loadQaProjectState(page, workspace.projectId)).state?.importHistory).toHaveLength(1);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("import-rollback-step-1")).toBeHidden();
+    await expect(rollbackButton).toBeFocused();
+
+    await rollbackButton.click();
+    const firstStep = page.getByTestId("import-rollback-step-1");
+    await firstStep.getByRole("button", { name: "Продолжить" }).click();
+    const secondStep = page.getByTestId("import-rollback-step-2");
+    await expect(secondStep).toBeVisible();
+    expect((await loadQaProjectState(page, workspace.projectId)).state?.importHistory).toHaveLength(1);
+    await secondStep.getByRole("button", { name: "Отмена" }).click();
+    await expect(secondStep).toBeHidden();
+
+    await rollbackButton.click();
+    await page.getByTestId("import-rollback-step-1").getByRole("button", { name: "Продолжить" }).click();
+    await page.getByTestId("import-rollback-step-2")
+      .getByRole("button", { name: "Удалить импорт и откатить" })
+      .click();
+    await expect(page.getByTestId("import-rollback-step-2")).toBeHidden({ timeout: 30_000 });
+    await expect.poll(async () => {
+      const state = await loadQaProjectState(page, workspace.projectId);
+      return {
+        history: state.state?.importHistory?.length ?? 0,
+        payments: state.state?.resourcePayments?.length ?? 0,
+      };
+    }).toEqual({ history: 0, payments: 0 });
+    await page.reload();
+    await expect(page.getByTestId("budget-import-history")).toBeHidden();
+
+    await uploadCsvToHiddenInput(page, "payment-import-file-input", "payments-fixed.csv", csvText);
+    await page.getByRole("button", { name: "Подтвердить проекты" }).click();
+    await page.getByRole("button", { name: "Применить только выплаты" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId("budget-import-history-rollback")).toBeEnabled();
   });
 });
 
-test.fixme("PR smoke: time doctor import blocks fallback mapping until manual override", async ({ page }) => {
+test("PR smoke: Budget import history shows mismatch, latest two and one shared collapse", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    if (!workspace.projectId) throw new Error("QA projectId is required for import history smoke.");
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for import history smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loaded = await request.get(stateUrl);
+    expect(loaded.ok()).toBe(true);
+    const payload = (await loaded.json()) as { state?: Record<string, unknown>; viewState?: unknown };
+    const historyBase = {
+      kind: "time-doctor",
+      sourceHash: null,
+      sourceFileName: null,
+      previewAccruedAmount: 310,
+      actualAccruedAmount: 300,
+      previewPaidAmount: null,
+      actualPaidAmount: null,
+    };
+    const saved = await request.put(stateUrl, { data: {
+      state: { ...(payload.state ?? {}), importHistory: [
+        { ...historyBase, id: "old", importedAt: "2026-07-27T12:00:00.000Z", previewHours: 1, actualHours: 1 },
+        { ...historyBase, id: "latest", importedAt: "2026-07-29T12:00:00.000Z", previewHours: 31, actualHours: 30 },
+        { ...historyBase, id: "middle", importedAt: "2026-07-28T12:00:00.000Z", previewHours: 2, actualHours: 2 },
+        {
+          id: "payment",
+          kind: "payment-csv",
+          importedAt: "2026-07-29T13:00:00.000Z",
+          sourceHash: null,
+          sourceFileName: null,
+          previewHours: null,
+          actualHours: null,
+          previewAccruedAmount: null,
+          actualAccruedAmount: null,
+          previewPaidAmount: 100,
+          actualPaidAmount: 90,
+        },
+      ] },
+      viewState: payload.viewState ?? null,
+    } });
+    expect(saved.ok()).toBe(true);
+
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    const panel = page.getByTestId("budget-import-history");
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId("budget-import-history-hours").getByTestId("budget-import-history-row")).toHaveCount(2);
+    await expect(panel).toContainText("Расхождение с превью −1:00");
+    await expect(panel).toContainText("ожидалось 31:00");
+    await expect(page.getByTestId("budget-import-history-toggle")).toHaveCount(1);
+    await page.getByTestId("budget-import-history-toggle").click();
+    await expect(page.getByTestId("budget-import-history-content")).toBeHidden();
+    await page.getByTestId("budget-import-history-toggle").click();
+    await expect(page.getByTestId("budget-import-history-content")).toBeVisible();
+    await page.reload();
+    await expect(panel).toContainText("Расхождение с превью −1:00");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: time doctor keeps column mapping visible when fallback needs review", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     await switchProjectTabForQa(page, workspace, "budget");
     await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
@@ -1507,30 +1636,16 @@ test.fixme("PR smoke: time doctor import blocks fallback mapping until manual ov
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-no-header.csv", csvText);
 
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
+    await page.getByRole("button", { name: "Раскрыть" }).click();
     await expect(
       page.getByText("Есть неоднозначные или низкоуверенные колонки. Подтвердите их явно перед продолжением."),
     ).toBeVisible();
 
     const confirmTasksButton = page.getByRole("button", { name: "Подтвердить задачи" });
     await expect(confirmTasksButton).toBeDisabled();
-
-    await page.getByTestId("import-column-select-project").selectOption("0");
-    await page.getByTestId("import-column-select-task").selectOption("1");
-    await page.getByTestId("import-column-select-user").selectOption("2");
-    await page.getByTestId("import-column-select-date").selectOption("3");
-    await page.getByTestId("import-column-select-time").selectOption("4");
-
-    await expect(confirmTasksButton).toBeEnabled();
-    await confirmTasksButton.click();
-
-    const confirmStaffButton = page.getByRole("button", { name: "Подтвердить сотрудников" });
-    await expect(confirmStaffButton).toBeVisible();
-    await confirmStaffButton.click();
-
-    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
-
-    await openTasksTab(page);
-    await expect(page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Проверка ТЗ" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Отменить" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden();
   });
 });
 
@@ -1577,7 +1692,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
     await expect(
-      page.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*->\s*Импорт:\s*Курс 17\.6\.1 Проверка ТЗ/),
+      page.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*→\s*Импорт:\s*Курс 17\.6\.1 Проверка ТЗ/),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
@@ -1634,10 +1749,203 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
       .filter({ hasText: "Курс 17" })
       .first();
     await expect(timelineGroupRow).toContainText("18.05–21.05");
+
+    await switchProjectTabForQa(page, workspace, "budget");
+    const rollbackButton = page.getByTestId("budget-import-history-rollback");
+    await expect(rollbackButton).toBeEnabled();
+    await rollbackButton.click();
+    await page.getByTestId("import-rollback-step-1").getByRole("button", { name: "Продолжить" }).click();
+    await page.getByTestId("import-rollback-step-2")
+      .getByRole("button", { name: "Удалить импорт и откатить" })
+      .click();
+    await expect(page.getByTestId("budget-import-history")).toBeHidden({ timeout: 30_000 });
+    await expect.poll(async () => {
+      const state = await loadQaProjectState(page, workspace.projectId);
+      return state.state?.tasksData?.some(task => task.id === importedTask?.id) ?? false;
+    }).toBe(false);
+    await openTasksTab(page);
+    await expect(
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6.1 Проверка ТЗ" })
+    ).toHaveCount(0);
   });
 });
 
-test("PR smoke: time doctor import requires editable three-part name for a new structured task", async ({ page }) => {
+test("PR smoke: time doctor moves date-only matches and keeps named blockers visible in the footer", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  await page.setViewportSize({ width: 1353, height: 1225 });
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    if (!workspace.projectId) throw new Error("QA projectId is required for Time Doctor exact-match smoke.");
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor exact-match smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loaded = await request.get(stateUrl);
+    expect(loaded.ok()).toBe(true);
+    const payload = (await loaded.json()) as { state?: Record<string, unknown>; viewState?: unknown };
+    const resourceId = "qa-td-exact-resource";
+    const taskDate = "2026-07-27T00:00:00.000Z";
+    const taskNumbers = ["1.1.6", "4.1.6", "5.1.6"];
+    const groups = taskNumbers.map((taskNumber, order) => ({
+      id: `qa-td-group-${taskNumber}`,
+      name: `Курс ${taskNumber.slice(0, 3)}`,
+      color: "#FFD200",
+      isCollapsed: false,
+      order,
+    }));
+    const tasksData = taskNumbers.map((taskNumber, order) => ({
+      id: `qa-td-task-${taskNumber}`,
+      name: `${taskNumber} ТЗ слайды`,
+      startDate: taskDate,
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: `qa-td-group-${taskNumber}`,
+      parentId: null,
+      isParent: false,
+      isMilestone: false,
+      isCollapsed: false,
+      level: 0,
+      order,
+      taskTypeId: null,
+      work: 2,
+      assignedResources: [resourceId],
+      constraintType: "ASAP",
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+      manualWorkingDates: [],
+      segments: [{ id: `qa-td-segment-${taskNumber}`, startDate: taskDate, duration: 1, status: "todo" }],
+    }));
+    const saved = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...(payload.state ?? {}),
+          projectStartDate: taskDate,
+          groups,
+          resources: [{
+            id: resourceId,
+            firstName: "Полина",
+            lastName: "Ефремова",
+            nickname: "",
+            telegramTag: "",
+            roleId: null,
+            color: "#FFD200",
+            maxUnits: 40,
+            hourlyRate: 10,
+            isActive: true,
+          }],
+          resourceLoads: [{ id: "qa-td-load", resourceId, effectiveDate: taskDate, maxUnits: 40 }],
+          resourceCalendars: [{
+            resourceId,
+            workingDays: [1, 2, 3, 4, 5],
+            workingHoursPerDay: 8,
+            exceptions: [],
+          }],
+          tasksData,
+          assignments: taskNumbers.map(taskNumber => ({
+            taskId: `qa-td-task-${taskNumber}`,
+            resourceId,
+            units: 100,
+            actualHours: 0,
+            actualDaily: {},
+          })),
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},4.1.6 ТЗ на слайды,Полина Ефремова,2026-07-28,1:00`,
+      `${workspace.projectName},9.9.9 Новая проверка,Полина Ефремова,2026-07-28,0:30`,
+    ].join("\n");
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-exact-number.csv", csvText);
+
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
+    await expect(page.getByText(/Название не совпадает/)).toHaveCount(0);
+    await expect(page.getByText(/Дата не совпадает/)).toHaveCount(0);
+    await expect(page.getByText("Совпало всё, кроме даты")).toBeVisible();
+
+    const exactTitle = page.locator('[data-testid^="time-doctor-exact-card-title-"]').first();
+    const exactNames = page.locator('[data-testid^="time-doctor-exact-card-names-"]').first();
+    const exactCard = exactNames.locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
+    await expect(exactTitle).toBeVisible();
+    await expect(exactNames).toContainText("TD:");
+    await expect(exactNames).toContainText("→ Импорт:");
+    await expect(exactTitle).toHaveAttribute("title", /.+/);
+    await expect(exactNames).toHaveAttribute("title", /.+ → .+/);
+    expect(await exactTitle.evaluate(element => getComputedStyle(element).whiteSpace)).toBe("nowrap");
+    expect(await exactNames.evaluate(element => getComputedStyle(element).whiteSpace)).toBe("nowrap");
+    expect((await exactTitle.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(18);
+    expect((await exactNames.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(18);
+    expect((await exactCard.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(64);
+
+    const unresolvedCard = page
+      .getByText(/Курс 9\.9\.9 Новая проверка — Полина Ефремова/, { exact: true })
+      .locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
+    await unresolvedCard.getByRole("combobox").first().selectOption("");
+    const blockingCard = page.locator('[data-time-doctor-review-blocking="true"]').first();
+    const blockingBanner = page.getByTestId("time-doctor-review-blocking-banner");
+    const summaryHeader = page.getByTestId("time-doctor-effect-summary-header");
+    const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
+    await expect(blockingCard).toContainText("Курс 9.9.9 Новая проверка — Полина Ефремова");
+    await expect(blockingBanner).toBeVisible();
+    await expect(blockingBanner).toContainText("Курс 9.9.9 Новая проверка — Полина Ефремова");
+    await expect(summaryHeader).toContainText("Добавится:");
+    await expect(summaryHeader).toContainText("Пропущено:");
+    await expect(confirmButton).toBeDisabled();
+    const footer = blockingBanner.locator("xpath=ancestor::div[contains(@class, 'justify-between')][1]");
+    const cancelButton = footer.getByRole("button", { name: "Отменить" });
+    await expect(cancelButton).toBeVisible();
+    await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeVisible();
+    await expect(summaryHeader).toBeVisible();
+    expect(await summaryHeader.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect((await summaryHeader.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(40);
+    const blockerBox = await blockingBanner.boundingBox();
+    const cancelBox = await cancelButton.boundingBox();
+    expect(blockerBox).not.toBeNull();
+    expect(cancelBox).not.toBeNull();
+    expect((blockerBox?.x ?? 0) + (blockerBox?.width ?? 0)).toBeLessThanOrEqual(cancelBox?.x ?? 0);
+
+    await blockingCard.getByRole("combobox").first().selectOption("__create_new_task__");
+    await expect(blockingBanner).toBeHidden();
+    await expect(confirmButton).toBeEnabled();
+    await confirmButton.click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    const persisted = await loadQaProjectState(page, workspace.projectId);
+    const actualDailyByTask = Object.fromEntries(
+      (persisted.state?.assignments ?? [])
+        .filter(assignment => assignment.taskId.startsWith("qa-td-task-"))
+        .map(assignment => [assignment.taskId, assignment.actualDaily ?? {}])
+    );
+    expect(actualDailyByTask).toEqual({
+      "qa-td-task-1.1.6": {},
+      "qa-td-task-4.1.6": { "2026-07-28": 1 },
+      "qa-td-task-5.1.6": {},
+    });
+    const persistedDateOnlyTask = persisted.state?.tasksData?.find(task => task.id === "qa-td-task-4.1.6");
+    expect(formatPersistedDateKey(persistedDateOnlyTask?.startDate)).toBe("2026-07-28");
+    expect(persistedDateOnlyTask?.segments?.map(segment => formatPersistedDateKey(segment.startDate))).toEqual([
+      "2026-07-28",
+    ]);
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: time doctor import accepts any non-empty name and searches candidates in one field", async ({ page }) => {
+  await page.setViewportSize({ width: 1353, height: 1225 });
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1658,15 +1966,46 @@ test("PR smoke: time doctor import requires editable three-part name for a new s
 
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-editable-task-name.csv", csvText);
 
-    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    const importHeading = page.getByRole("heading", { name: "Импорт Time Doctor" });
+    const fileName = page.getByTestId("time-doctor-import-file-name");
+    await expect(importHeading).toBeVisible();
+    await expect(fileName).toHaveText(`Файл: td-editable-task-name.csv`);
+    const [headingBox, fileBox] = await Promise.all([importHeading.boundingBox(), fileName.boundingBox()]);
+    expect(headingBox).not.toBeNull();
+    expect(fileBox).not.toBeNull();
+    expect(fileBox?.x ?? 0).toBeGreaterThan((headingBox?.x ?? 0) + (headingBox?.width ?? 0));
+    expect(fileBox?.y ?? 0).toBeLessThan((headingBox?.y ?? 0) + (headingBox?.height ?? 0));
+    expect((fileBox?.y ?? 0) + (fileBox?.height ?? 0)).toBeGreaterThan(headingBox?.y ?? 0);
+    await expect(page.getByTestId("time-doctor-effect-added")).toHaveText("1");
+    await expect(page.getByTestId("time-doctor-effect-skipped")).toHaveText("0");
     const confirmTasksButton = page.getByRole("button", { name: "Подтвердить задачи" });
-    const newTaskNameInput = page.getByLabel("Название новой задачи");
-    await expect(newTaskNameInput).toHaveValue("Курс 3.3 Проверка видео");
-    await expect(page.getByText("Укажите номер задачи из трех частей, например 3.3.2.")).toBeVisible();
+    const unifiedTaskInput = page.getByLabel("Поиск или название задачи");
+    await expect(unifiedTaskInput).toHaveCount(1);
+    await expect(unifiedTaskInput).toHaveValue("Курс 3.3 Проверка видео");
+    const denseReviewCard = unifiedTaskInput.locator(
+      "xpath=ancestor::div[@data-time-doctor-card-layout='dense-a'][1]"
+    );
+    await expect(denseReviewCard).toBeVisible();
+    expect(await denseReviewCard.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect((await denseReviewCard.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(130);
+
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await expect(denseReviewCard).toBeVisible();
+    expect(await denseReviewCard.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect((await denseReviewCard.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(150);
+    await page.setViewportSize({ width: 1353, height: 1225 });
+
+    await expect(page.getByText("Укажите номер задачи из трех частей, например 3.3.2.")).toHaveCount(0);
+    await expect(confirmTasksButton).toBeEnabled();
+
+    await unifiedTaskInput.fill("   ");
+    await expect(page.getByText("Введите название новой задачи.", { exact: true })).toBeVisible();
     await expect(confirmTasksButton).toBeDisabled();
 
-    await newTaskNameInput.fill("Курс 3.3.2 Проверка видео");
-    await expect(page.getByText("Укажите номер задачи из трех частей, например 3.3.2.")).toBeHidden();
+    await unifiedTaskInput.fill("Моя новая задача");
+    await expect(page.getByText("Введите название новой задачи.")).toHaveCount(0);
+    await expect(page.getByText("Укажите номер задачи из трех частей, например 3.3.2.")).toHaveCount(0);
     await expect(confirmTasksButton).toBeEnabled();
     await confirmTasksButton.click();
 
@@ -1676,17 +2015,17 @@ test("PR smoke: time doctor import requires editable three-part name for a new s
 
     await openTasksTab(page);
     await expect(
-      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 3.3.2 Проверка видео" }).first()
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Моя новая задача" }).first()
     ).toBeVisible();
 
     const payload = await loadQaProjectState(page, workspace.projectId);
-    expect(payload.state?.tasksData?.some(task => task.name === "Курс 3.3.2 Проверка видео")).toBe(true);
+    expect(payload.state?.tasksData?.some(task => task.name === "Моя новая задача")).toBe(true);
   });
 
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: time doctor daily import keeps completion opt-in and editable", async ({ page }) => {
+test("PR smoke: time doctor daily import follows the date-only match without manual retargeting", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -1844,23 +2183,14 @@ test("PR smoke: time doctor daily import keeps completion opt-in and editable", 
       .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
     await expect(dailyCard).toBeVisible();
 
-    const targetSelect = dailyCard.locator("select").first();
-    await expect(targetSelect).toHaveValue("");
-    await expect
-      .poll(async () => targetSelect.locator("option").evaluateAll(options => options.map(option => option.textContent ?? "")))
-      .toContainEqual(expect.stringContaining("Daily"));
-
-    const completionCheckbox = dailyCard.getByLabel("Завершить задачу");
-    await expect(completionCheckbox).not.toBeChecked();
-    await completionCheckbox.check();
-    await expect(completionCheckbox).toBeChecked();
-    await completionCheckbox.uncheck();
-    await expect(completionCheckbox).not.toBeChecked();
-
-    await targetSelect.selectOption("qa-daily-previous");
-    await expect(targetSelect).toHaveValue("qa-daily-previous");
-    await targetSelect.selectOption("");
-    await expect(targetSelect).toHaveValue("");
+    await dailyCard.getByRole("combobox").first().selectOption("qa-daily-previous");
+    const matchedDailyCard = page
+      .getByText("Daily — Наталья Лаврик")
+      .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
+    await expect(matchedDailyCard).toContainText("Совпало всё, кроме даты");
+    await expect(matchedDailyCard.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+    await page.getByRole("button", { name: "Отменить" }).click();
   });
 
   expect(runtimeErrors).toEqual([]);
@@ -2016,7 +2346,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
 
     const csvText = [
       "Project,User,Task,Date,Time Tracked (Digital)",
-      `${workspace.projectName},Darya Bulatova,Админ,4/29/26,0:07:54`,
+      `${workspace.projectName},Darya Bulatova,Админ ручной,4/29/26,0:07:54`,
       `${workspace.projectName},Ekaterina Krugliak,Админ,4/29/26,1:02:48`,
       `${workspace.projectName},Ilya Chernyshov,Админ,4/29/26,0:00:30`,
     ].join("\n");
@@ -2029,9 +2359,15 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
 
     const daryaCard = page
-      .getByText("Админ — Darya Bulatova")
-      .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
-    await daryaCard.getByLabel("Завершить задачу").check();
+      .getByText("Админ ручной — Darya Bulatova")
+      .locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
+    await daryaCard.getByLabel("Поиск или название задачи").fill("Админ");
+    const targetSelect = daryaCard.getByRole("combobox").first();
+    await targetSelect.selectOption("qa-admin-task");
+    await expect(targetSelect).toHaveValue("qa-admin-task");
+    const completeTaskCheckbox = daryaCard.getByLabel("Завершить задачу");
+    await completeTaskCheckbox.check();
+    await expect(completeTaskCheckbox).toBeChecked();
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
@@ -2211,7 +2547,7 @@ test("PR smoke: time doctor completed-task actions stay reachable in short viewp
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: time doctor import can create a task from catalog search", async ({ page }) => {
+test("PR smoke: time doctor can create a task from catalog search", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -2295,8 +2631,17 @@ test("PR smoke: time doctor import can create a task from catalog search", async
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
 
-    await page.getByPlaceholder("Введите часть названия").fill("1 минуты");
+    const unifiedTaskInput = page.getByLabel("Поиск или название задачи");
+    await expect(unifiedTaskInput).toHaveCount(1);
+    await expect(unifiedTaskInput).toHaveValue("External catalog work");
+    await unifiedTaskInput.fill("1 минуты");
+    await expect(page.getByRole("combobox").filter({ has: page.locator('option[value="__create_new_task__"]') })).toHaveValue(
+      "__create_new_task__"
+    );
     await page.getByRole("button", { name: "Монтаж 1 минуты видео" }).click();
+    await expect(page.getByRole("combobox").filter({ has: page.locator('option[value="__create_new_task__"]') })).toHaveValue(
+      "catalog-task-type:qa-type-video-edit"
+    );
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });

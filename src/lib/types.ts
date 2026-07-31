@@ -93,6 +93,24 @@ export interface ResourcePayment {
   note?: string;
 }
 
+export type ProjectImportHistoryKind = "time-doctor" | "payment-csv";
+
+export interface ProjectImportHistoryEntry {
+  id: string;
+  kind: ProjectImportHistoryKind;
+  importedAt: Date;
+  sourceHash: string | null;
+  sourceFileName: string | null;
+  previewHours: number | null;
+  actualHours: number | null;
+  previewAccruedAmount: number | null;
+  actualAccruedAmount: number | null;
+  previewPaidAmount: number | null;
+  actualPaidAmount: number | null;
+  appliedRevision: number | null;
+  rollbackAvailable: boolean;
+}
+
 export type ServiceExpenseKind = "plan" | "actual";
 
 export interface ServiceExpense {
@@ -474,6 +492,7 @@ export type ProjectSnapshot = {
   resourceRates: ResourceRateEntry[];
   resourceLoads: ResourceLoadEntry[];
   resourcePayments: ResourcePayment[];
+  importHistory?: ProjectImportHistoryEntry[];
   serviceExpenses: ServiceExpense[];
   assignments: TaskAssignment[];
   resourceCalendars: ResourceCalendar[];
