@@ -702,3 +702,23 @@ Codex applicability check:
 Shared-base файлы из task `019fae08-782f-7f81-8d7a-6d5d82b0aaad` сохранены поверх реализации; их изменения не откатывались и не отделялись искусственным stash/rebase.
 
 Commit/push/merge/deploy не выполнялись. По migration + multi-module contract перед штатным `Заверши задачу` рекомендуется owner diff review/PR route.
+
+## Интеграция поверх актуального main — 2026-07-31
+
+- [x] Создан successor task `20260731-125136-ae01` от актуального `main` (`bf16ebe4`).
+- [x] Фича перенесена из commit `49b5874e` с ручным объединением четырёх конфликтных seams: DB migrations, migration contracts, task plan и Budget/Time Doctor UI.
+- [x] Сохранены новые изменения `main`: Time Doctor connections, saved-state retention и постоянно видимый column mapping.
+- [x] Сохранён продуктовый инвариант: подтверждение блокируется для нерешённой строки, но доступно для явного решения «создать новую задачу» с непустым нормализованным названием.
+
+Проверки successor-интеграции:
+
+- `npm run qa:agent`: PASS — lint, typecheck, build; 161 files PASS + 1 skipped, 982 tests PASS + 2 skipped.
+- `npm run qa:contracts`: PASS — 121/121.
+- `npm run qa:security`: PASS — secret scan, high=0, critical=0.
+- `npm run qa:coverage:critical`: PASS — 65/65, все thresholds выполнены.
+- `npm run qa:perf:critical`: PASS — 3/3.
+- `npm run qa:smoke:pr`: PASS — 25 passed, 3 skipped; payment import/rollback, Time Doctor blockers и валидный create-new preview проверены в реальном Chromium.
+- QA temporary SQLite cleanup: PASS — `tmp/qa-db-runs` не содержит файлов.
+- Codex applicability check: PASS — новые governance-правила не требуются, обязательные правила не остались только в `.cursorrules`.
+
+TRIZ-решение и доказательство сохранены в `Docs/triz-usage-log.md`; preview-generated drift `tsconfig.json` исключён из продуктового diff.

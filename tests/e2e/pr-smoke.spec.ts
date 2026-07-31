@@ -2655,7 +2655,7 @@ test("PR smoke: time doctor can create a task from catalog search", async ({ pag
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: personal Time Doctor token connects and loads the existing import preview", async ({ page }) => {
+test("PR smoke: personal Time Doctor token connects and loads a valid create-new import preview", async ({ page }) => {
   const token = "qa-personal-time-doctor-token";
   const invalidToken = "qa-invalid-replacement-token";
   const catalogProjects = [
@@ -2883,18 +2883,11 @@ test("PR smoke: personal Time Doctor token connects and loads the existing impor
     const footer = page.getByTestId("time-doctor-task-footer");
     const footerWarning = page.getByTestId("time-doctor-task-footer-warning");
     const cancelButton = footer.getByRole("button", { name: "Отменить" });
-    await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeDisabled();
-    await expect(footerWarning).toContainText(
+    await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+    await expect(page.getByRole("combobox", { name: "Склеить с задачей" })).toHaveValue("__create_new_task__");
+    await expect(footerWarning).not.toContainText(
       "Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку."
     );
-    await expect(page.getByText(
-      "Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку.",
-      { exact: true }
-    )).toHaveCount(1);
-    const warningBox = await footerWarning.boundingBox();
-    const cancelBox = await cancelButton.boundingBox();
-    expect(warningBox).not.toBeNull();
-    expect(cancelBox).not.toBeNull();
-    expect((warningBox?.x || 0) + (warningBox?.width || 0)).toBeLessThanOrEqual(cancelBox?.x || 0);
+    await expect(cancelButton).toBeVisible();
   });
 });
