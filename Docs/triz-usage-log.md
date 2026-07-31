@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-31 17:05:32 — TRIZ_APPLIED
+- Task ID: 20260731-165839-ca9c
+- Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- Title: идемпотентный resume rewritten successor cleanup
+- Status: applied
+- Reasons: -
+- Summary: Разделили sealed local-only backup и lint scope; полные successor task ranges отделены от покрытия исходных путей
+- Details: {"applied_at":"2026-07-31 17:05:32"}
+
+## 2026-07-31 17:06:03 — TRIZ_TRIGGER
+- Task ID: 20260731-165839-ca9c
+- Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- Title: идемпотентный resume rewritten successor cleanup
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["идемпотентный","resume","rewritten","successor","cleanup","evalspecs","successorawareworktreecleanup","qaplaybook","trizusagelog","eslintconfig","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"resume"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"resume"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
+
 ## 2026-07-31 16:31:00 — TRIZ_APPLIED
 - Task ID: 20260731-161557-7ab0
 - Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa

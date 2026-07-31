@@ -27589,6 +27589,54 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #4 — 2026-07-31 16:47:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 16:50:48
+- status: PASS
+- head_sha: 0400a9bf7748d91f63cc1ef30cbf4294558cc8ae
+- qa_last_pass_at: 2026-07-31 16:50:48
+
+### PREVIEW_READY — 2026-07-31 16:50:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 69459
+- frontend_url: http://localhost:3374/gant
+- backend_url: http://localhost:4374/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-162501-1461-planbaseline-dev-all.log
+- prepared_sha: 0400a9bf7748d91f63cc1ef30cbf4294558cc8ae
+
+### QA_ATTEMPT #5 — 2026-07-31 17:03:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-07-31 17:06:50
+- status: PASS
+- head_sha: 0400a9bf7748d91f63cc1ef30cbf4294558cc8ae
+- qa_last_pass_at: 2026-07-31 17:06:50
+
+### PREVIEW_READY — 2026-07-31 17:06:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 64561
+- frontend_url: http://localhost:3374/gant
+- backend_url: http://localhost:4374/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260729-162501-1461-planbaseline-dev-all.log
+- prepared_sha: 0400a9bf7748d91f63cc1ef30cbf4294558cc8ae
+
 <!-- /TASK:20260729-162501-1461 -->
 
 ## Task 20260729-175822-affe — save DB
@@ -28158,6 +28206,51 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-07-31 16:31:29
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-07-31 16:35:54
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/index.md, .memory-bank/ui-design-code.md, .agents/skills/better-accessibility/, .agents/skills/better-colors/, .agents/skills/better-interface/, .agents/skills/better-layout/, .agents/skills/better-typography/, .agents/skills/better-ui/, .agents/skills/better-writing/, .agents/skills/jakubkrehel-interface-skills.provenance.md, .memory-bank/eval-specs/interface-skills-routing.md, src/app/design-review/, src/lib/design-review/
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["uidesigncode","skills","betteraccessibility","bettercolors","betterinterface","betterlayout","bettertypography","betterui","betterwriting","jakubkrehelinterfaceskillsprovenance","evalspecs","interfaceskillsrouting","designreview"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
+
+### QA_CHECKPOINT — 2026-07-31 16:35:54
+- status: PASS
+- head_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+- qa_last_pass_at: 2026-07-31 16:35:54
+
+### PREVIEW_READY — 2026-07-31 16:35:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 36590
+- frontend_url: http://localhost:3407/gant
+- backend_url: http://localhost:4407/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-160442-a539-ui-dev-all.log
+- prepared_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+
+### TRIZ_APPLIED — 2026-07-31 16:42:20
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделение по системе и условию: внешние interface-скиллы работают как advisory-аудит в изолированном /design-review, а рабочий UI меняется только после выбора владельца; применены segmentation и local quality без новой UI-библиотеки.
+
+### PREVIEW_READY — 2026-07-31 16:44:38
+- source: runtime_url_reconciliation
+- status: RUNNING
+- pid: 36590
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-160442-a539-ui-dev-all.log
+- prepared_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+
 <!-- /TASK:20260731-160442-a539 -->
 
 ## Task 20260731-161557-7ab0 — successor-lineage для переписанного импорта
@@ -28222,4 +28315,122 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-07-31 16:34:15
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: afc37a9987c45fb02bc20f086693d9034945c8eb
+- autocommit_applied: true
+- autocommit_sha: afc37a9987c45fb02bc20f086693d9034945c8eb
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260731-161557-7ab0 -->
+
+## Task 20260731-165839-ca9c — идемпотентный resume rewritten successor cleanup
+<!-- TASK:20260731-165839-ca9c -->
+- Task ID: `20260731-165839-ca9c`
+- Title: идемпотентный resume rewritten successor cleanup
+- Branch: `codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260731-165839-ca9c/gantt-bb-idempotentnyy-resume-rewritten-successor-cleanup`
+- Created At: 2026-07-31 16:58:40
+- Base Ref: `origin/main`
+- Start SHA: `afc37a9987c45fb02bc20f086693d9034945c8eb`
+
+### START — 2026-07-31 16:58:40
+- task_id: 20260731-165839-ca9c
+- title: идемпотентный resume rewritten successor cleanup
+- branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260731-165839-ca9c/gantt-bb-idempotentnyy-resume-rewritten-successor-cleanup
+- base_ref: origin/main
+- start_sha: afc37a9987c45fb02bc20f086693d9034945c8eb
+- seed_message_preview: Исправить два обнаруженных systemic blocker нового rewritten-successor cleanup: ESLint не должен сканировать sealed runtime/preserved-worktree-artifacts на повторном запуске, а run...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-07-31 17:05:32
+- status: applied
+- reasons: -
+- summary: Разделили sealed local-only backup и lint scope; полные successor task ranges отделены от покрытия исходных путей
+
+### TRIZ_TRIGGER — 2026-07-31 17:06:03
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/qa-playbook.md, Docs/triz-usage-log.md, eslint.config.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-rewritten-successor-lineage.mjs, scripts/worktree-rewritten-successor-lineage.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["идемпотентный","resume","rewritten","successor","cleanup","evalspecs","successorawareworktreecleanup","qaplaybook","trizusagelog","eslintconfig","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"resume"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"resume"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
+
+### QA_ATTEMPT #1 — 2026-07-31 17:06:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-31 17:06:06
+- qa_status: PASS
+- commit_sha: 395b9c6891e7bbaac590b8e6c4255bc93a33bb6f
+- commit_message: Ver. 6.05 fix: keep rewritten cleanup resume lint-safe | билд прошел
+- changed_files: .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/qa-playbook.md, eslint.config.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-rewritten-successor-lineage.mjs, scripts/worktree-rewritten-successor-lineage.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-07-31 17:06:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- merge_commit_sha: b865fd663a52a701cf13f5c123c54e317e9e3746
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-07-31 17:06:20
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #2 — 2026-07-31 17:11:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_ATTEMPT #3 — 2026-07-31 17:14:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-07-31 17:14:50
+- qa_status: PASS
+- commit_sha: 3b550ed7e20269ebea6d8680277dd08791195d3c
+- previous_commit_sha: 395b9c6891e7bbaac590b8e6c4255bc93a33bb6f
+- commit_message: Ver. 6.07 fix: adopt verified linear publish retry heads | билд прошел
+- changed_files: .memory-bank/qa-playbook.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+- resume_reason: linear task head after failed local-main QA
+
+### MERGE_MAIN — 2026-07-31 17:14:53
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- merge_commit_sha: 595f0ed58c6f863bf234b1111e2cf03be2242699
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260731-165839-ca9c -->
