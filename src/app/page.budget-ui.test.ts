@@ -5,6 +5,54 @@ import path from "node:path";
 const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
 
 describe("Budget tab UI contracts", () => {
+  it("places import history after KPI cards and before the unbudgeted warning", () => {
+    const source = pageSource();
+    const summaryIndex = source.indexOf('data-testid="budget-domain-summary"');
+    const historyIndex = source.indexOf("<BudgetImportHistoryPanel");
+    const warningIndex = source.indexOf('data-testid="budget-unbudgeted-actual-warning"');
+
+    expect(summaryIndex).toBeGreaterThanOrEqual(0);
+    expect(historyIndex).toBeGreaterThan(summaryIndex);
+    expect(warningIndex).toBeGreaterThan(historyIndex);
+  });
+
+  it("commits both imports server-first and reloads before closing their previews", () => {
+    const source = pageSource();
+    const tdStart = source.indexOf("const finalizeTimeDoctorImport = async");
+    const tdEnd = source.indexOf("const confirmTimeDoctorTasks", tdStart);
+    const paymentStart = source.indexOf("const confirmPaymentImport = () =>");
+    const paymentEnd = source.indexOf("const confirmPaymentMasterDataImport", paymentStart);
+    const transactionStart = source.indexOf("const commitProjectImportTransaction");
+    const transactionEnd = source.indexOf("useEffect(() =>", transactionStart);
+
+    const tdBlock = source.slice(tdStart, tdEnd);
+    const paymentBlock = source.slice(paymentStart, paymentEnd);
+    const transactionBlock = source.slice(transactionStart, transactionEnd);
+
+    expect(tdBlock).toContain("await commitProjectImportTransaction(changes");
+    expect(tdBlock).not.toContain("updateWorkspaceDomain(previous");
+    expect(paymentBlock).toContain("await commitProjectImportTransaction");
+    expect(paymentBlock).not.toContain("updateWorkspaceDomain(previous");
+    expect(transactionBlock).toContain("await drainPendingProjectWrites()");
+    expect(transactionBlock).toContain("await reloadWorkspaceFromServer()");
+    expect(transactionBlock).toContain("changeId: string");
+    expect(transactionBlock).not.toContain("randomUUID");
+    expect(tdBlock).toContain("projectImportApplyAttemptsRef.current.get(preview)");
+    expect(tdBlock).toContain("importAttempt.changeId");
+    expect(paymentBlock).toContain("projectImportApplyAttemptsRef.current.get(paymentImportPreview)");
+    expect(paymentBlock).toContain("importAttempt.changeId");
+  });
+
+  it("routes the history delete action through the two-step rollback dialog", () => {
+    const source = pageSource();
+
+    expect(source).toContain("onRollbackLatest={openImportRollbackDialog}");
+    expect(source).toContain("<ImportRollbackDialog");
+    expect(source).toContain('type: "rollback"');
+    expect(source).toContain('runWithBusy("project-import-rollback"');
+    expect(source).toContain("projectImportRollbackChangeIdsRef.current.get(target.id)");
+  });
+
   it("groups summary metrics by hours, budget, then payments", () => {
     const source = pageSource();
 
@@ -58,6 +106,136 @@ describe("Budget tab UI contracts", () => {
 
     expect(paymentImportIndex).toBeGreaterThan(budgetTabIndex);
     expect(timeDoctorImportIndex).toBeGreaterThan(paymentImportIndex);
+  });
+
+  it("keeps Time Doctor blocking warnings inside the tasks-step footer next to its actions", () => {
+    const source = pageSource();
+    const modalIndex = source.indexOf('{timeDoctorImportStep === "tasks" && (');
+    const gridIndex = source.indexOf("Не будут добавлены", modalIndex);
+    const footerIndex = source.indexOf(
+      '<div className="flex items-center justify-between gap-3 pt-2 border-t border-brand-gray/60">',
+      gridIndex
+    );
+    const collisionBannerIndex = source.indexOf('data-testid="time-doctor-collision-blocking-banner"', modalIndex);
+    const reviewBannerIndex = source.indexOf('data-testid="time-doctor-review-blocking-banner"', modalIndex);
+    const confirmIndex = source.indexOf("<span>Подтвердить задачи</span>", modalIndex);
+
+    expect(modalIndex).toBeGreaterThanOrEqual(0);
+    expect(gridIndex).toBeGreaterThan(modalIndex);
+    expect(footerIndex).toBeGreaterThan(gridIndex);
+    expect(collisionBannerIndex).toBeGreaterThan(footerIndex);
+    expect(reviewBannerIndex).toBeGreaterThan(footerIndex);
+    expect(confirmIndex).toBeGreaterThan(reviewBannerIndex);
+    expect(source.slice(footerIndex, confirmIndex)).toContain("timeDoctorBlockingReviewFooterText");
+  });
+
+  it("keeps the Time Doctor file name inline with the modal title", () => {
+    const source = pageSource();
+    const headerIndex = source.indexOf('<div className="flex min-w-0 items-baseline gap-2">');
+    const titleIndex = source.indexOf("Импорт Time Doctor</h3>", headerIndex);
+    const fileIndex = source.indexOf('data-testid="time-doctor-import-file-name"', titleIndex);
+    const headerEndIndex = source.indexOf("</div>", fileIndex);
+
+    expect(headerIndex).toBeGreaterThan(0);
+    expect(titleIndex).toBeGreaterThan(headerIndex);
+    expect(fileIndex).toBeGreaterThan(titleIndex);
+    expect(fileIndex).toBeLessThan(headerEndIndex);
+    expect(source.slice(headerIndex, headerEndIndex)).not.toContain("<p");
+    expect(source).not.toContain("Добавится: {timeDoctorIncludedDecisions.length}");
+  });
+
+  it("hides stale review reasons after choosing create new", () => {
+    const source = pageSource();
+
+    expect(source).toContain(
+      "column === \"review\" && assessment && !decision.createNewTaskConfirmed && !decision.selectedCatalogTaskTypeId"
+    );
+  });
+
+  it("keeps completion controls in the top-right metadata stack and removes the lower duplicate", () => {
+    const source = pageSource();
+
+    expect(source).toContain("const showTopRightMetadata = decision.dateKeys.length > 0;");
+    expect(source).toContain("const completionControl = shouldShowTargetControls && assessment ? (() => {");
+    expect(source).not.toContain("Completion checkbox for new tasks (no targetTask)");
+    expect(source).not.toContain("shouldShowTargetControls && assessment && decision.include && !assessment.targetTask");
+  });
+
+  it("uses one Time Doctor input for candidate search and a future new-task name", () => {
+    const source = pageSource();
+    const controlsStart = source.indexOf("{shouldShowTargetControls && (");
+    const controlsEnd = source.indexOf("{assessment && decision.selectedTargetTaskId", controlsStart);
+    const controlsSource = source.slice(controlsStart, controlsEnd);
+
+    expect(controlsStart).toBeGreaterThanOrEqual(0);
+    expect(controlsEnd).toBeGreaterThan(controlsStart);
+    expect(controlsSource.match(/<input/g)).toHaveLength(1);
+    expect(controlsSource).not.toContain("<ResponsiveInput");
+    expect(controlsSource).not.toContain("Название новой задачи");
+    expect(source).toContain(
+      "timeDoctorDecisionSearch[decision.id] ?? decision.newTaskName ?? decision.effectiveTaskName"
+    );
+    expect(source).toContain("setTimeDoctorDecisionSearch(prev => ({ ...prev, [decision.id]: nextValue }))");
+    expect(source).toContain("newTaskName: nextValue");
+    expect(source).toContain("selectedTargetTaskId: null");
+    expect(source).toContain("selectedCatalogTaskTypeId: null");
+    expect(source).toContain("createNewTaskConfirmed: true");
+  });
+
+  it("renders Time Doctor review cards with the dense A layout without removing controls", () => {
+    const source = pageSource();
+    const cardStart = source.indexOf('data-time-doctor-card-layout={column === "review" ? "dense-a" : "compact"}');
+    const cardEnd = source.indexOf("{column === \"excluded\" && skipReason", cardStart);
+    const reviewCardSource = source.slice(cardStart, cardEnd);
+
+    expect(cardStart).toBeGreaterThanOrEqual(0);
+    expect(cardEnd).toBeGreaterThan(cardStart);
+    expect(reviewCardSource).toContain('grid-cols-[minmax(0,1fr)_auto]');
+    expect(source).toContain('grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]');
+    expect(source).toContain('aria-label="Склеить с задачей"');
+    expect(source).toContain('aria-label="Завершить задачу"');
+    expect(source).toContain("overflow-x-auto whitespace-nowrap");
+    expect(source).toContain('title={reviewReason || undefined}');
+    expect(source).toContain("assessment.newDateKeys.length > 0");
+    expect(source).toContain("assessment.conflictDateKeys.length > 0");
+  });
+
+  it("keeps exact Time Doctor cards to two truncated left rows without a right-side title row", () => {
+    const source = pageSource();
+    const cardStart = source.indexOf('data-time-doctor-review-blocking={isBlockingReview ? "true" : "false"}');
+    const cardEnd = source.indexOf('{column === "excluded" && skipReason', cardStart);
+    const cardHeaderSource = source.slice(cardStart, cardEnd);
+
+    expect(cardStart).toBeGreaterThanOrEqual(0);
+    expect(cardEnd).toBeGreaterThan(cardStart);
+    expect(cardHeaderSource).toContain(
+      'data-testid={column === "exact" ? `time-doctor-exact-card-title-${decision.id}` : undefined}'
+    );
+    expect(cardHeaderSource).toContain('data-testid={`time-doctor-exact-card-names-${decision.id}`}');
+    expect(cardHeaderSource).toContain('title={`${decision.sourceTaskName} → ${decision.effectiveTaskName}`}');
+    expect(cardHeaderSource).toContain("TD: {decision.sourceTaskName} → Импорт: {decision.effectiveTaskName}");
+    expect(cardHeaderSource).toContain("truncate");
+    expect(cardHeaderSource.match(/data-testid={`time-doctor-exact-card-names-/g)).toHaveLength(1);
+  });
+
+  it("hides successful Time Doctor column mapping and keeps issue mapping available", () => {
+    const source = pageSource();
+    const modalIndex = source.indexOf('{timeDoctorImportStep === "tasks" && (');
+    const mappingIndex = source.indexOf('title: "Сопоставление колонок Time Doctor"', modalIndex);
+    const conditionalIndex = source.lastIndexOf("timeDoctorPreview.columnIssues.length > 0", mappingIndex);
+
+    expect(mappingIndex).toBeGreaterThan(modalIndex);
+    expect(conditionalIndex).toBeGreaterThan(modalIndex);
+    expect(mappingIndex - conditionalIndex).toBeLessThan(200);
+  });
+
+  it("groups full and date-only Time Doctor matches while prioritizing visible blockers", () => {
+    const source = pageSource();
+
+    expect(source).toContain('bucket === "exact-match" || bucket === "matched-except-date"');
+    expect(source).toContain('"Совпало всё, кроме даты"');
+    expect(source).toContain('data-time-doctor-review-blocking={isBlockingReview ? "true" : "false"}');
+    expect(source).toContain("Number(timeDoctorBlockingReviewDecisionIdSet.has(right.id))");
   });
 
   it("shows a budget warning and repair action for facts outside budget rows", () => {

@@ -213,4 +213,16 @@ describe("budget actual hours", () => {
     ]);
     expect(summary.completeness).toBe("complete");
   });
+
+  it("includes all dated facts when cutoff is omitted", () => {
+    const summary = buildCanonicalBudgetActualSummary({
+      tasks: [createTask({})],
+      resources: [createResource({})],
+      assignments: [createAssignment({ actualDaily: { "2026-04-28": 1, "2026-05-01": 2 } })],
+      getHourlyRateForDate: () => 10,
+    });
+
+    expect(summary.totalHours).toBe(3);
+    expect(summary.totalCost).toBe(30);
+  });
 });

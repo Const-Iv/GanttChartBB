@@ -316,7 +316,6 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
           `Ст. 1 К${structuredLessonKey} ${displayTaskTail}`,
           `К${structuredLessonKey} ${displayTaskTail}`,
           `${structuredLessonKey} ${displayTaskTail}`,
-          structuredTaskTail,
         ]
       : [
           `${buildLegacyTaskPrefix(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
@@ -354,7 +353,6 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
         `Ст. 1 К${structuredLessonKey} ${displayTaskTail}`,
         `К${structuredLessonKey} ${displayTaskTail}`,
         `${structuredLessonKey} ${displayTaskTail}`,
-        structuredTaskTail,
       ]
     : definition.legacyTaskNames(extracted.courseNumber, extracted.lessonNumber, extracted.localTaskNumber);
   const legacyAliasKeys = legacyAliasNames.map((taskName) => normalizeTimeDoctorTitleMatchKey(taskName));

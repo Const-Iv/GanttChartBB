@@ -4,6 +4,15 @@ const { createHash } = require("crypto");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload } = require("./periodPlans");
+const {
+  assertImportChangesAllowed,
+  buildImportRollbackChanges,
+  createImportRollbackError,
+  createImportRollbackManifest,
+  IMPORT_ROLLBACK_SCHEMA_VERSION,
+  parseAndVerifyImportRollbackManifest,
+  stableStringify,
+} = require("./importRollback");
 
 const {
   normalizePlannedDailyHours: normalizeSharedPlannedDailyHours,
@@ -56,6 +65,31 @@ const normalizeDateString = (value) => {
   if (typeof value === "string") return value;
   return null;
 };
+
+const normalizeImportTimestamp = (value) => {
+  const normalized = normalizeDateString(value);
+  const timestamp = normalized ? Date.parse(normalized) : Number.NaN;
+  if (!Number.isFinite(timestamp)) {
+    throw new Error("Invalid project import history timestamp.");
+  }
+  return new Date(timestamp).toISOString();
+};
+
+const normalizeImportHistoryForComparison = (entries) => (Array.isArray(entries) ? entries : [])
+  .map((entry) => ({
+    id: String(entry.id || ""),
+    kind: entry.kind,
+    importedAt: normalizeImportTimestamp(entry.importedAt),
+    sourceHash: entry.sourceHash ?? null,
+    sourceFileName: entry.sourceFileName ?? null,
+    previewHours: entry.previewHours ?? null,
+    actualHours: entry.actualHours ?? null,
+    previewAccruedAmount: entry.previewAccruedAmount ?? null,
+    actualAccruedAmount: entry.actualAccruedAmount ?? null,
+    previewPaidAmount: entry.previewPaidAmount ?? null,
+    actualPaidAmount: entry.actualPaidAmount ?? null,
+  }))
+  .sort((left, right) => left.id.localeCompare(right.id));
 
 const toJson = (value, fallback = null) =>
   JSON.stringify(value ?? fallback);
@@ -1297,6 +1331,76 @@ const applyFactNaturalKeyGuardsMigration = () => {
   }
 };
 
+const applyProjectImportHistoryMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS project_import_history (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('time-doctor', 'payment-csv')),
+      imported_at TEXT NOT NULL,
+      source_hash TEXT,
+      source_file_name TEXT,
+      preview_hours REAL,
+      actual_hours REAL,
+      preview_accrued_amount REAL,
+      actual_accrued_amount REAL,
+      preview_paid_amount REAL,
+      actual_paid_amount REAL,
+      PRIMARY KEY (project_id, id),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      CHECK ((preview_hours IS NULL) = (actual_hours IS NULL)),
+      CHECK ((preview_accrued_amount IS NULL) = (actual_accrued_amount IS NULL)),
+      CHECK ((preview_paid_amount IS NULL) = (actual_paid_amount IS NULL)),
+      CHECK (
+        (
+          kind = 'time-doctor' AND
+          preview_hours IS NOT NULL AND
+          preview_accrued_amount IS NOT NULL AND
+          preview_paid_amount IS NULL
+        ) OR (
+          kind = 'payment-csv' AND
+          preview_hours IS NULL AND
+          preview_accrued_amount IS NULL AND
+          preview_paid_amount IS NOT NULL
+        )
+      )
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_import_history_latest
+      ON project_import_history(project_id, imported_at DESC, id DESC);
+  `);
+};
+
+const applyProjectImportRollbackMigration = () => {
+  const historyColumns = db.prepare("PRAGMA table_info(project_import_history)").all();
+  if (!historyColumns.some((column) => column.name === "applied_revision")) {
+    db.prepare("ALTER TABLE project_import_history ADD COLUMN applied_revision INTEGER").run();
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_project_import_history_applied_revision
+      ON project_import_history(project_id, applied_revision)
+      WHERE applied_revision IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_project_import_history_server_order
+      ON project_import_history(project_id, applied_revision DESC, imported_at DESC, id DESC);
+    CREATE TABLE IF NOT EXISTS project_import_rollbacks (
+      project_id TEXT NOT NULL,
+      import_id TEXT NOT NULL,
+      applied_revision INTEGER NOT NULL,
+      schema_version INTEGER NOT NULL,
+      manifest_json TEXT NOT NULL,
+      checksum TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, import_id),
+      UNIQUE (project_id, applied_revision),
+      FOREIGN KEY (project_id, import_id)
+        REFERENCES project_import_history(project_id, id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_import_rollbacks_latest
+      ON project_import_rollbacks(project_id, applied_revision DESC);
+  `);
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -1372,6 +1476,16 @@ const MIGRATIONS = [
     id: "20260723_fact_natural_key_guards",
     description: "Add collision-safe natural keys and nonnegative fact guards",
     apply: applyFactNaturalKeyGuardsMigration,
+  },
+  {
+    id: "20260729_project_import_history",
+    description: "Persist project import preview and canonical actual history",
+    apply: applyProjectImportHistoryMigration,
+  },
+  {
+    id: "20260731_project_import_rollbacks",
+    description: "Persist atomic LIFO rollback manifests for project imports",
+    apply: applyProjectImportRollbackMigration,
   },
 ];
 
@@ -2168,6 +2282,8 @@ const clearProjectData = (projectId) => {
     "resource_rates",
     "resource_loads",
     "resource_payments",
+    "project_import_rollbacks",
+    "project_import_history",
     "service_expenses",
     "assignments",
     "resource_calendars",
@@ -2208,6 +2324,7 @@ const saveProjectState = (state, projectId) => {
   const resourceRates = Array.isArray(statePayload.resourceRates) ? statePayload.resourceRates : [];
   const resourceLoads = Array.isArray(statePayload.resourceLoads) ? statePayload.resourceLoads : [];
   const resourcePayments = Array.isArray(statePayload.resourcePayments) ? statePayload.resourcePayments : [];
+  const importHistory = Array.isArray(statePayload.importHistory) ? statePayload.importHistory : [];
   const serviceExpenses = Array.isArray(statePayload.serviceExpenses) ? statePayload.serviceExpenses : [];
   const assignments = Array.isArray(statePayload.assignments) ? statePayload.assignments : [];
   assertAssignmentActualProvenanceUnique(assignments);
@@ -2222,6 +2339,47 @@ const saveProjectState = (state, projectId) => {
     : [];
 
   const transaction = db.transaction(() => {
+    const preservedRollbackRows = db.prepare(`
+      SELECT rollback.*, history.kind
+      FROM project_import_rollbacks AS rollback
+      INNER JOIN project_import_history AS history
+        ON history.project_id = rollback.project_id AND history.id = rollback.import_id
+      WHERE rollback.project_id = ?
+    `).all(resolvedProjectId);
+    if (preservedRollbackRows.length > 0) {
+      const existingImportHistory = db.prepare(`
+        SELECT id, kind, imported_at, source_hash, source_file_name,
+               preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
+               preview_paid_amount, actual_paid_amount
+        FROM project_import_history
+        WHERE project_id = ?
+      `).all(resolvedProjectId).map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        importedAt: row.imported_at,
+        sourceHash: row.source_hash,
+        sourceFileName: row.source_file_name,
+        previewHours: row.preview_hours,
+        actualHours: row.actual_hours,
+        previewAccruedAmount: row.preview_accrued_amount,
+        actualAccruedAmount: row.actual_accrued_amount,
+        previewPaidAmount: row.preview_paid_amount,
+        actualPaidAmount: row.actual_paid_amount,
+      }));
+      if (
+        stableStringify(normalizeImportHistoryForComparison(importHistory)) !==
+        stableStringify(normalizeImportHistoryForComparison(existingImportHistory))
+      ) {
+        throw createImportRollbackError(
+          "IMPORT_HISTORY_PROTECTED",
+          "Reversible import history cannot be changed by a full project save."
+        );
+      }
+    }
+    const preservedRollbackByImportId = new Map(
+      preservedRollbackRows.map((row) => [row.import_id, row])
+    );
+
     db.prepare(`
       INSERT INTO projects (
         id,
@@ -2414,6 +2572,50 @@ const saveProjectState = (state, projectId) => {
         normalizeDateString(payment.date),
         payment.amount ?? 0,
         payment.note ?? null
+      );
+    });
+
+    const insertImportHistory = db.prepare(`
+      INSERT INTO project_import_history (
+        project_id, id, kind, imported_at, source_hash, source_file_name,
+        preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
+        preview_paid_amount, actual_paid_amount, applied_revision
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    importHistory.forEach((entry) => {
+      const preservedRollback = preservedRollbackByImportId.get(entry.id);
+      insertImportHistory.run(
+        resolvedProjectId,
+        entry.id,
+        entry.kind,
+        normalizeImportTimestamp(entry.importedAt),
+        entry.sourceHash ?? null,
+        entry.sourceFileName ?? null,
+        entry.previewHours ?? null,
+        entry.actualHours ?? null,
+        entry.previewAccruedAmount ?? null,
+        entry.actualAccruedAmount ?? null,
+        entry.previewPaidAmount ?? null,
+        entry.actualPaidAmount ?? null,
+        preservedRollback?.applied_revision ?? null
+      );
+    });
+    const restoreImportRollback = db.prepare(`
+      INSERT INTO project_import_rollbacks (
+        project_id, import_id, applied_revision, schema_version,
+        manifest_json, checksum, size_bytes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    preservedRollbackRows.forEach((row) => {
+      restoreImportRollback.run(
+        resolvedProjectId,
+        row.import_id,
+        row.applied_revision,
+        row.schema_version,
+        row.manifest_json,
+        row.checksum,
+        row.size_bytes,
+        row.created_at
       );
     });
 
@@ -2777,11 +2979,14 @@ const applyProjectChanges = (payload, projectId) => {
     throw new Error("Invalid changes payload.");
   }
   assertProjectWritable(projectId);
-  const { project, changes, write } = payload;
+  const { project, write } = payload;
+  const requestedChanges = payload.changes;
+  const importOperation = isPlainObject(payload.importOperation) ? payload.importOperation : null;
+  let changes = requestedChanges;
   if (!project || typeof project !== "object") {
     throw new Error("Missing project payload.");
   }
-  if (!changes || typeof changes !== "object") {
+  if (!requestedChanges || typeof requestedChanges !== "object") {
     throw new Error("Missing changes payload.");
   }
 
@@ -2809,8 +3014,8 @@ const applyProjectChanges = (payload, projectId) => {
       };
     }
   }
-  const projectName = String(project.name || "Untitled project");
-  const projectStartDate = normalizeDateString(project.startDate);
+  let projectName = String(project.name || "Untitled project");
+  let projectStartDate = normalizeDateString(project.startDate);
   const existingProjectRow = db
     .prepare(
       `SELECT name, start_date, view_state, weekly_profile, weekly_report_history,
@@ -2818,6 +3023,156 @@ const applyProjectChanges = (payload, projectId) => {
        FROM projects WHERE id = ?`
     )
     .get(resolvedProjectId);
+  const currentProjectRevision = Number(existingProjectRow?.business_revision ?? 0);
+  const operationTimestamp = new Date().toISOString();
+  let pendingImportApply = null;
+  let pendingImportRollback = null;
+
+  if (importOperation && existingProjectRow) {
+    const requestedReportingTimezone = Object.prototype.hasOwnProperty.call(project, "reportingTimezone")
+      ? normalizeProjectReportingTimezone(project.reportingTimezone)
+      : existingProjectRow.reporting_timezone;
+    if (
+      projectName !== existingProjectRow.name ||
+      projectStartDate !== existingProjectRow.start_date ||
+      requestedReportingTimezone !== existingProjectRow.reporting_timezone
+    ) {
+      throw createImportRollbackError(
+        "IMPORT_OPERATION_INVALID",
+        "Import operations cannot change project metadata."
+      );
+    }
+    projectName = existingProjectRow.name;
+    projectStartDate = existingProjectRow.start_date;
+  }
+
+  if (
+    importOperation &&
+    (!Number.isInteger(write?.baseProjectRevision) || Number(write.baseProjectRevision) < 0)
+  ) {
+    throw createImportRollbackError(
+      "IMPORT_OPERATION_INVALID",
+      "Import operations require a project revision."
+    );
+  }
+
+  if (!importOperation && hasEntityPatchOperations(requestedChanges.importHistory)) {
+    throw createImportRollbackError(
+      "IMPORT_HISTORY_PROTECTED",
+      "Import history can only be changed through an import transaction."
+    );
+  }
+
+  if (importOperation?.type === "apply") {
+    const entry = importOperation.entry;
+    if (
+      !isPlainObject(entry) ||
+      typeof entry.id !== "string" ||
+      entry.id.trim().length === 0 ||
+      entry.kind !== importOperation.kind
+    ) {
+      throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Invalid import history entry.");
+    }
+    if (hasEntityPatchOperations(requestedChanges.importHistory)) {
+      throw createImportRollbackError(
+        "IMPORT_OPERATION_INVALID",
+        "Import history is managed by the import transaction."
+      );
+    }
+    const existingEntry = db.prepare(
+      "SELECT id FROM project_import_history WHERE project_id = ? AND id = ?"
+    ).get(resolvedProjectId, entry.id.trim());
+    if (existingEntry) {
+      throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Import id already exists.");
+    }
+    assertImportChangesAllowed(importOperation.kind, requestedChanges);
+    const beforeState = loadProjectState(resolvedProjectId);
+    if (!beforeState) {
+      throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Project state is unavailable.");
+    }
+    const serverEntry = {
+      ...entry,
+      id: entry.id.trim(),
+      kind: importOperation.kind,
+      importedAt: operationTimestamp,
+      appliedRevision: currentProjectRevision + 1,
+    };
+    changes = {
+      ...requestedChanges,
+      importHistory: { upsert: [serverEntry] },
+    };
+    pendingImportApply = {
+      beforeState,
+      entry: serverEntry,
+      kind: importOperation.kind,
+      changes: requestedChanges,
+    };
+  } else if (importOperation?.type === "rollback") {
+    const importId = typeof importOperation.importId === "string"
+      ? importOperation.importId.trim()
+      : "";
+    if (!importId || Object.values(requestedChanges).some(hasEntityPatchOperations)) {
+      throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Invalid import rollback request.");
+    }
+    const latestEntry = db.prepare(
+      `SELECT id, kind, applied_revision
+       FROM project_import_history
+       WHERE project_id = ?
+       ORDER BY (applied_revision IS NOT NULL) DESC,
+                applied_revision DESC,
+                imported_at DESC,
+                id DESC
+       LIMIT 1`
+    ).get(resolvedProjectId);
+    if (!latestEntry || latestEntry.id !== importId) {
+      throw createImportRollbackError(
+        "IMPORT_NOT_LATEST",
+        "Only the latest project import can be rolled back."
+      );
+    }
+    const rollbackRow = db.prepare(
+      `SELECT manifest_json, checksum, schema_version, applied_revision, size_bytes
+       FROM project_import_rollbacks
+       WHERE project_id = ? AND import_id = ?`
+    ).get(resolvedProjectId, importId);
+    if (!rollbackRow) {
+      throw createImportRollbackError(
+        "IMPORT_ROLLBACK_UNAVAILABLE",
+        "Rollback data is not available for this import."
+      );
+    }
+    if (Number(rollbackRow.applied_revision) !== Number(latestEntry.applied_revision)) {
+      throw createImportRollbackError("IMPORT_ROLLBACK_CORRUPT", "Import rollback order is invalid.");
+    }
+    if (
+      Number(rollbackRow.schema_version) !== IMPORT_ROLLBACK_SCHEMA_VERSION ||
+      Number(rollbackRow.size_bytes) !== Buffer.byteLength(rollbackRow.manifest_json)
+    ) {
+      throw createImportRollbackError("IMPORT_ROLLBACK_CORRUPT", "Import rollback metadata is invalid.");
+    }
+    const manifest = parseAndVerifyImportRollbackManifest(
+      rollbackRow.manifest_json,
+      rollbackRow.checksum
+    );
+    if (manifest.kind !== latestEntry.kind) {
+      throw createImportRollbackError("IMPORT_ROLLBACK_CORRUPT", "Import rollback kind mismatch.");
+    }
+    const currentState = loadProjectState(resolvedProjectId);
+    if (!currentState) {
+      throw createImportRollbackError("IMPORT_ROLLBACK_UNAVAILABLE", "Project state is unavailable.");
+    }
+    changes = {
+      ...buildImportRollbackChanges({ currentState, manifest }),
+      importHistory: { delete: [importId] },
+    };
+    pendingImportRollback = { importId };
+    if (existingProjectRow) {
+      projectName = existingProjectRow.name;
+      projectStartDate = existingProjectRow.start_date;
+    }
+  } else if (importOperation) {
+    throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Unsupported import operation.");
+  }
   const reportingTimezone = normalizeProjectReportingTimezone(
     project.reportingTimezone ?? existingProjectRow?.reporting_timezone
   );
@@ -2830,6 +3185,17 @@ const applyProjectChanges = (payload, projectId) => {
         rowId: resolvedProjectId,
       })
     : null;
+
+  if (
+    importOperation &&
+    Object.prototype.hasOwnProperty.call(project, "viewState") &&
+    toJson(project.viewState ?? null, null) !== existingProjectRow?.view_state
+  ) {
+    throw createImportRollbackError(
+      "IMPORT_OPERATION_INVALID",
+      "Import operations cannot change project view state."
+    );
+  }
 
   const currentWeeklyProfile = existingProjectRow
     ? parseCriticalJsonField(existingProjectRow.weekly_profile, null, {
@@ -2867,8 +3233,9 @@ const applyProjectChanges = (payload, projectId) => {
     nextWeeklyProfile = profileItem;
   });
 
-  const nextViewState =
-    Object.prototype.hasOwnProperty.call(project, "viewState") && isPlainObject(project.viewState)
+  const nextViewState = pendingImportRollback
+    ? currentViewState
+    : Object.prototype.hasOwnProperty.call(project, "viewState") && isPlainObject(project.viewState)
       ? project.viewState
       : project.viewState === null
       ? null
@@ -2901,7 +3268,6 @@ const applyProjectChanges = (payload, projectId) => {
     existingProjectRow.reporting_timezone !== reportingTimezone;
   const hasBusinessChanges =
     entityChangeClassification.hasBusinessEntityChanges || hasBusinessMetaChanges;
-  const currentProjectRevision = Number(existingProjectRow?.business_revision ?? 0);
   const currentViewRevision = Number(existingProjectRow?.view_revision ?? 0);
   const expectedProjectRevision = Number(write?.baseProjectRevision);
   const expectedViewRevision = Number(write?.baseViewRevision);
@@ -2969,7 +3335,7 @@ const applyProjectChanges = (payload, projectId) => {
 
   const nextProjectRevision = currentProjectRevision + (hasBusinessChanges ? 1 : 0);
   const nextViewRevision = currentViewRevision + (hasViewChanges ? 1 : 0);
-  const writeTimestamp = new Date().toISOString();
+  const writeTimestamp = operationTimestamp;
 
   const transaction = db.transaction(() => {
     db.prepare(`
@@ -3236,6 +3602,50 @@ const applyProjectChanges = (payload, projectId) => {
       );
     });
 
+    const importHistoryPatch = changes.importHistory || {};
+    const deleteImportHistory = db.prepare(
+      "DELETE FROM project_import_history WHERE project_id = ? AND id = ?"
+    );
+    const upsertImportHistory = db.prepare(`
+      INSERT INTO project_import_history (
+        project_id, id, kind, imported_at, source_hash, source_file_name,
+        preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
+        preview_paid_amount, actual_paid_amount, applied_revision
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        kind = excluded.kind,
+        imported_at = excluded.imported_at,
+        source_hash = excluded.source_hash,
+        source_file_name = excluded.source_file_name,
+        preview_hours = excluded.preview_hours,
+        actual_hours = excluded.actual_hours,
+        preview_accrued_amount = excluded.preview_accrued_amount,
+        actual_accrued_amount = excluded.actual_accrued_amount,
+        preview_paid_amount = excluded.preview_paid_amount,
+        actual_paid_amount = excluded.actual_paid_amount,
+        applied_revision = excluded.applied_revision
+    `);
+    (Array.isArray(importHistoryPatch.delete) ? importHistoryPatch.delete : []).forEach((id) => {
+      deleteImportHistory.run(resolvedProjectId, id);
+    });
+    (Array.isArray(importHistoryPatch.upsert) ? importHistoryPatch.upsert : []).forEach((entry) => {
+      upsertImportHistory.run(
+        resolvedProjectId,
+        entry.id,
+        entry.kind,
+        normalizeImportTimestamp(entry.importedAt),
+        entry.sourceHash ?? null,
+        entry.sourceFileName ?? null,
+        entry.previewHours ?? null,
+        entry.actualHours ?? null,
+        entry.previewAccruedAmount ?? null,
+        entry.actualAccruedAmount ?? null,
+        entry.previewPaidAmount ?? null,
+        entry.actualPaidAmount ?? null,
+        entry.appliedRevision ?? null
+      );
+    });
+
     const serviceExpensesPatch = changes.serviceExpenses || {};
     const deleteServiceExpense = db.prepare("DELETE FROM service_expenses WHERE project_id = ? AND id = ?");
     const upsertServiceExpense = db.prepare(`
@@ -3476,6 +3886,37 @@ const applyProjectChanges = (payload, projectId) => {
       );
     });
 
+    if (pendingImportApply) {
+      const afterState = loadProjectState(resolvedProjectId);
+      const rollback = createImportRollbackManifest({
+        kind: pendingImportApply.kind,
+        beforeState: pendingImportApply.beforeState,
+        afterState,
+        changes: pendingImportApply.changes,
+      });
+      db.prepare(`
+        INSERT INTO project_import_rollbacks (
+          project_id, import_id, applied_revision, schema_version,
+          manifest_json, checksum, size_bytes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        resolvedProjectId,
+        pendingImportApply.entry.id,
+        nextProjectRevision,
+        rollback.manifest.schemaVersion,
+        rollback.manifestJson,
+        rollback.checksum,
+        rollback.sizeBytes,
+        writeTimestamp
+      );
+    }
+
+    if (pendingImportRollback) {
+      db.prepare(
+        "DELETE FROM project_import_rollbacks WHERE project_id = ? AND import_id = ?"
+      ).run(resolvedProjectId, pendingImportRollback.importId);
+    }
+
     db.prepare(
       `UPDATE projects
        SET business_revision = ?,
@@ -3657,6 +4098,36 @@ const loadProjectState = (projectId) => {
       date: row.payment_date,
       amount: row.amount ?? 0,
       note: row.note ?? undefined,
+    }));
+
+  const importHistory = db
+    .prepare(
+      `SELECT history.*,
+              CASE WHEN rollback.import_id IS NULL THEN 0 ELSE 1 END AS rollback_available
+       FROM project_import_history AS history
+       LEFT JOIN project_import_rollbacks AS rollback
+         ON rollback.project_id = history.project_id AND rollback.import_id = history.id
+       WHERE history.project_id = ?
+       ORDER BY (history.applied_revision IS NOT NULL) DESC,
+                history.applied_revision DESC,
+                history.imported_at DESC,
+                history.id DESC`
+    )
+    .all(resolvedProjectId)
+    .map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      importedAt: row.imported_at,
+      sourceHash: row.source_hash ?? null,
+      sourceFileName: row.source_file_name ?? null,
+      previewHours: row.preview_hours ?? null,
+      actualHours: row.actual_hours ?? null,
+      previewAccruedAmount: row.preview_accrued_amount ?? null,
+      actualAccruedAmount: row.actual_accrued_amount ?? null,
+      previewPaidAmount: row.preview_paid_amount ?? null,
+      actualPaidAmount: row.actual_paid_amount ?? null,
+      appliedRevision: Number.isInteger(row.applied_revision) ? row.applied_revision : null,
+      rollbackAvailable: row.rollback_available === 1,
     }));
 
   const serviceExpenses = db
@@ -3860,6 +4331,7 @@ const loadProjectState = (projectId) => {
     resourceRates,
     resourceLoads,
     resourcePayments,
+    importHistory,
     serviceExpenses,
     assignments,
     resourceCalendars,
