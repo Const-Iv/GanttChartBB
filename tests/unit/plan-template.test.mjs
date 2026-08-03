@@ -95,7 +95,8 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
   const adoptions = JSON.parse(read(".memory-bank/starter-rule-adoptions.json"));
   const adoption = adoptions.rules.filter(/** @param {{id: string}} rule */ ({ id }) => id === "starter.agent.adaptive-subagent-workflow");
   assert.equal(adoption.length, 1);
-  assert.equal(adoption[0].status, "applied_exact");
+  assert.equal(adoption[0].status, "applied_adapted");
+  assert.match(adoption[0].note, /project-local compact mirrors/);
   for (const evidence of adoption[0].evidence) {
     const [relativePath, fragment] = evidence.split("#");
     assert.match(read(relativePath), new RegExp(fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));

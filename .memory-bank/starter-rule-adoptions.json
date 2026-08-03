@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-07-28T11:25:00+03:00",
+  "updatedAt": "2026-08-03T16:50:00+03:00",
   "signals": {
     "activeRules": "project_local",
     "reusableSkills": "source_present",
@@ -101,13 +101,13 @@
     },
     {
       "id": "starter.agent.adaptive-subagent-workflow",
-      "status": "applied_exact",
+      "status": "applied_adapted",
       "evidence": [
         ".memory-bank/subagent-workflow.md#Adaptive Subagent Workflow",
         ".memory-bank/eval-specs/adaptive-subagent-workflow.md#Eval spec: Adaptive Subagent Workflow",
         "plans/_template.md#Карта выполнения"
       ],
-      "note": "GanttBB применяет portable workflow без изменения product charter, API/SQLite contracts, deploy/runtime gates или finish conveyor."
+      "note": "GanttBB сохраняет полный portable contract в canonical workflow и Eval, но использует project-local compact mirrors и GanttBB-specific QA/finish boundaries; это applied_adapted, а не exact registry text."
     },
     {
       "id": "starter.rollout.optional-capability-isolation",

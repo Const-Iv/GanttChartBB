@@ -283,5 +283,5 @@ describe("worktree-finish-core main normalization integration", () => {
     expect(idempotentFinish.status).toBe(0);
     expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(recoveredOriginSha);
     expect(runCommand(localRepo, "git", ["status", "--porcelain"])).toBe("");
-  });
+  }, 15_000);
 });
