@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-03 15:43:28 — TRIZ_TRIGGER
+- Task ID: 20260803-130138-dd6e
+- Branch: codex/20260803-130138-dd6e-import-cash
+- Title: import cash
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","pagebudgetuitest","pagessotpresentationtest","paymentimportplannertest","paymentimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-08-03 15:43:43 — TRIZ_APPLIED
+- Task ID: 20260803-130138-dd6e
+- Branch: codex/20260803-130138-dd6e-import-cash
+- Title: Непрерывный импорт выплат после применения справочников
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Стабильный raw CSV и решения пользователя отделены от derived preview; после master-data-only пересчитывается только preview, а раздельное подтверждение выплат и history contract сохраняются.
+- Details: {"contradiction":"preview нужно обновить после изменения справочников, но источник и решения нельзя терять","principles":["separation in parts","dynamics","feedback","continuity"],"rejected":["combined auto-apply","persistent import draft","second file chooser"],"verification":["focused unit and UI 44 passed","targeted Chromium 1 passed","task qa agent PASS","Chromium 25 passed 3 skipped"]}
+
+## 2026-08-03 15:57:05 — TRIZ_APPLIED
+- Task ID: 20260803-130138-dd6e
+- Branch: codex/20260803-130138-dd6e-import-cash
+- Title: import cash
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Stable raw CSV and user decisions are separated from derived preview; after master-data-only only preview is rebuilt, while payment and history confirmation remain explicit.
+- Details: {"applied_at":"2026-08-03 15:57:05"}
+
 ## 2026-07-31 17:05:32 — TRIZ_APPLIED
 - Task ID: 20260731-165839-ca9c
 - Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup

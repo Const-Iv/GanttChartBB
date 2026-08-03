@@ -1,5 +1,38 @@
 # QA implementation log
 
+## 2026-08-03 15:43 — Непрерывный импорт выплат после применения справочников
+
+### STAR + profile data + repo-RAG
+
+- Situation: master-data-only этап закрывал окно импорта и удалял preview, поэтому для подтверждения выплат требовалась повторная загрузка того же CSV.
+- Task: сохранить раздельные эффекты справочников и выплат, но продолжить шаг 2/2 с тем же источником и решениями пользователя.
+- Action: добавлен pure rebase helper, который пересобирает derived preview на обновлённых ролях, сотрудниках и ставках, сохраняя raw CSV, выбор проектов, `ignore-role`, `skip-payment` и source hash; UI оставляет modal открытым и переводит фокус на подтверждение выплат.
+- Result: один CSV upload покрывает весь поток; master-data-only не создаёт выплаты/history, а payment-only по-прежнему создаёт одну запись с reload/read-back и rollback.
+- profile data: изменён общий planner seam и один UI controller; API, SQLite schema, backend и production data не изменялись.
+- repo-RAG: проверены Product Charter, code/QA rules, import bug history, планы и операционные логи; выявлен повторяющийся класс потери import context.
+
+### Defect class and invariant
+
+- Defect class: stable import context удалялся вместе с устаревшим derived preview после частичного применения.
+- Broken invariant: промежуточный master-data-only этап обязан пересчитать preview, не уничтожая источник и решения до success/cancel.
+- Fix path: systemic fix в общем payment import planner плюс unit/UI/E2E guards.
+
+### Deterministic QA
+
+1. Focused baseline до изменений: `42 passed`.
+2. Test-first regression: ожидаемо `2 failed` до реализации helper/UI continuation.
+3. Focused regression после исправления: `44 passed`.
+4. `npm run typecheck`: `PASS`.
+5. Targeted isolated Chromium payment-import smoke: `1 passed`; один upload, modal остаётся на шаге 2/2, history остаётся пустой после master-data-only, payment CTA доступна и получает фокус, затем подтверждены persistence/reload/rollback.
+6. `npm run task:qa:agent`: `PASS` — lint, typecheck, production build, Vitest `991 passed / 2 skipped`, Chromium `25 passed / 3 skipped`; task preview подготовлен на frontend `http://localhost:3122/gant` и backend health `http://localhost:4122/api/health`.
+
+### Safety and applicability
+
+- Изолированные QA-проекты и временная SQLite очищены runner-ом; рабочая и production SQLite в проверках не использовались.
+- `Docs/qa-baseline.md` не изменялся; новое исключение не добавлялось.
+- Процесс/git/QA правила не менялись; синхронизация `AGENTS.md`, `.memory-bank/*` и `.cursorrules` не требуется, новая обязательная норма только в `.cursorrules` не появилась.
+- Eval spec не требуется: agent/governance behavior не менялся.
+
 ## 2026-07-31 — Rewritten successor lineage для безопасного cleanup
 
 ### STAR + repo-RAG
