@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-07-31 16:35:54 — TRIZ_TRIGGER
+- Task ID: 20260731-160442-a539
+- Branch: codex/20260731-160442-a539-ui
+- Title: UI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["uidesigncode","skills","betteraccessibility","bettercolors","betterinterface","betterlayout","bettertypography","betterui","betterwriting","jakubkrehelinterfaceskillsprovenance","evalspecs","interfaceskillsrouting","designreview"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
+
+## 2026-07-31 16:42:20 — TRIZ_APPLIED
+- Task ID: 20260731-160442-a539
+- Branch: codex/20260731-160442-a539-ui
+- Title: UI
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделение по системе и условию: внешние interface-скиллы работают как advisory-аудит в изолированном /design-review, а рабочий UI меняется только после выбора владельца; применены segmentation и local quality без новой UI-библиотеки.
+- Details: {"contradiction":"Методика должна влиять на решения, но не должна самовольно менять рабочий интерфейс.","resources":["existing Next route","local UI Design Code","native controls","localStorage","browser evidence"],"newRisk":"review route can drift from working UI","guard":"source evidence, pinned revision, explicit owner opt-in, no automatic implementation","verification":"qa:agent PASS; smoke 25 passed; browser oracle PASS"}
+
 ## 2026-08-03 16:58:08 — TRIZ_TRIGGER
 - Task ID: 20260803-164409-1911
 - Branch: codex/20260803-164409-1911-gantt-subagent-adoption-parity

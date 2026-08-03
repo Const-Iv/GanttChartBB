@@ -28477,6 +28477,35 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260731-160442-a539-ui-dev-all.log
 - prepared_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
 
+### QA_REUSE — 2026-08-03 17:02:16
+- status: PASS
+- head_sha: 803b80c7c5fc919030455eee9e00b001613a64ba
+- qa_last_pass_at: 2026-07-31 19:32:57
+
+### COMMIT_PUSH — 2026-08-03 17:02:19
+- qa_status: PASS
+- commit_sha: 7b0ae57eb549bb7b65daa8a0963246565aab469a
+- commit_message: Ver. 6.03 feat: implement task scope changes | билд прошел
+- changed_files: .agents/skills/better-accessibility/SKILL.md, .agents/skills/better-accessibility/agents/openai.yaml, .agents/skills/better-accessibility/focus-and-keyboard.md, .agents/skills/better-accessibility/forms.md, .agents/skills/better-accessibility/hit-areas.md, .agents/skills/better-accessibility/motion-and-zoom.md, .agents/skills/better-accessibility/screen-readers.md, .agents/skills/better-accessibility/semantics-and-aria.md, .agents/skills/better-colors/SKILL.md, .agents/skills/better-colors/accessibility-contrast.md, .agents/skills/better-colors/agents/openai.yaml, .agents/skills/better-colors/color-conversion.md, .agents/skills/better-colors/color-usage.md, .agents/skills/better-colors/gamut-and-tailwind.md, .agents/skills/better-colors/palette-generation.md, .agents/skills/better-interface/SKILL.md, .agents/skills/better-interface/agents/openai.yaml, .agents/skills/better-layout/SKILL.md, .agents/skills/better-layout/agents/openai.yaml, .agents/skills/better-layout/grouping-and-alignment.md, .agents/skills/better-layout/spacing-and-adaptivity.md, .agents/skills/better-typography/SKILL.md, .agents/skills/better-typography/agents/openai.yaml, .agents/skills/better-typography/choosing-fonts.md, .agents/skills/better-typography/css-cheat-sheet.md, .agents/skills/better-typography/details-and-accessibility.md, .agents/skills/better-typography/spacing-and-sizing.md, .agents/skills/better-typography/variable-fonts-and-opentype.md, .agents/skills/better-typography/wrapping-and-punctuation.md, .agents/skills/better-ui/SKILL.md, .agents/skills/better-ui/agents/openai.yaml, .agents/skills/better-ui/animations.md, .agents/skills/better-ui/icons.md, .agents/skills/better-ui/performance.md, .agents/skills/better-ui/surfaces.md, .agents/skills/better-writing/SKILL.md, .agents/skills/better-writing/agents/openai.yaml, .agents/skills/jakubkrehel-interface-skills.provenance.md, .memory-bank/eval-specs/interface-skills-routing.md, .memory-bank/index.md, .memory-bank/ui-design-code.md, AGENTS.md, scripts/qa-dev-server.mjs, scripts/qa-dev-server.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/ProjectsList.tsx, src/app/_components/ProjectsList.ui.test.ts, src/app/_components/ui/AppShell.tsx, src/app/_components/ui/Button.tsx, src/app/_components/ui/DataTableShell.tsx, src/app/_components/ui/Dialog.tsx, src/app/_components/ui/Field.tsx, src/app/_components/ui/Panel.tsx, src/app/_components/ui/Segmented.tsx, src/app/_components/ui/StateBlock.tsx, src/app/_components/ui/index.ts, src/app/_components/ui/ui.test.ts, src/app/design-review/page.tsx, src/app/design-review/system/page.tsx, src/app/globals.css, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/app/system-ui-implementation.test.ts, src/lib/design-review/implementationPrompt.ts, src/lib/design-review/interfaceReview.test.ts, src/lib/design-review/interfaceReview.ts, src/lib/design-review/systemReview.test.ts, src/lib/design-review/systemReview.ts, tests/e2e/auth.spec.ts, tests/e2e/design-polish.spec.ts, tests/e2e/helpers.ts, tests/e2e/nightly-full.spec.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/project-crud-status.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-03 17:02:33
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260731-160442-a539-ui
+- merge_commit_sha: 3cc5c9a0916d0f1acfaa0cdce66b7a8ef77add7f
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-03 17:03:15
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260731-160442-a539 -->
 
 ## Task 20260731-161557-7ab0 — successor-lineage для переписанного импорта
@@ -29067,5 +29096,24 @@
 - merge_commit_sha: d539e7b1e7532e4e85f5a93204afa9492a5690e4
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-03 16:59:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ec73de4899b1f5be48a46ce506db9ff80134996c
+- autocommit_applied: true
+- autocommit_sha: ec73de4899b1f5be48a46ce506db9ff80134996c
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-03 16:59:32
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-08-03 16:59:32
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: c01231680b7b2092325aa1c819cc6b4e7b4378ba
+- cleanup_status: skipped
 
 <!-- /TASK:20260803-164409-1911 -->
