@@ -20,7 +20,12 @@ const normalizeQaMode = (value) => {
   return normalized.length > 0 ? normalized : "local";
 };
 
-const buildQaDistDir = (qaMode) => path.join(QA_NEXT_DIST_ROOT, qaMode);
+const normalizeQaDistKey = (value, fallback) => {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]*$/.test(normalized) ? normalized : fallback;
+};
+
+const buildQaDistDir = (qaDistKey) => path.join(QA_NEXT_DIST_ROOT, qaDistKey);
 const LEGACY_QA_DIST_DIR_PATTERN = /^frontend-\d+-backend-\d+$/;
 
 export const cleanupLegacyQaDistDirs = (repoRoot) => {
@@ -55,6 +60,7 @@ export const resolveQaDevServerConfig = (env = process.env, cwd = process.cwd())
   const frontendPort = normalizePort(env.QA_FRONTEND_PORT, DEFAULT_FRONTEND_PORT);
   const backendPort = normalizePort(env.QA_BACKEND_PORT, DEFAULT_BACKEND_PORT);
   const qaMode = normalizeQaMode(env.QA_E2E_MODE);
+  const qaDistKey = normalizeQaDistKey(env.QA_E2E_DIST_KEY, qaMode);
   const backendOrigin = trimTrailingSlash(
     env.NEXT_PUBLIC_API_URL || env.QA_BACKEND_ORIGIN || `http://127.0.0.1:${backendPort}`,
   );
@@ -65,7 +71,7 @@ export const resolveQaDevServerConfig = (env = process.env, cwd = process.cwd())
     frontendPort,
     backendPort,
     backendOrigin,
-    frontendDistDir: buildQaDistDir(qaMode),
+    frontendDistDir: buildQaDistDir(qaDistKey),
   };
 };
 

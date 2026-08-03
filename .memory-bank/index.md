@@ -23,6 +23,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/implementation-notes.md` checks that BMAD Quick Dev keeps decision notes inside the active spec file and does not create a parallel progress/QA journal.
 `eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
 `eval-specs/complexity-optimizer-routing.md` checks that `$complexity-optimizer` is invoked only for performance/scale/hot-path requests, stays report-first by default, and never replaces QA.
+`eval-specs/interface-skills-routing.md` checks that every proposed interface/button/behavior change uses a task-scoped interactive `Сейчас -> варианты -> выбор + комментарий -> black-on-white implementation prompt` preview with a canonical GanttBB/worktree/DoD header, while project-local `better-*` skills remain advisory.
 `eval-specs/matt-pocock-skills-routing.md` checks that Matt Pocock skills are used only as a thin adapter layer and never replace the GanttBB conveyor, QA, Plan-mode, BMAD, Superpowers, TRIZ, or memory-bank rules.
 `eval-specs/project-skill-optimizer.md` checks that SkillOpt-style project skill optimization remains project-specific, validation-gated, and never auto-applies generated `best_skill.md` into GanttBB rules.
 `eval-specs/skill-cleaner-routing.md` checks that local skill audits and trust cards stay advisory, privacy-safe, and never become automatic delete/install/governance decisions.

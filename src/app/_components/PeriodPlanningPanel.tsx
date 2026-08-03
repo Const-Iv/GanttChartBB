@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import PeriodPlanningPreviewDialog from "@/app/_components/PeriodPlanningPreviewDialog";
+import { StateBlock } from "@/app/_components/ui";
 import {
   applyPeriodReplan,
   createPeriodPlanSnapshotVersion,
@@ -618,20 +619,35 @@ export default function PeriodPlanningPanel({
         </div>
       </div>
 
+      <ol className="grid grid-cols-2 gap-1 md:grid-cols-4" aria-label="Этапы планирования" data-testid="period-planning-steps">
+        {[
+          { id: "period", label: "1 Период", complete: Boolean(currentRange && rangeIsValid) },
+          { id: "constraints", label: "2 Ограничения", complete: Boolean(currentRequest) },
+          { id: "preview", label: "3 Preview", complete: Boolean(preview && !previewIsStale) },
+          { id: "apply", label: "4 Применение", complete: Boolean(preview && reviewConfirmed && !previewIsStale) },
+        ].map((step) => (
+          <li
+            key={step.id}
+            className={`rounded-md border px-2 py-1.5 text-xs font-semibold ${
+              step.complete ? "border-brand-yellow bg-brand-yellow text-brand-black" : "border-brand-gray bg-white text-brand-black/55"
+            }`}
+            data-planning-step={step.id}
+          >
+            {step.label}
+          </li>
+        ))}
+      </ol>
+
       {(errorMessage || noticeMessage) && (
-        <div
-          className={`rounded border px-3 py-2 text-xs ${
-            errorMessage
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-green-200 bg-green-50 text-green-700"
-          }`}
-          data-testid="period-planning-message"
-        >
-          {errorMessage || noticeMessage}
-        </div>
+        <StateBlock
+          title={errorMessage ? "Планирование не обновлено" : "Планирование обновлено"}
+          reason={errorMessage || noticeMessage}
+          tone={errorMessage ? "danger" : "success"}
+          testId="period-planning-message"
+        />
       )}
 
-      <div className="bb-panel">
+      <div className="bb-panel" data-planning-section="period">
         <div className="grid gap-2 p-2 md:grid-cols-[minmax(0,1fr)_minmax(380px,0.7fr)]">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-end gap-1.5">
@@ -831,7 +847,7 @@ export default function PeriodPlanningPanel({
         )}
       </div>
 
-      <div className="bb-panel">
+      <div className="bb-panel" data-planning-section="constraints-budget">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-gray/60 px-4 py-3">
           <div>
             <div className="text-xs font-semibold text-brand-black">Бюджет периода</div>
@@ -905,7 +921,7 @@ export default function PeriodPlanningPanel({
         </div>
       </div>
 
-      <div className="bb-panel">
+      <div className="bb-panel" data-planning-section="constraints-availability">
         <div className="space-y-3 p-4">
           <div>
             <div className="text-xs font-semibold text-brand-black">Отсутствия сотрудников</div>
@@ -1042,8 +1058,8 @@ export default function PeriodPlanningPanel({
         </div>
       </div>
 
-      <div className="bb-panel">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-gray/60 px-4 py-3">
+      <div className="bb-panel relative overflow-visible md:grid md:grid-cols-[minmax(0,1fr)_280px] md:items-start" data-planning-section="preview-apply">
+        <aside className={`${preview ? "flex" : "hidden md:flex"} sticky bottom-0 z-20 flex-wrap items-center justify-between gap-3 border-b border-brand-gray/60 bg-white px-4 py-3 md:bottom-auto md:top-0 md:col-start-2 md:row-start-1 md:flex-col md:items-stretch md:border-b-0 md:border-l`} data-testid="period-planning-action-rail">
           <div>
             <div className="text-xs font-semibold text-brand-black">Preview</div>
             <div className="text-[10px] text-brand-black/55">
@@ -1087,12 +1103,27 @@ export default function PeriodPlanningPanel({
               {isApplyBusy ? "Сохраняю…" : "Применить"}
             </button>
           </div>
-        </div>
+        </aside>
+
+        <div className="min-w-0 md:col-start-1 md:row-start-1">
 
         {!preview ? (
-          <div className="px-4 py-6 text-center text-xs text-brand-black/45">
-            Постройте preview, чтобы увидеть новый дедлайн, дефициты, узкие места и список изменений.
-          </div>
+          <StateBlock
+            className="m-4"
+            title="Preview ещё не построен"
+            reason="Проверьте период и ограничения, затем рассчитайте новый дедлайн, дефициты и список изменений."
+            action={(
+              <button
+                type="button"
+                onClick={() => void handleBuildPreview()}
+                disabled={!currentRequest || isPreviewBusy || disabled}
+                className="inline-flex items-center gap-1 rounded bg-brand-black px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 md:hidden"
+              >
+                {isPreviewBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" />}
+                {isPreviewBusy ? "Считаю preview…" : "Построить preview"}
+              </button>
+            )}
+          />
         ) : (
           <div className="space-y-4 p-4">
             <div className="grid gap-3 sm:grid-cols-3">
@@ -1426,6 +1457,7 @@ export default function PeriodPlanningPanel({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       <div className="bb-panel">

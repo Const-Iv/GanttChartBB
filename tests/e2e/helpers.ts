@@ -155,7 +155,7 @@ const authenticateQaPageContext = async (page: Page) => {
 const authenticateQaPageIfNeeded = async (page: Page) => {
   const loginScreen = page.getByTestId("auth-login-screen");
   const authenticatedControl = page.getByTestId("auth-logout");
-  const projectsHeading = page.getByRole("heading", { name: "Проекты" });
+  const projectsHeading = page.getByRole("heading", { name: "Проекты", exact: true });
   const projectApp = page.getByTestId("project-app-ready");
   await expect.poll(async () => {
     const visibility = await Promise.all([
@@ -220,7 +220,7 @@ export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandl
   });
   await page.goto("/gant/", { waitUntil: "domcontentloaded" });
   await authenticateQaPageIfNeeded(page);
-  await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
   const projectName = createQaProjectName();
   const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
   if (!createButton) {
@@ -458,7 +458,7 @@ export const openTimelineTab = async (page: Page) => {
 
 export const openBudgetTab = async (page: Page) => {
   await openProjectTab(page, "budget");
-  await expect(page.getByRole("heading", { name: "Budget" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Бюджет", exact: true })).toBeVisible();
 };
 
 export const uploadCsvToHiddenInput = async (

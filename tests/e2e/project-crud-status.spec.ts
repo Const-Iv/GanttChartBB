@@ -23,7 +23,7 @@ test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ 
     await expect(page.getByTestId("project-panel-gantt")).toBeVisible({ timeout: 30_000 });
 
     await page.goto("/gant/", { waitUntil: "networkidle" });
-    await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
 
     const rowSelector = getProjectRowById(projectId);
     const row = page.locator(rowSelector).first();
@@ -41,7 +41,7 @@ test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ 
     await page.getByRole("button", { name: "Подтвердить" }).click();
     await expect.poll(async () => row.getByLabel("Статус проекта").isChecked()).toBe(false);
 
-    await page.getByLabel("Фильтр по статусу").selectOption("archived");
+    await page.getByLabel("Фильтр по статусу", { exact: true }).selectOption("archived");
     await expect(row).toBeVisible({ timeout: 15_000 });
 
     const deleteButton = row.locator("button[title='Удалить проект']").first();
@@ -78,7 +78,7 @@ test("Project open smoke: read-only open does not save state", async ({ page, re
     await page.waitForTimeout(1_500);
 
     await page.goto("/gant/", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
     await page.waitForTimeout(500);
 
     expect(stateWriteRequests).toEqual([]);

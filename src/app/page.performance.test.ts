@@ -87,7 +87,7 @@ describe("app page performance contracts", () => {
     const source = pageSource();
     const keyMetricsBlock = source.slice(
       source.indexOf('data-testid="key-metrics-analysis"'),
-      source.indexOf("Bottleneck-анализ")
+      source.indexOf("<WeeklyReportPanel")
     );
 
     expectSourceToInclude(keyMetricsBlock, 'data-testid="key-metrics-table-container"');

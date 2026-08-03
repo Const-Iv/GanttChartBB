@@ -74,6 +74,7 @@ describe("qa-e2e-isolated helpers", () => {
   it("resolves spec files by mode", () => {
     expect(resolveSpecFiles("smoke")).toEqual([
       "tests/e2e/auth.spec.ts",
+      "tests/e2e/design-polish.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ]);
@@ -99,6 +100,7 @@ describe("qa-e2e-isolated helpers", () => {
       backendOrigin: "http://127.0.0.1:4101",
       frontendPort: 3101,
       backendPort: 4101,
+      qaDistKey: "smoke-1785508649620-56671",
       parentEnv: {},
     });
 
@@ -108,6 +110,7 @@ describe("qa-e2e-isolated helpers", () => {
     expect(env.QA_BACKEND_ORIGIN).toBe("http://127.0.0.1:4101");
     expect(env.QA_FRONTEND_PORT).toBe("3101");
     expect(env.QA_BACKEND_PORT).toBe("4101");
+    expect(env.QA_E2E_DIST_KEY).toBe("smoke-1785508649620-56671");
     expect(env.NEXT_PUBLIC_API_URL).toBe("http://127.0.0.1:4101");
     expect(env.AUTH_ENABLED).toBe("1");
     expect(env.AUTH_USERS_JSON).toContain("qa-owner");

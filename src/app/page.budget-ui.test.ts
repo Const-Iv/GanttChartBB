@@ -389,4 +389,44 @@ describe("Budget tab UI contracts", () => {
     expect(tasksStepSource.match(new RegExp(collisionWarning, "g"))).toHaveLength(1);
     expect(tasksStepSource.match(new RegExp(reviewWarning, "g"))).toHaveLength(1);
   });
+
+  it("stacks the Budget toolbar on narrow screens and restores one row at xl", () => {
+    const source = pageSource();
+    const toolbarIndex = source.indexOf('data-testid="budget-toolbar"');
+    const headingIndex = source.indexOf(">Бюджет</h3>", toolbarIndex);
+    const actionsIndex = source.indexOf('data-testid="budget-toolbar-actions"', toolbarIndex);
+    const helperIndex = source.indexOf('data-testid="budget-toolbar-helper"', toolbarIndex);
+
+    expect(toolbarIndex).toBeGreaterThanOrEqual(0);
+    expect(source.slice(toolbarIndex - 160, toolbarIndex)).toContain("grid-cols-1");
+    expect(source.slice(toolbarIndex - 160, toolbarIndex)).toContain("xl:grid-cols-[auto_auto_minmax(0,1fr)]");
+    expect(headingIndex).toBeGreaterThan(toolbarIndex);
+    expect(actionsIndex).toBeGreaterThan(headingIndex);
+    expect(helperIndex).toBeGreaterThan(actionsIndex);
+    expect(source.slice(helperIndex - 160, helperIndex)).toContain("w-full");
+    expect(source.slice(helperIndex - 160, helperIndex)).toContain("xl:whitespace-nowrap");
+  });
+
+  it("provides a heading, explanation and contextual action in Budget empty states", () => {
+    const source = pageSource();
+
+    expect(source).toContain('data-testid="payment-reconciliation-empty-state"');
+    expect(source).toContain("Сверять пока нечего");
+    expect(source).toContain("Импортировать Time Doctor");
+    expect(source).toContain('data-testid="budget-assignments-empty-state"');
+    expect(source).toContain("Нет назначений для расчёта бюджета");
+    expect(source).toContain("Перейти в Гант");
+  });
+
+  it("uses Russian labels for the selected project actions", () => {
+    const source = pageSource();
+
+    expect(source).toContain("Подключить Time Doctor");
+    expect(source).toContain("<span>Сохранить</span>");
+    expect(source).toContain("<span>Загрузить</span>");
+    expect(source).toContain("Сценарии");
+    expect(source).not.toContain("Connect Time Doctor");
+    expect(source).not.toContain("<span>Save</span>");
+    expect(source).not.toContain("<span>Load</span>");
+  });
 });

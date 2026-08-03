@@ -2501,6 +2501,7 @@ function ProjectApp() {
     deltaDays: number;
   } | null>(null);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
+  const projectTabsRef = useRef<HTMLDivElement>(null);
   const ganttTimelineStartRef = useRef<HTMLDivElement>(null);
   const segmentClickCandidateRef = useRef<{
     taskId: string;
@@ -2686,6 +2687,14 @@ function ProjectApp() {
     { id: "planning", label: "Планирование" },
     { id: "analytics", label: "Аналитика" },
   ] as const;
+
+  useEffect(() => {
+    const activeTabButton = projectTabsRef.current?.querySelector<HTMLElement>(
+      `[data-testid="project-tab-${activeTab}"]`
+    );
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    activeTabButton?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest", inline: "center" });
+  }, [activeTab]);
   const timelineSortOptions: Array<{ value: TimelineSortMode; label: string }> = [
     { value: "gantt", label: "Старт -> финиш -> Гант" },
     { value: "assignee_asc", label: "Сотрудник (А-Я)" },
@@ -20860,6 +20869,370 @@ function ProjectApp() {
 
   return (
     <div className="flex h-screen flex-col bg-white overflow-hidden" data-testid="project-app-ready">
+      <div className="contents bb-design-scope" data-testid="project-app-shell">
+      {/* Top Application Header */}
+      <header
+        key="project-header"
+        className="bb-app-header order-10 relative z-30 flex shrink-0 flex-col gap-1.5 overflow-visible px-3 py-1.5 xl:px-4"
+      >
+        <div
+          className="flex w-full min-w-0 flex-col gap-2 md:grid md:grid-cols-[216px_minmax(0,1fr)] md:items-center md:gap-x-2"
+          data-testid="project-header-primary-row"
+        >
+          <div
+            className="grid min-h-[38px] min-w-0 grid-cols-[28px_minmax(0,1fr)_28px] items-center"
+            data-testid="project-header-logo-slot"
+          >
+            <a
+              href={withBasePath("/")}
+              onMouseDown={stopMouseDown}
+              className="col-start-1 flex h-7 w-7 items-center justify-center rounded-md border border-brand-gray/80 bg-white text-brand-black/70 transition-colors hover:bg-surface-muted hover:text-brand-black"
+              title="Все проекты"
+              aria-label="Все проекты"
+              data-testid="project-header-projects-link"
+            >
+              <Folders className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <Image
+              src={withBasePath("/logo-bb.png")}
+              alt="Business Booster Logo"
+              width={100}
+              height={45}
+              priority
+              className="col-start-2 h-auto w-[82px] justify-self-center object-contain lg:w-[100px]"
+            />
+            <span aria-hidden="true" className="col-start-3 h-7 w-7" />
+          </div>
+          <div className="flex w-full min-w-0 flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-stretch" data-testid="project-header-navigation-group">
+            <div ref={projectTabsRef} className={`${segmentedShellClassName} w-full min-w-0 flex-nowrap overflow-x-auto lg:h-[38px]`} data-testid="project-header-tabs">
+            {mainTabs.map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                data-testid={`project-tab-${tab.id}`}
+                aria-pressed={
+                  tab.id === "dict"
+                    ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
+                    : activeTab === tab.id
+                }
+                className={`${segmentedButtonBaseClassName} ${
+                  (tab.id === "dict"
+                    ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
+                    : activeTab === tab.id)
+                    ? segmentedButtonActiveClassName
+                    : segmentedButtonIdleClassName
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+            </div>
+            <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 lg:h-[38px] lg:w-full" data-testid="project-header-control-group">
+              <div className={`${segmentedShellClassName} lg:h-full lg:w-full`}>
+                <button
+                  type="button"
+                  onMouseDown={stopMouseDown}
+                  onClick={openSaveDialog}
+                  disabled={isProjectArchived || isActionBusy("header-open-save-dialog")}
+                  aria-busy={isActionBusy("header-open-save-dialog")}
+                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-save-dialog"))}`}
+                >
+                  {renderBusySpinner(isActionBusy("header-open-save-dialog"))}
+                  <span>Сохранить</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={stopMouseDown}
+                  onClick={openLoadDialog}
+                  disabled={isProjectArchived || isActionBusy("header-open-load-dialog")}
+                  aria-busy={isActionBusy("header-open-load-dialog")}
+                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-load-dialog"))}`}
+                >
+                  {renderBusySpinner(isActionBusy("header-open-load-dialog"))}
+                  <span>Загрузить</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={stopMouseDown}
+                  onClick={() => setActiveTab("scenarios")}
+                  className={`${segmentedButtonBaseClassName} ${activeTab === "scenarios" ? segmentedButtonActiveClassName : segmentedButtonIdleClassName}`}
+                >
+                  Сценарии
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          className="flex w-full min-w-0 flex-col gap-2 md:grid md:grid-cols-[216px_minmax(0,1fr)] md:items-center md:gap-x-2"
+          data-testid="project-header-secondary-row"
+        >
+          <div className="flex min-w-0 items-center" data-testid="project-header-project-identity">
+            {/* Editable Project Name */}
+            {editingProjectName ? (
+              <ResponsiveInput
+                type="text"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                disabled={isProjectArchived}
+                onBlur={(event) => {
+                  const nextProjectName = event.currentTarget.value.trim()
+                    ? event.currentTarget.value
+                    : "Разработка нового ББ";
+                  setProjectName(nextProjectName);
+                  setEditingProjectName(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
+                autoFocus
+                className="w-full min-w-0 truncate border-b-2 border-brand-yellow bg-transparent px-1 text-center text-lg font-semibold leading-tight text-brand-black focus:outline-none"
+              />
+            ) : (
+              <button
+                onClick={() => setEditingProjectName(true)}
+                disabled={isProjectArchived}
+                title={
+                  isProjectArchived
+                    ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
+                    : projectName
+                }
+                className="w-full min-w-0 truncate text-center text-lg font-semibold leading-tight text-brand-black transition-colors hover:text-brand-yellow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-brand-black"
+              >
+                {projectName}
+              </button>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-stretch" data-testid="project-header-status-group">
+            <div
+              className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-brand-gray/80 bg-white p-1 lg:h-[38px] lg:w-full"
+              data-testid="project-header-date-group"
+            >
+            <button
+              onClick={recalculateProjectNow}
+              disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
+              aria-busy={isActionBusy("project-rollup-recalculate")}
+              aria-label={
+                projectCalculationState.status === "fresh"
+                  ? "Расчёт актуален"
+                  : "Пересчитать расчёт проекта"
+              }
+              data-testid="project-header-recalculate"
+              data-calculation-status={projectCalculationState.status}
+              className={`flex h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                projectCalculationState.status === "fresh"
+                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                  : projectCalculationState.status === "error"
+                    ? "bg-red-100 text-red-700 hover:bg-red-200"
+                    : "bg-brand-black text-white hover:bg-brand-black/85"
+              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
+              title={
+                projectCalculationState.status === "fresh"
+                  ? "Расчёт проекта актуален"
+                  : projectCalculationState.status === "error"
+                    ? "Последний пересчёт не завершён. Повторить"
+                    : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
+              }
+            >
+              {isActionBusy("project-rollup-recalculate") ? (
+                <>
+                  {renderBusySpinner(true)}
+                  <span>Пересчитываю…</span>
+                </>
+              ) : projectCalculationState.status === "fresh" ? (
+                <>
+                  <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />
+                  <span>Расчёт актуален</span>
+                </>
+              ) : projectCalculationState.status === "error" ? (
+                <span>Не обновлено · Повторить</span>
+              ) : (
+                <span>↻ Обновить</span>
+              )}
+            </button>
+            <div className="relative shrink-0">
+              <button
+                ref={datePickerTriggerRef}
+                onMouseDown={stopMouseDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProjectDatePicker();
+                }}
+                disabled={isProjectArchived}
+                title={
+                  isProjectArchived
+                    ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
+                    : "Изменить старт проекта"
+                }
+                className="flex h-7 items-center gap-1.5 rounded px-2.5 transition-colors hover:bg-brand-yellow/15 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+              >
+                <Calendar className="w-3.5 h-3.5 text-brand-black/55" />
+                <span className="text-xs font-medium text-brand-black/60">
+                  Старт:
+                </span>
+                <span className="text-xs font-semibold text-brand-black">
+                  {projectStartDate ? formatLongDate(projectStartDate) : "—"}
+                </span>
+              </button>
+
+              {showDatePicker && projectDateMenuPosition && createPortal(
+                <CalendarPopover
+                  ref={datePickerRef}
+                  onMouseDown={stopMouseDown}
+                  calendarDate={calendarDate}
+                  rows={calendarRows}
+                  selectedDate={projectStartDate}
+                  onPrevMonth={prevMonth}
+                  onNextMonth={nextMonth}
+                  onSelectDate={selectDate}
+                  actions={[
+                    {
+                      id: "project-today",
+                      label: "Сегодня",
+                      onClick: () => {
+                        const today = new Date();
+                        requestProjectStartDateChange(
+                          new Date(today.getFullYear(), today.getMonth(), today.getDate())
+                        );
+                      },
+                    },
+                  ]}
+                  style={{ top: projectDateMenuPosition.top, left: projectDateMenuPosition.left }}
+                  dayKeyPrefix="project-start"
+                />,
+                document.body
+              )}
+            </div>
+            <div
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded bg-red-50 px-2.5"
+              data-testid="project-header-deadline"
+            >
+              <Calendar className="w-3.5 h-3.5 text-red-600" />
+              <span className="text-xs font-medium text-red-600">
+                Дедлайн:
+              </span>
+              <span className="text-xs font-semibold text-red-700">
+                {projectHeaderMetricEnvelopeIsFresh && projectRollup.deadlineDate
+                  ? formatLongDate(projectRollup.deadlineDate)
+                  : "—"}
+              </span>
+            </div>
+          </div>
+          <div
+            data-testid="project-header-progress-summary"
+            className={`grid h-[38px] w-full max-w-[208px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_84px] items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs lg:max-w-[260px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px] ${
+              !projectHeaderMetricEnvelopeIsFresh || projectProgressDelta.status === "unknown"
+                ? "bg-white text-brand-black"
+                : projectProgressDelta.status === "behind"
+                ? "bg-red-50 text-red-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+            }`}
+            title={
+              !projectHeaderMetricEnvelopeIsFresh
+                ? "KPI обновляются"
+                : projectProgressDelta.elapsedPercent === null
+                  ? "Календарный прогресс недоступен без дедлайна проекта"
+                  : "Рабочий прогресс считается по плановым часам"
+            }
+          >
+            <div className="min-w-0 px-2 leading-none">
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Прогресс</div>
+              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
+                {projectHeaderMetricEnvelopeIsFresh
+                  ? formatProgressPercent(projectProgressDelta.workProgressPercent)
+                  : "—"}
+              </div>
+            </div>
+            <div className="min-w-0 px-2 leading-none">
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Время</div>
+              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
+                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.elapsedPercent !== null
+                  ? formatProgressPercent(projectProgressDelta.elapsedPercent)
+                  : "—"}
+              </div>
+            </div>
+            <div className="min-w-0 px-2 leading-none">
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Дельта</div>
+              <div
+                className={`mt-0.5 flex min-w-0 items-baseline gap-1 text-xs font-semibold leading-none ${
+                  projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "behind"
+                    ? "text-red-700"
+                    : projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "ahead"
+                    ? "text-emerald-700"
+                    : "text-brand-black"
+                }`}
+              >
+                <span
+                  data-testid="project-header-progress-delta-value"
+                  className="shrink-0 whitespace-nowrap tabular-nums"
+                >
+                  {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.deltaPercent !== null
+                    ? formatProgressDelta(projectProgressDelta.deltaPercent)
+                    : "—"}
+                </span>
+                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status !== "unknown" && (
+                  <span className="hidden shrink-0 text-[8px] leading-none lg:inline">
+                    {projectProgressDelta.status === "behind" ? "отст." : "ок"}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          {isProjectArchived && (
+            <div className="flex shrink-0 items-center gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1">
+              <span className="text-[11px] font-semibold text-red-700">
+                Проект в архиве (только просмотр)
+              </span>
+            </div>
+          )}
+          {workspaceSaveStatus !== "saved" && (
+            <div
+              className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
+                workspaceSaveStatus === "error" || workspaceSaveStatus === "conflict"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+              }`}
+              data-testid="workspace-save-status"
+              data-save-status={workspaceSaveStatus}
+              title={workspaceSaveError || `Business revision ${projectRevisionRef.current}`}
+            >
+              <span>
+                {workspaceSaveStatus === "saving"
+                  ? "Сохранение…"
+                  : workspaceSaveStatus === "dirty"
+                    ? "Есть изменения"
+                    : workspaceSaveStatus === "conflict"
+                      ? "Конфликт версии"
+                      : "Не сохранено"}
+              </span>
+              {workspaceSaveStatus === "error" && (
+                <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
+                  Повторить
+                </button>
+              )}
+              {workspaceSaveStatus === "conflict" && (
+                <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>
+                  Перезагрузить
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        </div>
+      </header>
+      <main
+        key="project-main-content"
+        className={`order-40 flex flex-col min-h-0 ${
+          (activeTab === "scenarios" || activeTab === "gantt" || activeTab === "timeline")
+            ? "flex-1"
+            : ""
+        } ${
+          isProjectArchived ? "pointer-events-none select-none" : ""
+        }`}
+      >
       {epicCreationDialog && createPortal(
         <EpicCreationDialog
           draft={epicCreationDialog.draft}
@@ -20959,7 +21332,7 @@ function ProjectApp() {
                 Подтверждаете удаление?
               </div>
             )}
-            
+
             {/* Информация о подзадачах */}
             {taskToDelete.isParent && getChildrenCount(taskToDelete.id) > 0 && (
               <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4">
@@ -20995,7 +21368,7 @@ function ProjectApp() {
             {/* Предупреждение о зависимостях */}
             {getDependentTasks(taskToDelete.id).length > 0 && (
               <p className="text-sm text-red-600 mb-4">
-                ⚠️ Внимание: {getDependentTasks(taskToDelete.id).length} задач(и) зависят от этой задачи. 
+                ⚠️ Внимание: {getDependentTasks(taskToDelete.id).length} задач(и) зависят от этой задачи.
                 Перед удалением нужно будет выбрать, связать цепочку дальше или удалить эти зависимости.
               </p>
             )}
@@ -21003,14 +21376,14 @@ function ProjectApp() {
             {/* Обычные кнопки для задач без подзадач */}
             {(!taskToDelete.isParent || getChildrenCount(taskToDelete.id) === 0) && (
               <div className="flex gap-3 justify-end mt-4">
-                <button 
-                  onClick={() => setTaskToDelete(null)} 
+                <button
+                  onClick={() => setTaskToDelete(null)}
                   className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors"
                 >
                   Отменить
                 </button>
-                <button 
-                  onClick={() => deleteTask(taskToDelete.id)} 
+                <button
+                  onClick={() => deleteTask(taskToDelete.id)}
                   className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
                 >
                   Удалить
@@ -25248,9 +25621,12 @@ function ProjectApp() {
           data-project-panel="budget"
         >
           <div className="space-y-4 p-4 xl:p-6">
-            <div className="flex items-center justify-between gap-4">
+            <div
+              className="grid grid-cols-1 gap-2 xl:grid-cols-[auto_auto_minmax(0,1fr)] xl:items-center xl:gap-3"
+              data-testid="budget-toolbar"
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
+                <h3 className="text-sm font-semibold text-brand-black">Бюджет</h3>
                 <div className="flex items-center gap-1.5 text-[10px] text-brand-black/55">
                   <span>Срез на</span>
                   <InlineDatePicker
@@ -25278,7 +25654,7 @@ function ProjectApp() {
                   />
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap" data-testid="budget-toolbar-actions">
                 <input
                   ref={paymentFileInputRef}
                   type="file"
@@ -25322,13 +25698,16 @@ function ProjectApp() {
                   {timeDoctorConnectReportLoading && (
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
-                  Connect Time Doctor
+                  Подключить Time Doctor
                 </button>
-                <span className="text-[10px] text-brand-black/60">
-                  Начислено считается по фактическим часам и ставкам на дату, выплачено — по карточкам выплат и CSV{" "}
-                  <span className="font-medium text-brand-black">Сумма в дол</span>
-                </span>
               </div>
+              <p
+                className="w-full text-[10px] leading-4 text-brand-black/60 xl:w-auto xl:whitespace-nowrap"
+                data-testid="budget-toolbar-helper"
+              >
+                Начислено считается по фактическим часам и ставкам на дату, выплачено — по карточкам выплат и CSV{" "}
+                <span className="font-medium text-brand-black">Сумма в дол</span>
+              </p>
             </div>
 
             <div
@@ -25680,7 +26059,26 @@ function ProjectApp() {
               <div className="px-4 py-2 text-[10px] text-brand-black/60 border-b border-brand-gray/60">
                 Положительное сальдо означает долг проекта перед сотрудником. Отрицательное — переплату относительно начисленного.
               </div>
-              <div className="overflow-x-auto">
+              <div className="divide-y divide-brand-gray/60 md:hidden" data-testid="payment-reconciliation-mobile-list">
+                {filteredPaymentReconciliation.rows.map((row) => (
+                  <div key={row.resourceId} className="px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 truncate font-semibold text-brand-black">{row.resourceName}</span>
+                      <span className="shrink-0 tabular-nums text-brand-black">{formatMoney(row.deltaAmount)}</span>
+                    </div>
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-brand-black/60">Детали</summary>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-brand-black/70">
+                        <dt>Факт</dt><dd className="text-right tabular-nums">{formatHoursValue(row.actualHours)}</dd>
+                        <dt>Начислено</dt><dd className="text-right tabular-nums">{formatMoney(row.accruedAmount)}</dd>
+                        <dt>Выплачено</dt><dd className="text-right tabular-nums">{formatMoney(row.paidAmount)}</dd>
+                        <dt>Платежей</dt><dd className="text-right tabular-nums">{row.paymentCount}</dd>
+                      </dl>
+                    </details>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-brand-gray/60 bg-surface-muted/50">
@@ -25721,10 +26119,44 @@ function ProjectApp() {
                     ))}
                     {filteredPaymentReconciliation.rows.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
-                          {paymentReconciliationDateRange
-                            ? "Нет данных для сверки выплат в выбранном периоде"
-                            : "Пока нет данных для сверки выплат"}
+                        <td colSpan={6} className="px-3 py-8 text-center">
+                          <div
+                            className="mx-auto flex max-w-lg flex-col items-center gap-2"
+                            data-testid="payment-reconciliation-empty-state"
+                          >
+                            <div className="text-xs font-semibold text-brand-black">
+                              {paymentReconciliationDateRange
+                                ? "Нет данных в выбранном периоде"
+                                : "Сверять пока нечего"}
+                            </div>
+                            <p className="text-[10px] leading-4 text-brand-black/60">
+                              {paymentReconciliationDateRange
+                                ? "Сбросьте период, чтобы проверить все доступные начисления и выплаты."
+                                : "Импортируйте часы из Time Doctor, чтобы сопоставить начисления и выплаты."}
+                            </p>
+                            {paymentReconciliationDateRange ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaymentReconciliationPeriodMode("all");
+                                  setPaymentReconciliationPeriodId("");
+                                  setPaymentReconciliationStartDate(null);
+                                  setPaymentReconciliationEndDate(null);
+                                }}
+                                className="rounded border border-brand-gray bg-white px-3 py-1.5 text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
+                              >
+                                Показать весь период
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => timeDoctorFileInputRef.current?.click()}
+                                className="rounded border border-brand-yellow bg-brand-yellow/20 px-3 py-1.5 text-[10px] font-semibold text-brand-black hover:bg-brand-yellow/35"
+                              >
+                                Импортировать Time Doctor
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )}
@@ -25737,7 +26169,26 @@ function ProjectApp() {
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 Детализация начисления по назначениям
               </div>
-              <div className="overflow-x-auto">
+              <div className="divide-y divide-brand-gray/60 md:hidden" data-testid="budget-assignments-mobile-list">
+                {visibleBudgetDetailRows.map((row) => (
+                  <div key={`${row.task.id}-${row.resource.id}`} className="px-3 py-2 text-xs">
+                    <div className="font-semibold text-brand-black">{row.task.name}</div>
+                    <div className="mt-0.5 text-xs text-brand-black/60">{getResourceDisplayName(row.resource)}</div>
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-brand-black/60">Все значения</summary>
+                      <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                        {budgetDetailColumns.map((column) => (
+                          <React.Fragment key={`${row.task.id}-${row.resource.id}-${column.key}-mobile`}>
+                            <dt className="text-brand-black/55">{column.label}</dt>
+                            <dd className="text-right text-brand-black">{column.render(row)}</dd>
+                          </React.Fragment>
+                        ))}
+                      </dl>
+                    </details>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-xs">
                   {renderTableHead("budgetAssignments", budgetDetailColumns)}
                   <tbody>
@@ -25778,8 +26229,25 @@ function ProjectApp() {
                     ))}
                     {budgetDetailGroups.length === 0 && (
                       <tr>
-                        <td colSpan={budgetDetailColumns.length} className="px-3 py-4 text-center text-brand-black/40">
-                          Нет назначений для расчета бюджета
+                        <td colSpan={budgetDetailColumns.length} className="px-3 py-8 text-center">
+                          <div
+                            className="mx-auto flex max-w-lg flex-col items-center gap-2"
+                            data-testid="budget-assignments-empty-state"
+                          >
+                            <div className="text-xs font-semibold text-brand-black">
+                              Нет назначений для расчёта бюджета
+                            </div>
+                            <p className="text-[10px] leading-4 text-brand-black/60">
+                              Назначьте исполнителя на задачу, чтобы увидеть часы, ставку и начисление.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab("gantt")}
+                              className="rounded border border-brand-gray bg-white px-3 py-1.5 text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
+                            >
+                              Перейти в Гант
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     )}
@@ -25849,142 +26317,30 @@ function ProjectApp() {
 
             {renderPeriodAutoReportPanel()}
 
-            <div className="bb-panel" data-testid="key-metrics-analysis">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>Анализ ключевых метрик</span>
-                  <span
-                    className={`rounded px-2 py-0.5 text-[10px] font-medium ${
-                      projectCalculationState.status === "fresh"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : projectCalculationState.status === "error"
-                          ? "bg-red-100 text-red-700"
-                          : "bg-amber-100 text-amber-800"
-                    }`}
-                    data-testid="key-metrics-calculation-status"
-                    data-calculation-status={projectCalculationState.status}
-                  >
-                    {projectCalculationState.status === "fresh"
-                      ? "Расчёт актуален"
-                      : projectCalculationState.status === "computing"
-                        ? "Пересчитываю…"
-                        : projectCalculationState.status === "error"
-                          ? "Не обновлено · Повторить"
-                          : "Показан последний расчёт · Обновить"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {projectCalculationState.status === "error" && (
-                    <button
-                      type="button"
-                      onClick={recalculateProjectNow}
-                      className="text-[10px] font-semibold text-red-700 underline"
-                    >
-                      Повторить
-                    </button>
-                  )}
-                  <label className="flex items-center gap-2 text-[10px] font-normal">
-                    <span className="text-brand-black/60">Период</span>
-                    <select
-                      data-testid="key-metrics-period-kind"
-                      value={keyMetricsPeriodKind}
-                      onChange={(event) =>
-                        setKeyMetricsPeriodKind(parseKeyMetricsPeriodKind(event.target.value, keyMetricsPeriodKind))
-                      }
-                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                    >
-                      <option value="week">Недели</option>
-                      <option value="cycle">Циклы</option>
-                      <option value="quarter">Кварталы</option>
-                    </select>
-                  </label>
+            <section
+              className="grid grid-cols-2 gap-2 lg:grid-cols-4"
+              aria-label="Ключевые выводы аналитики"
+              data-testid="analytics-decision-summary"
+            >
+              <div className="bb-kpi-card px-3 py-2">
+                <div className="bb-kpi-label">Критический путь</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">{criticalPathStats.criticalCount} задач</div>
+              </div>
+              <div className="bb-kpi-card px-3 py-2">
+                <div className="bb-kpi-label">Длина проекта</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">
+                  {criticalPathStats.projectLengthDays === null ? "—" : `${criticalPathStats.projectLengthDays} дн.`}
                 </div>
               </div>
-              <div className="p-3" data-testid="key-metrics-table-container">
-                <table className="w-full table-fixed border-separate border-spacing-0 text-[11px] leading-tight tabular-nums">
-                  <colgroup>
-                    <col className="w-[14%]" />
-                    <col className="w-[15%]" />
-                    <col className="w-[15%]" />
-                    <col className="w-[5%]" />
-                    <col className="w-[7%]" />
-                    <col className="w-[5%]" />
-                    <col className="w-[9%]" />
-                    <col className="w-[5%]" />
-                    <col className="w-[7%]" />
-                    <col className="w-[5%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[5%]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="bg-surface-muted text-brand-black">
-                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Период</th>
-                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Даты</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Доля объёма</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Бюджет</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Часы</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Стоимость 1%</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Средняя ставка</th>
-                    </tr>
-                    <tr className="border-b border-brand-gray/60 bg-white text-brand-black/70">
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <React.Fragment key={`key-metrics-plan-fact-${index}`}>
-                          <th className="border-b border-l border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">План</th>
-                          <th className="border-b border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">Факт</th>
-                        </React.Fragment>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {keyMetricsRows.map((row) => (
-                      <tr key={row.periodId} className="border-b border-brand-gray/60 bg-white">
-                        <td className="px-1.5 py-2 font-medium text-brand-black">{row.periodLabel}</td>
-                        <td className="px-1.5 py-2 text-brand-black/70">
-                          {formatShortDateWithYear(row.startDate)} — {formatShortDateWithYear(row.endDate)}
-                        </td>
-                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricProgress(row.plannedProgressStart, row.plannedProgressEnd, row.plannedProgressDelta)}
-                        </td>
-                        <td className="px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricProgress(row.actualProgressStart, row.actualProgressEnd, row.actualProgressDelta)}
-                        </td>
-                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricBudget(row.plannedCost)}
-                        </td>
-                        <td className="px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricBudget(row.actualCost)}
-                        </td>
-                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricHours(row.plannedHours)}
-                        </td>
-                        <td className="px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricHours(row.actualHours)}
-                        </td>
-                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricCostPerPercent(row.plannedCostPer1Percent)}
-                        </td>
-                        <td className="px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricCostPerPercent(row.actualCostPer1Percent)}
-                        </td>
-                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricRate(row.plannedAverageRate)}
-                        </td>
-                        <td className="px-1.5 py-2 text-right text-brand-black/70">
-                          {formatKeyMetricRate(row.actualAverageRate)}
-                        </td>
-                      </tr>
-                    ))}
-                    {keyMetricsRows.length === 0 && (
-                      <tr>
-                        <td colSpan={12} className="px-3 py-4 text-center text-brand-black/40">
-                          Нет отчетных периодов выбранного типа.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+              <div className="bb-kpi-card px-3 py-2">
+                <div className="bb-kpi-label">Узкие места</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">{bottleneckAnalysis.cpRows.length}</div>
               </div>
-            </div>
+              <div className="bb-kpi-card px-3 py-2">
+                <div className="bb-kpi-label">Риски дедлайна</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">{bottleneckAnalysis.deadlineImpactRows.length}</div>
+              </div>
+            </section>
 
             <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -26226,6 +26582,168 @@ function ProjectApp() {
                 </div>
               </div>
             </div>
+
+            <details className="group" open data-testid="analytics-evidence-layer">
+              <summary className="mb-2 cursor-pointer text-xs font-semibold text-brand-black">
+                Полные данные ключевых метрик
+              </summary>
+              <div className="bb-panel" data-testid="key-metrics-analysis">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Анализ ключевых метрик</span>
+                  <span
+                    className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                      projectCalculationState.status === "fresh"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : projectCalculationState.status === "error"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                    data-testid="key-metrics-calculation-status"
+                    data-calculation-status={projectCalculationState.status}
+                  >
+                    {projectCalculationState.status === "fresh"
+                      ? "Расчёт актуален"
+                      : projectCalculationState.status === "computing"
+                        ? "Пересчитываю…"
+                        : projectCalculationState.status === "error"
+                          ? "Не обновлено · Повторить"
+                          : "Показан последний расчёт · Обновить"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {projectCalculationState.status === "error" && (
+                    <button
+                      type="button"
+                      onClick={recalculateProjectNow}
+                      className="text-[10px] font-semibold text-red-700 underline"
+                    >
+                      Повторить
+                    </button>
+                  )}
+                  <label className="flex items-center gap-2 text-[10px] font-normal">
+                    <span className="text-brand-black/60">Период</span>
+                    <select
+                      data-testid="key-metrics-period-kind"
+                      value={keyMetricsPeriodKind}
+                      onChange={(event) =>
+                        setKeyMetricsPeriodKind(parseKeyMetricsPeriodKind(event.target.value, keyMetricsPeriodKind))
+                      }
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                    >
+                      <option value="week">Недели</option>
+                      <option value="cycle">Циклы</option>
+                      <option value="quarter">Кварталы</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div className="p-3" data-testid="key-metrics-table-container">
+                <div className="divide-y divide-brand-gray/60 md:hidden" data-testid="key-metrics-mobile-list">
+                  {keyMetricsRows.map((row) => (
+                    <div key={`${row.periodId}-mobile`} className="py-2 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold text-brand-black">{row.periodLabel}</span>
+                        <span className="tabular-nums text-brand-black/70">{formatKeyMetricProgress(row.actualProgressStart, row.actualProgressEnd, row.actualProgressDelta)}</span>
+                      </div>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-brand-black/60">Все метрики</summary>
+                        <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs text-brand-black/70">
+                          <dt>Даты</dt><dd>{formatShortDateWithYear(row.startDate)} — {formatShortDateWithYear(row.endDate)}</dd>
+                          <dt>Бюджет, план / факт</dt><dd>{formatKeyMetricBudget(row.plannedCost)} / {formatKeyMetricBudget(row.actualCost)}</dd>
+                          <dt>Часы, план / факт</dt><dd>{formatKeyMetricHours(row.plannedHours)} / {formatKeyMetricHours(row.actualHours)}</dd>
+                          <dt>Стоимость 1%, план / факт</dt><dd>{formatKeyMetricCostPerPercent(row.plannedCostPer1Percent)} / {formatKeyMetricCostPerPercent(row.actualCostPer1Percent)}</dd>
+                          <dt>Ставка, план / факт</dt><dd>{formatKeyMetricRate(row.plannedAverageRate)} / {formatKeyMetricRate(row.actualAverageRate)}</dd>
+                        </dl>
+                      </details>
+                    </div>
+                  ))}
+                </div>
+                <table className="hidden w-full table-fixed border-separate border-spacing-0 text-[11px] leading-tight tabular-nums md:table">
+                  <colgroup>
+                    <col className="w-[14%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[5%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[5%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="bg-surface-muted text-brand-black">
+                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Период</th>
+                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Даты</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Доля объёма</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Бюджет</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Часы</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Стоимость 1%</th>
+                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Средняя ставка</th>
+                    </tr>
+                    <tr className="border-b border-brand-gray/60 bg-white text-brand-black/70">
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <React.Fragment key={`key-metrics-plan-fact-${index}`}>
+                          <th className="border-b border-l border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">План</th>
+                          <th className="border-b border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">Факт</th>
+                        </React.Fragment>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keyMetricsRows.map((row) => (
+                      <tr key={row.periodId} className="border-b border-brand-gray/60 bg-white">
+                        <td className="px-1.5 py-2 font-medium text-brand-black">{row.periodLabel}</td>
+                        <td className="px-1.5 py-2 text-brand-black/70">
+                          {formatShortDateWithYear(row.startDate)} — {formatShortDateWithYear(row.endDate)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricProgress(row.plannedProgressStart, row.plannedProgressEnd, row.plannedProgressDelta)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricProgress(row.actualProgressStart, row.actualProgressEnd, row.actualProgressDelta)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricBudget(row.plannedCost)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricBudget(row.actualCost)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricHours(row.plannedHours)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricHours(row.actualHours)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricCostPerPercent(row.plannedCostPer1Percent)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricCostPerPercent(row.actualCostPer1Percent)}
+                        </td>
+                        <td className="border-l border-brand-gray/40 px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricRate(row.plannedAverageRate)}
+                        </td>
+                        <td className="px-1.5 py-2 text-right text-brand-black/70">
+                          {formatKeyMetricRate(row.actualAverageRate)}
+                        </td>
+                      </tr>
+                    ))}
+                    {keyMetricsRows.length === 0 && (
+                      <tr>
+                        <td colSpan={12} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет отчетных периодов выбранного типа.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            </details>
 
             <WeeklyReportPanel
               projectId={projectId}
@@ -27225,7 +27743,7 @@ function ProjectApp() {
 
       {saveDialogOpen && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg" role="dialog" aria-modal="true" aria-label="Сохранить состояние" data-testid="save-state-dialog">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm font-semibold text-brand-black">Сохранить состояние</span>
               <button
@@ -27260,10 +27778,11 @@ function ProjectApp() {
                 onClick={handleSaveState}
                 disabled={!saveNameDraft.trim() || isActionBusy("dialog-save-state")}
                 aria-busy={isActionBusy("dialog-save-state")}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50${busyButtonClassName(isActionBusy("dialog-save-state"))}`}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-brand-black text-white font-semibold disabled:opacity-50${busyButtonClassName(isActionBusy("dialog-save-state"))}`}
+                data-testid="save-state-submit"
               >
                 {renderBusySpinner(isActionBusy("dialog-save-state"))}
-                <span>Save</span>
+                <span>Сохранить</span>
               </button>
             </div>
             <div className="mt-4 border-t border-brand-gray/60 pt-3">
@@ -27476,7 +27995,7 @@ function ProjectApp() {
                       className={`inline-flex items-center gap-2 px-2 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-load-saved-state:${item.id}`))}`}
                     >
                       {renderBusySpinner(isActionBusy(`dialog-load-saved-state:${item.id}`), "h-3 w-3")}
-                      <span>Load</span>
+                      <span>Загрузить</span>
                     </button>
                     <button
                       type="button"
@@ -27699,365 +28218,13 @@ function ProjectApp() {
                 disabled={!newProjectNameDraft.trim()}
                 className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
               >
-                New
+                Создать
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="contents bb-design-scope" data-testid="project-app-shell">
-      {/* Top Application Header */}
-      <header
-        key="project-header"
-        className="bb-app-header order-10 relative z-30 flex shrink-0 flex-col gap-1.5 overflow-visible px-3 py-1.5 xl:px-4"
-      >
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-          <div className="flex min-w-[220px] flex-1 items-center gap-2" data-testid="project-header-brand-group">
-            <Image
-              src={withBasePath("/logo-bb.png")}
-              alt="Business Booster Logo"
-              width={82}
-              height={37}
-              priority
-              className="flex-shrink-0 object-contain"
-              style={{ width: 82, height: "auto" }}
-            />
-
-            <button
-              type="button"
-              onMouseDown={stopMouseDown}
-              onClick={() => {
-                window.location.href = withBasePath("/");
-              }}
-              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray/80 bg-white text-brand-black/70 transition-colors hover:bg-surface-muted hover:text-brand-black"
-              title="Все проекты"
-              aria-label="Все проекты"
-            >
-              <Folders className="h-3.5 w-3.5" />
-            </button>
-
-            {/* Editable Project Name */}
-            {editingProjectName ? (
-              <ResponsiveInput
-                type="text"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                disabled={isProjectArchived}
-                onBlur={(event) => {
-                  const nextProjectName = event.currentTarget.value.trim()
-                    ? event.currentTarget.value
-                    : "Разработка нового ББ";
-                  setProjectName(nextProjectName);
-                  setEditingProjectName(false);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.currentTarget.blur();
-                  }
-                }}
-                autoFocus
-                className="min-w-0 flex-1 truncate border-b-2 border-brand-yellow bg-transparent px-1 text-lg font-semibold leading-tight text-brand-black focus:outline-none sm:max-w-[340px]"
-              />
-            ) : (
-              <button
-                onClick={() => setEditingProjectName(true)}
-                disabled={isProjectArchived}
-                title={
-                  isProjectArchived
-                    ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
-                    : projectName
-                }
-                className="min-w-0 flex-1 truncate text-left text-lg font-semibold leading-tight text-brand-black transition-colors hover:text-brand-yellow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-brand-black sm:max-w-[340px]"
-              >
-                {projectName}
-              </button>
-            )}
-
-            {isProjectArchived && (
-              <div className="flex shrink-0 items-center gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1">
-                <span className="text-[11px] font-semibold text-red-700">
-                  Проект в архиве (только просмотр)
-                </span>
-              </div>
-            )}
-
-            {workspaceSaveStatus !== "saved" && (
-              <div
-                className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
-                  workspaceSaveStatus === "error" || workspaceSaveStatus === "conflict"
-                    ? "border-red-200 bg-red-50 text-red-700"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
-                }`}
-                data-testid="workspace-save-status"
-                data-save-status={workspaceSaveStatus}
-                title={workspaceSaveError || `Business revision ${projectRevisionRef.current}`}
-              >
-                <span>
-                  {workspaceSaveStatus === "saving"
-                    ? "Сохранение…"
-                    : workspaceSaveStatus === "dirty"
-                      ? "Есть изменения"
-                      : workspaceSaveStatus === "conflict"
-                        ? "Конфликт версии"
-                        : "Не сохранено"}
-                </span>
-                {workspaceSaveStatus === "error" && (
-                  <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
-                    Повторить
-                  </button>
-                )}
-                {workspaceSaveStatus === "conflict" && (
-                  <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>
-                    Перезагрузить
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-          <div
-            className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-brand-gray/80 bg-white p-1"
-            data-testid="project-header-date-group"
-          >
-            <button
-              onClick={recalculateProjectNow}
-              disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
-              aria-busy={isActionBusy("project-rollup-recalculate")}
-              aria-label={
-                projectCalculationState.status === "fresh"
-                  ? "Расчёт актуален"
-                  : "Пересчитать расчёт проекта"
-              }
-              data-testid="project-header-recalculate"
-              data-calculation-status={projectCalculationState.status}
-              className={`flex h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                projectCalculationState.status === "fresh"
-                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                  : projectCalculationState.status === "error"
-                    ? "bg-red-100 text-red-700 hover:bg-red-200"
-                    : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80"
-              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
-              title={
-                projectCalculationState.status === "fresh"
-                  ? "Расчёт проекта актуален"
-                  : projectCalculationState.status === "error"
-                    ? "Последний пересчёт не завершён. Повторить"
-                    : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
-              }
-            >
-              {isActionBusy("project-rollup-recalculate") ? (
-                <>
-                  {renderBusySpinner(true)}
-                  <span>Пересчитываю…</span>
-                </>
-              ) : projectCalculationState.status === "fresh" ? (
-                <>
-                  <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />
-                  <span>Расчёт актуален</span>
-                </>
-              ) : projectCalculationState.status === "error" ? (
-                <span>Не обновлено · Повторить</span>
-              ) : (
-                <span>↻ Обновить</span>
-              )}
-            </button>
-            <div className="relative shrink-0">
-              <button
-                ref={datePickerTriggerRef}
-                onMouseDown={stopMouseDown}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openProjectDatePicker();
-                }}
-                disabled={isProjectArchived}
-                title={
-                  isProjectArchived
-                    ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
-                    : "Изменить старт проекта"
-                }
-                className="flex h-7 items-center gap-1.5 rounded px-2.5 transition-colors hover:bg-brand-yellow/15 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
-              >
-                <Calendar className="w-3.5 h-3.5 text-brand-black/55" />
-                <span className="text-xs font-medium text-brand-black/60">
-                  Старт:
-                </span>
-                <span className="text-xs font-semibold text-brand-black">
-                  {projectStartDate ? formatLongDate(projectStartDate) : "—"}
-                </span>
-              </button>
-
-              {showDatePicker && projectDateMenuPosition && createPortal(
-                <CalendarPopover
-                  ref={datePickerRef}
-                  onMouseDown={stopMouseDown}
-                  calendarDate={calendarDate}
-                  rows={calendarRows}
-                  selectedDate={projectStartDate}
-                  onPrevMonth={prevMonth}
-                  onNextMonth={nextMonth}
-                  onSelectDate={selectDate}
-                  actions={[
-                    {
-                      id: "project-today",
-                      label: "Сегодня",
-                      onClick: () => {
-                        const today = new Date();
-                        requestProjectStartDateChange(
-                          new Date(today.getFullYear(), today.getMonth(), today.getDate())
-                        );
-                      },
-                    },
-                  ]}
-                  style={{ top: projectDateMenuPosition.top, left: projectDateMenuPosition.left }}
-                  dayKeyPrefix="project-start"
-                />,
-                document.body
-              )}
-            </div>
-            <div
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded bg-red-50 px-2.5"
-              data-testid="project-header-deadline"
-            >
-              <Calendar className="w-3.5 h-3.5 text-red-600" />
-              <span className="text-xs font-medium text-red-600">
-                Дедлайн:
-              </span>
-              <span className="text-xs font-semibold text-red-700">
-                {projectHeaderMetricEnvelopeIsFresh && projectRollup.deadlineDate
-                  ? formatLongDate(projectRollup.deadlineDate)
-                  : "—"}
-              </span>
-            </div>
-          </div>
-          <div
-            data-testid="project-header-progress-summary"
-            className={`grid h-7 w-full max-w-[208px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs lg:max-w-[260px] ${
-              !projectHeaderMetricEnvelopeIsFresh || projectProgressDelta.status === "unknown"
-                ? "bg-white text-brand-black"
-                : projectProgressDelta.status === "behind"
-                ? "bg-red-50 text-red-700"
-                : "border-emerald-200 bg-emerald-50 text-emerald-800"
-            }`}
-            title={
-              !projectHeaderMetricEnvelopeIsFresh
-                ? "KPI обновляются"
-                : projectProgressDelta.elapsedPercent === null
-                  ? "Календарный прогресс недоступен без дедлайна проекта"
-                  : "Рабочий прогресс считается по плановым часам"
-            }
-          >
-            <div className="min-w-0 px-2 leading-none">
-              <div className="truncate text-[8px] leading-none text-brand-black/55">Прогресс</div>
-              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
-                {projectHeaderMetricEnvelopeIsFresh
-                  ? formatProgressPercent(projectProgressDelta.workProgressPercent)
-                  : "—"}
-              </div>
-            </div>
-            <div className="min-w-0 px-2 leading-none">
-              <div className="truncate text-[8px] leading-none text-brand-black/55">Время</div>
-              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
-                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.elapsedPercent !== null
-                  ? formatProgressPercent(projectProgressDelta.elapsedPercent)
-                  : "—"}
-              </div>
-            </div>
-            <div className="min-w-0 px-2 leading-none">
-              <div className="truncate text-[8px] leading-none text-brand-black/55">Дельта</div>
-              <div
-                className={`mt-0.5 flex min-w-0 items-baseline gap-1 text-xs font-semibold leading-none ${
-                  projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "behind"
-                    ? "text-red-700"
-                    : projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "ahead"
-                    ? "text-emerald-700"
-                    : "text-brand-black"
-                }`}
-              >
-                <span className="min-w-0 truncate">
-                  {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.deltaPercent !== null
-                    ? formatProgressDelta(projectProgressDelta.deltaPercent)
-                    : "—"}
-                </span>
-                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status !== "unknown" && (
-                  <span className="shrink-0 text-[8px] leading-none">
-                    {projectProgressDelta.status === "behind" ? "отст." : "ок"}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-          <div className={`${segmentedShellClassName} min-w-0 flex-shrink flex-wrap`} data-testid="project-header-tabs">
-          {mainTabs.map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              data-testid={`project-tab-${tab.id}`}
-              aria-pressed={
-                tab.id === "dict"
-                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
-                  : activeTab === tab.id
-              }
-              className={`${segmentedButtonBaseClassName} ${
-                (tab.id === "dict"
-                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
-                  : activeTab === tab.id)
-                  ? segmentedButtonActiveClassName
-                  : segmentedButtonIdleClassName
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="project-header-control-group">
-            <div className={segmentedShellClassName}>
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={openSaveDialog}
-                disabled={isProjectArchived || isActionBusy("header-open-save-dialog")}
-                aria-busy={isActionBusy("header-open-save-dialog")}
-                className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-save-dialog"))}`}
-              >
-                {renderBusySpinner(isActionBusy("header-open-save-dialog"))}
-                <span>Save</span>
-              </button>
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={openLoadDialog}
-                disabled={isProjectArchived || isActionBusy("header-open-load-dialog")}
-                aria-busy={isActionBusy("header-open-load-dialog")}
-                className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-load-dialog"))}`}
-              >
-                {renderBusySpinner(isActionBusy("header-open-load-dialog"))}
-                <span>Load</span>
-              </button>
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={() => setActiveTab("scenarios")}
-                className={`${segmentedButtonBaseClassName} ${activeTab === "scenarios" ? segmentedButtonActiveClassName : segmentedButtonIdleClassName}`}
-              >
-                Scenarios
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-      <div
-        key="project-main-content"
-        className={`order-40 flex flex-col min-h-0 ${
-          (activeTab === "scenarios" || activeTab === "gantt" || activeTab === "timeline")
-            ? "flex-1"
-            : ""
-        } ${
-          isProjectArchived ? "pointer-events-none select-none" : ""
-        }`}
-      >
       {activeTab === "scenarios" && (
         <div className="order-40 flex-1 overflow-auto bg-white">
           <div className="space-y-4 p-4 xl:p-6">
@@ -30298,10 +30465,12 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div
-              className="flex flex-wrap items-start justify-between gap-3"
-              data-testid="gantt-toolbar-secondary-row"
-            >
+            <details open className="group rounded-md border border-brand-gray/80 bg-white" data-testid="gantt-more-menu">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-brand-black">Ещё</summary>
+              <div
+                className="flex flex-wrap items-start justify-between gap-3 border-t border-brand-gray/60 p-2"
+                data-testid="gantt-toolbar-secondary-row"
+              >
               <div className="flex items-center gap-2 flex-wrap">
                 <div
                   className="inline-flex items-center rounded-md border border-brand-gray/80 bg-white p-1"
@@ -30399,7 +30568,8 @@ function ProjectApp() {
                   Зависимости
                 </label>
               </div>
-            </div>
+              </div>
+            </details>
           </div>
         </div>
       )}
@@ -30539,6 +30709,29 @@ function ProjectApp() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {(activeTab === "gantt" || activeTab === "timeline") && (
+        <div className="order-25 border-b border-brand-gray bg-surface-muted px-3 py-2" data-testid="gantt-mini-map">
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-[10px] font-semibold text-brand-black/60">Карта проекта</span>
+            <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-brand-gray" aria-label="Текущий viewport диаграммы">
+              <div
+                className="absolute inset-y-0 rounded-full bg-brand-black"
+                style={{
+                  left: `${(Math.max(0, visibleDayRange.start) / Math.max(1, totalTimelineColumns)) * 100}%`,
+                  width: `${(Math.max(1, visibleDayRange.end - visibleDayRange.start + 1) / Math.max(1, totalTimelineColumns)) * 100}%`,
+                }}
+              />
+            </div>
+            <button type="button" onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))} className="rounded-md border border-brand-gray bg-white px-2 py-1 text-[10px] font-semibold">Сегодня</button>
+            <button type="button" onClick={() => scrollToDayIndex(deadlineDayIndex)} disabled={!projectRollup.deadlineDate} className="rounded-md border border-brand-gray bg-white px-2 py-1 text-[10px] font-semibold disabled:opacity-50">Дедлайн</button>
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[10px] text-brand-black/55 md:hidden" data-testid="gantt-mobile-inspector">
+            <span>Видимые колонки: {Math.max(0, visibleDayRange.start + 1)}–{Math.max(0, visibleDayRange.end + 1)}</span>
+            <span className="tabular-nums">Всего: {totalTimelineColumns}</span>
           </div>
         </div>
       )}
@@ -31289,7 +31482,7 @@ function ProjectApp() {
           </div>,
           document.body
         )}
-      </div>
+      </main>
       </div>
     </div>
   );

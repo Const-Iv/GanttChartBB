@@ -19,7 +19,7 @@ describe("owner-facing SSOT presentation contract", () => {
     const saveStatusBlock = sliceBetween(
       source,
       'data-testid="workspace-save-status"',
-      'data-testid="project-header-date-group"'
+      "</header>"
     );
 
     expect(source).toContain('workspaceSaveStatus !== "saved"');
@@ -36,7 +36,7 @@ describe("owner-facing SSOT presentation contract", () => {
     const progressBlock = sliceBetween(
       source,
       'data-testid="project-header-progress-summary"',
-      'data-testid="project-header-tabs"'
+      "{isProjectArchived && ("
     );
 
     expect(progressBlock).toContain(">Прогресс<");
@@ -46,12 +46,80 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(progressBlock).toContain("Рабочий прогресс считается по плановым часам");
   });
 
+  it("keeps both header rows on one shared leading rail", () => {
+    const source = readSource("src/app/page.tsx");
+    const primaryRow = sliceBetween(
+      source,
+      'data-testid="project-header-primary-row"',
+      'data-testid="project-header-secondary-row"'
+    );
+    const secondaryRow = sliceBetween(
+      source,
+      'data-testid="project-header-secondary-row"',
+      "</header>"
+    );
+
+    expect(primaryRow).toContain("grid-cols-[216px_minmax(0,1fr)]");
+    expect(primaryRow.indexOf('data-testid="project-header-logo-slot"')).toBeLessThan(
+      primaryRow.indexOf('data-testid="project-header-tabs"')
+    );
+    expect(primaryRow.indexOf('data-testid="project-header-tabs"')).toBeLessThan(
+      primaryRow.indexOf('data-testid="project-header-control-group"')
+    );
+    expect(primaryRow).toContain('data-testid="project-header-projects-link"');
+    expect(primaryRow).toContain('aria-label="Все проекты"');
+    expect(primaryRow).not.toContain('data-testid="project-header-date-group"');
+    expect(primaryRow).not.toContain('data-testid="project-header-progress-summary"');
+    expect(primaryRow).not.toContain('data-testid="project-header-project-identity"');
+
+    expect(source.match(/grid-cols-\[216px_minmax\(0,1fr\)\]/g)).toHaveLength(2);
+    expect(secondaryRow.indexOf('data-testid="project-header-project-identity"')).toBeLessThan(
+      secondaryRow.indexOf('data-testid="project-header-date-group"')
+    );
+    expect(secondaryRow.indexOf('data-testid="project-header-date-group"')).toBeLessThan(
+      secondaryRow.indexOf('data-testid="project-header-progress-summary"')
+    );
+    expect(secondaryRow).not.toContain('aria-label="Все проекты"');
+    expect(secondaryRow).not.toContain('data-testid="project-header-tabs"');
+    expect(secondaryRow).not.toContain('data-testid="project-header-control-group"');
+    expect(secondaryRow).not.toContain('data-testid="project-header-logo-slot"');
+
+    const logoSlot = sliceBetween(
+      primaryRow,
+      'data-testid="project-header-logo-slot"',
+      'data-testid="project-header-navigation-group"'
+    );
+    expect(primaryRow).toContain("grid-cols-[28px_minmax(0,1fr)_28px]");
+    expect(logoSlot).toContain("lg:w-[100px]");
+    expect(secondaryRow).toContain("w-full min-w-0 truncate");
+    expect(secondaryRow.match(/text-center/g)).toHaveLength(2);
+    expect(secondaryRow).not.toContain("text-left");
+    expect(source.match(/lg:grid-cols-\[minmax\(0,1fr\)_260px\]/g)).toHaveLength(2);
+    expect(primaryRow).toContain("flex-nowrap overflow-x-auto lg:h-[38px]");
+    expect(secondaryRow).toContain("grid h-[38px] w-full");
+  });
+
+  it("keeps the complete progress delta visible without ellipsis", () => {
+    const source = readSource("src/app/page.tsx");
+    const deltaValue = sliceBetween(
+      source,
+      'data-testid="project-header-progress-delta-value"',
+      'projectProgressDelta.status !== "unknown"'
+    );
+
+    expect(deltaValue).toContain("whitespace-nowrap");
+    expect(deltaValue).toContain("tabular-nums");
+    expect(deltaValue).not.toContain("truncate");
+    expect(source).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1fr)_84px]");
+    expect(source).toContain("lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px]");
+  });
+
   it("removes passive provenance UI while preserving the approved Analytics headings", () => {
     const source = readSource("src/app/page.tsx");
     const keyMetricsBlock = sliceBetween(
       source,
       'data-testid="key-metrics-analysis"',
-      "Bottleneck-анализ"
+      "<WeeklyReportPanel"
     );
 
     expect(source).not.toContain("<MetricProvenancePanel");
@@ -143,5 +211,16 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(scenarioBlock).toContain("Сценарии нельзя сравнить: отличается состав работ.");
     expect(scenarioCoreSource).toContain("forecastLedger");
     expect(scenarioCoreSource).toContain("scopeHash");
+  });
+
+  it("uses a real link for navigation back to the projects list", () => {
+    const pageSource = readSource("src/app/page.tsx");
+    const projectsLinkIndex = pageSource.indexOf('href={withBasePath("/")}');
+    const projectsLinkEnd = pageSource.indexOf("</a>", projectsLinkIndex);
+    const projectsLink = pageSource.slice(projectsLinkIndex, projectsLinkEnd);
+
+    expect(projectsLinkIndex).toBeGreaterThanOrEqual(0);
+    expect(projectsLink).toContain('aria-label="Все проекты"');
+    expect(projectsLink).not.toContain("window.location.href");
   });
 });

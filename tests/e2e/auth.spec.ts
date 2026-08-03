@@ -29,16 +29,16 @@ test("Password gate: reject -> login -> reload -> data -> logout", async ({ page
 
   await page.getByLabel("Пароль").fill(password);
   await page.getByRole("button", { name: "Войти" }).click();
-  await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
   await expect(page.getByTestId("auth-logout")).toBeVisible();
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
   await expect(loginScreen).toHaveCount(0);
 
   const secondPage = await page.context().newPage();
   await secondPage.goto("/gant/", { waitUntil: "domcontentloaded" });
-  await expect(secondPage.getByRole("heading", { name: "Проекты" })).toBeVisible();
+  await expect(secondPage.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
 
   const backendOrigin = process.env.QA_BACKEND_ORIGIN;
   if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is missing.");
@@ -50,9 +50,9 @@ test("Password gate: reject -> login -> reload -> data -> logout", async ({ page
 
   await page.getByTestId("auth-logout").click();
   await expect(loginScreen).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Проекты" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toHaveCount(0);
   await expect(secondPage.getByTestId("auth-login-screen")).toBeVisible();
-  await expect(secondPage.getByRole("heading", { name: "Проекты" })).toHaveCount(0);
+  await expect(secondPage.getByRole("heading", { name: "Проекты", exact: true })).toHaveCount(0);
   await secondPage.close();
   const unauthorizedStatus = await page.evaluate(async (origin) => {
     const response = await fetch(`${origin}/gant/api/projects`, { credentials: "include" });

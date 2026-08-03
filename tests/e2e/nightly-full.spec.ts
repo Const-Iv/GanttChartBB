@@ -53,17 +53,17 @@ test("Nightly: segment drag/drop + dependency controls", async ({ page }) => {
 
 test("Nightly: save/load snapshot flow", async ({ page }) => {
   await withQaWorkspace(page, async () => {
-    await page.getByRole("button", { name: "Save" }).first().click();
+    await page.getByRole("button", { name: "Сохранить" }).first().click();
     const saveDialog = page.getByText("Сохранить состояние");
     await expect(saveDialog).toBeVisible();
     await page.getByPlaceholder("Например: Итоги спринта").fill(`Nightly ${Date.now()}`);
-    await page.locator("div:has-text('Сохранить состояние') button:has-text('Save')").first().click();
+    await page.locator("div:has-text('Сохранить состояние') button:has-text('Сохранить')").first().click();
     await page.getByRole("button", { name: "Закрыть" }).first().click();
 
-    await page.getByRole("button", { name: "Load" }).first().click();
+    await page.getByRole("button", { name: "Загрузить" }).first().click();
     const loadDialog = page.getByText("Загрузить состояние");
     await expect(loadDialog).toBeVisible();
-    const loadButtons = page.locator("div:has-text('Загрузить состояние') button:has-text('Load')");
+    const loadButtons = page.locator("div:has-text('Загрузить состояние') button:has-text('Загрузить')");
     await expect(loadButtons.first()).toBeVisible();
     await loadButtons.first().click();
 
@@ -77,7 +77,7 @@ test("Nightly: save/load snapshot flow", async ({ page }) => {
 
 test("Nightly: scenario metrics availability", async ({ page }) => {
   await withQaWorkspace(page, async () => {
-    await page.getByRole("button", { name: "Scenarios" }).first().click();
+    await page.getByRole("button", { name: "Сценарии" }).first().click();
     await expect(page.getByRole("heading", { name: "Сценарии оценки" })).toBeVisible();
     const scenarioNameInput = page.getByPlaceholder("Введите название сценария");
     if (!(await scenarioNameInput.isVisible().catch(() => false))) {
