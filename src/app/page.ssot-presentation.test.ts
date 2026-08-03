@@ -93,8 +93,13 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(paymentBlock).not.toContain("Master-data");
     expect(paymentBlock).not.toContain("master-data effect");
     expect(paymentBlock).not.toContain("capacity");
-    expect(paymentBlock).toContain("Сначала примените справочники и ставки. Выплаты пока не записываются.");
-    expect(paymentBlock).toContain("Будут записаны только выплаты. Справочники и ставки применяются отдельно.");
+    expect(paymentBlock).toContain(
+      "Сначала примените справочники и ставки. Этот же файл останется открыт для подтверждения выплат."
+    );
+    expect(paymentBlock).toContain(
+      "Справочники и ставки применяются отдельно; выплаты записываются только после подтверждения."
+    );
+    expect(paymentBlock).toContain("Применить справочники и продолжить");
     expect(paymentPlannerSource).toContain("buildPaymentImportEffectManifest");
     expect(timeDoctorPlannerSource).toContain("sourceHash");
   });
