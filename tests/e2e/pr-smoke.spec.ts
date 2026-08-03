@@ -1498,17 +1498,18 @@ test("PR smoke: payment import resolves shuffled columns and persists import his
     await page.getByRole("button", { name: "Подтвердить проекты" }).click();
     await expect(page.getByText("Выплаты по сотрудникам (1)")).toBeVisible();
     await expect(page.getByText("Режим повторного импорта")).toBeVisible();
-    await page.getByRole("button", { name: "Отдельно применить справочники и ставки" }).click();
-    await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeHidden({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Применить справочники и продолжить" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeVisible();
+    await expect(page.getByText("Шаг 2/2")).toBeVisible();
     await expect.poll(async () => {
       const payload = await loadQaProjectState(page, workspace.projectId);
       return payload.state?.importHistory?.filter(entry => entry.kind === "payment-csv").length ?? 0;
     }).toBe(0);
 
-    await uploadCsvToHiddenInput(page, "payment-import-file-input", "payments.csv", csvText);
-    await page.getByRole("button", { name: "Подтвердить проекты" }).click();
-    await expect(page.getByRole("button", { name: "Применить только выплаты" })).toBeEnabled();
-    await page.getByRole("button", { name: "Применить только выплаты" }).click();
+    const paymentApplyButton = page.getByRole("button", { name: "Применить только выплаты" });
+    await expect(paymentApplyButton).toBeEnabled();
+    await expect(paymentApplyButton).toBeFocused();
+    await paymentApplyButton.click();
     await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeHidden({ timeout: 30_000 });
     await expect(page.getByTestId("budget-import-history-payments")).toContainText("+$62.5");
     await expect.poll(async () => {

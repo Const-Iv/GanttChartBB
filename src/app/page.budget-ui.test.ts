@@ -43,6 +43,21 @@ describe("Budget tab UI contracts", () => {
     expect(paymentBlock).toContain("importAttempt.changeId");
   });
 
+  it("keeps the same payment import open after applying master data", () => {
+    const source = pageSource();
+    const masterDataStart = source.indexOf("const confirmPaymentMasterDataImport = () =>");
+    const masterDataEnd = source.indexOf("const cancelPaymentImport", masterDataStart);
+    const masterDataBlock = source.slice(masterDataStart, masterDataEnd);
+
+    expect(masterDataStart).toBeGreaterThanOrEqual(0);
+    expect(masterDataEnd).toBeGreaterThan(masterDataStart);
+    expect(masterDataBlock).toContain("rebuildPaymentImportPreviewAfterMasterData");
+    expect(masterDataBlock).toContain('setPaymentImportStep("summary")');
+    expect(masterDataBlock).toContain("paymentApplyButtonRef.current?.focus()");
+    expect(masterDataBlock).not.toContain("setPaymentImportPreview(null)");
+    expect(masterDataBlock).not.toContain('setPaymentImportMode("append")');
+  });
+
   it("routes the history delete action through the two-step rollback dialog", () => {
     const source = pageSource();
 
@@ -259,6 +274,7 @@ describe("Budget tab UI contracts", () => {
     expect(source).not.toContain('paymentImportStep === "staff"');
     expect(paymentModalEndIndex).toBeGreaterThan(paymentModalIndex);
     expect(paymentModalSource).not.toContain("Подтвердить сотрудников");
+    expect(paymentModalSource).toContain("ref={paymentApplyButtonRef}");
     expect(source.indexOf("Общее время", paymentModalIndex)).toBeGreaterThan(
       source.indexOf("Проектных групп выбрано", paymentModalIndex)
     );

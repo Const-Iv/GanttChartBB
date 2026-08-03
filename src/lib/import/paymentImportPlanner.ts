@@ -991,6 +991,55 @@ export const buildPaymentImportPreview = ({
   return preview;
 };
 
+export const rebuildPaymentImportPreviewAfterMasterData = ({
+  preview,
+  result,
+  currentProjectName = "",
+}: {
+  preview: PaymentImportPreview;
+  result: PaymentImportResult;
+  currentProjectName?: string;
+}): PaymentImportPreview => {
+  const personOverrides = Object.fromEntries(
+    preview.people
+      .filter((person) => person.matchedResourceId)
+      .map((person) => [
+        person.id,
+        {
+          matchedResourceId: person.matchedResourceId,
+          createResource: false,
+        } satisfies PaymentImportPersonOverride,
+      ]),
+  );
+  const roleActionOverrides = Object.fromEntries(
+    preview.people
+      .filter((person) => person.roleDecision)
+      .map((person) => [person.id, person.roleDecision!.action]),
+  );
+  const rateActionOverrides = Object.fromEntries(
+    preview.entries
+      .filter((entry) => entry.rateDecision)
+      .map((entry) => [entry.importId, entry.rateDecision!.action]),
+  );
+  const rebuilt = buildPaymentImportPreview({
+    csvText: preview.rawCsvText,
+    fileName: preview.fileName,
+    resources: result.resourcesNext,
+    roles: result.rolesNext,
+    resourceRates: result.resourceRatesNext,
+    currentProjectName,
+    columnOverrides: preview.columnOverrides,
+    selectedProjectKeys: preview.selectedProjectKeys,
+    personOverrides,
+    roleActionOverrides,
+    rateActionOverrides,
+  });
+  return {
+    ...rebuilt,
+    sourceHash: preview.sourceHash,
+  };
+};
+
 export const buildPaymentImportResult = ({
   preview,
   existingPayments,

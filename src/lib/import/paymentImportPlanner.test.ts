@@ -4,6 +4,7 @@ import type { Resource, ResourcePayment, ResourceRateEntry, Role } from "@/lib/t
 import {
   buildPaymentImportPreview,
   buildPaymentImportResult,
+  rebuildPaymentImportPreviewAfterMasterData,
 } from "@/lib/import/paymentImportPlanner";
 
 const resources: Resource[] = [
@@ -502,6 +503,80 @@ describe("paymentImportPlanner", () => {
 
     expect(result.resourcePaymentsNext).toHaveLength(1);
     expect(result.resourcePaymentsNext[0]?.amount).toBe(150);
+  });
+
+  it("продолжает импорт тем же CSV после отдельного применения справочников и сохраняет решения", () => {
+    const resourcesWithRole = resources.map((resource) =>
+      resource.id === "res-1" ? { ...resource, roleId: "role-pm" } : resource,
+    );
+    const csvText = [
+      "ФИО сотрудника,Должность,Период,Код проекта,Название проекта,Ставка в час,Время,Сумма в дол",
+      "Анна Иванова,Методист,ФОТ 15.04-28.04.2026,2025-BB-01,MBA Rus,75,2:00:00,150",
+      "Новый Методист,Методист,ФОТ 15.04-28.04.2026,2025-BB-01,MBA Rus,9,3:00:00,27",
+    ].join("\n");
+    const initialPreview = buildPaymentImportPreview({
+      csvText,
+      fileName: "payments.csv",
+      resources: resourcesWithRole,
+      roles,
+      resourceRates,
+    });
+    const anna = initialPreview.people.find((person) => person.sourceName === "Анна Иванова");
+    const annaEntry = initialPreview.entries.find((entry) => entry.sourceName === "Анна Иванова");
+    expect(anna?.roleDecision).toBeTruthy();
+    expect(annaEntry?.rateDecision).toBeTruthy();
+
+    const decidedPreview = buildPaymentImportPreview({
+      csvText,
+      fileName: "payments.csv",
+      resources: resourcesWithRole,
+      roles,
+      resourceRates,
+      roleActionOverrides: anna ? { [anna.id]: "ignore-role" } : {},
+      rateActionOverrides: annaEntry ? { [annaEntry.importId]: "skip-payment" } : {},
+    });
+    decidedPreview.sourceHash = "sha256:test";
+    const masterDataOnly = buildPaymentImportResult({
+      preview: decidedPreview,
+      existingPayments: [],
+      mode: "append",
+      resources: resourcesWithRole,
+      roles,
+      resourceRates,
+      resourceLoads: [],
+      resourceCalendars: [],
+      effects: { payments: false, rates: true, masterData: true },
+    });
+
+    expect(masterDataOnly.resourcePaymentsNext).toEqual([]);
+    const rebasedPreview = rebuildPaymentImportPreviewAfterMasterData({
+      preview: decidedPreview,
+      result: masterDataOnly,
+      currentProjectName: "MBA Rus",
+    });
+
+    expect(rebasedPreview.rawCsvText).toBe(csvText);
+    expect(rebasedPreview.sourceHash).toBe("sha256:test");
+    expect(rebasedPreview.people.every((person) => person.matchedResourceId)).toBe(true);
+    expect(rebasedPreview.people.find((person) => person.sourceName === "Анна Иванова")?.roleDecision?.action)
+      .toBe("ignore-role");
+    expect(rebasedPreview.entries.find((entry) => entry.sourceName === "Анна Иванова")?.rateDecision?.action)
+      .toBe("skip-payment");
+
+    const paymentOnly = buildPaymentImportResult({
+      preview: rebasedPreview,
+      existingPayments: [],
+      mode: "append",
+      resources: masterDataOnly.resourcesNext,
+      roles: masterDataOnly.rolesNext,
+      resourceRates: masterDataOnly.resourceRatesNext,
+      resourceLoads: masterDataOnly.resourceLoadsNext,
+      resourceCalendars: masterDataOnly.resourceCalendarsNext,
+      effects: { payments: true, rates: false, masterData: false },
+    });
+    expect(paymentOnly.importedCount).toBe(1);
+    expect(paymentOnly.resourcePaymentsNext).toHaveLength(1);
+    expect(paymentOnly.resourcePaymentsNext[0]?.amount).toBe(27);
   });
 
   it("разделяет payment-only и RateFact/master-data effects", () => {

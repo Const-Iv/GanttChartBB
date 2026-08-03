@@ -489,6 +489,7 @@ import {
   buildPaymentImportPreview,
   buildPaymentImportResult,
   getPaymentImportSkipSuggestion,
+  rebuildPaymentImportPreviewAfterMasterData,
   type PaymentImportRateAction,
   type PaymentImportRoleAction,
   type PaymentImportMode,
@@ -2322,6 +2323,7 @@ function ProjectApp() {
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const timeDoctorCatalogRequestIdRef = useRef(0);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
+  const paymentApplyButtonRef = useRef<HTMLButtonElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
   const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{ resourceId: string } | null>(null);
@@ -8314,10 +8316,14 @@ function ProjectApp() {
         setResourceRates(result.resourceRatesNext);
         setResourceLoads(result.resourceLoadsNext);
         setResourceCalendars(result.resourceCalendarsNext);
-        setPaymentImportPreview(null);
-        setPaymentImportStep("projects");
-        setPaymentImportMode("append");
-        setPaymentImportShowColumnMapping(false);
+        setPaymentImportPreview(rebuildPaymentImportPreviewAfterMasterData({
+          preview: paymentImportPreview,
+          result,
+          currentProjectName: projectName,
+        }));
+        setPaymentImportStep("summary");
+        await waitForBrowserPaint();
+        paymentApplyButtonRef.current?.focus();
       },
       { yieldBeforeRun: true }
     );
@@ -23318,7 +23324,7 @@ function ProjectApp() {
 
                 {paymentImportRequiresMasterData && (
                   <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
-                    Сначала примените справочники и ставки. Выплаты пока не записываются.
+                    Сначала примените справочники и ставки. Этот же файл останется открыт для подтверждения выплат.
                   </div>
                 )}
 
@@ -23586,7 +23592,7 @@ function ProjectApp() {
                 )}
 
                 <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
-                  Будут записаны только выплаты. Справочники и ставки применяются отдельно.
+                  Справочники и ставки применяются отдельно; выплаты записываются только после подтверждения.
                 </div>
               </div>
             )}
@@ -23633,10 +23639,11 @@ function ProjectApp() {
                         className={`inline-flex items-center gap-2 rounded border border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60${busyButtonClassName(isActionBusy("payment-import-master-data-apply"))}`}
                       >
                         {renderBusySpinner(isActionBusy("payment-import-master-data-apply"), "h-4 w-4")}
-                        <span>Отдельно применить справочники и ставки</span>
+                        <span>Применить справочники и продолжить</span>
                       </button>
                     )}
                   <button
+                    ref={paymentApplyButtonRef}
                     onClick={confirmPaymentImport}
                     disabled={
                       isActionBusy("payment-import-apply") ||
