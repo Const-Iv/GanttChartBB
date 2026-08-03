@@ -40,15 +40,25 @@ Failed или unknown condition и любое обоснованное сомн�
 
 Root agent классифицирует общую задачу, выбирает топологию и фиксирует решение в `Карте выполнения`. Subagent не пересматривает общую классификацию и не расширяет scope самостоятельно. Если bounded workstream обнаружил неизвестную зависимость, пересечение ownership, новый риск или необходимость внешнего действия, subagent останавливается и возвращает root agent `findings`, `evidence`, `risks`, `unresolved` и `recommended next step`.
 
-## Когда использовать subagents
+## Delegation Eligibility Gate
 
-Использовать обычно 2–3 bounded workstreams, когда выполняются все условия:
+После Triviality Gate root автоматически проверяет, допустима ли execution/research delegation. Gate получает `PASS` только при одновременном выполнении всех условий:
 
-1. Есть минимум две независимо проверяемые части с понятными входами и результатами.
-2. Между ними нет общей записи в одни файлы, shared state или live runtime.
-3. Root agent заранее фиксирует контракт, ownership и sync point.
-4. Результат каждого workstream можно проверить отдельно.
-5. Ожидаемый выигрыш важнее coordination overhead и дополнительного usage.
+1. Общая задача классифицирована как `nontrivial`.
+2. Есть минимум две independently verifiable bounded части с понятными входами, выходами и stop conditions.
+3. Между частями нет overlapping write scope, общей mutable state или единого live runtime.
+4. Root заранее зафиксировал общий contract, acceptance, ownership и sync points.
+5. Результат каждого workstream проверяется отдельно без доверия к summary как единственному evidence.
+6. Каждый workstream получает минимальный безопасный контекст без расширения permissions, approval или product authority.
+7. Ожидаемый выигрыш в качестве, wall-clock или изоляции контекста важнее coordination overhead и дополнительного total usage.
+
+При 7/7 `PASS` topology по умолчанию — `parallel/hybrid` с 2–3 bounded workers и depth `1`. Root запускает их без отдельной пользовательской команды, если текущая платформа предоставляет подходящую роль. Выбор `single` или `sequential` после 7/7 `PASS` требует записать конкретную причину исключения в карте выполнения.
+
+Failed/unknown condition означает, что автоматическая execution/research delegation не запускается: root выбирает `single` или `sequential` и фиксирует точное failed condition. Недоступная worker role не является blocker: root продолжает последовательно и не заявляет, что делегирование или запрошенная модель фактически использовались.
+
+Один bounded read-only reviewer может быть назначен после интеграции отдельно от execution delegation, когда этого требует риск или Eval. Reviewer не становится writer и не меняет product/architecture/governance decisions.
+
+## Подходящие bounded workstreams
 
 Подходящие задачи:
 
@@ -75,6 +85,7 @@ Root agent классифицирует общую задачу, выбирае�
 Перед `Планом для агента` каждый plan/spec фиксирует:
 
 - классификацию `trivial | nontrivial` и результат Triviality Gate;
+- результат Delegation Eligibility Gate: `PASS 7/7` либо точные failed/unknown conditions;
 - выбранную топологию и короткое обоснование;
 - root owner, максимум одновременно активных subagents и максимальную глубину;
 - ожидаемый эффект и ожидаемое влияние на total usage;
@@ -86,7 +97,7 @@ Root agent классифицирует общую задачу, выбирае�
 ## Канонический порядок выполнения
 
 1. Root читает обязательные sources, фиксирует charter, acceptance, Eval и baseline.
-2. Независимые read-only или leaf-workstreams запускаются только после фиксации границ.
+2. Root применяет Triviality Gate и Delegation Eligibility Gate; при eligibility `PASS 7/7` автоматически запускает bounded workstreams только после фиксации границ.
 3. Root проверяет evidence и разрешает противоречия; summary subagent не является доказательством без доступной проверки.
 4. Один integrator владеет shared seams и собирает изменение логическими batches.
 5. После каждого meaningful batch выполняется ближайшая deterministic check.
@@ -104,6 +115,15 @@ Root agent классифицирует общую задачу, выбирае�
 - Стандартная глубина делегирования — `1`; вложенная делегация требует отдельного обоснования и Eval.
 - Стандартный максимум — 2–3 одновременно активных subagents; большее число требует доказанной независимости и измерения coordination cost.
 - Ожидание должно быть event-driven или bounded; частый polling без нового сигнала запрещён.
+
+## Role routing и fallback
+
+- Primary root role владеет общей классификацией, contract decisions, integration и итоговыми claims.
+- Configured bounded worker role получает только independently verifiable workstream с exact ownership и checks.
+- Configured reviewer role выполняет независимый read-only review интегрированного результата.
+- Один root/operator последовательно выполняет shared writes, live/external actions, authoritative read-back, commit, merge, publication и cleanup.
+- Portable project rules описывают роли и boundaries, а не provider/model names. Фактическая model/effort mapping подтверждается runtime evidence.
+- Если подходящая role недоступна или runtime не подтверждает requested mapping, root выполняет работу сам последовательно и фиксирует fallback.
 
 ## Контракт результата subagent
 

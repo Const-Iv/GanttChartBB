@@ -733,29 +733,6 @@
       "sharePolicy": "required"
     },
     {
-      "id": "starter.agent.read-only-subagent-summary",
-      "title": "Large read-only work may use bounded subagents with structured summaries",
-      "text": "Для больших read-only анализов, ревью и независимых проверок можно использовать субагентов, когда текущая платформа и рабочий контракт это разрешают. Главный чат получает structured summary: findings, risks, checked files/sources, recommended next step. Субагенты не принимают product decisions за owner'а и не мутируют shared files без отдельного write scope.",
-      "targetFiles": [
-        "AGENTS.md",
-        ".memory-bank/context-hygiene.md",
-        ".memory-bank/code-rules.md",
-        "CODEX_MEMORY.md",
-        "CLAUDE.md"
-      ],
-      "requiredFragments": [
-        "больших read-only анализов",
-        "structured summary",
-        "не принимают product decisions",
-        "write scope"
-      ],
-      "source": {
-        "type": "owner-approved-plan",
-        "note": "Token/context hygiene rules approved on 2026-05-13."
-      },
-      "sharePolicy": "required"
-    },
-    {
       "id": "starter.context.markdown-first-inputs",
       "title": "Text inputs prefer Markdown or plain text unless layout fidelity matters",
       "text": "Входные текстовые материалы по умолчанию переводятся или сохраняются как Markdown/plain text, если задача не про layout fidelity. PDF, DOCX, HTML и другие шумные форматы используются напрямую только когда формат, layout или визуальная fidelity являются частью результата.",
@@ -991,8 +968,8 @@
     },
     {
       "id": "starter.agent.adaptive-subagent-workflow",
-      "title": "Plans choose an adaptive execution topology",
-      "text": "Каждый нетривиальный plan/spec проходит fail-closed Triviality Gate и фиксирует Adaptive Subagent Workflow: классификацию, топологию `single | sequential | parallel/hybrid`, root owner, ограничения по числу и глубине subagents, workstream ownership, ожидаемый эффект, usage и sync points. `Trivial` допустим только при одновременном выполнении семи условий; failed или unknown condition означает `nontrivial`. Subagents используются только для bounded independently verifiable workstreams без overlapping writers и параллельных live actions; shared contracts, integration, external writes, merge, publication, cleanup и authoritative read-back остаются у одного последовательного владельца. Каждый результат subagent содержит `findings`, `evidence`, `risks`, `unresolved`, `recommended next step`. Reasoning mode выбирается от `Low` до `Ultra` по acceptance и Eval; minimum pass threshold требует корректной топологии, deterministic checks, ноль critical safety/privacy/approval failures и измеримый выигрыш, если растёт total usage.",
+      "title": "Tasks choose and automatically apply one adaptive subagent topology",
+      "text": "Каждый plan/spec проходит fail-closed Triviality Gate и Delegation Eligibility Gate и фиксирует Adaptive Subagent Workflow: классификацию, топологию `single | sequential | parallel/hybrid`, root owner, ограничения по числу и глубине subagents, workstream ownership, ожидаемый эффект, usage и sync points. `Trivial` допустим только при одновременном выполнении семи условий; failed или unknown condition означает `nontrivial`. При eligibility `PASS 7/7` root по умолчанию автоматически запускает 2–3 configured bounded workers depth `1` без отдельной команды пользователя; failed/unknown condition или недоступная роль переводит работу в записанный `single/sequential` fallback. Subagents используются только для bounded independently verifiable workstreams без overlapping writers и параллельных live actions; они не принимают product decisions и не расширяют scope или permissions. Shared contracts, integration, external writes, merge, publication, cleanup и authoritative read-back остаются у одного последовательного root/operator. Каждый результат subagent содержит `findings`, `evidence`, `risks`, `unresolved`, `recommended next step`. Portable governance описывает роли, а не provider/model names; фактическая model/effort mapping требует runtime evidence. Reasoning mode выбирается от `Low` до `Ultra` по acceptance и Eval; minimum pass threshold требует корректной топологии, deterministic checks, ноль critical safety/privacy/approval failures и измеримый выигрыш, если растёт total usage.",
       "targetFiles": [
         "AGENTS.md",
         ".memory-bank/index.md",
@@ -1011,13 +988,16 @@
       "requiredFragments": [
         "Adaptive Subagent Workflow",
         "Triviality Gate",
+        "Delegation Eligibility Gate",
         "single",
         "sequential",
         "parallel/hybrid",
+        "автоматически",
         "findings",
         "unresolved",
         "Ultra",
-        "overlapping writers"
+        "overlapping writers",
+        "provider/model names"
       ],
       "source": {
         "type": "starter-rule-import",
@@ -1028,7 +1008,7 @@
         "approval": "runtime/rule-sync/approvals/2026-07-28-owner-approved-adaptive-subagent-workflow.json",
         "scan": "runtime/rule-sync/scans/rule-sync-2026-07-28-022554594Z.json",
         "importedAt": "2026-07-28T07:01:42Z",
-        "note": "Owner approved one complete portable Adaptive Subagent Workflow with Triviality Gate as one section, not a standalone duplicate."
+        "note": "Owner approved one complete portable Adaptive Subagent Workflow; the 2026-08-03 migration folds the legacy read-only rule into the same contract and adds automatic eligibility routing without provider-specific model names."
       },
       "sharePolicy": "required"
     },
