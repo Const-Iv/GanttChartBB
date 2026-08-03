@@ -28858,6 +28858,40 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-03 15:58:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: db924fd111b4ac4b881fad8ea8491103744d1eec
+- autocommit_applied: true
+- autocommit_sha: db924fd111b4ac4b881fad8ea8491103744d1eec
+- reason: -
+- resume_command: -
+
+### DB_PROMOTE_LOCAL — 2026-08-03 16:10:33
+- source_db: /Users/constantine.ivshin/.codex/worktrees/20260803-130138-dd6e/gantt-bb-import-cash/backend/data/gantt-bb.sqlite
+- target_db: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- backup_db: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/db/backups/local-main/gantt-bb-2026-08-03-16-10-33.sqlite
+- sidecars: -
+
+### CLEANUP — 2026-08-03 16:12:06
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-03 16:12:06
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 498931f60c9eeb85e171ad9a6f4d9ba421a6411c
+- cleanup_status: done
+
 <!-- /TASK:20260803-130138-dd6e -->
 
 ## Task 20260803-154109-a853 — unified subagent governance
@@ -28885,5 +28919,56 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-03 16:20:29
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/context-hygiene.md, .memory-bank/eval-specs/adaptive-subagent-workflow.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, .memory-bank/subagent-workflow.md, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, README.md, plans/_bugfix_template.md, plans/_template.md, tests/unit/plan-template.test.mjs, plans/2026-08-03-unified-subagent-governance.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["unified","subagent","governance","coderules","contexthygiene","evalspecs","adaptivesubagentworkflow","qaplaybook","starterruleregistry","subagentworkflow","agents","claude","codexmemory","readme","bugfixtemplate","template","plantemplatetest","20260803unifiedsubagentgovernance"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-03 16:20:29
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-08-03 16:20:46
+- status: applied
+- reasons: historical_recurrence
+- summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; reusable frozen contract проверяется per-project assertions, а shared/live/finish stages остаются sequential.
+
+### QA_REUSE — 2026-08-03 16:20:46
+- status: PASS
+- head_sha: 9e9a32714fa94a310e7d1c2c58eb8e25daeca0e7
+- qa_last_pass_at: 2026-08-03 16:20:29
+
+### TRIZ_APPLIED — 2026-08-03 16:21:18
+- status: applied
+- reasons: historical_recurrence
+- summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; frozen reusable contract проверяется project-owned assertions, а shared/live/finish stages остаются sequential.
+
+### QA_REUSE — 2026-08-03 16:21:18
+- status: PASS
+- head_sha: 9e9a32714fa94a310e7d1c2c58eb8e25daeca0e7
+- qa_last_pass_at: 2026-08-03 16:20:29
+
+### COMMIT_PUSH — 2026-08-03 16:21:21
+- qa_status: PASS
+- commit_sha: 4af5bf6ac161409f6b491a445637f7be5327db3c
+- commit_message: Ver. 6.09 feat: unified subagent governance | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/context-hygiene.md, .memory-bank/eval-specs/adaptive-subagent-workflow.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, .memory-bank/subagent-workflow.md, AGENTS.md, CLAUDE.md, README.md, plans/2026-08-03-unified-subagent-governance.md, plans/_bugfix_template.md, plans/_template.md, tests/unit/plan-template.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-03 16:21:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260803-154109-a853-unified-subagent-governance
+- merge_commit_sha: 6413ec4768e93a4be932dd64b7c02f03b87e921e
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260803-154109-a853 -->

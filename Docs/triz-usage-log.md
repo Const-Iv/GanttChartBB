@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-03 16:20:29 — TRIZ_TRIGGER
+- Task ID: 20260803-154109-a853
+- Branch: codex/20260803-154109-a853-unified-subagent-governance
+- Title: unified subagent governance
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["unified","subagent","governance","coderules","contexthygiene","evalspecs","adaptivesubagentworkflow","qaplaybook","starterruleregistry","subagentworkflow","agents","claude","codexmemory","readme","bugfixtemplate","template","plantemplatetest","20260803unifiedsubagentgovernance"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-03 16:20:46 — TRIZ_APPLIED
+- Task ID: 20260803-154109-a853
+- Branch: codex/20260803-154109-a853-unified-subagent-governance
+- Title: unified subagent governance
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; reusable frozen contract проверяется per-project assertions, а shared/live/finish stages остаются sequential.
+- Details: {"applied_at":"2026-08-03 16:20:46"}
+
+## 2026-08-03 16:21:18 — TRIZ_APPLIED
+- Task ID: 20260803-154109-a853
+- Branch: codex/20260803-154109-a853-unified-subagent-governance
+- Title: unified subagent governance
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; frozen reusable contract проверяется project-owned assertions, а shared/live/finish stages остаются sequential.
+- Details: {"applied_at":"2026-08-03 16:21:18"}
+
 ## 2026-08-03 15:43:28 — TRIZ_TRIGGER
 - Task ID: 20260803-130138-dd6e
 - Branch: codex/20260803-130138-dd6e-import-cash
