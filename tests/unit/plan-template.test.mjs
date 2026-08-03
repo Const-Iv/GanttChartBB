@@ -102,6 +102,10 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
     assert.match(read(relativePath), new RegExp(fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
 
+  const operationalMemory = read("CODEX_MEMORY.md");
+  assert.equal((operationalMemory.match(/^- 2026-08-03 — Единый Adaptive Subagent Workflow/gm) || []).length, 1);
+  assert.doesNotMatch(operationalMemory, /^- 2026-07-28 — Adaptive Subagent Workflow живёт/gm);
+
   const mirrorPaths = [
     "AGENTS.md",
     ".memory-bank/index.md",

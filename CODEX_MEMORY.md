@@ -130,8 +130,6 @@ Entries:
   - Prevention rule: Для rewritten successor использовать только ignored owner-confirmed manifest с immutable original/successor state hashes, exact SHA/path ranges, terminal runtime provenance, полным path coverage и запретом незаявленных поздних mutations/custom merge resolutions. Результат — `superseded_verified`, не equivalence.
   - Verification check: Positive/negative temp-Git fixtures, real 38-path proof, exact-original/current-main `qa:agent` + применимый smoke, sealed SQLite backup и штатные pre/post cleanup read-backs.
 
-- 2026-07-28 — Adaptive Subagent Workflow живёт в `.memory-bank/subagent-workflow.md`: каждый нетривиальный plan/spec проходит семиусловный fail-closed Triviality Gate, выбирает `single | sequential | parallel/hybrid`, фиксирует ownership/sync/usage и сохраняет shared writes, live actions, integration, publication и read-back у одного последовательного владельца.
-
 - 2026-07-24
   - Context: Два опубликованных Time Doctor worktree нельзя было удалить по ordinary blob-equivalence gate, потому что их shared paths законно изменили более поздние принятые задачи.
   - Root cause pattern: Один strict blob gate не различал неопубликованную потерю и принятую successor-эволюцию, а ручное удаление обходило бы task state, local-only inventory и post-cleanup verification.
