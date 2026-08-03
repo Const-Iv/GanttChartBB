@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FolderOpen, Loader2, Plus, RefreshCw, Trash2, Users } from "lucide-react";
+import { AppShell, Button, DataTableShell, Dialog, StateBlock } from "@/app/_components/ui";
 
 import { createProject, listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
 import { bindProjectListAutoRefresh } from "@/lib/projectListAutoRefresh";
@@ -42,6 +45,9 @@ export default function ProjectsList() {
   const [newDialogOpen, setNewDialogOpen] = useState(false);
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [createBusy, setCreateBusy] = useState(false);
+  const newProjectDialogRef = useRef<HTMLDialogElement | null>(null);
+  const newProjectNameInputRef = useRef<HTMLInputElement | null>(null);
+  const newProjectTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const [confirmIntent, setConfirmIntent] = useState<ProjectArchiveIntent | null>(null);
   const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
@@ -120,17 +126,42 @@ export default function ProjectsList() {
     });
   }, [normalizedProjectFilter, normalizedStartFilter, projects, statusFilter]);
 
-  const openProject = useCallback(
-    (projectId: string) => {
-      router.push(`/p/${encodeURIComponent(projectId)}/`);
-    },
-    [router]
-  );
-
-  const openNewDialog = useCallback(() => {
+  const openNewDialog = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
+    newProjectTriggerRef.current = event.currentTarget;
     setNewProjectNameDraft("");
     setNewDialogOpen(true);
   }, []);
+
+  const closeNewDialog = useCallback(() => {
+    if (createBusy) return;
+    const dialog = newProjectDialogRef.current;
+    if (dialog?.open) {
+      dialog.close();
+      return;
+    }
+    setNewDialogOpen(false);
+  }, [createBusy]);
+
+  const handleNewDialogClose = useCallback(() => {
+    setNewDialogOpen(false);
+    newProjectTriggerRef.current?.focus();
+    newProjectTriggerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    const dialog = newProjectDialogRef.current;
+    if (!dialog) return;
+
+    if (newDialogOpen && !dialog.open) {
+      dialog.showModal();
+      newProjectNameInputRef.current?.focus();
+      return;
+    }
+
+    if (!newDialogOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [newDialogOpen]);
 
   const handleCreateNewProject = useCallback(async () => {
     if (createBusy) return;
@@ -227,15 +258,38 @@ export default function ProjectsList() {
     }
   }, [cancelDelete, deleteAcknowledged, deleteBusy, deleteIntent, refresh]);
 
-  const emptyMessage = useMemo(() => {
-    if (loading) return "Загружаю…";
-    if (projects.length === 0) return "Нет проектов.";
-    return "Ничего не найдено.";
+  const emptyState = useMemo(() => {
+    if (loading) {
+      return {
+        title: "Загружаю проекты…",
+        description: "Список появится после загрузки.",
+        action: null as null | "create" | "clear",
+      };
+    }
+    if (projects.length === 0) {
+      return {
+        title: "Проектов пока нет",
+        description: "Создайте первый проект, чтобы собрать план и команду в одном месте.",
+        action: "create" as const,
+      };
+    }
+    return {
+      title: "Проекты не найдены",
+      description: "Измените запрос или сбросьте фильтры, чтобы увидеть весь список.",
+      action: "clear" as const,
+    };
   }, [loading, projects.length]);
 
+  const clearFilters = useCallback(() => {
+    setProjectFilter("");
+    setStartFilter("");
+    setStatusFilter("all");
+  }, []);
+
   return (
-    <div className="bb-design-scope min-h-screen bg-white">
-      <div className="bb-app-header sticky top-0 z-30 px-4 py-3 xl:px-6">
+    <AppShell
+      className="bb-design-scope"
+      header={<header className="bb-app-header sticky top-0 z-30 px-4 py-3 xl:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Image
@@ -256,24 +310,22 @@ export default function ProjectsList() {
           </div>
 
           <div className="bb-toolbar flex flex-wrap items-center gap-1 p-1">
-            <button
-              type="button"
-              onClick={() => router.push("/workload/")}
+            <Link
+              href="/workload/"
               className="inline-flex h-8 items-center gap-2 rounded px-3 text-xs font-medium text-brand-black/70 hover:bg-surface-muted hover:text-brand-black"
               title="Загрузка сотрудников по всем проектам"
             >
-              <Users className="w-4 h-4" />
+              <Users className="w-4 h-4" aria-hidden="true" />
               Загрузка по сотрудникам
-            </button>
-            <button
-              type="button"
+            </Link>
+            <Button
+              tone="primary"
               onClick={openNewDialog}
-              className="inline-flex h-8 items-center gap-2 rounded bg-brand-yellow px-3 text-xs font-semibold text-brand-black hover:bg-brand-yellow/85"
               title="Новый проект"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" aria-hidden="true" />
               Новый проект
-            </button>
+            </Button>
             <button
               type="button"
               onClick={refresh}
@@ -287,31 +339,51 @@ export default function ProjectsList() {
             </button>
           </div>
         </div>
-      </div>
+      </header>}
+      mainClassName="w-full"
+      testId="projects-app-shell"
+    >
 
       <div className="mx-auto max-w-6xl space-y-4 p-4 xl:p-6">
 
-        {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-600">
-            {error}
-          </div>
-        )}
+        {error && <StateBlock tone="danger" title="Проекты не загрузились" reason={error} action={<Button onClick={refresh}>Повторить</Button>} />}
+
+        <div className="mb-2 grid grid-cols-2 gap-2 md:hidden" data-testid="projects-mobile-filters">
+          <input
+            type="text"
+            value={startFilter}
+            onChange={(event) => setStartFilter(event.target.value)}
+            placeholder="Дата старта"
+            className="w-full rounded-md border border-brand-gray px-2 py-2 text-base text-brand-black placeholder:text-brand-black/40"
+            aria-label="Мобильный фильтр по дате старта"
+          />
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+            className="w-full rounded-md border border-brand-gray px-2 py-2 text-base text-brand-black"
+            aria-label="Мобильный фильтр по статусу"
+          >
+            <option value="all">Все статусы</option>
+            <option value="active">Активные</option>
+            <option value="archived">Архив</option>
+          </select>
+        </div>
 
         <div className="bb-panel">
-          <div className="overflow-x-auto">
+          <DataTableShell>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-brand-gray bg-white">
                   <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
                     Проект
                   </th>
-                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
+                  <th scope="col" className="hidden text-left py-2 px-3 text-brand-black/60 font-medium md:table-cell">
                     Старт
                   </th>
-                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
+                  <th scope="col" className="hidden text-left py-2 px-3 text-brand-black/60 font-medium md:table-cell">
                     Статус
                   </th>
-                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium w-20">
+                  <th scope="col" className="hidden text-left py-2 px-3 text-brand-black/60 font-medium w-20 md:table-cell">
                     Действия
                   </th>
                 </tr>
@@ -322,25 +394,25 @@ export default function ProjectsList() {
                       value={projectFilter}
                       onChange={(event) => setProjectFilter(event.target.value)}
                       placeholder="Название или ID"
-                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black placeholder:text-brand-black/40 focus:outline-none focus:ring-1 focus:ring-brand-yellow/70"
+                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-base text-brand-black placeholder:text-brand-black/40 sm:text-sm"
                       aria-label="Фильтр по названию или ID"
                     />
                   </th>
-                  <th className="py-2 px-3">
+                  <th className="hidden py-2 px-3 md:table-cell">
                     <input
                       type="text"
                       value={startFilter}
                       onChange={(event) => setStartFilter(event.target.value)}
                       placeholder="Дата старта"
-                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black placeholder:text-brand-black/40 focus:outline-none focus:ring-1 focus:ring-brand-yellow/70"
+                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-base text-brand-black placeholder:text-brand-black/40 sm:text-sm"
                       aria-label="Фильтр по дате старта"
                     />
                   </th>
-                  <th className="py-2 px-3">
+                  <th className="hidden py-2 px-3 md:table-cell">
                     <select
                       value={statusFilter}
                       onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
-                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-yellow/70"
+                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-base text-brand-black sm:text-sm"
                       aria-label="Фильтр по статусу"
                     >
                       <option value="all">Все статусы</option>
@@ -348,14 +420,36 @@ export default function ProjectsList() {
                       <option value="archived">Архив</option>
                     </select>
                   </th>
-                  <th className="py-2 px-3"></th>
+                  <th className="hidden py-2 px-3 md:table-cell"></th>
                 </tr>
               </thead>
               <tbody>
                 {filteredProjects.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="py-8 px-3 text-center text-brand-black/50 text-sm">
-                      {emptyMessage}
+                    <td colSpan={4} className="px-3 py-10 text-center text-sm">
+                      <div className="mx-auto flex max-w-md flex-col items-center gap-2" data-testid="projects-empty-state">
+                        <h2 className="font-semibold text-brand-black">{emptyState.title}</h2>
+                        <p className="text-xs leading-5 text-brand-black/60">{emptyState.description}</p>
+                        {emptyState.action === "create" && (
+                          <button
+                            type="button"
+                            onClick={openNewDialog}
+                            className="mt-1 inline-flex h-8 items-center gap-1.5 rounded bg-brand-black px-3 text-xs font-semibold text-white hover:bg-brand-black/85"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Создать проект
+                          </button>
+                        )}
+                        {emptyState.action === "clear" && (
+                          <button
+                            type="button"
+                            onClick={clearFilters}
+                            className="mt-1 inline-flex h-8 items-center rounded border border-brand-gray bg-white px-3 text-xs font-semibold text-brand-black hover:bg-surface-muted"
+                          >
+                            Сбросить фильтры
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 )}
@@ -369,21 +463,28 @@ export default function ProjectsList() {
                             <div className="font-medium text-brand-black">{project.name}</div>
                             <div className="text-[10px] text-brand-black/50">{project.id}</div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openProject(project.id)}
-                            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded bg-brand-yellow px-2.5 text-[11px] font-semibold text-brand-black transition-colors hover:bg-brand-yellow/85"
+                          <Link
+                            href={`/p/${encodeURIComponent(project.id)}/`}
+                            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded bg-brand-black px-2.5 text-xs font-semibold text-white hover:bg-brand-black/85"
                             title="Открыть проект"
                           >
-                            <FolderOpen className="h-3.5 w-3.5" />
+                            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                             Открыть
-                          </button>
+                          </Link>
                         </div>
+                        <details className="mt-2 rounded-md border border-brand-gray bg-surface-muted/40 px-2 py-1.5 md:hidden" data-testid={`project-details-${project.id}`}>
+                          <summary className="cursor-pointer text-xs font-semibold text-brand-black/70">Детали проекта</summary>
+                          <dl className="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs">
+                            <dt className="text-brand-black/55">Старт</dt><dd className="tabular-nums">{formatStartDate(project.startDate)}</dd>
+                            <dt className="text-brand-black/55">Статус</dt><dd><label className="inline-flex items-center gap-2"><input type="checkbox" checked={isActive} onChange={() => requestToggleArchived(project)} className="h-4 w-4 accent-brand-yellow" aria-label={`Изменить статус: ${project.name}`} /><span>{isActive ? "Активный" : "Архив"}</span></label></dd>
+                            <dt className="text-brand-black/55">Действие</dt><dd><button type="button" onClick={() => requestDeleteProject(project)} className="inline-flex h-7 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 text-xs text-red-700" aria-label={`Удалить проект ${project.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Удалить</button></dd>
+                          </dl>
+                        </details>
                       </td>
-                      <td className="py-3 px-3 text-brand-black">
+                      <td className="hidden py-3 px-3 text-brand-black tabular-nums md:table-cell">
                         {formatStartDate(project.startDate)}
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="hidden py-3 px-3 md:table-cell">
                         <label className="inline-flex items-center gap-2">
                           <input
                             type="checkbox"
@@ -397,7 +498,7 @@ export default function ProjectsList() {
                           </span>
                         </label>
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="hidden py-3 px-3 md:table-cell">
                         <button
                           type="button"
                           onClick={() => requestDeleteProject(project)}
@@ -413,13 +514,13 @@ export default function ProjectsList() {
                 })}
               </tbody>
             </table>
-          </div>
+          </DataTableShell>
         </div>
       </div>
 
       {confirmIntent && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full mx-4">
+          <div className="bb-modal-surface bg-white p-6 max-w-md w-full mx-4">
             <h3 className="text-lg font-semibold text-brand-black mb-2">
               {confirmIntent.nextArchived ? "Архивировать проект?" : "Вернуть проект в активные?"}
             </h3>
@@ -464,7 +565,7 @@ export default function ProjectsList() {
                 className={`px-4 py-2 text-xs rounded-md font-semibold ${
                   confirmIntent.nextArchived
                     ? "bg-red-500 text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 disabled:opacity-50 disabled:cursor-not-allowed"
+                    : "bg-brand-black text-white hover:bg-brand-black/85 disabled:opacity-50 disabled:cursor-not-allowed"
                 } inline-flex items-center gap-2${busyButtonClassName(confirmBusy)}`}
               >
                 {renderBusySpinner(confirmBusy)}
@@ -477,7 +578,7 @@ export default function ProjectsList() {
 
       {deleteIntent && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full mx-4">
+          <div className="bb-modal-surface bg-white p-6 max-w-md w-full mx-4">
             <h3 className="text-lg font-semibold text-red-600 mb-2">
               Удалить проект?
             </h3>
@@ -530,49 +631,73 @@ export default function ProjectsList() {
         </div>
       )}
 
-      {newDialogOpen && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+      <Dialog
+        ref={newProjectDialogRef}
+        onClose={handleNewDialogClose}
+        onCancel={(event) => {
+          if (createBusy) event.preventDefault();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeNewDialog();
+        }}
+        aria-labelledby="new-project-dialog-title"
+        className="bb-modal-surface m-auto w-[calc(100%-2rem)] max-w-md border border-brand-gray bg-white p-0 text-brand-black backdrop:bg-black/40 [z-index:2000]"
+        data-testid="new-project-dialog"
+      >
+        <form
+          className="p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreateNewProject();
+          }}
+        >
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Новый проект</span>
+              <h2 id="new-project-dialog-title" className="text-sm font-semibold text-brand-black">
+                Новый проект
+              </h2>
               <button
-                onClick={() => setNewDialogOpen(false)}
+                type="button"
+                onClick={closeNewDialog}
                 disabled={createBusy}
                 className="text-xs text-brand-black/60 hover:text-brand-black disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Закрыть
               </button>
             </div>
-            <label className="text-[10px] text-brand-black/60">Название проекта</label>
+            <label htmlFor="new-project-name" className="text-xs font-medium text-brand-black/70">
+              Название проекта
+            </label>
             <input
+              ref={newProjectNameInputRef}
+              id="new-project-name"
+              name="projectName"
               value={newProjectNameDraft}
               onChange={(e) => setNewProjectNameDraft(e.target.value)}
-              autoFocus
               disabled={createBusy}
-              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-base disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
               placeholder="Введите название"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
-                onClick={() => setNewDialogOpen(false)}
+                type="button"
+                onClick={closeNewDialog}
                 disabled={createBusy}
                 className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Отмена
               </button>
               <button
-                onClick={handleCreateNewProject}
+                type="submit"
                 disabled={!newProjectNameDraft.trim() || createBusy}
                 aria-busy={createBusy}
-                className={`px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2${busyButtonClassName(createBusy)}`}
+                className={`px-3 py-1.5 text-xs rounded-md bg-brand-black text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2${busyButtonClassName(createBusy)}`}
               >
                 {renderBusySpinner(createBusy)}
                 Создать
               </button>
             </div>
-          </div>
-        </div>
-      )}
-    </div>
+        </form>
+      </Dialog>
+    </AppShell>
   );
 }

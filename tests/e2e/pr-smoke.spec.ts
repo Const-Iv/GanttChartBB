@@ -732,9 +732,9 @@ test("PR smoke: epic duplication and Alt-create share assignment wizard", async 
 
     await closeTaskDrawer(page);
     const saveMarker = `Epic duplicate ${Date.now()}`;
-    await page.getByRole("button", { name: "Save" }).first().click();
+    await page.getByRole("button", { name: "Сохранить" }).first().click();
     await page.getByPlaceholder("Например: Итоги спринта").fill(saveMarker);
-    await page.locator("div:has-text('Сохранить состояние') button:has-text('Save')").first().click();
+    await page.getByTestId("save-state-submit").click();
     await expect(page.getByText(saveMarker).first()).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Закрыть" }).first().click();
 
@@ -770,10 +770,10 @@ test("PR smoke: epic duplication and Alt-create share assignment wizard", async 
       .toContainText("Вера Копия");
     await closeTaskDrawer(page);
 
-    await page.getByRole("button", { name: "Load" }).first().click();
-    const savedRow = page.locator("div").filter({ hasText: saveMarker }).filter({ has: page.getByRole("button", { name: "Load" }) }).last();
+    await page.getByRole("button", { name: "Загрузить" }).first().click();
+    const savedRow = page.locator("div").filter({ hasText: saveMarker }).filter({ has: page.getByRole("button", { name: "Загрузить" }) }).last();
     await expect(savedRow).toBeVisible({ timeout: 30_000 });
-    await savedRow.getByRole("button", { name: "Load" }).click();
+    await savedRow.getByRole("button", { name: "Загрузить" }).click();
     const continueButton = page.getByRole("button", { name: "Продолжить" });
     if (await continueButton.isVisible().catch(() => false)) await continueButton.click();
     await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Duplicate Epic 2026" })).toHaveCount(1);
@@ -1229,15 +1229,15 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
 
       const header = page.locator("header").first();
       const progressSummary = page.getByTestId("project-header-progress-summary");
-      const maxExpectedHeaderHeight = width >= 1024 ? 104 : 128;
+      const maxExpectedHeaderHeight = width >= 1024 ? 104 : 184;
       await expect(progressSummary).toBeVisible();
       await expect(progressSummary.getByText("Прогресс", { exact: true })).toBeVisible();
       await expect(progressSummary.getByText("Время")).toBeVisible();
       await expect(progressSummary.getByText("Дельта")).toBeVisible();
-      await expect(header.getByRole("button", { name: "Save" })).toBeVisible();
-      await expect(header.getByRole("button", { name: "Load" })).toBeVisible();
-      await expect(header.getByRole("button", { name: "New" })).toHaveCount(0);
-      await expect(header.getByRole("button", { name: "Scenarios" })).toBeVisible();
+      await expect(header.getByRole("button", { name: "Сохранить" })).toBeVisible();
+      await expect(header.getByRole("button", { name: "Загрузить" })).toBeVisible();
+      await expect(header.getByRole("button", { name: "Новый" })).toHaveCount(0);
+      await expect(header.getByRole("button", { name: "Сценарии" })).toBeVisible();
       await expect(header.getByText("Старт:", { exact: true })).toBeVisible();
       await expect(header.getByText("Дедлайн:", { exact: true })).toBeVisible();
       const recalculateButton = page.getByTestId("project-header-recalculate");
@@ -1285,8 +1285,22 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
         const recalculateButton = headerElement.querySelector("[data-testid='project-header-recalculate']");
         const deadlineBlock = headerElement.querySelector("[data-testid='project-header-deadline']");
         const progressBlock = headerElement.querySelector("[data-testid='project-header-progress-summary']");
+        const progressDeltaValue = headerElement.querySelector("[data-testid='project-header-progress-delta-value']");
+        const primaryRow = headerElement.querySelector("[data-testid='project-header-primary-row']");
+        const logoSlot = headerElement.querySelector("[data-testid='project-header-logo-slot']");
+        const logoImage = logoSlot?.querySelector("img");
+        const projectsLink = headerElement.querySelector("[data-testid='project-header-projects-link']");
+        const tabs = headerElement.querySelector("[data-testid='project-header-tabs']");
+        const controlGroup = headerElement.querySelector("[data-testid='project-header-control-group']");
+        const controlShell = controlGroup?.firstElementChild;
+        const secondaryRow = headerElement.querySelector("[data-testid='project-header-secondary-row']");
+        const projectIdentity = headerElement.querySelector("[data-testid='project-header-project-identity']");
+        const projectNameControl = projectIdentity?.querySelector("button, input");
+        const statusGroup = headerElement.querySelector("[data-testid='project-header-status-group']");
+        const dateGroup = headerElement.querySelector("[data-testid='project-header-date-group']");
         const candidates = [
           ...headerElement.querySelectorAll("button"),
+          ...headerElement.querySelectorAll("a[data-testid='project-header-projects-link']"),
           ...headerElement.querySelectorAll("[data-testid='project-header-progress-summary'], [data-testid='project-header-deadline']"),
         ].filter((element) => {
           const style = window.getComputedStyle(element);
@@ -1322,14 +1336,74 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
             recalculate: heightFor(recalculateButton),
             start: heightFor(startButton),
             deadline: heightFor(deadlineBlock),
+          },
+          containerHeights: {
+            tabs: heightFor(tabs),
+            controls: heightFor(controlShell),
+            dates: heightFor(dateGroup),
             progress: heightFor(progressBlock),
           },
+          desktopColumnsAlign:
+            tabs && controlShell && dateGroup && progressBlock
+              ? Math.abs(rectFor(tabs).width - rectFor(dateGroup).width) <= 1 &&
+                Math.abs(rectFor(controlShell).x - rectFor(progressBlock).x) <= 1 &&
+                Math.abs(rectFor(controlShell).width - rectFor(progressBlock).width) <= 1
+              : false,
           recalculateText: recalculateButton?.textContent?.replace(/\s+/g, " ").trim() || "",
+          progressDelta: {
+            text: progressDeltaValue?.textContent?.trim() || "",
+            textOverflow: progressDeltaValue ? window.getComputedStyle(progressDeltaValue).textOverflow : "missing",
+          },
+          projectNameTextAlign: projectNameControl
+            ? window.getComputedStyle(projectNameControl).textAlign
+            : "missing",
           topRowOrder: {
             recalculateBeforeStart:
               recalculateButton && startButton
                 ? rectFor(recalculateButton).right <= rectFor(startButton).x + 1 &&
                   Math.abs(rectFor(recalculateButton).y - rectFor(startButton).y) <= 1
+                : false,
+          },
+          requestedRowPlacement: {
+            primaryContainsNavigation:
+              Boolean(primaryRow?.contains(logoSlot)) &&
+              Boolean(primaryRow?.contains(projectsLink)) &&
+              Boolean(primaryRow?.contains(tabs)) &&
+              Boolean(primaryRow?.contains(controlGroup)),
+            logoCenteredInLeadingRail:
+              logoSlot && logoImage
+                ? Math.abs(
+                    rectFor(logoSlot).x + rectFor(logoSlot).width / 2 -
+                    (rectFor(logoImage).x + rectFor(logoImage).width / 2)
+                  ) <= 1
+                : false,
+            projectsLinkUsesTopLeadingEdge:
+              primaryRow && secondaryRow && logoSlot && projectsLink
+                ? primaryRow.contains(projectsLink) &&
+                  !secondaryRow.contains(projectsLink) &&
+                  Math.abs(rectFor(logoSlot).x - rectFor(projectsLink).x) <= 1
+                : false,
+            actionsFollowTabs:
+              tabs && controlGroup
+                ? Boolean(tabs.compareDocumentPosition(controlGroup) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+                  rectFor(controlGroup).x >= rectFor(tabs).x
+                : false,
+            secondaryContainsStatus:
+              Boolean(secondaryRow?.contains(projectIdentity)) &&
+              Boolean(secondaryRow?.contains(statusGroup)) &&
+              Boolean(secondaryRow?.contains(dateGroup)) &&
+              Boolean(secondaryRow?.contains(progressBlock)),
+            identityUsesLeadingRail:
+              secondaryRow && projectIdentity && projectNameControl && logoSlot
+                ? Math.abs(rectFor(secondaryRow).x - rectFor(projectIdentity).x) <= 1 &&
+                  Math.abs(rectFor(logoSlot).x - rectFor(projectIdentity).x) <= 1 &&
+                  Math.abs(rectFor(logoSlot).width - rectFor(projectIdentity).width) <= 1 &&
+                  Math.abs(rectFor(projectIdentity).width - rectFor(projectNameControl).width) <= 1
+                : false,
+            statusAlignsWithTabs:
+              tabs && statusGroup && dateGroup
+                ? Math.abs(rectFor(tabs).x - rectFor(statusGroup).x) <= 1 &&
+                  Math.abs(rectFor(tabs).x - rectFor(dateGroup).x) <= 1
                 : false,
           },
         };
@@ -1339,10 +1413,30 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       expect(layout.rowHeights.start).toBeGreaterThan(0);
       expect(layout.rowHeights.deadline).toBeGreaterThan(0);
       expect(layout.rowHeights.recalculate).toBe(layout.rowHeights.start);
-      expect(layout.rowHeights.progress).toBe(layout.rowHeights.start);
-      expect(layout.rowHeights.progress).toBe(layout.rowHeights.deadline);
+      expect(layout.rowHeights.recalculate).toBe(layout.rowHeights.deadline);
+      expect(layout.containerHeights).toEqual({
+        tabs: 38,
+        controls: 38,
+        dates: 38,
+        progress: 38,
+      });
+      if (width >= 1024) {
+        expect(layout.desktopColumnsAlign).toBe(true);
+      }
       expect(layout.recalculateText).not.toBe("Act");
+      expect(layout.progressDelta.text).not.toContain("...");
+      expect(layout.progressDelta.textOverflow).not.toBe("ellipsis");
+      expect(layout.projectNameTextAlign).toBe("center");
       expect(layout.topRowOrder.recalculateBeforeStart).toBe(true);
+      expect(layout.requestedRowPlacement).toEqual({
+        primaryContainsNavigation: true,
+        logoCenteredInLeadingRail: true,
+        projectsLinkUsesTopLeadingEdge: true,
+        actionsFollowTabs: true,
+        secondaryContainsStatus: true,
+        identityUsesLeadingRail: true,
+        statusAlignsWithTabs: true,
+      });
       expect(layout.overflowing).toEqual([]);
       expect(layout.overlaps).toEqual([]);
     }
@@ -1471,7 +1565,7 @@ test("PR smoke: Budget planned load is exact on first open and stable across tab
     await openGanttTab(page);
     await openTimelineTab(page);
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("heading", { name: "Budget" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Бюджет", exact: true })).toBeVisible();
     await expect(page.getByTestId("budget-planned-load-status-pending")).toBeHidden({ timeout: 30_000 });
     await expect(page.getByTestId("budget-summary-hours")).toHaveText(initialHoursSummary ?? "");
   });

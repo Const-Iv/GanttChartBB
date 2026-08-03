@@ -34,6 +34,18 @@ describe("qa-dev-server helpers", () => {
     expect(config.frontendDistDir).toBe("tmp/qa-next-runs/local");
   });
 
+  it("isolates the Next dist directory by runner key", () => {
+    const config = resolveQaDevServerConfig(
+      {
+        QA_E2E_MODE: "smoke",
+        QA_E2E_DIST_KEY: "smoke-1785508649620-56671",
+      },
+      "/tmp/gantt-bb",
+    );
+
+    expect(config.frontendDistDir).toBe("tmp/qa-next-runs/smoke-1785508649620-56671");
+  });
+
   it("removes only legacy frontend-backend dist directories", () => {
     const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-bb-qa-dist-"));
     const qaDistRoot = path.join(repoRoot, "tmp", "qa-next-runs");

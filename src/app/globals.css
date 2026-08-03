@@ -23,6 +23,12 @@
   --danger-soft: #FEE2E2;
   --success: #16A34A;
   --success-soft: #DCFCE7;
+
+  /* Compact depth scale */
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-modal: 10px;
+  --shadow-elevated: 0 12px 28px rgb(0 0 0 / 0.16);
 }
 
 @theme inline {
@@ -63,12 +69,27 @@
 body {
   background: var(--surface);
   color: var(--brand-black);
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
-.bb-design-scope {
+.bb-design-scope,
+.bb-app-shell {
   background: var(--surface);
   color: var(--brand-black);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-size: 14px;
+}
+
+.bb-design-scope :where(h1), .bb-app-shell :where(h1) { font-size: 20px; line-height: 28px; }
+.bb-design-scope :where(h2), .bb-app-shell :where(h2) { font-size: 16px; line-height: 24px; }
+.bb-design-scope .tabular-nums, .bb-app-shell .tabular-nums { font-variant-numeric: tabular-nums; }
+.bb-button, .bb-segmented button, .bb-design-scope button, .bb-app-shell button {
+  transition-duration: 120ms;
+  transition-property: color, background-color, border-color, opacity;
+  transition-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-button, .bb-segmented button, .bb-design-scope button, .bb-app-shell button { transition-duration: 0ms; }
 }
 
 .bb-app-header {
@@ -79,14 +100,14 @@ body {
 
 .bb-toolbar {
   border: 1px solid rgb(229 231 235 / 0.9);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .bb-panel {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
 }
 
@@ -100,7 +121,7 @@ body {
 
 .bb-kpi-card {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
 }
 
@@ -112,7 +133,7 @@ body {
 
 .bb-kpi-value {
   color: var(--brand-black);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 750;
   line-height: 1.1;
 }
@@ -124,14 +145,31 @@ body {
 
 .bb-design-scope :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea) {
   border-color: var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .bb-design-scope :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea):focus {
-  outline: none;
   border-color: var(--brand-yellow);
   box-shadow: 0 0 0 1px rgb(255 210 0 / 0.42);
+}
+
+.bb-design-scope :where(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 1px solid var(--brand-black);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--brand-yellow);
+}
+
+.bb-modal-surface {
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-elevated);
+}
+
+@media (forced-colors: active) {
+  .bb-design-scope :where(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
 }
 
 .bb-design-scope :where(table) {

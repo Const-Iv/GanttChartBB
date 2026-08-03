@@ -110,6 +110,7 @@ const resolveSpecFiles = (mode) => {
   if (mode === "smoke") {
     return [
       "tests/e2e/auth.spec.ts",
+      "tests/e2e/design-polish.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ];
@@ -385,6 +386,7 @@ const runQaCleanupByRegistry = ({ repoRoot, baseUrl, projectIdFile, phase }) => 
  *   baseUrl: string;
  *   dbPath: string | null;
  *   parentEnv: Record<string, string | undefined>;
+ *   qaDistKey?: string | null;
  *   backendOrigin?: string;
  *   frontendPort?: number | null;
  *   backendPort?: number | null;
@@ -397,6 +399,7 @@ const buildRunnerEnv = ({
   baseUrl,
   dbPath,
   parentEnv,
+  qaDistKey = null,
   backendOrigin = LOCAL_DEFAULT_BACKEND_ORIGIN,
   frontendPort = null,
   backendPort = null,
@@ -408,6 +411,10 @@ const buildRunnerEnv = ({
     QA_BASE_URL: baseUrl,
     QA_SKIP_WEBSERVER: mode === "prod" ? "1" : "0",
   };
+
+  if (qaDistKey) {
+    env.QA_E2E_DIST_KEY = qaDistKey;
+  }
 
   if (mode === "prod") {
     env.QA_BACKEND_ORIGIN = normalizeBaseUrl(baseUrl);
@@ -431,7 +438,7 @@ const buildRunnerEnv = ({
   return env;
 };
 
-const runPlaywright = ({ repoRoot, options, dbPath, runtime, createdProjectsFile = null }) => {
+const runPlaywright = ({ repoRoot, options, dbPath, runtime, qaDistKey = null, createdProjectsFile = null }) => {
   const command = process.platform === "win32" ? "playwright.cmd" : "playwright";
   const args = [
     "test",
@@ -454,6 +461,7 @@ const runPlaywright = ({ repoRoot, options, dbPath, runtime, createdProjectsFile
       frontendPort: runtime?.frontendPort ?? null,
       backendPort: runtime?.backendPort ?? null,
       createdProjectsFile,
+      qaDistKey,
       parentEnv: process.env,
     }),
   });
@@ -476,6 +484,7 @@ const run = async () => {
   let isolatedDbPath = null;
   let runtime = null;
   let prodCreatedProjectsFile = null;
+  const qaDistKey = options.useIsolatedDb ? `${options.mode}-${Date.now()}-${process.pid}` : null;
   let exitCode = 0;
 
   try {
@@ -508,6 +517,7 @@ const run = async () => {
       options,
       dbPath: isolatedDbPath,
       runtime,
+      qaDistKey,
       createdProjectsFile: prodCreatedProjectsFile,
     });
   } catch (error) {
@@ -543,7 +553,7 @@ const run = async () => {
   if (options.useIsolatedDb) {
     const cleanupErrors = cleanupQaNextArtifacts({
       repoRoot,
-      mode: options.mode,
+      mode: qaDistKey,
     });
     if (cleanupErrors.length > 0) {
       console.error("[qa-e2e-isolated] Failed to cleanup isolated Next artifacts:");
