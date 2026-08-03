@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-03 16:58:08 — TRIZ_TRIGGER
+- Task ID: 20260803-164409-1911
+- Branch: codex/20260803-164409-1911-gantt-subagent-adoption-parity
+- Title: Gantt subagent adoption parity
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["gantt","subagent","adoption","parity","starterruleadoptions","worktreefinishcoreintegrationtest","plantemplatetest","20260803ganttsubagentadoptionparity"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
 ## 2026-08-03 16:20:29 — TRIZ_TRIGGER
 - Task ID: 20260803-154109-a853
 - Branch: codex/20260803-154109-a853-unified-subagent-governance

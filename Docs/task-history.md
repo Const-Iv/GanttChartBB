@@ -28971,4 +28971,101 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-03 16:22:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7abb65708cf4a604f628b4e557174bf71ba0d26d
+- autocommit_applied: true
+- autocommit_sha: 7abb65708cf4a604f628b4e557174bf71ba0d26d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-03 16:22:05
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-08-03 16:22:05
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4af5bf6ac161409f6b491a445637f7be5327db3c
+- cleanup_status: skipped
+
 <!-- /TASK:20260803-154109-a853 -->
+
+## Task 20260803-164409-1911 — Gantt subagent adoption parity
+<!-- TASK:20260803-164409-1911 -->
+- Task ID: `20260803-164409-1911`
+- Title: Gantt subagent adoption parity
+- Branch: `codex/20260803-164409-1911-gantt-subagent-adoption-parity`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260803-164409-1911/gantt-bb-gantt-subagent-adoption-parity`
+- Created At: 2026-08-03 16:44:10
+- Base Ref: `origin/main`
+- Start SHA: `7abb65708cf4a604f628b4e557174bf71ba0d26d`
+
+### START — 2026-08-03 16:44:10
+- task_id: 20260803-164409-1911
+- title: Gantt subagent adoption parity
+- branch: codex/20260803-164409-1911-gantt-subagent-adoption-parity
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260803-164409-1911/gantt-bb-gantt-subagent-adoption-parity
+- base_ref: origin/main
+- start_sha: 7abb65708cf4a604f628b4e557174bf71ba0d26d
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Gantt subagent adoption parity Задача пользователя: Исправить только parity единого Adaptive Subagent Work...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-03 16:58:08
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-03 16:58:08
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/starter-rule-adoptions.json, scripts/worktree-finish-core.integration.test.ts, tests/unit/plan-template.test.mjs, plans/2026-08-03-gantt-subagent-adoption-parity.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["gantt","subagent","adoption","parity","starterruleadoptions","worktreefinishcoreintegrationtest","plantemplatetest","20260803ganttsubagentadoptionparity"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-08-03 16:58:08
+- status: PASS
+- head_sha: 7abb65708cf4a604f628b4e557174bf71ba0d26d
+- qa_last_pass_at: 2026-08-03 16:58:08
+
+### PREVIEW_READY — 2026-08-03 16:58:09
+- source: qa_cycle
+- status: RUNNING
+- pid: 6527
+- frontend_url: http://localhost:3249/gant
+- backend_url: http://localhost:4249/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260803-164409-1911-gantt-subagent-adoption-parity-dev-all.log
+- prepared_sha: 7abb65708cf4a604f628b4e557174bf71ba0d26d
+
+### QA_REUSE — 2026-08-03 16:58:28
+- status: PASS
+- head_sha: 7abb65708cf4a604f628b4e557174bf71ba0d26d
+- qa_last_pass_at: 2026-08-03 16:58:08
+
+### COMMIT_PUSH — 2026-08-03 16:58:31
+- qa_status: PASS
+- commit_sha: c01231680b7b2092325aa1c819cc6b4e7b4378ba
+- commit_message: Ver. 6.11 feat: gantt subagent adoption parity | билд прошел
+- changed_files: .memory-bank/starter-rule-adoptions.json, plans/2026-08-03-gantt-subagent-adoption-parity.md, scripts/worktree-finish-core.integration.test.ts, tests/unit/plan-template.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-03 16:58:33
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260803-164409-1911-gantt-subagent-adoption-parity
+- merge_commit_sha: d539e7b1e7532e4e85f5a93204afa9492a5690e4
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260803-164409-1911 -->
