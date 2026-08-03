@@ -36,6 +36,10 @@ test("task templates use one owner-language Job Story and keep verification sepa
     assert.match(text, /одну Job Story/);
     assert.match(text, /Критерии приёмки/);
     assert.match(text, /Eval spec/);
+    assert.match(text, /Delegation Eligibility Gate/);
+    assert.match(text, /`single` \| `sequential` \| `parallel\/hybrid`/);
+    assert.match(text, /Максимум одновременно активных subagents/);
+    assert.match(text, /Максимальная глубина/);
   }
 });
 
@@ -54,6 +58,7 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
   const workflow = read(".memory-bank/subagent-workflow.md");
   assert.match(workflow, /^# Adaptive Subagent Workflow$/m);
   assert.match(workflow, /^## Triviality Gate$/m);
+  assert.match(workflow, /^## Delegation Eligibility Gate$/m);
   for (let condition = 1; condition <= 7; condition += 1) {
     assert.match(workflow, new RegExp(`^${condition}\\. `, "m"));
   }
@@ -61,6 +66,12 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
     "single", "sequential", "parallel/hybrid", "findings", "evidence",
     "risks", "unresolved", "recommended next step", "Ultra", "overlapping writers"
   ]) assert.match(workflow, new RegExp(fragment.replace("/", "\\/")));
+  assert.match(workflow, /При 7\/7 `PASS` topology по умолчанию — `parallel\/hybrid` с 2–3 bounded workers/);
+  assert.match(workflow, /Root запускает их без отдельной пользовательской команды/);
+  assert.match(workflow, /Failed\/unknown condition означает, что автоматическая execution\/research delegation не запускается/);
+  assert.match(workflow, /^## Role routing и fallback$/m);
+  assert.match(workflow, /Portable project rules описывают роли и boundaries, а не provider\/model names/);
+  assert.doesNotMatch(workflow, /Agent_Const|Hermes|Telegram|gpt-5\.6-luna|luna_worker/);
 
   for (const relativePath of ["plans/_template.md", "plans/_bugfix_template.md"]) {
     const text = read(relativePath);
@@ -69,7 +80,18 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
   }
 
   const registry = JSON.parse(read(".memory-bank/starter-rule-registry.json"));
-  assert.equal(registry.rules.filter(/** @param {{id: string}} rule */ ({ id }) => id === "starter.agent.adaptive-subagent-workflow").length, 1);
+  const workflowRules = registry.rules.filter(/** @param {{id: string}} rule */ ({ id }) => id === "starter.agent.adaptive-subagent-workflow");
+  assert.equal(workflowRules.length, 1);
+  assert.equal(registry.rules.some(/** @param {{id: string}} rule */ ({ id }) => id === "starter.agent.read-only-subagent-summary"), false);
+  assert.deepEqual(workflowRules[0].source.candidateIds, ["rs-1a7b582d46", "rs-f28cd65936"]);
+  assert.match(workflowRules[0].text, /Delegation Eligibility Gate/);
+  assert.match(workflowRules[0].text, /автоматически запускает 2–3 configured bounded workers/);
+  assert.match(workflowRules[0].text, /не принимают product decisions/);
+  assert.match(workflowRules[0].text, /не расширяют scope или permissions/);
+  assert.match(workflowRules[0].text, /provider\/model names/);
+  for (const field of ["findings", "evidence", "risks", "unresolved", "recommended next step"]) {
+    assert.match(workflowRules[0].text, new RegExp("`" + field + "`"));
+  }
   const adoptions = JSON.parse(read(".memory-bank/starter-rule-adoptions.json"));
   const adoption = adoptions.rules.filter(/** @param {{id: string}} rule */ ({ id }) => id === "starter.agent.adaptive-subagent-workflow");
   assert.equal(adoption.length, 1);
@@ -77,5 +99,20 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
   for (const evidence of adoption[0].evidence) {
     const [relativePath, fragment] = evidence.split("#");
     assert.match(read(relativePath), new RegExp(fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+
+  const mirrorPaths = [
+    "AGENTS.md",
+    ".memory-bank/index.md",
+    ".memory-bank/code-rules.md",
+    ".memory-bank/context-hygiene.md",
+    ".memory-bank/qa-playbook.md",
+    "CODEX_MEMORY.md",
+    "README.md",
+    ".cursorrules",
+    "CLAUDE.md"
+  ];
+  for (const relativePath of mirrorPaths) {
+    assert.doesNotMatch(read(relativePath), /starter\.agent\.read-only-subagent-summary/);
   }
 });

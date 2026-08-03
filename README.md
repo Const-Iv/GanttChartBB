@@ -213,7 +213,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Shared Starter Baseline Rules
 
-- Adaptive Subagent Workflow описан в `.memory-bank/subagent-workflow.md`: семиусловный fail-closed Triviality Gate выбирает `single | sequential | parallel/hybrid`; overlapping writers и параллельные live actions запрещены, а bounded subagent возвращает `findings`, `evidence`, `risks`, `unresolved`, `recommended next step`.
+- Adaptive Subagent Workflow описан в `.memory-bank/subagent-workflow.md`: после семиусловного fail-closed Triviality Gate Delegation Eligibility Gate автоматически выбирает `parallel/hybrid` с 2–3 bounded workers depth `1` только при `PASS 7/7`; fallback, ownership, provider-neutral roles и последовательные live/finish stages фиксируются в execution map.
 
 Canonical access routing policy: `.memory-bank/connection-access-policy.md`.
 

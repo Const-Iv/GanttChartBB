@@ -158,7 +158,7 @@ If backend/API behavior changed:
 
 ## Evidence Capture
 
-- Adaptive Subagent Workflow проверяется по `.memory-bank/eval-specs/adaptive-subagent-workflow.md`: 7/7 Triviality Gate для `trivial`, корректная topology, отсутствие overlapping writers и параллельных live actions, deterministic checks и ноль critical failures.
+- Adaptive Subagent Workflow проверяется по `.memory-bank/eval-specs/adaptive-subagent-workflow.md`: 7/7 Triviality Gate и Delegation Eligibility Gate, automatic `parallel/hybrid` при eligibility `PASS 7/7`, точный `single/sequential` fallback при failed/unknown condition или недоступной role, отсутствие provider/model hardcode, overlapping writers и параллельных live actions, deterministic checks и ноль critical failures.
 
 - Record exact commands run.
 - Record pass/fail result per command.

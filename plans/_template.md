@@ -174,6 +174,7 @@ Exception (если применимо):
 
 - **Классификация:** `trivial` | `nontrivial`
 - **Triviality Gate:** <7/7 PASS или точные failed/unknown conditions; сомнение означает nontrivial>
+- **Delegation Eligibility Gate:** <PASS 7/7 либо точные failed/unknown conditions; при PASS default — automatic `parallel/hybrid`, если роль доступна>
 - **Режим:** `single` | `sequential` | `parallel/hybrid`
 - **Обоснование:** <почему topology минимально достаточна>
 - **Root owner:** <кто отвечает за решения, интеграцию и claims>
