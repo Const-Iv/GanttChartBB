@@ -29432,6 +29432,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-04 17:19:29
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 92e93add5c78ed7716fd85f11e7d1c608ab4705c
+- autocommit_applied: true
+- autocommit_sha: 92e93add5c78ed7716fd85f11e7d1c608ab4705c
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260804-152850-eb4d -->
 
 ## Task 20260804-152832-fc42 — change stuff
@@ -29544,6 +29553,55 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152832-fc42-change-stuff-dev-all.log
 - prepared_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
 
+### QA_ATTEMPT #4 — 2026-08-04 17:57:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-04 18:02:48
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 18:02:48
+
+### PREVIEW_READY — 2026-08-04 18:02:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 25507
+- frontend_url: http://localhost:3324/gant
+- backend_url: http://localhost:4324/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152832-fc42-change-stuff-dev-all.log
+- prepared_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+
+### TRIZ_APPLIED — 2026-08-04 18:03:37
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Разделили будущий план и исторический факт: preview классифицирует безопасные назначения, done/fact/Time Doctor и конфликты пропускаются; fingerprint блокирует устаревшее применение, а точная немедленная отмена возвращает только затронутый срез.
+
+### QA_REUSE — 2026-08-04 18:03:37
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 18:02:48
+
+### COMMIT_PUSH — 2026-08-04 18:03:41
+- qa_status: PASS
+- commit_sha: 6ffd2bf2eb9a5c796e49d339ab588dd9ef7b4aa3
+- commit_message: Ver. 6.05 feat: add safe epic assignee replacement and PM guide | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/eval-specs/codex-operating-playbook.md, .memory-bank/eval-specs/default-goal-loop.md, .memory-bank/eval-specs/implementation-notes.md, .memory-bank/eval-specs/product-feature-planning.md, .memory-bank/eval-specs/superpowers-routing.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/superpowers-routing.md, AGENTS.md, output/pdf/obnovlenie-funktsionala-zamena-sotrudnika-po-epiku-26.08.04.pdf, output/playwright/epic-assignee-replacement-pdf/01-epic-drawer-action.png, output/playwright/epic-assignee-replacement-pdf/02-replacement-preview.png, output/playwright/epic-assignee-replacement-pdf/03-replacement-preview-narrow.png, output/playwright/epic-assignee-replacement-pdf/04-replacement-result.png, output/playwright/epic-assignee-replacement-pdf/05-replacement-undo.png, plans/2026-08-04-1558-product-feature-planning.md, plans/2026-08-04-1617-epic-assignee-replacement.md, plans/_feature_template.md, plans/_template.md, scripts/build-epic-assignee-replacement-pdf.py, scripts/worktree-ledger.mjs, src/app/_components/EpicAssigneeReplacementDialog.tsx, src/app/design-review/epic-assignee-replacement/page.tsx, src/app/page.tsx, src/lib/design-review/epicAssigneeReplacementReview.test.ts, src/lib/design-review/epicAssigneeReplacementReview.ts, src/lib/design-review/implementationPrompt.ts, src/lib/gantt/epicAssigneeReplacement.test.ts, src/lib/gantt/epicAssigneeReplacement.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tests/unit/plan-template.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-04 18:04:16
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260804-152832-fc42-change-stuff
+- merge_commit_sha: 2974f3963a6148dbd7b03ca78bb1bd1bf7f663bf
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260804-152832-fc42 -->
 
 ## Task 20260804-155949-b2e6 — stuff new
@@ -29602,4 +29660,62 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-155949-b2e6-stuff-new-dev-all.log
 - prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
 
+### QA_ATTEMPT #2 — 2026-08-04 17:53:21
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 17:57:59
+- status: required
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/routes/state.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/api.ts, src/lib/design-review/implementationPrompt.ts, src/lib/import/paymentImportPlanner.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/nameMatch.test.ts, src/lib/nameMatch.ts, src/lib/types.ts, backend/src/resourceSafety.js, backend/tests/contracts/db-resource-safety.test.mjs, backend/tests/contracts/resource-safety.test.mjs, src/app/design-review/resource-safety/, src/lib/design-review/resourceSafetyReview.test.ts, src/lib/design-review/resourceSafetyReview.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["stuff","trizusagelog","routes","state","contracts","dbmigrationstest","routeparitytest","pagessotpresentationtest","designreview","implementationprompt","import","paymentimportplanner","timedoctorimportplannertest","timedoctorimportplanner","namematchtest","namematch","types","resourcesafety","dbresourcesafetytest","resourcesafetytest","resourcesafetyreviewtest","resourcesafetyreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"}]}}
+
+### QA_CHECKPOINT — 2026-08-04 17:57:59
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 17:57:59
+
+### PREVIEW_READY — 2026-08-04 17:57:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 70098
+- frontend_url: http://localhost:3372/gant
+- backend_url: http://localhost:4372/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-155949-b2e6-stuff-new-dev-all.log
+- prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+
 <!-- /TASK:20260804-155949-b2e6 -->
+
+## Task 20260804-173354-1073 — blob-equivalence
+<!-- TASK:20260804-173354-1073 -->
+- Task ID: `20260804-173354-1073`
+- Title: blob-equivalence
+- Branch: `codex/20260804-173354-1073-blob-equivalence`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-173354-1073/gantt-bb-blob-equivalence`
+- Created At: 2026-08-04 17:33:54
+- Base Ref: `origin/main`
+- Start SHA: `92e93add5c78ed7716fd85f11e7d1c608ab4705c`
+
+### START — 2026-08-04 17:33:54
+- task_id: 20260804-173354-1073
+- title: blob-equivalence
+- branch: codex/20260804-173354-1073-blob-equivalence
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260804-173354-1073/gantt-bb-blob-equivalence
+- base_ref: origin/main
+- start_sha: 92e93add5c78ed7716fd85f11e7d1c608ab4705c
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) blob-equivalence
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260804-173354-1073 -->

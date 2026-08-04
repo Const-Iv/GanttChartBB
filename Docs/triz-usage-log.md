@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-04 16:31:32 — TRIZ_TRIGGER
+- Task ID: 20260804-152832-fc42
+- Branch: codex/20260804-152832-fc42-change-stuff
+- Title: change stuff
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","template","worktreeledger","plantemplatetest","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-04 16:43:14 — TRIZ_TRIGGER
+- Task ID: 20260804-152832-fc42
+- Branch: codex/20260804-152832-fc42-change-stuff
+- Title: change stuff
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","trizusagelog","template","worktreeledger","designreview","implementationprompt","plantemplatetest","tsconfig","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate","epicassigneereplacement","epicassigneereplacementreviewtest","epicassigneereplacementreview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-04 18:03:37 — TRIZ_APPLIED
+- Task ID: 20260804-152832-fc42
+- Branch: codex/20260804-152832-fc42-change-stuff
+- Title: change stuff
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Разделили будущий план и исторический факт: preview классифицирует безопасные назначения, done/fact/Time Doctor и конфликты пропускаются; fingerprint блокирует устаревшее применение, а точная немедленная отмена возвращает только затронутый срез.
+- Details: {"applied_at":"2026-08-04 18:03:37"}
+
 ## 2026-08-04 15:37:57 — TRIZ_TRIGGER
 - Task ID: 20260804-100018-4f73
 - Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta

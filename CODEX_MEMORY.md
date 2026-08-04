@@ -114,6 +114,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1164,6 +1165,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1172,6 +1174,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-04
+  - Task: Introduce two-level product feature planning for GanttBB.
+  - Decision: Feature-level plans now capture charter link, problem, JTBD, the necessary Job Stories and product verification under one owner product approval; agent-owned task plans keep one Job Story each and require no second technical approval.
+  - Impact: The owner approves the product outcome once, while Codex orchestrates decomposition, implementation and deterministic verification through the existing worktree, UI review, QA and safety gates.
+  - Follow-up: After the first five feature tasks, review whether any material rework came from a missed product scenario and tune the feature template only from that evidence.
 
 - 2026-07-31
   - Task: Безопасно закрыть исходный import-rollback worktree после conflict-resolved переноса реализации в опубликованную successor-задачу.
