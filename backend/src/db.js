@@ -4,6 +4,7 @@ const { createHash } = require("crypto");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload } = require("./periodPlans");
+const { buildResourceOperationPlan } = require("./resourceSafety");
 const {
   assertImportChangesAllowed,
   buildImportRollbackChanges,
@@ -640,6 +641,7 @@ const applyLegacySchemaMigration = () => {
       first_name TEXT NOT NULL,
       last_name TEXT NOT NULL,
       nickname TEXT,
+      aliases TEXT NOT NULL DEFAULT '[]',
       telegram_tag TEXT,
       role_id TEXT,
       color TEXT NOT NULL,
@@ -1238,6 +1240,14 @@ const applyResourcesTelegramTagRepairMigration = () => {
   }
 };
 
+const applyResourcesAliasesMigration = () => {
+  const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
+  if (resourceColumns.length === 0) return;
+  if (!resourceColumns.some((column) => column.name === "aliases")) {
+    db.prepare("ALTER TABLE resources ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]'").run();
+  }
+};
+
 const applyScenariosPlanningConstraintMigration = () => {
   const scenarioColumns = db.prepare("PRAGMA table_info(scenarios)").all();
   if (scenarioColumns.length === 0) {
@@ -1552,6 +1562,11 @@ const MIGRATIONS = [
     id: "20260731_project_import_rollbacks",
     description: "Persist atomic LIFO rollback manifests for project imports",
     apply: applyProjectImportRollbackMigration,
+  },
+  {
+    id: "20260804_resources_aliases",
+    description: "Persist stable employee identity aliases",
+    apply: applyResourcesAliasesMigration,
   },
 ];
 
@@ -2641,6 +2656,7 @@ const saveProjectState = (state, projectId) => {
         first_name,
         last_name,
         nickname,
+        aliases,
         telegram_tag,
         role_id,
         color,
@@ -2648,7 +2664,7 @@ const saveProjectState = (state, projectId) => {
         hourly_rate,
         is_active
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     resources.forEach((resource) => {
       insertResource.run(
@@ -2657,6 +2673,7 @@ const saveProjectState = (state, projectId) => {
         resource.firstName,
         resource.lastName,
         resource.nickname ?? null,
+        toJson(Array.isArray(resource.aliases) ? resource.aliases : [], []),
         resource.telegramTag ?? null,
         resource.roleId ?? null,
         resource.color,
@@ -3135,6 +3152,7 @@ const applyProjectChanges = (payload, projectId) => {
   const { project, write } = payload;
   const requestedChanges = payload.changes;
   const importOperation = isPlainObject(payload.importOperation) ? payload.importOperation : null;
+  const resourceOperation = isPlainObject(payload.resourceOperation) ? payload.resourceOperation : null;
   let changes = requestedChanges;
   if (!project || typeof project !== "object") {
     throw new Error("Missing project payload.");
@@ -3181,7 +3199,7 @@ const applyProjectChanges = (payload, projectId) => {
   let pendingImportApply = null;
   let pendingImportRollback = null;
 
-  if (importOperation && existingProjectRow) {
+  if ((importOperation || resourceOperation) && existingProjectRow) {
     const requestedReportingTimezone = Object.prototype.hasOwnProperty.call(project, "reportingTimezone")
       ? normalizeProjectReportingTimezone(project.reportingTimezone)
       : existingProjectRow.reporting_timezone;
@@ -3191,8 +3209,8 @@ const applyProjectChanges = (payload, projectId) => {
       requestedReportingTimezone !== existingProjectRow.reporting_timezone
     ) {
       throw createImportRollbackError(
-        "IMPORT_OPERATION_INVALID",
-        "Import operations cannot change project metadata."
+        resourceOperation ? "RESOURCE_OPERATION_INVALID" : "IMPORT_OPERATION_INVALID",
+        "Guarded resource/import operations cannot change project metadata."
       );
     }
     projectName = existingProjectRow.name;
@@ -3200,13 +3218,36 @@ const applyProjectChanges = (payload, projectId) => {
   }
 
   if (
-    importOperation &&
+    (importOperation || resourceOperation) &&
     (!Number.isInteger(write?.baseProjectRevision) || Number(write.baseProjectRevision) < 0)
   ) {
     throw createImportRollbackError(
-      "IMPORT_OPERATION_INVALID",
-      "Import operations require a project revision."
+      resourceOperation ? "RESOURCE_OPERATION_INVALID" : "IMPORT_OPERATION_INVALID",
+      "Guarded resource/import operations require a project revision."
     );
+  }
+
+  if (resourceOperation) {
+    if (importOperation || Object.values(requestedChanges).some(hasEntityPatchOperations)) {
+      const error = new Error("Resource operations cannot be combined with other project changes.");
+      error.code = "RESOURCE_OPERATION_INVALID";
+      throw error;
+    }
+    const currentState = loadProjectState(resolvedProjectId);
+    const plan = currentState ? buildResourceOperationPlan(currentState, resourceOperation) : null;
+    if (!plan?.canApply) {
+      const error = new Error(
+        plan?.code === "RESOURCE_DELETE_BLOCKED"
+          ? "Resource deletion is blocked by linked project data."
+          : plan?.code === "RESOURCE_MERGE_BLOCKED"
+            ? "Resource merge is blocked by unresolved conflicts."
+            : "Invalid resource operation."
+      );
+      error.code = plan?.code || "RESOURCE_OPERATION_INVALID";
+      error.details = plan ? { ...plan, changes: undefined } : undefined;
+      throw error;
+    }
+    changes = plan.changes;
   }
 
   if (!importOperation && hasEntityPatchOperations(requestedChanges.importHistory)) {
@@ -3340,13 +3381,13 @@ const applyProjectChanges = (payload, projectId) => {
     : null;
 
   if (
-    importOperation &&
+    (importOperation || resourceOperation) &&
     Object.prototype.hasOwnProperty.call(project, "viewState") &&
     toJson(project.viewState ?? null, null) !== existingProjectRow?.view_state
   ) {
     throw createImportRollbackError(
-      "IMPORT_OPERATION_INVALID",
-      "Import operations cannot change project view state."
+      resourceOperation ? "RESOURCE_OPERATION_INVALID" : "IMPORT_OPERATION_INVALID",
+      "Guarded resource/import operations cannot change project view state."
     );
   }
 
@@ -3629,6 +3670,7 @@ const applyProjectChanges = (payload, projectId) => {
         first_name,
         last_name,
         nickname,
+        aliases,
         telegram_tag,
         role_id,
         color,
@@ -3636,11 +3678,12 @@ const applyProjectChanges = (payload, projectId) => {
         hourly_rate,
         is_active
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         first_name = excluded.first_name,
         last_name = excluded.last_name,
         nickname = excluded.nickname,
+        aliases = excluded.aliases,
         telegram_tag = excluded.telegram_tag,
         role_id = excluded.role_id,
         color = excluded.color,
@@ -3658,6 +3701,7 @@ const applyProjectChanges = (payload, projectId) => {
         resource.firstName,
         resource.lastName,
         resource.nickname ?? null,
+        toJson(Array.isArray(resource.aliases) ? resource.aliases : [], []),
         resource.telegramTag ?? null,
         resource.roleId ?? null,
         resource.color,
@@ -4216,6 +4260,12 @@ const loadProjectState = (projectId) => {
       firstName: row.first_name,
       lastName: row.last_name,
       nickname: row.nickname ?? undefined,
+      aliases: parseCriticalJsonField(row.aliases, [], {
+        table: "resources",
+        field: "aliases",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
       telegramTag: row.telegram_tag ?? undefined,
       roleId: row.role_id ?? null,
       color: row.color,
@@ -4499,6 +4549,20 @@ const loadProjectState = (projectId) => {
     projectName: project.name,
     reportingTimezone: normalizeProjectReportingTimezone(project.reporting_timezone),
   };
+};
+
+const getResourceSafetyPreflight = (projectId, resourceId, targetResourceId = null) => {
+  const state = loadProjectState(projectId);
+  if (!state) return null;
+  const plan = buildResourceOperationPlan(
+    state,
+    targetResourceId
+      ? { type: "merge", sourceResourceId: resourceId, targetResourceId }
+      : { type: "delete", resourceId }
+  );
+  const preflight = { ...plan };
+  delete preflight.changes;
+  return preflight;
 };
 
 const exportProjectWorkspace = (projectId, overrides = {}) => {
@@ -5339,6 +5403,7 @@ module.exports = {
   deleteTimeDoctorConnection,
   markTimeDoctorConnectionReconnectRequired,
   loadProjectState,
+  getResourceSafetyPreflight,
   loadProjectViewState,
   applyProjectChanges,
   saveProjectState,

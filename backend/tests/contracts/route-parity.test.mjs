@@ -48,7 +48,19 @@ before(() => {
     projectName: "Route parity",
     projectStartDate: "2026-07-01T00:00:00.000Z",
     tasksData: [], groups: [], roles: [], taskTypes: [], workNorms: [], epicTemplates: [],
-    resources: [], resourceRates: [], resourceLoads: [], resourcePayments: [], serviceExpenses: [],
+    resources: [{
+      id: "resource-source",
+      firstName: "Source",
+      lastName: "Resource",
+      nickname: "",
+      aliases: [],
+      roleId: null,
+      color: "#000000",
+      maxUnits: 40,
+      hourlyRate: 0,
+      isActive: true,
+    }],
+    resourceRates: [], resourceLoads: [], resourcePayments: [], serviceExpenses: [],
     assignments: [], resourceCalendars: [], reportingPeriods: [], weeklyProfile: null,
     weeklyReportHistory: [], weeklyReportLineConfig: [],
     importHistory: [{
@@ -91,6 +103,12 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
     { name: "period-plans", path: "/period-plans", query: "?projectId=qa-contracts&kind=week" },
     { name: "period-replans", path: "/period-replans", query: "?projectId=qa-contracts" },
     { name: "time-doctor connection", path: "/time-doctor/connection", query: "" },
+    { name: "resource safety preflight", path: "/state/resource-safety/missing", query: "?projectId=qa-contracts" },
+    {
+      name: "invalid resource merge preflight",
+      path: "/state/resource-safety/resource-source",
+      query: "?projectId=qa-contracts&targetResourceId=missing",
+    },
   ];
 
   endpointCases.forEach(({ name, path: endpointPath, query }) => {
@@ -105,6 +123,10 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
         normalizeJson(apiResponse.body),
         normalizeJson(gantResponse.body),
       );
+      if (name === "invalid resource merge preflight") {
+        assert.equal(apiResponse.status, 422);
+        assert.equal(apiResponse.body.code, "RESOURCE_OPERATION_INVALID");
+      }
       if (name === "state") {
         assert.equal(apiResponse.body.state.importHistory[0].id, "parity-history");
       }

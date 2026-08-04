@@ -42,6 +42,7 @@ const PRE_RETENTION_MIGRATION_IDS = [
 ];
 const PROJECT_IMPORT_HISTORY_MIGRATION_ID = "20260729_project_import_history";
 const PROJECT_IMPORT_ROLLBACK_MIGRATION_ID = "20260731_project_import_rollbacks";
+const RESOURCES_ALIASES_MIGRATION_ID = "20260804_resources_aliases";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -273,7 +274,9 @@ describe("DB migrations", () => {
 
       const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
       const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
+      const hasAliases = resourceColumns.some((column) => column.name === "aliases");
       assert.equal(hasTelegramTag, true, "resources.telegram_tag column should exist after initDb");
+      assert.equal(hasAliases, true, "resources.aliases column should exist after initDb");
 
       const assignmentColumns = db.prepare("PRAGMA table_info(assignments)").all();
       const hasActualProvenance = assignmentColumns.some((column) => column.name === "actual_provenance");
@@ -401,6 +404,10 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECT_IMPORT_ROLLBACK_MIGRATION_ID);
       assert.ok(importRollbackMigrationRow, "project import rollback migration should be marked as applied");
+      const resourceAliasesMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(RESOURCES_ALIASES_MIGRATION_ID);
+      assert.ok(resourceAliasesMigrationRow, "resources aliases migration should be marked as applied");
       assert.ok(importHistoryColumns.some((column) => column.name === "applied_revision"));
       const importRollbackColumns = db.prepare("PRAGMA table_info(project_import_rollbacks)").all();
       assert.ok(importRollbackColumns.some((column) => column.name === "manifest_json"));
@@ -509,7 +516,9 @@ describe("DB migrations", () => {
 
       const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
       const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
+      const hasAliases = resourceColumns.some((column) => column.name === "aliases");
       assert.equal(hasTelegramTag, true, "resources.telegram_tag column should be restored by migration");
+      assert.equal(hasAliases, true, "resources.aliases column should be restored by migration");
 
       const periodPlanVersionsMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")

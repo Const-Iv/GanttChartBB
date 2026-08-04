@@ -5,6 +5,7 @@ import {
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorMaterializationPlan,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
@@ -2827,6 +2828,51 @@ describe("timeDoctorImportPlanner", () => {
     expect(summary.totalAmount).toBe(0);
     expect(summary.employeeCount).toBe(0);
     expect(summary.rows).toHaveLength(0);
+  });
+
+  it("не материализует сотрудника из выключенной строки другого проекта", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([["Чужой проект", "Внешняя задача", "Andrey Salkov", "2026-03-03", "2:00"]]),
+      fileName: "td-foreign.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.newResources).toHaveLength(1);
+    expect(preview.decisions[0].include).toBe(false);
+    expect(buildTimeDoctorMaterializationPlan(preview)).toMatchObject({
+      decisions: [],
+      newResources: [],
+    });
+  });
+
+  it("не материализует сотрудника без применимого target или подтвержденной новой задачи", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Новая задача", "Andrey Salkov", "2026-03-03", "2:00"]]),
+      fileName: "td-unconfirmed.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+    const unconfirmed = {
+      ...preview,
+      decisions: preview.decisions.map(decision => ({
+        ...decision,
+        createNewTaskConfirmed: false,
+        selectedCatalogTaskTypeId: null,
+      })),
+    };
+
+    expect(buildTimeDoctorMaterializationPlan(unconfirmed).newResources).toHaveLength(0);
   });
 
   it("использует ставку сопоставленного сотрудника для нового пользователя Time Doctor", () => {

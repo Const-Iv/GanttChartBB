@@ -311,6 +311,55 @@ export type ProjectImportOperation =
       importId: string;
     };
 
+export type ProjectResourceOperation =
+  | { type: "delete"; resourceId: string }
+  | { type: "merge"; sourceResourceId: string; targetResourceId: string };
+
+export type ResourceUsageSummary = {
+  assignedTaskCount: number;
+  assignedTaskNames: string[];
+  completedTaskCount: number;
+  actualHours: number;
+  paymentCount: number;
+  paymentTotal: number;
+};
+
+export type ResourceDeletePreflight = {
+  kind: "delete";
+  canApply: boolean;
+  code: string | null;
+  resource: { id: string; name: string; isActive: boolean };
+  usage: ResourceUsageSummary;
+  cleanup: { rateCount: number; loadCount: number; calendarCount: number };
+};
+
+export type ResourceMergeConflict = {
+  kind: "assignment" | "rate" | "load" | "calendar";
+  key: string;
+  message: string;
+};
+
+export type ResourceMergePreflight = {
+  kind: "merge";
+  canApply: boolean;
+  code: string | null;
+  source: { id: string; name: string };
+  target: { id: string; name: string };
+  usage: ResourceUsageSummary;
+  targetUsage: ResourceUsageSummary;
+  transfer: {
+    taskCount: number;
+    assignmentCount: number;
+    paymentCount: number;
+    rateCount: number;
+    loadCount: number;
+    calendarCount: number;
+  };
+  conflicts: ResourceMergeConflict[];
+};
+
+export type ResourceSafetyPreflight = ResourceDeletePreflight | ResourceMergePreflight;
+
 export type ProjectChangesInput = {
   write?: {
     changeId: string;
@@ -343,6 +392,7 @@ export type ProjectChangesInput = {
     weeklyReportLineConfig?: EntityPatch<WeeklyReportLineConfig>;
   };
   importOperation?: ProjectImportOperation;
+  resourceOperation?: ProjectResourceOperation;
 };
 
 type ProjectChangesDto = {
@@ -386,6 +436,7 @@ type ProjectChangesDto = {
         type: "rollback";
         importId: string;
       };
+  resourceOperation?: ProjectResourceOperation;
 };
 
 const serializeTask = (task: Task): TaskDto => ({
@@ -699,6 +750,7 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
           : input.importOperation,
       }
     : {}),
+  ...(input.resourceOperation ? { resourceOperation: input.resourceOperation } : {}),
 });
 
 const createProjectChangeId = () => {
@@ -1163,6 +1215,27 @@ export const saveProjectChanges = async (
     body: JSON.stringify(payload),
   });
   return parseProjectWriteAcknowledgment(response, payload.write.changeId);
+};
+
+export const loadResourceSafetyPreflight = async (
+  resourceId: string,
+  projectId?: string,
+  targetResourceId?: string,
+): Promise<ResourceSafetyPreflight> => {
+  const baseUrl = buildProjectUrl(`/api/state/resource-safety/${encodeURIComponent(resourceId)}`, projectId);
+  const url = targetResourceId
+    ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}targetResourceId=${encodeURIComponent(targetResourceId)}`
+    : baseUrl;
+  const response = await fetchWithSession(url);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new ProjectWriteError(
+      typeof payload?.error === "string" ? payload.error : "Не удалось проверить связи сотрудника.",
+      response.status,
+      typeof payload?.code === "string" ? payload.code : "RESOURCE_PREFLIGHT_FAILED"
+    );
+  }
+  return response.json() as Promise<ResourceSafetyPreflight>;
 };
 
 export const saveProjectState = async (

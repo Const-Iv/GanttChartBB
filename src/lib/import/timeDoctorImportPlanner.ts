@@ -1,4 +1,10 @@
-import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
+import {
+  HIGH_CONFIDENCE_MATCH_SCORE,
+  SIMILAR_MATCH_SCORE,
+  matchPersonNames,
+  rankPersonIdentityMatches,
+  resolveUniquePersonIdentity,
+} from "@/lib/nameMatch";
 import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment, TaskType } from "@/lib/types";
 import { findEffectiveEntry } from "@/lib/dateUtils";
 import { getTaskWorkingDates } from "@/lib/schedule/dates";
@@ -857,25 +863,6 @@ const createEmptyPreview = ({
   groupsSnapshot,
 });
 
-const getResourceNameCandidates = (resource: Resource) => {
-  const fullName = `${resource.firstName} ${resource.lastName}`.trim();
-  const nickname = (resource.nickname || "").trim();
-  const names = [fullName];
-  if (nickname) names.push(nickname);
-  return names;
-};
-
-const getBestResourceMatch = (sourceName: string, resource: Resource) => {
-  let bestScore = 0;
-  let isExact = false;
-  getResourceNameCandidates(resource).forEach(candidate => {
-    const result = matchPersonNames(sourceName, candidate);
-    if (result.isExact) isExact = true;
-    if (result.score > bestScore) bestScore = result.score;
-  });
-  return { score: bestScore, isExact };
-};
-
 const buildAssignmentMap = (assignments: TaskAssignment[]) => {
   const map = new Map<string, TaskAssignment>();
   assignments.forEach(assignment => {
@@ -1538,6 +1525,25 @@ export const assessTimeDoctorDecision = (
   };
 };
 
+export const buildTimeDoctorMaterializationPlan = (preview: TimeDoctorImportPreview) => {
+  const decisions = preview.decisions.filter(decision => {
+    if (!decision.include) return false;
+    const assessment = assessTimeDoctorDecision(decision, preview);
+    if (assessment.hasBlockingCollisionPolicy) return false;
+    const hasAppliedHours = Object.values(assessment.appliedDaily).some(hours => hours > 0);
+    if (!hasAppliedHours) return false;
+    if (assessment.targetTask) return true;
+    return decision.createNewTaskConfirmed || Boolean(decision.selectedCatalogTaskTypeId);
+  });
+  const resourceIds = new Set(decisions.map(decision => decision.resourceId));
+  return {
+    decisions,
+    decisionIds: new Set(decisions.map(decision => decision.id)),
+    resourceIds,
+    newResources: preview.newResources.filter(resource => resourceIds.has(resource.id)),
+  };
+};
+
 const getResourceDisplayName = (resource: Resource) => {
   const fullName = `${resource.firstName} ${resource.lastName}`.trim();
   return fullName || resource.nickname || "Без имени";
@@ -1592,6 +1598,7 @@ export const buildTimeDoctorImportEffectSummary = ({
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
   const newResourceById = new Map(preview.newResources.map((resource) => [resource.id, resource]));
   const rowMap = new Map<string, TimeDoctorImportEffectSummaryRow>();
+  const materializationPlan = buildTimeDoctorMaterializationPlan(preview);
 
   const ensureRow = (
     resourceId: string,
@@ -1611,8 +1618,7 @@ export const buildTimeDoctorImportEffectSummary = ({
     return created;
   };
 
-  preview.decisions.forEach((decision) => {
-    if (!decision.include) return;
+  materializationPlan.decisions.forEach((decision) => {
     const newResource = newResourceById.get(decision.resourceId) || null;
     const effectiveResourceId = newResource?.matchedResourceId || decision.resourceId;
     const resource = resourceById.get(effectiveResourceId) || null;
@@ -2112,18 +2118,7 @@ export const buildTimeDoctorImportPreview = ({
   const selectedProjectKey = normalizeLookupKey(timeDoctorProjectName);
 
   const findResourceByUserName = (userName: string) => {
-    const matches = resources
-      .map(resource => {
-        const match = getBestResourceMatch(userName, resource);
-        return { resource, ...match };
-      })
-      .filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
-
-    const exactMatches = matches.filter(match => match.isExact);
-    if (exactMatches.length === 1) return exactMatches[0].resource;
-    if (exactMatches.length > 1) return null;
-    if (matches.length === 1) return matches[0].resource;
-    return null;
+    return resolveUniquePersonIdentity(userName, resources).matchedIdentity;
   };
 
   const getOrCreateNewResource = (userName: string) => {
@@ -2235,12 +2230,11 @@ export const buildTimeDoctorImportPreview = ({
   });
 
   const buildNewResourceCandidates = (sourceName: string) => {
-    const matches = resources
-      .map(resource => {
-        const match = getBestResourceMatch(sourceName, resource);
-        return { resource, ...match };
-      })
-      .filter(match => match.score > 0);
+    const matches = rankPersonIdentityMatches(sourceName, resources).map(match => ({
+      resource: match.identity,
+      score: match.score,
+      isExact: match.isExact,
+    }));
 
     const exactMatches = matches.filter(match => match.isExact);
     const similarMatches = matches
@@ -2276,13 +2270,7 @@ export const buildTimeDoctorImportPreview = ({
       });
     });
 
-    const highConfidence = matches.filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
-    let matchedResourceId: string | null = null;
-    if (exactMatches.length === 1) {
-      matchedResourceId = exactMatches[0].resource.id;
-    } else if (exactMatches.length === 0 && highConfidence.length === 1) {
-      matchedResourceId = highConfidence[0].resource.id;
-    }
+    const matchedResourceId = resolveUniquePersonIdentity(sourceName, resources).matchedIdentity?.id ?? null;
 
     return { candidates, matchedResourceId };
   };
