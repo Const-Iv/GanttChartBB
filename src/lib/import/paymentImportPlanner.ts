@@ -6,6 +6,7 @@ import type {
   ResourceRateEntry,
   Role,
 } from "@/lib/types";
+import { SIMILAR_MATCH_SCORE, rankPersonIdentityMatches } from "@/lib/nameMatch";
 import {
   hasBlockingColumnIssues,
   normalizeImportHeaderCell,
@@ -501,43 +502,15 @@ const buildPaymentImportProfile = (): ImportSchemaProfile => ({
   ],
 });
 
-const getResourceTokens = (resource: Resource) =>
-  normalizeImportLookupKey(`${resource.firstName} ${resource.lastName}`)
-    .split(" ")
-    .filter(Boolean);
-
 const buildMatchCandidates = (sourceName: string, resources: Resource[]): PaymentImportMatchCandidate[] => {
-  const normalizedSource = normalizeImportLookupKey(sourceName);
-  const sourceTokens = normalizedSource.split(" ").filter(Boolean);
-  const exactMatches: Resource[] = [];
-  const similarMatches: { resource: Resource; score: number }[] = [];
-
-  resources.forEach((resource) => {
-    const fullNameKey = normalizeImportLookupKey(`${resource.firstName} ${resource.lastName}`);
-    const nicknameKey = resource.nickname ? normalizeImportLookupKey(resource.nickname) : "";
-    if (normalizedSource && (normalizedSource === fullNameKey || (nicknameKey && normalizedSource === nicknameKey))) {
-      exactMatches.push(resource);
-      return;
-    }
-    const score = sourceTokens.filter((token) => getResourceTokens(resource).includes(token)).length;
-    if (score > 0) {
-      similarMatches.push({ resource, score });
-    }
-  });
-
-  similarMatches.sort(
-    (left, right) =>
-      right.score - left.score ||
-      `${left.resource.firstName} ${left.resource.lastName}`.localeCompare(
-        `${right.resource.firstName} ${right.resource.lastName}`,
-        "ru",
-      ),
-  );
+  const matches = rankPersonIdentityMatches(sourceName, resources);
+  const exactMatches = matches.filter(match => match.isExact);
+  const similarMatches = matches.filter(match => !match.isExact && match.score >= SIMILAR_MATCH_SCORE);
 
   const result: PaymentImportMatchCandidate[] = [];
   const seen = new Set<string>();
 
-  exactMatches.forEach((resource) => {
+  exactMatches.forEach(({ identity: resource }) => {
     if (seen.has(resource.id)) return;
     seen.add(resource.id);
     result.push({
@@ -547,7 +520,7 @@ const buildMatchCandidates = (sourceName: string, resources: Resource[]): Paymen
     });
   });
 
-  similarMatches.slice(0, 5).forEach(({ resource }) => {
+  similarMatches.slice(0, 5).forEach(({ identity: resource }) => {
     if (seen.has(resource.id)) return;
     seen.add(resource.id);
     result.push({

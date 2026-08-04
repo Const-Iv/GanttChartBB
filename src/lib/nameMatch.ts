@@ -3,6 +3,24 @@ export type NameMatchResult = {
   isExact: boolean;
 };
 
+export type PersonIdentity = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nickname?: string;
+  aliases?: string[];
+};
+
+export type PersonIdentityMatch<T extends PersonIdentity> = NameMatchResult & {
+  identity: T;
+};
+
+export type UniquePersonIdentityResolution<T extends PersonIdentity> = {
+  matchedIdentity: T | null;
+  matches: PersonIdentityMatch<T>[];
+  isAmbiguous: boolean;
+};
+
 export const HIGH_CONFIDENCE_MATCH_SCORE = 0.86;
 export const SIMILAR_MATCH_SCORE = 0.72;
 
@@ -10,6 +28,7 @@ const MAX_VARIANTS = 32;
 const PREFIX_SIMILARITY_SCORE = 0.82;
 const COMBINED_STRING_WEIGHT = 0.4;
 const COMBINED_TOKEN_WEIGHT = 0.6;
+const UNIQUE_CONFIDENCE_MARGIN = 0.08;
 
 const normalizeNameValue = (value: string) =>
   value
@@ -166,6 +185,7 @@ const expandLatinVariants = (values: Set<string>) => {
 type NameVariant = {
   value: string;
   tokens: string[];
+  tokenKey: string;
 };
 
 const splitTokens = (value: string) => value.split(" ").filter(Boolean);
@@ -189,6 +209,7 @@ const buildNameVariants = (value: string): NameVariant[] => {
   return Array.from(merged).map(item => ({
     value: item,
     tokens: splitTokens(item),
+    tokenKey: splitTokens(item).sort((left, right) => left.localeCompare(right, "en")).join(" "),
   }));
 };
 
@@ -267,12 +288,12 @@ export const matchPersonNames = (sourceName: string, targetName: string): NameMa
 
   sourceVariants.forEach(sourceVariant => {
     targetVariants.forEach(targetVariant => {
-      if (sourceVariant.value === targetVariant.value) {
+      if (sourceVariant.tokenKey === targetVariant.tokenKey) {
         isExact = true;
         bestScore = 1;
         return;
       }
-      const stringScore = stringSimilarity(sourceVariant.value, targetVariant.value);
+      const stringScore = stringSimilarity(sourceVariant.tokenKey, targetVariant.tokenKey);
       const tokensScore = tokenSimilarityScore(sourceVariant.tokens, targetVariant.tokens);
       const combinedScore = COMBINED_STRING_WEIGHT * stringScore + COMBINED_TOKEN_WEIGHT * tokensScore;
       if (combinedScore > bestScore) bestScore = combinedScore;
@@ -280,4 +301,79 @@ export const matchPersonNames = (sourceName: string, targetName: string): NameMa
   });
 
   return { score: bestScore, isExact };
+};
+
+export const getPersonIdentityNames = (identity: PersonIdentity) => {
+  const names = [
+    `${identity.firstName} ${identity.lastName}`.trim(),
+    identity.nickname?.trim() ?? "",
+    ...(identity.aliases ?? []).map(alias => alias.trim()),
+  ].filter(Boolean);
+  return Array.from(new Set(names));
+};
+
+export const mergePersonIdentityAliases = (identity: PersonIdentity, aliases: string[]) => {
+  const canonicalNames = new Set(
+    [`${identity.firstName} ${identity.lastName}`.trim(), identity.nickname?.trim() ?? ""]
+      .filter(Boolean)
+      .map(normalizeNameValue),
+  );
+  const merged = new Map<string, string>();
+  [...(identity.aliases ?? []), ...aliases].forEach(alias => {
+    const trimmed = alias.trim();
+    const key = normalizeNameValue(trimmed);
+    if (!key || canonicalNames.has(key) || merged.has(key)) return;
+    merged.set(key, trimmed);
+  });
+  return Array.from(merged.values());
+};
+
+export const matchPersonIdentity = (sourceName: string, identity: PersonIdentity): NameMatchResult => {
+  let best: NameMatchResult = { score: 0, isExact: false };
+  getPersonIdentityNames(identity).forEach(candidateName => {
+    const current = matchPersonNames(sourceName, candidateName);
+    if (current.isExact || current.score > best.score) {
+      best = current;
+    }
+  });
+  return best;
+};
+
+export const rankPersonIdentityMatches = <T extends PersonIdentity>(
+  sourceName: string,
+  identities: T[],
+): PersonIdentityMatch<T>[] =>
+  identities
+    .map(identity => ({ identity, ...matchPersonIdentity(sourceName, identity) }))
+    .filter(match => match.score > 0)
+    .sort((left, right) =>
+      Number(right.isExact) - Number(left.isExact) ||
+      right.score - left.score ||
+      left.identity.id.localeCompare(right.identity.id)
+    );
+
+export const resolveUniquePersonIdentity = <T extends PersonIdentity>(
+  sourceName: string,
+  identities: T[],
+): UniquePersonIdentityResolution<T> => {
+  const matches = rankPersonIdentityMatches(sourceName, identities);
+  const exactMatches = matches.filter(match => match.isExact);
+  if (exactMatches.length === 1) {
+    return { matchedIdentity: exactMatches[0].identity, matches, isAmbiguous: false };
+  }
+  if (exactMatches.length > 1) {
+    return { matchedIdentity: null, matches, isAmbiguous: true };
+  }
+
+  const highConfidence = matches.filter(match => match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
+  if (highConfidence.length === 0) {
+    return { matchedIdentity: null, matches, isAmbiguous: false };
+  }
+  const [best, second] = highConfidence;
+  const isUnique = !second || best.score - second.score >= UNIQUE_CONFIDENCE_MARGIN;
+  return {
+    matchedIdentity: isUnique ? best.identity : null,
+    matches,
+    isAmbiguous: !isUnique,
+  };
 };

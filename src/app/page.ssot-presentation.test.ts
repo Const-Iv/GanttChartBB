@@ -14,6 +14,27 @@ const sliceBetween = (source: string, startMarker: string, endMarker: string) =>
 };
 
 describe("owner-facing SSOT presentation contract", () => {
+  it("keeps employee deletion behind server preflight and offers guarded merge", () => {
+    const source = readSource("src/app/page.tsx");
+    const dialog = sliceBetween(
+      source,
+      "{resourceDeletePrompt && (() => {",
+      "{/* Модальное окно удаления сотрудника из сценария удалено"
+    );
+
+    expect(source).toContain("loadResourceSafetyPreflight");
+    expect(source).toContain("commitProjectResourceOperation");
+    expect(source).not.toContain("const deleteResource = (resourceId: string) =>");
+    expect(dialog).toContain("Проверено: сотрудника можно удалить");
+    expect(dialog).toContain("Удаление запрещено");
+    expect(dialog).toContain("Основная карточка");
+    expect(dialog).toContain("Проверено: можно объединить");
+    expect(dialog).toContain("isDeleteAllowed && (");
+    expect(dialog).toContain("mergePreflight?.canApply");
+    expect(source).toContain("resourceSafetyCancelButtonRef.current?.focus()");
+    expect(dialog).toContain("ref={resourceSafetyCancelButtonRef}");
+  });
+
   it("hides the normal saved acknowledgement and keeps actionable save states", () => {
     const source = readSource("src/app/page.tsx");
     const saveStatusBlock = sliceBetween(

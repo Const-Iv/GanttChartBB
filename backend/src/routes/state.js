@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const {
   applyProjectChanges,
+  getResourceSafetyPreflight,
   getProjectStateMetadata,
   loadProjectState,
   loadProjectViewState,
@@ -19,11 +20,14 @@ const PROJECT_WRITE_CONFLICT_CODES = new Set([
   "IMPORT_ROLLBACK_UNAVAILABLE",
   "IMPORT_ROLLBACK_CONFLICT",
   "IMPORT_HISTORY_PROTECTED",
+  "RESOURCE_DELETE_BLOCKED",
+  "RESOURCE_MERGE_BLOCKED",
 ]);
 const PROJECT_WRITE_INVALID_CODES = new Set([
   "IMPORT_OPERATION_INVALID",
   "IMPORT_ROLLBACK_CORRUPT",
   "IMPORT_ROLLBACK_TOO_LARGE",
+  "RESOURCE_OPERATION_INVALID",
 ]);
 
 const getProjectWriteErrorStatus = (error) => {
@@ -117,6 +121,23 @@ router.get("/", (req, res) => {
   });
   setCachedStateResponse(cacheKey, body);
   sendStateJson(res, body);
+});
+
+router.get("/resource-safety/:resourceId", (req, res) => {
+  const preflight = getResourceSafetyPreflight(
+    req.query.projectId,
+    req.params.resourceId,
+    typeof req.query.targetResourceId === "string" ? req.query.targetResourceId : null
+  );
+  if (!preflight || preflight.code === "RESOURCE_NOT_FOUND") {
+    res.status(404).json({ error: "Resource not found.", code: "RESOURCE_NOT_FOUND" });
+    return;
+  }
+  if (preflight.code === "RESOURCE_OPERATION_INVALID") {
+    res.status(422).json({ error: "Invalid resource operation.", code: preflight.code });
+    return;
+  }
+  res.json(preflight);
 });
 
 router.put("/", (req, res) => {

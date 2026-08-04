@@ -63,6 +63,7 @@ export interface Resource {
   firstName: string;
   lastName: string;
   nickname?: string;
+  aliases?: string[];
   telegramTag?: string;
   roleId: string | null;
   color: string;

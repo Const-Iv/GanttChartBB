@@ -91,6 +91,7 @@ import {
   listSavedStates,
   listPlanBaselines,
   loadProjectState,
+  loadResourceSafetyPreflight,
   loadPlanBaseline,
   loadPeriodPlanVersion,
   loadSavedState,
@@ -118,7 +119,10 @@ import type {
   PlanBaselineSummary,
   ProjectChangesInput,
   ProjectImportOperation,
+  ProjectResourceOperation,
   ProjectSummary,
+  ResourceDeletePreflight,
+  ResourceMergePreflight,
   SavedStatePolicy,
   SavedStateSummary,
   ScenarioSummary,
@@ -500,6 +504,7 @@ import {
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorMaterializationPlan,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
@@ -519,6 +524,7 @@ import {
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
 } from "@/lib/import/timeDoctorImportPlanner";
+import { mergePersonIdentityAliases, resolveUniquePersonIdentity } from "@/lib/nameMatch";
 import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
@@ -2325,8 +2331,23 @@ function ProjectApp() {
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const paymentApplyButtonRef = useRef<HTMLButtonElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
+  const resourceSafetyCancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
-  const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{ resourceId: string } | null>(null);
+  const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{
+    resourceId: string;
+    targetResourceId: string | null;
+    deletePreflight: ResourceDeletePreflight | null;
+    mergePreflight: ResourceMergePreflight | null;
+    loading: boolean;
+    error: string | null;
+    changeId: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (resourceDeletePrompt?.deletePreflight && !resourceDeletePrompt.loading) {
+      resourceSafetyCancelButtonRef.current?.focus();
+    }
+  }, [resourceDeletePrompt?.deletePreflight, resourceDeletePrompt?.loading]);
   const [serviceExpenseDeletePrompt, setServiceExpenseDeletePrompt] = useState<{ expenseId: string } | null>(null);
   const [calendarExceptionDeletePrompt, setCalendarExceptionDeletePrompt] = useState<{
     resourceId: string;
@@ -3441,6 +3462,34 @@ function ProjectApp() {
         );
       }
       return reloaded;
+    },
+    [drainPendingProjectWrites, projectId, projectName, projectStartDate, reloadWorkspaceFromServer]
+  );
+
+  const commitProjectResourceOperation = useCallback(
+    async (resourceOperation: ProjectResourceOperation, changeId: string) => {
+      await drainPendingProjectWrites();
+      const acknowledgment = await saveProjectChanges({
+        write: {
+          changeId,
+          baseProjectRevision: projectRevisionRef.current,
+          baseViewRevision: viewRevisionRef.current,
+        },
+        project: {
+          name: projectName,
+          startDate: projectStartDate,
+        },
+        changes: {},
+        resourceOperation,
+      }, projectId);
+      projectRevisionRef.current = acknowledgment.projectRevision;
+      viewRevisionRef.current = acknowledgment.viewRevision;
+      const reloaded = await reloadWorkspaceFromServer();
+      if (!reloaded?.state) {
+        throw new Error(
+          "Операция сохранена, но экран не удалось обновить. Обновите страницу перед следующими изменениями."
+        );
+      }
     },
     [drainPendingProjectWrites, projectId, projectName, projectStartDate, reloadWorkspaceFromServer]
   );
@@ -7688,15 +7737,18 @@ function ProjectApp() {
     const resourceCalendarsNext = [...resourceCalendars];
     const resourceIdMap = new Map<string, string>();
 
-    preview.newResources.forEach((resource, index) => {
+    const materializationPlan = buildTimeDoctorMaterializationPlan(preview);
+    materializationPlan.newResources.forEach((resource, index) => {
       if (resource.matchedResourceId) {
         resourceIdMap.set(resource.id, resource.matchedResourceId);
         const matchedResource = resourceByIdNext.get(resource.matchedResourceId) || null;
-        if (matchedResource && resource.nicknameAction === "update") {
-          const nickname = resource.nickname.trim();
-          if (nickname) {
-            resourceByIdNext.set(resource.matchedResourceId, { ...matchedResource, nickname });
-          }
+        if (matchedResource) {
+          const nickname = resource.nicknameAction === "update" ? resource.nickname.trim() : "";
+          resourceByIdNext.set(resource.matchedResourceId, {
+            ...matchedResource,
+            ...(nickname ? { nickname } : {}),
+            aliases: mergePersonIdentityAliases(matchedResource, [resource.sourceName]),
+          });
         }
         return;
       }
@@ -7840,8 +7892,7 @@ function ProjectApp() {
     const explicitLifecycleTaskIds = new Set<string>();
     const preserveNullActualFinishTaskIds = new Set<string>();
 
-    preview.decisions
-      .filter(decision => decision.include)
+    materializationPlan.decisions
       .forEach(decision => {
         const resolvedResourceId = resourceIdMap.get(decision.resourceId) || decision.resourceId;
         const selectedTargetTaskId =
@@ -8163,7 +8214,7 @@ function ProjectApp() {
     if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
       currentStep: "tasks",
-      newResourceCount: timeDoctorPreview.newResources.length,
+      newResourceCount: buildTimeDoctorMaterializationPlan(timeDoctorPreview).newResources.length,
       completedConflictCount: timeDoctorCompletedConflicts.length,
     });
     if (nextStep) {
@@ -8186,7 +8237,7 @@ function ProjectApp() {
     if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
       currentStep: "staff",
-      newResourceCount: timeDoctorPreview.newResources.length,
+      newResourceCount: buildTimeDoctorMaterializationPlan(timeDoctorPreview).newResources.length,
       completedConflictCount: timeDoctorCompletedConflicts.length,
     });
     if (nextStep) {
@@ -8215,7 +8266,9 @@ function ProjectApp() {
 
   const backTimeDoctorResolve = () => {
     if (!timeDoctorPreview) return;
-    setTimeDoctorImportStep(timeDoctorPreview.newResources.length > 0 ? "staff" : "tasks");
+    setTimeDoctorImportStep(
+      buildTimeDoctorMaterializationPlan(timeDoctorPreview).newResources.length > 0 ? "staff" : "tasks"
+    );
   };
 
   const cancelTimeDoctorImport = () => {
@@ -12056,42 +12109,125 @@ function ProjectApp() {
 
   // Функции управления историей сотрудников сценария удалены - сценарии используют каталог проекта
 
-  const deleteResource = (resourceId: string) => {
-    setResources(prev => prev.filter(resource => resource.id !== resourceId));
-    setResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
-    setResourceLoads(prev => prev.filter(entry => entry.resourceId !== resourceId));
-    setResourcePayments(prev => prev.filter(payment => payment.resourceId !== resourceId));
-    setAssignments(prev => prev.filter(assignment => assignment.resourceId !== resourceId));
-    setResourceCalendars(prev => prev.filter(calendar => calendar.resourceId !== resourceId));
-    setTasksData(prevTasks =>
-      prevTasks.map(task =>
-        task.assignedResources && task.assignedResources.includes(resourceId)
-          ? { ...task, assignedResources: task.assignedResources.filter(id => id !== resourceId) }
-          : task
-      )
+  const describeResourceOperationError = (error: unknown) => {
+    if (error instanceof ProjectWriteError) {
+      if (error.code === "PROJECT_REVISION_CONFLICT") {
+        return "Проект изменился после проверки. Данные не изменены; откройте проверку заново.";
+      }
+      if (error.code === "RESOURCE_DELETE_BLOCKED") {
+        return "На сервере появились связи сотрудника. Удаление заблокировано; повторите проверку.";
+      }
+      if (error.code === "RESOURCE_MERGE_BLOCKED") {
+        return "Объединение заблокировано конфликтом данных. Повторите проверку и устраните конфликт.";
+      }
+    }
+    return error instanceof Error ? error.message : "Операция с сотрудником не выполнена.";
+  };
+
+  const openResourceDeletion = async (resourceId: string) => {
+    const source = resources.find(resource => resource.id === resourceId);
+    if (!source) return;
+    const sourceName = `${source.firstName} ${source.lastName}`.trim();
+    const suggestedTargetId = resolveUniquePersonIdentity(
+      sourceName,
+      resources.filter(resource => resource.id !== resourceId),
+    ).matchedIdentity?.id ?? null;
+    const changeId = `resource-operation-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${resourceId}`}`;
+    setResourceDeletePrompt({
+      resourceId,
+      targetResourceId: suggestedTargetId,
+      deletePreflight: null,
+      mergePreflight: null,
+      loading: true,
+      error: null,
+      changeId,
+    });
+    try {
+      await drainPendingProjectWrites();
+      const deletePreflight = await loadResourceSafetyPreflight(resourceId, projectId);
+      if (deletePreflight.kind !== "delete") throw new Error("Некорректный ответ проверки удаления.");
+      let mergePreflight: ResourceMergePreflight | null = null;
+      if (!deletePreflight.canApply && suggestedTargetId) {
+        const candidate = await loadResourceSafetyPreflight(resourceId, projectId, suggestedTargetId);
+        if (candidate.kind === "merge") mergePreflight = candidate;
+      }
+      setResourceDeletePrompt(prev =>
+        prev?.resourceId === resourceId
+          ? { ...prev, deletePreflight, mergePreflight, loading: false }
+          : prev
+      );
+    } catch (error) {
+      setResourceDeletePrompt(prev =>
+        prev?.resourceId === resourceId
+          ? { ...prev, loading: false, error: describeResourceOperationError(error) }
+          : prev
+      );
+    }
+  };
+
+  const refreshResourceMergePreflight = async (resourceId: string, targetResourceId: string) => {
+    setResourceDeletePrompt(prev =>
+      prev?.resourceId === resourceId
+        ? { ...prev, targetResourceId, mergePreflight: null, loading: true, error: null }
+        : prev
     );
+    try {
+      await drainPendingProjectWrites();
+      const preflight = await loadResourceSafetyPreflight(resourceId, projectId, targetResourceId);
+      if (preflight.kind !== "merge") throw new Error("Некорректный ответ проверки объединения.");
+      setResourceDeletePrompt(prev =>
+        prev?.resourceId === resourceId && prev.targetResourceId === targetResourceId
+          ? { ...prev, mergePreflight: preflight, loading: false }
+          : prev
+      );
+    } catch (error) {
+      setResourceDeletePrompt(prev =>
+        prev?.resourceId === resourceId && prev.targetResourceId === targetResourceId
+          ? { ...prev, loading: false, error: describeResourceOperationError(error) }
+          : prev
+      );
+    }
   };
 
-  const getResourceUsageSummary = (resourceId: string) => {
-    const relatedAssignments = assignments.filter(assignment => assignment.resourceId === resourceId);
-    const taskIds = new Set(relatedAssignments.map(assignment => assignment.taskId));
-    const assignedTasks = tasksData.filter(task => taskIds.has(task.id) && !task.isParent);
-    const completedTasks = assignedTasks.filter(task => task.status === "done");
-    const actualHours = relatedAssignments.reduce((sum, assignment) => sum + getAssignmentActualHours(assignment), 0);
-    const payments = resourcePayments.filter(payment => payment.resourceId === resourceId);
-    const paymentTotal = payments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
-    return {
-      assignedTasks,
-      completedTasks,
-      actualHours,
-      payments,
-      paymentTotal,
-    };
+  const confirmResourceDeletion = async (resourceId: string) => {
+    if (
+      !resourceDeletePrompt ||
+      resourceDeletePrompt.resourceId !== resourceId ||
+      resourceDeletePrompt.deletePreflight?.canApply !== true
+    ) return;
+    setResourceDeletePrompt(prev => (prev ? { ...prev, loading: true, error: null } : prev));
+    try {
+      await commitProjectResourceOperation(
+        { type: "delete", resourceId },
+        resourceDeletePrompt.changeId,
+      );
+      setResourceDeletePrompt(null);
+    } catch (error) {
+      setResourceDeletePrompt(prev =>
+        prev ? { ...prev, loading: false, error: describeResourceOperationError(error) } : prev
+      );
+    }
   };
 
-  const confirmResourceDeletion = (resourceId: string) => {
-    deleteResource(resourceId);
-    setResourceDeletePrompt(null);
+  const confirmResourceMerge = async (sourceResourceId: string, targetResourceId: string) => {
+    if (
+      !resourceDeletePrompt ||
+      resourceDeletePrompt.resourceId !== sourceResourceId ||
+      resourceDeletePrompt.targetResourceId !== targetResourceId ||
+      resourceDeletePrompt.mergePreflight?.canApply !== true
+    ) return;
+    setResourceDeletePrompt(prev => (prev ? { ...prev, loading: true, error: null } : prev));
+    try {
+      await commitProjectResourceOperation(
+        { type: "merge", sourceResourceId, targetResourceId },
+        resourceDeletePrompt.changeId,
+      );
+      setResourceDeletePrompt(null);
+    } catch (error) {
+      setResourceDeletePrompt(prev =>
+        prev ? { ...prev, loading: false, error: describeResourceOperationError(error) } : prev
+      );
+    }
   };
 
   const deactivateResource = (resourceId: string) => {
@@ -19957,6 +20093,10 @@ function ProjectApp() {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
   }, [timeDoctorPreview]);
+  const timeDoctorMaterializedNewResources = useMemo(
+    () => (timeDoctorPreview ? buildTimeDoctorMaterializationPlan(timeDoctorPreview).newResources : []),
+    [timeDoctorPreview]
+  );
   const timeDoctorTaskSearchIndex = useMemo(
     () => (timeDoctorPreview ? buildTimeDoctorTaskSearchIndex(timeDoctorPreview) : null),
     [timeDoctorPreview]
@@ -20078,10 +20218,10 @@ function ProjectApp() {
   const timeDoctorSteps = useMemo<TimeDoctorImportStep[]>(() => {
     if (!timeDoctorPreview) return ["tasks"];
     const steps: TimeDoctorImportStep[] = ["tasks"];
-    if (timeDoctorPreview.newResources.length > 0) steps.push("staff");
+    if (timeDoctorMaterializedNewResources.length > 0) steps.push("staff");
     if (timeDoctorCompletedConflicts.length > 0) steps.push("resolve");
     return steps;
-  }, [timeDoctorCompletedConflicts.length, timeDoctorPreview]);
+  }, [timeDoctorCompletedConflicts.length, timeDoctorMaterializedNewResources.length, timeDoctorPreview]);
   const timeDoctorStepLabel = useMemo(() => {
     const index = timeDoctorSteps.indexOf(timeDoctorImportStep);
     if (index < 0) return "1/1";
@@ -22521,101 +22661,154 @@ function ProjectApp() {
       {resourceDeletePrompt && (() => {
         const resource = resources.find(item => item.id === resourceDeletePrompt.resourceId);
         if (!resource) return null;
-        const summary = getResourceUsageSummary(resource.id);
-        const assignedNames = Array.from(new Set(summary.assignedTasks.map(task => task.name)));
-        const completedNames = Array.from(new Set(summary.completedTasks.map(task => task.name)));
-        const hasData =
-          assignedNames.length > 0 ||
-          completedNames.length > 0 ||
-          summary.actualHours > 0 ||
-          summary.paymentTotal > 0;
+        const deletePreflight = resourceDeletePrompt.deletePreflight;
+        const mergePreflight = resourceDeletePrompt.mergePreflight;
+        const usage = deletePreflight?.usage ?? mergePreflight?.usage ?? null;
+        const isDeleteAllowed = deletePreflight?.canApply === true;
+        const isDeleteBlocked = deletePreflight?.canApply === false;
         const isActive = resource.isActive !== false;
         return (
-          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg">
+          <div
+            className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center p-3"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="resource-safety-dialog-title"
+            onKeyDown={event => {
+              if (event.key === "Escape" && !resourceDeletePrompt.loading) setResourceDeletePrompt(null);
+            }}
+          >
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl sm:p-6">
               <h3 className="text-lg font-semibold text-brand-black mb-2">
+                <span id="resource-safety-dialog-title">
                 Удаление сотрудника
+                </span>
               </h3>
               <p className="text-sm text-brand-black/70 mb-3">
                 {resource.firstName} {resource.lastName}
               </p>
 
-              {!hasData && (
-                <div className="text-sm text-brand-black/70 mb-4">
-                  Сотрудник еще не был задействован в проекте. Подтверждаете удаление?
+              {resourceDeletePrompt.loading && !deletePreflight && (
+                <div className="mb-4 rounded border border-brand-gray bg-surface-muted p-3 text-xs text-brand-black/70" role="status">
+                  Проверяем задачи, факт, выплаты и технические записи…
                 </div>
               )}
 
-              {hasData && (
-                <div className="space-y-3 mb-4 text-xs text-brand-black/70">
-                  {assignedNames.length > 0 && (
-                    <div>
-                      <div className="font-semibold text-brand-black">
-                        Назначенные задачи ({assignedNames.length})
-                      </div>
-                      <div className="text-[11px]">{assignedNames.join(", ")}</div>
+              {resourceDeletePrompt.error && (
+                <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700" role="alert">
+                  {resourceDeletePrompt.error}
+                </div>
+              )}
+
+              {isDeleteAllowed && deletePreflight && (
+                <div className="mb-4 space-y-3 rounded border border-emerald-300 bg-emerald-50 p-3 text-xs text-brand-black/75">
+                  <div className="font-semibold text-emerald-800">Проверено: сотрудника можно удалить</div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div><div className="font-semibold text-brand-black">0</div><div>Задачи</div></div>
+                    <div><div className="font-semibold text-brand-black">0:00</div><div>Факт</div></div>
+                    <div><div className="font-semibold text-brand-black">0</div><div>Выплаты</div></div>
+                  </div>
+                  <div className="text-[11px]">
+                    Автоматически очистятся: {deletePreflight.cleanup.rateCount} ставок, {deletePreflight.cleanup.loadCount} записей загрузки, {deletePreflight.cleanup.calendarCount} календарей. Сервер повторит проверку при подтверждении.
+                  </div>
+                </div>
+              )}
+
+              {isDeleteBlocked && usage && (
+                <div className="mb-4 space-y-3">
+                  <div className="rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <div className="font-semibold">Удаление запрещено</div>
+                    <div>Связанные задачи, факт и выплаты должны быть сохранены.</div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded border border-brand-gray p-3 text-center text-xs">
+                    <div><div className="font-semibold text-brand-black">{usage.assignedTaskCount}</div><div>Задачи</div></div>
+                    <div><div className="font-semibold text-brand-black">{formatHoursValue(usage.actualHours)} ч</div><div>Факт</div></div>
+                    <div><div className="font-semibold text-brand-black">{usage.paymentCount}</div><div>Выплаты</div></div>
+                  </div>
+                  {usage.assignedTaskNames.length > 0 && (
+                    <div className="text-[11px] text-brand-black/65">
+                      {usage.assignedTaskNames.join(", ")}
                     </div>
                   )}
-                  {completedNames.length > 0 && (
-                    <div>
-                      <div className="font-semibold text-brand-black">
-                        Выполненные задачи ({completedNames.length})
+                  <label className="block text-xs font-semibold text-brand-black">
+                    Основная карточка
+                    <select
+                      value={resourceDeletePrompt.targetResourceId ?? ""}
+                      onChange={event => {
+                        const targetResourceId = event.target.value;
+                        if (targetResourceId) void refreshResourceMergePreflight(resource.id, targetResourceId);
+                      }}
+                      disabled={resourceDeletePrompt.loading}
+                      className="mt-1 w-full rounded border border-brand-gray bg-white px-3 py-2 text-sm font-normal text-brand-black"
+                    >
+                      <option value="">Выберите сотрудника</option>
+                      {resources
+                        .filter(candidate => candidate.id !== resource.id)
+                        .map(candidate => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.firstName} {candidate.lastName}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {mergePreflight && (
+                    <div className={`rounded border p-3 text-xs ${
+                      mergePreflight.canApply
+                        ? "border-emerald-300 bg-emerald-50 text-brand-black/75"
+                        : "border-red-200 bg-red-50 text-red-700"
+                    }`}>
+                      <div className="font-semibold">
+                        {mergePreflight.canApply ? "Проверено: можно объединить" : "Объединение требует разрешения конфликтов"}
                       </div>
-                      <div className="text-[11px]">{completedNames.join(", ")}</div>
-                    </div>
-                  )}
-                  {summary.actualHours > 0 && (
-                    <div>
-                      <div className="font-semibold text-brand-black">Потрачено времени</div>
-                      <div className="text-[11px]">{formatHoursValue(summary.actualHours)} ч</div>
-                    </div>
-                  )}
-                  {summary.paymentTotal > 0 && (
-                    <div>
-                      <div className="font-semibold text-brand-black">
-                        Выплачено ({summary.payments.length})
+                      <div className="mt-1">
+                        Перенос: {mergePreflight.transfer.taskCount} задач, {mergePreflight.transfer.assignmentCount} назначений, {mergePreflight.transfer.paymentCount} выплат. На основной карточке сохранятся {mergePreflight.targetUsage.paymentCount} выплат на {formatMoney(mergePreflight.targetUsage.paymentTotal)}.
                       </div>
-                      <div className="text-[11px]">{formatMoney(summary.paymentTotal)}</div>
+                      {mergePreflight.conflicts.length > 0 && (
+                        <ul className="mt-2 list-disc space-y-1 pl-4">
+                          {mergePreflight.conflicts.map(conflict => (
+                            <li key={`${conflict.kind}-${conflict.key}`}>{conflict.message} ({conflict.key})</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   )}
                 </div>
               )}
 
-              {hasData && !isActive && (
-                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-                  Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
-                </div>
-              )}
-
-              <div className="flex justify-end gap-3">
+              <div className="flex flex-wrap justify-end gap-2">
                 <button
+                  ref={resourceSafetyCancelButtonRef}
                   onClick={() => setResourceDeletePrompt(null)}
+                  disabled={resourceDeletePrompt.loading}
+                  autoFocus
                   className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
                 >
                   Отмена
                 </button>
-                {!hasData && (
+                {isDeleteAllowed && (
                   <button
-                    onClick={() => confirmResourceDeletion(resource.id)}
-                    className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                    onClick={() => void confirmResourceDeletion(resource.id)}
+                    disabled={resourceDeletePrompt.loading}
+                    className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Удалить
                   </button>
                 )}
-                {hasData && isActive && (
+                {isDeleteBlocked && isActive && (
                   <button
                     onClick={() => deactivateResource(resource.id)}
+                    disabled={resourceDeletePrompt.loading}
                     className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
                   >
                     Деактивировать
                   </button>
                 )}
-                {hasData && !isActive && (
+                {isDeleteBlocked && mergePreflight?.canApply && resourceDeletePrompt.targetResourceId && (
                   <button
-                    onClick={() => confirmResourceDeletion(resource.id)}
-                    className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                    onClick={() => void confirmResourceMerge(resource.id, resourceDeletePrompt.targetResourceId as string)}
+                    disabled={resourceDeletePrompt.loading}
+                    className="rounded bg-brand-yellow px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-yellow/80 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Удалить
+                    Объединить
                   </button>
                 )}
               </div>
@@ -22816,7 +23009,7 @@ function ProjectApp() {
               <div className="text-[10px] text-brand-black/60 text-right space-y-1">
                 <div>Шаг {timeDoctorStepLabel}</div>
                 {timeDoctorImportStep === "staff" ? (
-                  <div>Новых сотрудников: {timeDoctorPreview.newResources.length}</div>
+                  <div>Новых сотрудников: {timeDoctorMaterializedNewResources.length}</div>
                 ) : timeDoctorImportStep === "resolve" ? (
                   <div>Завершённые задачи: {timeDoctorCompletedConflicts.length}</div>
                 ) : null}
@@ -22843,9 +23036,9 @@ function ProjectApp() {
                   collapsed: !timeDoctorColumnMappingExpanded,
                   onToggleCollapsed: () => setTimeDoctorColumnMappingExpanded(expanded => !expanded),
                 })}
-                {timeDoctorPreview.newResources.length > 0 && (
+                {timeDoctorMaterializedNewResources.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
-                    Найдены новые сотрудники: {timeDoctorPreview.newResources.length}. После проверки задач откроется
+                    Найдены новые сотрудники: {timeDoctorMaterializedNewResources.length}. После проверки задач откроется
                     шаг сверки сотрудников.
                   </div>
                 )}
@@ -23050,13 +23243,13 @@ function ProjectApp() {
 
                 <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                    Сверка сотрудников ({timeDoctorPreview.newResources.length})
+                    Сверка сотрудников ({timeDoctorMaterializedNewResources.length})
                   </div>
                   <div className="px-3 py-2 space-y-2 max-h-[420px] overflow-auto">
-                    {timeDoctorPreview.newResources.length === 0 && (
+                    {timeDoctorMaterializedNewResources.length === 0 && (
                       <div className="text-brand-black/40">Нет сотрудников для сверки</div>
                     )}
-                    {timeDoctorPreview.newResources.map(resource => {
+                    {timeDoctorMaterializedNewResources.map(resource => {
                       const matchedResource = resource.matchedResourceId
                         ? resourceById.get(resource.matchedResourceId) || null
                         : null;
@@ -24849,7 +25042,7 @@ function ProjectApp() {
                                 История выплат
                               </button>
                               <button
-                                onClick={() => setResourceDeletePrompt({ resourceId: resource.id })}
+                                onClick={() => void openResourceDeletion(resource.id)}
                                 className="text-[10px] text-red-500 hover:text-red-600"
                               >
                                 Удалить

@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "./nameMatch";
+import {
+  HIGH_CONFIDENCE_MATCH_SCORE,
+  SIMILAR_MATCH_SCORE,
+  matchPersonIdentity,
+  matchPersonNames,
+  resolveUniquePersonIdentity,
+} from "./nameMatch";
 
 describe("matchPersonNames", () => {
   const expectHighConfidence = (left: string, right: string) => {
@@ -37,5 +43,36 @@ describe("matchPersonNames", () => {
     const result = matchPersonNames("Elina Samadinova", "Elina Samadinova");
     expect(result.isExact).toBe(true);
     expect(result.score).toBe(1);
+  });
+
+  it("сохраняет высокую уверенность для переставленных RU/EN токенов без генерации перестановок", () => {
+    const result = matchPersonNames("Гудзовский Игорь", "Igor Gudzovkiy");
+    const resolution = resolveUniquePersonIdentity("Igor Gudzovkiy", [
+      { id: "resource-igor", firstName: "Гудзовский", lastName: "Игорь" },
+    ]);
+
+    expect(result.score).toBeGreaterThanOrEqual(HIGH_CONFIDENCE_MATCH_SCORE);
+    expect(resolution.matchedIdentity?.id).toBe("resource-igor");
+  });
+
+  it("использует сохраненные aliases как часть identity", () => {
+    const result = matchPersonIdentity("Igor Gudzovkiy", {
+      id: "resource-igor",
+      firstName: "Гудзовский",
+      lastName: "Игорь",
+      aliases: ["Igor Gudzovkiy"],
+    });
+
+    expect(result).toEqual({ score: 1, isExact: true });
+  });
+
+  it("не выбирает identity при неоднозначном exact alias", () => {
+    const resolution = resolveUniquePersonIdentity("Alex Smith", [
+      { id: "alex-1", firstName: "Alex", lastName: "Smith" },
+      { id: "alex-2", firstName: "Alexander", lastName: "Smith", aliases: ["Alex Smith"] },
+    ]);
+
+    expect(resolution.matchedIdentity).toBeNull();
+    expect(resolution.isAmbiguous).toBe(true);
   });
 });

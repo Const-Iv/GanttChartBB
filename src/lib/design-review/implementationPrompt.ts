@@ -3,6 +3,7 @@ export type DesignReviewPromptDecision = {
   optionTitle: string;
   summary: string;
   source: string;
+  comment?: string;
 };
 
 type BuildDesignReviewImplementationPromptInput = {
@@ -21,6 +22,7 @@ export const buildDesignReviewImplementationPrompt = ({
   const decisionLines = decisions.flatMap((decision, index) => [
     `${index + 1}. ${decision.title} — ${decision.optionTitle}`,
     `   Изменение: ${decision.summary}`,
+    ...(decision.comment?.trim() ? [`   Комментарий владельца: ${decision.comment.trim()}`] : []),
     `   Источник: ${decision.source}`,
     "",
   ]);
