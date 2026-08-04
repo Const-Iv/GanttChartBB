@@ -35,6 +35,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
+import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
@@ -192,6 +193,12 @@ import {
   type DependencyRemovalImpact,
 } from "@/lib/gantt/dependencyTopology";
 import { duplicateLeafTaskForResources } from "@/lib/gantt/taskBulkDuplicate";
+import {
+  applyEpicAssigneeReplacement as applyEpicAssigneeReplacementCore,
+  undoEpicAssigneeReplacement as undoEpicAssigneeReplacementCore,
+  type EpicAssigneeReplacementPreview,
+  type EpicAssigneeReplacementUndoToken,
+} from "@/lib/gantt/epicAssigneeReplacement";
 import {
   buildDuplicateEpicCreationDraft,
   buildTemplateEpicCreationDraft,
@@ -2652,6 +2659,7 @@ function ProjectApp() {
     selectedResourceIds: string[];
     error: string | null;
   } | null>(null);
+  const [epicAssigneeReplacementEpicId, setEpicAssigneeReplacementEpicId] = useState<string | null>(null);
 
   const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
     initialSnapshot.epicTemplates?.[0]?.id ?? ""
@@ -11224,6 +11232,30 @@ function ProjectApp() {
     );
   };
 
+  const applyEpicAssigneeReplacement = (preview: EpicAssigneeReplacementPreview) => {
+    const result = applyEpicAssigneeReplacementCore({ preview, tasks: tasksData, assignments });
+    if (result.status === "applied") {
+      updateWorkspaceDomain((previous) => ({
+        ...previous,
+        tasksData: result.tasksNext,
+        assignments: result.assignmentsNext,
+      }));
+    }
+    return result;
+  };
+
+  const undoEpicAssigneeReplacement = (undoToken: EpicAssigneeReplacementUndoToken) => {
+    const result = undoEpicAssigneeReplacementCore({ undoToken, tasks: tasksData, assignments });
+    if (result.status === "undone") {
+      updateWorkspaceDomain((previous) => ({
+        ...previous,
+        tasksData: result.tasksNext,
+        assignments: result.assignmentsNext,
+      }));
+    }
+    return result;
+  };
+
   const toggleAssignment = (taskId: string, resourceId: string) => {
     const resource = resources.find(item => item.id === resourceId);
     const existing = assignments.find(
@@ -19346,6 +19378,25 @@ function ProjectApp() {
                           </div>
                         </div>
                       )}
+                      {task.isParent && task.parentId === null && (
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            data-epic-assignee-replacement-action="true"
+                            onClick={() => {
+                              setEpicAssigneeReplacementEpicId(task.id);
+                              closeTaskPopup();
+                            }}
+                            onMouseDown={stopMouseDown}
+                            className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand-gray bg-white px-3 py-2 text-[11px] font-medium text-brand-black transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-black"
+                          >
+                            <span>Заменить сотрудника…</span>
+                          </button>
+                          <div className="text-[10px] text-brand-black/45">
+                            Сначала покажет задачи, которые можно изменить безопасно.
+                          </div>
+                        </div>
+                      )}
                       {canBulkDuplicateTask && (
                         <div className="space-y-1.5">
                           <button
@@ -20825,6 +20876,9 @@ function ProjectApp() {
       />
     </div>
   ) : null;
+  const epicAssigneeReplacementEpic = epicAssigneeReplacementEpicId
+    ? tasksData.find((task) => task.id === epicAssigneeReplacementEpicId && task.isParent && task.parentId === null) ?? null
+    : null;
 
   if (workspaceLoadError) {
     return (
@@ -21265,6 +21319,20 @@ function ProjectApp() {
             if (!epicCreationSubmittingRef.current) setEpicCreationDialog(null);
           }}
           onConfirm={confirmEpicCreation}
+        />,
+        document.body,
+      )}
+
+      {epicAssigneeReplacementEpic && createPortal(
+        <EpicAssigneeReplacementDialog
+          epic={epicAssigneeReplacementEpic}
+          tasks={tasksData}
+          assignments={assignments}
+          resources={resources}
+          getResourceName={getResourceDisplayName}
+          onApply={applyEpicAssigneeReplacement}
+          onUndo={undoEpicAssigneeReplacement}
+          onClose={() => setEpicAssigneeReplacementEpicId(null)}
         />,
         document.body,
       )}

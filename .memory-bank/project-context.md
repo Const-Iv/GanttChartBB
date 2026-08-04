@@ -14,6 +14,7 @@
 ## Source Of Truth
 
 - Product mission, JTBD, scope, and product invariants: `.memory-bank/product-charter.md`.
+- Feature planning and approval boundary: `AGENTS.md`, `plans/_feature_template.md`, `plans/_template.md`, `.memory-bank/eval-specs/product-feature-planning.md`.
 - Structured access and UI-fallback policy: `.memory-bank/connection-access-policy.md`.
 - Codex operating practices adapted from OpenAI guidance: `.memory-bank/codex-operating-playbook.md`.
 - Product architecture and flows: `ARCHITECTURE.md`.
@@ -88,6 +89,7 @@
 - Recommended BMAD routing: use `bmad-help` to orient, `bmad-quick-dev` for small scoped changes, and PRD/architecture/story workflows for multi-module or architecture-impacting work.
 - BMAD Quick Dev implementation notes belong inside the active spec file under `## Implementation Notes`; use them only for decisions outside the approved spec, not for progress, QA output, file lists, or separate `implementation-notes.*` artifacts.
 - Final shared plans still belong in `plans/` (Russian only) or committed repo docs, not in `_bmad-output/`.
+- Feature-level product plans may contain multiple justified Job Stories and are the only routine owner plan-approval surface. After product approval, BMAD/technical specs and one-Job-Story task plans are agent-owned execution artifacts; material product drift returns to the owner, ordinary technical changes do not.
 
 ## Environment Notes
 

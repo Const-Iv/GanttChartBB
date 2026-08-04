@@ -15,6 +15,7 @@ import {
   seedDrawerActionsQaState,
   seedDrawerMoveQaState,
   seedDrawerRegressionQaState,
+  seedEpicAssigneeReplacementQaState,
   seedScenarioOptimizerQaState,
   seedTaskBulkDuplicateQaState,
   seedTimelineHelicopterQaState,
@@ -677,6 +678,90 @@ test("PR smoke: drawer duplicates leaf task for selected employees and keeps epi
     await openTaskDrawerForTaskId(page, "qa-duplicate-epic");
     await expect(page.locator("[data-task-bulk-duplicate-action='true']")).toHaveCount(0);
   });
+});
+
+test("PR smoke: epic assignee replacement previews, applies, undoes and persists safe assignments", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedEpicAssigneeReplacementQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await openGanttTab(page);
+    await openTaskDrawerForTaskId(page, "qa-duplicate-epic");
+
+    const openAction = page.locator("[data-epic-assignee-replacement-action='true']");
+    await expect(openAction).toBeVisible();
+    await openAction.click();
+
+    const dialog = page.getByTestId("epic-assignee-replacement-dialog");
+    const sourceSelect = page.getByTestId("epic-assignee-replacement-source");
+    const targetSelect = page.getByTestId("epic-assignee-replacement-target");
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await expect(sourceSelect).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await openTaskDrawerForTaskId(page, "qa-duplicate-epic");
+    await page.locator("[data-epic-assignee-replacement-action='true']").click();
+    await sourceSelect.selectOption("qa-resource-source");
+    await targetSelect.selectOption("qa-resource-copy-1");
+    await expect(page.getByTestId("epic-assignee-replacement-count-replace")).toHaveText("1");
+    await expect(page.getByTestId("epic-assignee-replacement-count-skipped")).toHaveText("2");
+    await expect(page.getByTestId("epic-assignee-replacement-count-conflict")).toHaveText("1");
+    await expect(dialog.locator("[data-replacement-task-id='qa-replace-safe']")).toHaveAttribute("data-replacement-category", "replace");
+    await expect(dialog.locator("[data-replacement-task-id='qa-replace-done']")).toHaveAttribute("data-replacement-category", "done");
+    await expect(dialog.locator("[data-replacement-task-id='qa-duplicate-epic-child-active']")).toHaveAttribute("data-replacement-category", "actual");
+    await expect(dialog.locator("[data-replacement-task-id='qa-replace-conflict']")).toHaveAttribute("data-replacement-category", "conflict");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    const confirm = page.getByTestId("epic-assignee-replacement-confirm");
+    await expect(confirm).toHaveText("Заменить в 1 из 4 задач");
+    await confirm.click();
+    await expect(page.getByTestId("epic-assignee-replacement-result")).toContainText("Изменено 1 из 4 задач");
+
+    const readAssignments = async () => {
+      const payload = await loadQaProjectState(page, workspace.projectId);
+      return (payload.state?.assignments ?? []) as Array<{ taskId?: string; resourceId?: string; units?: number; actualHours?: number }>;
+    };
+    await expect.poll(async () => {
+      const current = await readAssignments();
+      return current.find((item) => item.taskId === "qa-replace-safe")?.resourceId;
+    }, { timeout: 30_000 }).toBe("qa-resource-copy-1");
+
+    await page.getByTestId("epic-assignee-replacement-undo").click();
+    await expect(page.getByTestId("epic-assignee-replacement-result")).toContainText("Исходные назначения восстановлены");
+    await expect.poll(async () => {
+      const current = await readAssignments();
+      return current.find((item) => item.taskId === "qa-replace-safe")?.resourceId;
+    }, { timeout: 30_000 }).toBe("qa-resource-source");
+
+    await page.getByTestId("epic-assignee-replacement-close").click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openTaskDrawerForTaskId(page, "qa-duplicate-epic");
+    await page.locator("[data-epic-assignee-replacement-action='true']").click();
+    await sourceSelect.selectOption("qa-resource-source");
+    await targetSelect.selectOption("qa-resource-copy-1");
+    await page.getByTestId("epic-assignee-replacement-confirm").click();
+    await page.getByTestId("epic-assignee-replacement-close").click();
+    await expect(page.getByTestId("workspace-save-status")).toHaveCount(0, { timeout: 30_000 });
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openGanttTab(page);
+    await expect(page.locator("[data-task-row-id='qa-replace-safe']")).toContainText("Борис Копия");
+    const persisted = await readAssignments();
+    expect(persisted.find((item) => item.taskId === "qa-replace-safe")).toMatchObject({ resourceId: "qa-resource-copy-1", units: 75, actualHours: 0 });
+    expect(persisted.find((item) => item.taskId === "qa-replace-done"))?.toMatchObject({ resourceId: "qa-resource-source", units: 55 });
+    expect(persisted.find((item) => item.taskId === "qa-duplicate-epic-child-active" && item.resourceId === "qa-resource-source"))
+      .toMatchObject({ resourceId: "qa-resource-source", actualHours: 2 });
+    expect(persisted.filter((item) => item.taskId === "qa-replace-conflict").map((item) => item.resourceId).sort()).toEqual(["qa-resource-copy-1", "qa-resource-source"]);
+  });
+
+  expect(runtimeErrors).toEqual([]);
 });
 
 test("PR smoke: epic duplication and Alt-create share assignment wizard", async ({ page, request }) => {

@@ -48,7 +48,7 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 Разрешённый полезный слой:
 
 - `diagnose`: использовать как усиление bugfix/perf-regression работы внутри локального `systematic-debugging` маршрута. Практическая добавка: сначала построить быстрый воспроизводимый feedback loop, затем записать 3-5 falsifiable hypotheses, использовать tagged temporary instrumentation и удалить его перед финалом. Это не заменяет browser oracle, defect class, shared seam guard, `qa:agent` и TRIZ triggers.
-- `grill-with-docs`: использовать только для уточнения high-impact product/architecture ambiguity. В GanttBB вопросы и решения должны идти через charter/JTBD/Job Story/User Stories и фиксироваться в `.memory-bank/*`, `plans/` или eval specs; `CONTEXT.md`/ADR из внешнего skill не создаются по умолчанию.
+- `grill-with-docs`: использовать только для уточнения high-impact product/architecture ambiguity. В GanttBB feature-level вопросы и решения идут через charter, проблему, JTBD, гипотезу, нужные Job Stories/capabilities, сценарии, scope, AC и метрики в `plans/_feature_template.md`; executable task plans сохраняют одну Job Story. `CONTEXT.md`/ADR из внешнего skill не создаются по умолчанию.
 - `improve-codebase-architecture`: использовать как read-only architecture review для повторяющихся дефектов, shallow modules, testability friction или больших hotspots. Кандидаты на refactor сначала показываются owner'у; implementation начинается отдельной задачей через managed worktree и локальные QA gates.
 - `to-issues`: использовать только после approved plan/spec, чтобы нарезать работу на вертикальные slices для Linear/agent-ready flow. Не вводить новый issue tracker, label vocabulary или GitHub Issues process, если это не согласовано отдельно.
 - `tdd`: брать только принцип vertical tracer bullet (`one behavior -> one test/check -> one implementation`). В свежем task worktree targeted проверки идут через `npm run task:test -- ...`; финальный gate остаётся `npm run qa:agent`.
@@ -57,7 +57,7 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 Не использовать без отдельного явного решения:
 
 - `setup-pre-commit`, `git-guardrails-claude-code`, `setup-matt-pocock-skills`: могут конфликтовать с текущим conveyor, локальными git gates и Codex Desktop workflow.
-- `to-prd` как прямой publish в issue tracker: для GanttBB product-facing specs сначала применяются локальные блоки `Связь с charter проекта`, `JTBD / проблема`, `Job Story`, `User Stories`, `Критерии приемки`, `Метрика успеха`, а shared plans живут в `plans/` на русском.
+- `to-prd` как прямой publish в issue tracker: для GanttBB product-facing specs сначала применяется `plans/_feature_template.md`, owner согласует продуктовый результат один раз, а BMAD/technical decomposition после approval остаётся agent-owned. Shared plans живут в `plans/` на русском.
 - `triage` как замена `STAR + profile data + repo-RAG`, TRIZ triggers, `Docs/qa-baseline.md` classification или Linear orchestrator state.
 
 ## OpenClaw Skill Cleaner adapter
@@ -88,13 +88,13 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 
 | Ситуация | Основной Superpowers-навык | Локальное правило GanttBB | Ожидаемый результат |
 | --- | --- | --- | --- |
-| Новая фича, UX-поведение, изменение продукта | `brainstorming` | Сначала связь с charter, JTBD, Job Story, User Stories; в Plan mode нужен plan file и approval | Понятный продуктовый intent, критерии приемки и scope до кода |
-| Многошаговая реализация с уже понятными требованиями | `writing-plans` | В Default mode план опционален; в Plan mode план обязателен в `plans/` | Порядок работ, checks и риск-контроль без лишней архитектуры |
+| Новая фича, UX-поведение, изменение продукта | `brainstorming` | Feature-level product plan: charter, проблема, JTBD, гипотеза, нужные Job Stories/capabilities, сценарии, scope, AC, metrics; один product approval до technical work | Согласованный продуктовый результат, который агент сам декомпозирует и реализует |
+| Многошаговая реализация с уже согласованным продуктовым результатом | `writing-plans` | Technical plan и one-Job-Story task plans agent-owned; отдельный owner approval не требуется | Порядок работ, checks и риск-контроль без повторного согласования технических деталей |
 | Старт изолированной работы | `using-git-worktrees` | Использовать только `npm run task:start`; dirty source tree блокирует старт | Managed `codex/*` worktree с task state/history |
 | Баг, регрессия, QA failure, неожиданный runtime/UI симптом | `systematic-debugging` | `reproduce -> fix -> verify`; искать defect class, invariant и shared seam | Исправлен класс дефекта, добавлен guard или явно отмечена exception |
 | Производительность, масштаб данных, complexity/perf hotspot | `$complexity-optimizer` как соседний Codex skill; при баге дополнительно `systematic-debugging` | Автозапуск только по perf/scale триггерам или hot-path изменениям; режим по умолчанию read-only report-first, без правок кода | Top findings с риском, сложностью, безопасной рекомендацией и нужными проверками |
 | Фича или bugfix с кодом | `test-driven-development` | TDD preferred when practical; targeted baseline через `npm run task:test -- ...` | Минимальный тест/guard перед или вместе с fix |
-| Реализация утверждённого плана | `executing-plans` | После каждого логического batch запускать релевантный deterministic check | Инкрементальная реализация с проверками, не “big bang” |
+| Реализация утверждённого продуктового плана | `executing-plans` | Агент сам оркестрирует task slices; после каждого логического batch запускает релевантный deterministic check и в финале сверяет основной план | Инкрементальная реализация без второго technical approval и с evidence по исходной проблеме/AC |
 | Независимые подзадачи | `dispatching-parallel-agents` или `subagent-driven-development` | Разрешено только при явном запросе пользователя на subagents/delegation | Параллельная работа без пересечения файлов и без дублирования |
 | Перед финальным ответом, commit, PR, finish или merge | `verification-before-completion` | Для code changes обязателен `qa:agent`; `task:qa:agent` только когда нужен conveyor checkpoint или frontend/backend preview evidence; для UI обязателен browser oracle | Нельзя заявлять “готово” без свежей evidence |
 | Review перед рискованным merge | `requesting-code-review` | PR/review route рекомендован для migrations, security, governance/agent behavior, architecture, multi-module contracts | Риски найдены до publish, QA не заменяется review |
@@ -107,6 +107,7 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 - Если задача только консультационная, отвечать без мутаций и без Goal Loop implementation.
 - Если запрос явно или по смыслу связан с производительностью, масштабом данных, `perf-critical`, большими проектами, Time Doctor import slowness, Gantt/scenario/planned-load/report hot paths, сначала использовать `$complexity-optimizer` как read-only audit. Не запускать его автоматически для docs/governance/deploy/conveyor/cosmetic-only задач без perf-сигнала.
 - Если задача исполнима в Default mode, агент сам выводит цель, Definition of Done, impact zone, safety boundaries и проверки.
+- Для новой фичи или behavior change в любом режиме сначала действует feature-level product gate. После точного product approval агент не останавливается на BMAD/spec/task-plan checkpoint и не просит согласовать технические подробности; material product drift возвращает owner choice.
 - Если задача передается в новый task worktree, `task:start` должен авто-сформировать Goal Seed из исходного запроса: `/goal` допускается как transport command, но seed обязан оставаться полноценным обычным prompt при недоступности slash-команды.
 - Не поднимать frontend/backend preview для governance, ops, docs, scripts-only, tests-only и других non-runtime задач; preview/browser evidence нужен только когда это проверяет конкретное UI/API/runtime поведение.
 - Для UI-задач до кода определить browser oracle: пользовательский flow, ожидаемый видимый результат, состояние, failure symptoms, console/runtime status.
@@ -120,6 +121,8 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 ## Критерии приемки
 
 - По типу запроса можно однозначно выбрать Superpowers-навык и локальный GanttBB flow.
+- Новая фича проходит один feature-level product approval, после которого technical decomposition, implementation и verification выполняются агентом автономно.
+- Feature-level план допускает несколько обоснованных Job Stories, а каждый executable task plan содержит одну.
 - Новые task-сессии получают Goal Seed с charter/JTBD, DoD, checks, stop conditions и fallback-смыслом как plain prompt.
 - Никакой Superpowers-навык не требует обходить `AGENTS.md`, `.memory-bank/*`, task conveyor или QA playbook.
 - Идеи Matt Pocock skills применяются только как точечные усилители диагностики, уточнения, architecture review, slicing или handoff; они не создают второй процесс управления проектом.
@@ -130,4 +133,4 @@ If an OpenAI practice appears to conflict with GanttBB safety, data, preview, QA
 
 ## Метрика успеха
 
-Меньше ложных завершений задач: UI-изменения закрываются только после browser evidence, баги закрываются через воспроизведение и guard, governance-изменения имеют eval spec, а routine work не уходит напрямую в `main`.
+Меньше поздних продуктовых переделок и ложных завершений: feature intent согласован до technical work, агент не создаёт повторный technical approval, UI закрывается только после browser evidence, баги — через воспроизведение и guard, governance — с eval spec, а routine work не уходит напрямую в `main`.

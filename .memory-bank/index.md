@@ -16,11 +16,14 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `bug-report-format.md` is the canonical intake format for colleague bug reports. It keeps report facts separate from reporter hypotheses so bugfix work starts from reproducible evidence rather than opinion.
 
+`plans/_feature_template.md` is the canonical feature-level product-plan contract: charter, problem, JTBD, hypothesis, feature Job Stories/capabilities, scenarios, scope, risks, acceptance criteria, metrics and one product approval before agent-owned task orchestration.
+
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
 `eval-specs/bug-report-format.md` checks that bugfix intake uses the canonical colleague bug report format, separates facts from hypotheses, and does not reintroduce removed required fields.
 `eval-specs/codex-operating-playbook.md` checks that OpenAI Codex practices are applied as a thin operating layer, not as a competing source of truth for QA, preview, conveyor, or data safety.
 `eval-specs/codegraph-routing.md` checks that CodeGraph is used as an optional read-only structural recon accelerator and never replaces GanttBB deterministic QA, browser oracle, or owner-approved global MCP configuration.
 `eval-specs/implementation-notes.md` checks that BMAD Quick Dev keeps decision notes inside the active spec file and does not create a parallel progress/QA journal.
+`eval-specs/product-feature-planning.md` checks the two-level `feature product plan -> one-Job-Story task plans` model, the single product approval boundary, autonomous technical execution, and final reconciliation against the main plan.
 `eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
 `eval-specs/complexity-optimizer-routing.md` checks that `$complexity-optimizer` is invoked only for performance/scale/hot-path requests, stays report-first by default, and never replaces QA.
 `eval-specs/interface-skills-routing.md` checks that every proposed interface/button/behavior change uses a task-scoped interactive `Сейчас -> варианты -> выбор + комментарий -> black-on-white implementation prompt` preview with a canonical GanttBB/worktree/DoD header, while project-local `better-*` skills remain advisory.
@@ -43,8 +46,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 | Task Type | Required Reads | Optional Reads | Output Expectation |
 | --- | --- | --- | --- |
-| New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist only in `Plan` mode; otherwise direct implementation with QA evidence |
-| New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
+| New feature (UI) | `product-charter.md`, `project-context.md`, `code-rules.md`, `eval-specs/product-feature-planning.md` | `architecture-map.md`, `qa-playbook.md`, `eval-specs/interface-skills-routing.md` | Approve the feature-level product plan first; then run interactive UI design-review where applicable and autonomously implement with browser evidence |
+| New feature (backend/API) | `product-charter.md`, `project-context.md`, `architecture-map.md`, `code-rules.md`, `eval-specs/product-feature-planning.md` | `qa-playbook.md` | Approve the feature-level product plan first; then autonomously produce contract-safe task slices and endpoint verification without technical approval |
 | Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance; include eval evidence for agent/process behavior changes |
 | Nontrivial plan / agent workflow | `product-charter.md`, `subagent-workflow.md`, `code-rules.md`, `qa-playbook.md` | `eval-specs/adaptive-subagent-workflow.md` | Execution map with trusted Authorization, Triviality/Eligibility gates, bounded routing, full mutable-state fingerprint, provider-neutral roles, ownership, sync points and deterministic evidence |
 | OpenAI Codex operating practice import | `codex-operating-playbook.md`, `code-rules.md`, `qa-playbook.md`, `superpowers-routing.md` | `product-charter.md`, `project-context.md` | Adapt OpenAI practices into existing GanttBB source ownership; do not create duplicate QA/smoke/conveyor rules |
@@ -71,6 +74,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 - Add stack/env/operational context to `project-context.md`.
 - Add Project Intake and `Eval spec` requirements to task/spec docs, not to the product charter body, unless the project itself is being bootstrapped.
 - Add AI/agent behavior eval specs to `eval-specs/` and keep them linked from the relevant governance/rule change.
+- Add feature-level product plans from `plans/_feature_template.md`; derive executable one-Job-Story task plans from `plans/_template.md` only after product approval.
 - Keep entries concise, deduplicated, and enforceable.
 
 ## Shared Starter Baseline Rules

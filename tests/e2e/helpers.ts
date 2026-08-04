@@ -1076,6 +1076,104 @@ export const seedTaskBulkDuplicateQaState = async (
   expect(saveResponse.ok()).toBe(true);
 };
 
+export const seedEpicAssigneeReplacementQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  await seedTaskBulkDuplicateQaState(apiContext, workspace);
+  if (!workspace.projectId) throw new Error("Невозможно подготовить QA state без projectId.");
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для replacement seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate = typeof state.projectStartDate === "string" ? state.projectStartDate : "2026-04-01";
+  const tasksData = Array.isArray(state.tasksData) ? state.tasksData : [];
+  const assignments = Array.isArray(state.assignments) ? state.assignments : [];
+  const replacementTasks = [
+    {
+      id: "qa-replace-safe",
+      name: "QA Replace Safe",
+      startDate: projectStartDate,
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "qa-group-duplicate",
+      parentId: "qa-duplicate-epic",
+      isParent: false,
+      isMilestone: false,
+      isCollapsed: false,
+      level: 1,
+      order: 2,
+      taskTypeId: null,
+      assignedResources: ["qa-resource-source"],
+      progress: 0,
+    },
+    {
+      id: "qa-replace-done",
+      name: "QA Replace Done",
+      startDate: projectStartDate,
+      duration: 1,
+      dependencies: [],
+      status: "done",
+      groupId: "qa-group-duplicate",
+      parentId: "qa-duplicate-epic",
+      isParent: false,
+      isMilestone: false,
+      isCollapsed: false,
+      level: 1,
+      order: 3,
+      taskTypeId: null,
+      assignedResources: ["qa-resource-source"],
+      progress: 100,
+    },
+    {
+      id: "qa-replace-conflict",
+      name: "QA Replace Conflict",
+      startDate: projectStartDate,
+      duration: 1,
+      dependencies: [],
+      status: "in-progress",
+      groupId: "qa-group-duplicate",
+      parentId: "qa-duplicate-epic",
+      isParent: false,
+      isMilestone: false,
+      isCollapsed: false,
+      level: 1,
+      order: 4,
+      taskTypeId: null,
+      assignedResources: ["qa-resource-source", "qa-resource-copy-1"],
+      progress: 20,
+    },
+  ];
+  const replacementAssignments = [
+    { taskId: "qa-replace-safe", resourceId: "qa-resource-source", units: 75, actualHours: 0 },
+    { taskId: "qa-replace-done", resourceId: "qa-resource-source", units: 55, actualHours: 0 },
+    { taskId: "qa-replace-conflict", resourceId: "qa-resource-source", units: 65, actualHours: 0 },
+    { taskId: "qa-replace-conflict", resourceId: "qa-resource-copy-1", units: 35, actualHours: 0 },
+  ];
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: {
+        ...state,
+        tasksData: [...tasksData, ...replacementTasks],
+        assignments: [...assignments, ...replacementAssignments],
+      },
+      viewState: payload.viewState ?? null,
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+};
+
 export const seedScenarioOptimizerQaState = async (
   apiContext: APIRequestContext,
   workspace: QaWorkspaceHandle,

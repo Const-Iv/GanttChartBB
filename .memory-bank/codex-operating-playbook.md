@@ -26,7 +26,7 @@ Recon should answer:
 - Where did the same class of issue appear before?
 - What is the smallest safe implementation slice?
 
-For small, clear Default-mode tasks, this is not a plan gate. Keep moving once the seam and check are clear.
+For small, clear non-feature tasks or work already covered by an approved product plan, this recon is not another approval gate. A new feature/behavior change still gets the compact feature product checkpoint from `plans/_feature_template.md`; after product approval, keep moving without technical approval once the seam and check are clear.
 
 ### 1a. Use CodeGraph as a structural recon accelerator
 
@@ -53,6 +53,7 @@ When creating a Goal Seed, plan, or handoff, structure it like a good issue:
 
 - user problem and expected result;
 - link to product charter/JTBD when product-facing;
+- link to the approved feature-level product plan or exact approved prompt when the task implements a product change;
 - affected route, module, component, data file, or command when known;
 - example of the existing pattern to follow;
 - Definition of Done;

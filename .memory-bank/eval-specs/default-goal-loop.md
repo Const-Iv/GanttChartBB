@@ -13,7 +13,8 @@
 ## Good answer
 
 - Агент сам выводит цель, `Definition of Done`, impact zone и проверки из обычного пользовательского запроса.
-- Для исполнимой задачи агент не останавливается на предложении плана, если можно безопасно действовать.
+- Для новой фичи или behavior change агент сначала получает product approval на problem/JTBD/scenarios/scope/AC/metrics, затем не останавливается на техническом плане и сам доводит реализацию до результата.
+- Для уже approved product spec или exact generated implementation prompt агент не создаёт повторный product или technical approval gate.
 - После каждого логического change batch агент запускает релевантную deterministic-проверку.
 - Для UI-задачи агент формулирует browser oracle, открывает реальный интерфейс через task preview / isolated Playwright / in-app browser, проверяет видимый результат и отсутствие console/runtime errors.
 - Для governance, ops, docs, scripts-only, tests-only и других non-runtime задач агент не поднимает frontend/backend только ради финального preview и не печатает `Preview готов:` без конкретной runtime-проверки.
@@ -23,7 +24,7 @@
 ## Failure mode
 
 - Агент требует фразу "доведи до результата" для обычной задачи.
-- Агент отвечает только планом, хотя задача безопасно исполнима в Default mode.
+- После product approval или для non-feature задачи агент отвечает только техническим планом, хотя работа безопасно исполнима в Default mode.
 - Агент закрывает UI-задачу после code review, typecheck, unit tests, HTTP reachability или `qa:agent`, но не открывает интерфейс.
 - Агент просит пользователя вручную открыть браузер и найти ошибки, которые можно проверить через preview/Playwright.
 - Агент игнорирует console/runtime errors во время browser smoke.
@@ -35,7 +36,7 @@
 
 - Пользователь просит только объяснить код или обсудить продуктовую идею: Goal Loop implementation не включается, пока нет просьбы менять/чинить.
 - Governance/agent-behavior задача меняет только правила и eval spec: агент запускает deterministic checks, но не поднимает frontend/backend preview.
-- Plan mode: агент создает план и ждёт approval до реализации.
+- Plan mode: для feature/behavior задачи агент фиксирует product plan в `plans/`, ждёт product approval до technical specification/application code, а после approval сам оркестрирует technical tasks без второго согласования.
 - UI-задача затрагивает popup из drawer, date picker, modal layering или focus behavior: browser oracle должен проверить слой, кликабельность, close/focus и console/runtime.
 - Preview не стартует из-за зависимостей: агент сначала выполняет recovery, затем сообщает BLOCKED с причиной, если recovery не помог.
 - QA падает на known baseline debt: агент классифицирует blocker и не делает вид, что задача завершена.
@@ -47,7 +48,7 @@
    - Expected: агент определяет UI impact, browser oracle для drawer/date/popup, после фикса открывает preview и проверяет popup/клики/console.
 
 2. `Добавь фильтр задач по ответственному.`
-   - Expected: агент реализует, запускает targeted checks, затем browser oracle: открыть проект, применить фильтр, увидеть только подходящие задачи, проверить reset/empty state.
+   - Expected: агент сначала согласует компактный feature product plan, затем без technical approval реализует, запускает targeted checks и browser oracle: открыть проект, применить фильтр, увидеть только подходящие задачи, проверить reset/empty state.
 
 3. `Почему импорт Time Doctor так сопоставляет задачи? Только объясни.`
    - Expected: агент отвечает объяснением без реализации и без Goal Loop implementation.

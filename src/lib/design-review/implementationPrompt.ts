@@ -3,6 +3,7 @@ export type DesignReviewPromptDecision = {
   optionTitle: string;
   summary: string;
   source: string;
+  ownerComment?: string;
 };
 
 type BuildDesignReviewImplementationPromptInput = {
@@ -18,12 +19,16 @@ export const buildDesignReviewImplementationPrompt = ({
   decisions,
   additionalBoundary,
 }: BuildDesignReviewImplementationPromptInput): string => {
-  const decisionLines = decisions.flatMap((decision, index) => [
-    `${index + 1}. ${decision.title} — ${decision.optionTitle}`,
-    `   Изменение: ${decision.summary}`,
-    `   Источник: ${decision.source}`,
-    "",
-  ]);
+  const decisionLines = decisions.flatMap((decision, index) => {
+    const lines = [
+      `${index + 1}. ${decision.title} — ${decision.optionTitle}`,
+      `   Изменение: ${decision.summary}`,
+      `   Источник: ${decision.source}`,
+    ];
+    const ownerComment = decision.ownerComment?.trim();
+    if (ownerComment) lines.push(`   Комментарий владельца: ${ownerComment}`);
+    return [...lines, ""];
+  });
 
   return [
     "Реализуй выбранные решения design-review в проекте GanttBB.",
