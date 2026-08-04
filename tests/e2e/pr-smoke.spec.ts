@@ -52,6 +52,7 @@ const formatShortDateLabel = (value: string) => {
 type QaStateTask = {
   id: string;
   name: string;
+  groupId?: string | null;
   isCollapsed?: boolean | null;
   status?: string | null;
   startDate?: string | null;
@@ -1787,7 +1788,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
     await expect(
-      page.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*→\s*Импорт:\s*Курс 17\.6\.1 Проверка ТЗ/),
+      page.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*→\s*Импорт:\s*17\.6\.1 Проверка ТЗ/),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
@@ -1800,14 +1801,17 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
 
     await openTasksTab(page);
     await expect(
-      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6.1 Проверка ТЗ" }).first()
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "17.6.1 Проверка ТЗ" }).first()
     ).toBeVisible();
+    await expect(
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6.1 Проверка ТЗ" })
+    ).toHaveCount(0);
 
     let importedTask: QaStateTask | undefined;
     await expect
       .poll(async () => {
         const payload = await loadQaProjectState(page, workspace.projectId);
-        importedTask = payload.state?.tasksData?.find(task => task.name === "Курс 17.6.1 Проверка ТЗ");
+        importedTask = payload.state?.tasksData?.find(task => task.name === "17.6.1 Проверка ТЗ");
         return importedTask?.segments?.length ?? 0;
       }, { timeout: 30_000 })
       .toBe(3);
@@ -1860,7 +1864,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     }).toBe(false);
     await openTasksTab(page);
     await expect(
-      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6.1 Проверка ТЗ" })
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "17.6.1 Проверка ТЗ" })
     ).toHaveCount(0);
   });
 });
@@ -1893,7 +1897,7 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     }));
     const tasksData = taskNumbers.map((taskNumber, order) => ({
       id: `qa-td-task-${taskNumber}`,
-      name: `${taskNumber} ТЗ слайды`,
+      name: taskNumber === "4.1.6" ? `Курс ${taskNumber} ТЗ слайды` : `${taskNumber} ТЗ слайды`,
       startDate: taskDate,
       duration: 1,
       dependencies: [],
@@ -1985,16 +1989,16 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     expect((await exactCard.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(64);
 
     const unresolvedCard = page
-      .getByText(/Курс 9\.9\.9 Новая проверка — Полина Ефремова/, { exact: true })
+      .getByText(/9\.9\.9 Новая проверка — Полина Ефремова/, { exact: true })
       .locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
     await unresolvedCard.getByRole("combobox").first().selectOption("");
     const blockingCard = page.locator('[data-time-doctor-review-blocking="true"]').first();
     const blockingBanner = page.getByTestId("time-doctor-review-blocking-banner");
     const summaryHeader = page.getByTestId("time-doctor-effect-summary-header");
     const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
-    await expect(blockingCard).toContainText("Курс 9.9.9 Новая проверка — Полина Ефремова");
+    await expect(blockingCard).toContainText("9.9.9 Новая проверка — Полина Ефремова");
     await expect(blockingBanner).toBeVisible();
-    await expect(blockingBanner).toContainText("Курс 9.9.9 Новая проверка — Полина Ефремова");
+    await expect(blockingBanner).toContainText("9.9.9 Новая проверка — Полина Ефремова");
     await expect(summaryHeader).toContainText("Добавится:");
     await expect(summaryHeader).toContainText("Пропущено:");
     await expect(confirmButton).toBeDisabled();
@@ -2030,6 +2034,8 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
       "qa-td-task-5.1.6": {},
     });
     const persistedDateOnlyTask = persisted.state?.tasksData?.find(task => task.id === "qa-td-task-4.1.6");
+    expect(persistedDateOnlyTask?.name).toBe("Курс 4.1.6 ТЗ слайды");
+    expect(persistedDateOnlyTask?.groupId).toBe("qa-td-group-4.1.6");
     expect(formatPersistedDateKey(persistedDateOnlyTask?.startDate)).toBe("2026-07-28");
     expect(persistedDateOnlyTask?.segments?.map(segment => formatPersistedDateKey(segment.startDate))).toEqual([
       "2026-07-28",
@@ -2076,7 +2082,7 @@ test("PR smoke: time doctor import accepts any non-empty name and searches candi
     const confirmTasksButton = page.getByRole("button", { name: "Подтвердить задачи" });
     const unifiedTaskInput = page.getByLabel("Поиск или название задачи");
     await expect(unifiedTaskInput).toHaveCount(1);
-    await expect(unifiedTaskInput).toHaveValue("Курс 3.3 Проверка видео");
+    await expect(unifiedTaskInput).toHaveValue("3.3 Проверка видео");
     const denseReviewCard = unifiedTaskInput.locator(
       "xpath=ancestor::div[@data-time-doctor-card-layout='dense-a'][1]"
     );

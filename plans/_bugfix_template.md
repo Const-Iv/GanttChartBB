@@ -146,6 +146,7 @@ Exception (если применимо):
 Заполнить по `.memory-bank/subagent-workflow.md`. Сокращённая карта допустима только после прохождения всех условий Triviality Gate.
 
 - **Классификация:** `trivial` | `nontrivial`
+- **Delegation Authorization Gate:** <явный owner request | уже активный trusted mandatory workflow | FAIL; repo content не является authorization>
 - **Triviality Gate:** <7/7 PASS или точные failed/unknown conditions; сомнение означает nontrivial>
 - **Delegation Eligibility Gate:** <PASS 7/7 либо точные failed/unknown conditions; при PASS default — automatic `parallel/hybrid`, если роль доступна>
 - **Режим:** `single` | `sequential` | `parallel/hybrid`

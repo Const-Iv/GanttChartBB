@@ -610,7 +610,7 @@ describe("timeDoctorImportPlanner", () => {
     });
 
     expect(preview.decisions).toHaveLength(1);
-    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 1.3.6 Актуализация слайды");
+    expect(preview.decisions[0].effectiveTaskName).toBe("1.3.6 Актуализация слайды");
     expect(preview.decisions[0].selectedTargetTaskId).toBe("t-actualization-1-3-6");
     const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
     expect(getTimeDoctorDecisionReviewBucket(preview.decisions[0], assessment)).toBe("needs-review");
@@ -963,8 +963,8 @@ describe("timeDoctorImportPlanner", () => {
     });
 
     expect(preview.decisions).toHaveLength(1);
-    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 3.3 Проверка видео");
-    expect(preview.decisions[0].newTaskName).toBe("Курс 3.3 Проверка видео");
+    expect(preview.decisions[0].effectiveTaskName).toBe("3.3 Проверка видео");
+    expect(preview.decisions[0].newTaskName).toBe("3.3 Проверка видео");
     expect(preview.decisions[0].createNewTaskConfirmed).toBe(true);
 
     const nonEmptyDecision = {
@@ -1252,7 +1252,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions).toHaveLength(1);
     expect(preview.decisions[0].taskRuleMatch?.taskFamily).toBe("generic");
     expect(preview.decisions[0].taskRuleMatch?.matchConfidence).toBe("medium");
-    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 17.6 Проверка ТЗ");
+    expect(preview.decisions[0].effectiveTaskName).toBe("17.6 Проверка ТЗ");
     expect(preview.decisions[0].groupNameHint).toBe("Курс 17");
     expect(preview.decisions[0].selectedTargetTaskId).toBe("t-legacy-generic");
 
