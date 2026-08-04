@@ -29602,6 +29602,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-04 18:05:06
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+- autocommit_applied: true
+- autocommit_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260804-152832-fc42 -->
 
 ## Task 20260804-155949-b2e6 — stuff new
@@ -29690,6 +29699,63 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-155949-b2e6-stuff-new-dev-all.log
 - prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
 
+### TRIZ_APPLIED — 2026-08-04 18:04:24
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применено разделение по условию и во времени: hard delete разрешён только при нулевых бизнес-связях после повторного server preflight; связанные карточки сохраняют историю через merge или деактивацию, а order-independent identity resolver и aliases предотвращают повторное создание дублей.
+
+### QA_ATTEMPT #3 — 2026-08-04 18:09:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-04 18:14:27
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 18:14:27
+
+### PREVIEW_READY — 2026-08-04 18:14:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 69084
+- frontend_url: http://localhost:3372/gant
+- backend_url: http://localhost:4372/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-155949-b2e6-stuff-new-dev-all.log
+- prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+
+### QA_REUSE — 2026-08-04 18:36:34
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 18:14:27
+
+### COMMIT_PUSH — 2026-08-04 18:36:37
+- qa_status: PASS
+- commit_sha: 148dffbcc451f83de099fad42a8ce783deb94b36
+- commit_message: Ver. 6.07 feat: implement task scope changes | билд прошел
+- changed_files: .gitattributes, backend/src/db.js, backend/src/resourceSafety.js, backend/src/routes/state.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-resource-safety.test.mjs, backend/tests/contracts/resource-safety.test.mjs, backend/tests/contracts/route-parity.test.mjs, output/pdf/bezopasnaya-rabota-s-sotrudnikami-pm-2026-08-04.pdf, output/pm-resource-safety/screenshots/00-catalog-duplicates.png, output/pm-resource-safety/screenshots/00a-primary-card.png, output/pm-resource-safety/screenshots/00b-extra-cards.png, output/pm-resource-safety/screenshots/01-safe-delete-andrey.png, output/pm-resource-safety/screenshots/02-blocked-delete-merge-igor.png, scripts/pdf/__pycache__/build_resource_safety_pdf.cpython-312.pyc, scripts/pdf/__pycache__/build_resource_safety_pdf.cpython-314.pyc, scripts/pdf/build_resource_safety_pdf.py, src/app/design-review/resource-safety/page.tsx, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/api.ts, src/lib/design-review/implementationPrompt.ts, src/lib/design-review/resourceSafetyReview.test.ts, src/lib/design-review/resourceSafetyReview.ts, src/lib/import/paymentImportPlanner.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/nameMatch.test.ts, src/lib/nameMatch.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-04 18:36:39
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260804-155949-b2e6-stuff-new
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260804-155949-b2e6-stuff-new -> main остановлен до real merge: preflight нашел ручные конфликты в src/lib/design-review/implementationPrompt.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-08-04 18:39:49
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260804-155949-b2e6-stuff-new
+- merge_commit_sha: 67ae1ddcea0161bf1170cb4236501d2aac845c45
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260804-155949-b2e6 -->
 
 ## Task 20260804-173354-1073 — blob-equivalence
@@ -29719,3 +29785,31 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260804-173354-1073 -->
+
+## Task 20260804-183350-ec97 — Поддержка composed merge cleanup proof
+<!-- TASK:20260804-183350-ec97 -->
+- Task ID: `20260804-183350-ec97`
+- Title: Поддержка composed merge cleanup proof
+- Branch: `codex/20260804-183350-ec97-podderzhka-composed-merge-cleanup-proof`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-183350-ec97/gantt-bb-podderzhka-composed-merge-cleanup-proof`
+- Created At: 2026-08-04 18:33:50
+- Base Ref: `origin/main`
+- Start SHA: `3d96f67959cf3e2b593deda9d1155398248e48bb`
+
+### START — 2026-08-04 18:33:50
+- task_id: 20260804-183350-ec97
+- title: Поддержка composed merge cleanup proof
+- branch: codex/20260804-183350-ec97-podderzhka-composed-merge-cleanup-proof
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260804-183350-ec97/gantt-bb-podderzhka-composed-merge-cleanup-proof
+- base_ref: origin/main
+- start_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Поддержка composed merge cleanup proof Задача пользователя: Реализуй в GanttBB отдельным predecessor-task ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260804-183350-ec97 -->

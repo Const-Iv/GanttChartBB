@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-04 17:05:16 — TRIZ_TRIGGER
+- Task ID: 20260804-155949-b2e6
+- Branch: codex/20260804-155949-b2e6-stuff-new
+- Title: stuff new
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+## 2026-08-04 17:57:59 — TRIZ_TRIGGER
+- Task ID: 20260804-155949-b2e6
+- Branch: codex/20260804-155949-b2e6-stuff-new
+- Title: stuff new
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["stuff","trizusagelog","routes","state","contracts","dbmigrationstest","routeparitytest","pagessotpresentationtest","designreview","implementationprompt","import","paymentimportplanner","timedoctorimportplannertest","timedoctorimportplanner","namematchtest","namematch","types","resourcesafety","dbresourcesafetytest","resourcesafetytest","resourcesafetyreviewtest","resourcesafetyreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"}]}}
+
+## 2026-08-04 18:04:24 — TRIZ_APPLIED
+- Task ID: 20260804-155949-b2e6
+- Branch: codex/20260804-155949-b2e6-stuff-new
+- Title: stuff new
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение по условию и во времени: hard delete разрешён только при нулевых бизнес-связях после повторного server preflight; связанные карточки сохраняют историю через merge или деактивацию, а order-independent identity resolver и aliases предотвращают повторное создание дублей.
+- Details: {"applied_at":"2026-08-04 18:04:24","verification":["npm run qa:agent","qa:smoke:pr","desktop browser oracle","390px browser oracle"]}
+
 ## 2026-08-04 16:31:32 — TRIZ_TRIGGER
 - Task ID: 20260804-152832-fc42
 - Branch: codex/20260804-152832-fc42-change-stuff
