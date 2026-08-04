@@ -12,17 +12,6 @@ import {
 
 type ProjectTabId = "gantt" | "timeline" | "tasks" | "budget";
 
-const firstVisible = async (locator: Locator) => {
-  const count = await locator.count();
-  for (let index = 0; index < count; index += 1) {
-    const candidate = locator.nth(index);
-    if (await candidate.isVisible()) {
-      return candidate;
-    }
-  }
-  return null;
-};
-
 const PROJECT_PANEL_TEST_IDS: Record<ProjectTabId, string> = {
   gantt: "project-panel-gantt",
   timeline: "project-panel-timeline",
@@ -222,13 +211,15 @@ export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandl
   await authenticateQaPageIfNeeded(page);
   await expect(page.getByRole("heading", { name: "Проекты", exact: true })).toBeVisible();
   const projectName = createQaProjectName();
-  const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
-  if (!createButton) {
-    throw new Error("Не удалось найти кнопку «Новый проект» на экране проектов.");
-  }
+  const createButton = page.getByRole("button", { name: "Новый проект", exact: true });
+  await expect(createButton).toHaveCount(1);
   await createButton.click();
-  await page.getByPlaceholder("Введите название").fill(projectName);
-  await page.getByRole("button", { name: "Создать" }).click();
+  const newProjectDialog = page.getByTestId("new-project-dialog");
+  await expect(newProjectDialog).toBeVisible();
+  await newProjectDialog.getByPlaceholder("Введите название").fill(projectName);
+  const createProjectButton = newProjectDialog.getByRole("button", { name: "Создать", exact: true });
+  await expect(createProjectButton).toHaveCount(1);
+  await createProjectButton.click();
 
   await waitForProjectWorkspaceReady(page);
   await expect(page.getByTestId("project-tab-gantt")).toHaveAttribute("aria-pressed", "true");

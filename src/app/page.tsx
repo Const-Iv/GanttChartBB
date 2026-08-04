@@ -27833,7 +27833,7 @@ function ProjectApp() {
               </div>
               <div className="max-h-64 overflow-y-auto rounded-md border border-brand-gray">
                 {filteredSavedStates.map(item => (
-                  <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
+                  <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2" data-testid="saved-state-row">
                     <div className="min-w-0 flex-1 pr-2">
                       <div className="truncate text-xs text-brand-black">{item.name}</div>
                       <div className="text-[10px] text-brand-black/60">
@@ -27892,7 +27892,10 @@ function ProjectApp() {
 
       {loadDialogOpen && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+          <div
+            className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+            data-testid="load-state-dialog"
+          >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm font-semibold text-brand-black">Загрузить состояние</span>
               <button
@@ -27963,7 +27966,7 @@ function ProjectApp() {
             </div>
             <div className="max-h-72 overflow-y-auto rounded-md border border-brand-gray">
               {filteredSavedStates.map(item => (
-                <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
+                <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2" data-testid="saved-state-row">
                   <div className="min-w-0 flex-1 pr-2">
                     <div className="truncate text-xs text-brand-black">{item.name}</div>
                     <div className="text-[10px] text-brand-black/60">
@@ -28127,7 +28130,7 @@ function ProjectApp() {
       )}
 
       {pendingLoadAction && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40" data-testid="pending-load-dialog">
           <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm font-semibold text-brand-black">Подтвердить загрузку</span>
