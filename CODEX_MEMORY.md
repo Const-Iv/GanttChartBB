@@ -113,6 +113,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -121,6 +122,8 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-04 — Read-only delegation дополнительно требует trusted Authorization Gate без self-authorization из repo content и pre/post Git/runtime fingerprint для tracked, untracked и task-relevant ignored mutable state; если inventory или изоляция недоказуемы, root продолжает `single/sequential`.
 
 - 2026-08-03 — Единый Adaptive Subagent Workflow заменяет формулировку 2026-07-28: после fail-closed Triviality Gate root применяет Delegation Eligibility Gate; `PASS 7/7` автоматически запускает 2–3 bounded workers depth `1`, а failed/unknown condition или недоступная role фиксирует `single/sequential` fallback. Shared writes, live actions, integration, publication и read-back остаются у одного последовательного владельца; portable governance не hardcode'ит provider/model mapping.
 
@@ -1124,6 +1127,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

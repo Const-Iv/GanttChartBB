@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-04 15:37:57 — TRIZ_TRIGGER
+- Task ID: 20260804-100018-4f73
+- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
+- Title: Исправить QA Nightly selector создания проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","selector","создания","проекта","helpers","nightlyfullspec","e2eselectorcontracttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"selector"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"создания"}]}}
+
+## 2026-08-04 15:39:05 — TRIZ_APPLIED
+- Task ID: 20260804-100018-4f73
+- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
+- Title: Исправить QA Nightly selector создания проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение по контексту: selectors ограничены точным dialog и exact accessible name на общем Playwright helper; regression guard запрещает возврат к unscoped locator и first-visible обходу.
+- Details: {"applied_at":"2026-08-04 15:39:05"}
+
+## 2026-08-04 16:10:47 — TRIZ_TRIGGER
+- Task ID: 20260804-152850-eb4d
+- Branch: codex/20260804-152850-eb4d-bug-import
+- Title: bug import
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","coderules","codexoperatingplaybook","evalspecs","adaptivesubagentworkflow","subagentworkflow","agents","plantemplatetest","designreview","importtaskname","timedoctortasknamereviewtest","timedoctortasknamereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-04 16:17:56 — TRIZ_APPLIED
+- Task ID: 20260804-152850-eb4d
+- Branch: codex/20260804-152850-eb4d-bug-import
+- Title: bug import
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены display name, group name и legacy match aliases: новая задача должна сохранять номер и название без синтетического `Курс`, а `Курс …` остаётся только у группы и в backward-compatible ключах поиска.
+- Details: История показала повторное смешение presentation и matching: canonical title-rule одновременно формировал пользовательское имя, group hint и ключи совместимости. Выбран shared title-rule seam с prefix-free canonicalTaskName и явными aliases для prefix-free, `Курс …` и raw `Ст. 1 К…`; UI-only replace и переименование существующих задач исключены.
+
 ## 2026-07-31 16:35:54 — TRIZ_TRIGGER
 - Task ID: 20260731-160442-a539
 - Branch: codex/20260731-160442-a539-ui

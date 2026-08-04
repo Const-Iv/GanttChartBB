@@ -1,5 +1,60 @@
 # QA implementation log
 
+## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
+
+- Task ID: `20260804-152850-eb4d`
+- Branch: `codex/20260804-152850-eb4d-bug-import`
+- Impact zone: `core / ui / governance`
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - общий `timeDoctorTitleRules` использовал `Курс` одновременно как часть отображаемого имени задачи, имени группы и compatibility key;
+  - из-за этого preview и новая сохранённая задача получали имя `Курс 3.3.4 Проверка видео`, хотя цифрового ключа и task tail достаточно;
+  - read-only историческое исследование унаследовало implementation intent и создало незапрошенный diff, сохранённый отдельно без применения.
+- Task:
+  - вернуть новым TD-задачам имя без `Курс`, не переименовывая существующие задачи и не ломая поиск по legacy-формам;
+  - закрепить fail-closed delegation authorization и fingerprint invariant, чтобы исследователь больше не получал право записи неявно.
+- Action:
+  - canonical task name переведён на общий prefix-free builder; group name оставлен `Курс …`;
+  - prefixed, raw и `Ст. 1 К…` формы сохранены в match aliases и закрыты three-form regression guard;
+  - browser oracle проверяет preview, UI после импорта и persisted project state, включая отсутствие prefixed-дубликата;
+  - governance contract обновлён в Codex-primary memory и Eval, реализация выполнена одним root writer без повторной делегации.
+- Result:
+  - focused design-review/title/planner suite: `101 passed`;
+  - governance contract test: `4 passed`;
+  - isolated targeted Time Doctor browser smoke: `2 passed`;
+  - final `task:qa:agent`: lint, typecheck, `1028 passed / 2 skipped` tests, production build и `26 passed / 3 skipped` browser smoke;
+  - новая задача сохраняется как `3.3 Проверка видео` / `17.6.1 Проверка ТЗ`, группа и legacy matching остаются совместимыми.
+- profile data:
+  - shared production seam: `src/lib/import/timeDoctorTitleRules.ts` (`412` строк после изменения);
+  - downstream planner: `src/lib/import/timeDoctorImportPlanner.ts` (`2422` строки), production-код не менялся;
+  - regression surfaces: `143` строки title-rule tests, `2937` строк planner tests, `2994` строки PR smoke;
+  - DB/API/migration changes: none; generated `tsconfig.json` smoke drift восстановлен.
+- repo-RAG:
+  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`;
+  - история связана с title-rule commit `09c385c1`, three-part continuation `b8765e54` и несвязанным task sweep `38a7ebe4`;
+  - historical recurrence и cross-module conflict закрыты TRIZ pass до выбора shared-seam fix.
+
+### Class-level analysis
+
+- Defect class: presentation metadata leaked into persisted canonical entity name.
+- Broken invariant: canonical task name содержит только структурный цифровой ключ и task tail; `Курс` принадлежит group name и backward-compatible aliases.
+- Shared seam: `matchTimeDoctorTitleRule` и единый `buildCanonicalTaskName`.
+- Fix path: systemic shared-seam fix; UI-only replace и миграция существующих данных исключены.
+
+### Codex applicability check
+
+- Новое delegation-правило закреплено в `AGENTS.md` и `.memory-bank/subagent-workflow.md`, а failure modes и golden cases — в `.memory-bank/eval-specs/adaptive-subagent-workflow.md`.
+- `.memory-bank/index.md`, `.memory-bank/code-rules.md` и `.memory-bank/codex-operating-playbook.md` указывают на тот же canonical contract без второго workflow.
+- `.cursorrules`, `CLAUDE.md`, `README.md`, registry и compact mirrors синхронизированы с Codex-primary contract; ни одно новое mandatory rule не осталось только в compatibility mirror.
+- Applicable Eval покрыт `tests/unit/plan-template.test.mjs`; UI/import acceptance покрыт unit/planner и isolated Playwright checks.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-08-03 15:43 — Непрерывный импорт выплат после применения справочников
 
 ### STAR + profile data + repo-RAG

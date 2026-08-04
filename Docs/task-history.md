@@ -29255,6 +29255,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-04 15:39:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- autocommit_applied: true
+- autocommit_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-04 15:47:10
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-04 15:47:10
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 857a6120ef5f8d26fbf5c589be038880d1ec2d26
+- cleanup_status: done
+
 <!-- /TASK:20260804-100018-4f73 -->
 
 ## Task 20260804-152850-eb4d — bug import
@@ -29282,6 +29310,127 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-04 16:06:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 16:10:47
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/eval-specs/adaptive-subagent-workflow.md, .memory-bank/index.md, .memory-bank/subagent-workflow.md, AGENTS.md, tests/unit/plan-template.test.mjs, src/app/design-review/import-task-name/, src/lib/design-review/timeDoctorTaskNameReview.test.ts, src/lib/design-review/timeDoctorTaskNameReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","coderules","codexoperatingplaybook","evalspecs","adaptivesubagentworkflow","subagentworkflow","agents","plantemplatetest","designreview","importtaskname","timedoctortasknamereviewtest","timedoctortasknamereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-08-04 16:10:47
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 16:10:47
+
+### PREVIEW_READY — 2026-08-04 16:10:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 29441
+- frontend_url: http://localhost:3293/gant
+- backend_url: http://localhost:4293/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152850-eb4d-bug-import-dev-all.log
+- prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+
+### QA_ATTEMPT #2 — 2026-08-04 16:36:28
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #3 — 2026-08-04 16:44:47
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-04 16:49:15
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 16:49:15
+
+### PREVIEW_READY — 2026-08-04 16:49:16
+- source: qa_cycle
+- status: RUNNING
+- pid: 29441
+- frontend_url: http://localhost:3293/gant
+- backend_url: http://localhost:4293/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152850-eb4d-bug-import-dev-all.log
+- prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+
+### QA_ATTEMPT #4 — 2026-08-04 17:09:04
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #5 — 2026-08-04 17:10:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-04 17:14:43
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 17:14:43
+
+### PREVIEW_READY — 2026-08-04 17:14:43
+- source: qa_cycle
+- status: RUNNING
+- pid: 29441
+- frontend_url: http://localhost:3293/gant
+- backend_url: http://localhost:4293/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152850-eb4d-bug-import-dev-all.log
+- prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+
+### QA_REUSE — 2026-08-04 17:18:25
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 17:14:43
+
+### QA_REUSE — 2026-08-04 17:18:42
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 17:14:43
+
+### COMMIT_PUSH — 2026-08-04 17:18:44
+- qa_status: PASS
+- commit_sha: b7da11096260eb06ea4d3a760f3ea2580df9e68e
+- commit_message: Ver. 6.07 fix: fix task implementation issues | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/context-hygiene.md, .memory-bank/eval-specs/adaptive-subagent-workflow.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, .memory-bank/subagent-workflow.md, AGENTS.md, CLAUDE.md, Docs/triz-usage-log.md, README.md, output/playwright/import-task-name-review-390.png, output/playwright/import-task-name-review-desktop.png, output/playwright/import-task-name-review-final-390.png, plans/_bugfix_template.md, plans/_template.md, src/app/design-review/import-task-name/page.tsx, src/lib/design-review/timeDoctorTaskNameReview.test.ts, src/lib/design-review/timeDoctorTaskNameReview.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, tests/e2e/pr-smoke.spec.ts, tests/unit/plan-template.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-04 17:18:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260804-152850-eb4d-bug-import
+- merge_commit_sha: 92aaabaeef3e6bf3cca6a47bece7be4743525e86
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260804-152850-eb4d -->
 
@@ -29311,4 +29460,146 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-08-04 16:31:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 16:31:32
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/eval-specs/codex-operating-playbook.md, .memory-bank/eval-specs/default-goal-loop.md, .memory-bank/eval-specs/implementation-notes.md, .memory-bank/eval-specs/superpowers-routing.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/superpowers-routing.md, AGENTS.md, CODEX_MEMORY.md, plans/_template.md, scripts/worktree-ledger.mjs, tests/unit/plan-template.test.mjs, .memory-bank/eval-specs/product-feature-planning.md, plans/2026-08-04-1558-product-feature-planning.md, plans/2026-08-04-1617-epic-assignee-replacement.md, plans/_feature_template.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","template","worktreeledger","plantemplatetest","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-08-04 16:31:32
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 16:31:32
+
+### PREVIEW_READY — 2026-08-04 16:31:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 25507
+- frontend_url: http://localhost:3324/gant
+- backend_url: http://localhost:4324/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152832-fc42-change-stuff-dev-all.log
+- prepared_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+
+### QA_ATTEMPT #2 — 2026-08-04 16:38:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 16:43:14
+- status: required
+- reasons: cross_module_conflict
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/codex-operating-playbook.md, .memory-bank/eval-specs/codex-operating-playbook.md, .memory-bank/eval-specs/default-goal-loop.md, .memory-bank/eval-specs/implementation-notes.md, .memory-bank/eval-specs/superpowers-routing.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/superpowers-routing.md, AGENTS.md, CODEX_MEMORY.md, Docs/triz-usage-log.md, plans/_template.md, scripts/worktree-ledger.mjs, src/lib/design-review/implementationPrompt.ts, tests/unit/plan-template.test.mjs, tsconfig.json, .memory-bank/eval-specs/product-feature-planning.md, plans/2026-08-04-1558-product-feature-planning.md, plans/2026-08-04-1617-epic-assignee-replacement.md, plans/_feature_template.md, src/app/design-review/epic-assignee-replacement/, src/lib/design-review/epicAssigneeReplacementReview.test.ts, src/lib/design-review/epicAssigneeReplacementReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","trizusagelog","template","worktreeledger","designreview","implementationprompt","plantemplatetest","tsconfig","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate","epicassigneereplacement","epicassigneereplacementreviewtest","epicassigneereplacementreview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-08-04 16:43:14
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 16:43:14
+
+### PREVIEW_READY — 2026-08-04 16:43:14
+- source: qa_cycle
+- status: RUNNING
+- pid: 25507
+- frontend_url: http://localhost:3324/gant
+- backend_url: http://localhost:4324/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152832-fc42-change-stuff-dev-all.log
+- prepared_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+
+### QA_ATTEMPT #3 — 2026-08-04 17:02:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-04 17:07:52
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 17:07:52
+
+### PREVIEW_READY — 2026-08-04 17:07:52
+- source: qa_cycle
+- status: RUNNING
+- pid: 25507
+- frontend_url: http://localhost:3324/gant
+- backend_url: http://localhost:4324/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-152832-fc42-change-stuff-dev-all.log
+- prepared_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+
 <!-- /TASK:20260804-152832-fc42 -->
+
+## Task 20260804-155949-b2e6 — stuff new
+<!-- TASK:20260804-155949-b2e6 -->
+- Task ID: `20260804-155949-b2e6`
+- Title: stuff new
+- Branch: `codex/20260804-155949-b2e6-stuff-new`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-155949-b2e6/gantt-bb-stuff-new`
+- Created At: 2026-08-04 15:59:49
+- Base Ref: `origin/main`
+- Start SHA: `7175dc696c40280689ea5cebc8c26e4e3f6c63a4`
+
+### START — 2026-08-04 15:59:49
+- task_id: 20260804-155949-b2e6
+- title: stuff new
+- branch: codex/20260804-155949-b2e6-stuff-new
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260804-155949-b2e6/gantt-bb-stuff-new
+- base_ref: origin/main
+- start_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) stuff new
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-04 17:00:34
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 17:05:16
+- status: required
+- reasons: cross_module_conflict
+- changed_files: src/lib/design-review/implementationPrompt.ts, src/app/design-review/resource-safety/, src/lib/design-review/resourceSafetyReview.test.ts, src/lib/design-review/resourceSafetyReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+### QA_CHECKPOINT — 2026-08-04 17:05:16
+- status: PASS
+- head_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+- qa_last_pass_at: 2026-08-04 17:05:16
+
+### PREVIEW_READY — 2026-08-04 17:05:16
+- source: qa_cycle
+- status: RUNNING
+- pid: 74010
+- frontend_url: http://localhost:3372/gant
+- backend_url: http://localhost:4372/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-155949-b2e6-stuff-new-dev-all.log
+- prepared_sha: 7175dc696c40280689ea5cebc8c26e4e3f6c63a4
+
+<!-- /TASK:20260804-155949-b2e6 -->
