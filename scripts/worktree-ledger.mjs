@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { toIsoDateTime } from "./worktree-task-utils.mjs";
 import { collectTaskHistoryFromRuntime, resolveHistoryPath } from "./worktree-history.mjs";
 
-const TEMPLATE_PLAN_FILES = new Set(["_template.md", "_bugfix_template.md"]);
+const TEMPLATE_PLAN_FILES = new Set(["_template.md", "_feature_template.md", "_bugfix_template.md"]);
 const LEDGER_DIR_SEGMENTS = ["codex-task-pipeline", "ledger"];
 const LEDGER_INDEX_FILE = "index.json";
 const DEFAULT_LIST_LIMIT = 30;

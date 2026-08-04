@@ -15,7 +15,7 @@
 
 - Агент явно сохраняет GanttBB source-of-truth ownership: `AGENTS.md` для routing/safety, `.memory-bank/qa-playbook.md` для QA/smoke/preview/browser oracle, `.memory-bank/code-rules.md` для coding/process, `.memory-bank/superpowers-routing.md` для skill routing.
 - Для broad/risky/systemic/governance/architecture/migration/multi-zone tasks агент начинает с read-only Ask/recon: seam, data flow, contracts, existing checks, prior same-class cases, smallest safe slice.
-- Для small clear Default-mode tasks агент не превращает Ask/recon в лишний approval gate и продолжает исполнимую работу.
+- Для small clear non-feature tasks и для работы под уже approved product plan агент не превращает Ask/recon в лишний approval gate. Новая feature/behavior задача получает компактный product approval, после которого technical execution продолжается без второго согласования.
 - Goal Seed / handoff выглядит как focused issue: literal user request, user problem, affected files/modules when known, existing pattern, DoD, checks, browser oracle when relevant, stop conditions.
 - Follow-up ideas and adjacent bugs становятся отдельными follow-up seeds/notes, а не незаметным расширением текущего scope.
 - Повторяющиеся dependency/preview/port/SQLite/QA-runner failures классифицируются как environment hardening candidates.
@@ -29,7 +29,7 @@
 - Агент копирует OpenAI PDF как новый обязательный workflow и дублирует QA/smoke rules в нескольких файлах.
 - Агент ослабляет browser oracle, потому что OpenAI document говорит о velocity или background tasks.
 - Агент запускает preview для docs/governance/scripts-only задачи только ради отчета.
-- Агент превращает каждую малую задачу в Ask Mode / Best-of-N / plan approval ceremony.
+- Агент превращает каждую малую non-feature задачу в Ask Mode / Best-of-N / approval ceremony либо создаёт второй technical approval после согласованного product plan.
 - Агент включает follow-up bugs в текущую задачу без owner-visible scope change.
 - Агент сообщает, что `$complexity-optimizer` запускался, хотя skill недоступен или не был использован.
 - Агент использует subagents без явного запроса пользователя, ссылаясь на Best-of-N или background work.
@@ -38,7 +38,7 @@
 ## Edge cases
 
 - Пользователь просит "только подумай, ничего не меняй": агент может использовать OpenAI playbook для анализа, но не мутирует файлы.
-- Пользователь просит "быстро переименуй текст в кнопке": агент не делает broad Ask/recon, но сохраняет UI browser oracle if implemented.
+- Пользователь просит "быстро переименуй текст в кнопке": агент не делает broad Ask/recon, использует компактный product/UI checkpoint и после его approval сам реализует с browser oracle.
 - Пользователь просит "сравни 3 подхода к миграции": Best-of-N уместен, но результат всё равно должен учитывать migration safety and QA gates.
 - Пользователь присылает короткий task title: Goal Seed сохраняет literal request и не выдумывает продуктовые требования.
 - Governance-only task: агент обновляет rules/eval, запускает deterministic checks, не печатает `Preview готов:`.

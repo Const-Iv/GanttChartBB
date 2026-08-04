@@ -38,14 +38,26 @@ These instructions apply only to the `gantt-bb` project directory.
 
 - User-facing plans, questions about product changes, and solution proposals must be written in simple product language before implementation details.
 - Start with the link to the existing project charter: what part of GanttBB's mission, audience, JTBD, product boundary, or success criterion the decision preserves or improves.
-- Task plans use one `Job Story` in the owner's language to capture the situation, desired result, and value or prevented risk; do not add separate task-level `JTBD` or `User Stories` blocks.
-- Required owner-facing order: `Связь с charter -> Цель -> Контекст -> Job Story -> Входные данные -> Ожидаемый результат -> Критерии приемки -> Проверка`.
+- Feature-level product plans use `plans/_feature_template.md` and must capture `Связь с charter -> Цель -> Контекст -> Основная проблема -> JTBD -> Гипотеза -> нужные Job Stories -> пользовательские возможности -> сценарии -> границы и риски -> ожидаемый результат -> критерии приемки -> метрики результата -> согласование` before technical specification or application-code implementation.
+- A feature-level product plan may contain several `Job Stories` or user capabilities when the feature has independently observable situations, roles, or outcomes. Do not create them merely to fill the template.
+- After the product plan is approved, the agent decomposes and orchestrates implementation itself. Each executable task plan uses one owner-language `Job Story`, links to the approved product plan or exact approved prompt, and does not add separate task-level `JTBD` or `User Stories` blocks.
+- Required task-plan order remains `Связь с charter -> Цель -> Контекст -> Job Story -> Сценарий использования -> Входные данные -> Ожидаемый результат -> Критерии приемки -> Проверка`.
 - Keep acceptance criteria, verification, and applicable Eval spec as separate sections.
 - Do not create new `Миссия` or `Видение` blocks for a task/spec output; those belong only to the project charter or to Project Intake for a new downstream project.
 - Technical terms and engineering details are included only when they help understand or implement the decision; keep them inline where possible.
 - If exact engineering context is needed to implement the work safely, add a separate `План для агента` block with the necessary technical plan.
 - Do not let technical decomposition replace the product explanation: future plans must first show the user-visible value, the job/situation, and the outcome the change is meant to create.
 - Preserve project-level JTBD/User Stories in the Product Charter or Project Intake; the task-plan simplification does not remove project identity.
+
+## Feature Product Approval Gate (Mandatory)
+
+- A new feature or user-visible behavior change starts with a feature-level product plan even in Default mode. Safe read-only recon needed to prepare that plan is allowed before approval.
+- Owner approval applies to the product intent: problem, JTBD, feature-level Job Stories/capabilities, scenarios, scope/non-goals, acceptance criteria, metrics, and material risks. A precise previously approved product spec or exact generated implementation prompt counts as that approval and must not trigger a duplicate product review.
+- After product approval, the agent owns technical specification, task decomposition, implementation order, ordinary engineering choices, deterministic checks, browser/runtime evidence, and reconciliation against the main product plan. Do not ask the owner to approve technical specs or each task plan.
+- Return to the owner only when material drift changes the approved problem, scenario, scope, acceptance criteria, metrics, safety/privacy boundary, irreversible action, or introduces a product tradeoff with several valid outcomes.
+- Small features use a compact product plan; broad or multi-role features may use BMAD PRD/UX/architecture/epics/readiness before task decomposition. BMAD artifacts remain subordinate to the approved GanttBB product plan and local sources of truth.
+- The final completion report must verify the original problem/JTBD, agreed scenarios, every acceptance criterion, metric observability, and any deviation, in addition to existing QA/browser/conveyor evidence.
+- Eval coverage: `.memory-bank/eval-specs/product-feature-planning.md`.
 
 ## Interactive UI Decision Review (Mandatory)
 
@@ -109,7 +121,7 @@ These instructions apply only to the `gantt-bb` project directory.
 ## Default Goal Loop (Mandatory)
 
 - For any implementation, bugfix, refactor, governance, QA, or deploy-support task in Default mode, Codex must treat iterative delivery as the default behavior. The user does not need to say "доведи до результата" or "итерируй".
-- At intake, infer and state the task goal, `Definition of Done`, impact zone (`ui` / `api` / `core` / `governance` / `ops`), relevant safety boundaries, and the checks that will prove the result.
+- At intake, infer and state the task goal, `Definition of Done`, impact zone (`ui` / `api` / `core` / `governance` / `ops`), relevant safety boundaries, and the checks that will prove the result. For a new feature or behavior change, first satisfy the Feature Product Approval Gate; after approval, continue the Goal Loop without a second technical approval.
 - For task handoff into a fresh Codex chat, use a Goal Seed: the seed must start from the user request and include project sources of truth, `Definition of Done`, impact zone, safety boundaries, verification commands, UI browser oracle rules when relevant, governance/eval requirements when relevant, and stop conditions. Goal Seed may use `/goal` as the transport command, but it must remain a complete normal prompt if the slash command is unavailable.
 - Execute the loop `goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check` until `Definition of Done` is met or a stop condition is reached.
 - Do not stop at a plan, partial patch, first QA failure, first browser error, or model-level confidence when the task is safely actionable.
@@ -133,26 +145,28 @@ These instructions apply only to the `gantt-bb` project directory.
 - In parallel work, run BMAD inside the task-specific worktree created by `task:start` and prefer a fresh chat/context per workflow so each worktree keeps its own isolated artifact trail.
 - BMAD augments but never overrides this repo's mandatory conveyor gates: Plan-mode approval rules, `qa:agent`, `task:qa:agent` when checkpoint/preview is relevant, `task:finish:core`, merge/publish, deploy safety, and operational-doc capture remain authoritative.
 - Scope routing for this repo: prefer BMAD Quick Flow (`bmad-quick-dev`) for bugfixes or small isolated features, and escalate to PRD/architecture/story workflows before implementation when the change spans multiple modules, contracts, or architectural seams.
+- When an approved GanttBB feature-level product plan or exact approved prompt already exists, BMAD planning/spec checkpoints are agent-owned execution checkpoints, not new owner approvals. Record the approved source, preserve its product intent, and proceed through technical planning/review automatically; stop only if BMAD recon exposes material product drift or another project stop condition.
 - In BMAD Quick Dev, record non-trivial implementation decisions in the active spec file's `## Implementation Notes` section only; do not create separate `implementation-notes.*` artifacts or use notes as a substitute for QA evidence.
 
-## Mandatory Workflow (Plan Mode Only): Plan -> Approval -> Implementation
+## Mandatory Workflow (Plan Mode Only): Product Approval -> Agent-Owned Implementation
 
 For feature/refactor/behavior-change tasks in Codex collaboration mode `Plan`:
 
 1. Before planning or coding, read `.memory-bank/index.md` and only the relevant memory files for the task.
 2. Before editing code, create a plan file in `plans/`.
 3. Use filename format: `YYYY-MM-DD-HHMM-<short-slug>.md`.
-4. Build the plan using `plans/_template.md` in readable text-document style with process status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
-5. After creating the plan, stop and ask for explicit user approval.
-6. Do not modify source files until approval is received.
-7. After approval:
-   - Execute steps in order.
+4. For a new feature or behavior change, build the product section using `plans/_feature_template.md`; for a refactor without new product behavior, use `plans/_template.md`. Keep readable status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
+5. For feature/behavior work, stop for explicit approval of the product plan only. An exact previously approved product spec or generated implementation prompt satisfies this step; record its source in the plan.
+6. Do not write technical specification or modify application source before the product approval is present.
+7. After product approval, the agent adds/updates the agent-owned execution section and continues without another technical approval:
+   - Decompose the approved feature into task plans with one Job Story each where needed.
+   - Execute tasks in dependency order.
    - Mark completed checklist items as `[x]`.
    - Record QA execution and results in the same plan file.
-8. If scope changes materially, update the plan and request re-approval.
+8. If product scope changes materially, update the product section and request re-approval only for the changed product decision. Ordinary technical-plan changes remain agent-owned.
 9. Before finishing, ensure the plan includes final status and changed files.
 
-In Codex collaboration mode `Default`, this workflow is optional and is used only when the user explicitly asks for planning mode or a plan file.
+In Codex collaboration mode `Default`, a tracked plan file remains optional unless the user requests one, but the Feature Product Approval Gate still applies to new features and behavior changes. After product approval, implementation remains autonomous.
 
 ## Chat Conveyor Commands (Default Mode)
 

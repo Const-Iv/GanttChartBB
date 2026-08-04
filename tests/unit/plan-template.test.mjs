@@ -10,11 +10,12 @@ const REPO_ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.me
 /** @param {string} relativePath */
 const read = (relativePath) => readFileSync(path.join(REPO_ROOT, relativePath), "utf8");
 
-const CORE_HEADINGS = [
+const TASK_CORE_HEADINGS = [
   "## Связь с charter проекта",
   "## Цель",
   "## Контекст",
   "## Job Story",
+  "## Сценарий использования",
   "## Входные данные",
   "## Ожидаемый результат",
   "## Критерии приёмки",
@@ -22,16 +23,39 @@ const CORE_HEADINGS = [
   "## Eval spec"
 ];
 
+const BUGFIX_CORE_HEADINGS = TASK_CORE_HEADINGS.filter((heading) => heading !== "## Сценарий использования");
+
+const FEATURE_CORE_HEADINGS = [
+  "## Связь с charter проекта",
+  "## Цель",
+  "## Контекст",
+  "## Основная проблема",
+  "## JTBD",
+  "## Гипотеза",
+  "## Job Stories уровня фичи",
+  "## Пользовательские возможности",
+  "## Сценарии использования",
+  "## Входные данные",
+  "## Границы первой версии",
+  "## Существенные риски и допущения",
+  "## Ожидаемый результат",
+  "## Критерии приёмки",
+  "## Метрики результата",
+  "## Согласование продуктового плана",
+  "## План выполнения для агента"
+];
+
 test("task templates use one owner-language Job Story and keep verification separate", () => {
   for (const relativePath of ["plans/_template.md", "plans/_bugfix_template.md"]) {
     const text = read(relativePath);
     let previous = -1;
-    for (const heading of CORE_HEADINGS) {
+    const headings = relativePath === "plans/_template.md" ? TASK_CORE_HEADINGS : BUGFIX_CORE_HEADINGS;
+    for (const heading of headings) {
       const index = text.indexOf(heading);
       assert.ok(index > previous, `${relativePath}: missing or out-of-order heading ${heading}`);
       previous = index;
     }
-    assert.doesNotMatch(text, /^## (JTBD|Job Stories|User Story|User Stories|Пользовательский сценарий)\s*$/m);
+    assert.doesNotMatch(text, /^## (JTBD|Job Stories|User Story|User Stories)\s*$/m);
     assert.doesNotMatch(text, /^(Проблема \/ JTBD|JTBD \/ проблема|Job Stories?|User Stories?):\s*$/m);
     assert.match(text, /одну Job Story/);
     assert.match(text, /Критерии приёмки/);
@@ -41,6 +65,48 @@ test("task templates use one owner-language Job Story and keep verification sepa
     assert.match(text, /Максимум одновременно активных subagents/);
     assert.match(text, /Максимальная глубина/);
   }
+  assert.match(read("plans/_template.md"), /^## Сценарий использования$/m);
+  assert.match(read("plans/_template.md"), /Agent-owned; отдельное согласование не требуется/);
+});
+
+test("feature template keeps full product planning before agent-owned execution", () => {
+  const feature = read("plans/_feature_template.md");
+  let previous = -1;
+  for (const heading of FEATURE_CORE_HEADINGS) {
+    const index = feature.indexOf(heading);
+    assert.ok(index > previous, `plans/_feature_template.md: missing or out-of-order heading ${heading}`);
+    previous = index;
+  }
+  for (const fragment of [
+    "столько Job Stories",
+    "Основной сценарий",
+    "Альтернативные и ошибочные сценарии",
+    "Baseline или способ его получить",
+    "Target",
+    "Источник данных",
+    "Окно наблюдения",
+    "не является вторым owner-approval gate",
+    "Каждая исполнимая задача должна поддерживать одну Job Story"
+  ]) assert.match(feature, new RegExp(fragment));
+  assert.match(read("scripts/worktree-ledger.mjs"), /TEMPLATE_PLAN_FILES = new Set\(\["_template\.md", "_feature_template\.md", "_bugfix_template\.md"\]\)/);
+});
+
+test("governance uses one product approval and no technical approval gate", () => {
+  const agents = read("AGENTS.md");
+  const codeRules = read(".memory-bank/code-rules.md");
+  const routing = read(".memory-bank/superpowers-routing.md");
+  const evaluation = read(".memory-bank/eval-specs/product-feature-planning.md");
+  for (const text of [agents, codeRules, routing, evaluation]) {
+    assert.match(text, /feature-level product plan|feature product|Feature Product/i);
+    assert.match(text, /technical approval|technical spec|техническ/i);
+    assert.match(text, /material.*drift|material product drift/i);
+  }
+  assert.match(agents, /Do not ask the owner to approve technical specs or each task plan/);
+  assert.match(evaluation, /0 повторных technical approval gates после product approval/);
+  assert.match(read(".memory-bank/index.md"), /`plans\/_feature_template\.md` is the canonical feature-level product-plan contract/);
+  assert.match(read(".memory-bank/codex-operating-playbook.md"), /not another approval gate/);
+  assert.match(read(".memory-bank/eval-specs/default-goal-loop.md"), /не создаёт повторный product или technical approval gate/);
+  assert.match(read(".cursorrules"), /После product approval агент сам готовит технические спеки/);
 });
 
 test("task template preserves the owner-approved Job Story example", () => {
