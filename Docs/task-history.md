@@ -28506,6 +28506,34 @@
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### PUSH_MAIN — 2026-08-03 17:04:43
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- autocommit_applied: true
+- autocommit_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-03 17:15:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-03 17:15:44
+- qa_attempts: 5
+- qa_final_status: pass
+- commit_sha: 7b0ae57eb549bb7b65daa8a0963246565aab469a
+- cleanup_status: done
+
 <!-- /TASK:20260731-160442-a539 -->
 
 ## Task 20260731-161557-7ab0 — successor-lineage для переписанного импорта
@@ -29117,3 +29145,170 @@
 - cleanup_status: skipped
 
 <!-- /TASK:20260803-164409-1911 -->
+
+## Task 20260803-175641-e8b9 — веб-скрейпинг
+<!-- TASK:20260803-175641-e8b9 -->
+- Task ID: `20260803-175641-e8b9`
+- Title: веб-скрейпинг
+- Branch: `codex/20260803-175641-e8b9-veb-skreyping`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260803-175641-e8b9/gantt-bb-veb-skreyping`
+- Created At: 2026-08-03 17:56:42
+- Base Ref: `origin/main`
+- Start SHA: `9a3b28b1160cff2df0b59d51194812b7868ebf20`
+
+### START — 2026-08-03 17:56:42
+- task_id: 20260803-175641-e8b9
+- title: веб-скрейпинг
+- branch: codex/20260803-175641-e8b9-veb-skreyping
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260803-175641-e8b9/gantt-bb-veb-skreyping
+- base_ref: origin/main
+- start_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) веб-скрейпинг
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260803-175641-e8b9 -->
+
+## Task 20260804-100018-4f73 — Исправить QA Nightly selector создания проекта
+<!-- TASK:20260804-100018-4f73 -->
+- Task ID: `20260804-100018-4f73`
+- Title: Исправить QA Nightly selector создания проекта
+- Branch: `codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-100018-4f73/gantt-bb-ispravit-qa-nightly-selector-sozdaniya-proekta`
+- Created At: 2026-08-04 10:00:19
+- Base Ref: `origin/main`
+- Start SHA: `9a3b28b1160cff2df0b59d51194812b7868ebf20`
+
+### START — 2026-08-04 10:00:19
+- task_id: 20260804-100018-4f73
+- title: Исправить QA Nightly selector создания проекта
+- branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260804-100018-4f73/gantt-bb-ispravit-qa-nightly-selector-sozdaniya-proekta
+- base_ref: origin/main
+- start_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- seed_message_preview: Исправь детерминированное падение GitHub Actions QA Nightly run 30881236314: общий Playwright helper tests/e2e/helpers.ts:231 использует нестрогий locator кнопки Создать и после по...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-04 15:33:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 15:37:57
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/helpers.ts, tests/e2e/nightly-full.spec.ts, tests/unit/e2e-selector-contract.test.mjs
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","selector","создания","проекта","helpers","nightlyfullspec","e2eselectorcontracttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"selector"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"создания"}]}}
+
+### QA_CHECKPOINT — 2026-08-04 15:37:57
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 15:37:57
+
+### PREVIEW_READY — 2026-08-04 15:37:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 79136
+- frontend_url: http://localhost:3270/gant
+- backend_url: http://localhost:4270/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta-dev-all.log
+- prepared_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+
+### TRIZ_APPLIED — 2026-08-04 15:39:05
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применено разделение по контексту: selectors ограничены точным dialog и exact accessible name на общем Playwright helper; regression guard запрещает возврат к unscoped locator и first-visible обходу.
+
+### QA_REUSE — 2026-08-04 15:39:05
+- status: PASS
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- qa_last_pass_at: 2026-08-04 15:37:57
+
+### COMMIT_PUSH — 2026-08-04 15:39:07
+- qa_status: PASS
+- commit_sha: 857a6120ef5f8d26fbf5c589be038880d1ec2d26
+- commit_message: Ver. 6.05 fix: qa nightly selector | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/helpers.ts, tests/e2e/nightly-full.spec.ts, tests/unit/e2e-selector-contract.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-04 15:39:09
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
+- merge_commit_sha: 7ff73dc1b1657d92ded439121feb1490a31c952f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260804-100018-4f73 -->
+
+## Task 20260804-152850-eb4d — bug import
+<!-- TASK:20260804-152850-eb4d -->
+- Task ID: `20260804-152850-eb4d`
+- Title: bug import
+- Branch: `codex/20260804-152850-eb4d-bug-import`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-152850-eb4d/gantt-bb-bug-import`
+- Created At: 2026-08-04 15:28:50
+- Base Ref: `origin/main`
+- Start SHA: `9a3b28b1160cff2df0b59d51194812b7868ebf20`
+
+### START — 2026-08-04 15:28:50
+- task_id: 20260804-152850-eb4d
+- title: bug import
+- branch: codex/20260804-152850-eb4d-bug-import
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260804-152850-eb4d/gantt-bb-bug-import
+- base_ref: origin/main
+- start_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) bug import
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260804-152850-eb4d -->
+
+## Task 20260804-152832-fc42 — change stuff
+<!-- TASK:20260804-152832-fc42 -->
+- Task ID: `20260804-152832-fc42`
+- Title: change stuff
+- Branch: `codex/20260804-152832-fc42-change-stuff`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-152832-fc42/gantt-bb-change-stuff`
+- Created At: 2026-08-04 15:28:32
+- Base Ref: `origin/main`
+- Start SHA: `9a3b28b1160cff2df0b59d51194812b7868ebf20`
+
+### START — 2026-08-04 15:28:32
+- task_id: 20260804-152832-fc42
+- title: change stuff
+- branch: codex/20260804-152832-fc42-change-stuff
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260804-152832-fc42/gantt-bb-change-stuff
+- base_ref: origin/main
+- start_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) change stuff
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260804-152832-fc42 -->
