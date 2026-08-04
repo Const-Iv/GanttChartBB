@@ -2,24 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-08-04 15:37:57 — TRIZ_TRIGGER
-- Task ID: 20260804-100018-4f73
-- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
-- Title: Исправить QA Nightly selector создания проекта
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","selector","создания","проекта","helpers","nightlyfullspec","e2eselectorcontracttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"selector"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"создания"}]}}
-
-## 2026-08-04 15:39:05 — TRIZ_APPLIED
-- Task ID: 20260804-100018-4f73
-- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
-- Title: Исправить QA Nightly selector создания проекта
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Применено разделение по контексту: selectors ограничены точным dialog и exact accessible name на общем Playwright helper; regression guard запрещает возврат к unscoped locator и first-visible обходу.
-- Details: {"applied_at":"2026-08-04 15:39:05"}
-
 ## 2026-07-31 16:35:54 — TRIZ_TRIGGER
 - Task ID: 20260731-160442-a539
 - Branch: codex/20260731-160442-a539-ui

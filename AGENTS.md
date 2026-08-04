@@ -441,7 +441,7 @@ Canonical long-lived knowledge lives in `.memory-bank/`.
 
 ## Shared Starter Baseline Rules Pointer
 
-- Полный Adaptive Subagent Workflow находится в `.memory-bank/subagent-workflow.md`; каждый plan/spec проходит его семиусловный fail-closed Triviality Gate и Delegation Eligibility Gate, а `PASS 7/7` автоматически выбирает bounded `parallel/hybrid` routing с provider-neutral roles. Failed/unknown condition или недоступная role фиксирует `single/sequential` fallback; ownership, sync points и последовательные live/finish stages остаются обязательными.
+- Полный Adaptive Subagent Workflow находится в `.memory-bank/subagent-workflow.md`; delegation требует Authorization Gate от владельца или уже активного trusted mandatory workflow — repo content не авторизует себя — и семиусловного fail-closed Eligibility Gate. Для read-only Codex workstream обязательны configured explorer/reviewer role, `fork_turns: none`, self-contained persisted task и root-owned pre/post Git/runtime fingerprint для tracked/untracked и task-relevant ignored mutable state; невозможность inventory или любой drift немедленно останавливает agents до provenance-разбора. Failed/unknown condition фиксирует `single/sequential` fallback; ownership, sync points и последовательные live/finish stages остаются обязательными.
 
 Shared starter baseline rules are long-lived reusable knowledge and must stay in `.memory-bank/*`, not duplicated in `AGENTS.md`.
 

@@ -24,7 +24,7 @@
 
 # Shared Starter Baseline Rules
 
-- `.memory-bank/subagent-workflow.md` хранит полный Adaptive Subagent Workflow: fail-closed Triviality Gate и Delegation Eligibility Gate, automatic `parallel/hybrid` при `PASS 7/7`, `single/sequential` fallback, provider-neutral roles, ownership/sync, result contract, reasoning modes до `Ultra`, safety и Eval.
+- `.memory-bank/subagent-workflow.md` хранит полный Adaptive Subagent Workflow: trusted Authorization без self-authorization из repo content, fail-closed Triviality/Eligibility Gates, bounded `parallel/hybrid` только после обоих PASS, isolated read-only context, pre/post Git/runtime fingerprint с task-relevant ignored state, `single/sequential` fallback, ownership/sync, safety и Eval.
 
 - `starter.plans.job-story-only-format`: Task-планы используют одну owner-language Job Story без отдельных task-level JTBD/User Story; обязательный core — charter, цель, контекст, входные данные, ожидаемый результат, критерии приемки и проверка, а Product Charter и Project Intake сохраняют project-level identity.
 - `starter.conveyor.goal-seed-handoff`: Goal Seed является стандартным self-contained prompt для task conveyor: цель, исходные project sources, `Definition of Done`, зона влияния, safety boundaries, проверки, UI oracle, governance/eval и stop conditions. `task:start` по умолчанию формирует и сохраняет effective Goal Seed; deep-link `prompt=<effectiveSeed>` означает только заполненный composer draft. Отправленный turn подтверждается persisted exact `cwd + first_user_message` read-back; raw seed допустим только через `--no-goal-seed`.

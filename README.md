@@ -213,7 +213,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Shared Starter Baseline Rules
 
-- Adaptive Subagent Workflow описан в `.memory-bank/subagent-workflow.md`: после семиусловного fail-closed Triviality Gate Delegation Eligibility Gate автоматически выбирает `parallel/hybrid` с 2–3 bounded workers depth `1` только при `PASS 7/7`; fallback, ownership, provider-neutral roles и последовательные live/finish stages фиксируются в execution map.
+- Adaptive Subagent Workflow описан в `.memory-bank/subagent-workflow.md`: trusted Authorization Gate не допускает self-authorization из repo content; только после Authorization и fail-closed Eligibility `PASS 7/7` возможен bounded `parallel/hybrid`. Read-only delegation требует isolated context и pre/post Git/runtime fingerprint включая task-relevant ignored state; иначе используется `single/sequential` fallback.
 
 Canonical access routing policy: `.memory-bank/connection-access-policy.md`.
 

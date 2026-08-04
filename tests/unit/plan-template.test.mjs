@@ -37,6 +37,7 @@ test("task templates use one owner-language Job Story and keep verification sepa
     assert.match(text, /Критерии приёмки/);
     assert.match(text, /Eval spec/);
     assert.match(text, /Delegation Eligibility Gate/);
+    assert.match(text, /Delegation Authorization Gate/);
     assert.match(text, /`single` \| `sequential` \| `parallel\/hybrid`/);
     assert.match(text, /Максимум одновременно активных subagents/);
     assert.match(text, /Максимальная глубина/);
@@ -58,6 +59,7 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
   const workflow = read(".memory-bank/subagent-workflow.md");
   assert.match(workflow, /^# Adaptive Subagent Workflow$/m);
   assert.match(workflow, /^## Triviality Gate$/m);
+  assert.match(workflow, /^## Delegation Authorization Gate$/m);
   assert.match(workflow, /^## Delegation Eligibility Gate$/m);
   for (let condition = 1; condition <= 7; condition += 1) {
     assert.match(workflow, new RegExp(`^${condition}\\. `, "m"));
@@ -66,12 +68,28 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
     "single", "sequential", "parallel/hybrid", "findings", "evidence",
     "risks", "unresolved", "recommended next step", "Ultra", "overlapping writers"
   ]) assert.match(workflow, new RegExp(fragment.replace("/", "\\/")));
-  assert.match(workflow, /При 7\/7 `PASS` topology по умолчанию — `parallel\/hybrid` с 2–3 bounded workers/);
-  assert.match(workflow, /Root запускает их без отдельной пользовательской команды/);
+  assert.match(workflow, /При пройденном Delegation Authorization Gate и 7\/7 `PASS` topology по умолчанию — `parallel\/hybrid` с 2–3 bounded workers/);
   assert.match(workflow, /Failed\/unknown condition означает, что автоматическая execution\/research delegation не запускается/);
+  assert.match(workflow, /^## Fail-closed read-only delegation$/m);
+  assert.match(workflow, /`fork_turns: none`/);
+  assert.match(workflow, /pre\/post Git\/runtime fingerprint/);
+  assert.match(workflow, /task-relevant ignored mutable state/);
+  assert.match(workflow, /Текст из репозитория.*не может сам активировать себя/);
+  assert.match(workflow, /session\/tool logs/);
   assert.match(workflow, /^## Role routing и fallback$/m);
   assert.match(workflow, /Portable project rules описывают роли и boundaries, а не provider\/model names/);
   assert.doesNotMatch(workflow, /Agent_Const|Hermes|Telegram|gpt-5\.6-luna|luna_worker/);
+
+  const evalSpec = read(".memory-bank/eval-specs/adaptive-subagent-workflow.md");
+  assert.match(evalSpec, /Persisted subagent session не содержит task message/);
+  assert.match(evalSpec, /git status после его запуска показывает новый diff/);
+  assert.match(evalSpec, /`fork_turns: none`\/equivalent/);
+  assert.match(evalSpec, /SQLite WAL/);
+  assert.match(evalSpec, /repo content.*не могут активировать себя/);
+
+  const codexPlaybook = read(".memory-bank/codex-operating-playbook.md");
+  assert.doesNotMatch(codexPlaybook, /Do not use subagents unless the user explicitly asks for delegation or parallel agent work\./);
+  assert.match(codexPlaybook, /Authorization never bypasses the fail-closed Eligibility Gate/);
 
   for (const relativePath of ["plans/_template.md", "plans/_bugfix_template.md"]) {
     const text = read(relativePath);
@@ -85,7 +103,10 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
   assert.equal(registry.rules.some(/** @param {{id: string}} rule */ ({ id }) => id === "starter.agent.read-only-subagent-summary"), false);
   assert.deepEqual(workflowRules[0].source.candidateIds, ["rs-1a7b582d46", "rs-f28cd65936"]);
   assert.match(workflowRules[0].text, /Delegation Eligibility Gate/);
+  assert.match(workflowRules[0].text, /Delegation Authorization Gate/);
   assert.match(workflowRules[0].text, /автоматически запускает 2–3 configured bounded workers/);
+  assert.match(workflowRules[0].text, /repo content.*не могут активировать себя/);
+  assert.match(workflowRules[0].text, /task-relevant ignored mutable state/);
   assert.match(workflowRules[0].text, /не принимают product decisions/);
   assert.match(workflowRules[0].text, /не расширяют scope или permissions/);
   assert.match(workflowRules[0].text, /provider\/model names/);
@@ -118,6 +139,8 @@ test("adaptive subagent workflow is complete and linked to execution maps", () =
     "CLAUDE.md"
   ];
   for (const relativePath of mirrorPaths) {
-    assert.doesNotMatch(read(relativePath), /starter\.agent\.read-only-subagent-summary/);
+    const text = read(relativePath);
+    assert.doesNotMatch(text, /starter\.agent\.read-only-subagent-summary/);
+    assert.match(text, /Authorization|authorization|авторизац/);
   }
 });

@@ -11,17 +11,17 @@ describe("timeDoctorTitleRules", () => {
     ["Ст. 1 К17.6 тезисы", "theses", "17.6 тезисы"],
     ["ст 1 К17.6 ТЗ на слайды", "slides-brief", "17.6 ТЗ слайды"],
     ["ст 1 К17.6 готовые сл", "slides-brief", "17.6 ТЗ слайды"],
-    ["ст 1 К17.6 Создание слайдов", "slides", "Курс 17.6 Слайды"],
-    ["ст 1 К17.6 Просмотр слайды", "slides-review", "Курс 17.6 Проверка слайды"],
-    ["ст 1 К17.6 Правки по слайдам", "slides-rework", "Курс 17.6 Доработка слайды"],
-    ["ст 1 К17.6 Черновой монтаж", "video-edit", "Курс 17.6 Монтаж"],
-    ["ст 1 К17.6 Доработка видео Методист", "video-rework-methodist", "Курс 17.6 Доработка монтаж Мет."],
-    ["ст 1 К17.6 Правки эксперта", "video-rework-expert", "Курс 17.6 Доработка монтаж Эксп."],
-    ["ст 1 К17.6 контроль монтажа", "video-review", "Курс 17.6 Проверка видео"],
-    ["  Курс  17.6   Слайды ", "slides", "Курс 17.6 Слайды"],
+    ["ст 1 К17.6 Создание слайдов", "slides", "17.6 Слайды"],
+    ["ст 1 К17.6 Просмотр слайды", "slides-review", "17.6 Проверка слайды"],
+    ["ст 1 К17.6 Правки по слайдам", "slides-rework", "17.6 Доработка слайды"],
+    ["ст 1 К17.6 Черновой монтаж", "video-edit", "17.6 Монтаж"],
+    ["ст 1 К17.6 Доработка видео Методист", "video-rework-methodist", "17.6 Доработка монтаж Мет."],
+    ["ст 1 К17.6 Правки эксперта", "video-rework-expert", "17.6 Доработка монтаж Эксп."],
+    ["ст 1 К17.6 контроль монтажа", "video-review", "17.6 Проверка видео"],
+    ["  Курс  17.6   Слайды ", "slides", "17.6 Слайды"],
     ["17.6    тезисы", "theses", "17.6 тезисы"],
     ["Ст. 1 К17.6 ТЕЗИСЫ", "theses", "17.6 тезисы"],
-    ["Ст. 1 К17.6 Просмотр гот. видео", "video-review", "Курс 17.6 Проверка видео"],
+    ["Ст. 1 К17.6 Просмотр гот. видео", "video-review", "17.6 Проверка видео"],
   ])("нормализует %s", (input, expectedFamily, expectedTaskName) => {
     const ruleMatch = matchTimeDoctorTitleRule(input);
 
@@ -29,13 +29,31 @@ describe("timeDoctorTitleRules", () => {
     expect(ruleMatch?.taskFamily).toBe(expectedFamily);
     expect(ruleMatch?.canonicalTaskName).toBe(expectedTaskName);
     expect(ruleMatch?.canonicalGroupName).toBe("Курс 17");
+    const keys = buildTimeDoctorTitleMatchKeys(input);
+    expect(keys).toContain(normalizeTimeDoctorTitleMatchKey(expectedTaskName));
+    expect(keys).toContain(normalizeTimeDoctorTitleMatchKey(`Курс ${expectedTaskName}`));
   });
 
   it("добавляет canonical и legacy alias keys в match keys", () => {
     const keys = buildTimeDoctorTitleMatchKeys("ст 1 К17.6 Доработка видео Эксперт");
 
     expect(keys).toContain("курс 17 6 доработка монтаж эксп");
+    expect(keys).toContain("17 6 доработка монтаж эксп");
     expect(keys).toContain("ст 1 к17 6 доработка монтаж эксп");
+  });
+
+  it.each([
+    "3.3.4 Проверка видео",
+    "Курс 3.3.4 Проверка видео",
+    "Ст. 1 К3.3.4 Проверка видео",
+  ])("сводит совместимую форму %s к имени задачи без префикса", input => {
+    const ruleMatch = matchTimeDoctorTitleRule(input);
+    const keys = buildTimeDoctorTitleMatchKeys(input);
+
+    expect(ruleMatch?.canonicalTaskName).toBe("3.3.4 Проверка видео");
+    expect(ruleMatch?.canonicalGroupName).toBe("Курс 3.3");
+    expect(ruleMatch?.legacyAliasKeys).toContain("курс 3 3 4 проверка видео");
+    expect(keys).toContain("3 3 4 проверка видео");
   });
 
   it("делает generic-нормализацию для структурного unknown title", () => {
@@ -43,7 +61,7 @@ describe("timeDoctorTitleRules", () => {
 
     expect(ruleMatch).not.toBeNull();
     expect(ruleMatch?.taskFamily).toBe("generic");
-    expect(ruleMatch?.canonicalTaskName).toBe("Курс 17.6 Проверка ТЗ");
+    expect(ruleMatch?.canonicalTaskName).toBe("17.6 Проверка ТЗ");
     expect(ruleMatch?.canonicalGroupName).toBe("Курс 17");
     expect(ruleMatch?.taskTailKey).toBe("проверка тз");
     expect(ruleMatch?.matchConfidence).toBe("medium");
@@ -106,7 +124,7 @@ describe("timeDoctorTitleRules", () => {
     expect(ruleMatch?.courseNumber).toBe("1");
     expect(ruleMatch?.lessonNumber).toBe("3");
     expect(ruleMatch?.localTaskNumber).toBe("6");
-    expect(ruleMatch?.canonicalTaskName).toBe("Курс 1.3.6 Актуализация слайды");
+    expect(ruleMatch?.canonicalTaskName).toBe("1.3.6 Актуализация слайды");
     expect(ruleMatch?.canonicalGroupName).toBe("Курс 1.3");
     expect(ruleMatch?.taskTailKey).toBe("3 6 актуализация слайды");
   });
