@@ -30174,7 +30174,7 @@
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260805-145551-514d/gantt-bb-stavki`
 - Created At: 2026-08-05 14:55:51
 - Base Ref: `origin/main`
-- Start SHA: `c3235753afd5c84030248f6994b8107ab591e8ab`
+- Start SHA: `12d793e483b2c8475e30e445be5a030828555dd5`
 
 ### START — 2026-08-05 14:55:51
 - task_id: 20260805-145551-514d
@@ -30329,6 +30329,49 @@
 - status: SUCCESS
 - source_branch: codex/20260805-145551-514d-stavki
 - merge_commit_sha: 2de0f19c09224da633ffb65e49e74c6d3878d1a5
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-05 17:17:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 12d793e483b2c8475e30e445be5a030828555dd5
+- autocommit_applied: true
+- autocommit_sha: 12d793e483b2c8475e30e445be5a030828555dd5
+- reason: -
+- resume_command: -
+
+### PUBLISHED_CONTINUATION — 2026-08-05 18:16:34
+- previous_commit_sha: e0d381e3400d8bd0ca8eb5a48981e2ce49e5bcc5
+- continued_from_sha: 12d793e483b2c8475e30e445be5a030828555dd5
+
+### TRIZ_APPLIED — 2026-08-05 18:16:34
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Tracked exact disposable policy отделяет известный execution scratch от неизвестных local-only данных; единый inventory и immediate pre-removal read-back сохраняют автоматизм без потери fail-closed защиты.
+
+### QA_ATTEMPT #7 — 2026-08-05 18:17:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-05 18:17:11
+- qa_status: PASS
+- commit_sha: d512a9f4623c25cdab56726e41c60746d1d04c78
+- commit_message: Ver. 6.17 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/finish-profile.json, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-05 18:17:14
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260805-145551-514d-stavki
+- merge_commit_sha: 0b1c0803de95b6363183f082f05892accc1e4392
 - reason: -
 - resume_command: -
 

@@ -1,5 +1,47 @@
 # QA implementation log
 
+## 2026-08-05 — Автономная классификация disposable scratch при worktree cleanup
+
+### Связь с charter и scope
+
+- Убрано повторяющееся owner-вмешательство в понятную техническую классификацию BMAD scratch без ослабления защиты local-only данных.
+- Scope ограничен GanttBB finish-profile, общим inventory/cleanup seam, Codex-primary правилами и eval/tests; UI, API, SQLite schema/data и production runtime не менялись.
+
+### STAR + profile data + repo-RAG
+
+- Situation: опубликованная задача не могла пройти canonical cleanup из-за ignored `_bmad-output/implementation-artifacts/spec-business-only-version-conflicts.md`, хотя provenance/read-back доказали, что это BMAD execution scratch, полностью дублирующий tracked plan.
+- Task: автоматически разбирать такой известный класс артефактов и не спрашивать владельца о каждом файле, сохранив единственный обязательный выбор судьбы exact worktree.
+- Action: добавлен tracked exact disposable policy; все три cleanup mode переведены на один profile inventory seam; evidence включает reason, policy/content digest и file count; sealed ignored snapshot повторно проверяется непосредственно перед removal.
+- Result: declared `_bmad-output` проходит без per-artifact question; unknown/malformed/overlap/symlink/tracked/drift остаются fail-closed; targeted suite `64/64` и полный `qa:agent` прошли.
+- Profile data: impact zone `governance/ops`; changed seam — 2 finish scripts, 3 test files, tracked profile/rules/evals; baseline dirty signal состоял только из task changes и ignored BMAD scratch; credentials/DB/runtime state не читались и не менялись.
+- Repo-RAG: проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`; найден повторяющийся класс local-only cleanup blockers, поэтому TRIZ pass выполнен до final fix-path.
+
+### Class-level analysis and TRIZ
+
+- Defect class: policy-known execution scratch попадал в общий unknown ignored-root blocker.
+- Broken invariant: агент должен самостоятельно классифицировать доказуемый технический scratch, но не выводить disposable status эвристически.
+- Shared seam: `.memory-bank/finish-profile.json` -> `prepareFinishProfileInventory` -> `prepareLocalOnlyInventory` -> pre-removal snapshot verification.
+- TRIZ: separation by condition — tracked exact declaration включает автоматизм; отсутствие любого доказательства оставляет fail-closed blocker. Дополнительно применены предварительное действие, посредник-profile и обратная связь через fingerprint/read-back.
+
+### Adversarial review and corrections
+
+- Blind/edge/acceptance review выявили четыре patch-класса: post-inventory drift, preserve/disposable overlap в successor modes, потерю policy provenance/reason и неполную negative/route matrix.
+- Исправлено: единый seam для standard/successor/rewritten-successor, profile-level overlap validation, literal Git pathspec, ранний tracked guard, canonical path schema, duplicate/nested rejection, streaming hash, iterative manifest walk и immediate pre-removal revalidation.
+- Не приняты как policy: эвристическое ограничение disposable только каталогами и ошибка на отсутствующем optional root; они противоречат exact tracked allowlist и нормальной опциональности worktree-local scratch.
+
+### Deterministic evidence
+
+1. Baseline focused tests: `12/12 PASS`.
+2. Post-review focused/route suite: `64/64 PASS`; `git diff --check` PASS.
+3. Closing `npm run qa:agent`: lint PASS, typecheck PASS, `1079 passed / 2 skipped`, production build PASS; machine summary `PASS` at `2026-08-05T15:12:21.626Z`.
+4. UI/API browser preview: not applicable — governance/ops/scripts-only change.
+
+### Rollback and Codex applicability check
+
+- Rollback: revert finish-profile disposable entry, inventory/core changes, tests and synchronized rule/eval lines together; undeclared BMAD scratch снова станет fail-closed blocker, данные не будут удалены автоматически.
+- Mandatory rule присутствует в `AGENTS.md` и `.memory-bank/*`; ни одно новое обязательное правило не осталось только в `.cursorrules`.
+- Eval specs обновлены для agent behavior и successor parity; baseline debt и `Docs/qa-baseline.md` не менялись.
+
 ## 2026-08-05 — GHSA-rgw5-rvv9-x895: системное исправление brace-expansion DoS
 
 ### Связь с charter и scope

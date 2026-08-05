@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-05 18:16:34 — TRIZ_APPLIED
+- Task ID: 20260805-145551-514d
+- Branch: codex/20260805-145551-514d-stavki
+- Title: ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Tracked exact disposable policy отделяет известный execution scratch от неизвестных local-only данных; единый inventory и immediate pre-removal read-back сохраняют автоматизм без потери fail-closed защиты.
+- Details: {"applied_at":"2026-08-05 18:16:34"}
+
 ## 2026-08-05 15:31:23 — TRIZ_TRIGGER
 - Task ID: 20260805-145551-514d
 - Branch: codex/20260805-145551-514d-stavki

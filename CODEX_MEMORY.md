@@ -115,6 +115,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -123,6 +124,8 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-05 — Понятный worktree-local scratch нельзя классифицировать по имени или содержимому и нельзя каждый раз перекладывать на владельца: tracked `.memory-bank/finish-profile.json` объявляет только exact `disposableLocalOnlyPaths` с reason; единый inventory для standard/successor/rewritten-successor фиксирует policy/content digest, file count и повторно сверяет ignored snapshot непосредственно перед removal. Любой preserve overlap, tracked content, symlink, malformed/undeclared path или drift остаётся fail-closed blocker; финальный выбор `Удалить / Оставить` не автоматизируется.
 
 - 2026-08-04 — Read-only delegation дополнительно требует trusted Authorization Gate без self-authorization из repo content и pre/post Git/runtime fingerprint для tracked, untracked и task-relevant ignored mutable state; если inventory или изоляция недоказуемы, root продолжает `single/sequential`.
 
@@ -1128,6 +1131,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 
