@@ -91,6 +91,10 @@ type QaStatePayload = {
       rollbackAvailable?: boolean;
     }>;
   };
+  viewState?: {
+    collapsedGroupIds?: string[];
+    collapsedTopLevelEpicIds?: string[];
+  };
   revision?: {
     projectRevision?: number;
     viewRevision?: number;
@@ -1085,14 +1089,16 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
         const epic = payload.state?.tasksData?.find(task => task.id === "qa-epic-1");
         const revision = requireQaRevision(payload);
         return {
-          collapsed: epic?.isCollapsed ?? null,
+          sharedCollapsed: epic?.isCollapsed ?? null,
+          personalCollapsed: payload.viewState?.collapsedTopLevelEpicIds?.includes("qa-epic-1") ?? false,
           projectRevision: revision.projectRevision,
           viewRevision: revision.viewRevision,
           updatedAt: revision.updatedAt,
         };
       }, { timeout: 30_000 })
       .toEqual({
-        collapsed: true,
+        sharedCollapsed: false,
+        personalCollapsed: true,
         projectRevision: collapseBaselineRevision.projectRevision,
         viewRevision: collapseBaselineRevision.viewRevision + 1,
         updatedAt: collapseBaselineRevision.updatedAt,
@@ -1114,15 +1120,19 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
         const epic = payload.state?.tasksData?.find(task => task.id === "qa-epic-1");
         const revision = requireQaRevision(payload);
         return {
-          groupCollapsed: group?.isCollapsed ?? null,
-          epicCollapsed: epic?.isCollapsed ?? null,
+          sharedGroupCollapsed: group?.isCollapsed ?? null,
+          sharedEpicCollapsed: epic?.isCollapsed ?? null,
+          personalGroupCollapsed: payload.viewState?.collapsedGroupIds?.includes("qa-group-1") ?? false,
+          personalEpicCollapsed: payload.viewState?.collapsedTopLevelEpicIds?.includes("qa-epic-1") ?? false,
           projectRevision: revision.projectRevision,
           viewRevision: revision.viewRevision,
         };
       }, { timeout: 30_000 })
       .toEqual({
-        groupCollapsed: true,
-        epicCollapsed: true,
+        sharedGroupCollapsed: false,
+        sharedEpicCollapsed: false,
+        personalGroupCollapsed: true,
+        personalEpicCollapsed: true,
         projectRevision: collapseBaselineRevision.projectRevision,
         viewRevision: afterEpicCollapseRevision.viewRevision + 1,
       });
@@ -1142,16 +1152,20 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
         const epic = payload.state?.tasksData?.find(task => task.id === "qa-epic-1");
         const revision = requireQaRevision(payload);
         return {
-          groupCollapsed: group?.isCollapsed ?? null,
-          epicCollapsed: epic?.isCollapsed ?? null,
+          sharedGroupCollapsed: group?.isCollapsed ?? null,
+          sharedEpicCollapsed: epic?.isCollapsed ?? null,
+          personalGroupCollapsed: payload.viewState?.collapsedGroupIds?.includes("qa-group-1") ?? false,
+          personalEpicCollapsed: payload.viewState?.collapsedTopLevelEpicIds?.includes("qa-epic-1") ?? false,
           projectRevision: revision.projectRevision,
           viewRevision: revision.viewRevision,
           updatedAt: revision.updatedAt,
         };
       }, { timeout: 30_000 })
       .toEqual({
-        groupCollapsed: false,
-        epicCollapsed: false,
+        sharedGroupCollapsed: false,
+        sharedEpicCollapsed: false,
+        personalGroupCollapsed: false,
+        personalEpicCollapsed: false,
         projectRevision: collapseBaselineRevision.projectRevision,
         viewRevision: afterGroupCollapseRevision.viewRevision + 1,
         updatedAt: collapseBaselineRevision.updatedAt,
@@ -1241,14 +1255,16 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
         const group = payload.state?.groups?.find(item => item.id === "qa-group-1");
         const revision = requireQaRevision(payload);
         return {
-          collapsed: group?.isCollapsed ?? null,
+          sharedCollapsed: group?.isCollapsed ?? null,
+          personalCollapsed: payload.viewState?.collapsedGroupIds?.includes("qa-group-1") ?? false,
           projectRevision: revision.projectRevision,
           viewRevision: revision.viewRevision,
           updatedAt: revision.updatedAt,
         };
       }, { timeout: 30_000 })
       .toEqual({
-        collapsed: true,
+        sharedCollapsed: false,
+        personalCollapsed: true,
         projectRevision: timelineBaselineRevision.projectRevision,
         viewRevision: timelineBaselineRevision.viewRevision + 1,
         updatedAt: timelineBaselineRevision.updatedAt,
@@ -1266,14 +1282,16 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
         const group = payload.state?.groups?.find(item => item.id === "qa-group-1");
         const revision = requireQaRevision(payload);
         return {
-          collapsed: group?.isCollapsed ?? null,
+          sharedCollapsed: group?.isCollapsed ?? null,
+          personalCollapsed: payload.viewState?.collapsedGroupIds?.includes("qa-group-1") ?? false,
           projectRevision: revision.projectRevision,
           viewRevision: revision.viewRevision,
           updatedAt: revision.updatedAt,
         };
       }, { timeout: 30_000 })
       .toEqual({
-        collapsed: false,
+        sharedCollapsed: false,
+        personalCollapsed: false,
         projectRevision: timelineBaselineRevision.projectRevision,
         viewRevision: afterTimelineCollapseRevision.viewRevision + 1,
         updatedAt: timelineBaselineRevision.updatedAt,

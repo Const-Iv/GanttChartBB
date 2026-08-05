@@ -40,7 +40,7 @@ router.post("/", rawWorkspaceJson, (req, res) => {
         res.status(409).json({ error: "Workspace source hash changed after preflight." });
         return;
       }
-      restoreProjectWorkspace(payload, req.query.projectId);
+      restoreProjectWorkspace(payload, req.query.projectId, req.auth?.username);
     }
 
     res.json({

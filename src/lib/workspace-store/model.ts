@@ -44,6 +44,8 @@ export type WorkspaceViewState = {
   ganttResourceFilterImplicitAll: boolean;
   ganttIncludeUnassigned: boolean;
   taskViewShowCompleted: boolean;
+  collapsedGroupIds: string[];
+  collapsedTopLevelEpicIds: string[];
   timelineSortMode: PersistedProjectViewState["timelineSortMode"];
   ganttPresentationMode: GanttPresentationMode;
   ganttTimelineScale: GanttTimelineScale;
@@ -147,6 +149,8 @@ export const createDefaultWorkspaceViewState = (
     ganttResourceFilterImplicitAll: persisted.ganttResourceFilterImplicitAll,
     ganttIncludeUnassigned: persisted.ganttIncludeUnassigned,
     taskViewShowCompleted: persisted.taskViewShowCompleted,
+    collapsedGroupIds: [...persisted.collapsedGroupIds],
+    collapsedTopLevelEpicIds: [...persisted.collapsedTopLevelEpicIds],
     timelineSortMode: persisted.timelineSortMode,
     ganttPresentationMode: persisted.ganttPresentationMode,
     ganttTimelineScale: persisted.ganttTimelineScale,
@@ -206,6 +210,8 @@ export const hydrateWorkspaceViewState = (
     ganttResourceFilterImplicitAll: persisted.ganttResourceFilterImplicitAll,
     ganttIncludeUnassigned: persisted.ganttIncludeUnassigned,
     taskViewShowCompleted: persisted.taskViewShowCompleted,
+    collapsedGroupIds: [...persisted.collapsedGroupIds],
+    collapsedTopLevelEpicIds: [...persisted.collapsedTopLevelEpicIds],
     timelineSortMode: persisted.timelineSortMode,
     ganttPresentationMode: persisted.ganttPresentationMode,
     ganttTimelineScale: persisted.ganttTimelineScale,
@@ -261,6 +267,8 @@ export const serializeWorkspaceViewState = (
       ganttResourceFilterImplicitAll: value.ganttResourceFilterImplicitAll,
       ganttIncludeUnassigned: value.ganttIncludeUnassigned,
       taskViewShowCompleted: value.taskViewShowCompleted,
+      collapsedGroupIds: [...value.collapsedGroupIds],
+      collapsedTopLevelEpicIds: [...value.collapsedTopLevelEpicIds],
       timelineSortMode: value.timelineSortMode,
       ganttPresentationMode: value.ganttPresentationMode,
       ganttTimelineScale: value.ganttTimelineScale,

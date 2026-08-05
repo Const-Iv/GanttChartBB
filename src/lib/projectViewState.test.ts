@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  applyPersistedProjectCollapseState,
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
   reconcilePersistedProjectViewReferences,
@@ -25,6 +26,8 @@ describe("projectViewState", () => {
     expect(state.analyticsIntervalStart).toBe(projectStartDate.toISOString());
     expect(state.teamIntervalEnd).toBe(now.toISOString());
     expect(state.periodReportDay).toBe("2026-03-15");
+    expect(state.collapsedGroupIds).toEqual([]);
+    expect(state.collapsedTopLevelEpicIds).toEqual([]);
   });
 
   it("normalizes invalid persisted payload and keeps valid workspace toggles", () => {
@@ -36,6 +39,8 @@ describe("projectViewState", () => {
         activeTab: "analytics",
         dictTab: "services",
         ganttGroupFilterIds: ["group-1", "", 42],
+        collapsedGroupIds: ["group-2", "", 42, "group-2"],
+        collapsedTopLevelEpicIds: ["epic-1", null, "epic-1"],
         ganttGroupFilterImplicitAll: false,
         timelineSortMode: "date_desc",
         ganttPresentationMode: "flat",
@@ -65,6 +70,8 @@ describe("projectViewState", () => {
     expect(normalized.activeTab).toBe("analytics");
     expect(normalized.dictTab).toBe("services");
     expect(normalized.ganttGroupFilterIds).toEqual(["group-1"]);
+    expect(normalized.collapsedGroupIds).toEqual(["group-2"]);
+    expect(normalized.collapsedTopLevelEpicIds).toEqual(["epic-1"]);
     expect(normalized.ganttGroupFilterImplicitAll).toBe(false);
     expect(normalized.timelineSortMode).toBe("gantt");
     expect(normalized.ganttPresentationMode).toBe("flat");
@@ -92,6 +99,36 @@ describe("projectViewState", () => {
     expect(normalized.ganttPresentationMode).toBe("grouped");
     expect(normalized.ganttTimelineScale).toBe("day");
     expect(normalized.showDependencyArrows).toBe(false);
+  });
+
+  it("overlays personal group and top-level epic collapse without changing nested tasks", () => {
+    const snapshot = {
+      groups: [
+        { id: "group-1", isCollapsed: false },
+        { id: "group-2", isCollapsed: true },
+      ],
+      tasksData: [
+        { id: "epic-1", isCollapsed: false, isParent: true, level: 0 },
+        { id: "epic-2", isCollapsed: true, isParent: true, level: 0 },
+        { id: "nested-1", isCollapsed: true, isParent: true, level: 1 },
+      ],
+    };
+
+    const overlaid = applyPersistedProjectCollapseState(snapshot, {
+      collapsedGroupIds: ["group-1"],
+      collapsedTopLevelEpicIds: ["epic-1"],
+    });
+
+    expect(overlaid.groups).toEqual([
+      { id: "group-1", isCollapsed: true },
+      { id: "group-2", isCollapsed: false },
+    ]);
+    expect(overlaid.tasksData).toEqual([
+      { id: "epic-1", isCollapsed: true, isParent: true, level: 0 },
+      { id: "epic-2", isCollapsed: false, isParent: true, level: 0 },
+      { id: "nested-1", isCollapsed: true, isParent: true, level: 1 },
+    ]);
+    expect(snapshot.groups[0].isCollapsed).toBe(false);
   });
 
   it("clamps persisted Gantt task name width to the supported range", () => {

@@ -43,7 +43,7 @@ const createStateEtag = (metadata) => {
     : "missing";
   const digest = crypto
     .createHash("sha256")
-    .update(`${metadata.projectId}\0${version}`)
+    .update(`${metadata.projectId}\0${metadata.principalKey}\0${version}`)
     .digest("base64url")
     .slice(0, 24);
   return `W/"project-state-${digest}"`;
@@ -89,12 +89,15 @@ const sendStateJson = (res, body) => {
 
 router.get("/", (req, res) => {
   const projectId = req.query.projectId;
-  const metadata = getProjectStateMetadata(projectId);
+  const principal = req.auth?.username;
+  const metadata = getProjectStateMetadata(projectId, principal);
   const etag = createStateEtag(metadata);
-  const cacheKey = `${metadata.projectId}:${metadata.projectRevision}:${metadata.viewRevision}:${etag}`;
+  const cacheKey = `${metadata.projectId}:${metadata.principalKey}:${metadata.projectRevision}:${metadata.viewRevision}:${etag}`;
 
   res.setHeader("ETag", etag);
   res.setHeader("Cache-Control", "private, no-cache");
+  res.vary("Cookie");
+  res.vary("Authorization");
 
   if (matchesIfNoneMatch(req.headers["if-none-match"], etag, metadata.exists)) {
     res.status(304).end();
@@ -108,7 +111,7 @@ router.get("/", (req, res) => {
   }
 
   const state = loadProjectState(projectId);
-  const viewState = loadProjectViewState(projectId);
+  const viewState = loadProjectViewState(projectId, principal);
   const body = JSON.stringify({
     state,
     viewState,
@@ -148,7 +151,7 @@ router.put("/", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    const metadata = saveProjectState(payload, projectId);
+    const metadata = saveProjectState(payload, projectId, req.auth?.username);
     res.json({
       ok: true,
       applied: true,
@@ -173,7 +176,7 @@ router.patch("/", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    const acknowledgment = applyProjectChanges(payload, projectId);
+    const acknowledgment = applyProjectChanges(payload, projectId, req.auth?.username);
     res.json(acknowledgment);
   } catch (error) {
     const message = error?.message || "Failed to save changes.";
@@ -192,7 +195,7 @@ router.post("/restore-workspace", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    restoreProjectWorkspace(payload, projectId);
+    restoreProjectWorkspace(payload, projectId, req.auth?.username);
     res.json({ ok: true });
   } catch (error) {
     const message = error?.message || "Failed to restore workspace.";
