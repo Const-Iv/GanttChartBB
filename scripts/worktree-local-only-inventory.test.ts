@@ -54,10 +54,22 @@ describe("prepareLocalOnlyInventory", () => {
     })).toThrow(/secret\.env/);
   });
 
-  it("blocks partial preservation inside a wider ignored root", () => {
+  it("preserves one exact file when it fully covers the ignored root contents", () => {
     const fixture = createRepo();
-    expect(() => prepareLocalOnlyInventory({
+    const inventory = prepareLocalOnlyInventory({
       taskId: "task-partial",
+      worktreePath: fixture.root,
+      mainWorktreePath: fixture.main,
+      preservePaths: ["backend/data/db.sqlite"],
+    });
+    expect(inventory.preserved.map((entry) => entry.relativePath)).toEqual(["backend/data/db.sqlite"]);
+  });
+
+  it("blocks undeclared siblings inside a wider ignored root", () => {
+    const fixture = createRepo();
+    fs.writeFileSync(path.join(fixture.root, "backend", "data", "other.sqlite"), "other");
+    expect(() => prepareLocalOnlyInventory({
+      taskId: "task-partial-sibling",
       worktreePath: fixture.root,
       mainWorktreePath: fixture.main,
       preservePaths: ["backend/data/db.sqlite"],

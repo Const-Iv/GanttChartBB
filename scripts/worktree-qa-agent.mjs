@@ -23,6 +23,7 @@ import {
   ensureOperationalDocsStateDefaults,
   reconcilePostCommitOperationalResidue,
 } from "./worktree-operational-docs.mjs";
+import { computeWorktreeSnapshotDigest } from "./worktree-snapshot.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const UI_SMOKE_RELEVANT_PATTERNS = [
@@ -177,6 +178,9 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "qaLastPassAt")) {
     next.qaLastPassAt = null;
   }
+  if (!Object.hasOwn(next, "qaLastPassSnapshotDigest")) {
+    next.qaLastPassSnapshotDigest = null;
+  }
   if (!Object.hasOwn(next, "mainMergeStatus")) {
     next.mainMergeStatus = null;
   }
@@ -231,9 +235,10 @@ export const ensureStateDefaults = (state) => {
   return next;
 };
 
-export const applyQaCheckpoint = (state, headSha, timestamp) => {
+export const applyQaCheckpoint = (state, headSha, timestamp, snapshotDigest) => {
   state.qaLastPassSha = headSha;
   state.qaLastPassAt = timestamp;
+  state.qaLastPassSnapshotDigest = snapshotDigest;
   state.qaFinalStatus = "pass";
   state.pendingQaDecision = false;
   return state;
@@ -477,7 +482,7 @@ const run = () => {
   if (qaPassed) {
     const now = toIsoDateTime(new Date());
     const headSha = getHeadSha(repoRoot);
-    applyQaCheckpoint(state, headSha, now);
+    applyQaCheckpoint(state, headSha, now, computeWorktreeSnapshotDigest(repoRoot));
 
     appendTaskHistoryEvent({
       repoRoot,

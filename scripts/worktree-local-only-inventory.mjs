@@ -24,6 +24,27 @@ const normalizeRelativePath = (value) => {
 
 const isSameOrNested = (candidate, root) => candidate === root || candidate.startsWith(`${root}/`);
 
+const listLeafPaths = (worktreePath, relativeRoot) => {
+  const absoluteRoot = path.resolve(worktreePath, relativeRoot);
+  if (!fs.existsSync(absoluteRoot)) return [];
+  const leaves = [];
+  const walk = (currentPath, currentRelativePath) => {
+    const stat = fs.lstatSync(currentPath);
+    if (stat.isSymbolicLink()) {
+      throw new Error(`Local-only inventory refuses symlinks: ${currentRelativePath}`);
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(currentPath).sort()) {
+        walk(path.join(currentPath, entry), `${currentRelativePath}/${entry}`);
+      }
+      return;
+    }
+    leaves.push(currentRelativePath);
+  };
+  walk(absoluteRoot, relativeRoot);
+  return leaves;
+};
+
 const runGit = (repoRoot, args) => {
   const result = spawnSync("git", args, { cwd: repoRoot, encoding: "utf8" });
   if (result.status !== 0) {
@@ -140,7 +161,11 @@ export const prepareLocalOnlyInventory = ({ taskId, worktreePath, mainWorktreePa
       generated.push(ignoredRoot);
       continue;
     }
-    if (normalizedPreservePaths.some((preservePath) => isSameOrNested(ignoredRoot, preservePath))) {
+    const ignoredLeaves = listLeafPaths(worktreePath, ignoredRoot);
+    if (
+      ignoredLeaves.length > 0
+      && ignoredLeaves.every((leafPath) => normalizedPreservePaths.some((preservePath) => isSameOrNested(leafPath, preservePath)))
+    ) {
       preservedRoots.push(ignoredRoot);
       continue;
     }
