@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-07-31 13:22:56
+- Created At: 2026-08-04 21:11:32
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1705,6 +1705,13 @@
 - backup_path: /data/backups/2026-07-31-v5.92-import-history-rollbacks-2026-07-31T10-21-55-553Z.sqlite
 - status: done
 - pending_before: 2
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-08-04 21:11:32
+- label: deploy-20260804-resources-aliases
+- backup_path: /data/backups/deploy-20260804-resources-aliases-2026-08-04T18-10-23-899Z.sqlite
+- status: done
+- pending_before: 1
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -29621,7 +29628,7 @@
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260804-155949-b2e6/gantt-bb-stuff-new`
 - Created At: 2026-08-04 15:59:49
 - Base Ref: `origin/main`
-- Start SHA: `7175dc696c40280689ea5cebc8c26e4e3f6c63a4`
+- Start SHA: `37f788221b2fa7274c746f63e95fd94beb68a00d`
 
 ### START — 2026-08-04 15:59:49
 - task_id: 20260804-155949-b2e6
@@ -29756,6 +29763,44 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-04 18:40:35
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 37f788221b2fa7274c746f63e95fd94beb68a00d
+- autocommit_applied: true
+- autocommit_sha: 37f788221b2fa7274c746f63e95fd94beb68a00d
+- reason: -
+- resume_command: -
+
+### PUBLISHED_CONTINUATION — 2026-08-05 11:14:05
+- previous_commit_sha: 148dffbcc451f83de099fad42a8ce783deb94b36
+- continued_from_sha: 37f788221b2fa7274c746f63e95fd94beb68a00d
+
+### QA_ATTEMPT #4 — 2026-08-05 11:14:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-05 11:14:52
+- qa_status: PASS
+- commit_sha: fe6711785176e7f53e9f3179da1e11a2ce7dce72
+- commit_message: Ver. 6.09 feat: implement task scope changes | билд прошел
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, scripts/worktree-snapshot.mjs, scripts/worktree-snapshot.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-05 11:14:55
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260804-155949-b2e6-stuff-new
+- merge_commit_sha: bf5c2771f02ac4abac5223f4164f6a50114eb2ec
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260804-155949-b2e6 -->
 
 ## Task 20260804-173354-1073 — blob-equivalence
@@ -29811,5 +29856,59 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-04 20:22:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-04 20:22:15
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/qa-playbook.md, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, .memory-bank/eval-specs/composed-clean-merge-cleanup.md, scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-smoke-classifier.mjs, tests/fixtures/worktree-finish/
+- details: {"historicalRecurrence":{"matched":true,"tokens":["поддержка","composed","merge","cleanup","proof","qaplaybook","worktreefinishcoreintegrationtest","worktreefinishcore","worktreefinishcoretest","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreeqaagent","worktreeqaagenttest","evalspecs","composedcleanmergecleanup","worktreecomposedcleanmerge","worktreecomposedcleanmergetest","worktreesmokeclassifier","fixtures","worktreefinish"],"matches":[{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"merge"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"merge"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"merge"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"merge"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
+
+### QA_CHECKPOINT — 2026-08-04 20:22:15
+- status: PASS
+- head_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+- qa_last_pass_at: 2026-08-04 20:22:15
+
+### PREVIEW_READY — 2026-08-04 20:22:15
+- source: qa_cycle
+- status: RUNNING
+- pid: 24554
+- frontend_url: http://localhost:3331/gant
+- backend_url: http://localhost:4331/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-183350-ec97-podderzhka-composed-merge-cleanup-proof-dev-all.log
+- prepared_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+
+### QA_ATTEMPT #2 — 2026-08-04 20:56:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-08-04 20:56:18
+- status: PASS
+- head_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+- qa_last_pass_at: 2026-08-04 20:56:18
+
+### PREVIEW_READY — 2026-08-04 20:56:18
+- source: qa_cycle
+- status: RUNNING
+- pid: 24554
+- frontend_url: http://localhost:3331/gant
+- backend_url: http://localhost:4331/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-183350-ec97-podderzhka-composed-merge-cleanup-proof-dev-all.log
+- prepared_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
 
 <!-- /TASK:20260804-183350-ec97 -->
