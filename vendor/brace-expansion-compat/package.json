@@ -1,6 +1,6 @@
 {
   "name": "@ganttbb/brace-expansion-compat",
-  "version": "1.1.17",
+  "version": "1.1.18",
   "private": true,
   "main": "index.cjs",
   "exports": "./index.cjs",
@@ -8,6 +8,6 @@
     "node": "20 || >=22"
   },
   "dependencies": {
-    "brace-expansion-safe": "npm:brace-expansion@5.0.8"
+    "brace-expansion-safe": "npm:brace-expansion@5.0.9"
   }
 }
