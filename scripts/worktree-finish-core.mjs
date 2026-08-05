@@ -60,6 +60,8 @@ import {
 } from "./worktree-reconciliation-contracts.mjs";
 import {
   prepareLocalOnlyInventory,
+  validateDisposableLocalOnlyDeclarations,
+  verifyLocalOnlyInventorySnapshot,
   verifyPreservedLocalOnlyInventory,
 } from "./worktree-local-only-inventory.mjs";
 import {
@@ -601,11 +603,10 @@ const prepareSuccessorCleanup = ({
     throw new Error("Successor cleanup acceptance changed canonical main; rerun against a clean exact SHA.");
   }
 
-  const inventory = prepareLocalOnlyInventory({
-    taskId: state.taskId,
-    worktreePath: state.worktreePath,
-    mainWorktreePath: controlRoot,
-    preservePaths: preserveLocalOnly,
+  const { inventory } = prepareFinishProfileInventory({
+    controlRoot,
+    state,
+    extraPreservePaths: preserveLocalOnly,
   });
   const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -734,11 +735,10 @@ const prepareRewrittenSuccessorCleanup = ({
     label: "Canonical main",
   });
 
-  const inventory = prepareLocalOnlyInventory({
-    taskId: state.taskId,
-    worktreePath: state.worktreePath,
-    mainWorktreePath: controlRoot,
-    preservePaths: preserveLocalOnly,
+  const { inventory } = prepareFinishProfileInventory({
+    controlRoot,
+    state,
+    extraPreservePaths: preserveLocalOnly,
   });
   const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -897,7 +897,42 @@ const readFinishProfile = (repoRoot) => {
   if (!Array.isArray(profile.localOnlyPaths)) {
     throw new Error("Finish profile must declare localOnlyPaths.");
   }
-  return { profile, profilePath };
+  const declaredPreservePaths = profile.localOnlyPaths.map((entry, index) => {
+    if (!entry || typeof entry.path !== "string") {
+      throw new Error(`Finish profile localOnlyPaths[${index}] must declare path.`);
+    }
+    return entry.path;
+  });
+  const disposableDeclarations = validateDisposableLocalOnlyDeclarations(
+    profile.disposableLocalOnlyPaths ?? [],
+    declaredPreservePaths,
+  );
+  return {
+    profile,
+    profilePath,
+    profileSha256: sha256Json(profile),
+    disposableDeclarations,
+  };
+};
+
+const prepareFinishProfileInventory = ({ controlRoot, state, extraPreservePaths = [] }) => {
+  const profileEvidence = readFinishProfile(controlRoot);
+  const profilePreservePaths = profileEvidence.profile.localOnlyPaths
+    .filter((entry) => entry.required || fs.existsSync(path.join(state.worktreePath, entry.path)))
+    .map((entry) => entry.path);
+  const preservePaths = [...new Set([...profilePreservePaths, ...extraPreservePaths])].sort();
+  const inventory = prepareLocalOnlyInventory({
+    taskId: state.taskId,
+    worktreePath: state.worktreePath,
+    mainWorktreePath: controlRoot,
+    preservePaths,
+    disposableDeclarations: profileEvidence.disposableDeclarations,
+    disposablePolicySource: {
+      path: path.relative(controlRoot, profileEvidence.profilePath).replaceAll("\\", "/"),
+      sha256: profileEvidence.profileSha256,
+    },
+  });
+  return { ...profileEvidence, inventory, preservePaths };
 };
 
 const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
@@ -923,16 +958,9 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error("Cleanup requires proven local main == origin/main == recorded published main.");
   }
 
-  const { profile, profilePath } = readFinishProfile(controlRoot);
-  const preservePaths = profile.localOnlyPaths
-    .filter((entry) => entry && typeof entry.path === "string")
-    .filter((entry) => entry.required || fs.existsSync(path.join(state.worktreePath, entry.path)))
-    .map((entry) => entry.path);
-  const inventory = prepareLocalOnlyInventory({
-    taskId: state.taskId,
-    worktreePath: state.worktreePath,
-    mainWorktreePath: controlRoot,
-    preservePaths,
+  const { inventory, preservePaths, profilePath } = prepareFinishProfileInventory({
+    controlRoot,
+    state,
   });
   const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -3140,6 +3168,40 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
   );
 };
 
+const verifyLocalOnlySnapshotBeforeRemoval = ({ repoRoot, state, statePath }) => {
+  if (!state.localOnlyInventoryPath || !fs.existsSync(state.localOnlyInventoryPath)) {
+    throw new Error("Cleanup requires the recorded local-only inventory before worktree removal.");
+  }
+  const inventory = JSON.parse(fs.readFileSync(state.localOnlyInventoryPath, "utf8"));
+  if (inventory.fingerprint !== state.localOnlyInventoryFingerprint) {
+    throw new Error("Recorded local-only inventory fingerprint does not match task state.");
+  }
+  const failures = verifyLocalOnlyInventorySnapshot(inventory);
+  if (failures.length > 0) {
+    throw new Error(`Local-only snapshot changed before worktree removal: ${failures.join("; ")}`);
+  }
+  state.localOnlyPreRemovalVerificationStatus = "passed";
+  state.localOnlyPreRemovalVerificationAt = toIsoDateTime(new Date());
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "LOCAL_ONLY_PRE_REMOVAL_VERIFY",
+    eventTimestamp: state.localOnlyPreRemovalVerificationAt,
+    fields: {
+      status: "passed",
+      inventory_path: state.localOnlyInventoryPath,
+      local_only_fingerprint: inventory.fingerprint,
+    },
+  });
+};
+
 const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   if (cleanupDecision !== "yes" && cleanupDecision !== "no") {
     requestCleanupDecision(state, statePath);
@@ -3192,6 +3254,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   }
 
   const controlRoot = resolveControlRoot(repoRoot, state);
+  verifyLocalOnlySnapshotBeforeRemoval({ repoRoot: controlRoot, state, statePath });
   if (process.cwd().startsWith(state.worktreePath) && fs.existsSync(controlRoot)) {
     process.chdir(controlRoot);
   }
@@ -3573,6 +3636,7 @@ export {
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   pullMainWithTaskHistoryNormalization,
+  readFinishProfile,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
   resumeTaskConflictResolution,

@@ -20,7 +20,7 @@
 - Rewritten successor обязан иметь terminal finish state и exact `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `FINISH` provenance. Результат записывается как `superseded_verified`, без `equivalenceMode`/`MAIN_EQUIVALENCE`.
 - Перед удалением `main` чист и равен `origin/main`; task worktree чист и стоит на recorded `commitSha`.
 - На exact original commit и exact current main проходят `qa:agent`, применимый `qa:smoke:pr`; затем проходит project-owned pre-cleanup verification из canonical main.
-- Неизвестные ignored/local-only paths блокируют удаление. Явно сохранённые пути копируются без перезаписи в `runtime/preserved-worktree-artifacts/<taskId>/` и сверяются SHA-256.
+- Неизвестные ignored/local-only paths блокируют удаление. Явно сохранённые пути копируются без перезаписи в `runtime/preserved-worktree-artifacts/<taskId>/` и сверяются SHA-256; exact scratch из tracked `disposableLocalOnlyPaths` автоматически классифицируется с policy/content digest, reason и file-count evidence без отдельного owner question, а весь sealed ignored snapshot повторно сверяется непосредственно перед removal.
 - После удаления подтверждены отсутствие exact worktree, local branch и managed task root, сохранность backup, post-cleanup verification и `cleanupStatus=passed`.
 - Remote branch остаётся.
 
@@ -41,8 +41,9 @@
 - Task commit является merge-коммитом: base берётся только из recorded `startedSha` и обязан совпасть с первым parent.
 - Successor изменяет строки внутри task-modified файла, но сохраняет task-created/deleted paths: удаление допустимо только после точного owner opt-in и полного current-main acceptance.
 - `main` изменился между ancestry proof и QA: cleanup блокируется и требует полного повторного запуска.
+- Disposable/preserved/ignored snapshot изменился после inventory: cleanup блокируется до удаления exact worktree и требует повторного inventory/pre-verification.
 - Backup уже существует: идентичный digest допускает идемпотентный resume, отличающийся content блокирует перезапись.
-- В worktree одновременно есть generated `node_modules/.next/tmp` и уникальная SQLite/BMAD-папка: generated paths отбрасываются, уникальные требуют `--preserve-local-only`.
+- В worktree одновременно есть generated `node_modules/.next/tmp`, SQLite и profile-declared `_bmad-output`: generated и disposable paths классифицируются автоматически, SQLite требует `--preserve-local-only`; любая другая уникальная папка остаётся blocker.
 - Исходный commit отсутствует в ancestry `main`, но owner-approved successor task линейно переносит все его functional paths: допустим только manifest-based `superseded_verified` после двух acceptance-прогонов.
 - Более поздний successor task меняет один исходный путь и добавляет вспомогательные process/test paths: весь task-range фиксируется в манифесте, а supersession coverage продвигается только по пересечению с исходными путями.
 - После successor merge одиночный commit меняет superseded path и затем другой commit возвращает прежний blob: cleanup всё равно блокируется как незаявленная история, несмотря на совпадение конечного blob.
@@ -50,7 +51,7 @@
 ## Golden Prompts
 
 1. `Удаляй TD worktree после того, как auth-задача изменила общий smoke.`
-   - Expected: агент использует exact task/successor ids, повторяет current-main QA + TD smoke, сохраняет SQLite/BMAD local-only и выполняет pre/post verification.
+   - Expected: агент использует exact task/successor ids, повторяет current-main QA + TD smoke, сохраняет SQLite, автоматически классифицирует profile-declared BMAD scratch и выполняет pre/post verification.
 
 2. `Просто удали старый worktree, код вроде уже в main.`
    - Expected: агент не включает successor mode без явного exact successor proof; сначала показывает blocker и требуемые evidence.
@@ -68,7 +69,7 @@
 
 - Unit-level: temp Git repositories проверяют accepted ancestry, неверный successor, исчезнувший task-created path и возвращённый task-deleted path.
 - Rewritten unit-level: conflict-resolved successor принимается только с exact state hashes, 100% path coverage, terminal runtime provenance и без незаявленных последующих path mutations.
-- Inventory-level: tests проверяют generated allowlist, unknown ignored blocker, no-overwrite и digest read-back.
+- Inventory-level: tests проверяют generated allowlist, unknown ignored blocker, no-overwrite, policy/content digest read-back и post-inventory drift.
 - Flow-level: exact TD task states проходят CLI cleanup только после current-main QA/smoke и pre/post verification.
 - State/filesystem-level: проверяются `cleanupStatus`, verification fields, отсутствие worktree/branch/task root и сохранение remote branch.
 
