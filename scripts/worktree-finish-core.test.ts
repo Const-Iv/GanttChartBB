@@ -15,6 +15,7 @@ import {
   normalizePreviewStateForFinish,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
+  readFinishProfile,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
   resolveFinishTaskState,
@@ -278,6 +279,54 @@ describe("worktree-finish-core helpers", () => {
       taskId: "task-a",
       preserveLocalOnly: ["backend/data"],
     })).toThrow(/only with successor cleanup/);
+  });
+
+  it.each([
+    [{ path: "_bmad-output", exact: false, reason: "scratch" }, /exact=true/],
+    [{ path: "_bmad-output", exact: true, reason: "" }, /non-empty reason/],
+    [{ path: "../_bmad-output", exact: true, reason: "scratch" }, /stay inside/],
+  ])("blocks malformed finish-profile disposable policy %#", (disposableEntry, expected) => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-profile-malformed-"));
+    tempRoots.push(repoRoot);
+    fs.mkdirSync(path.join(repoRoot, ".memory-bank"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, ".memory-bank", "finish-profile.json"), JSON.stringify({
+      localOnlyPaths: [],
+      disposableLocalOnlyPaths: [disposableEntry],
+    }));
+    expect(() => readFinishProfile(repoRoot)).toThrow(expected);
+  });
+
+  it("blocks preserve/disposable overlap in the tracked profile before mode-specific cleanup", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-profile-overlap-"));
+    tempRoots.push(repoRoot);
+    fs.mkdirSync(path.join(repoRoot, ".memory-bank"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, ".memory-bank", "finish-profile.json"), JSON.stringify({
+      localOnlyPaths: [{ path: "_bmad-output/keep", required: true, exact: true }],
+      disposableLocalOnlyPaths: [{
+        path: "_bmad-output",
+        exact: true,
+        reason: "scratch",
+      }],
+    }));
+    expect(() => readFinishProfile(repoRoot)).toThrow(/both preserved and disposable/);
+  });
+
+  it("routes standard, successor, and rewritten-successor cleanup through one profile inventory seam", () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), "scripts", "worktree-finish-core.mjs"), "utf8");
+    const functionSections = [
+      ["const prepareSuccessorCleanup =", "const runExactAcceptance ="],
+      ["const prepareRewrittenSuccessorCleanup =", "const finalizeSuccessorCleanup ="],
+      ["const prepareStandardCleanup =", "const finalizeStandardCleanup ="],
+    ];
+    for (const [startMarker, endMarker] of functionSections) {
+      const start = source.indexOf(startMarker);
+      const end = source.indexOf(endMarker, start + startMarker.length);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(end).toBeGreaterThan(start);
+      const section = source.slice(start, end);
+      expect(section).toContain("prepareFinishProfileInventory({");
+      expect(section).not.toContain("prepareLocalOnlyInventory({");
+    }
   });
 
   it("keeps rewritten successor lineage manifest-only and mutually exclusive", () => {
