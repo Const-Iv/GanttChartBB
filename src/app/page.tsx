@@ -325,6 +325,7 @@ import {
   GANTT_TASK_NAME_WIDTH_DEFAULT,
   GANTT_TASK_NAME_WIDTH_MAX,
   GANTT_TASK_NAME_WIDTH_MIN,
+  applyPersistedProjectCollapseState,
   normalizeGanttTaskNameWidth,
   normalizePersistedProjectViewState,
   reconcilePersistedProjectViewReferences,
@@ -1675,6 +1676,11 @@ function ProjectApp() {
     projectName,
   } = workspaceStore.domain;
 
+  const groupsRef = useRef(groups);
+  const tasksDataRef = useRef(tasksData);
+  groupsRef.current = groups;
+  tasksDataRef.current = tasksData;
+
   const {
     editingScenario,
     scenarioNameDraft,
@@ -1955,6 +1961,12 @@ function ProjectApp() {
   }, [updateWorkspaceViewField]);
   const setTaskViewShowCompleted = useCallback((value: React.SetStateAction<boolean>) => {
     updateWorkspaceViewField("taskViewShowCompleted", value);
+  }, [updateWorkspaceViewField]);
+  const setCollapsedGroupIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("collapsedGroupIds", value);
+  }, [updateWorkspaceViewField]);
+  const setCollapsedTopLevelEpicIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("collapsedTopLevelEpicIds", value);
   }, [updateWorkspaceViewField]);
   const setTimelineSortMode = useCallback((value: React.SetStateAction<TimelineSortMode>) => {
     updateWorkspaceViewField("timelineSortMode", value);
@@ -3306,8 +3318,9 @@ function ProjectApp() {
       options?: { seedRemoteBaseline?: boolean }
     ) => {
       resetModuleHistory();
-      const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
-      const hydratedView = hydrateWorkspaceViewState(viewState, hydratedDomain.projectStartDate);
+      const baseDomain = hydrateWorkspaceDomainSnapshot(snapshot);
+      const hydratedView = hydrateWorkspaceViewState(viewState, baseDomain.projectStartDate);
+      const hydratedDomain = applyPersistedProjectCollapseState(baseDomain, hydratedView);
       const hydratedViewForStore = {
         ...hydratedView,
         activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
@@ -13114,16 +13127,24 @@ function ProjectApp() {
 
   // Переключение состояния collapse группы
   const toggleGroupCollapse = (groupId: string) => {
-    viewOnlyCalculationChangeRef.current = true;
-    setGroups(prevGroups =>
-      prevGroups.map(g =>
-        g.id === groupId ? { ...g, isCollapsed: !g.isCollapsed } : g
-      )
+    const currentGroups = groupsRef.current;
+    const nextCollapsed = !(currentGroups.find((group) => group.id === groupId)?.isCollapsed ?? false);
+    const nextGroups = currentGroups.map((group) =>
+      group.id === groupId ? { ...group, isCollapsed: nextCollapsed } : group
     );
+    groupsRef.current = nextGroups;
+    viewOnlyCalculationChangeRef.current = true;
+    setCollapsedGroupIds((previous) =>
+      nextCollapsed
+        ? Array.from(new Set([...previous, groupId]))
+        : previous.filter((id) => id !== groupId)
+    );
+    setGroups(nextGroups);
   };
 
   const setAllGroupsCollapsed = (isCollapsed: boolean) => {
     viewOnlyCalculationChangeRef.current = true;
+    setCollapsedGroupIds(isCollapsed ? groups.map((group) => group.id) : []);
     setGroups((prevGroups) =>
       prevGroups.map((group) =>
         group.isCollapsed === isCollapsed ? group : { ...group, isCollapsed }
@@ -13133,6 +13154,13 @@ function ProjectApp() {
 
   const setAllTopLevelEpicsCollapsed = (isCollapsed: boolean) => {
     viewOnlyCalculationChangeRef.current = true;
+    setCollapsedTopLevelEpicIds(
+      isCollapsed
+        ? tasksData
+            .filter((task) => task.isParent && task.level === 0)
+            .map((task) => task.id)
+        : []
+    );
     setTasksData((prevTasks) =>
       prevTasks.map((task) =>
         task.isParent && task.level === 0 && task.isCollapsed !== isCollapsed
@@ -13364,12 +13392,22 @@ function ProjectApp() {
 
   // Переключение состояния collapse задачи
   const toggleTaskCollapse = (taskId: string) => {
-    viewOnlyCalculationChangeRef.current = true;
-    setTasksData(prevTasks =>
-      prevTasks.map(t =>
-        t.id === taskId ? { ...t, isCollapsed: !t.isCollapsed } : t
-      )
+    const currentTasks = tasksDataRef.current;
+    const task = currentTasks.find((item) => item.id === taskId);
+    const nextCollapsed = !(task?.isCollapsed ?? false);
+    const nextTasks = currentTasks.map((item) =>
+      item.id === taskId ? { ...item, isCollapsed: nextCollapsed } : item
     );
+    tasksDataRef.current = nextTasks;
+    viewOnlyCalculationChangeRef.current = true;
+    if (task?.isParent && task.level === 0) {
+      setCollapsedTopLevelEpicIds((previous) =>
+        nextCollapsed
+          ? Array.from(new Set([...previous, taskId]))
+          : previous.filter((id) => id !== taskId)
+      );
+    }
+    setTasksData(nextTasks);
   };
 
   // Вычисляем общую длительность проекта для корректного отображения

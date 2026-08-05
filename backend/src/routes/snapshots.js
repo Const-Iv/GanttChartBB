@@ -45,7 +45,8 @@ router.post("/", (req, res) => {
       hasLegacyPayload
         ? { state, viewState: viewState ?? null }
         : undefined,
-      projectId
+      projectId,
+      req.auth?.username
     );
     const { replacedItem, policy, ...item } = result;
     res.status(201).json({ item, replacedItem, policy });
