@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildLocalMergeResumeCommand,
+  canReuseQaCheckpoint,
   classifyQaFailure,
   determineQaAttemptBudget,
   ensureStateDefaults,
@@ -116,6 +117,13 @@ describe("worktree-finish-core helpers", () => {
     expect(state.qaFailureBaselineId).toBeNull();
     expect(state.qaFailureDetectedAt).toBeNull();
     expect(state.qaFailureFirstStage).toBeNull();
+    expect(state.qaLastPassSnapshotDigest).toBeNull();
+    expect(state.publishedContinuations).toEqual([]);
+    expect(state.conflictResolutionStatus).toBeNull();
+    expect(state.conflictResolutionMainSha).toBeNull();
+    expect(state.conflictResolutionOriginalTaskSha).toBeNull();
+    expect(state.conflictResolutionHeadSha).toBeNull();
+    expect(state.conflictResolutionFiles).toEqual([]);
     expect(state.previewPid).toBeNull();
     expect(state.previewManagedByTask).toBe(false);
     expect(state.previewStartedAt).toBeNull();
@@ -139,6 +147,16 @@ describe("worktree-finish-core helpers", () => {
 
   it("builds deterministic local merge resume command", () => {
     expect(buildLocalMergeResumeCommand()).toBe("npm run task:finish:core -- --publish-main retry");
+  });
+
+  it("reuses QA only for an exact HEAD and worktree snapshot", () => {
+    const state = {
+      qaLastPassSha: "head-1",
+      qaLastPassSnapshotDigest: "snapshot-1",
+    };
+    expect(canReuseQaCheckpoint({ state, headSha: "head-1", snapshotDigest: "snapshot-1" })).toBe(true);
+    expect(canReuseQaCheckpoint({ state, headSha: "head-1", snapshotDigest: "snapshot-2" })).toBe(false);
+    expect(canReuseQaCheckpoint({ state: { qaLastPassSha: "head-1" }, headSha: "head-1", snapshotDigest: "snapshot-1" })).toBe(false);
   });
 
   it("clears legacy preview-gate state before non-blocking finish", () => {
@@ -193,6 +211,9 @@ describe("worktree-finish-core helpers", () => {
       "20260224-010101-abcd",
       "--successor-commit",
       "abc123",
+      "--continue-published",
+      "--resolve-conflicts",
+      "resume",
       "--preserve-local-only",
       "backend/data",
       "--preserve-local-only",
@@ -210,6 +231,8 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.branch).toBe("codex/20260224-010101-abcd-test");
     expect(parsed.taskId).toBe("20260224-010101-abcd");
     expect(parsed.successorCommit).toBe("abc123");
+    expect(parsed.continuePublished).toBe(true);
+    expect(parsed.resolveConflicts).toBe("resume");
     expect(parsed.successorLineage).toBeNull();
     expect(parsed.preserveLocalOnly).toEqual(["backend/data", "_bmad-output"]);
     expect(parsed.maxAttempts).toBe(5);

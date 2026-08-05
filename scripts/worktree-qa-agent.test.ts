@@ -16,6 +16,7 @@ describe("worktree-qa-agent helpers", () => {
 
     expect(state.qaLastPassSha).toBeNull();
     expect(state.qaLastPassAt).toBeNull();
+    expect(state.qaLastPassSnapshotDigest).toBeNull();
     expect(state.mainMergeStatus).toBeNull();
     expect(state.mainMergeCommitSha).toBeNull();
     expect(state.mainMergedAt).toBeNull();
@@ -60,10 +61,11 @@ describe("worktree-qa-agent helpers", () => {
       pendingQaDecision: true,
     });
 
-    applyQaCheckpoint(state, "abc123", "2026-02-24 13:10:00");
+    applyQaCheckpoint(state, "abc123", "2026-02-24 13:10:00", "snapshot123");
 
     expect(state.qaLastPassSha).toBe("abc123");
     expect(state.qaLastPassAt).toBe("2026-02-24 13:10:00");
+    expect(state.qaLastPassSnapshotDigest).toBe("snapshot123");
     expect(state.qaFinalStatus).toBe("pass");
     expect(state.pendingQaDecision).toBe(false);
   });

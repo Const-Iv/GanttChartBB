@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { pullMainWithTaskHistoryNormalization } from "./worktree-finish-core.mjs";
+import {
+  beginPublishedContinuation,
+  pullMainWithTaskHistoryNormalization,
+  startTaskConflictResolution,
+} from "./worktree-finish-core.mjs";
 import { TASK_HISTORY_PATH } from "./worktree-task-utils.mjs";
 import {
   markOperationalArtifactsSynced,
@@ -36,6 +40,139 @@ afterEach(() => {
 });
 
 describe("worktree-finish-core main normalization integration", () => {
+  it("reopens an explicitly continued published task only from the published main SHA", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-continuation-"));
+    tempRoots.push(sandboxRoot);
+    const bareRepo = path.join(sandboxRoot, "origin.git");
+    const localRepo = path.join(sandboxRoot, "local");
+    const taskWorktree = path.join(sandboxRoot, "task");
+    const branch = "codex/continued-task";
+
+    runCommand(sandboxRoot, "git", ["init", "--bare", bareRepo]);
+    runCommand(sandboxRoot, "git", ["clone", bareRepo, localRepo]);
+    runCommand(localRepo, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(localRepo, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(localRepo, "git", ["checkout", "-b", "main"]);
+    fs.writeFileSync(path.join(localRepo, "README.md"), "base\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "base"]);
+    runCommand(localRepo, "git", ["push", "-u", "origin", "main"]);
+    runCommand(localRepo, "git", ["worktree", "add", "-b", branch, taskWorktree, "main"]);
+    fs.writeFileSync(path.join(taskWorktree, "feature.txt"), "feature\n");
+    runCommand(taskWorktree, "git", ["add", "."]);
+    runCommand(taskWorktree, "git", ["commit", "-m", "feature"]);
+    const oldTaskSha = runCommand(taskWorktree, "git", ["rev-parse", "HEAD"]);
+    runCommand(taskWorktree, "git", ["push", "-u", "origin", branch]);
+    runCommand(localRepo, "git", ["merge", "--no-ff", branch, "-m", "publish"]);
+    runCommand(localRepo, "git", ["push", "origin", "main"]);
+    const publishedMainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    runCommand(taskWorktree, "git", ["merge", "--ff-only", "main"]);
+    fs.writeFileSync(path.join(taskWorktree, "continuation.txt"), "continued\n");
+
+    const statePath = path.join(sandboxRoot, "state.json");
+    const state: {
+      taskId: string;
+      title: string;
+      branch: string;
+      worktreePath: string;
+      originRepoRoot: string;
+      createdAt: string;
+      baseRef: string;
+      startedSha: string;
+      initialStartedSha?: string;
+      commitSha: string | null;
+      mainPublishStatus: string | null;
+      mainPublishCommitSha: string | null;
+      pendingCleanupDecision: boolean;
+      publishedContinuations: Array<{ continuedFromSha: string }>;
+      operationalSyncStatus?: string;
+    } = {
+      taskId: "continued-task",
+      title: "Continued task",
+      branch,
+      worktreePath: taskWorktree,
+      originRepoRoot: localRepo,
+      createdAt: "2026-08-05 10:00:00",
+      baseRef: "main",
+      startedSha: oldTaskSha,
+      commitSha: oldTaskSha,
+      mainPublishStatus: "done",
+      mainPublishCommitSha: publishedMainSha,
+      pendingCleanupDecision: true,
+      publishedContinuations: [],
+    };
+    fs.writeFileSync(statePath, JSON.stringify(state));
+
+    expect(beginPublishedContinuation({ repoRoot: taskWorktree, state, statePath, requested: true })).toBe(true);
+    expect(state.commitSha).toBeNull();
+    expect(state.mainPublishStatus).toBeNull();
+    expect(state.pendingCleanupDecision).toBe(false);
+    expect(state.publishedContinuations).toHaveLength(1);
+    expect(state.publishedContinuations[0]?.continuedFromSha).toBe(publishedMainSha);
+    expect(state.startedSha).toBe(publishedMainSha);
+    expect(state.initialStartedSha).toBe(oldTaskSha);
+    expect(state.operationalSyncStatus).toBe("none");
+  });
+
+  it("prepares code conflicts in the task worktree and leaves main clean", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-task-conflict-"));
+    tempRoots.push(sandboxRoot);
+    const localRepo = path.join(sandboxRoot, "local");
+    const taskWorktree = path.join(sandboxRoot, "task");
+    const branch = "codex/conflicting-task";
+    fs.mkdirSync(localRepo);
+    runCommand(localRepo, "git", ["init", "-b", "main"]);
+    runCommand(localRepo, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(localRepo, "git", ["config", "user.email", "codex@example.com"]);
+    fs.writeFileSync(path.join(localRepo, "shared.txt"), "base\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "base"]);
+    runCommand(localRepo, "git", ["worktree", "add", "-b", branch, taskWorktree, "main"]);
+    fs.writeFileSync(path.join(taskWorktree, "shared.txt"), "task\n");
+    runCommand(taskWorktree, "git", ["commit", "-am", "task"]);
+    const taskSha = runCommand(taskWorktree, "git", ["rev-parse", "HEAD"]);
+    fs.writeFileSync(path.join(localRepo, "shared.txt"), "main\n");
+    runCommand(localRepo, "git", ["commit", "-am", "main"]);
+    const mainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    const statePath = path.join(sandboxRoot, "state.json");
+    const state: {
+      taskId: string;
+      title: string;
+      branch: string;
+      worktreePath: string;
+      createdAt: string;
+      baseRef: string;
+      startedSha: string;
+      commitSha: string;
+      conflictResolutionFiles: string[];
+      conflictResolutionStatus?: string;
+      conflictResolutionMainSha?: string;
+    } = {
+      taskId: "conflicting-task",
+      title: "Conflicting task",
+      branch,
+      worktreePath: taskWorktree,
+      createdAt: "2026-08-05 10:00:00",
+      baseRef: "main",
+      startedSha: taskSha,
+      commitSha: taskSha,
+      conflictResolutionFiles: [],
+    };
+    fs.writeFileSync(statePath, JSON.stringify(state));
+
+    startTaskConflictResolution({
+      state,
+      statePath,
+      mainSha,
+      conflictFiles: ["shared.txt"],
+    });
+
+    expect(runCommand(localRepo, "git", ["status", "--porcelain"])).toBe("");
+    expect(runCommand(taskWorktree, "git", ["diff", "--name-only", "--diff-filter=U"])).toBe("shared.txt");
+    expect(state.conflictResolutionStatus).toBe("pending");
+    expect(state.conflictResolutionMainSha).toBe(mainSha);
+  });
+
   it("clears legacy dirty task-history before pull and keeps main clean", () => {
     const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-integration-"));
     tempRoots.push(sandboxRoot);
@@ -283,5 +420,108 @@ describe("worktree-finish-core main normalization integration", () => {
     expect(idempotentFinish.status).toBe(0);
     expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(recoveredOriginSha);
     expect(runCommand(localRepo, "git", ["status", "--porcelain"])).toBe("");
+  }, 15_000);
+
+  it("runs standard cleanup with finish-profile backup and post-removal proof", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-standard-cleanup-"));
+    tempRoots.push(sandboxRoot);
+    const bareRepo = path.join(sandboxRoot, "origin.git");
+    const localRepo = path.join(sandboxRoot, "local");
+    const taskWorktree = path.join(sandboxRoot, "task-worktree");
+    const stubBin = path.join(sandboxRoot, "bin");
+    const branch = "codex/standard-cleanup";
+    const taskId = "standard-cleanup";
+    const finishScript = path.resolve(process.cwd(), "scripts", "worktree-finish-core.mjs");
+
+    runCommand(sandboxRoot, "git", ["init", "--bare", bareRepo]);
+    runCommand(sandboxRoot, "git", ["clone", bareRepo, localRepo]);
+    runCommand(localRepo, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(localRepo, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(localRepo, "git", ["checkout", "-b", "main"]);
+    fs.mkdirSync(path.join(localRepo, ".memory-bank"), { recursive: true });
+    fs.writeFileSync(
+      path.join(localRepo, ".gitignore"),
+      "backend/data/\nruntime/preserved-worktree-artifacts/\n",
+    );
+    fs.writeFileSync(
+      path.join(localRepo, ".memory-bank", "finish-profile.json"),
+      JSON.stringify({
+        version: 1,
+        localOnlyPaths: [{ path: "backend/data/gantt-bb.sqlite", required: true, exact: true }],
+      }),
+    );
+    fs.writeFileSync(path.join(localRepo, "README.md"), "base\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "base"]);
+    runCommand(localRepo, "git", ["push", "-u", "origin", "main"]);
+    const startedSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+
+    runCommand(localRepo, "git", ["worktree", "add", "-b", branch, taskWorktree, "main"]);
+    fs.writeFileSync(path.join(taskWorktree, "README.md"), "task\n");
+    runCommand(taskWorktree, "git", ["commit", "-am", "task"]);
+    const commitSha = runCommand(taskWorktree, "git", ["rev-parse", "HEAD"]);
+    runCommand(taskWorktree, "git", ["push", "-u", "origin", branch]);
+    fs.mkdirSync(path.join(taskWorktree, "backend", "data"), { recursive: true });
+    fs.writeFileSync(path.join(taskWorktree, "backend", "data", "gantt-bb.sqlite"), "task-local-db");
+    runCommand(localRepo, "git", ["merge", "--no-ff", branch, "-m", "publish task"]);
+    runCommand(localRepo, "git", ["push", "origin", "main"]);
+    const publishedMainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+
+    const rawCommonDir = runCommand(localRepo, "git", ["rev-parse", "--git-common-dir"]);
+    const commonDir = path.isAbsolute(rawCommonDir) ? rawCommonDir : path.resolve(localRepo, rawCommonDir);
+    const statePath = path.join(commonDir, "codex-task-pipeline", "tasks", `${encodeURIComponent(branch)}.json`);
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    fs.writeFileSync(statePath, JSON.stringify({
+      taskId,
+      title: "Standard cleanup",
+      branch,
+      worktreePath: taskWorktree,
+      originRepoRoot: localRepo,
+      createdAt: "2026-08-05 10:00:00",
+      baseRef: "main",
+      startedSha,
+      commitSha,
+      pushStatus: "ok",
+      qaAttempts: [],
+      qaFinalStatus: "pass",
+      localMainMergeStatus: "done",
+      localMainMergeCommitSha: publishedMainSha,
+      mainMergeStatus: "done",
+      mainPublishStatus: "done",
+      mainPublishCommitSha: publishedMainSha,
+      pendingCleanupDecision: true,
+      cleanupStatus: "pending",
+    }, null, 2));
+
+    fs.mkdirSync(stubBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(stubBin, "npm"),
+      `#!/bin/sh\necho '{"status":"passed","runtimeSourcePaths":["${localRepo}"],"blocked":[]}'\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync(process.execPath, [finishScript, "--cleanup", "yes"], {
+      cwd: taskWorktree,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ""}` },
+    });
+    expect(result.status, result.stderr).toBe(0);
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    const backupPath = path.join(
+      localRepo,
+      "runtime",
+      "preserved-worktree-artifacts",
+      taskId,
+      "backend",
+      "data",
+      "gantt-bb.sqlite",
+    );
+    expect(state.cleanupStatus).toBe("passed");
+    expect(fs.readFileSync(backupPath, "utf8")).toBe("task-local-db");
+    expect(fs.existsSync(taskWorktree)).toBe(false);
+    expect(spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: localRepo }).status).not.toBe(0);
+    expect(runCommand(localRepo, "git", ["rev-parse", "HEAD"])).toBe(publishedMainSha);
+    expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(publishedMainSha);
   }, 15_000);
 });

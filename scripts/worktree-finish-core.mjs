@@ -62,6 +62,10 @@ import {
   prepareLocalOnlyInventory,
   verifyPreservedLocalOnlyInventory,
 } from "./worktree-local-only-inventory.mjs";
+import {
+  assertNoForbiddenGeneratedChanges,
+  computeWorktreeSnapshotDigest,
+} from "./worktree-snapshot.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
@@ -113,6 +117,8 @@ const parseArgs = (argv) => {
     taskId: null,
     successorCommit: null,
     successorLineage: null,
+    continuePublished: false,
+    resolveConflicts: null,
     preserveLocalOnly: [],
     maxAttempts: 3,
     type: null,
@@ -151,6 +157,15 @@ const parseArgs = (argv) => {
     }
     if (arg === "--successor-lineage") {
       parsed.successorLineage = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--continue-published") {
+      parsed.continuePublished = true;
+      continue;
+    }
+    if (arg === "--resolve-conflicts") {
+      parsed.resolveConflicts = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -208,6 +223,8 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs");
   console.log("  node scripts/worktree-finish-core.mjs --decision retry");
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
+  console.log("  node scripts/worktree-finish-core.mjs --resolve-conflicts resume");
+  console.log("  node scripts/worktree-finish-core.mjs --continue-published");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes --branch codex/<task-branch>");
@@ -825,6 +842,12 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
     if (backupFailures.length > 0) {
       throw new Error(`Preserved local-only verification failed: ${backupFailures.join("; ")}`);
     }
+    runCommand("git", ["fetch", "origin", "main"], { cwd: evidence.controlRoot, stdio: "inherit" });
+    const postMainSha = getHeadSha(evidence.controlRoot);
+    const postOriginMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: evidence.controlRoot }).stdout.trim();
+    if (postMainSha !== evidence.mainSha || postOriginMainSha !== evidence.mainSha) {
+      throw new Error("Canonical main changed during cleanup; post-cleanup parity proof failed.");
+    }
     const verification = runSuccessorFinishVerification({
       controlRoot: evidence.controlRoot,
       commonDir,
@@ -855,6 +878,166 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
         main_sha: evidence.mainSha,
         runtime_source_paths: verification.runtimeSourcePaths,
         local_only_fingerprint: evidence.inventory.fingerprint,
+      },
+    });
+  } catch (error) {
+    state.cleanupStatus = "failed";
+    state.postCleanupVerificationStatus = "failed";
+    saveState(statePath, state);
+    throw error;
+  }
+};
+
+const readFinishProfile = (repoRoot) => {
+  const profilePath = path.join(repoRoot, ".memory-bank", "finish-profile.json");
+  if (!fs.existsSync(profilePath)) {
+    throw new Error(`Finish profile is missing: ${profilePath}`);
+  }
+  const profile = JSON.parse(fs.readFileSync(profilePath, "utf8"));
+  if (!Array.isArray(profile.localOnlyPaths)) {
+    throw new Error("Finish profile must declare localOnlyPaths.");
+  }
+  return { profile, profilePath };
+};
+
+const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`Cleanup must use canonical main worktree: ${controlRoot}`);
+  }
+  if (!state.commitSha || state.mainPublishStatus !== "done" || !state.pendingCleanupDecision) {
+    throw new Error("Cleanup requires a published task with pending owner decision.");
+  }
+  if (!fs.existsSync(state.worktreePath)) {
+    throw new Error(`Cleanup requires the exact task worktree: ${state.worktreePath}`);
+  }
+  ensureWorkingTreeClean({ repoRoot: controlRoot, contextLabel: "Cleanup blocked by dirty canonical main." });
+  ensureWorkingTreeClean({ repoRoot: state.worktreePath, contextLabel: "Cleanup blocked by dirty task worktree." });
+  if (getHeadSha(state.worktreePath) !== state.commitSha || getCurrentBranch(state.worktreePath) !== state.branch) {
+    throw new Error("Cleanup task worktree does not match recorded branch and commitSha.");
+  }
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const mainSha = getHeadSha(controlRoot);
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
+  if (mainSha !== originMainSha || state.mainPublishCommitSha !== originMainSha) {
+    throw new Error("Cleanup requires proven local main == origin/main == recorded published main.");
+  }
+
+  const { profile, profilePath } = readFinishProfile(controlRoot);
+  const preservePaths = profile.localOnlyPaths
+    .filter((entry) => entry && typeof entry.path === "string")
+    .filter((entry) => entry.required || fs.existsSync(path.join(state.worktreePath, entry.path)))
+    .map((entry) => entry.path);
+  const inventory = prepareLocalOnlyInventory({
+    taskId: state.taskId,
+    worktreePath: state.worktreePath,
+    mainWorktreePath: controlRoot,
+    preservePaths,
+  });
+  const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const inventoryPath = path.join(artifactDir, "standard-cleanup-local-only-inventory.json");
+  fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`, "utf8");
+  const verification = runSuccessorFinishVerification({
+    controlRoot,
+    commonDir,
+    state,
+    phase: "preCleanup",
+    mainSha,
+    verificationMode: "standard_finish_profile_cleanup",
+  });
+  state.cleanupStatus = "prepared";
+  state.cleanupRemovalStatus = "pending";
+  state.localOnlyInventoryStatus = "passed";
+  state.localOnlyInventoryFingerprint = inventory.fingerprint;
+  state.localOnlyInventoryPath = inventoryPath;
+  state.finishProfilePath = profilePath;
+  state.preCleanupVerificationStatus = "passed";
+  state.preCleanupVerificationAt = toIsoDateTime(new Date());
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "PRE_CLEANUP_VERIFY",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      status: "passed",
+      main_sha: mainSha,
+      local_only_fingerprint: inventory.fingerprint,
+      preserved_paths: preservePaths,
+      runtime_source_paths: verification.runtimeSourcePaths,
+    },
+  });
+  return { controlRoot, mainSha, inventory };
+};
+
+const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
+  try {
+    if (fs.existsSync(state.worktreePath)) {
+      throw new Error(`Task worktree path still exists after cleanup: ${state.worktreePath}`);
+    }
+    if (isWorktreeRegistered({ controlRoot: evidence.controlRoot, worktreePath: state.worktreePath })) {
+      throw new Error("Task worktree remains registered after cleanup.");
+    }
+    const branchExists = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/heads/${state.branch}`], {
+      cwd: evidence.controlRoot,
+      allowFailure: true,
+    });
+    if (branchExists.status === 0) {
+      throw new Error(`Local task branch still exists after cleanup: ${state.branch}`);
+    }
+    const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
+      worktreePath: state.worktreePath,
+      taskId: state.taskId,
+    });
+    if (isManagedContainer && fs.existsSync(containerPath)) {
+      throw new Error(`Managed task container still exists after cleanup: ${containerPath}`);
+    }
+    const backupFailures = verifyPreservedLocalOnlyInventory(evidence.inventory);
+    if (backupFailures.length > 0) {
+      throw new Error(`Preserved local-only verification failed: ${backupFailures.join("; ")}`);
+    }
+    runCommand("git", ["fetch", "origin", "main"], { cwd: evidence.controlRoot, stdio: "inherit" });
+    const postMainSha = getHeadSha(evidence.controlRoot);
+    const postOriginMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: evidence.controlRoot }).stdout.trim();
+    if (postMainSha !== evidence.mainSha || postOriginMainSha !== evidence.mainSha) {
+      throw new Error("Canonical main changed during cleanup; post-cleanup parity proof failed.");
+    }
+    const verification = runSuccessorFinishVerification({
+      controlRoot: evidence.controlRoot,
+      commonDir,
+      state,
+      phase: "postCleanup",
+      mainSha: evidence.mainSha,
+      verificationMode: "standard_finish_profile_cleanup",
+    });
+    state.cleanupStatus = "passed";
+    state.cleanupRemovalStatus = "passed";
+    state.postCleanupVerificationStatus = "passed";
+    state.postCleanupVerificationAt = toIsoDateTime(new Date());
+    saveState(statePath, state);
+    appendTaskHistoryEvent({
+      repoRoot: evidence.controlRoot,
+      taskId: state.taskId,
+      title: state.title,
+      branch: state.branch,
+      worktreePath: state.worktreePath,
+      createdAt: state.createdAt,
+      baseRef: state.baseRef,
+      startedSha: state.startedSha,
+      eventName: "POST_CLEANUP_VERIFY",
+      eventTimestamp: toIsoDateTime(new Date()),
+      fields: {
+        status: "passed",
+        main_sha: evidence.mainSha,
+        local_only_fingerprint: evidence.inventory.fingerprint,
+        runtime_source_paths: verification.runtimeSourcePaths,
       },
     });
   } catch (error) {
@@ -1006,6 +1189,27 @@ const ensureStateDefaults = (state) => {
   }
   if (!Object.hasOwn(next, "qaLastPassAt")) {
     next.qaLastPassAt = null;
+  }
+  if (!Object.hasOwn(next, "qaLastPassSnapshotDigest")) {
+    next.qaLastPassSnapshotDigest = null;
+  }
+  if (!Array.isArray(next.publishedContinuations)) {
+    next.publishedContinuations = [];
+  }
+  if (!Object.hasOwn(next, "conflictResolutionStatus")) {
+    next.conflictResolutionStatus = null;
+  }
+  if (!Object.hasOwn(next, "conflictResolutionMainSha")) {
+    next.conflictResolutionMainSha = null;
+  }
+  if (!Object.hasOwn(next, "conflictResolutionOriginalTaskSha")) {
+    next.conflictResolutionOriginalTaskSha = null;
+  }
+  if (!Object.hasOwn(next, "conflictResolutionHeadSha")) {
+    next.conflictResolutionHeadSha = null;
+  }
+  if (!Array.isArray(next.conflictResolutionFiles)) {
+    next.conflictResolutionFiles = [];
   }
   if (!Object.hasOwn(next, "mainMergeStatus")) {
     next.mainMergeStatus = null;
@@ -1384,6 +1588,13 @@ const determineQaAttemptBudget = (classification, maxAttempts) => {
 
 const shouldRunTaskQaPhase = (state) => !state.commitSha;
 
+const canReuseQaCheckpoint = ({ state, headSha, snapshotDigest }) => Boolean(
+  state.qaLastPassSha
+  && state.qaLastPassSha === headSha
+  && state.qaLastPassSnapshotDigest
+  && state.qaLastPassSnapshotDigest === snapshotDigest,
+);
+
 const printQaFailureReport = ({ classification, qaSummary }) => {
   console.log("");
   console.log("[worktree-finish-core] Commit blocked by task QA:");
@@ -1675,6 +1886,7 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
       state.pendingQaDecision = false;
       state.qaLastPassSha = getHeadSha(repoRoot);
       state.qaLastPassAt = toIsoDateTime(new Date());
+      state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(repoRoot);
       clearQaFailureState(state);
       saveState(statePath, state);
       return {
@@ -1758,6 +1970,220 @@ const resetFailedPublishForNewHead = ({ state, headSha, commitMessage }) => {
   state.mainPublishedAt = null;
   state.mainPublishQaStatus = null;
   return previousCommitSha;
+};
+
+const beginPublishedContinuation = ({ repoRoot, state, statePath, requested }) => {
+  if (!requested) return false;
+  if (
+    state.mainPublishStatus !== "done"
+    || !state.pendingCleanupDecision
+    || !state.commitSha
+    || !state.mainPublishCommitSha
+  ) {
+    throw new Error("--continue-published доступен только для опубликованной задачи, ожидающей cleanup.");
+  }
+  if (path.resolve(repoRoot) !== path.resolve(state.worktreePath) || getCurrentBranch(repoRoot) !== state.branch) {
+    throw new Error("--continue-published должен запускаться из exact task worktree и recorded task branch.");
+  }
+  const headSha = getHeadSha(repoRoot);
+  if (headSha !== state.mainPublishCommitSha) {
+    throw new Error("--continue-published требует task HEAD, равный последнему опубликованному main SHA.");
+  }
+  if (!getWorkingTreeStatus(repoRoot).trim()) {
+    throw new Error("--continue-published не найдено новых изменений для продолжения задачи.");
+  }
+  runCommand("git", ["fetch", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: repoRoot }).stdout.trim();
+  if (originMainSha !== headSha) {
+    throw new Error("--continue-published остановлен: task HEAD уже не совпадает с актуальным origin/main.");
+  }
+
+  state.publishedContinuations.push({
+    previousCommitSha: state.commitSha,
+    previousMainPublishCommitSha: state.mainPublishCommitSha,
+    previousStartedSha: state.startedSha,
+    continuedFromSha: headSha,
+    startedAt: toIsoDateTime(new Date()),
+  });
+  if (!state.initialStartedSha) {
+    state.initialStartedSha = state.startedSha;
+  }
+  state.startedSha = headSha;
+  state.commitSha = null;
+  state.commitMessage = null;
+  state.pushStatus = null;
+  state.pendingCleanupDecision = false;
+  state.cleanupStatus = null;
+  state.finishedAt = null;
+  state.qaFinalStatus = null;
+  state.pendingQaDecision = false;
+  state.qaLastPassSha = null;
+  state.qaLastPassAt = null;
+  state.qaLastPassSnapshotDigest = null;
+  state.mainMergeStatus = null;
+  state.mainMergeCommitSha = null;
+  state.mainMergedAt = null;
+  state.localMainMergeStatus = null;
+  state.localMainMergeCommitSha = null;
+  state.localMainMergedAt = null;
+  state.mainPublishStatus = null;
+  state.mainPublishCommitSha = null;
+  state.mainPublishedAt = null;
+  state.mainPublishQaStatus = null;
+  state.mainAutoCommitSha = null;
+  state.mainAutoCommitAt = null;
+  state.mainAutoCommitArtifactHashes = {};
+  state.operationalSyncStatus = "none";
+  state.operationalSyncedAt = null;
+  state.operationalArtifactHashes = {};
+  state.operationalCaptureBaseline = null;
+  state.operationalCapturePhase = null;
+  state.conflictResolutionStatus = null;
+  state.conflictResolutionMainSha = null;
+  state.conflictResolutionOriginalTaskSha = null;
+  state.conflictResolutionHeadSha = null;
+  state.conflictResolutionFiles = [];
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "PUBLISHED_CONTINUATION",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      previous_commit_sha: state.publishedContinuations.at(-1).previousCommitSha,
+      continued_from_sha: headSha,
+    },
+  });
+  return true;
+};
+
+const startTaskConflictResolution = ({ state, statePath, mainSha, conflictFiles }) => {
+  const taskRoot = path.resolve(state.worktreePath);
+  if (!fs.existsSync(taskRoot)) {
+    throw new Error(`Conflict resolution requires exact task worktree: ${taskRoot}`);
+  }
+  if (getCurrentBranch(taskRoot) !== state.branch || getHeadSha(taskRoot) !== state.commitSha) {
+    throw new Error("Conflict resolution requires the recorded task branch at recorded commitSha.");
+  }
+  ensureWorkingTreeClean({ repoRoot: taskRoot, contextLabel: "Conflict resolution start blocked." });
+  const mergeResult = runCommand("git", ["merge", "--no-ff", "--no-commit", mainSha], {
+    cwd: taskRoot,
+    allowFailure: true,
+    stdio: "inherit",
+  });
+  const mergeHead = runCommand("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
+    cwd: taskRoot,
+    allowFailure: true,
+  });
+  if (mergeHead.status !== 0) {
+    throw new Error(`Не удалось подготовить conflict resolution в task worktree (exit ${String(mergeResult.status)}).`);
+  }
+  state.conflictResolutionStatus = "pending";
+  state.conflictResolutionMainSha = mainSha;
+  state.conflictResolutionOriginalTaskSha = state.commitSha;
+  state.conflictResolutionHeadSha = null;
+  state.conflictResolutionFiles = [...conflictFiles];
+  state.localMainMergeStatus = "conflict_pending";
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: taskRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "TASK_CONFLICT_PREPARED",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      main_sha: mainSha,
+      task_sha: state.commitSha,
+      conflict_files: conflictFiles,
+      resume_command: "npm run task:finish:core -- --resolve-conflicts resume",
+    },
+  });
+};
+
+const resumeTaskConflictResolution = ({ repoRoot, state, statePath, requested }) => {
+  const active = state.conflictResolutionStatus === "pending" || state.conflictResolutionStatus === "qa_pending";
+  if (!active) {
+    if (requested) throw new Error("Нет подготовленного task conflict resolution для resume.");
+    return false;
+  }
+  if (requested !== "resume") {
+    throw new Error("Конфликты подготовлены в task worktree. Разрешите их и выполните: npm run task:finish:core -- --resolve-conflicts resume");
+  }
+  const taskRoot = path.resolve(state.worktreePath);
+  if (path.resolve(repoRoot) !== taskRoot || getCurrentBranch(taskRoot) !== state.branch) {
+    throw new Error("Conflict resume должен запускаться из exact task worktree и recorded task branch.");
+  }
+
+  if (state.conflictResolutionStatus === "pending") {
+    const mergeHead = runCommand("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
+      cwd: taskRoot,
+      allowFailure: true,
+    });
+    if (mergeHead.status !== 0 || mergeHead.stdout.trim() !== state.conflictResolutionMainSha) {
+      throw new Error("Conflict resume не подтверждает ожидаемый MERGE_HEAD из recorded main.");
+    }
+    const unresolved = runCommand("git", ["diff", "--name-only", "--diff-filter=U"], { cwd: taskRoot }).stdout
+      .split("\n").map((entry) => entry.trim()).filter(Boolean);
+    if (unresolved.length > 0) {
+      throw new Error(`Сначала разрешите все конфликты в task worktree: ${unresolved.join(", ")}`);
+    }
+    assertNoForbiddenGeneratedChanges(taskRoot);
+    runCommand("git", ["commit", "--no-edit"], { cwd: taskRoot, stdio: "inherit" });
+    state.conflictResolutionStatus = "qa_pending";
+    state.conflictResolutionHeadSha = getHeadSha(taskRoot);
+    state.qaFinalStatus = null;
+    state.pendingQaDecision = false;
+    state.qaLastPassSha = null;
+    state.qaLastPassAt = null;
+    state.qaLastPassSnapshotDigest = null;
+    saveState(statePath, state);
+  }
+
+  ensureWorkingTreeClean({ repoRoot: taskRoot, contextLabel: "Conflict resolution QA blocked." });
+  if (getHeadSha(taskRoot) !== state.conflictResolutionHeadSha) {
+    throw new Error("Conflict resolution HEAD изменился после recorded resolution commit.");
+  }
+  const qaResult = runQaChunk({ repoRoot: taskRoot, state, statePath, maxAttempts: 1 });
+  if (qaResult.status !== "pass") {
+    throw new Error("Conflict resolution не прошёл task QA; исправьте причину и повторите resume.");
+  }
+  runCommand("git", ["push", "-u", "origin", state.branch], { cwd: taskRoot, stdio: "inherit" });
+  const resolvedHeadSha = getHeadSha(taskRoot);
+  const commitMessage = runCommand("git", ["log", "-1", "--pretty=%B", resolvedHeadSha], { cwd: taskRoot }).stdout.trim();
+  resetFailedPublishForNewHead({ state, headSha: resolvedHeadSha, commitMessage });
+  state.conflictResolutionStatus = "resolved";
+  state.conflictResolutionHeadSha = resolvedHeadSha;
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: taskRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "TASK_CONFLICT_RESOLVED",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      original_task_sha: state.conflictResolutionOriginalTaskSha,
+      resolved_task_sha: resolvedHeadSha,
+      merged_main_sha: state.conflictResolutionMainSha,
+      qa_status: "PASS",
+    },
+  });
+  return true;
 };
 
 const adoptFailedPublishRetryHead = ({ repoRoot, state, statePath, publishMain }) => {
@@ -1908,6 +2334,7 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
     statePath,
   });
   restoreGeneratedDependencyArtifacts(repoRoot);
+  assertNoForbiddenGeneratedChanges(repoRoot);
   const changedFiles = getChangedFiles(repoRoot);
   const allowEmptyCommit = changedFiles.length === 0 && hasPendingOperationalArtifacts(state);
   if (changedFiles.length === 0 && !allowEmptyCommit) {
@@ -2308,13 +2735,10 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     allowFailure: true,
   });
   if (alreadyMerged.status === 0) {
-    markLocalMainMergeDone({
-      controlRoot,
-      state,
-      statePath,
-      status: "SUCCESS_ALREADY",
-    });
-    return;
+    throw new Error(
+      "Task commit уже является предком main, но conveyor не записал точный merge result. " +
+      "Автоматическое SUCCESS_ALREADY запрещено: требуется доказанный conveyor merge или отдельное восстановление.",
+    );
   }
 
   const localRef = state.branch;
@@ -2355,17 +2779,22 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     sourceRef: mergeSourceRef,
   });
   if (mergePreflight.blockingConflictFiles.length > 0) {
+    const mainSha = getHeadSha(controlRoot);
+    startTaskConflictResolution({
+      state,
+      statePath,
+      mainSha,
+      conflictFiles: mergePreflight.blockingConflictFiles,
+    });
     const reason =
-      `Авто-merge ${state.branch} -> main остановлен до real merge: ` +
-      `preflight нашел ручные конфликты в ${mergePreflight.blockingConflictFiles.join(", ")}.`;
-    state.localMainMergeStatus = "fail";
-    saveState(statePath, state);
+      `Конфликты ${mergePreflight.blockingConflictFiles.join(", ")} подготовлены в task worktree; main остался чистым. ` +
+      "Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.";
     appendLocalMergeEvent({
       controlRoot,
       state,
-      status: "FAIL_PRECHECK",
+      status: "TASK_CONFLICT_PREPARED",
       reason,
-      resumeCommand,
+      resumeCommand: "npm run task:finish:core -- --resolve-conflicts resume",
       at: toIsoDateTime(new Date()),
     });
     throw new Error(reason);
@@ -2719,7 +3148,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   stopPreviewServer(state);
 
   if (cleanupDecision === "no") {
-    state.cleanupStatus = "skipped";
+    state.cleanupStatus = "kept";
     state.pendingCleanupDecision = false;
     state.finishedAt = toIsoDateTime(new Date());
     saveState(statePath, state);
@@ -2737,7 +3166,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
       eventTimestamp: toIsoDateTime(new Date()),
       fields: {
         decision: "no",
-        cleanup_status: "skipped",
+        cleanup_status: "kept",
       },
     });
 
@@ -2849,6 +3278,9 @@ const run = () => {
   if (args.publishMain && args.publishMain !== "retry") {
     throw new Error(`Неподдерживаемое значение --publish-main: ${args.publishMain}. Ожидается retry.`);
   }
+  if (args.resolveConflicts && args.resolveConflicts !== "resume") {
+    throw new Error(`Неподдерживаемое значение --resolve-conflicts: ${args.resolveConflicts}. Ожидается resume.`);
+  }
   args.cleanup = validateSuccessorCleanupArgs(args);
   void args.preview;
   void args.previewMode;
@@ -2887,6 +3319,18 @@ const run = () => {
   }
 
   ensureStateDefaults(state);
+  beginPublishedContinuation({
+    repoRoot,
+    state,
+    statePath,
+    requested: args.continuePublished,
+  });
+  resumeTaskConflictResolution({
+    repoRoot,
+    state,
+    statePath,
+    requested: args.resolveConflicts,
+  });
   adoptFailedPublishRetryHead({
     repoRoot,
     state,
@@ -2957,6 +3401,9 @@ const run = () => {
           preserveLocalOnly: args.preserveLocalOnly,
         })
       : null;
+    const standardCleanupEvidence = !successorEvidence && args.cleanup === "yes"
+      ? prepareStandardCleanup({ repoRoot, commonDir, state, statePath })
+      : null;
     performCleanup({
       repoRoot,
       state,
@@ -2969,6 +3416,14 @@ const run = () => {
         state,
         statePath,
         evidence: successorEvidence,
+      });
+    }
+    if (standardCleanupEvidence) {
+      finalizeStandardCleanup({
+        commonDir,
+        state,
+        statePath,
+        evidence: standardCleanupEvidence,
       });
     }
     console.log("[worktree-finish-core] FINISH completed.");
@@ -3003,7 +3458,8 @@ const run = () => {
       throw new Error("Режим --decision skip больше не поддерживается: finish не коммитит task-ветку при failed task QA.");
     } else if (!state.pendingQaDecision) {
       const headSha = getHeadSha(repoRoot);
-      if (state.qaLastPassSha && state.qaLastPassSha === headSha) {
+      const snapshotDigest = computeWorktreeSnapshotDigest(repoRoot);
+      if (canReuseQaCheckpoint({ state, headSha, snapshotDigest })) {
         state.qaFinalStatus = "pass";
         state.pendingQaDecision = false;
         clearQaFailureState(state);
@@ -3022,6 +3478,7 @@ const run = () => {
           fields: {
             status: "PASS",
             head_sha: headSha,
+            snapshot_digest: snapshotDigest,
             qa_last_pass_at: state.qaLastPassAt ?? "-",
           },
         });
@@ -3071,12 +3528,23 @@ const run = () => {
     requestMainPublishRetry({ state, statePath });
   }
 
+  const standardCleanupEvidence = args.cleanup === "yes"
+    ? prepareStandardCleanup({ repoRoot, commonDir, state, statePath })
+    : null;
   performCleanup({
     repoRoot,
     state,
     statePath,
     cleanupDecision: args.cleanup,
   });
+  if (standardCleanupEvidence) {
+    finalizeStandardCleanup({
+      commonDir,
+      state,
+      statePath,
+      evidence: standardCleanupEvidence,
+    });
+  }
 
   console.log("[worktree-finish-core] FINISH completed.");
 };
@@ -3093,11 +3561,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 
 export {
   buildLocalMergeResumeCommand,
+  canReuseQaCheckpoint,
   classifyQaFailure,
   determineQaAttemptBudget,
   ensureStateDefaults,
   formatCommandFailureDetails,
   forecastMergeConflicts,
+  beginPublishedContinuation,
   normalizePreviewStateForFinish,
   normalizeLegacyTaskHistoryDirtyState,
   parsePreviewRuntimeInfoFromLog,
@@ -3105,6 +3575,8 @@ export {
   pullMainWithTaskHistoryNormalization,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
+  resumeTaskConflictResolution,
+  startTaskConflictResolution,
   resolveControlRoot,
   resolveFinishTaskState,
   restoreGeneratedDependencyArtifacts,
