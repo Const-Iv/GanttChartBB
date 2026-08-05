@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-05 15:31:23 — TRIZ_TRIGGER
+- Task ID: 20260805-145551-514d
+- Branch: codex/20260805-145551-514d-stavki
+- Title: ставки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","202608051517businessonlyversionconflicts","designreview","versionconflicts","versionconflictreviewtest","versionconflictreview"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-08-05 17:09:36 — TRIZ_APPLIED
+- Task ID: 20260805-145551-514d
+- Branch: codex/20260805-145551-514d-stavki
+- Title: ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены персональный view-контур и общий business-контур: user-scoped view preferences используют last-write-wins без business revision, а mixed, ambiguous и nested-task изменения остаются на строгом fail-safe optimistic-lock; cross-principal stale collapse IDs очищаются системно.
+- Details: {"applied_at":"2026-08-05 17:09:36"}
+
 ## 2026-08-05 12:13:03 — TRIZ_TRIGGER
 - Task ID: 20260805-114112-53ac
 - Branch: codex/20260805-114112-53ac-dos
