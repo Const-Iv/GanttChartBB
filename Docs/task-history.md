@@ -29801,6 +29801,47 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-05 11:15:42
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2b8b7742301bf0502de3548fa5bb9ba105308cca
+- autocommit_applied: true
+- autocommit_sha: 2b8b7742301bf0502de3548fa5bb9ba105308cca
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-05 11:23:41
+- status: passed
+- main_sha: 2b8b7742301bf0502de3548fa5bb9ba105308cca
+- local_only_fingerprint: 51c1cee7169856594932a45f3d93143b38626549eec003e9bb3a6b066543461c
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### CLEANUP — 2026-08-05 11:23:47
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-05 11:23:47
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: fe6711785176e7f53e9f3179da1e11a2ce7dce72
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-05 11:23:49
+- status: passed
+- main_sha: 2b8b7742301bf0502de3548fa5bb9ba105308cca
+- local_only_fingerprint: 51c1cee7169856594932a45f3d93143b38626549eec003e9bb3a6b066543461c
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260804-155949-b2e6 -->
 
 ## Task 20260804-173354-1073 — blob-equivalence
@@ -29912,3 +29953,62 @@
 - prepared_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
 
 <!-- /TASK:20260804-183350-ec97 -->
+
+## Task 20260805-114112-53ac — DoS
+<!-- TASK:20260805-114112-53ac -->
+- Task ID: `20260805-114112-53ac`
+- Title: DoS
+- Branch: `codex/20260805-114112-53ac-dos`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260805-114112-53ac/gantt-bb-dos`
+- Created At: 2026-08-05 11:41:12
+- Base Ref: `origin/main`
+- Start SHA: `2b8b7742301bf0502de3548fa5bb9ba105308cca`
+
+### START — 2026-08-05 11:41:12
+- task_id: 20260805-114112-53ac
+- title: DoS
+- branch: codex/20260805-114112-53ac-dos
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260805-114112-53ac/gantt-bb-dos
+- base_ref: origin/main
+- start_sha: 2b8b7742301bf0502de3548fa5bb9ba105308cca
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) DoS
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-05 12:13:03
+- status: required
+- reasons: historical_recurrence
+- changed_files: package-lock.json, package.json, vendor/brace-expansion-compat/package.json, scripts/brace-expansion-compat.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["packagelock","package","vendor","braceexpansioncompat","braceexpansioncompattest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-05 12:13:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-05 12:13:05
+- qa_status: PASS
+- commit_sha: b05820ac5f99fca837c1ec5d223482bae48a2781
+- commit_message: Ver. 6.11 feat: implement task scope changes | билд прошел
+- changed_files: package-lock.json, package.json, scripts/brace-expansion-compat.test.ts, vendor/brace-expansion-compat/package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-05 12:13:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260805-114112-53ac-dos
+- merge_commit_sha: 7e5226aeb7add560381c7f26d697a4597cd2039c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260805-114112-53ac -->

@@ -1,5 +1,46 @@
 # QA implementation log
 
+## 2026-08-05 — GHSA-rgw5-rvv9-x895: системное исправление brace-expansion DoS
+
+### Связь с charter и scope
+
+- Восстановлен доверенный nightly/security сигнал для безопасной разработки GanttBB без изменений UI, API, backend, SQLite или production dependencies.
+- Scope ограничен двумя dev/tooling ветками `brace-expansion`, локальным compatibility adapter, lockfile и reusable regression guard.
+
+### STAR + profile data + repo-RAG
+
+- Situation: remote `QA Nightly` run `30978556192` и локальный `qa:security` блокировались новым `GHSA-rgw5-rvv9-x895`; локальный audit показывал `high=16`, но все findings восходили к одному advisory fingerprint в двух физических `brace-expansion@5.0.8` paths.
+- Task: убрать уязвимые пути без downgrade Next/ESLint, без нарушения legacy `minimatch@3` API и без ослабления full root dev-aware gate.
+- Action: обе modern implementation ветки подняты до `5.0.9`; adapter metadata синхронизирован как `1.1.18`; добавлен Vitest guard на callable legacy export и object API ветки `typescript-estree -> minimatch@9`.
+- Result: clean install, runtime graph, targeted guard, security, full nightly и closing agent QA завершились PASS.
+- Profile data: изменены `package.json`, `package-lock.json`, `vendor/brace-expansion-compat/package.json` и один test; product runtime/API/DB/config source не менялся; shared security gate не изменялся.
+- Repo-RAG: найден прямой historical recurrence в записях от 2026-07-21 и 2026-07-24; выполнен TRIZ pass до выбора final fix path.
+
+### Class-level analysis
+
+- Defect class: live security-advisory drift в транзитивном dev/tooling graph.
+- Broken invariant: полный root graph должен оставаться без high/critical, сохраняя API-совместимость разных `minimatch` major-линий.
+- Shared seam: conditional npm overrides + local compatibility adapter + reproducible lockfile + fail-closed `scripts/security-gate.mjs`.
+- Fix path: systemic separation by condition; `minimatch@3` получает legacy callable facade, обе ветки исполняют patched `brace-expansion@5.0.9`.
+
+### Deterministic evidence
+
+1. Baseline: `npm run qa:security` expected FAIL — secret scan PASS; dependency audit `high=16`, `critical=0`, fingerprint `GHSA-rgw5-rvv9-x895`.
+2. Lock regeneration: explicit `npm install --save-dev --package-lock-only --ignore-scripts brace-expansion@file:vendor/brace-expansion-compat` PASS — audit `0`; npm корректно переоценил local `file:` package metadata.
+3. Clean install: `npm ci` PASS — `420` packages, `0 vulnerabilities`.
+4. Compatibility guard: `npm test -- --run scripts/brace-expansion-compat.test.ts` — `2/2 PASS`.
+5. Dependency read-back: root adapter `1.1.18 -> brace-expansion-safe@5.0.9`; nested `typescript-estree -> minimatch@9.0.8 -> brace-expansion@5.0.9`; уязвимой `5.0.8` нет.
+6. Security: `npm run qa:security` PASS — secret scan; root graph incl. dev `high=0`, `critical=0`.
+7. Full nightly: PASS — isolated E2E `5 passed / 1 skipped`, contracts `132/132`, security, critical coverage и critical performance.
+8. Closing QA: `npm run qa:agent` PASS — lint, typecheck, `1056 passed / 2 skipped`, production build.
+9. Three-layer adversarial review: blind, edge-case и acceptance audit не нашли actionable patch; upstream DoS load tests не дублировались из-за риска создать OOM/hang внутри project QA.
+
+### Rollback и applicability
+
+- Rollback: revert manifest/vendor/lock/test batch целиком и выполнить `npm ci`; это намеренно вернёт уязвимую ветку и недопустимо, пока advisory активен.
+- Новых security исключений и baseline debt нет; `Docs/qa-baseline.md` не менялся.
+- Codex applicability: process/git/QA rules не менялись; mandatory rule sources и `.cursorrules` не требуют синхронизации; eval spec не применим.
+
 ## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
 
 - Task ID: `20260804-152850-eb4d`

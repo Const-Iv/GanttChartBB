@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-05 12:13:03 — TRIZ_TRIGGER
+- Task ID: 20260805-114112-53ac
+- Branch: codex/20260805-114112-53ac-dos
+- Title: DoS
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["packagelock","package","vendor","braceexpansioncompat","braceexpansioncompattest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-08-05 11:55:00 — TRIZ_TRIGGER
+- Task ID: 20260805-114112-53ac
+- Branch: codex/20260805-114112-53ac-dos
+- Title: DoS
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Новый brace-expansion advisory повторил класс nightly security drift и затронул две несовместимые dependency/API ветки.
+- Details: {"advisory":"GHSA-rgw5-rvv9-x895","paths":["minimatch@3 compatibility adapter","typescript-estree/minimatch@9"],"baseline":{"high":16,"critical":0}}
+
+## 2026-08-05 11:55:00 — TRIZ_APPLIED
+- Task ID: 20260805-114112-53ac
+- Branch: codex/20260805-114112-53ac-dos
+- Title: DoS
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применено separation by condition: legacy consumer сохраняет callable facade, обе ветки используют patched modern implementation, а audit и compatibility guard закрывают recurrence class.
+- Details: {"advisory":"GHSA-rgw5-rvv9-x895","from":"5.0.8","to":"5.0.9","verification":["clean npm ci","compat 2/2","qa:security","qa:nightly","qa:agent"]}
+
 ## 2026-08-04 17:05:16 — TRIZ_TRIGGER
 - Task ID: 20260804-155949-b2e6
 - Branch: codex/20260804-155949-b2e6-stuff-new
