@@ -30174,7 +30174,7 @@
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260805-145551-514d/gantt-bb-stavki`
 - Created At: 2026-08-05 14:55:51
 - Base Ref: `origin/main`
-- Start SHA: `fdf30b265af767c5b1c1b0cf2888f9212ba5f3e7`
+- Start SHA: `c3235753afd5c84030248f6994b8107ab591e8ab`
 
 ### START — 2026-08-05 14:55:51
 - task_id: 20260805-145551-514d
@@ -30291,6 +30291,44 @@
 - status: SUCCESS
 - source_branch: codex/20260805-145551-514d-stavki
 - merge_commit_sha: b9ede077d44ded97ac9369f27fc79d85b16132b4
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-05 17:11:35
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c3235753afd5c84030248f6994b8107ab591e8ab
+- autocommit_applied: true
+- autocommit_sha: c3235753afd5c84030248f6994b8107ab591e8ab
+- reason: -
+- resume_command: -
+
+### PUBLISHED_CONTINUATION — 2026-08-05 17:16:23
+- previous_commit_sha: 4643d48b06390b96f6dd1a0d35b345e2c74d5e98
+- continued_from_sha: c3235753afd5c84030248f6994b8107ab591e8ab
+
+### QA_ATTEMPT #6 — 2026-08-05 17:17:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-05 17:17:05
+- qa_status: PASS
+- commit_sha: e0d381e3400d8bd0ca8eb5a48981e2ce49e5bcc5
+- commit_message: Ver. 6.15 feat: implement task scope changes | билд прошел
+- changed_files: backend/tests/contracts/db-json-safety.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-05 17:17:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260805-145551-514d-stavki
+- merge_commit_sha: 2de0f19c09224da633ffb65e49e74c6d3878d1a5
 - reason: -
 - resume_command: -
 
