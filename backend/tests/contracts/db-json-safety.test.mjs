@@ -458,14 +458,17 @@ describe("DB JSON safety", () => {
     assert.equal(cloned.lines[0].roleId, "role-methodist");
   });
 
-  it("fails fast on malformed persisted project view state JSON", () => {
+  it("fails fast on malformed legacy and principal-scoped project view state JSON", () => {
     const projectId = "qa-json-view-state";
+    const principal = "qa-json-user";
+    const viewState = createWorkspaceViewState();
     saveProjectState(
       {
         state: createProjectState("View State JSON"),
-        viewState: createWorkspaceViewState(),
+        viewState,
       },
       projectId,
+      principal,
     );
 
     overwriteJsonField(
@@ -475,8 +478,25 @@ describe("DB JSON safety", () => {
     );
 
     assert.throws(
-      () => loadProjectViewState(projectId),
+      () => loadProjectViewState(projectId, "qa-unseen-user"),
       /Corrupted JSON in projects\.view_state, projectId=qa-json-view-state, rowId=qa-json-view-state/,
+    );
+
+    overwriteJsonField(
+      "UPDATE projects SET view_state = ? WHERE id = ?",
+      JSON.stringify(viewState),
+      projectId,
+    );
+    overwriteJsonField(
+      "UPDATE project_user_views SET view_state = ? WHERE project_id = ? AND principal_key = ?",
+      "{broken-user-view-state",
+      projectId,
+      `user:${principal}`,
+    );
+
+    assert.throws(
+      () => loadProjectViewState(projectId, principal),
+      /Corrupted JSON in project_user_views\.view_state, projectId=qa-json-view-state, rowId=qa-json-view-state:user:qa-json-user/,
     );
   });
 
