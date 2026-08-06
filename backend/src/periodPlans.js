@@ -334,6 +334,179 @@ const getTaskPlannedDailyMap = (task, workNormByTaskTypeId) => {
   return normalized;
 };
 
+const getDateDeltaDays = (fromDateKey, toDateKey) => {
+  if (!fromDateKey || !toDateKey) return null;
+  const fromDate = parseDateKey(fromDateKey);
+  const toDate = parseDateKey(toDateKey);
+  if (!isDateValid(fromDate) || !isDateValid(toDate)) return null;
+  return Math.round((toDate.getTime() - fromDate.getTime()) / (24 * 60 * 60 * 1000));
+};
+
+const getTaskPlanBounds = (task, workNormByTaskTypeId) => {
+  const dailyKeys = Object.keys(getTaskPlannedDailyMap(task, workNormByTaskTypeId)).sort();
+  if (dailyKeys.length > 0) {
+    return { startDate: dailyKeys[0], endDate: dailyKeys[dailyKeys.length - 1] };
+  }
+  const workingKeys = getTaskWorkingDateKeys(task);
+  if (workingKeys.length > 0) {
+    return { startDate: workingKeys[0], endDate: workingKeys[workingKeys.length - 1] };
+  }
+  const startDate = normalizeToLocalMidnight(task?.startDate);
+  const startDateKey = startDate ? formatDateKey(startDate) : null;
+  return { startDate: startDateKey, endDate: startDateKey };
+};
+
+const buildTaskPlanSignature = (snapshot, task, workNormByTaskTypeId) => {
+  if (!task) return null;
+  const bounds = getTaskPlanBounds(task, workNormByTaskTypeId);
+  const plannedDailyHours = getTaskPlannedDailyMap(task, workNormByTaskTypeId);
+  const assignments = getTaskAssignments(snapshot, task)
+    .map((assignment) => ({
+      resourceId: String(assignment.resourceId || UNASSIGNED_RESOURCE_ID),
+      share: roundHours(assignment.share),
+    }))
+    .sort((left, right) => left.resourceId.localeCompare(right.resourceId));
+  return JSON.stringify({
+    startDate: bounds.startDate,
+    endDate: bounds.endDate,
+    plannedDailyHours,
+    assignments,
+  });
+};
+
+const isTaskPlannedInRange = (bounds, range) =>
+  Boolean(bounds?.endDate && bounds.endDate >= range.startDateKey && bounds.endDate <= range.endDateKey);
+
+const buildPeriodPlanSnapshotComparison = ({ baselineSnapshot, candidateSnapshot, range }) => {
+  const normalizedRange = normalizeRange(range);
+  if (!normalizedRange) throw new Error("Period plan comparison requires a valid range.");
+  const rangeForPayload = {
+    ...range,
+    startDate: normalizedRange.startDate,
+    endDate: normalizedRange.endDate,
+  };
+  const rangeKeys = {
+    startDateKey: formatDateKey(normalizedRange.startDate),
+    endDateKey: formatDateKey(normalizedRange.endDate),
+  };
+  const baselineTasks = (baselineSnapshot?.tasksData || []).filter((task) => task && task.isParent !== true);
+  const candidateTasks = (candidateSnapshot?.tasksData || []).filter((task) => task && task.isParent !== true);
+  const baselineTaskById = new Map(baselineTasks.map((task) => [String(task.id), task]));
+  const candidateTaskById = new Map(candidateTasks.map((task) => [String(task.id), task]));
+  const baselineNormByTaskTypeId = new Map(
+    (baselineSnapshot?.workNorms || []).map((norm) => [norm.taskTypeId, norm])
+  );
+  const candidateNormByTaskTypeId = new Map(
+    (candidateSnapshot?.workNorms || []).map((norm) => [norm.taskTypeId, norm])
+  );
+  const taskIds = Array.from(new Set([...baselineTaskById.keys(), ...candidateTaskById.keys()])).sort();
+  const taskDeltas = [];
+  let baselineTaskCount = 0;
+  let candidateTaskCount = 0;
+
+  taskIds.forEach((taskId) => {
+    const baselineTask = baselineTaskById.get(taskId) || null;
+    const candidateTask = candidateTaskById.get(taskId) || null;
+    const baselineBounds = baselineTask ? getTaskPlanBounds(baselineTask, baselineNormByTaskTypeId) : null;
+    const candidateBounds = candidateTask ? getTaskPlanBounds(candidateTask, candidateNormByTaskTypeId) : null;
+    if (isTaskPlannedInRange(baselineBounds, rangeKeys)) baselineTaskCount += 1;
+    if (isTaskPlannedInRange(candidateBounds, rangeKeys)) candidateTaskCount += 1;
+    const baselineSignature = buildTaskPlanSignature(
+      baselineSnapshot,
+      baselineTask,
+      baselineNormByTaskTypeId
+    );
+    const candidateSignature = buildTaskPlanSignature(
+      candidateSnapshot,
+      candidateTask,
+      candidateNormByTaskTypeId
+    );
+    if (baselineSignature === candidateSignature) return;
+
+    const baselineStartDate = baselineBounds?.startDate || null;
+    const baselineEndDate = baselineBounds?.endDate || null;
+    const candidateStartDate = candidateBounds?.startDate || null;
+    const candidateEndDate = candidateBounds?.endDate || null;
+    let changeType = "workload";
+    if (!baselineTask) changeType = "added";
+    else if (!candidateTask) changeType = "removed";
+    else if (baselineStartDate !== candidateStartDate || baselineEndDate !== candidateEndDate) {
+      changeType = "rescheduled";
+    }
+    taskDeltas.push({
+      taskId,
+      taskName: String(candidateTask?.name || baselineTask?.name || taskId),
+      changeType,
+      baselineStartDate,
+      baselineEndDate,
+      candidateStartDate,
+      candidateEndDate,
+      startDeltaDays: getDateDeltaDays(baselineStartDate, candidateStartDate),
+      endDeltaDays: getDateDeltaDays(baselineEndDate, candidateEndDate),
+    });
+  });
+
+  const getProjectDeadline = (tasks, normByTaskTypeId) => {
+    const keys = tasks
+      .map((task) => getTaskPlanBounds(task, normByTaskTypeId).endDate)
+      .filter(Boolean)
+      .sort();
+    return keys[keys.length - 1] || null;
+  };
+  const baselineReport = buildPeriodPlanPayload({ snapshot: baselineSnapshot, range: rangeForPayload });
+  const candidateReport = buildPeriodPlanPayload({ snapshot: candidateSnapshot, range: rangeForPayload });
+  const baselineDeadline = getProjectDeadline(baselineTasks, baselineNormByTaskTypeId);
+  const candidateDeadline = getProjectDeadline(candidateTasks, candidateNormByTaskTypeId);
+  const movedEarlierCount = taskDeltas.filter((delta) => (delta.endDeltaDays ?? 0) < 0).length;
+  const movedLaterCount = taskDeltas.filter((delta) => (delta.endDeltaDays ?? 0) > 0).length;
+  const addedTaskCount = taskDeltas.filter((delta) => delta.changeType === "added").length;
+  const removedTaskCount = taskDeltas.filter((delta) => delta.changeType === "removed").length;
+  const affectedResourceIds = new Set();
+  taskDeltas.forEach((delta) => {
+    const taskSources = [
+      [baselineSnapshot, baselineTaskById.get(delta.taskId)],
+      [candidateSnapshot, candidateTaskById.get(delta.taskId)],
+    ];
+    taskSources.forEach(([snapshot, task]) => {
+      if (!task) return;
+      getTaskAssignments(snapshot, task).forEach((assignment) => {
+        if (assignment.resourceId && assignment.resourceId !== UNASSIGNED_RESOURCE_ID) {
+          affectedResourceIds.add(String(assignment.resourceId));
+        }
+      });
+    });
+  });
+
+  return {
+    formulaVersion: "period-plan-comparison/v1",
+    range: {
+      id: String(range.id || "period"),
+      kind: String(range.kind || "custom"),
+      label: String(range.label || "Period plan"),
+      startDate: rangeKeys.startDateKey,
+      endDate: rangeKeys.endDateKey,
+    },
+    baselineDeadline,
+    candidateDeadline,
+    deadlineDeltaDays: getDateDeltaDays(baselineDeadline, candidateDeadline),
+    baselineTaskCount,
+    candidateTaskCount,
+    changedTaskCount: taskDeltas.length,
+    addedTaskCount,
+    removedTaskCount,
+    movedEarlierCount,
+    movedLaterCount,
+    unchangedTaskCount: Math.max(0, taskIds.length - taskDeltas.length),
+    baselinePlannedCost: baselineReport.summary.plannedCost,
+    candidatePlannedCost: candidateReport.summary.plannedCost,
+    plannedCostDelta: roundMoney(candidateReport.summary.plannedCost - baselineReport.summary.plannedCost),
+    baselineResourceCount: baselineReport.employeeRows.filter((row) => !row.isUnassigned).length,
+    candidateResourceCount: candidateReport.employeeRows.filter((row) => !row.isUnassigned).length,
+    affectedResourceCount: affectedResourceIds.size,
+    taskDeltas,
+  };
+};
+
 const getTaskAssignments = (snapshot, task) => {
   const explicitAssignments = (snapshot.assignments || []).filter((assignment) => assignment.taskId === task.id);
   if (explicitAssignments.length > 0) {
@@ -671,4 +844,5 @@ module.exports = {
   getTaskPlannedDailyMap,
   getHourlyRateForDate,
   getHourlyRateDetailsForDate,
+  buildPeriodPlanSnapshotComparison,
 };

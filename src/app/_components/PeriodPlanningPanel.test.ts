@@ -39,7 +39,7 @@ const buildSnapshot = (): ProjectSnapshot => ({
 });
 
 describe("PeriodPlanningPanel availability layout", () => {
-  it("keeps absence controls in one compact row and renders an empty table row", () => {
+  it("starts from the safe freeze mode and keeps the planning flow compact", () => {
     const markup = renderToStaticMarkup(
       React.createElement(PeriodPlanningPanel, {
         snapshot: buildSnapshot(),
@@ -51,5 +51,11 @@ describe("PeriodPlanningPanel availability layout", () => {
     expect(markup).toContain("xl:grid-cols-[minmax(180px,1.5fr)_minmax(120px,0.8fr)_minmax(132px,0.7fr)_minmax(132px,0.7fr)_auto]");
     expect(markup).toContain('data-testid="period-planning-absence-empty-row"');
     expect(markup).toContain("Пока нет draft-отсутствий.");
+    expect(markup).toMatch(/data-testid="period-planning-freeze-boundary"[^>]*checked=""/);
+    expect(markup).toContain("Оставьте включённой, если планируете будущий период заранее.");
+    expect(markup).toContain("Все задачи строго до");
+    expect(markup).toContain("Проверка и утверждение плана");
+    expect(markup).not.toContain("Сохранить текущий план");
+    expect(markup).not.toContain("Версия плана для сравнения");
   });
 });

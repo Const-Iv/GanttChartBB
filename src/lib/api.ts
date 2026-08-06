@@ -919,10 +919,63 @@ export type PeriodReplanSummary = {
   summary: Record<string, unknown>;
   status: "applied" | "rolled_back";
   rolledBackAt: string | null;
+  projectRevision?: number;
+};
+
+export type PeriodPlanComparisonTaskDelta = {
+  taskId: string;
+  taskName: string;
+  changeType: "added" | "removed" | "rescheduled" | "workload";
+  baselineStartDate: string | null;
+  baselineEndDate: string | null;
+  candidateStartDate: string | null;
+  candidateEndDate: string | null;
+  startDeltaDays: number | null;
+  endDeltaDays: number | null;
+};
+
+export type PeriodPlanApprovalPreview = {
+  formulaVersion: "period-plan-comparison/v1";
+  previewHash: string;
+  sourceProjectRevision: number;
+  baseline: {
+    source: "correct_version" | "current_gantt";
+    versionId: string | null;
+    versionName: string | null;
+    baselineId: string | null;
+    approvedAt: string | null;
+    effectiveFrom: string | null;
+  };
+  sourceStateHash: string;
+  candidateStateHash: string;
+  comparisonHash: string;
+  comparison: {
+    formulaVersion: "period-plan-comparison/v1";
+    range: { id: string; kind: string; label: string; startDate: string; endDate: string };
+    baselineDeadline: string | null;
+    candidateDeadline: string | null;
+    deadlineDeltaDays: number | null;
+    baselineTaskCount: number;
+    candidateTaskCount: number;
+    changedTaskCount: number;
+    addedTaskCount: number;
+    removedTaskCount: number;
+    movedEarlierCount: number;
+    movedLaterCount: number;
+    unchangedTaskCount: number;
+    baselinePlannedCost: number;
+    candidatePlannedCost: number;
+    plannedCostDelta: number;
+    baselineResourceCount: number;
+    candidateResourceCount: number;
+    affectedResourceCount: number;
+    taskDeltas: PeriodPlanComparisonTaskDelta[];
+  };
 };
 
 export type ApplyPeriodReplanInput = {
   baselineVersionId?: string | null;
+  rangeId: string;
   periodKind: string;
   periodLabel: string;
   startDate: string;
@@ -938,6 +991,13 @@ export type ApplyPeriodReplanInput = {
   manifest?: Record<string, unknown> | null;
   beforeSnapshot: ProjectSnapshot;
   afterProjectState: ProjectSnapshot;
+  expectedProjectRevision?: number;
+  approval?: {
+    name: string;
+    reason: string;
+    idempotencyKey: string;
+    comparisonHash: string;
+  };
 };
 
 const buildProjectUrl = (path: string, projectId?: string) => {
@@ -1994,6 +2054,36 @@ export const listPeriodReplans = async (projectId?: string): Promise<PeriodRepla
     console.warn("Не удалось загрузить историю replanning.", error);
     return [];
   }
+};
+
+export const comparePeriodPlanPreview = async (
+  input: {
+    periodKind: string;
+    rangeId: string;
+    periodLabel: string;
+    startDate: string;
+    endDate: string;
+    previewHash: string;
+    expectedProjectRevision: number;
+    beforeSnapshot: ProjectSnapshot;
+    afterProjectState: ProjectSnapshot;
+  },
+  projectId?: string,
+): Promise<PeriodPlanApprovalPreview> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/period-replans/preview-comparison", projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...input,
+      beforeSnapshot: serializeSnapshot(input.beforeSnapshot),
+      afterProjectState: serializeSnapshot(input.afterProjectState),
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await readApiErrorMessage(response, "Не удалось сравнить план периода."));
+  }
+  const payload = await response.json();
+  return payload.item as PeriodPlanApprovalPreview;
 };
 
 export const applyPeriodReplan = async (

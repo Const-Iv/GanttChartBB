@@ -30,14 +30,13 @@ describe("selected system UI direction", () => {
     expect(page).toContain('Полные данные ключевых метрик');
   });
 
-  it("expresses planning as four steps with a sticky preview/apply rail", () => {
+  it("expresses planning as four steps with a decision-first approval flow", () => {
     const planning = source("src/app/_components/PeriodPlanningPanel.tsx");
     expect(planning).toContain('data-testid="period-planning-steps"');
     expect(planning).toContain('label: "1 Период"');
-    expect(planning).toContain('label: "4 Применение"');
+    expect(planning).toContain('label: "4 Утверждение"');
     expect(planning).toContain('data-planning-section="preview-apply"');
-    expect(planning).toContain('data-testid="period-planning-action-rail"');
-    expect(planning).toContain('md:grid-cols-[minmax(0,1fr)_280px]');
-    expect(planning).toContain('md:bottom-auto md:top-0');
+    expect(planning).toContain("Проверка и утверждение плана");
+    expect(planning).toContain('data-testid="period-planning-open-preview-dialog"');
   });
 });

@@ -3261,11 +3261,28 @@ function ProjectApp() {
     };
   }, [normalizeSnapshot]);
 
-  const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
+  const applySnapshot = useCallback((snapshot: ProjectSnapshot, serverProjectRevision?: number) => {
     const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
+    if (Number.isInteger(serverProjectRevision) && Number(serverProjectRevision) >= 0) {
+      projectRevisionRef.current = Number(serverProjectRevision);
+      pendingChangesRef.current = null;
+      retryChangesRef.current = [];
+      if (flushTimeoutRef.current) {
+        clearTimeout(flushTimeoutRef.current);
+        flushTimeoutRef.current = null;
+      }
+      seedPreviousEntitiesFromSnapshot(hydratedDomain);
+      historySnapshotRef.current = hydratedDomain;
+      prevProjectMetaRef.current = {
+        name: hydratedDomain.projectName,
+        startDate: hydratedDomain.projectStartDate.toISOString(),
+      };
+      setWorkspaceSaveStatus("saved");
+      setWorkspaceSaveError(null);
+    }
     updateWorkspaceDomain(() => hydratedDomain);
     setSnapshotRevision(previous => previous + 1);
-  }, [hydrateWorkspaceDomainSnapshot, updateWorkspaceDomain]);
+  }, [hydrateWorkspaceDomainSnapshot, seedPreviousEntitiesFromSnapshot, updateWorkspaceDomain]);
 
   const applyWorkspaceState = useCallback(
     (
@@ -25904,6 +25921,8 @@ function ProjectApp() {
             snapshot={currentSnapshotForAnalytics}
             onSnapshotApplied={applySnapshot}
             disabled={isProjectArchived}
+            projectRevision={projectRevisionRef.current}
+            workspaceSaveStatus={workspaceSaveStatus}
           />
           <div className="px-4 pb-4 xl:px-6 xl:pb-6">
             <TeamPlansPanel

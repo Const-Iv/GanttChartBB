@@ -2,7 +2,10 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import PeriodPlanningPreviewDialog from "@/app/_components/PeriodPlanningPreviewDialog";
+import PeriodPlanningPreviewDialog, {
+  resolvePeriodPlanningApprovalStatus,
+} from "@/app/_components/PeriodPlanningPreviewDialog";
+import type { PeriodPlanApprovalPreview } from "@/lib/api";
 import type { PeriodPlanningPreview, PeriodPlanningRequest } from "@/lib/period-planning/types";
 import type { ProjectSnapshot, Task } from "@/lib/types";
 
@@ -138,32 +141,81 @@ const preview: PeriodPlanningPreview = {
   blockingErrors: [],
 };
 
+const approvalPreview: PeriodPlanApprovalPreview = {
+  formulaVersion: "period-plan-comparison/v1",
+  previewHash: "hash",
+  baseline: {
+    source: "correct_version",
+    versionId: "pm-plan-1",
+    versionName: "P1 · 20-26 мая",
+    baselineId: "baseline-1",
+    approvedAt: "2026-05-18T10:00:00.000Z",
+    effectiveFrom: "2026-05-18T10:00:00.000Z",
+  },
+  sourceStateHash: "source",
+  candidateStateHash: "candidate",
+  comparisonHash: "comparison",
+  sourceProjectRevision: 1,
+  comparison: {
+    formulaVersion: "period-plan-comparison/v1",
+    range: { id: "week-1", kind: "week", label: "20-26 мая", startDate: "2026-05-20", endDate: "2026-05-26" },
+    baselineDeadline: "2026-06-10",
+    candidateDeadline: "2026-06-13",
+    deadlineDeltaDays: 3,
+    baselineTaskCount: 10,
+    candidateTaskCount: 11,
+    changedTaskCount: 2,
+    addedTaskCount: 1,
+    removedTaskCount: 0,
+    movedEarlierCount: 0,
+    movedLaterCount: 1,
+    unchangedTaskCount: 9,
+    baselinePlannedCost: 1000,
+    candidatePlannedCost: 1100,
+    plannedCostDelta: 100,
+    baselineResourceCount: 3,
+    candidateResourceCount: 3,
+    affectedResourceCount: 1,
+    taskDeltas: [],
+  },
+};
+
 describe("PeriodPlanningPreviewDialog", () => {
-  it("renders a readonly gantt-like preview without an apply action", () => {
+  it("renders the decision summary before the optional Gantt details", () => {
     const markup = renderToStaticMarkup(
       React.createElement(PeriodPlanningPreviewDialog, {
         open: true,
         snapshot,
         preview,
+        approvalPreview,
         request,
         onClose: () => undefined,
-        onConfirm: () => undefined,
+        onApprove: async () => null,
       })
     );
 
     expect(markup).toContain('data-testid="period-planning-preview-dialog"');
-    expect(markup).toContain("Readonly preview");
-    expect(markup).toContain('data-gantt-scroll-container="true"');
-    expect(markup).toContain('data-testid="period-planning-gantt-readonly-viewport"');
-    expect(markup).toContain("Иерархия проекта");
-    expect(markup).toContain("Старый план");
-    expect(markup).toContain("Preview");
-    expect(markup).toContain("Фильтры видимости");
-    expect(markup).toContain("Загрузка сотрудников");
-    expect(markup).toContain("в выбранном периоде");
-    expect(markup).toContain("Почему новый дедлайн именно такой");
-    expect(markup).toContain("Это не задачи недели");
-    expect(markup).toContain("Проверено");
-    expect(markup).not.toContain(">Применить<");
+    expect(markup).toContain("Readonly до утверждения");
+    expect(markup).toContain('data-testid="period-planning-preview-summary"');
+    expect(markup).toContain('data-testid="period-planning-approval-status-warning"');
+    expect(markup).toContain("корректная утверждённая версия");
+    expect(markup).toContain("10 → 11");
+    expect(markup).toContain("$1,000 → $1,100");
+    expect(markup).toContain("Gantt деталей");
+    expect(markup).toContain("Утвердить план периода");
+    expect(markup).not.toContain('data-testid="period-planning-gantt-readonly-viewport"');
+  });
+
+  it("distinguishes ready, warning and blocked approval states", () => {
+    expect(resolvePeriodPlanningApprovalStatus({
+      preview: { ...preview, deadlineExplanation: { ...preview.deadlineExplanation, status: "unchanged" } },
+      approvalPreview: {
+        ...approvalPreview,
+        comparison: { ...approvalPreview.comparison, plannedCostDelta: 0, deadlineDeltaDays: 0 },
+      },
+      previewIsStale: false,
+    })).toBe("ready");
+    expect(resolvePeriodPlanningApprovalStatus({ preview, approvalPreview, previewIsStale: false })).toBe("warning");
+    expect(resolvePeriodPlanningApprovalStatus({ preview, approvalPreview, previewIsStale: true })).toBe("blocked");
   });
 });
