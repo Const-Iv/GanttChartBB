@@ -44,7 +44,9 @@
     "tmp/qa-next-runs/finish-main-20260727-223501-41a0/types/**/*.ts",
     "tmp/qa-next-runs/finish-main-20260727-223501-41a0/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/types/**/*.ts",
-    "tmp/qa-next-runs/preview-*/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
+    "tmp/qa-next-runs/smoke-1786002514419-16160/types/**/*.ts",
+    "tmp/qa-next-runs/smoke-1786002514419-16160/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

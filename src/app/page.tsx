@@ -392,6 +392,8 @@ import {
   isProjectWeekendDateKey,
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
+import { buildProjectToTodayInterval } from "@/lib/teamInterval";
+import { formatPaymentOperationCount } from "@/lib/resourceUsagePresentation";
 import {
   getReportingPeriodsForRange,
   getReportingPeriodsForYear,
@@ -2385,6 +2387,7 @@ function ProjectApp() {
   const taskDateTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const [teamDatePickerOpen, setTeamDatePickerOpen] = useState<"start" | "end" | null>(null);
+  const [teamIntervalPresetNotice, setTeamIntervalPresetNotice] = useState<string | null>(null);
   const teamDatePickerRef = useRef<HTMLDivElement>(null);
   const teamDateTriggerRefs = useRef(new Map<"start" | "end", HTMLButtonElement | null>());
   const [projectStartChangeConfirm, setProjectStartChangeConfirm] = useState<{
@@ -2691,6 +2694,8 @@ function ProjectApp() {
     resourceId: string;
     type: "load" | "rate" | "payment";
   } | null>(null);
+  const [resourceCalendarOpenId, setResourceCalendarOpenId] = useState<string | null>(null);
+  const [resourceActionMenuOpenId, setResourceActionMenuOpenId] = useState<string | null>(null);
   const [analyticsDatePickerOpen, setAnalyticsDatePickerOpen] = useState<"start" | "end" | null>(null);
   const [analyticsDatePickerAnchor, setAnalyticsDatePickerAnchor] = useState<HTMLElement | null>(null);
   const analyticsDatePickerRef = useRef<HTMLDivElement>(null);
@@ -14761,12 +14766,33 @@ function ProjectApp() {
 
   const selectTeamIntervalDate = (newDate: Date) => {
     if (!teamDatePickerOpen) return;
+    setTeamIntervalPresetNotice(null);
     if (teamDatePickerOpen === "start") {
       setTeamIntervalStart(newDate);
     } else {
       setTeamIntervalEnd(newDate);
     }
     setTeamDatePickerOpen(null);
+  };
+
+  const applyProjectToTodayTeamInterval = () => {
+    const interval = buildProjectToTodayInterval(projectStartDate);
+    setTeamIntervalStart(interval.start);
+    setTeamIntervalEnd(interval.end);
+    setCalendarDate(interval.end);
+    setTeamDatePickerOpen(null);
+    setTeamIntervalPresetNotice(
+      interval.projectStartsAfterToday
+        ? "Старт проекта позже сегодняшней даты. Применён безопасный интервал на сегодня."
+        : null
+    );
+  };
+
+  const closeResourceActionPanels = () => {
+    setExpandedResourceId(null);
+    setResourceActionMenuOpenId(null);
+    setResourceCalendarOpenId(null);
+    setResourceHistoryOpen(null);
   };
 
   const openAnalyticsDatePicker = (target: "start" | "end", event: React.MouseEvent) => {
@@ -22773,7 +22799,15 @@ function ProjectApp() {
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div><div className="font-semibold text-brand-black">0</div><div>Задачи</div></div>
                     <div><div className="font-semibold text-brand-black">0:00</div><div>Факт</div></div>
-                    <div><div className="font-semibold text-brand-black">0</div><div>Выплаты</div></div>
+                    <div>
+                      <div className="font-semibold text-brand-black">
+                        {formatMoney(deletePreflight.usage.paymentTotal)}
+                      </div>
+                      <div>Сумма выплат</div>
+                      <div className="text-[10px] text-brand-black/55">
+                        {formatPaymentOperationCount(deletePreflight.usage.paymentCount)}
+                      </div>
+                    </div>
                   </div>
                   <div className="text-[11px]">
                     Автоматически очистятся: {deletePreflight.cleanup.rateCount} ставок, {deletePreflight.cleanup.loadCount} записей загрузки, {deletePreflight.cleanup.calendarCount} календарей. Сервер повторит проверку при подтверждении.
@@ -22790,7 +22824,15 @@ function ProjectApp() {
                   <div className="grid grid-cols-3 gap-2 rounded border border-brand-gray p-3 text-center text-xs">
                     <div><div className="font-semibold text-brand-black">{usage.assignedTaskCount}</div><div>Задачи</div></div>
                     <div><div className="font-semibold text-brand-black">{formatHoursValue(usage.actualHours)} ч</div><div>Факт</div></div>
-                    <div><div className="font-semibold text-brand-black">{usage.paymentCount}</div><div>Выплаты</div></div>
+                    <div data-testid="resource-payment-usage-summary">
+                      <div className="font-semibold text-brand-black">
+                        {formatMoney(usage.paymentTotal)}
+                      </div>
+                      <div>Сумма выплат</div>
+                      <div className="text-[10px] text-brand-black/55">
+                        {formatPaymentOperationCount(usage.paymentCount)}
+                      </div>
+                    </div>
                   </div>
                   {usage.assignedTaskNames.length > 0 && (
                     <div className="text-[11px] text-brand-black/65">
@@ -24774,11 +24816,16 @@ function ProjectApp() {
                 </button>
               </div>
               <button
-                onClick={() => setTeamIntervalStart(new Date(projectStartDate))}
+                onClick={applyProjectToTodayTeamInterval}
                 className="px-2 py-1 text-[10px] border border-brand-yellow/50 rounded-md text-brand-black hover:bg-brand-yellow/10"
               >
                 С начала проекта
               </button>
+              {teamIntervalPresetNotice && (
+                <span className="text-[10px] text-amber-700" role="status">
+                  {teamIntervalPresetNotice}
+                </span>
+              )}
             </div>
 
             {teamDatePickerOpen && teamDateMenuPosition && createPortal(
@@ -24797,12 +24844,7 @@ function ProjectApp() {
                         id: "team-project-start",
                         label: "С начала проекта",
                         variant: "secondary" as const,
-                        onClick: () => {
-                          const start = new Date(projectStartDate);
-                          setTeamIntervalStart(start);
-                          setCalendarDate(start);
-                          setTeamDatePickerOpen(null);
-                        },
+                        onClick: applyProjectToTodayTeamInterval,
                       }]
                     : []),
                   {
@@ -24810,6 +24852,7 @@ function ProjectApp() {
                     label: "Сегодня",
                     onClick: () => {
                       const today = new Date();
+                      setTeamIntervalPresetNotice(null);
                       if (teamDatePickerOpen === "start") {
                         setTeamIntervalStart(today);
                       } else {
@@ -24826,33 +24869,42 @@ function ProjectApp() {
               document.body
             )}
 
-            <div className="overflow-auto border border-brand-gray rounded-md">
-              <table className="min-w-[1400px] w-full text-xs leading-tight">
-                <thead className="bg-surface-muted">
-                  <tr className="text-[10px] text-brand-black/60">
-                    <th className="px-2 py-1.5 text-left">Цвет</th>
-                    <th className="px-2 py-1.5 text-left">Активен</th>
-                    <th className="px-2 py-1.5 text-left">Имя</th>
-                    <th className="px-2 py-1.5 text-left">Фамилия</th>
-                    <th className="px-2 py-1.5 text-left">TD ник</th>
-                    <th className="px-2 py-1.5 text-left">Telegram</th>
+            <div
+              className="max-h-[68vh] overflow-auto rounded-md border border-brand-gray"
+              data-testid="team-table-scroll"
+            >
+              <table className="min-w-[1120px] w-full table-fixed text-xs leading-tight">
+                <colgroup data-testid="team-column-grid">
+                  <col className="w-[17%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[20%]" />
+                  <col className="w-[11%]" />
+                </colgroup>
+                <thead className="sticky top-0 z-30 bg-surface-muted">
+                  <tr className="text-[10px] text-brand-black/60 [&>th]:border-r [&>th]:border-brand-gray/80 [&>th:last-child]:border-r-0">
+                    <th
+                      className="sticky left-0 top-0 z-50 min-w-44 bg-surface-muted px-2 py-1.5 text-left"
+                      data-testid="team-header-employee"
+                    >
+                      Сотрудник
+                    </th>
                     <th className="px-2 py-1.5 text-left">Роль</th>
-                    <th className="px-2 py-1.5 text-left">Загрузка (ч/нед)</th>
-                    <th className="px-2 py-1.5 text-left">Ставка</th>
-                    <th className="px-2 py-1.5 text-right">Часы всего</th>
-                    <th className="px-2 py-1.5 text-right">Начислено всего</th>
-                    <th className="px-2 py-1.5 text-right">Часы интервал</th>
-                    <th className="px-2 py-1.5 text-right">Начислено интервал</th>
-                    <th className="px-2 py-1.5 text-right">Выплачено интервал</th>
-                    <th className="px-2 py-1.5 text-right">Разница</th>
-                    <th className="px-2 py-1.5 text-left">Выплата (ввод)</th>
-                    <th className="px-2 py-1.5 text-left">Действия</th>
+                    <th className="min-w-32 px-2 py-1.5 text-left">Ресурс</th>
+                    <th className="min-w-36 px-2 py-1.5 text-right">Проект</th>
+                    <th className="min-w-36 px-2 py-1.5 text-right">Интервал</th>
+                    <th className="min-w-44 px-2 py-1.5 text-right">Выплаты · баланс</th>
+                    <th className="w-28 min-w-28 px-2 py-1.5 text-left">Ещё</th>
                   </tr>
                 </thead>
                 <tbody>
                   {resources.map(resource => {
                     const calendar = getResourceCalendar(resource.id, new Date());
                     const isExpanded = expandedResourceId === resource.id;
+                    const isActionMenuOpen = resourceActionMenuOpenId === resource.id;
+                    const isCalendarOpen = resourceCalendarOpenId === resource.id;
                     const metrics = resourceActualMetrics.get(resource.id) || {
                       totalHours: 0,
                       totalCost: 0,
@@ -24866,6 +24918,7 @@ function ProjectApp() {
                     const loadDraft = loadDrafts[resource.id];
                     const rateDraft = rateDrafts[resource.id];
                     const paymentDraft = paymentDrafts[resource.id];
+                    const resourceRoleName = roles.find(role => role.id === resource.roleId)?.name || "Без роли";
                     const openHistoryType =
                       resourceHistoryOpen?.resourceId === resource.id ? resourceHistoryOpen.type : null;
                     const deltaLabel =
@@ -24882,245 +24935,317 @@ function ProjectApp() {
                         : "text-brand-black/70";
                     return (
                       <React.Fragment key={resource.id}>
-                        <tr className={resource.isActive === false ? "opacity-60" : ""}>
-                          <td className="px-2 py-1">
-                            <ColorPalettePicker
-                              value={resource.color}
-                              onChange={(nextColor) => updateResource(resource.id, { color: nextColor })}
-                              ariaLabel={`Изменить цвет сотрудника ${getResourceDisplayName(resource)}`}
-                              title="Цвет"
-                              className="flex-shrink-0"
-                              triggerClassName="h-6 w-6 rounded"
-                              swatchClassName="h-4 w-4 rounded-[4px]"
-                            />
+                        <tr
+                          className={`h-11 border-b border-brand-gray/30 [&>td]:border-r [&>td]:border-brand-gray/80 [&>td:last-child]:border-r-0 ${
+                            resource.isActive === false ? "opacity-60" : ""
+                          }`}
+                          data-testid="team-overview-row"
+                        >
+                          <td
+                            className="sticky left-0 z-20 h-11 min-w-44 bg-white px-2 py-1"
+                            data-testid="team-cell-employee"
+                          >
+                            <div className="truncate font-semibold text-brand-black" title={resource.firstName || "Без имени"}>
+                              {resource.firstName || "—"}
+                            </div>
+                            <div className="mt-0.5 truncate font-semibold text-brand-black" title={resource.lastName || "Без фамилии"}>
+                              {resource.lastName || "—"}
+                            </div>
                           </td>
-                          <td className="px-2 py-1">
-                            <input
-                              type="checkbox"
-                              checked={resource.isActive !== false}
-                              onChange={(e) => updateResource(resource.id, { isActive: e.target.checked })}
-                              className="w-3 h-3 cursor-pointer"
-                              title="Активность сотрудника"
-                            />
+                          <td className="h-11 truncate px-2 py-1 font-medium text-brand-black" title={resourceRoleName}>
+                            {resourceRoleName}
                           </td>
-                          <td className="px-2 py-1">
-                            <ResponsiveInput
-                              type="text"
-                              value={resource.firstName}
-                              onChange={(e) => updateResource(resource.id, { firstName: e.target.value })}
-                              className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
-                            />
+                          <td className="h-11 px-2 py-1 tabular-nums">
+                            <div className="font-semibold text-brand-black">{formatLoadValue(currentLoad)} ч/нед</div>
+                            <div className="mt-0.5 text-[10px] text-brand-black/55">{formatMoney(currentRate)}/ч</div>
                           </td>
-                          <td className="px-2 py-1">
-                            <ResponsiveInput
-                              type="text"
-                              value={resource.lastName}
-                              onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
-                              className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
-                            />
+                          <td className="h-11 px-2 py-1 text-right tabular-nums">
+                            <div className="font-semibold text-brand-black">{formatHoursValue(metrics.totalHours)}</div>
+                            <div className="mt-0.5 text-[10px] text-brand-black/55">{formatMoney(metrics.totalCost)}</div>
                           </td>
-                          <td className="px-2 py-1">
-                            <ResponsiveInput
-                              type="text"
-                              value={resource.nickname || ""}
-                              onChange={(e) => updateResource(resource.id, { nickname: e.target.value })}
-                              className="w-32 text-xs border border-brand-gray rounded px-2 py-1"
-                              placeholder="Time Doctor"
-                            />
+                          <td className="h-11 px-2 py-1 text-right tabular-nums">
+                            <div className="font-semibold text-brand-black">{formatHoursValue(metrics.intervalHours)}</div>
+                            <div className="mt-0.5 text-[10px] text-brand-black/55">{formatMoney(metrics.intervalCost)}</div>
                           </td>
-                          <td className="px-2 py-1">
-                            <ResponsiveInput
-                              type="text"
-                              value={resource.telegramTag || ""}
-                              onChange={(e) => updateResource(resource.id, { telegramTag: e.target.value })}
-                              className="w-32 text-xs border border-brand-gray rounded px-2 py-1"
-                              placeholder="@telegram"
-                            />
+                          <td className="h-11 px-2 py-1 text-right tabular-nums">
+                            <div className="font-semibold text-brand-black">{formatMoney(metrics.intervalPaid)}</div>
+                            <div className={`mt-0.5 text-[10px] ${deltaClass}`}>
+                              {deltaLabel} {formatMoney(metrics.intervalDelta)}
+                            </div>
                           </td>
-                          <td className="px-2 py-1">
-                            <select
-                              value={resource.roleId || ""}
-                              onChange={(e) => updateResource(resource.id, { roleId: e.target.value || null })}
-                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                          <td className="h-11 px-2 py-1">
+                            <button
+                              type="button"
+                              aria-controls={`team-actions-${resource.id}`}
+                              aria-expanded={isActionMenuOpen}
+                              onClick={() => {
+                                if (isActionMenuOpen) {
+                                  closeResourceActionPanels();
+                                  return;
+                                }
+                                setResourceActionMenuOpenId(resource.id);
+                                setExpandedResourceId(null);
+                                setResourceCalendarOpenId(null);
+                                setResourceHistoryOpen(null);
+                              }}
+                              className="min-h-7 rounded border border-brand-gray px-2 text-[10px] font-medium text-brand-black hover:bg-brand-gray/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                             >
-                              <option value="">Без роли</option>
-                              {roles
-                                .slice()
-                                .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                .map(role => (
-                                  <option key={role.id} value={role.id}>
-                                    {role.name}
-                                  </option>
-                                ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1">
-                            <div className="flex flex-col gap-0.5">
-                              <span className="text-[10px] text-brand-black/60">
-                                Текущая: {formatLoadValue(currentLoad)} ч/нед
-                              </span>
-                              <div className="flex items-center gap-1">
-                                <ResponsiveInput
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={loadDraft?.load || ""}
-                                  onChange={(e) => updateLoadDraft(resource.id, { load: e.target.value })}
-                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
-                                  placeholder="Новая"
-                                />
-                                <ResponsiveInput
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={loadDraft?.date || formatShortDateWithYear(new Date())}
-                                  onChange={(e) => updateLoadDraft(resource.id, { date: e.target.value })}
-                                  className="w-[88px] text-xs border border-brand-gray rounded px-1 py-0.5"
-                                  placeholder="дд.мм.гг"
-                                />
-                                <button
-                                  onClick={() => applyLoadDraft(resource.id)}
-                                  className="px-2 py-0.5 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
-                                >
-                                  Обновить
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-2 py-1">
-                            <div className="flex flex-col gap-0.5">
-                              <span className="text-[10px] text-brand-black/60">
-                                Текущая: {formatMoney(currentRate)}/ч
-                              </span>
-                              <div className="flex items-center gap-1">
-                                <ResponsiveInput
-                                  type="number"
-                                  min="0"
-                                  step="50"
-                                  value={rateDraft?.rate || ""}
-                                  onChange={(e) => updateRateDraft(resource.id, { rate: e.target.value })}
-                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
-                                  placeholder="Новая"
-                                />
-                                <ResponsiveInput
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={rateDraft?.date || formatShortDateWithYear(new Date())}
-                                  onChange={(e) => updateRateDraft(resource.id, { date: e.target.value })}
-                                  className="w-[88px] text-xs border border-brand-gray rounded px-1 py-0.5"
-                                  placeholder="дд.мм.гг"
-                                />
-                                <button
-                                  onClick={() => applyRateDraft(resource.id)}
-                                  className="px-2 py-0.5 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
-                                >
-                                  Обновить
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-2 py-1 text-right">{formatHoursValue(metrics.totalHours)}</td>
-                          <td className="px-2 py-1 text-right">{formatMoney(metrics.totalCost)}</td>
-                          <td className="px-2 py-1 text-right">{formatHoursValue(metrics.intervalHours)}</td>
-                          <td className="px-2 py-1 text-right">{formatMoney(metrics.intervalCost)}</td>
-                          <td className="px-2 py-1 text-right">{formatMoney(metrics.intervalPaid)}</td>
-                          <td className={`px-2 py-1 text-right ${deltaClass}`}>
-                            {formatMoney(metrics.intervalDelta)}
-                            <span className="ml-1 text-[9px] text-brand-black/50">{deltaLabel}</span>
-                          </td>
-                          <td className="px-2 py-1">
-                            <div className="flex items-center gap-1">
-                              <ResponsiveInput
-                                type="number"
-                                min="0"
-                                step="50"
-                                value={paymentDraft?.amount || ""}
-                                onChange={(e) => updatePaymentDraft(resource.id, { amount: e.target.value })}
-                                className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
-                                placeholder="Сумма"
-                              />
-                              <ResponsiveInput
-                                type="text"
-                                inputMode="numeric"
-                                value={paymentDraft?.date || formatShortDateWithYear(new Date())}
-                                onChange={(e) => updatePaymentDraft(resource.id, { date: e.target.value })}
-                                className="w-[88px] text-xs border border-brand-gray rounded px-1 py-0.5"
-                                placeholder="дд.мм.гг"
-                              />
-                              <button
-                                onClick={() => applyPaymentDraft(resource.id)}
-                                className="px-2 py-0.5 text-[10px] border border-brand-gray rounded hover:bg-brand-gray/20"
-                              >
-                                + Выплата
-                              </button>
-                            </div>
-                          </td>
-                          <td className="px-2 py-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                onClick={() => setExpandedResourceId(isExpanded ? null : resource.id)}
-                                className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                              >
-                                {isExpanded ? "Скрыть" : "Календарь"}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setResourceHistoryOpen(
-                                    openHistoryType === "load"
-                                      ? null
-                                      : { resourceId: resource.id, type: "load" }
-                                  );
-                                }}
-                                className={`text-[10px] ${
-                                  openHistoryType === "load"
-                                    ? "text-brand-black"
-                                    : "text-brand-black/60 hover:text-brand-black"
-                                }`}
-                              >
-                                История загрузки
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setResourceHistoryOpen(
-                                    openHistoryType === "rate"
-                                      ? null
-                                      : { resourceId: resource.id, type: "rate" }
-                                  );
-                                }}
-                                className={`text-[10px] ${
-                                  openHistoryType === "rate"
-                                    ? "text-brand-black"
-                                    : "text-brand-black/60 hover:text-brand-black"
-                                }`}
-                              >
-                                История ставок
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setResourceHistoryOpen(
-                                    openHistoryType === "payment"
-                                      ? null
-                                      : { resourceId: resource.id, type: "payment" }
-                                  );
-                                }}
-                                className={`text-[10px] ${
-                                  openHistoryType === "payment"
-                                    ? "text-brand-black"
-                                    : "text-brand-black/60 hover:text-brand-black"
-                                }`}
-                              >
-                                История выплат
-                              </button>
-                              <button
-                                onClick={() => void openResourceDeletion(resource.id)}
-                                className="text-[10px] text-red-500 hover:text-red-600"
-                              >
-                                Удалить
-                              </button>
-                            </div>
+                              Ещё
+                            </button>
                           </td>
                         </tr>
                         {isExpanded && (
+                          <tr id={`team-editor-${resource.id}`} data-testid="team-editor-row">
+                            <td colSpan={7} className="border-b border-brand-gray/40 bg-surface-muted/35 px-3 py-3">
+                              <div className="grid min-w-[1060px] grid-cols-[minmax(330px,1.4fr)_minmax(220px,1fr)_minmax(220px,1fr)_minmax(250px,1.1fr)] gap-3">
+                                <section aria-label="Данные сотрудника" className="rounded border border-brand-gray/60 bg-white p-2">
+                                  <div className="mb-2 text-[10px] font-semibold text-brand-black/70">Сотрудник</div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <ResponsiveInput
+                                      type="text"
+                                      value={resource.firstName}
+                                      onChange={(e) => updateResource(resource.id, { firstName: e.target.value })}
+                                      className="w-24 rounded border border-brand-gray px-2 py-1 text-xs"
+                                      aria-label={`Имя сотрудника ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <ResponsiveInput
+                                      type="text"
+                                      value={resource.lastName}
+                                      onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
+                                      className="w-28 rounded border border-brand-gray px-2 py-1 text-xs"
+                                      aria-label={`Фамилия сотрудника ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <ColorPalettePicker
+                                      value={resource.color}
+                                      onChange={(nextColor) => updateResource(resource.id, { color: nextColor })}
+                                      ariaLabel={`Изменить цвет сотрудника ${getResourceDisplayName(resource)}`}
+                                      title="Цвет"
+                                      className="flex-shrink-0"
+                                      triggerClassName="h-7 w-7 rounded"
+                                      swatchClassName="h-4 w-4 rounded-[4px]"
+                                    />
+                                    <ResponsiveInput
+                                      type="text"
+                                      value={resource.nickname || ""}
+                                      onChange={(e) => updateResource(resource.id, { nickname: e.target.value })}
+                                      className="w-32 rounded border border-brand-gray px-2 py-1 text-xs"
+                                      placeholder="Time Doctor"
+                                      aria-label={`Time Doctor сотрудника ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <ResponsiveInput
+                                      type="text"
+                                      value={resource.telegramTag || ""}
+                                      onChange={(e) => updateResource(resource.id, { telegramTag: e.target.value })}
+                                      className="w-32 rounded border border-brand-gray px-2 py-1 text-xs"
+                                      placeholder="@telegram"
+                                      aria-label={`Telegram сотрудника ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <select
+                                      value={resource.roleId || ""}
+                                      onChange={(e) => updateResource(resource.id, { roleId: e.target.value || null })}
+                                      className="rounded border border-brand-gray px-2 py-1 text-xs"
+                                      aria-label={`Роль сотрудника ${getResourceDisplayName(resource)}`}
+                                    >
+                                      <option value="">Без роли</option>
+                                      {roles
+                                        .slice()
+                                        .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                        .map(role => (
+                                          <option key={role.id} value={role.id}>
+                                            {role.name}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  </div>
+                                </section>
+                                <section aria-label="Редактор загрузки" className="rounded border border-brand-gray/60 bg-white p-2">
+                                  <div className="mb-2 text-[10px] text-brand-black/60">
+                                    Загрузка · <span className="font-semibold text-brand-black">{formatLoadValue(currentLoad)} ч/нед</span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <ResponsiveInput
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={loadDraft?.load || ""}
+                                      onChange={(e) => updateLoadDraft(resource.id, { load: e.target.value })}
+                                      className="w-20 rounded border border-brand-gray px-1 py-1 text-xs"
+                                      placeholder="Новая"
+                                      aria-label={`Новая загрузка ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <ResponsiveInput
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={loadDraft?.date || formatShortDateWithYear(new Date())}
+                                      onChange={(e) => updateLoadDraft(resource.id, { date: e.target.value })}
+                                      className="w-[88px] rounded border border-brand-gray px-1 py-1 text-xs"
+                                      placeholder="дд.мм.гг"
+                                      aria-label={`Дата загрузки ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => applyLoadDraft(resource.id)}
+                                      className="min-h-7 rounded border border-brand-yellow/60 px-2 text-[10px] hover:bg-brand-yellow/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+                                    >
+                                      Обновить
+                                    </button>
+                                  </div>
+                                </section>
+                                <section aria-label="Редактор ставки" className="rounded border border-brand-gray/60 bg-white p-2">
+                                  <div className="mb-2 text-[10px] text-brand-black/60">
+                                    Ставка · <span className="font-semibold text-brand-black">{formatMoney(currentRate)}/ч</span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <ResponsiveInput
+                                      type="number"
+                                      min="0"
+                                      step="50"
+                                      value={rateDraft?.rate || ""}
+                                      onChange={(e) => updateRateDraft(resource.id, { rate: e.target.value })}
+                                      className="w-20 rounded border border-brand-gray px-1 py-1 text-xs"
+                                      placeholder="Новая"
+                                      aria-label={`Новая ставка ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <ResponsiveInput
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={rateDraft?.date || formatShortDateWithYear(new Date())}
+                                      onChange={(e) => updateRateDraft(resource.id, { date: e.target.value })}
+                                      className="w-[88px] rounded border border-brand-gray px-1 py-1 text-xs"
+                                      placeholder="дд.мм.гг"
+                                      aria-label={`Дата ставки ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => applyRateDraft(resource.id)}
+                                      className="min-h-7 rounded border border-brand-yellow/60 px-2 text-[10px] hover:bg-brand-yellow/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+                                    >
+                                      Обновить
+                                    </button>
+                                  </div>
+                                </section>
+                                <section aria-label="Редактор выплаты" className="rounded border border-brand-gray/60 bg-white p-2">
+                                  <div className="mb-2 text-[10px] text-brand-black/60">
+                                    Новая выплата · <span className="font-semibold text-brand-black">{formatMoney(metrics.intervalPaid)} за интервал</span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <ResponsiveInput
+                                      type="number"
+                                      min="0"
+                                      step="50"
+                                      value={paymentDraft?.amount || ""}
+                                      onChange={(e) => updatePaymentDraft(resource.id, { amount: e.target.value })}
+                                      className="w-20 rounded border border-brand-gray px-1 py-1 text-xs"
+                                      placeholder="Сумма"
+                                      aria-label={`Сумма выплаты ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <ResponsiveInput
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={paymentDraft?.date || formatShortDateWithYear(new Date())}
+                                      onChange={(e) => updatePaymentDraft(resource.id, { date: e.target.value })}
+                                      className="w-[88px] rounded border border-brand-gray px-1 py-1 text-xs"
+                                      placeholder="дд.мм.гг"
+                                      aria-label={`Дата выплаты ${getResourceDisplayName(resource)}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => applyPaymentDraft(resource.id)}
+                                      className="min-h-7 rounded border border-brand-gray px-2 text-[10px] hover:bg-brand-gray/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+                                    >
+                                      + Выплата
+                                    </button>
+                                  </div>
+                                </section>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {isActionMenuOpen && (
+                          <tr id={`team-actions-${resource.id}`} data-testid="team-actions-row">
+                            <td colSpan={7} className="border-b border-brand-gray/40 bg-white px-3 py-2">
+                              <div
+                                className="flex min-w-[900px] flex-wrap items-center gap-x-4 gap-y-2"
+                                aria-label={`Дополнительные действия для ${getResourceDisplayName(resource)}`}
+                              >
+                                <button
+                                  type="button"
+                                  aria-controls={`team-editor-${resource.id}`}
+                                  aria-expanded={isExpanded}
+                                  onClick={() => {
+                                    setExpandedResourceId(isExpanded ? null : resource.id);
+                                    setResourceCalendarOpenId(null);
+                                    setResourceHistoryOpen(null);
+                                  }}
+                                  className="text-[10px] font-medium text-brand-black/65 hover:text-brand-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+                                >
+                                  {isExpanded ? "Скрыть правки" : "Изменить"}
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-expanded={isCalendarOpen}
+                                  onClick={() => {
+                                    setExpandedResourceId(null);
+                                    setResourceCalendarOpenId(isCalendarOpen ? null : resource.id);
+                                    setResourceHistoryOpen(null);
+                                  }}
+                                  className="text-[10px] font-medium text-brand-black/65 hover:text-brand-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+                                >
+                                  Календарь
+                                </button>
+                                {(["load", "rate", "payment"] as const).map(historyType => {
+                                  const historyLabel =
+                                    historyType === "load"
+                                      ? "История загрузки"
+                                      : historyType === "rate"
+                                        ? "История ставок"
+                                        : "История выплат";
+                                  return (
+                                    <button
+                                      key={historyType}
+                                      type="button"
+                                      aria-expanded={openHistoryType === historyType}
+                                      onClick={() => {
+                                        setExpandedResourceId(null);
+                                        setResourceHistoryOpen(
+                                          openHistoryType === historyType
+                                            ? null
+                                            : { resourceId: resource.id, type: historyType }
+                                        );
+                                        setResourceCalendarOpenId(null);
+                                      }}
+                                      className="text-[10px] font-medium text-brand-black/65 hover:text-brand-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+                                    >
+                                      {historyLabel}
+                                    </button>
+                                  );
+                                })}
+                                <label className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[10px] font-medium text-brand-black/65">
+                                  <input
+                                    type="checkbox"
+                                    checked={resource.isActive !== false}
+                                    onChange={(e) => updateResource(resource.id, { isActive: e.target.checked })}
+                                    className="h-3 w-3 cursor-pointer"
+                                    aria-label={`Активность сотрудника ${getResourceDisplayName(resource)}`}
+                                  />
+                                  Активен
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    closeResourceActionPanels();
+                                    void openResourceDeletion(resource.id);
+                                  }}
+                                  className="text-[10px] font-medium text-red-500 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
+                                >
+                                  Удалить
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {isCalendarOpen && (
                           <tr>
-                            <td colSpan={15} className="px-2 py-3 border-t border-brand-gray/40">
+                            <td colSpan={7} className="px-2 py-3 border-t border-brand-gray/40">
                               <div className="flex items-center gap-2">
                                 <span className="text-[10px] text-brand-black/60">Часы/день</span>
                                 <span className="text-[10px] font-semibold text-brand-black">
@@ -25245,7 +25370,7 @@ function ProjectApp() {
                         )}
                         {openHistoryType && (
                           <tr>
-                            <td colSpan={15} className="px-2 py-3 border-t border-brand-gray/40">
+                            <td colSpan={7} className="px-2 py-3 border-t border-brand-gray/40">
                               {(() => {
                                 if (openHistoryType === "load") {
                                   const entries = resourceLoadsByResource.get(resource.id) || [];
@@ -25562,7 +25687,7 @@ function ProjectApp() {
                   })}
                   {resources.length === 0 && (
                     <tr>
-                      <td colSpan={15} className="px-3 py-4 text-center text-brand-black/40">
+                      <td colSpan={7} className="px-3 py-4 text-center text-brand-black/40">
                         Добавьте сотрудников для назначения
                       </td>
                     </tr>

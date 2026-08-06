@@ -60,4 +60,18 @@ describe("resource safety review decision model", () => {
     expect(prompt).toContain("/gant/design-review/resource-safety/");
     expect(prompt).toContain("остановись перед production apply");
   });
+
+  it("captures payment interval and sticky table choices without changing data scope", () => {
+    const selection = createDefaultResourceSafetyReviewSelection();
+    selection.enabledItemIds = ["team-payment-interval-clarity", "team-table-sticky-header"];
+    selection.optionByItemId["team-payment-interval-clarity"] = "project-start-through-today";
+    selection.optionByItemId["team-table-sticky-header"] = "sticky-table-head";
+
+    const prompt = buildResourceSafetyReviewPrompt(selection);
+
+    expect(prompt).toContain("Выплаты за интервал не выглядят потерянными — С начала проекта по сегодня");
+    expect(prompt).toContain("Заголовки команды остаются видимыми при прокрутке — Sticky-шапка в текущем скролле");
+    expect(prompt).toContain("Не изменяй production-данные");
+    expect(prompt).not.toContain("Выключенные строки не создают сотрудников");
+  });
 });
