@@ -265,4 +265,85 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
       false
     );
   });
+
+  it("scopes authenticated view state, cache, ETag, and receipts by normalized user on both mounts", async () => {
+    const authService = {
+      enabled: true,
+      login: (_req, res) => res.status(405).end(),
+      session: (_req, res) => res.status(405).end(),
+      logout: (_req, res) => res.status(405).end(),
+      requireSession: (req, res, next) => {
+        const username = req.headers["x-test-user"];
+        if (typeof username !== "string" || !username.trim()) {
+          res.status(401).json({ error: "unauthorized" });
+          return;
+        }
+        req.auth = { username };
+        next();
+      },
+    };
+    const authenticatedServer = createApp({
+      authService,
+      frontendOrigin: "http://127.0.0.1",
+    }).listen(0);
+    const address = authenticatedServer.address();
+    assert(address && typeof address === "object" && typeof address.port === "number");
+    const authenticatedBaseUrl = `http://127.0.0.1:${address.port}`;
+    const request = (route, username, init = {}) =>
+      fetch(`${authenticatedBaseUrl}${route}`, {
+        ...init,
+        headers: {
+          "x-test-user": username,
+          ...(init.body ? { "content-type": "application/json" } : {}),
+          ...(init.headers || {}),
+        },
+      });
+
+    try {
+      const aliceInitial = await request("/api/state?projectId=qa-contracts", " Alice ");
+      const bobInitial = await request("/gant/api/state?projectId=qa-contracts", "bob");
+      assert.equal(aliceInitial.status, 200);
+      assert.equal(bobInitial.status, 200);
+      assert.notEqual(aliceInitial.headers.get("etag"), bobInitial.headers.get("etag"));
+      const initialBody = await aliceInitial.json();
+
+      const writeView = async (mount, username, activeTab) => {
+        const response = await request(`${mount}/state?projectId=qa-contracts`, username, {
+          method: "PATCH",
+          body: JSON.stringify({
+            write: {
+              changeId: "same-browser-change-id",
+              baseProjectRevision: initialBody.revision.projectRevision,
+              baseViewRevision: 999,
+            },
+            project: {
+              name: "Route parity",
+              startDate: "2026-07-01T00:00:00.000Z",
+              viewState: { activeTab, dictTab: "roles" },
+            },
+            changes: {},
+          }),
+        });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+
+      const aliceAck = await writeView("/api", "ALICE", "analytics");
+      const bobAck = await writeView("/gant/api", " Bob ", "budget");
+      assert.equal(aliceAck.viewRevision, 1);
+      assert.equal(bobAck.viewRevision, 1);
+
+      const aliceAfter = await request("/gant/api/state?projectId=qa-contracts", "alice");
+      const aliceEtag = aliceAfter.headers.get("etag");
+      assert.equal((await aliceAfter.json()).viewState.activeTab, "analytics");
+
+      const bobWithAliceEtag = await request("/api/state?projectId=qa-contracts", "bob", {
+        headers: { "if-none-match": aliceEtag },
+      });
+      assert.equal(bobWithAliceEtag.status, 200);
+      assert.equal((await bobWithAliceEtag.json()).viewState.activeTab, "budget");
+    } finally {
+      await new Promise((resolve) => authenticatedServer.close(resolve));
+    }
+  });
 });

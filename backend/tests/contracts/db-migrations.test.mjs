@@ -16,6 +16,7 @@ const PERIOD_PLAN_VERSIONS_MIGRATION_ID = "20260312_period_plan_versions";
 const PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID = "20260324_plan_baselines_project_scope_repair";
 const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
 const PROJECTS_VIEW_STATE_MIGRATION_ID = "20260313_projects_view_state";
+const PROJECT_USER_VIEWS_MIGRATION_ID = "20260805_project_user_views";
 const RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID = "20260316_resources_telegram_tag_repair";
 const PROJECTS_REPORTING_TIMEZONE_MIGRATION_ID = "20260518_projects_reporting_timezone";
 const ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID = "20260723_assignments_actual_provenance";
@@ -304,6 +305,32 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_VIEW_STATE_MIGRATION_ID);
       assert.ok(projectsViewStateMigrationRow, "projects_view_state migration should be marked as applied");
+
+      const projectUserViewsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECT_USER_VIEWS_MIGRATION_ID);
+      assert.ok(projectUserViewsMigrationRow, "project_user_views migration should be marked as applied");
+      const projectUserViewColumns = db.prepare("PRAGMA table_info(project_user_views)").all();
+      assert.deepEqual(
+        projectUserViewColumns.map((column) => column.name),
+        ["project_id", "principal_key", "view_state", "view_revision", "updated_at"],
+      );
+      assert.deepEqual(
+        projectUserViewColumns
+          .filter((column) => Number(column.pk) > 0)
+          .sort((left, right) => Number(left.pk) - Number(right.pk))
+          .map((column) => column.name),
+        ["project_id", "principal_key"],
+      );
+      const receiptColumns = db.prepare("PRAGMA table_info(project_write_receipts)").all();
+      assert.ok(receiptColumns.some((column) => column.name === "principal_key"));
+      assert.deepEqual(
+        receiptColumns
+          .filter((column) => Number(column.pk) > 0)
+          .sort((left, right) => Number(left.pk) - Number(right.pk))
+          .map((column) => column.name),
+        ["project_id", "principal_key", "change_id"],
+      );
 
       const resourcesTelegramTagRepairMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")

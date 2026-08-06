@@ -34,6 +34,8 @@ export type PersistedProjectViewState = {
   ganttResourceFilterImplicitAll: boolean;
   ganttIncludeUnassigned: boolean;
   taskViewShowCompleted: boolean;
+  collapsedGroupIds: string[];
+  collapsedTopLevelEpicIds: string[];
   timelineSortMode: TimelineSortMode;
   ganttPresentationMode: GanttPresentationMode;
   ganttTimelineScale: GanttTimelineScale;
@@ -161,6 +163,9 @@ const normalizeStringArray = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
     : [];
+
+const normalizeUniqueStringArray = (value: unknown): string[] =>
+  Array.from(new Set(normalizeStringArray(value).map((item) => item.trim()).filter(Boolean)));
 
 const normalizeBooleanRecord = (value: unknown): Record<string, boolean> => {
   if (!value || typeof value !== "object") return {};
@@ -297,6 +302,8 @@ export const createDefaultPersistedProjectViewState = (
     ganttResourceFilterImplicitAll: true,
     ganttIncludeUnassigned: false,
     taskViewShowCompleted: true,
+    collapsedGroupIds: [],
+    collapsedTopLevelEpicIds: [],
     timelineSortMode: "gantt",
     ganttPresentationMode: "grouped",
     ganttTimelineScale: "day",
@@ -378,6 +385,8 @@ export const normalizePersistedProjectViewState = (
       typeof record.taskViewShowCompleted === "boolean"
         ? record.taskViewShowCompleted
         : fallback.taskViewShowCompleted,
+    collapsedGroupIds: normalizeUniqueStringArray(record.collapsedGroupIds),
+    collapsedTopLevelEpicIds: normalizeUniqueStringArray(record.collapsedTopLevelEpicIds),
     timelineSortMode: normalizeTimelineSortMode(record.timelineSortMode, fallback.timelineSortMode),
     ganttPresentationMode: VALID_GANTT_PRESENTATION_MODES.has(record.ganttPresentationMode as GanttPresentationMode)
       ? (record.ganttPresentationMode as GanttPresentationMode)
@@ -463,6 +472,36 @@ export const normalizePersistedProjectViewState = (
       ? (record.comparisonTopMetric as TopMetric)
       : fallback.comparisonTopMetric,
     comparisonExpandedRoleRows: normalizeBooleanRecord(record.comparisonExpandedRoleRows),
+  };
+};
+
+type ProjectCollapseSnapshot = {
+  groups: Array<{ id: string; isCollapsed: boolean }>;
+  tasksData: Array<{
+    id: string;
+    isCollapsed: boolean;
+    isParent: boolean;
+    level: number;
+  }>;
+};
+
+export const applyPersistedProjectCollapseState = <T extends ProjectCollapseSnapshot>(
+  snapshot: T,
+  viewState: Pick<PersistedProjectViewState, "collapsedGroupIds" | "collapsedTopLevelEpicIds">
+): T => {
+  const collapsedGroupIds = new Set(viewState.collapsedGroupIds);
+  const collapsedTopLevelEpicIds = new Set(viewState.collapsedTopLevelEpicIds);
+  return {
+    ...snapshot,
+    groups: snapshot.groups.map((group) => ({
+      ...group,
+      isCollapsed: collapsedGroupIds.has(group.id),
+    })),
+    tasksData: snapshot.tasksData.map((task) =>
+      task.isParent && task.level === 0
+        ? { ...task, isCollapsed: collapsedTopLevelEpicIds.has(task.id) }
+        : task
+    ),
   };
 };
 

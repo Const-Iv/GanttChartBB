@@ -210,6 +210,48 @@ describe("applyProjectChanges no-op guard", () => {
     });
   });
 
+  it("keeps stale view-only writes isolated by normalized authenticated principal", () => {
+    const fixture = createRevisionFixture("principal-view-isolation");
+    const beforeMetadata = getProjectStateMetadata(fixture.fixtureProjectId, "Alice");
+
+    const writeView = (principal, activeTab, index) =>
+      applyProjectChanges(
+        {
+          write: {
+            changeId: `shared-view-action-${index}`,
+            baseProjectRevision: beforeMetadata.projectRevision,
+            baseViewRevision: 999,
+          },
+          project: {
+            name: fixture.state.projectName,
+            startDate: fixture.state.projectStartDate,
+            viewState: { ...baseViewState, activeTab, actionIndex: index },
+          },
+          changes: {},
+        },
+        fixture.fixtureProjectId,
+        principal
+      );
+
+    ["analytics", "budget", "planning"].forEach((activeTab, index) => {
+      const acknowledgment = writeView(" Alice ", activeTab, index + 1);
+      assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision);
+      assert.equal(acknowledgment.viewRevision, index + 1);
+    });
+    ["team", "dict", "scenarios"].forEach((activeTab, index) => {
+      const acknowledgment = writeView("BOB", activeTab, index + 1);
+      assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision);
+      assert.equal(acknowledgment.viewRevision, index + 1);
+    });
+
+    assert.equal(loadProjectViewState(fixture.fixtureProjectId, "alice").activeTab, "planning");
+    assert.equal(loadProjectViewState(fixture.fixtureProjectId, " bob ").activeTab, "scenarios");
+    assert.equal(loadProjectViewState(fixture.fixtureProjectId).activeTab, "gantt");
+    assert.equal(getProjectStateMetadata(fixture.fixtureProjectId, "ALICE").viewRevision, 3);
+    assert.equal(getProjectStateMetadata(fixture.fixtureProjectId, "bob").viewRevision, 3);
+    assert.equal(getProject().updatedAt, fixedUpdatedAt);
+  });
+
   it("rejects a stale business revision and accepts the current revision once", () => {
     const beforeMetadata = getProjectStateMetadata(projectId);
     const stalePayload = {
@@ -329,10 +371,96 @@ describe("applyProjectChanges no-op guard", () => {
     assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
     assert.equal(afterMetadata.updatedAt, fixedUpdatedAt);
     assert.notEqual(afterMetadata.viewUpdatedAt, null);
-    assert.equal(loadProjectState(fixture.fixtureProjectId).groups[0].isCollapsed, true);
+    assert.equal(loadProjectState(fixture.fixtureProjectId).groups[0].isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedGroupIds, ["group-1"]);
 
     const replay = applyProjectChanges(payload, fixture.fixtureProjectId);
     assert.deepEqual(replay, { ...acknowledgment, replayed: true });
+  });
+
+  it("keeps explicit personal collapse arrays authoritative during a full save", () => {
+    const fixture = createRevisionFixture("full-save-explicit-collapse");
+    saveProjectState(
+      {
+        state: fixture.state,
+        viewState: {
+          ...baseViewState,
+          collapsedGroupIds: [fixture.group.id],
+          collapsedTopLevelEpicIds: [fixture.task.id],
+        },
+      },
+      fixture.fixtureProjectId,
+      "alice"
+    );
+
+    assert.equal(loadProjectState(fixture.fixtureProjectId).groups[0].isCollapsed, false);
+    assert.equal(loadProjectState(fixture.fixtureProjectId).tasksData[0].isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId, "alice"), {
+      ...baseViewState,
+      collapsedGroupIds: [fixture.group.id],
+      collapsedTopLevelEpicIds: [fixture.task.id],
+    });
+  });
+
+  it("does not replace personal view state when a full save omits viewState", () => {
+    const fixture = createRevisionFixture("full-save-without-view");
+    saveProjectState(
+      {
+        state: fixture.state,
+        viewState: { ...baseViewState, activeTab: "analytics" },
+      },
+      fixture.fixtureProjectId,
+      "alice"
+    );
+    const beforeViewMetadata = getProjectStateMetadata(fixture.fixtureProjectId, "alice");
+
+    saveProjectState({ state: fixture.state }, fixture.fixtureProjectId, "alice");
+
+    const afterViewMetadata = getProjectStateMetadata(fixture.fixtureProjectId, "alice");
+    assert.equal(loadProjectViewState(fixture.fixtureProjectId, "alice").activeTab, "analytics");
+    assert.equal(afterViewMetadata.viewRevision, beforeViewMetadata.viewRevision);
+    assert.equal(afterViewMetadata.viewUpdatedAt, beforeViewMetadata.viewUpdatedAt);
+  });
+
+  it("inherits collapse arrays when an older client sends view state without them", () => {
+    const fixture = createRevisionFixture("legacy-view-collapse-fallback");
+    applyProjectChanges(
+      buildRevisionPayload({
+        ...fixture,
+        changeId: "legacy-view-collapse-first",
+        changes: {
+          groups: { upsert: [{ ...fixture.group, isCollapsed: true }] },
+        },
+      }),
+      fixture.fixtureProjectId,
+      "alice"
+    );
+    const metadata = getProjectStateMetadata(fixture.fixtureProjectId, "alice");
+
+    applyProjectChanges(
+      {
+        write: {
+          changeId: "legacy-view-without-collapse-arrays",
+          baseProjectRevision: metadata.projectRevision,
+          baseViewRevision: metadata.viewRevision,
+        },
+        project: {
+          name: fixture.state.projectName,
+          startDate: fixture.state.projectStartDate,
+          viewState: { ...baseViewState, activeTab: "analytics" },
+        },
+        changes: {},
+      },
+      fixture.fixtureProjectId,
+      "alice"
+    );
+
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId, "alice"), {
+      ...baseViewState,
+      activeTab: "analytics",
+      collapsedGroupIds: [fixture.group.id],
+      collapsedTopLevelEpicIds: [],
+    });
   });
 
   it("rejects stale business data hidden inside a collapse upsert", () => {
@@ -367,6 +495,7 @@ describe("applyProjectChanges no-op guard", () => {
     const savedGroup = loadProjectState(fixture.fixtureProjectId).groups[0];
     assert.equal(savedGroup.name, "Current group name");
     assert.equal(savedGroup.isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedGroupIds ?? [], []);
   });
 
   it("classifies a top-level epic collapse-only upsert as a view change", () => {
@@ -388,29 +517,28 @@ describe("applyProjectChanges no-op guard", () => {
     assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
     assert.equal(afterMetadata.updatedAt, fixedUpdatedAt);
     assert.notEqual(afterMetadata.viewUpdatedAt, null);
-    assert.equal(loadProjectState(fixture.fixtureProjectId).tasksData[0].isCollapsed, true);
+    assert.equal(loadProjectState(fixture.fixtureProjectId).tasksData[0].isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedTopLevelEpicIds, ["epic-1"]);
   });
 
-  it("rejects a stale view revision for a collapse-only upsert", () => {
+  it("accepts a stale view revision for a collapse-only upsert", () => {
     const fixture = createRevisionFixture("stale-view");
     const beforeMetadata = getProjectStateMetadata(fixture.fixtureProjectId);
-    assert.throws(
-      () =>
-        applyProjectChanges(
-          buildRevisionPayload({
-            ...fixture,
-            changeId: "stale-view-collapse",
-            baseViewRevision: beforeMetadata.viewRevision + 1,
-            changes: {
-              groups: { upsert: [{ ...fixture.group, isCollapsed: true }] },
-            },
-          }),
-          fixture.fixtureProjectId
-        ),
-      (error) => error?.code === "VIEW_REVISION_CONFLICT"
+    const acknowledgment = applyProjectChanges(
+      buildRevisionPayload({
+        ...fixture,
+        changeId: "stale-view-collapse",
+        baseViewRevision: beforeMetadata.viewRevision + 1,
+        changes: {
+          groups: { upsert: [{ ...fixture.group, isCollapsed: true }] },
+        },
+      }),
+      fixture.fixtureProjectId
     );
-    assert.deepEqual(getProjectStateMetadata(fixture.fixtureProjectId), beforeMetadata);
+    assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision);
+    assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
     assert.equal(loadProjectState(fixture.fixtureProjectId).groups[0].isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedGroupIds, ["group-1"]);
   });
 
   it("increments the view revision once for a combined group and epic collapse", () => {
@@ -431,8 +559,13 @@ describe("applyProjectChanges no-op guard", () => {
     const savedState = loadProjectState(fixture.fixtureProjectId);
     assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision);
     assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
-    assert.equal(savedState.groups[0].isCollapsed, true);
-    assert.equal(savedState.tasksData[0].isCollapsed, true);
+    assert.equal(savedState.groups[0].isCollapsed, false);
+    assert.equal(savedState.tasksData[0].isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId), {
+      ...baseViewState,
+      collapsedGroupIds: ["group-1"],
+      collapsedTopLevelEpicIds: ["epic-1"],
+    });
   });
 
   it("increments both revisions for a mixed collapse and business change", () => {
@@ -458,7 +591,8 @@ describe("applyProjectChanges no-op guard", () => {
     assert.notEqual(afterMetadata.viewUpdatedAt, null);
     const savedGroup = loadProjectState(fixture.fixtureProjectId).groups[0];
     assert.equal(savedGroup.name, "Renamed group");
-    assert.equal(savedGroup.isCollapsed, true);
+    assert.equal(savedGroup.isCollapsed, false);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedGroupIds, ["group-1"]);
   });
 
   it("uses the final repeated upsert state and keeps an identical result as a no-op", () => {
@@ -524,8 +658,54 @@ describe("applyProjectChanges no-op guard", () => {
     assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision + 1);
     assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
     assert.deepEqual(loadProjectState(fixture.fixtureProjectId).groups, [
-      { ...secondGroup, isCollapsed: true },
+      { ...secondGroup, isCollapsed: false },
     ]);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedGroupIds, ["group-2"]);
+  });
+
+  it("cleans deleted collapse ids for every principal before an id can be reused", () => {
+    const fixture = createRevisionFixture("cross-principal-collapse-cleanup");
+    const collapseFor = (principal, changeId) =>
+      applyProjectChanges(
+        buildRevisionPayload({
+          ...fixture,
+          changeId,
+          changes: {
+            groups: { upsert: [{ ...fixture.group, isCollapsed: true }] },
+            tasks: { upsert: [{ ...fixture.task, isCollapsed: true }] },
+          },
+        }),
+        fixture.fixtureProjectId,
+        principal
+      );
+
+    collapseFor("alice", "collapse-before-delete-alice");
+    collapseFor("bob", "collapse-before-delete-bob");
+    const bobBeforeDelete = getProjectStateMetadata(fixture.fixtureProjectId, "bob");
+    const businessMetadata = getProjectStateMetadata(fixture.fixtureProjectId, "alice");
+
+    applyProjectChanges(
+      buildRevisionPayload({
+        ...fixture,
+        changeId: "delete-collapsed-entities",
+        baseProjectRevision: businessMetadata.projectRevision,
+        changes: {
+          groups: { delete: [fixture.group.id] },
+          tasks: { delete: [fixture.task.id] },
+        },
+      }),
+      fixture.fixtureProjectId,
+      "alice"
+    );
+
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId, "alice").collapsedGroupIds, []);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId, "alice").collapsedTopLevelEpicIds, []);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId, "bob").collapsedGroupIds, []);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId, "bob").collapsedTopLevelEpicIds, []);
+    assert.equal(
+      getProjectStateMetadata(fixture.fixtureProjectId, "bob").viewRevision,
+      bobBeforeDelete.viewRevision + 1
+    );
   });
 
   it("keeps ambiguous task and delete-plus-upsert operations on the business fail-safe path", () => {
@@ -547,6 +727,7 @@ describe("applyProjectChanges no-op guard", () => {
     );
     assert.equal(taskAcknowledgment.projectRevision, beforeTaskMetadata.projectRevision + 1);
     assert.equal(taskAcknowledgment.viewRevision, beforeTaskMetadata.viewRevision);
+    assert.equal(loadProjectState(fixture.fixtureProjectId).tasksData[0].isCollapsed, true);
 
     const beforeDeleteMetadata = getProjectStateMetadata(fixture.fixtureProjectId);
     const deleteAcknowledgment = applyProjectChanges(
@@ -590,6 +771,7 @@ describe("applyProjectChanges no-op guard", () => {
     );
 
     assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision + 1);
-    assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision);
+    assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
+    assert.deepEqual(loadProjectViewState(fixture.fixtureProjectId).collapsedGroupIds, ["group-missing"]);
   });
 });

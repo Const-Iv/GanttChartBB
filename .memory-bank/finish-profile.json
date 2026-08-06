@@ -10,5 +10,12 @@
       "required": true,
       "exact": true
     }
+  ],
+  "disposableLocalOnlyPaths": [
+    {
+      "path": "_bmad-output",
+      "exact": true,
+      "reason": "BMAD artifacts are worktree-local execution scratch and are not a source of truth."
+    }
   ]
 }

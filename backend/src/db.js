@@ -49,6 +49,7 @@ const DB_STRICT_SCHEMA = parseBooleanEnv(process.env.DB_STRICT_SCHEMA, isProduct
 const SCHEMA_MIGRATIONS_TABLE = "schema_migrations";
 
 const DEFAULT_PROJECT_ID = "default";
+const LOCAL_PROJECT_VIEW_PRINCIPAL = "system:local";
 const DEFAULT_PROJECT_REPORTING_TIMEZONE = "Indian/Antananarivo";
 const SAVED_STATE_ORDINARY_LIMIT = 20;
 const SAVED_STATE_PINNED_LIMIT = 10;
@@ -61,6 +62,11 @@ const normalizeProjectReportingTimezone = (value) =>
 const resolveProjectId = (projectId) => {
   const normalized = typeof projectId === "string" ? projectId.trim() : "";
   return normalized || DEFAULT_PROJECT_ID;
+};
+
+const normalizeProjectViewPrincipal = (username) => {
+  const normalized = typeof username === "string" ? username.trim().toLowerCase() : "";
+  return normalized ? `user:${normalized}` : LOCAL_PROJECT_VIEW_PRINCIPAL;
 };
 
 const normalizeDateString = (value) => {
@@ -1268,6 +1274,12 @@ const applyTaskCompletionCountableMigration = () => {
       "ALTER TABLE task_completion_events ADD COLUMN is_countable INTEGER NOT NULL DEFAULT 1"
     ).run();
   }
+  const taskColumnNames = new Set(
+    db.prepare("PRAGMA table_info(tasks)").all().map((column) => column.name)
+  );
+  if (!["project_id", "id", "is_parent"].every((column) => taskColumnNames.has(column))) {
+    return;
+  }
   db.exec(`
     UPDATE task_completion_events
     SET is_countable = 0
@@ -1408,6 +1420,63 @@ const applyProjectWriteRevisionsMigration = () => {
     );
     CREATE INDEX IF NOT EXISTS idx_project_write_receipts_created
       ON project_write_receipts(project_id, created_at DESC);
+  `);
+};
+
+const applyProjectUserViewsMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS project_user_views (
+      project_id TEXT NOT NULL,
+      principal_key TEXT NOT NULL,
+      view_state TEXT NOT NULL DEFAULT 'null',
+      view_revision INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT,
+      PRIMARY KEY (project_id, principal_key),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+  `);
+
+  const receiptColumns = db.prepare("PRAGMA table_info(project_write_receipts)").all();
+  if (receiptColumns.length === 0) {
+    db.exec(`
+      CREATE TABLE project_write_receipts (
+        project_id TEXT NOT NULL,
+        principal_key TEXT NOT NULL,
+        change_id TEXT NOT NULL,
+        business_revision INTEGER NOT NULL,
+        view_revision INTEGER NOT NULL,
+        applied INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, principal_key, change_id)
+      );
+    `);
+  } else if (!receiptColumns.some((column) => column.name === "principal_key")) {
+    db.exec(`
+      DROP INDEX IF EXISTS idx_project_write_receipts_created;
+      ALTER TABLE project_write_receipts RENAME TO project_write_receipts_legacy_principal;
+      CREATE TABLE project_write_receipts (
+        project_id TEXT NOT NULL,
+        principal_key TEXT NOT NULL,
+        change_id TEXT NOT NULL,
+        business_revision INTEGER NOT NULL,
+        view_revision INTEGER NOT NULL,
+        applied INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, principal_key, change_id)
+      );
+      INSERT INTO project_write_receipts (
+        project_id, principal_key, change_id, business_revision, view_revision, applied, created_at
+      )
+      SELECT project_id, '${LOCAL_PROJECT_VIEW_PRINCIPAL}', change_id,
+             business_revision, view_revision, applied, created_at
+      FROM project_write_receipts_legacy_principal;
+      DROP TABLE project_write_receipts_legacy_principal;
+    `);
+  }
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_project_write_receipts_created
+      ON project_write_receipts(project_id, principal_key, created_at DESC);
   `);
 };
 
@@ -1716,6 +1785,11 @@ const MIGRATIONS = [
     apply: applyProjectWriteRevisionsMigration,
   },
   {
+    id: "20260805_project_user_views",
+    description: "Persist project view preferences and receipts by authenticated principal",
+    apply: applyProjectUserViewsMigration,
+  },
+  {
     id: "20260723_assignments_actual_provenance",
     description: "Persist source provenance for dated actual work facts",
     apply: applyAssignmentsActualProvenanceMigration,
@@ -1995,20 +2069,35 @@ const listProjects = () => {
     }));
 };
 
-const getProjectStateMetadata = (projectId) => {
+const getProjectUserViewRow = (projectId, principal) => {
   const resolvedProjectId = resolveProjectId(projectId);
+  const principalKey = normalizeProjectViewPrincipal(principal);
+  return db
+    .prepare(
+      `SELECT view_state, view_revision, updated_at
+       FROM project_user_views
+       WHERE project_id = ? AND principal_key = ?`
+    )
+    .get(resolvedProjectId, principalKey) ?? null;
+};
+
+const getProjectStateMetadata = (projectId, principal) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const principalKey = normalizeProjectViewPrincipal(principal);
   const row = db
     .prepare(
       "SELECT id, updated_at, view_updated_at, business_revision, view_revision FROM projects WHERE id = ?"
     )
     .get(resolvedProjectId);
+  const userViewRow = row ? getProjectUserViewRow(resolvedProjectId, principal) : null;
   return {
     projectId: resolvedProjectId,
+    principalKey,
     exists: Boolean(row),
     updatedAt: row?.updated_at ?? null,
-    viewUpdatedAt: row?.view_updated_at ?? null,
+    viewUpdatedAt: userViewRow?.updated_at ?? row?.view_updated_at ?? null,
     projectRevision: Number(row?.business_revision ?? 0),
-    viewRevision: Number(row?.view_revision ?? 0),
+    viewRevision: Number(userViewRow?.view_revision ?? row?.view_revision ?? 0),
   };
 };
 
@@ -3324,21 +3413,26 @@ const clearProjectData = (projectId) => {
   });
 };
 
-const saveProjectState = (state, projectId) => {
+const saveProjectState = (state, projectId, principal) => {
   if (!state || typeof state !== "object") {
     throw new Error("Invalid state payload.");
   }
   assertProjectWritable(projectId);
 
   const resolvedProjectId = resolveProjectId(projectId);
+  const principalKey = normalizeProjectViewPrincipal(principal);
   const statePayload = isProjectSnapshotPayload(state.state) ? state.state : state;
   if (!isProjectSnapshotPayload(statePayload)) {
     throw new Error("Invalid state payload.");
   }
 
-  const viewState = isPlainObject(state) && "state" in state
+  const hasExplicitViewState =
+    isPlainObject(state) &&
+    "state" in state &&
+    Object.prototype.hasOwnProperty.call(state, "viewState");
+  const viewState = hasExplicitViewState
     ? (isPlainObject(state.viewState) ? state.viewState : null)
-    : null;
+    : loadProjectViewState(resolvedProjectId, principal);
   const projectName = String(statePayload.projectName || "Untitled project");
   const projectStartDate = normalizeDateString(statePayload.projectStartDate);
   const reportingTimezone = normalizeProjectReportingTimezone(statePayload.reportingTimezone);
@@ -3373,6 +3467,18 @@ const saveProjectState = (state, projectId) => {
   const completionEventSource = String(state?.write?.source || "state_save");
   const completionChangeId = typeof state?.write?.changeId === "string" ? state.write.changeId : null;
   const completionTimestamp = new Date().toISOString();
+  const personalizedViewState = hasExplicitViewState
+    ? applyCollapsePreferences(viewState, {}, { groups, tasksData: tasks })
+    : viewState;
+  const beforeViewMetadata = getProjectStateMetadata(resolvedProjectId, principal);
+  const beforeViewState = beforeViewMetadata.exists
+    ? loadProjectViewState(resolvedProjectId, principal)
+    : null;
+  const serializedPersonalizedViewState = toJson(personalizedViewState, null);
+  const shouldWritePersonalizedView =
+    hasExplicitViewState && toJson(beforeViewState, null) !== serializedPersonalizedViewState;
+  const nextPersonalViewRevision =
+    beforeViewMetadata.viewRevision + (shouldWritePersonalizedView ? 1 : 0);
 
   const transaction = db.transaction(() => {
     const preservedRollbackRows = db.prepare(`
@@ -3432,7 +3538,6 @@ const saveProjectState = (state, projectId) => {
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
-        view_state = excluded.view_state,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config,
@@ -3441,13 +3546,35 @@ const saveProjectState = (state, projectId) => {
       resolvedProjectId,
       projectName,
       projectStartDate,
-      toJson(viewState, null),
+      serializedPersonalizedViewState,
       toJson(weeklyProfile, null),
       toJson(weeklyReportHistory, []),
       toJson(weeklyReportLineConfig, []),
       reportingTimezone,
       new Date().toISOString()
     );
+
+    if (hasExplicitViewState) {
+      const viewTimestamp = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO project_user_views (
+          project_id, principal_key, view_state, view_revision, updated_at
+        ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(project_id, principal_key) DO UPDATE SET
+          view_state = excluded.view_state,
+          view_revision = excluded.view_revision,
+          updated_at = CASE
+            WHEN project_user_views.view_state = excluded.view_state THEN project_user_views.updated_at
+            ELSE excluded.updated_at
+          END
+      `).run(
+        resolvedProjectId,
+        principalKey,
+        serializedPersonalizedViewState,
+        nextPersonalViewRevision,
+        shouldWritePersonalizedView ? viewTimestamp : beforeViewMetadata.viewUpdatedAt
+      );
+    }
 
     clearProjectData(resolvedProjectId);
 
@@ -3461,7 +3588,7 @@ const saveProjectState = (state, projectId) => {
         group.id,
         group.name,
         group.color,
-        group.isCollapsed ? 1 : 0,
+        0,
         group.order
       );
     });
@@ -3811,7 +3938,7 @@ const saveProjectState = (state, projectId) => {
         task.parentId ?? null,
         task.isParent ? 1 : 0,
         task.isMilestone ? 1 : 0,
-        task.isCollapsed ? 1 : 0,
+        task.isParent && task.level === 0 ? 0 : task.isCollapsed ? 1 : 0,
         task.level,
         task.order,
         task.taskTypeId ?? null,
@@ -3848,7 +3975,7 @@ const saveProjectState = (state, projectId) => {
 
   transaction();
   touchProjectUpdatedAt(projectId);
-  return getProjectStateMetadata(projectId);
+  return getProjectStateMetadata(projectId, principal);
 };
 
 const PROJECT_PATCH_LOOKUP_CHUNK_SIZE = 400;
@@ -4022,7 +4149,190 @@ const classifyProjectPatchOperations = (changes, projectId) => {
   return classification;
 };
 
-const applyProjectChanges = (payload, projectId) => {
+const normalizeViewIdSet = (value) =>
+  new Set(
+    (Array.isArray(value) ? value : [])
+      .filter((item) => typeof item === "string")
+      .map((item) => item.trim())
+      .filter(Boolean)
+  );
+
+const applyCollapsePreferences = (viewState, changes, snapshot = null) => {
+  const nextViewState = isPlainObject(viewState) ? { ...viewState } : {};
+  const hadGroupPreference = Object.prototype.hasOwnProperty.call(
+    nextViewState,
+    "collapsedGroupIds"
+  );
+  const hadTaskPreference = Object.prototype.hasOwnProperty.call(
+    nextViewState,
+    "collapsedTopLevelEpicIds"
+  );
+  const collapsedGroupIds = normalizeViewIdSet(nextViewState.collapsedGroupIds);
+  const collapsedTopLevelEpicIds = normalizeViewIdSet(nextViewState.collapsedTopLevelEpicIds);
+
+  const groups = Array.isArray(snapshot?.groups)
+    ? snapshot.groups
+    : Array.isArray(changes?.groups?.upsert)
+      ? changes.groups.upsert
+      : [];
+  const tasks = Array.isArray(snapshot?.tasksData)
+    ? snapshot.tasksData
+    : Array.isArray(changes?.tasks?.upsert)
+      ? changes.tasks.upsert
+      : [];
+
+  if (snapshot && !hadGroupPreference) {
+    collapsedGroupIds.clear();
+  }
+  if (snapshot && !hadTaskPreference) {
+    collapsedTopLevelEpicIds.clear();
+  }
+
+  groups.forEach((group) => {
+    if (snapshot && hadGroupPreference) return;
+    if (!group || typeof group.id !== "string" || typeof group.isCollapsed !== "boolean") return;
+    if (group.isCollapsed) collapsedGroupIds.add(group.id);
+    else collapsedGroupIds.delete(group.id);
+  });
+  tasks.forEach((task) => {
+    if (snapshot && hadTaskPreference) return;
+    if (task && typeof task.id === "string" && (task.isParent !== true || task.level !== 0)) {
+      collapsedTopLevelEpicIds.delete(task.id);
+      return;
+    }
+    if (
+      !task ||
+      typeof task.id !== "string" ||
+      typeof task.isCollapsed !== "boolean" ||
+      task.isParent !== true ||
+      task.level !== 0
+    ) {
+      return;
+    }
+    if (task.isCollapsed) collapsedTopLevelEpicIds.add(task.id);
+    else collapsedTopLevelEpicIds.delete(task.id);
+  });
+
+  (Array.isArray(changes?.groups?.delete) ? changes.groups.delete : []).forEach((id) => {
+    if (typeof id === "string") collapsedGroupIds.delete(id);
+  });
+  (Array.isArray(changes?.tasks?.delete) ? changes.tasks.delete : []).forEach((id) => {
+    if (typeof id === "string") collapsedTopLevelEpicIds.delete(id);
+  });
+
+  if (hadGroupPreference || collapsedGroupIds.size > 0) {
+    nextViewState.collapsedGroupIds = Array.from(collapsedGroupIds).sort();
+  }
+  if (hadTaskPreference || collapsedTopLevelEpicIds.size > 0) {
+    nextViewState.collapsedTopLevelEpicIds = Array.from(collapsedTopLevelEpicIds).sort();
+  }
+  return nextViewState;
+};
+
+const applyLegacyCollapseFallback = (projectId, viewState) => {
+  const nextViewState = isPlainObject(viewState) ? { ...viewState } : {};
+  if (!Object.prototype.hasOwnProperty.call(nextViewState, "collapsedGroupIds")) {
+    nextViewState.collapsedGroupIds = db
+      .prepare("SELECT id FROM groups WHERE project_id = ? AND is_collapsed = 1 ORDER BY id")
+      .all(projectId)
+      .map((row) => row.id);
+  }
+  if (!Object.prototype.hasOwnProperty.call(nextViewState, "collapsedTopLevelEpicIds")) {
+    nextViewState.collapsedTopLevelEpicIds = db
+      .prepare(
+        `SELECT id FROM tasks
+         WHERE project_id = ? AND is_parent = 1 AND level = 0 AND is_collapsed = 1
+         ORDER BY id`
+      )
+      .all(projectId)
+      .map((row) => row.id);
+  }
+  return nextViewState;
+};
+
+const reconcileOtherProjectUserCollapsePreferences = (
+  projectId,
+  excludedPrincipalKey,
+  timestamp
+) => {
+  const validGroupIds = new Set(
+    db.prepare("SELECT id FROM groups WHERE project_id = ?").all(projectId).map((row) => row.id)
+  );
+  const validTopLevelEpicIds = new Set(
+    db
+      .prepare(
+        `SELECT id FROM tasks
+         WHERE project_id = ? AND is_parent = 1 AND level = 0`
+      )
+      .all(projectId)
+      .map((row) => row.id)
+  );
+  const reconcileViewState = (viewState) => {
+    if (!isPlainObject(viewState)) return viewState;
+    const nextViewState = { ...viewState };
+    let changed = false;
+    if (Array.isArray(viewState.collapsedGroupIds)) {
+      const nextIds = Array.from(normalizeViewIdSet(viewState.collapsedGroupIds))
+        .filter((id) => validGroupIds.has(id))
+        .sort();
+      changed ||= toJson(nextIds, []) !== toJson(viewState.collapsedGroupIds, []);
+      nextViewState.collapsedGroupIds = nextIds;
+    }
+    if (Array.isArray(viewState.collapsedTopLevelEpicIds)) {
+      const nextIds = Array.from(normalizeViewIdSet(viewState.collapsedTopLevelEpicIds))
+        .filter((id) => validTopLevelEpicIds.has(id))
+        .sort();
+      changed ||= toJson(nextIds, []) !== toJson(viewState.collapsedTopLevelEpicIds, []);
+      nextViewState.collapsedTopLevelEpicIds = nextIds;
+    }
+    return changed ? nextViewState : viewState;
+  };
+
+  const rows = db
+    .prepare(
+      `SELECT principal_key, view_state
+       FROM project_user_views
+       WHERE project_id = ? AND principal_key <> ?`
+    )
+    .all(projectId, excludedPrincipalKey);
+  const updateUserView = db.prepare(
+    `UPDATE project_user_views
+     SET view_state = ?, view_revision = view_revision + 1, updated_at = ?
+     WHERE project_id = ? AND principal_key = ?`
+  );
+  rows.forEach((row) => {
+    const currentViewState = parseCriticalJsonField(row.view_state, null, {
+      table: "project_user_views",
+      field: "view_state",
+      projectId,
+      rowId: `${projectId}:${row.principal_key}`,
+    });
+    const nextViewState = reconcileViewState(currentViewState);
+    if (nextViewState !== currentViewState) {
+      updateUserView.run(toJson(nextViewState, null), timestamp, projectId, row.principal_key);
+    }
+  });
+
+  const legacyRow = db.prepare("SELECT view_state FROM projects WHERE id = ?").get(projectId);
+  if (legacyRow) {
+    const currentLegacyViewState = parseCriticalJsonField(legacyRow.view_state, null, {
+      table: "projects",
+      field: "view_state",
+      projectId,
+      rowId: projectId,
+    });
+    const nextLegacyViewState = reconcileViewState(currentLegacyViewState);
+    if (nextLegacyViewState !== currentLegacyViewState) {
+      db.prepare(
+        `UPDATE projects
+         SET view_state = ?, view_revision = view_revision + 1, view_updated_at = ?
+         WHERE id = ?`
+      ).run(toJson(nextLegacyViewState, null), timestamp, projectId);
+    }
+  }
+};
+
+const applyProjectChanges = (payload, projectId, principal) => {
   if (!payload || typeof payload !== "object") {
     throw new Error("Invalid changes payload.");
   }
@@ -4040,6 +4350,7 @@ const applyProjectChanges = (payload, projectId) => {
   }
 
   const resolvedProjectId = resolveProjectId(projectId);
+  const principalKey = normalizeProjectViewPrincipal(principal);
   const changeId = typeof write?.changeId === "string" ? write.changeId.trim() : "";
   if (changeId.length > 128) {
     throw new Error("Invalid change id.");
@@ -4049,9 +4360,9 @@ const applyProjectChanges = (payload, projectId) => {
       .prepare(
         `SELECT business_revision, view_revision, applied
          FROM project_write_receipts
-         WHERE project_id = ? AND change_id = ?`
+         WHERE project_id = ? AND principal_key = ? AND change_id = ?`
       )
-      .get(resolvedProjectId, changeId);
+      .get(resolvedProjectId, principalKey, changeId);
     if (receipt) {
       return {
         ok: true,
@@ -4072,6 +4383,9 @@ const applyProjectChanges = (payload, projectId) => {
        FROM projects WHERE id = ?`
     )
     .get(resolvedProjectId);
+  const existingUserViewRow = existingProjectRow
+    ? getProjectUserViewRow(resolvedProjectId, principal)
+    : null;
   const currentProjectRevision = Number(existingProjectRow?.business_revision ?? 0);
   const operationTimestamp = new Date().toISOString();
   let pendingImportApply = null;
@@ -4249,19 +4563,23 @@ const applyProjectChanges = (payload, projectId) => {
     project.reportingTimezone ?? existingProjectRow?.reporting_timezone
   );
 
-  const currentViewState = existingProjectRow
-    ? parseCriticalJsonField(existingProjectRow.view_state, null, {
-        table: "projects",
+  const currentViewStateRow = existingUserViewRow ?? existingProjectRow;
+  const parsedCurrentViewState = currentViewStateRow
+    ? parseCriticalJsonField(currentViewStateRow.view_state, null, {
+        table: existingUserViewRow ? "project_user_views" : "projects",
         field: "view_state",
         projectId: resolvedProjectId,
-        rowId: resolvedProjectId,
+        rowId: existingUserViewRow ? `${resolvedProjectId}:${principalKey}` : resolvedProjectId,
       })
     : null;
+  const currentViewState = existingUserViewRow
+    ? parsedCurrentViewState
+    : applyLegacyCollapseFallback(resolvedProjectId, parsedCurrentViewState);
 
   if (
     (importOperation || resourceOperation) &&
     Object.prototype.hasOwnProperty.call(project, "viewState") &&
-    toJson(project.viewState ?? null, null) !== existingProjectRow?.view_state
+    toJson(project.viewState ?? null, null) !== toJson(currentViewState, null)
   ) {
     throw createImportRollbackError(
       resourceOperation ? "RESOURCE_OPERATION_INVALID" : "IMPORT_OPERATION_INVALID",
@@ -4305,14 +4623,6 @@ const applyProjectChanges = (payload, projectId) => {
     nextWeeklyProfile = profileItem;
   });
 
-  const nextViewState = pendingImportRollback
-    ? currentViewState
-    : Object.prototype.hasOwnProperty.call(project, "viewState") && isPlainObject(project.viewState)
-      ? project.viewState
-      : project.viewState === null
-      ? null
-      : currentViewState;
-
   const nextWeeklyReportHistory = applyEntityPatchToList(
     currentWeeklyReportHistory,
     changes.weeklyReportHistory,
@@ -4325,11 +4635,35 @@ const applyProjectChanges = (payload, projectId) => {
   );
 
   const entityChangeClassification = classifyProjectPatchOperations(changes, resolvedProjectId);
-  const hasEntityChanges = entityChangeClassification.hasEntityChanges;
+  const requestedViewState =
+    Object.prototype.hasOwnProperty.call(project, "viewState") && isPlainObject(project.viewState)
+      ? project.viewState
+      : project.viewState === null
+        ? null
+        : currentViewState;
+  const requestedViewStateWithCollapseFallback = isPlainObject(requestedViewState)
+    ? {
+        ...requestedViewState,
+        ...(!Object.prototype.hasOwnProperty.call(requestedViewState, "collapsedGroupIds") &&
+        isPlainObject(currentViewState) &&
+        Object.prototype.hasOwnProperty.call(currentViewState, "collapsedGroupIds")
+          ? { collapsedGroupIds: currentViewState.collapsedGroupIds }
+          : {}),
+        ...(!Object.prototype.hasOwnProperty.call(requestedViewState, "collapsedTopLevelEpicIds") &&
+        isPlainObject(currentViewState) &&
+        Object.prototype.hasOwnProperty.call(currentViewState, "collapsedTopLevelEpicIds")
+          ? { collapsedTopLevelEpicIds: currentViewState.collapsedTopLevelEpicIds }
+          : {}),
+      }
+    : requestedViewState;
+  const nextViewState = pendingImportRollback
+    ? currentViewState
+    : applyCollapsePreferences(requestedViewStateWithCollapseFallback, changes);
+  const serializedCurrentViewState = toJson(currentViewState, null);
+  const serializedNextViewState = toJson(nextViewState, null);
   const hasViewChanges =
     !existingProjectRow ||
-    existingProjectRow.view_state !== toJson(nextViewState, null) ||
-    entityChangeClassification.hasViewEntityChanges;
+    serializedCurrentViewState !== serializedNextViewState;
   const hasBusinessMetaChanges =
     !existingProjectRow ||
     existingProjectRow.name !== projectName ||
@@ -4340,9 +4674,10 @@ const applyProjectChanges = (payload, projectId) => {
     existingProjectRow.reporting_timezone !== reportingTimezone;
   const hasBusinessChanges =
     entityChangeClassification.hasBusinessEntityChanges || hasBusinessMetaChanges;
-  const currentViewRevision = Number(existingProjectRow?.view_revision ?? 0);
+  const currentViewRevision = Number(
+    existingUserViewRow?.view_revision ?? existingProjectRow?.view_revision ?? 0
+  );
   const expectedProjectRevision = Number(write?.baseProjectRevision);
-  const expectedViewRevision = Number(write?.baseViewRevision);
 
   if (
     hasBusinessChanges &&
@@ -4356,25 +4691,12 @@ const applyProjectChanges = (payload, projectId) => {
     error.code = "PROJECT_REVISION_CONFLICT";
     throw error;
   }
-  if (
-    hasViewChanges &&
-    Number.isInteger(expectedViewRevision) &&
-    expectedViewRevision >= 0 &&
-    expectedViewRevision !== currentViewRevision
-  ) {
-    const error = new Error(
-      `View revision conflict. Expected ${expectedViewRevision}, current ${currentViewRevision}.`
-    );
-    error.code = "VIEW_REVISION_CONFLICT";
-    throw error;
-  }
-
   const isNoOpProjectPatch =
     existingProjectRow &&
-    !hasEntityChanges &&
+    !entityChangeClassification.hasBusinessEntityChanges &&
     existingProjectRow.name === projectName &&
     existingProjectRow.start_date === projectStartDate &&
-    existingProjectRow.view_state === toJson(nextViewState, null) &&
+    !hasViewChanges &&
     existingProjectRow.weekly_profile === toJson(nextWeeklyProfile, null) &&
     existingProjectRow.weekly_report_history === toJson(nextWeeklyReportHistory, []) &&
     existingProjectRow.weekly_report_line_config === toJson(nextWeeklyReportLineConfig, []) &&
@@ -4392,10 +4714,11 @@ const applyProjectChanges = (payload, projectId) => {
     if (changeId) {
       db.prepare(
         `INSERT INTO project_write_receipts (
-          project_id, change_id, business_revision, view_revision, applied, created_at
-        ) VALUES (?, ?, ?, ?, 0, ?)`
+          project_id, principal_key, change_id, business_revision, view_revision, applied, created_at
+        ) VALUES (?, ?, ?, ?, ?, 0, ?)`
       ).run(
         resolvedProjectId,
+        principalKey,
         changeId,
         ack.projectRevision,
         ack.viewRevision,
@@ -4426,7 +4749,6 @@ const applyProjectChanges = (payload, projectId) => {
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
-        view_state = excluded.view_state,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config,
@@ -4443,6 +4765,24 @@ const applyProjectChanges = (payload, projectId) => {
       writeTimestamp
     );
 
+    if (hasViewChanges) {
+      db.prepare(`
+        INSERT INTO project_user_views (
+          project_id, principal_key, view_state, view_revision, updated_at
+        ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(project_id, principal_key) DO UPDATE SET
+          view_state = excluded.view_state,
+          view_revision = excluded.view_revision,
+          updated_at = excluded.updated_at
+      `).run(
+        resolvedProjectId,
+        principalKey,
+        serializedNextViewState,
+        nextViewRevision,
+        writeTimestamp
+      );
+    }
+
     const groupsPatch = changes.groups || {};
     const deleteGroup = db.prepare("DELETE FROM groups WHERE project_id = ? AND id = ?");
     const upsertGroup = db.prepare(`
@@ -4451,17 +4791,18 @@ const applyProjectChanges = (payload, projectId) => {
       ON CONFLICT(project_id, id) DO UPDATE SET
         name = excluded.name,
         color = excluded.color,
-        is_collapsed = excluded.is_collapsed,
         order_index = excluded.order_index
     `);
     (Array.isArray(groupsPatch.delete) ? groupsPatch.delete : []).forEach((id) => {
       deleteGroup.run(resolvedProjectId, id);
     });
     (Array.isArray(groupsPatch.upsert) ? groupsPatch.upsert : []).forEach((group) => {
+      const persistenceValues = buildGroupPersistenceValues(group);
+      persistenceValues[GROUP_COLLAPSE_COLUMN_INDEX] = 0;
       upsertGroup.run(
         resolvedProjectId,
         group.id,
-        ...buildGroupPersistenceValues(group)
+        ...persistenceValues
       );
     });
 
@@ -4939,7 +5280,10 @@ const applyProjectChanges = (payload, projectId) => {
         parent_id = excluded.parent_id,
         is_parent = excluded.is_parent,
         is_milestone = excluded.is_milestone,
-        is_collapsed = excluded.is_collapsed,
+        is_collapsed = CASE
+          WHEN excluded.is_parent = 1 AND excluded.level = 0 THEN 0
+          ELSE excluded.is_collapsed
+        END,
         level = excluded.level,
         order_index = excluded.order_index,
         task_type_id = excluded.task_type_id,
@@ -4966,10 +5310,14 @@ const applyProjectChanges = (payload, projectId) => {
       deleteTask.run(resolvedProjectId, id);
     });
     taskUpserts.forEach((task) => {
+      const persistenceValues = buildTaskPersistenceValues(task);
+      if (task.isParent === true && task.level === 0) {
+        persistenceValues[TASK_COLLAPSE_COLUMN_INDEX] = 0;
+      }
       upsertTask.run(
         resolvedProjectId,
         task.id,
-        ...buildTaskPersistenceValues(task)
+        ...persistenceValues
       );
       appendTaskCompletionTransition({
         projectId: resolvedProjectId,
@@ -4980,6 +5328,17 @@ const applyProjectChanges = (payload, projectId) => {
         now: writeTimestamp,
       });
     });
+
+    if (
+      hasEntityPatchOperations(groupsPatch) ||
+      hasEntityPatchOperations(tasksPatch)
+    ) {
+      reconcileOtherProjectUserCollapsePreferences(
+        resolvedProjectId,
+        principalKey,
+        writeTimestamp
+      );
+    }
 
     if (pendingImportApply) {
       const afterState = loadProjectState(resolvedProjectId);
@@ -5015,16 +5374,11 @@ const applyProjectChanges = (payload, projectId) => {
     db.prepare(
       `UPDATE projects
        SET business_revision = ?,
-           view_revision = ?,
-           updated_at = CASE WHEN ? = 1 THEN ? ELSE updated_at END,
-           view_updated_at = CASE WHEN ? = 1 THEN ? ELSE view_updated_at END
+           updated_at = CASE WHEN ? = 1 THEN ? ELSE updated_at END
        WHERE id = ?`
     ).run(
       nextProjectRevision,
-      nextViewRevision,
       hasBusinessChanges ? 1 : 0,
-      writeTimestamp,
-      hasViewChanges ? 1 : 0,
       writeTimestamp,
       resolvedProjectId
     );
@@ -5032,10 +5386,11 @@ const applyProjectChanges = (payload, projectId) => {
     if (changeId) {
       db.prepare(
         `INSERT INTO project_write_receipts (
-          project_id, change_id, business_revision, view_revision, applied, created_at
-        ) VALUES (?, ?, ?, ?, 1, ?)`
+          project_id, principal_key, change_id, business_revision, view_revision, applied, created_at
+        ) VALUES (?, ?, ?, ?, ?, 1, ?)`
       ).run(
         resolvedProjectId,
+        principalKey,
         changeId,
         nextProjectRevision,
         nextViewRevision,
@@ -5055,8 +5410,10 @@ const applyProjectChanges = (payload, projectId) => {
   };
 };
 
-const loadProjectViewState = (projectId) => {
+const loadProjectViewState = (projectId, principal) => {
   const resolvedProjectId = resolveProjectId(projectId);
+  const principalKey = normalizeProjectViewPrincipal(principal);
+  const userView = getProjectUserViewRow(resolvedProjectId, principal);
   const project = db
     .prepare("SELECT view_state FROM projects WHERE id = ?")
     .get(resolvedProjectId);
@@ -5065,12 +5422,14 @@ const loadProjectViewState = (projectId) => {
     return null;
   }
 
-  return parseCriticalJsonField(project.view_state, null, {
-    table: "projects",
+  const source = userView ?? project;
+  const parsed = parseCriticalJsonField(source.view_state, null, {
+    table: userView ? "project_user_views" : "projects",
     field: "view_state",
     projectId: resolvedProjectId,
-    rowId: resolvedProjectId,
+    rowId: userView ? `${resolvedProjectId}:${principalKey}` : resolvedProjectId,
   });
+  return userView ? parsed : applyLegacyCollapseFallback(resolvedProjectId, parsed);
 };
 
 const loadProjectState = (projectId) => {
@@ -5461,14 +5820,14 @@ const getResourceSafetyPreflight = (projectId, resourceId, targetResourceId = nu
   return preflight;
 };
 
-const exportProjectWorkspace = (projectId, overrides = {}) => {
+const exportProjectWorkspace = (projectId, overrides = {}, principal) => {
   const state = isProjectSnapshotPayload(overrides.state) ? overrides.state : loadProjectState(projectId);
   if (!state) return null;
 
   const hasViewStateOverride = Object.prototype.hasOwnProperty.call(overrides, "viewState");
   const viewState = hasViewStateOverride
     ? (isPlainObject(overrides.viewState) ? overrides.viewState : null)
-    : loadProjectViewState(projectId);
+    : loadProjectViewState(projectId, principal);
 
   const scenarios = listScenarios(projectId)
     .map((item) => getScenario(item.id, projectId))
@@ -5778,7 +6137,7 @@ const validateProjectWorkspacePayload = (payload) => {
   };
 };
 
-const restoreProjectWorkspace = (payload, projectId) => {
+const restoreProjectWorkspace = (payload, projectId, principal) => {
   assertProjectWritable(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   validateProjectWorkspacePayload(payload);
@@ -5834,7 +6193,7 @@ const restoreProjectWorkspace = (payload, projectId) => {
   `);
 
   const transaction = db.transaction(() => {
-    saveProjectState({ state: restoredState, viewState: normalized.viewState }, projectId);
+    saveProjectState({ state: restoredState, viewState: normalized.viewState }, projectId, principal);
 
     if (!normalized.replaceArtifacts) {
       return;
@@ -6099,7 +6458,7 @@ const assertActiveSavedStatePolicyInvariant = (resolvedProjectId) => {
   return policy;
 };
 
-const saveNamedState = (name, state, projectId) => {
+const saveNamedState = (name, state, projectId, principal) => {
   if (!name) {
     throw new Error("Missing name or state payload.");
   }
@@ -6115,7 +6474,7 @@ const saveNamedState = (name, state, projectId) => {
   if (Object.prototype.hasOwnProperty.call(state || {}, "viewState")) {
     exportOverrides.viewState = state.viewState;
   }
-  const workspace = exportProjectWorkspace(projectId, exportOverrides);
+  const workspace = exportProjectWorkspace(projectId, exportOverrides, principal);
   if (!workspace) {
     throw new Error("Missing name or state payload.");
   }

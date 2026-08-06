@@ -15,14 +15,71 @@ const GENERATED_ROOTS = [
 ];
 
 const normalizeRelativePath = (value) => {
-  const normalized = String(value ?? "").trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
-  if (!normalized || normalized === "." || path.posix.isAbsolute(normalized) || normalized.split("/").includes("..")) {
-    throw new Error(`Local-only preserve path must stay inside the task worktree: ${value}`);
+  const portable = String(value ?? "").trim().replaceAll("\\", "/");
+  const normalized = path.posix.normalize(portable).replace(/^\.\//, "").replace(/\/$/, "");
+  if (
+    !normalized
+    || normalized === "."
+    || path.posix.isAbsolute(normalized)
+    || /^[A-Za-z]:\//.test(normalized)
+    || normalized.split("/").includes("..")
+  ) {
+    throw new Error(`Local-only path must stay inside the task worktree: ${value}`);
   }
   return normalized;
 };
 
 const isSameOrNested = (candidate, root) => candidate === root || candidate.startsWith(`${root}/`);
+
+export const validateDisposableLocalOnlyDeclarations = (entries, preservePaths = []) => {
+  if (!Array.isArray(entries)) {
+    throw new Error("Disposable local-only declarations must be an array.");
+  }
+  const declarations = entries.map((entry, index) => {
+    if (
+      !entry
+      || typeof entry.path !== "string"
+      || entry.exact !== true
+      || typeof entry.reason !== "string"
+      || !entry.reason.trim()
+    ) {
+      throw new Error(
+        `Disposable local-only declaration[${index}] must declare path, exact=true, and a non-empty reason.`,
+      );
+    }
+    const relativePath = normalizeRelativePath(entry.path);
+    if (entry.path !== relativePath) {
+      throw new Error(`Disposable local-only path must use canonical relative syntax: ${entry.path}`);
+    }
+    return { path: relativePath, exact: true, reason: entry.reason.trim() };
+  });
+  for (let index = 0; index < declarations.length; index += 1) {
+    const declaration = declarations[index];
+    const policyOverlap = declarations.find((candidate, candidateIndex) => (
+      candidateIndex !== index
+      && (isSameOrNested(candidate.path, declaration.path) || isSameOrNested(declaration.path, candidate.path))
+    ));
+    if (policyOverlap) {
+      throw new Error(`Disposable local-only declarations overlap: ${declaration.path} <-> ${policyOverlap.path}`);
+    }
+    const generatedOverlap = GENERATED_ROOTS.find((generatedRoot) => (
+      isSameOrNested(declaration.path, generatedRoot) || isSameOrNested(generatedRoot, declaration.path)
+    ));
+    if (generatedOverlap) {
+      throw new Error(`Disposable local-only path overlaps built-in generated output: ${declaration.path} <-> ${generatedOverlap}`);
+    }
+  }
+  const normalizedPreservePaths = [...new Set(preservePaths.map(normalizeRelativePath))].sort();
+  for (const preservePath of normalizedPreservePaths) {
+    const overlap = declarations.find((declaration) => (
+      isSameOrNested(preservePath, declaration.path) || isSameOrNested(declaration.path, preservePath)
+    ));
+    if (overlap) {
+      throw new Error(`Local-only path cannot be both preserved and disposable: ${preservePath} <-> ${overlap.path}`);
+    }
+  }
+  return declarations;
+};
 
 const listLeafPaths = (worktreePath, relativeRoot) => {
   const absoluteRoot = path.resolve(worktreePath, relativeRoot);
@@ -73,22 +130,44 @@ const listIgnoredRoots = (worktreePath) => {
     .sort();
 };
 
+const hashFile = (filePath) => {
+  const handle = fs.openSync(filePath, "r");
+  const hash = crypto.createHash("sha256");
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  try {
+    let bytesRead = 0;
+    do {
+      bytesRead = fs.readSync(handle, buffer, 0, buffer.length, null);
+      if (bytesRead > 0) hash.update(buffer.subarray(0, bytesRead));
+    } while (bytesRead > 0);
+  } finally {
+    fs.closeSync(handle);
+  }
+  return hash.digest("hex");
+};
+
 const buildManifest = (sourcePath) => {
   const rootStat = fs.lstatSync(sourcePath);
   if (rootStat.isSymbolicLink()) {
     throw new Error(`Local-only preservation refuses symlinks: ${sourcePath}`);
   }
   const entries = [];
-  const walk = (currentPath, relativePath) => {
+  const pending = [{ currentPath: sourcePath, relativePath: "" }];
+  while (pending.length > 0) {
+    const { currentPath, relativePath } = pending.pop();
     const stat = fs.lstatSync(currentPath);
     if (stat.isSymbolicLink()) {
       throw new Error(`Local-only preservation refuses symlinks: ${currentPath}`);
     }
     if (stat.isDirectory()) {
-      for (const entry of fs.readdirSync(currentPath).sort()) {
-        walk(path.join(currentPath, entry), relativePath ? `${relativePath}/${entry}` : entry);
+      const children = fs.readdirSync(currentPath).sort().reverse();
+      for (const entry of children) {
+        pending.push({
+          currentPath: path.join(currentPath, entry),
+          relativePath: relativePath ? `${relativePath}/${entry}` : entry,
+        });
       }
-      return;
+      continue;
     }
     if (!stat.isFile()) {
       throw new Error(`Unsupported local-only artifact type: ${currentPath}`);
@@ -97,10 +176,9 @@ const buildManifest = (sourcePath) => {
       path: relativePath || path.basename(currentPath),
       size: stat.size,
       mode: stat.mode & 0o777,
-      sha256: crypto.createHash("sha256").update(fs.readFileSync(currentPath)).digest("hex"),
+      sha256: hashFile(currentPath),
     });
-  };
-  walk(sourcePath, "");
+  }
   return {
     rootType: rootStat.isDirectory() ? "directory" : "file",
     entries,
@@ -146,19 +224,68 @@ const copyPreservedPath = ({ worktreePath, backupRoot, relativePath }) => {
   };
 };
 
+export const computeLocalOnlyInventoryFingerprint = (inventory) => {
+  const fingerprintPayload = {
+    taskId: inventory.taskId,
+    worktreePath: path.resolve(inventory.worktreePath),
+    mainWorktreePath: path.resolve(inventory.mainWorktreePath),
+    generated: inventory.generated,
+    disposable: inventory.disposable,
+    disposablePolicySource: inventory.disposablePolicySource ?? null,
+    preserved: (inventory.preserved ?? []).map((entry) => ({
+      relativePath: entry.relativePath,
+      destinationPath: entry.destinationPath,
+      digest: entry.digest,
+    })),
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(fingerprintPayload)).digest("hex");
+};
+
 /**
- * @param {{taskId: string, worktreePath: string, mainWorktreePath: string, preservePaths?: string[]}} input
+ * @param {{taskId: string, worktreePath: string, mainWorktreePath: string, preservePaths?: string[], disposableDeclarations?: Array<{path: string, exact: true, reason: string}>, disposablePolicySource?: {path: string, sha256: string} | null}} input
  */
-export const prepareLocalOnlyInventory = ({ taskId, worktreePath, mainWorktreePath, preservePaths = [] }) => {
+export const prepareLocalOnlyInventory = ({
+  taskId,
+  worktreePath,
+  mainWorktreePath,
+  preservePaths = [],
+  disposableDeclarations = [],
+  disposablePolicySource = null,
+}) => {
   const normalizedPreservePaths = [...new Set(preservePaths.map(normalizeRelativePath))].sort();
+  const normalizedDisposableDeclarations = validateDisposableLocalOnlyDeclarations(
+    disposableDeclarations,
+    normalizedPreservePaths,
+  );
+  for (const declaration of normalizedDisposableDeclarations) {
+    const trackedPaths = runGit(worktreePath, ["ls-files", "--", `:(literal)${declaration.path}`])
+      .split("\n")
+      .filter(Boolean);
+    if (trackedPaths.length > 0) {
+      throw new Error(`Disposable local-only root contains tracked paths: ${declaration.path}`);
+    }
+  }
   const ignoredRoots = listIgnoredRoots(worktreePath);
   const generated = [];
+  const disposable = [];
   const preservedRoots = [];
   const blocked = [];
 
   for (const ignoredRoot of ignoredRoots) {
     if (GENERATED_ROOTS.some((generatedRoot) => isSameOrNested(ignoredRoot, generatedRoot))) {
       generated.push(ignoredRoot);
+      continue;
+    }
+    const disposableDeclaration = normalizedDisposableDeclarations.find((entry) => entry.path === ignoredRoot);
+    if (disposableDeclaration) {
+      const manifest = buildManifest(path.resolve(worktreePath, ignoredRoot));
+      disposable.push({
+        relativePath: ignoredRoot,
+        entryCount: manifest.entries.length,
+        sizeBytes: manifest.entries.reduce((total, entry) => total + entry.size, 0),
+        digest: manifest.digest,
+        reason: disposableDeclaration.reason,
+      });
       continue;
     }
     const ignoredLeaves = listLeafPaths(worktreePath, ignoredRoot);
@@ -188,6 +315,8 @@ export const prepareLocalOnlyInventory = ({ taskId, worktreePath, mainWorktreePa
     worktreePath: path.resolve(worktreePath),
     mainWorktreePath: path.resolve(mainWorktreePath),
     generated,
+    disposable,
+    disposablePolicySource,
     preserved: preserved.map((entry) => ({
       relativePath: entry.relativePath,
       destinationPath: entry.destinationPath,
@@ -200,10 +329,11 @@ export const prepareLocalOnlyInventory = ({ taskId, worktreePath, mainWorktreePa
     status: "passed",
     ...fingerprintPayload,
     ignoredRoots,
+    disposableRoots: disposable.map((entry) => entry.relativePath),
     preservedRoots,
     blocked,
     backupRoot,
-    fingerprint: crypto.createHash("sha256").update(JSON.stringify(fingerprintPayload)).digest("hex"),
+    fingerprint: computeLocalOnlyInventoryFingerprint(fingerprintPayload),
   };
 };
 
@@ -217,6 +347,48 @@ export const verifyPreservedLocalOnlyInventory = (inventory) => {
     const manifest = buildManifest(entry.destinationPath);
     if (manifest.digest !== entry.digest) {
       failures.push(`${entry.relativePath}: backup digest mismatch`);
+    }
+  }
+  return failures;
+};
+
+export const verifyLocalOnlyInventorySnapshot = (inventory) => {
+  const failures = [];
+  if (!inventory || !fs.existsSync(inventory.worktreePath)) {
+    return ["task worktree is missing before local-only snapshot verification"];
+  }
+  if (computeLocalOnlyInventoryFingerprint(inventory) !== inventory.fingerprint) {
+    failures.push("local-only inventory fingerprint does not match its recorded contents");
+  }
+  const currentIgnoredRoots = listIgnoredRoots(inventory.worktreePath);
+  if (JSON.stringify(currentIgnoredRoots) !== JSON.stringify(inventory.ignoredRoots)) {
+    failures.push("ignored roots changed after inventory was recorded");
+  }
+  for (const entry of inventory.disposable ?? []) {
+    const sourcePath = path.resolve(inventory.worktreePath, entry.relativePath);
+    if (!fs.existsSync(sourcePath)) {
+      failures.push(`${entry.relativePath}: disposable source is missing`);
+      continue;
+    }
+    const manifest = buildManifest(sourcePath);
+    const sizeBytes = manifest.entries.reduce((total, manifestEntry) => total + manifestEntry.size, 0);
+    if (
+      manifest.digest !== entry.digest
+      || manifest.entries.length !== entry.entryCount
+      || sizeBytes !== entry.sizeBytes
+    ) {
+      failures.push(`${entry.relativePath}: disposable source changed after inventory was recorded`);
+    }
+  }
+  for (const entry of inventory.preserved ?? []) {
+    const sourcePath = path.resolve(inventory.worktreePath, entry.relativePath);
+    if (!fs.existsSync(sourcePath)) {
+      failures.push(`${entry.relativePath}: preserved source is missing`);
+      continue;
+    }
+    const manifest = buildManifest(sourcePath);
+    if (manifest.digest !== entry.digest) {
+      failures.push(`${entry.relativePath}: preserved source changed after backup was recorded`);
     }
   }
   return failures;
