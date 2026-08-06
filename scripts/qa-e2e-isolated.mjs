@@ -324,6 +324,54 @@ const cleanupQaNextArtifacts = ({ repoRoot, mode }) => {
 
 export { cleanupQaNextArtifacts };
 
+const readQaTsconfigSnapshot = ({ repoRoot }) => {
+  const configPath = path.join(repoRoot, "tsconfig.json");
+  return {
+    configPath,
+    source: fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : null,
+  };
+};
+
+const restoreQaGeneratedTsconfig = ({ repoRoot, qaDistKey, baselineSource }) => {
+  const configPath = path.join(repoRoot, "tsconfig.json");
+  const currentSource = fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : null;
+  if (currentSource === baselineSource) {
+    return "unchanged";
+  }
+  if (baselineSource === null || currentSource === null) {
+    throw new Error("tsconfig.json появился или исчез во время isolated QA; файл оставлен без изменений.");
+  }
+
+  let baselineConfig;
+  let currentConfig;
+  try {
+    baselineConfig = JSON.parse(baselineSource);
+    currentConfig = JSON.parse(currentSource);
+  } catch {
+    throw new Error("tsconfig.json изменился во время isolated QA и не прошёл безопасный JSON read-back; файл оставлен без изменений.");
+  }
+
+  const generatedIncludes = new Set([
+    `${QA_NEXT_DIST_ROOT_RELATIVE}/${qaDistKey}/types/**/*.ts`,
+    `${QA_NEXT_DIST_ROOT_RELATIVE}/${qaDistKey}/dev/types/**/*.ts`,
+  ]);
+  const currentIncludes = Array.isArray(currentConfig.include) ? currentConfig.include : [];
+  const removedIncludes = currentIncludes.filter((entry) => generatedIncludes.has(entry));
+  currentConfig.include = currentIncludes.filter((entry) => !generatedIncludes.has(entry));
+
+  if (
+    removedIncludes.length !== generatedIncludes.size
+    || JSON.stringify(currentConfig) !== JSON.stringify(baselineConfig)
+  ) {
+    throw new Error("tsconfig.json получил drift вне exact isolated QA include paths; файл оставлен без изменений.");
+  }
+
+  fs.writeFileSync(configPath, baselineSource, "utf8");
+  return "restored";
+};
+
+export { restoreQaGeneratedTsconfig };
+
 const createProdCreatedProjectsRegistryPath = ({ repoRoot }) => {
   const targetDir = path.join(repoRoot, QA_PROD_RUNS_ROOT_RELATIVE);
   fs.mkdirSync(targetDir, { recursive: true });
@@ -485,6 +533,7 @@ const run = async () => {
   let runtime = null;
   let prodCreatedProjectsFile = null;
   const qaDistKey = options.useIsolatedDb ? `${options.mode}-${Date.now()}-${process.pid}` : null;
+  const qaTsconfigSnapshot = options.useIsolatedDb ? readQaTsconfigSnapshot({ repoRoot }) : null;
   let exitCode = 0;
 
   try {
@@ -558,6 +607,21 @@ const run = async () => {
     if (cleanupErrors.length > 0) {
       console.error("[qa-e2e-isolated] Failed to cleanup isolated Next artifacts:");
       cleanupErrors.forEach((entry) => console.error(`- ${entry}`));
+      exitCode = 1;
+    }
+
+    try {
+      const tsconfigStatus = restoreQaGeneratedTsconfig({
+        repoRoot,
+        qaDistKey,
+        baselineSource: qaTsconfigSnapshot?.source ?? null,
+      });
+      if (tsconfigStatus === "restored") {
+        console.log("[qa-e2e-isolated] Restored generated tsconfig include paths.");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[qa-e2e-isolated] ${message}`);
       exitCode = 1;
     }
   }
