@@ -10,6 +10,7 @@ import {
   Merge,
   RotateCcw,
   ShieldCheck,
+  TableProperties,
   Trash2,
   UserCheck,
 } from "lucide-react";
@@ -37,6 +38,8 @@ const domainClassName = {
   Identity: "border-violet-200 bg-violet-50 text-violet-700",
   Deletion: "border-emerald-200 bg-emerald-50 text-emerald-700",
   Merge: "border-amber-200 bg-amber-50 text-amber-800",
+  Payments: "border-cyan-200 bg-cyan-50 text-cyan-800",
+  Layout: "border-slate-300 bg-slate-100 text-slate-700",
 } as const;
 
 function Metric({ label, value, tone = "neutral" }: { label: string; value: string; tone?: "neutral" | "safe" | "danger" }) {
@@ -213,6 +216,96 @@ function PreviewCanvas({ itemId, variantId }: { itemId: string; variantId: strin
     );
   }
 
+  if (itemId === "team-payment-interval-clarity") {
+    const showTotalColumn = variantId === "total-and-interval-columns";
+    const showProjectPreset = variantId === "project-start-through-today";
+    return (
+      <div className="min-h-72 bg-[#f5f6f8] p-3 text-[10px] text-slate-700 sm:p-5" aria-hidden="true">
+        <div className="mx-auto max-w-[520px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-3">
+            <span className="font-semibold text-slate-500">Интервал сверки</span>
+            <span className={`rounded-md border px-2 py-1 font-semibold ${showProjectPreset ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white"}`}>
+              {showProjectPreset ? "С 23.04.26 — По 05.08.26" : "С 23.04.26 — По 23.04.26"}
+            </span>
+            <span className={`rounded-md border px-2 py-1 font-semibold ${showProjectPreset ? "border-[#d4af00] bg-[#fff7c2] text-slate-900" : "border-slate-200 bg-white text-slate-600"}`}>
+              С начала проекта по сегодня
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <div className={`grid min-w-[470px] ${showTotalColumn ? "grid-cols-[1fr_110px_110px]" : "grid-cols-[1fr_140px]"} border-b border-slate-200 bg-slate-100 px-3 py-2 font-semibold text-slate-600`}>
+              <span>Сотрудник</span>
+              {showTotalColumn && <span className="text-right">Выплачено всего</span>}
+              <span className="text-right">Выплачено интервал</span>
+            </div>
+            <div className={`grid min-w-[470px] items-center ${showTotalColumn ? "grid-cols-[1fr_110px_110px]" : "grid-cols-[1fr_140px]"} px-3 py-4`}>
+              <div>
+                <div className="font-bold text-slate-950">Гудзовский Игорь</div>
+                <div className="mt-1 text-slate-500">Модалка удаления: 2 выплаты за всю историю · $58</div>
+              </div>
+              {showTotalColumn && <span className="text-right text-sm font-bold text-emerald-700">$58.0</span>}
+              <span className={`text-right text-sm font-bold ${showProjectPreset ? "text-emerald-700" : "text-slate-950"}`}>
+                {showProjectPreset ? "$58.0" : "$0.0"}
+              </span>
+            </div>
+          </div>
+          <div className={`border-t px-3 py-2 leading-4 ${isCurrent ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+            {isCurrent
+              ? "Данные сохранены, но экран не связывает исторические 2 выплаты с апрельским интервалом $0."
+              : showTotalColumn
+                ? "История и интервал видны одновременно; текущий интервал остаётся ручным."
+                : "Preset включает обе июльские выплаты и явно показывает активные границы."}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (itemId === "team-table-sticky-header") {
+    const bounded = variantId === "bounded-table-viewport";
+    const sticky = !isCurrent;
+    const columns = ["Цвет", "Имя", "Роль", "Часы", "Начислено", "Выплачено", "Разница"];
+    return (
+      <div className="min-h-72 bg-[#f5f6f8] p-3 text-[9px] text-slate-700 sm:p-5" aria-hidden="true">
+        <div className="mx-auto max-w-[560px] rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
+            <span className="font-bold text-slate-950">Команда · нижние строки</span>
+            <span className="inline-flex items-center gap-1 text-slate-500"><TableProperties className="h-3.5 w-3.5" />17 столбцов</span>
+          </div>
+          <div className={bounded ? "max-h-52 overflow-auto" : "overflow-hidden"}>
+            {sticky && (
+              <div className="sticky top-0 z-10 grid grid-cols-7 gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2 font-semibold text-slate-700 shadow-[0_1px_0_rgb(0_0_0_/_0.05)]">
+                {columns.map((column) => <span key={column}>{column}</span>)}
+              </div>
+            )}
+            {!sticky && (
+              <div className="border-b border-dashed border-red-200 bg-red-50 px-3 py-2 text-center font-semibold text-red-700">
+                Заголовки остались выше viewport
+              </div>
+            )}
+            {Array.from({ length: bounded ? 8 : 5 }, (_, index) => (
+              <div key={index} className="grid grid-cols-7 gap-2 border-b border-slate-100 px-3 py-3 last:border-b-0">
+                <span className="h-3 w-3 rounded bg-[#ffd200]" />
+                <span>{index === 3 ? "Гудзовский" : `Сотрудник ${index + 8}`}</span>
+                <span>Без роли</span>
+                <span>{index === 3 ? "0:00" : "12:30"}</span>
+                <span>{index === 3 ? "$0" : "$112"}</span>
+                <span>{index === 3 ? "$58" : "$40"}</span>
+                <span>{index === 3 ? "-$58" : "$72"}</span>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-slate-200 px-3 py-2 text-slate-500">
+            {isCurrent
+              ? "При прокрутке приходится возвращаться вверх, чтобы вспомнить смысл чисел."
+              : bounded
+                ? "Шапка закреплена, строки прокручиваются внутри отдельного окна."
+                : "Шапка закреплена в текущем page/table scroll и движется вместе с колонками."}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return null;
 }
 
@@ -373,8 +466,8 @@ export default function ResourceSafetyDesignReviewPage() {
           <div className="flex min-w-0 items-center gap-3">
             <Image src={`${basePath}/logo-bb.png`} alt="Business Booster Logo" width={88} height={40} priority className="h-auto w-[76px] shrink-0 object-contain sm:w-[88px]" />
             <div className="min-w-0 border-l border-slate-200 pl-3">
-              <div className="truncate text-sm font-semibold">Безопасность сотрудников</div>
-              <div className="text-[11px] text-slate-500">Design review · MBA RUS · 04.08.2026</div>
+              <div className="truncate text-sm font-semibold">Команда, выплаты и безопасность данных</div>
+              <div className="text-[11px] text-slate-500">Design review · MBA RUS · 05.08.2026</div>
             </div>
           </div>
           <nav aria-label="Навигация review" className="flex flex-wrap items-center gap-2">
@@ -389,27 +482,30 @@ export default function ResourceSafetyDesignReviewPage() {
           <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:p-7">
             <div className="min-w-0">
               <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-800"><ShieldCheck className="h-3.5 w-3.5" />Working UI не меняется</div>
-              <h1 className="mt-4 max-w-4xl text-2xl font-semibold tracking-tight sm:text-3xl">Импорт, удаление и объединение сотрудников без потери задач и выплат</h1>
+              <h1 className="mt-4 max-w-4xl text-2xl font-semibold tracking-tight sm:text-3xl">Команда без потерянного контекста: identity, выплаты и длинная таблица</h1>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Слева — реальное текущее поведение MBA RUS, справа — конкретное системное решение. Отметьте «Взять в работу», оставьте комментарии и скопируйте готовый prompt в новый чат этого же worktree.</p>
             </div>
             <aside className="rounded-xl border border-slate-200 bg-[#f8f9fb] p-4">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Проверенный scope</div>
-              <div className="mt-2 text-sm font-semibold">Time Doctor finalizer · payment matching · Catalog deletion modal · SQLite references</div>
+              <div className="mt-2 text-sm font-semibold">Time Doctor · payment matching · интервал сверки · Catalog table · SQLite references</div>
               <div className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
-                <div>Runtime: localhost:3372, MBA RUS</div>
+                <div>Runtime: localhost:3175, MBA RUS</div>
                 <div>Пустой пример: Andrey Salkov</div>
                 <div>Связанный дубль: Igor Gudzovkiy → Гудзовский Игорь</div>
+                <div>Интервал: 23.04.26-23.04.26 · выплаты: 2 на $58 в июле</div>
               </div>
               <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">Production apply не входит в этот checkpoint и потребует свежего read-back, backup и отдельного подтверждения.</div>
             </aside>
           </div>
         </section>
 
-        <section className="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" aria-label="Ключевые факты">
+        <section className="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3" aria-label="Ключевые факты">
           <Metric label="Пустые карточки" value="6 локально" tone="danger" />
-          <Metric label="Igor assignments" value="7" tone="danger" />
-          <Metric label="Igor actual" value="5:30" tone="danger" />
+          <Metric label="Igor actual" value="7 задач · 5:30" tone="danger" />
           <Metric label="Русская карточка" value="2 выплаты · $58" tone="safe" />
+          <Metric label="Текущий интервал" value="23.04 · 1 день" tone="danger" />
+          <Metric label="Таблица команды" value="17 столбцов" tone="neutral" />
+          <Metric label="Сотрудников" value="12 строк" tone="neutral" />
         </section>
 
         {resourceSafetyReviewItems.map((item) => (

@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, LogOut } from "lucide-react";
 
 import {
@@ -11,6 +12,7 @@ import {
   loginWithPassword,
   logoutFromSession,
 } from "@/lib/api";
+import { shouldShowAuthLogout } from "@/lib/authLogoutVisibility";
 
 type AuthState =
   | { status: "loading" }
@@ -18,6 +20,41 @@ type AuthState =
   | { status: "authenticated"; authEnabled: boolean; username: string | null };
 
 const AUTH_SYNC_CHANNEL = "gantt-auth-session";
+
+type AuthLogoutControlProps = {
+  loggingOut: boolean;
+  username: string | null;
+  onLogout: () => Promise<void>;
+};
+
+function AuthLogoutControl({
+  loggingOut,
+  username,
+  onLogout,
+}: AuthLogoutControlProps) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+  if (!shouldShowAuthLogout({ pathname, searchParams, basePath })) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={onLogout}
+      disabled={loggingOut}
+      className="fixed bottom-4 right-4 z-[1500] inline-flex h-9 items-center gap-2 rounded-md border border-brand-gray bg-white px-3 text-xs font-semibold text-brand-black/70 shadow-md transition-colors hover:bg-surface-muted hover:text-brand-black disabled:cursor-wait disabled:opacity-60"
+      aria-label="Выйти из аккаунта"
+      title={username ? `Выйти: ${username}` : "Выйти"}
+      data-testid="auth-logout"
+    >
+      {loggingOut
+        ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        : <LogOut className="h-4 w-4" aria-hidden="true" />}
+      Выйти
+    </button>
+  );
+}
 
 export default function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -248,20 +285,15 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
           {error}
         </div>
       )}
-      {authState.authEnabled && <button
-        type="button"
-        onClick={logout}
-        disabled={loggingOut}
-        className="fixed bottom-4 right-4 z-[1500] inline-flex h-9 items-center gap-2 rounded-md border border-brand-gray bg-white px-3 text-xs font-semibold text-brand-black/70 shadow-md transition-colors hover:bg-surface-muted hover:text-brand-black disabled:cursor-wait disabled:opacity-60"
-        aria-label="Выйти из аккаунта"
-        title={authState.username ? `Выйти: ${authState.username}` : "Выйти"}
-        data-testid="auth-logout"
-      >
-        {loggingOut
-          ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          : <LogOut className="h-4 w-4" aria-hidden="true" />}
-        Выйти
-      </button>}
+      {authState.authEnabled && (
+        <Suspense fallback={null}>
+          <AuthLogoutControl
+            loggingOut={loggingOut}
+            username={authState.username}
+            onLogout={logout}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

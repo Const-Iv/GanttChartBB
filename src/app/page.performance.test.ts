@@ -109,10 +109,14 @@ describe("app page performance contracts", () => {
 
   it("routes project text editors across tabs through the responsive input seam", () => {
     const source = pageSource();
+    const teamEditorSource = source.slice(
+      source.indexOf('data-testid="team-editor-row"'),
+      source.indexOf("{isActionMenuOpen && (")
+    );
 
     expectSourceToInclude(source, '<ResponsiveInput\n                  data-gantt-task-name-editor="true"');
     expectSourceToInclude(source, '<ResponsiveInput\n                        type="text"\n                        value={role.name}');
-    expectSourceToInclude(source, '<ResponsiveInput\n                              type="text"\n                              value={resource.firstName}');
+    expect(teamEditorSource).toMatch(/<ResponsiveInput\s+type="text"\s+value=\{resource\.firstName\}/);
     expectSourceToInclude(source, '<ResponsiveInput\n                type="text"\n                value={projectName}');
     expectSourceToInclude(source, '<ResponsiveInput\n                      type="text"\n                      value={scenarioNameDraft}');
     expectSourceToInclude(source, '<ResponsiveInput\n                            type="text"\n                            value={group.name}');

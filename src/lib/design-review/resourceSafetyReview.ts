@@ -11,7 +11,7 @@ export type ResourceSafetyReviewOption = {
 export type ResourceSafetyReviewItem = {
   id: string;
   severity: "HIGH" | "MEDIUM";
-  domain: "Import" | "Identity" | "Deletion" | "Merge";
+  domain: "Import" | "Identity" | "Deletion" | "Merge" | "Payments" | "Layout";
   title: string;
   source: string;
   current: string;
@@ -26,7 +26,7 @@ export type ResourceSafetyReviewSelection = {
   commentByItemId: Record<string, string>;
 };
 
-export const RESOURCE_SAFETY_REVIEW_STORAGE_KEY = "gantt-bb:resource-safety-review:v2";
+export const RESOURCE_SAFETY_REVIEW_STORAGE_KEY = "gantt-bb:resource-safety-review:v3";
 
 export const resourceSafetyReviewItems: ResourceSafetyReviewItem[] = [
   {
@@ -117,6 +117,72 @@ export const resourceSafetyReviewItems: ResourceSafetyReviewItem[] = [
       },
     ],
   },
+  {
+    id: "team-payment-interval-clarity",
+    severity: "HIGH",
+    domain: "Payments",
+    title: "Выплаты за интервал не выглядят потерянными",
+    source:
+      "src/app/page.tsx:16848-16904,24743-24781,24846,25024; backend/src/resourceSafety.js:58-74; local /api/state project-1785930347065-bfro8 05.08.2026; plans/2026-08-05-1450-team-payment-interval-sticky-header.md",
+    current:
+      "Модалка удаления показывает 2 выплаты за всю историю, а таблица — $0.0 за сохранённый интервал 23.04.26-23.04.26. Обе июльские выплаты корректно исключены, но экран не помогает быстро понять причину.",
+    why:
+      "Руководитель должен отличать историю карточки от выбранного интервала без подозрения на потерю финансовых данных.",
+    evidence:
+      "Read-back: у «Гудзовский Игорь» выплаты $47 и $11, всего $58; даты относятся к июлю. Workspace view хранит start/end 23.04.2026, поэтому intervalPaid закономерно равен нулю.",
+    options: [
+      {
+        id: "project-start-through-today",
+        title: "С начала проекта по сегодня",
+        summary:
+          "Быстрое действие выставляет обе границы: старт проекта и сегодня. Рядом с интервальными колонками явно показывается активный диапазон; модалка поясняет, что её 2 выплаты относятся ко всей истории.",
+        tradeoff:
+          "Конец диапазона станет динамическим только после явного выбора preset; сохранённый ручной интервал остаётся неизменным, пока пользователь его не меняет.",
+        recommended: true,
+      },
+      {
+        id: "total-and-interval-columns",
+        title: "Всего и за интервал рядом",
+        summary:
+          "Оставить текущий ручной диапазон, но добавить отдельное «Выплачено всего» рядом с «Выплачено интервал», чтобы одновременно видеть $58 и $0.",
+        tradeoff:
+          "Самое прямое сравнение, но таблица станет ещё шире и потребует дополнительной горизонтальной прокрутки.",
+      },
+    ],
+  },
+  {
+    id: "team-table-sticky-header",
+    severity: "MEDIUM",
+    domain: "Layout",
+    title: "Заголовки команды остаются видимыми при прокрутке",
+    source:
+      "src/app/page.tsx:24829-24849; runtime Catalog -> Команда, 1901x1226, 05.08.2026; plans/2026-08-05-1450-team-payment-interval-sticky-header.md",
+    current:
+      "Таблица прокручивается вместе со страницей, а обычный thead уходит вверх. На нижних строках невозможно уверенно отличить начислено, выплачено и разницу.",
+    why:
+      "Плотная таблица из 17 столбцов сохраняет смысл только пока заголовки остаются над соответствующими колонками.",
+    evidence:
+      "Реальный desktop runtime: после вертикального смещения заголовок «Цвет» и остальные column headers больше не видны; горизонтальный scroll уже принадлежит обёртке таблицы.",
+    options: [
+      {
+        id: "sticky-table-head",
+        title: "Sticky-шапка в текущем скролле",
+        summary:
+          "Закрепить thead в существующей обёртке с непрозрачным фоном, контролируемым z-index и нижней границей; порядок, ширина и плотность столбцов не меняются.",
+        tradeoff:
+          "Нужно точно согласовать top/z-index с project header и проверить горизонтальный scroll, зато не появляется вложенная вертикальная прокрутка.",
+        recommended: true,
+      },
+      {
+        id: "bounded-table-viewport",
+        title: "Отдельное окно прокрутки таблицы",
+        summary:
+          "Ограничить высоту таблицы и прокручивать строки внутри неё, оставив шапку сверху контейнера.",
+        tradeoff:
+          "Шапка технически стабильнее, но появляется вложенный скролл и на больших экранах используется меньше доступной высоты.",
+      },
+    ],
+  },
 ];
 
 export const createDefaultResourceSafetyReviewSelection = (): ResourceSafetyReviewSelection => ({
@@ -176,7 +242,7 @@ export const buildResourceSafetyReviewPrompt = (selection: ResourceSafetyReviewS
 
   return buildDesignReviewImplementationPrompt({
     goal:
-      "Системно предотвратить появление лишних сотрудников, объединить варианты ФИО в одну identity и сделать удаление сотрудника объяснимым и безопасным для задач, факта и выплат.",
+      "Сделать каталог команды объяснимым и безопасным: сохранять identity и связанные данные, однозначно показывать период выплат и удерживать контекст столбцов при прокрутке.",
     reviewRoute: "/gant/design-review/resource-safety/",
     decisions,
     additionalBoundary:
