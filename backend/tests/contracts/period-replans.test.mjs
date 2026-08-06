@@ -14,9 +14,17 @@ const {
   initDb,
   saveProjectState,
   loadProjectState,
+  getProjectStateMetadata,
+  setProjectArchived,
   listPeriodPlanVersions,
   loadPeriodPlanVersion,
+  listPmPlanVersions,
+  createPmPlanDraft,
+  approvePmPlanVersion,
+  assignCorrectPmPlanVersion,
+  resolveCorrectPmPlanVersion,
 } = require("../../src/db");
+const { buildPeriodPlanSnapshotComparison } = require("../../src/periodPlans");
 const { createApp } = require("../../src/index");
 
 let server;
@@ -169,6 +177,10 @@ const applyPayload = (id, beforeSnapshot, afterProjectState) => ({
 before(() => {
   initDb();
   saveProjectState(baseState, projectId);
+  saveProjectState(baseState, "qa-period-approval");
+  saveProjectState(baseState, "qa-period-replay");
+  saveProjectState(baseState, "qa-period-archived");
+  setProjectArchived("qa-period-archived", true);
   const app = createApp();
   server = app.listen(0);
   const address = server.address();
@@ -184,6 +196,295 @@ after(() => {
 });
 
 describe("period replans API", () => {
+  it("uses one backend comparison for exact self-comparison", async () => {
+    const sourceSnapshot = loadProjectState("qa-period-approval");
+    const browserSnapshot = {
+      ...sourceSnapshot,
+      reportingPeriods: [
+        {
+          id: "reporting-week-derived-projection",
+          kind: "week",
+          label: "Derived browser projection",
+          startDate: "2026-05-18T00:00:00.000Z",
+          endDate: "2026-05-24T00:00:00.000Z",
+        },
+      ],
+    };
+    const response = await fetchJson("/api/period-replans/preview-comparison?projectId=qa-period-approval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "self-preview",
+        expectedProjectRevision: getProjectStateMetadata("qa-period-approval").projectRevision,
+        beforeSnapshot: browserSnapshot,
+        afterProjectState: browserSnapshot,
+      }),
+    });
+
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.item.baseline.source, "current_gantt");
+    assert.equal(
+      response.body.item.sourceProjectRevision,
+      getProjectStateMetadata("qa-period-approval").projectRevision
+    );
+    assert.equal(response.body.item.comparison.deadlineDeltaDays, 0);
+    assert.equal(response.body.item.comparison.changedTaskCount, 0);
+    assert.equal(response.body.item.comparison.plannedCostDelta, 0);
+    assert.equal(response.body.item.comparison.taskDeltas.length, 0);
+  });
+
+  it("rejects a comparison built from an older project revision", async () => {
+    const sourceSnapshot = loadProjectState("qa-period-approval");
+    const currentRevision = getProjectStateMetadata("qa-period-approval").projectRevision;
+    const response = await fetchJson("/api/period-replans/preview-comparison?projectId=qa-period-approval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "stale-preview",
+        expectedProjectRevision: currentRevision - 1,
+        beforeSnapshot: sourceSnapshot,
+        afterProjectState: sourceSnapshot,
+      }),
+    });
+
+    assert.equal(response.status, 409, JSON.stringify(response.body));
+    assert.match(response.body.error, /source is stale/i);
+  });
+
+  it("anchors comparison to saved state when the client alters its source snapshot", async () => {
+    const sourceSnapshot = loadProjectState("qa-period-approval");
+    const alteredSnapshot = {
+      ...sourceSnapshot,
+      tasksData: sourceSnapshot.tasksData.map((task) => ({
+        ...task,
+        startDate: "2026-05-19T00:00:00.000Z",
+        plannedDailyHours: { "2026-05-19": 8 },
+      })),
+    };
+    const response = await fetchJson("/api/period-replans/preview-comparison?projectId=qa-period-approval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "altered-source-preview",
+        expectedProjectRevision: getProjectStateMetadata("qa-period-approval").projectRevision,
+        beforeSnapshot: alteredSnapshot,
+        afterProjectState: alteredSnapshot,
+      }),
+    });
+
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.item.baseline.source, "current_gantt");
+    assert.equal(response.body.item.comparison.changedTaskCount, 1);
+    assert.notEqual(response.body.item.sourceStateHash, response.body.item.candidateStateHash);
+  });
+
+  it("does not build a comparison for an archived project", async () => {
+    const sourceSnapshot = loadProjectState("qa-period-archived");
+    const response = await fetchJson("/api/period-replans/preview-comparison?projectId=qa-period-archived", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "archived-preview",
+        expectedProjectRevision: getProjectStateMetadata("qa-period-archived").projectRevision,
+        beforeSnapshot: sourceSnapshot,
+        afterProjectState: sourceSnapshot,
+      }),
+    });
+
+    assert.equal(response.status, 409, JSON.stringify(response.body));
+    assert.match(response.body.error, /archived/i);
+  });
+
+  it("counts both employees when a changed task is reassigned", () => {
+    const baselineSnapshot = {
+      ...baseState,
+      resources: [
+        ...baseState.resources,
+        { ...baseState.resources[0], id: "res-2", firstName: "Petr" },
+      ],
+      tasksData: baseState.tasksData.map((task) => ({ ...task, assignedResources: ["res-1"] })),
+    };
+    const candidateSnapshot = {
+      ...baselineSnapshot,
+      tasksData: baselineSnapshot.tasksData.map((task) => ({ ...task, assignedResources: ["res-2"] })),
+    };
+    const comparison = buildPeriodPlanSnapshotComparison({
+      baselineSnapshot,
+      candidateSnapshot,
+      range: {
+        id: "current-week",
+        kind: "custom",
+        label: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+      },
+    });
+
+    assert.equal(comparison.changedTaskCount, 1);
+    assert.equal(comparison.affectedResourceCount, 2);
+  });
+
+  it("atomically applies and approves one immutable correct period version", async () => {
+    const sourceSnapshot = loadProjectState("qa-period-approval");
+    const previousDraft = createPmPlanDraft({
+      scopeKind: "custom",
+      scopeKey: "current-week",
+      name: "P0 · Current week",
+      snapshot: sourceSnapshot,
+      rangeStart: "2026-05-18",
+      rangeEnd: "2026-05-24",
+      reason: "Исходный план",
+    }, "qa-period-approval");
+    approvePmPlanVersion(previousDraft.id, { reason: "План согласован" }, "qa-period-approval");
+    assignCorrectPmPlanVersion(previousDraft.id, { reason: "Исходная корректная версия" }, "qa-period-approval");
+    const previousCorrect = resolveCorrectPmPlanVersion("qa-period-approval", "custom", "current-week");
+    const compare = await fetchJson("/gant/api/period-replans/preview-comparison?projectId=qa-period-approval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "approval-preview",
+        expectedProjectRevision: getProjectStateMetadata("qa-period-approval").projectRevision,
+        beforeSnapshot: sourceSnapshot,
+        afterProjectState: afterState,
+      }),
+    });
+    assert.equal(compare.status, 200, JSON.stringify(compare.body));
+
+    const payload = {
+      ...applyPayload(undefined, sourceSnapshot, afterState),
+      id: undefined,
+      rangeId: "current-week",
+      periodLabel: "Current week",
+      previewHash: "approval-preview",
+      expectedProjectRevision: compare.body.item.sourceProjectRevision,
+      manifest: {
+        previewHash: "approval-preview",
+        budgetConstraints: [{ id: "limit-1", budgetLimit: 1000, totalCost: 800 }],
+      },
+      approval: {
+        name: "P1 · Current week",
+        reason: "План проверен PM",
+        idempotencyKey: "qa-period-approval-key",
+        comparisonHash: compare.body.item.comparisonHash,
+      },
+    };
+    const first = await fetchJson("/api/period-replans/apply?projectId=qa-period-approval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    assert.equal(first.body.item.summary.approval.name, "P1 · Current week");
+    assert.equal(
+      first.body.item.projectRevision,
+      getProjectStateMetadata("qa-period-approval").projectRevision
+    );
+    assert.equal(loadProjectState("qa-period-approval").tasksData[0].name, "Replanned task");
+    const correct = resolveCorrectPmPlanVersion("qa-period-approval", "custom", "current-week");
+    assert.equal(correct.id, first.body.item.summary.approval.versionId);
+    assert.equal(correct.status, "approved");
+
+    const replay = await fetchJson("/gant/api/period-replans/apply?projectId=qa-period-approval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(replay.status, 201);
+    assert.equal(replay.body.item.id, first.body.item.id);
+    assert.equal(listPmPlanVersions("qa-period-approval", "custom", "current-week").length, 2);
+
+    const rollback = await fetchJson(`/api/period-replans/${first.body.item.id}/rollback?projectId=qa-period-approval`, {
+      method: "POST",
+    });
+    assert.equal(rollback.status, 200, JSON.stringify(rollback.body));
+    assert.equal(loadProjectState("qa-period-approval").tasksData[0].name, "Original task");
+    assert.equal(
+      resolveCorrectPmPlanVersion("qa-period-approval", "custom", "current-week").id,
+      previousCorrect.id
+    );
+    assert.equal(
+      listPmPlanVersions("qa-period-approval", "custom", "current-week")
+        .find((version) => version.id === first.body.item.summary.approval.versionId)?.isCorrect,
+      false
+    );
+  });
+
+  it("rejects an idempotent approval replay after a newer project save", async () => {
+    const sourceSnapshot = loadProjectState("qa-period-replay");
+    const compare = await fetchJson("/api/period-replans/preview-comparison?projectId=qa-period-replay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "replay-preview",
+        expectedProjectRevision: getProjectStateMetadata("qa-period-replay").projectRevision,
+        beforeSnapshot: sourceSnapshot,
+        afterProjectState: afterState,
+      }),
+    });
+    assert.equal(compare.status, 200, JSON.stringify(compare.body));
+    const payload = {
+      ...applyPayload(undefined, sourceSnapshot, afterState),
+      id: undefined,
+      rangeId: "current-week",
+      periodLabel: "Current week",
+      previewHash: "replay-preview",
+      expectedProjectRevision: compare.body.item.sourceProjectRevision,
+      manifest: { previewHash: "replay-preview", budgetConstraints: [] },
+      approval: {
+        name: "P1 · Replay",
+        reason: "Проверка повтора",
+        idempotencyKey: "qa-period-replay-key",
+        comparisonHash: compare.body.item.comparisonHash,
+      },
+    };
+    const applied = await fetchJson("/api/period-replans/apply?projectId=qa-period-replay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(applied.status, 201, JSON.stringify(applied.body));
+
+    saveProjectState(secondAfterState, "qa-period-replay");
+    const replay = await fetchJson("/api/period-replans/apply?projectId=qa-period-replay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(replay.status, 409, JSON.stringify(replay.body));
+    assert.match(replay.body.error, /source is stale/i);
+    assert.equal(loadProjectState("qa-period-replay").tasksData[0].name, "Second replan");
+  });
+
   it("saves current project state as a period plan version snapshot", async () => {
     const response = await fetchJson(`/api/period-plans/snapshot?projectId=${projectId}`, {
       method: "POST",

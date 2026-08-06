@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Планы периодов — концепт</title><link rel="icon" href="data:,"><link rel="stylesheet" href="mockup.css"></head>
+<body>
+  <header class="topbar"><div class="brand"><div class="logo"></div>Разработка нового ББ</div><div class="project-meta"><span class="meta-pill">Старт: <b>23.02.2026</b></span><span class="meta-pill danger">Дедлайн: <b>10.12.2026</b></span></div></header>
+  <nav class="nav"><span>Гант</span><span>Таймлайн</span><span>Каталог</span><span>Бюджет</span><span class="active">Планирование</span><span>Аналитика</span></nav>
+  <main class="page">
+    <div class="concept">КОНЦЕПТ — НЕ РЕАЛИЗОВАНО</div>
+    <h1>Планирование · Планы периодов</h1>
+    <p class="subtitle">Здесь PM формирует, проверяет и утверждает план задач. Analytics только читает утверждённую версию.</p>
+    <section class="panel toolbar">
+      <div class="field"><label>Отчётный период</label><div class="input">Цикл 1.4 · 24.06–21.07</div></div>
+      <div class="field"><label>Версия плана</label><div class="input">P2 · утверждён 02.07 · корректная</div></div>
+      <div><span class="source">ИСТОЧНИК ПЛАНА: P2</span><div class="hint">P1 сохранена в истории</div></div>
+      <button class="button primary">Создать новую версию</button>
+    </section>
+
+    <div class="summary-grid">
+      <section class="panel summary"><small>План на старт периода</small><div class="big">10 задач</div><div class="detail">P1 · утверждён до 24.06</div></section>
+      <section class="panel summary"><small>Утверждённые изменения</small><div class="big amber">+2 задачи</div><div class="detail">P2 · добавлены до начала работ</div></section>
+      <section class="panel summary"><small>Актуальный утверждённый план</small><div class="big blue">12 задач</div><div class="detail">10 на старте + 2 изменения</div></section>
+    </div>
+
+    <section class="panel table-panel">
+      <div class="panel-title"><span>Состав плана и факта</span><span class="hint">Плановые часы берутся только из утверждённой версии</span></div>
+      <table>
+        <thead><tr><th>Задача</th><th>Источник</th><th>Плановый финиш</th><th>Плановые часы</th><th>Факт часов</th><th>Как учитывается</th></tr></thead>
+        <tbody>
+          <tr><td><b>Подготовить сценарий урока</b></td><td><span class="badge base">План на старт · P1</span></td><td>27.06</td><td>18 ч</td><td>16 ч</td><td><span class="badge ok">План + факт</span></td></tr>
+          <tr><td><b>Проверить лендинг курса</b></td><td><span class="badge change">Изменение · P2</span></td><td>08.07</td><td>10 ч</td><td>9 ч</td><td><span class="badge ok">План + факт с 02.07</span></td></tr>
+          <tr><td><b>Обновить письмо участникам</b></td><td><span class="badge change">Изменение · P2</span></td><td>12.07</td><td>6 ч</td><td>0 ч</td><td>В актуальном плане</td></tr>
+          <tr class="warning-row"><td><b>Срочная сверка материалов</b></td><td><span class="badge unplanned">Time Doctor · вне плана</span></td><td>—</td><td>—</td><td>4 ч</td><td class="decision">Факт и затраты; не план автоматически</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="outline" style="left:23px;top:251px;width:493px;height:130px"></div>
+    <div class="outline" style="left:535px;top:251px;width:493px;height:130px"></div>
+    <div class="outline" style="left:23px;top:625px;width:1530px;height:53px"></div>
+    <div class="arrow" style="left:230px;top:735px;width:390px;transform:rotate(-76deg)"></div>
+    <div class="arrow" style="left:770px;top:735px;width:430px;transform:rotate(-70deg)"></div>
+    <div class="arrow" style="left:1290px;top:735px;width:218px;transform:rotate(-29deg)"></div>
+    <div class="callout-row">
+      <div class="callout"><b>1</b>План на старт остаётся отдельной неизменяемой версией P1</div>
+      <div class="callout"><b>2</b>Дополнительные задачи входят только через утверждённую P2 с оценкой часов</div>
+      <div class="callout"><b>3</b>Задача из Time Doctor — факт вне плана, пока PM отдельно не запланирует остаток</div>
+    </div>
+    <div class="footer-note">Макет для продуктового утверждения. Кнопки и данные не реализованы.</div>
+  </main>
+</body>
+</html>

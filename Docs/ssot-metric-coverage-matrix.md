@@ -74,6 +74,10 @@ Registry покрывает все семантические семейства
 | `schedule.period_planning` | preview deadline/budget/delta | Planning | no apply before confirmation |
 | `saved_state.import` | size/schema/hash restore | Load/API/SQLite | preflight before write |
 | `analytics.route_state` | Analytics deep-link | URL/tab/view-state | initial open без PATCH |
+| `pm.tasks.plan_fact.period` | задачи PM план / факт | Analytics KPI | correct version + completion ledger |
+| `pm.tasks.completion.period` | выполнение плана задач | Analytics KPI | факт / план; zero denominator = missing |
+| `pm.cost_per_progress_percent.project` | стоимость 1% прогресса проекта | Analytics KPI | project-wide труд + сервисы / weighted progress |
+| `pm.cost_per_progress_percent.period` | стоимость 1% прогресса периода | Analytics KPI + расшифровка | затраты периода / earned progress периода; actual hours не знаменатель |
 | `metric.registry.coverage` | coverage самого registry | QA/owner review | неизвестный путь ломает gate |
 
 ## Writers, readers, fallback и saved copies
@@ -89,12 +93,12 @@ Registry покрывает все семантические семейства
 
 ## Gate результата
 
-- Зарегистрировано metric families: `46`.
+- Зарегистрировано metric families: `49`.
 - Покрыто рекомендаций: `35/35`.
 - Неизвестных recommendation ID: `0`.
 - Незарегистрированных обязательных полей: `0`.
 - Отсутствующих source markers: `0` после успешного `npm run qa:metric-registry`.
-- Проверенных source references: `85`.
+- Проверенных source references: `91`.
 - Серия `before`: `01, 03, 05, 07, 09, 11, 13, 15, 17` в [`implementation-comparison`](assets/ssot/implementation-comparison/).
 - Серия `after`: `02, 04, 06, 08, 10, 12, 14, 16, 18`; Weekly `10` снят на актуальном owner snapshot после решения от 2026-07-24.
 - Локальный итог: `task:qa:agent PASS`, `833` рабочих теста (`2` skipped), backend contracts `55/55`, metric registry `46/35/85`, perf-critical `2/2`, browser smoke `17` PASS (`5` skipped), console/page errors `0`.

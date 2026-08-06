@@ -24,6 +24,15 @@ const {
   deletePlanBaseline,
   createPeriodPlanVersion,
   loadPeriodPlanVersion,
+  listPmPlanVersions,
+  loadPmPlanVersion,
+  createPmPlanDraft,
+  approvePmPlanVersion,
+  assignCorrectPmPlanVersion,
+  resolveCorrectPmPlanVersion,
+  deleteOrArchivePmPlanVersion,
+  listTaskCompletionEvents,
+  deleteProject,
   createScenario,
   getScenario,
   cloneScenario,
@@ -529,10 +538,57 @@ describe("DB JSON safety", () => {
     );
     const baseline = createPlanBaseline("Baseline workspace", initialState, projectId);
     const periodPlanVersion = createPeriodPlanVersion(createPeriodPlanPayload(baseline.id), projectId);
+    const pmVersion = createPmPlanDraft({
+      scopeKind: "project",
+      scopeKey: "project",
+      name: "B1 workspace",
+      snapshot: initialState,
+      manifest: {
+        schemaVersion: "pm-plan-manifest/v1",
+        tasks: [{ id: "task-1", name: "Task 1", plannedHours: 8 }],
+        plannedHours: 8,
+        plannedLaborCost: 800,
+        plannedServiceCost: 0,
+      },
+    }, projectId);
+    approvePmPlanVersion(pmVersion.id, { reason: "Workspace approval" }, projectId);
+    assignCorrectPmPlanVersion(pmVersion.id, { reason: "Workspace correct plan" }, projectId);
+    const disposablePmVersion = createPmPlanDraft({
+      scopeKind: "project",
+      scopeKey: "project",
+      name: "Disposable workspace draft",
+      snapshot: initialState,
+      manifest: { tasks: [], plannedHours: 0, plannedLaborCost: 0, plannedServiceCost: 0 },
+    }, projectId);
+    deleteOrArchivePmPlanVersion(disposablePmVersion.id, {
+      confirmed: true,
+      confirmationName: "Disposable workspace draft",
+    }, projectId);
+    const completedState = createProjectState("Workspace Roundtrip");
+    completedState.tasksData[0] = {
+      ...completedState.tasksData[0],
+      status: "done",
+      progress: 100,
+      actualFinish: "2026-03-11T12:00:00.000Z",
+    };
+    saveProjectState({ state: completedState, viewState }, projectId);
     const saved = saveNamedState("Workspace snapshot", undefined, projectId);
     const workspacePayload = loadSavedState(saved.id, projectId);
+    const invalidAssignmentScopePayload = structuredClone(workspacePayload);
+    invalidAssignmentScopePayload.pmPlanCorrectAssignments[0].scopeKey = "wrong-scope";
+    assert.throws(
+      () => restoreProjectWorkspace(invalidAssignmentScopePayload, projectId),
+      /Invalid PM correct assignment payload/,
+    );
 
     saveProjectState(createProjectState("Workspace changed"), projectId);
+    const extraPmVersion = createPmPlanDraft({
+      scopeKind: "project",
+      scopeKey: "project",
+      name: "Created after save",
+      snapshot: initialState,
+      manifest: { tasks: [], plannedHours: 0, plannedLaborCost: 0, plannedServiceCost: 0 },
+    }, projectId);
 
     const restoredWorkspace = restoreProjectWorkspace(workspacePayload, projectId);
     const restoredState = loadProjectState(projectId);
@@ -541,7 +597,11 @@ describe("DB JSON safety", () => {
     assert.ok(restoredWorkspace);
     assert.ok(restoredState);
     assert.ok(restoredViewState);
-    assert.equal(workspacePayload.version, 2);
+    assert.equal(workspacePayload.version, 3);
+    assert.equal(workspacePayload.pmPlanVersions.length, 1);
+    assert.equal(workspacePayload.pmPlanCorrectAssignments.length, 1);
+    assert.equal(workspacePayload.pmPlanDeletionBackups.length, 1);
+    assert.equal(workspacePayload.taskCompletionEvents.length, 1);
     assert.equal(restoredState.projectName, "Workspace changed");
     assert.equal(restoredViewState.showCriticalPathVisuals, false);
     assert.equal(restoredViewState.activeTab, "analytics");
@@ -553,6 +613,14 @@ describe("DB JSON safety", () => {
     });
     assert.ok(loadPlanBaseline(baseline.id, projectId));
     assert.ok(loadPeriodPlanVersion(periodPlanVersion.id, projectId));
+    assert.ok(loadPmPlanVersion(pmVersion.id, projectId));
+    assert.equal(loadPmPlanVersion(extraPmVersion.id, projectId), null);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project")?.id, pmVersion.id);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 1);
+    assert.equal(listTaskCompletionEvents(projectId).length, 1);
+    assert.equal(withDb((db) => db.prepare(
+      "SELECT COUNT(*) AS count FROM pm_plan_deletion_backups WHERE project_id = ?"
+    ).get(projectId).count), 1);
   });
 
   it("restores workspace into another project without colliding plan baseline ids", () => {
@@ -642,5 +710,53 @@ describe("DB JSON safety", () => {
     assert.ok(getScenario(scenario.id, projectId));
     assert.ok(loadPlanBaseline(baseline.id, projectId));
     assert.ok(loadPeriodPlanVersion(periodPlanVersion.id, projectId));
+  });
+
+  it("removes PM governance and completion history when the whole project is deleted", () => {
+    const projectId = "qa-pm-project-delete";
+    const initialState = createProjectState("PM project delete");
+    saveProjectState(initialState, projectId);
+    const correctVersion = createPmPlanDraft({
+      scopeKind: "project",
+      scopeKey: "project",
+      name: "Delete project B1",
+      snapshot: initialState,
+      manifest: { tasks: [], plannedHours: 0, plannedLaborCost: 0, plannedServiceCost: 0 },
+    }, projectId);
+    approvePmPlanVersion(correctVersion.id, { reason: "Delete project approval" }, projectId);
+    assignCorrectPmPlanVersion(correctVersion.id, { reason: "Delete project correct plan" }, projectId);
+    const disposable = createPmPlanDraft({
+      scopeKind: "project",
+      scopeKey: "project",
+      name: "Delete project disposable",
+      snapshot: initialState,
+      manifest: { tasks: [], plannedHours: 0, plannedLaborCost: 0, plannedServiceCost: 0 },
+    }, projectId);
+    deleteOrArchivePmPlanVersion(disposable.id, {
+      confirmed: true,
+      confirmationName: "Delete project disposable",
+    }, projectId);
+    const completedState = createProjectState("PM project delete");
+    completedState.tasksData[0] = {
+      ...completedState.tasksData[0],
+      status: "done",
+      progress: 100,
+      actualFinish: "2026-03-11T12:00:00.000Z",
+    };
+    saveProjectState(completedState, projectId);
+
+    assert.equal(deleteProject(projectId), true);
+    const counts = withDb((db) => Object.fromEntries([
+      "pm_plan_versions",
+      "pm_plan_correct_assignments",
+      "pm_plan_deletion_backups",
+      "task_completion_events",
+    ].map((table) => [table, db.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE project_id = ?`).get(projectId).count])));
+    assert.deepEqual(counts, {
+      pm_plan_versions: 0,
+      pm_plan_correct_assignments: 0,
+      pm_plan_deletion_backups: 0,
+      task_completion_events: 0,
+    });
   });
 });

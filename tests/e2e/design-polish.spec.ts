@@ -133,18 +133,21 @@ test("PR smoke: selected interface polish keeps focus, layout and empty states u
     await page.goto(`/gant/p/${encodeURIComponent(workspace.projectId!)}/?tab=planning`, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("project-app-ready")).toBeVisible();
     await expect(page.getByTestId("period-planning-steps")).toContainText("1 Период");
-    await expect(page.getByTestId("period-planning-steps")).toContainText("4 Применение");
-    await expect(page.getByTestId("project-app-shell").locator("main").getByTestId("project-panel-planning")).toBeVisible();
-    await expect(page.getByTestId("period-planning-action-rail")).toBeHidden();
+    await expect(page.getByTestId("period-planning-steps")).toContainText("4 Утверждение");
+    const planningPanel = page.getByTestId("project-app-shell").locator("main").getByTestId("project-panel-planning");
+    const planningPreviewButton = page.getByTestId("period-planning-preview");
+    await expect(planningPanel).toBeVisible();
+    await expect(planningPreviewButton).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+      .toBe(0);
 
     await page.setViewportSize({ width: 1440, height: 1000 });
-    const planningRail = page.getByTestId("period-planning-action-rail");
-    await expect(planningRail).toBeVisible();
+    await expect(planningPreviewButton).toBeVisible();
     await expect
-      .poll(() => planningRail.evaluate(element => {
-        const rail = element.getBoundingClientRect();
-        const panel = element.closest('[data-planning-section="preview-apply"]')!.getBoundingClientRect();
-        return rail.left >= panel.left + panel.width / 2;
+      .poll(() => planningPreviewButton.evaluate(element => {
+        const button = element.getBoundingClientRect();
+        return button.left >= 0 && button.right <= document.documentElement.clientWidth;
       }))
       .toBe(true);
 

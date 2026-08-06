@@ -1,0 +1,69 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #f7f9fc; color: #172033; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+body { width: 1600px; min-height: 1000px; }
+.topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: white; border-bottom: 1px solid #dce3ee; }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 20px; font-weight: 750; }
+.logo { width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(#ffcf00 0 35%, #111827 35% 65%, #f8fafc 65%); border: 1px solid #d8dee8; }
+.project-meta { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.meta-pill { padding: 8px 12px; border: 1px solid #d9e1ec; border-radius: 8px; background: #fff; }
+.meta-pill.danger { color: #dc2626; background: #fff5f5; }
+.nav { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: white; border-bottom: 1px solid #dce3ee; }
+.nav span { padding: 9px 14px; color: #4b5563; font-size: 13px; border-radius: 7px; }
+.nav .active { color: #111827; background: #ffd400; font-weight: 700; }
+.page { padding: 0 24px 28px; position: relative; min-height: 880px; }
+.concept { margin-left: -8px; display: inline-block; padding: 10px 18px; border-radius: 0 0 9px 9px; background: #2857d9; color: #fff; font-weight: 800; letter-spacing: .2px; }
+h1 { margin: 14px 0 4px; font-size: 29px; }
+.subtitle { margin: 0 0 16px; color: #526076; font-weight: 600; }
+.panel { background: white; border: 1px solid #cbd6e5; border-radius: 12px; box-shadow: 0 1px 0 rgba(15,23,42,.02); }
+.toolbar { display: grid; grid-template-columns: 1.15fr 1.3fr 1fr auto; gap: 14px; align-items: end; padding: 16px 18px; }
+.field label { display: block; margin-bottom: 7px; color: #536177; font-size: 12px; font-weight: 750; }
+.input { height: 43px; padding: 11px 14px; border: 2px solid #9aabc5; border-radius: 8px; background: #fff; font-weight: 700; }
+.source { display: inline-block; margin-bottom: 4px; padding: 7px 10px; border-radius: 999px; color: #2457d6; background: #e5efff; font-size: 12px; font-weight: 800; }
+.button { height: 43px; padding: 0 20px; border: 2px solid #91a3bf; border-radius: 8px; background: white; color: #172033; font-weight: 800; }
+.button.primary { background: #ffd400; border-color: #d7b200; }
+.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+.summary { min-height: 128px; padding: 18px 20px; }
+.summary small { color: #5d6b80; font-weight: 800; }
+.big { margin-top: 10px; font-size: 34px; font-weight: 850; letter-spacing: -.5px; }
+.detail { margin-top: 7px; color: #536177; font-size: 13px; font-weight: 650; }
+.green { color: #12823c; }
+.amber { color: #a4550b; }
+.blue { color: #2457d6; }
+.table-panel { margin-top: 16px; overflow: hidden; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; padding: 15px 18px; border-bottom: 1px solid #dce3ee; background: #f8fafc; font-weight: 800; }
+.hint { color: #64748b; font-size: 12px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { padding: 12px 14px; text-align: left; color: #526076; background: #fbfcfe; border-bottom: 1px solid #dce3ee; }
+td { padding: 13px 14px; border-bottom: 1px solid #e7ecf3; vertical-align: middle; }
+.badge { display: inline-block; padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 850; }
+.badge.base { color: #2457d6; background: #e5efff; }
+.badge.change { color: #8a4b08; background: #fff0ca; }
+.badge.unplanned { color: #b42318; background: #fee4e2; }
+.badge.ok { color: #08783a; background: #dcfce7; }
+.warning-row { background: #fffafa; }
+.decision { color: #b42318; font-weight: 750; }
+.kpi-layout { display: grid; grid-template-columns: 1.55fr .85fr; gap: 16px; margin-top: 16px; }
+.hero-card { min-height: 250px; padding: 22px; border: 3px solid #2857d9; position: relative; }
+.hero-card h2, .side-card h2 { margin: 0; color: #4c5a70; font-size: 18px; }
+.hero-number { margin: 18px 0 8px; font-size: 46px; font-weight: 900; letter-spacing: -1px; }
+.hero-tag { display: inline-block; padding: 6px 10px; border-radius: 999px; background: #fff2c5; color: #914600; font-size: 12px; font-weight: 850; }
+.breakdown { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+.mini { padding: 12px; border: 1px solid #dce3ee; border-radius: 9px; background: #f9fbfd; }
+.mini strong { display: block; font-size: 21px; }
+.mini span { display: block; margin-top: 3px; color: #68758a; font-size: 11px; font-weight: 700; }
+.side-stack { display: grid; gap: 16px; }
+.side-card { min-height: 117px; padding: 18px 20px; }
+.side-value { margin-top: 10px; font-size: 31px; font-weight: 900; }
+.formula { margin-top: 16px; padding: 17px 20px; border: 2px solid #2857d9; background: #eef4ff; border-radius: 12px; }
+.formula h3 { margin: 0 0 10px; font-size: 17px; }
+.formula-line { display: flex; gap: 16px; margin: 8px 0; font-weight: 700; }
+.formula-label { min-width: 70px; color: #526076; }
+.td-line { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; padding: 15px 18px; border: 1px solid #f2b8b5; background: #fff7f7; border-radius: 10px; }
+.td-line strong { color: #9f1d17; }
+.callout-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 38px; margin: 78px 50px 0; }
+.callout { min-height: 74px; padding: 14px 14px 12px; border: 3px solid #e12626; border-radius: 11px; background: #fff3bf; font-size: 14px; font-weight: 800; position: relative; }
+.callout b { position: absolute; left: -42px; top: 9px; width: 34px; height: 34px; padding-top: 7px; border-radius: 50%; background: #e12626; color: white; text-align: center; }
+.arrow { position: absolute; height: 4px; background: #e12626; transform-origin: left center; z-index: 5; }
+.arrow::after { content: ""; position: absolute; right: -2px; top: -8px; border-left: 18px solid #e12626; border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+.outline { position: absolute; border: 4px solid #e12626; border-radius: 10px; pointer-events: none; z-index: 4; }
+.footer-note { margin-top: 12px; color: #6b7280; font-size: 11px; }

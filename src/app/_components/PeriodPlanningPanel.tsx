@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, Play, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Loader2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -8,10 +8,9 @@ import PeriodPlanningPreviewDialog from "@/app/_components/PeriodPlanningPreview
 import { StateBlock } from "@/app/_components/ui";
 import {
   applyPeriodReplan,
-  createPeriodPlanSnapshotVersion,
+  comparePeriodPlanPreview,
   listPeriodReplans,
-  listPeriodPlanVersions,
-  loadPeriodPlanVersion,
+  type PeriodPlanApprovalPreview,
   type PeriodReplanSummary,
 } from "@/lib/api";
 import {
@@ -24,25 +23,24 @@ import {
   type PeriodPlanningBudgetSource,
 } from "@/lib/period-planning/budgetBreakdown";
 import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
-import { compareCurrentPlanToVersion } from "@/lib/period-planning/planVersionComparison";
 import type {
   PeriodPlanningAvailabilityDraft,
   PeriodPlanningAvailabilityType,
   PeriodPlanningBudgetRow,
-  PeriodPlanningDecisionReviewItemStatus,
-  PeriodPlanningDeadlineDriver,
   PeriodPlanningFreezeMode,
   PeriodPlanningKind,
   PeriodPlanningPreview,
   PeriodPlanningRequest,
 } from "@/lib/period-planning/types";
-import type { PeriodPlanKind, PeriodPlanVersion, PeriodPlanVersionSummary, ProjectSnapshot, ReportingPeriod } from "@/lib/types";
+import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 
 type PeriodPlanningPanelProps = {
   projectId?: string;
   snapshot: ProjectSnapshot;
-  onSnapshotApplied: (snapshot: ProjectSnapshot) => void;
+  onSnapshotApplied: (snapshot: ProjectSnapshot, projectRevision?: number) => void;
   disabled?: boolean;
+  projectRevision?: number;
+  workspaceSaveStatus?: "saved" | "dirty" | "saving" | "error" | "conflict";
 };
 
 const PERIOD_KIND_OPTIONS: Array<{ value: PeriodPlanningKind; label: string }> = [
@@ -85,86 +83,6 @@ const formatMoney = (value: number): string =>
 const formatNumberInput = (value: number): string =>
   Number.isFinite(value) ? String(Number(value.toFixed(2))) : "0";
 
-const formatCalendarDays = (value: number): string => `${Math.abs(value)} календ. дн.`;
-
-const formatSignedCalendarDays = (value: number | null): string => {
-  if (value === null) return "—";
-  return `${value > 0 ? "+" : ""}${value} дн.`;
-};
-
-const formatSignedMoney = (value: number): string => {
-  const formatted = formatMoney(Math.abs(value));
-  if (value > 0) return `+${formatted}`;
-  if (value < 0) return `-${formatted}`;
-  return formatted;
-};
-
-const formatWorkHours = (value: number): string =>
-  `${new Intl.NumberFormat("ru-RU", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  }).format(Number.isFinite(value) ? Math.max(0, value) : 0)} ч`;
-
-const getDeadlineExplanationSummary = (preview: PeriodPlanningPreview): string => {
-  const explanation = preview.deadlineExplanation;
-  const moveSummary = `${explanation.movedEarlierCount} раньше, ${explanation.movedLaterCount} позже, ${explanation.unchangedCount} без изменения`;
-  if (explanation.status === "shortened") {
-    return `Дедлайн стал раньше на ${formatCalendarDays(explanation.savedCalendarDays)}: пересчитано ${explanation.recalculatedTaskCount} задач (${moveSummary}).`;
-  }
-  if (explanation.status === "extended") {
-    return `Дедлайн стал позже на ${formatCalendarDays(explanation.delayedCalendarDays)}: пересчитано ${explanation.recalculatedTaskCount} задач (${moveSummary}).`;
-  }
-  if (explanation.status === "unchanged") {
-    return `Дедлайн не изменился: пересчитано ${explanation.recalculatedTaskCount} задач (${moveSummary}).`;
-  }
-  return "Недостаточно данных, чтобы сравнить старый дедлайн с новым прогнозом.";
-};
-
-const getDeadlineDriverDeltaLabel = (driver: PeriodPlanningDeadlineDriver): string => {
-  if (driver.savedCalendarDays > 0) return `сократило на ${formatCalendarDays(driver.savedCalendarDays)}`;
-  if (driver.delayedCalendarDays > 0) return `увеличило на ${formatCalendarDays(driver.delayedCalendarDays)}`;
-  return "без сдвига";
-};
-
-const getDeadlineDriverScopeLabel = (driver: PeriodPlanningDeadlineDriver): string => {
-  if (driver.scope === "remainder") return "пересчитан остаток";
-  if (driver.scope === "full") return "пересчитана целиком";
-  return "зафиксирована";
-};
-
-const getDeadlineDriverStatusLabel = (driver: PeriodPlanningDeadlineDriver): string => {
-  if (driver.taskStatus === "done") return "завершена";
-  if (driver.taskStatus === "in-progress") return "в работе";
-  return "не начата";
-};
-
-const getCalculationModeDetail = (preview: PeriodPlanningPreview): string => {
-  if (preview.calculationMode === "large_slice") {
-    return `Учтены все ${preview.calculationLineCount} задач. Сводки выше и apply строятся по полному срезу; таблица изменений ниже ограничена первыми 20 строками только для аудита.`;
-  }
-  if (preview.calculationMode === "standard") {
-    const iterationText = preview.calculationIterationCount
-      ? ` Итераций расчета: ${preview.calculationIterationCount}.`
-      : "";
-    return `Учтены все ${preview.calculationLineCount} задач.${iterationText}`;
-  }
-  return "В выбранном периоде не найдено будущих задач для пересчета.";
-};
-
-const getDecisionReviewItemClassName = (status: PeriodPlanningDecisionReviewItemStatus): string => {
-  if (status === "blocked") return "border-red-200 bg-red-50 text-red-800";
-  if (status === "warning") return "border-amber-200 bg-amber-50 text-amber-800";
-  if (status === "ok") return "border-green-200 bg-green-50 text-green-800";
-  return "border-brand-gray bg-white text-brand-black/70";
-};
-
-const getDecisionReviewStatusLabel = (status: PeriodPlanningDecisionReviewItemStatus): string => {
-  if (status === "blocked") return "Блокер";
-  if (status === "warning") return "Риск";
-  if (status === "ok") return "OK";
-  return "Инфо";
-};
-
 const normalizeBudgetInput = (value: string): number => {
   const parsed = Number(value);
   return Math.max(0, Number.isFinite(parsed) ? parsed : 0);
@@ -172,17 +90,6 @@ const normalizeBudgetInput = (value: string): number => {
 
 const getBudgetRowsTotal = (rows: PeriodPlanningBudgetRow[]): number =>
   Number(rows.reduce((sum, row) => sum + row.budget, 0).toFixed(2));
-
-const getPreviewBudgetDeficit = (preview: PeriodPlanningPreview): number =>
-  preview.budgetDiagnostics.reduce((sum, diagnostic) => sum + Math.max(0, -diagnostic.remainingBudget), 0);
-
-const getVerifiedPreviewSummary = (preview: PeriodPlanningPreview): string => {
-  const delta = formatSignedCalendarDays(preview.deadlineExplanation.deltaCalendarDays);
-  const deficit = getPreviewBudgetDeficit(preview);
-  const deficitText = deficit > 0 ? `дефицит ${formatMoney(deficit)}` : "дефицита бюджета нет";
-  const driverCount = preview.deadlineExplanation.deadlineHolderTasks.length;
-  return `Preview проверен: дедлайн ${formatDateLabel(preview.oldDeadline)} → ${formatDateLabel(preview.newDeadline)} (${delta}), ${deficitText}, ${driverCount} задач держат дедлайн.`;
-};
 
 const waitForUiPaint = () =>
   new Promise<void>((resolve) => {
@@ -202,22 +109,18 @@ const getResourceLabel = (resource: ProjectSnapshot["resources"][number] | undef
   return resource.nickname || fullName || fallback;
 };
 
-const getPlanVersionKindLabel = (version: PeriodPlanVersionSummary): string => {
-  if (version.source === "manual_snapshot") return "Слепок";
-  if (version.source === "scenario_snapshot") return "Сценарий";
-  if (version.source === "period_replan_before") return "До replan";
-  if (version.source === "period_replan_after") return "После replan";
-  return "План";
+const createApprovalIdempotencyKey = (): string => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `period-plan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 };
-
-const toPeriodPlanKind = (kind: PeriodPlanningKind): PeriodPlanKind =>
-  kind === "custom" ? "custom" : kind;
 
 export default function PeriodPlanningPanel({
   projectId,
   snapshot,
   onSnapshotApplied,
   disabled = false,
+  projectRevision = 0,
+  workspaceSaveStatus = "saved",
 }: PeriodPlanningPanelProps) {
   const todayRef = useRef(new Date());
   const [kind, setKind] = useState<PeriodPlanningKind>("cycle");
@@ -235,24 +138,22 @@ export default function PeriodPlanningPanel({
   const [draftEndDate, setDraftEndDate] = useState<Date | null>(() => todayRef.current);
   const [draftType, setDraftType] = useState<PeriodPlanningAvailabilityType>("vacation");
   const [preview, setPreview] = useState<PeriodPlanningPreview | null>(null);
+  const [approvalPreview, setApprovalPreview] = useState<PeriodPlanApprovalPreview | null>(null);
+  const [approvalIdempotencyKey, setApprovalIdempotencyKey] = useState("");
   const [previewFingerprint, setPreviewFingerprint] = useState("");
   const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
-  const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [history, setHistory] = useState<PeriodReplanSummary[]>([]);
-  const [planVersions, setPlanVersions] = useState<PeriodPlanVersionSummary[]>([]);
-  const [selectedBaselineVersionId, setSelectedBaselineVersionId] = useState("");
-  const [selectedBaselineVersion, setSelectedBaselineVersion] = useState<PeriodPlanVersion | null>(null);
   const [isPreviewBusy, setIsPreviewBusy] = useState(false);
   const [isApplyBusy, setIsApplyBusy] = useState(false);
-  const [isSnapshotBusy, setIsSnapshotBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setPreview(null);
+    setApprovalPreview(null);
+    setApprovalIdempotencyKey("");
     setPreviewFingerprint("");
     setPreviewDialogOpen(false);
-    setReviewConfirmed(false);
   }, [snapshot]);
 
   useEffect(() => {
@@ -329,8 +230,9 @@ export default function PeriodPlanningPanel({
       setBudgetTotal(nextTotal);
       setBudgetSource(source);
       setPreview(null);
+      setApprovalPreview(null);
+      setApprovalIdempotencyKey("");
       setPreviewFingerprint("");
-      setReviewConfirmed(false);
     },
     [],
   );
@@ -354,27 +256,26 @@ export default function PeriodPlanningPanel({
   }, [availabilityDrafts, budgetRows, currentRange, freezeMode, kind, rangeIsValid]);
 
   const requestFingerprint = useMemo(
-    () => (currentRequest ? JSON.stringify(currentRequest) : ""),
-    [currentRequest],
+    () => (currentRequest ? JSON.stringify({ request: currentRequest, projectRevision }) : ""),
+    [currentRequest, projectRevision],
   );
   const previewIsStale = Boolean(preview && previewFingerprint !== requestFingerprint);
-  useEffect(() => {
-    if (previewIsStale) setReviewConfirmed(false);
-  }, [previewIsStale]);
   const freezeBoundaryLabel = currentRange ? formatDateLabel(currentRange.startDate) : "выбранной даты";
   const freezeModeTitle =
-    freezeMode === "boundary" ? "Сейчас включена фиксация по дате." : "Сейчас включена фиксация по статусам.";
+    freezeMode === "boundary"
+      ? "Оставьте включённой, если планируете будущий период заранее."
+      : "Снимайте только при планировании текущего периода по уже сверенным данным.";
   const freezeModeExplanationItems =
     freezeMode === "boundary"
       ? [
-          `Завершенные до ${freezeBoundaryLabel}: не меняются.`,
-          `Запланированные до ${freezeBoundaryLabel}: факт и план до даты сохраняются.`,
-          `Остаток с ${freezeBoundaryLabel}: пересчитывается с учетом бюджета и отсутствий сотрудников.`,
+          `Все задачи строго до ${freezeBoundaryLabel} сохраняются как есть — включая ещё не завершённые.`,
+          `Пересчёт начинается с ${freezeBoundaryLabel} и не зависит от того, успеют ли завершиться текущие работы.`,
+          "Практический смысл: план следующего цикла не «плывёт», пока текущий цикл ещё выполняется.",
         ]
       : [
-          "done: не меняются.",
-          "in progress: прошлое сохраняется, пересчитывается остаток.",
-          "todo: пересчитываются целиком.",
+          "Перед расчётом: приведите Gantt в порядок → импортируйте Time Doctor → проверьте факт.",
+          "Завершённые задачи сохраняются; остаток задач в работе и не начатые задачи пересчитываются.",
+          "Практический смысл: план недели строится от фактического состояния на её начало.",
         ];
   const totalBudgetFromRows = useMemo(
     () => getBudgetRowsTotal(budgetRows),
@@ -390,40 +291,6 @@ export default function PeriodPlanningPanel({
     void refreshHistory();
   }, [refreshHistory]);
 
-  const refreshPlanVersions = useCallback(
-    async (preferredId?: string) => {
-      const items = await listPeriodPlanVersions(undefined, projectId);
-      setPlanVersions(items);
-      const nextId =
-        preferredId ||
-        (selectedBaselineVersionId && items.some((item) => item.id === selectedBaselineVersionId)
-          ? selectedBaselineVersionId
-          : items[0]?.id ?? "");
-      setSelectedBaselineVersionId(nextId);
-      if (!nextId) {
-        setSelectedBaselineVersion(null);
-        return;
-      }
-      setSelectedBaselineVersion(await loadPeriodPlanVersion(nextId, projectId));
-    },
-    [projectId, selectedBaselineVersionId],
-  );
-
-  useEffect(() => {
-    void refreshPlanVersions();
-  }, [refreshPlanVersions]);
-
-  const planComparison = useMemo(
-    () =>
-      selectedBaselineVersion
-        ? compareCurrentPlanToVersion({
-            baselineVersion: selectedBaselineVersion,
-            currentSnapshot: snapshot,
-          })
-        : null,
-    [selectedBaselineVersion, snapshot],
-  );
-
   const handleBudgetTotalChange = (value: string) => {
     const nextTotal = normalizeBudgetInput(value);
     applyBudgetRows(buildBudgetRows(nextTotal, "manual"), "manual");
@@ -432,47 +299,6 @@ export default function PeriodPlanningPanel({
   const handleBudgetRowChange = (rowId: string, value: string) => {
     const updated = updatePeriodPlanningBudgetRow(budgetRows, rowId, normalizeBudgetInput(value));
     applyBudgetRows(updated.rows, "manual");
-  };
-
-  const handleSelectBaselineVersion = async (id: string) => {
-    setSelectedBaselineVersionId(id);
-    setErrorMessage(null);
-    if (!id) {
-      setSelectedBaselineVersion(null);
-      return;
-    }
-    setSelectedBaselineVersion(await loadPeriodPlanVersion(id, projectId));
-  };
-
-  const handleSavePlanVersion = async () => {
-    if (!currentRange) {
-      setErrorMessage("Выберите период перед сохранением версии плана.");
-      return;
-    }
-    setIsSnapshotBusy(true);
-    setErrorMessage(null);
-    setNoticeMessage(null);
-    try {
-      const item = await createPeriodPlanSnapshotVersion(
-        {
-          kind: toPeriodPlanKind(currentRange.kind),
-          rangeId: currentRange.id,
-          label: `Слепок: ${currentRange.label}`,
-          startDate: currentRange.startDate,
-          endDate: currentRange.endDate,
-          baselineVersionId: selectedBaselineVersionId || null,
-        },
-        projectId,
-      );
-      if (!item) {
-        setErrorMessage("Не удалось сохранить версию текущего плана.");
-        return;
-      }
-      setNoticeMessage("Версия текущего плана сохранена для сравнения.");
-      await refreshPlanVersions(item.id);
-    } finally {
-      setIsSnapshotBusy(false);
-    }
   };
 
   const handleAddAvailabilityDraft = () => {
@@ -499,11 +325,16 @@ export default function PeriodPlanningPanel({
     setErrorMessage(null);
     setNoticeMessage(null);
     setPreview(null);
+    setApprovalPreview(null);
+    setApprovalIdempotencyKey("");
     setPreviewFingerprint("");
-    setReviewConfirmed(false);
   };
 
   const handleBuildPreview = async () => {
+    if (workspaceSaveStatus !== "saved") {
+      setErrorMessage("Дождитесь сохранения проекта перед построением preview.");
+      return;
+    }
     if (!currentRequest) {
       setErrorMessage(rangeIsValid ? "Выберите период для preview." : "Дата окончания периода должна быть не раньше даты начала.");
       return;
@@ -514,47 +345,61 @@ export default function PeriodPlanningPanel({
     try {
       await waitForUiPaint();
       const nextPreview = calculatePeriodPlanPreview({ snapshot, request: currentRequest });
+      const nextApprovalPreview = nextPreview.application
+        ? await comparePeriodPlanPreview(
+            {
+              periodKind: currentRequest.kind,
+              rangeId: currentRequest.range.id,
+              periodLabel: currentRequest.range.label,
+              startDate: currentRequest.range.startDate,
+              endDate: currentRequest.range.endDate,
+              previewHash: nextPreview.previewHash,
+              expectedProjectRevision: projectRevision,
+              beforeSnapshot: snapshot,
+              afterProjectState: nextPreview.application.afterProjectState,
+            },
+            projectId,
+          )
+        : null;
       setPreview(nextPreview);
+      setApprovalPreview(nextApprovalPreview);
+      setApprovalIdempotencyKey(createApprovalIdempotencyKey());
       setPreviewFingerprint(requestFingerprint);
-      setReviewConfirmed(false);
       setPreviewDialogOpen(true);
     } catch (error) {
       setPreview(null);
+      setApprovalPreview(null);
+      setApprovalIdempotencyKey("");
       setPreviewFingerprint("");
-      setReviewConfirmed(false);
       setErrorMessage(error instanceof Error ? error.message : "Не удалось построить preview.");
     } finally {
       setIsPreviewBusy(false);
     }
   };
 
-  const handleApply = async () => {
-    if (!currentRequest || !preview) return;
+  const handleApprove = async (name: string, reason: string): Promise<string | null> => {
+    if (!currentRequest || !preview || !approvalPreview) return "Сначала перестройте preview.";
     if (previewIsStale) {
-      setErrorMessage("Preview устарел: пересчитайте его перед применением.");
-      return;
+      return "Preview устарел: пересчитайте его перед утверждением.";
     }
     if (!preview.applyAllowed) {
-      setErrorMessage(preview.applyBlockedReason ?? "Этот preview нельзя применить.");
-      return;
-    }
-    if (!reviewConfirmed) {
-      setErrorMessage("Перед применением подтвердите PM-проверку preview.");
-      return;
+      return preview.applyBlockedReason ?? "Этот preview нельзя утвердить.";
     }
     if (!preview.application) {
-      setErrorMessage("Preview не содержит готового результата apply. Пересчитайте preview.");
-      return;
+      return "Preview не содержит готового плана. Пересчитайте preview.";
     }
+    if (!name.trim()) return "Введите название версии плана.";
+    if (!reason.trim()) return "Укажите, почему эта версия утверждается.";
     setIsApplyBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
     try {
       await waitForUiPaint();
-      await applyPeriodReplan(
+      const appliedReplan = await applyPeriodReplan(
         {
-          baselineVersionId: selectedBaselineVersionId || null,
+          baselineVersionId: approvalPreview.baseline.versionId,
           periodKind: currentRequest.kind,
+          rangeId: currentRequest.range.id,
           periodLabel: currentRequest.range.label,
           startDate: currentRequest.range.startDate,
           endDate: currentRequest.range.endDate,
@@ -569,47 +414,51 @@ export default function PeriodPlanningPanel({
             changedTaskIds: preview.application.changedTaskIds,
             taskChanges: preview.taskChanges,
             budgetDiagnostics: preview.budgetDiagnostics,
-            baselineVersionId: selectedBaselineVersionId || null,
-            comparison: planComparison,
+            comparison: approvalPreview,
           },
           manifest: { ...preview.application.manifest },
           beforeSnapshot: snapshot,
           afterProjectState: preview.application.afterProjectState,
+          expectedProjectRevision: approvalPreview.sourceProjectRevision,
+          approval: {
+            name: name.trim(),
+            reason: reason.trim(),
+            idempotencyKey: approvalIdempotencyKey,
+            comparisonHash: approvalPreview.comparisonHash,
+          },
         },
         projectId,
       );
-      onSnapshotApplied(preview.application.afterProjectState);
+      onSnapshotApplied(preview.application.afterProjectState, appliedReplan.projectRevision);
       setAvailabilityDrafts([]);
       setPreview(null);
+      setApprovalPreview(null);
+      setApprovalIdempotencyKey("");
       setPreviewFingerprint("");
-      setReviewConfirmed(false);
-      setNoticeMessage("Replan применен и сохранен.");
+      setPreviewDialogOpen(false);
+      setNoticeMessage(`План периода «${name.trim()}» утверждён и назначен корректным.`);
       await refreshHistory();
-      await refreshPlanVersions();
+      return null;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Не удалось применить replan.");
+      return error instanceof Error ? error.message : "Не удалось утвердить план периода.";
     } finally {
       setIsApplyBusy(false);
     }
   };
 
-  const handlePreviewConfirmed = () => {
-    setReviewConfirmed(true);
-    setPreviewDialogOpen(false);
-    setNoticeMessage("Preview проверен. Теперь можно применить replan на основной панели.");
-  };
-
   return (
     <div className="space-y-4 p-4 xl:p-6" data-testid="period-planning-panel">
-      {preview && currentRequest && (
+      {preview && currentRequest && previewDialogOpen && (
         <PeriodPlanningPreviewDialog
           open={previewDialogOpen}
           snapshot={snapshot}
           preview={preview}
+          approvalPreview={approvalPreview}
           request={currentRequest}
           previewIsStale={previewIsStale}
+          isApproving={isApplyBusy}
           onClose={() => setPreviewDialogOpen(false)}
-          onConfirm={handlePreviewConfirmed}
+          onApprove={handleApprove}
         />
       )}
 
@@ -624,7 +473,7 @@ export default function PeriodPlanningPanel({
           { id: "period", label: "1 Период", complete: Boolean(currentRange && rangeIsValid) },
           { id: "constraints", label: "2 Ограничения", complete: Boolean(currentRequest) },
           { id: "preview", label: "3 Preview", complete: Boolean(preview && !previewIsStale) },
-          { id: "apply", label: "4 Применение", complete: Boolean(preview && reviewConfirmed && !previewIsStale) },
+          { id: "approval", label: "4 Утверждение", complete: Boolean(approvalPreview && !previewIsStale) },
         ].map((step) => (
           <li
             key={step.id}
@@ -772,79 +621,6 @@ export default function PeriodPlanningPanel({
             </label>
           </div>
         </div>
-      </div>
-
-      <div className="bb-panel">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-[240px] flex-1">
-            <div className="text-xs font-semibold text-brand-black">Версия плана для сравнения</div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <select
-                value={selectedBaselineVersionId}
-                onChange={(event) => void handleSelectBaselineVersion(event.target.value)}
-                className="h-8 min-w-[260px] rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
-                data-testid="period-planning-baseline-version"
-              >
-                <option value="">Не выбрана</option>
-                {planVersions.map((version) => (
-                  <option key={version.id} value={version.id}>
-                    {getPlanVersionKindLabel(version)} · {version.label} · {new Date(version.createdAt).toLocaleString("ru-RU")}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => void handleSavePlanVersion()}
-                disabled={!currentRange || isSnapshotBusy || disabled}
-                className="inline-flex items-center gap-1 rounded border border-brand-black px-3 py-1.5 text-xs text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
-                data-testid="period-planning-save-version"
-              >
-                {isSnapshotBusy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
-                {isSnapshotBusy ? "Сохраняю…" : "Сохранить текущий план"}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid min-w-[280px] flex-1 gap-2 sm:grid-cols-3">
-            <div className="rounded border border-brand-gray/60 px-2 py-1.5">
-              <div className="text-[10px] text-brand-black/50">Сдвиг дедлайна</div>
-              <div className="text-xs font-semibold text-brand-black">
-                {formatSignedCalendarDays(planComparison?.deadlineDeltaDays ?? null)}
-              </div>
-            </div>
-            <div className="rounded border border-brand-gray/60 px-2 py-1.5">
-              <div className="text-[10px] text-brand-black/50">Изменено задач</div>
-              <div className="text-xs font-semibold text-brand-black">{planComparison?.changedTaskCount ?? "—"}</div>
-            </div>
-            <div className="rounded border border-brand-gray/60 px-2 py-1.5">
-              <div className="text-[10px] text-brand-black/50">Сдвиг бюджета</div>
-              <div
-                className={`text-xs font-semibold ${
-                  (planComparison?.plannedCostDelta ?? 0) > 0
-                    ? "text-red-700"
-                    : (planComparison?.plannedCostDelta ?? 0) < 0
-                      ? "text-green-700"
-                      : "text-brand-black"
-                }`}
-              >
-                {planComparison ? formatSignedMoney(planComparison.plannedCostDelta) : "—"}
-              </div>
-            </div>
-          </div>
-        </div>
-        {planComparison && planComparison.taskDeltas.length > 0 && (
-          <div className="border-t border-brand-gray/60 px-4 py-2 text-[11px] text-brand-black/65">
-            Больше всего сдвинулись:{" "}
-            {planComparison.taskDeltas
-              .slice(0, 3)
-              .map((delta) => `${delta.taskName} (${formatSignedCalendarDays(delta.endDeltaDays)})`)
-              .join(", ")}
-          </div>
-        )}
       </div>
 
       <div className="bb-panel" data-planning-section="constraints-budget">
@@ -1029,8 +805,9 @@ export default function PeriodPlanningPanel({
                           onClick={() => {
                             setAvailabilityDrafts((drafts) => drafts.filter((item) => item.id !== draft.id));
                             setPreview(null);
+                            setApprovalPreview(null);
+                            setApprovalIdempotencyKey("");
                             setPreviewFingerprint("");
-                            setReviewConfirmed(false);
                           }}
                           className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-gray text-brand-black hover:bg-surface-muted"
                           aria-label="Удалить draft-отсутствие"
@@ -1058,24 +835,33 @@ export default function PeriodPlanningPanel({
         </div>
       </div>
 
-      <div className="bb-panel relative overflow-visible md:grid md:grid-cols-[minmax(0,1fr)_280px] md:items-start" data-planning-section="preview-apply">
-        <aside className={`${preview ? "flex" : "hidden md:flex"} sticky bottom-0 z-20 flex-wrap items-center justify-between gap-3 border-b border-brand-gray/60 bg-white px-4 py-3 md:bottom-auto md:top-0 md:col-start-2 md:row-start-1 md:flex-col md:items-stretch md:border-b-0 md:border-l`} data-testid="period-planning-action-rail">
+      <div className="bb-panel" data-planning-section="preview-apply">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div>
-            <div className="text-xs font-semibold text-brand-black">Preview</div>
-            <div className="text-[10px] text-brand-black/55">
-              Бюджет периода — жесткое ограничение: дефицит блокирует apply так же, как invalid/unfixable schedule.
+            <div className="text-xs font-semibold text-brand-black">Проверка и утверждение плана</div>
+            <div className="mt-0.5 text-[10px] text-brand-black/55">
+              Сначала посмотрите итог и риски. Gantt доступен внутри проверки как дополнительная детализация.
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {previewIsStale && <span className="text-[10px] text-amber-700">Preview устарел</span>}
+            {previewIsStale && <span className="text-[10px] font-medium text-amber-700">Preview устарел</span>}
+            {preview && !previewIsStale && (
+              <button
+                type="button"
+                onClick={() => setPreviewDialogOpen(true)}
+                className="inline-flex items-center gap-1 rounded border border-brand-black px-3 py-1.5 text-xs text-brand-black hover:bg-brand-black/10"
+                data-testid="period-planning-open-preview-dialog"
+              >
+                <Play className="h-3.5 w-3.5" />
+                Открыть проверку
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleBuildPreview()}
-              disabled={!currentRequest || isPreviewBusy || disabled}
+              disabled={!currentRequest || isPreviewBusy || disabled || workspaceSaveStatus !== "saved"}
               aria-busy={isPreviewBusy}
-              className={`inline-flex items-center gap-1 rounded border border-brand-black px-3 py-1.5 text-xs text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50 ${
-                isPreviewBusy ? "cursor-wait opacity-60" : ""
-              }`}
+              className="inline-flex items-center gap-1 rounded bg-brand-yellow px-3 py-1.5 text-xs font-medium text-brand-black hover:bg-brand-yellow/80 disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="period-planning-preview"
             >
               {isPreviewBusy ? (
@@ -1083,383 +869,26 @@ export default function PeriodPlanningPanel({
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              {isPreviewBusy ? "Считаю preview…" : "Построить preview"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleApply()}
-              disabled={!preview || previewIsStale || !preview.applyAllowed || !reviewConfirmed || isApplyBusy || disabled}
-              aria-busy={isApplyBusy}
-              className={`inline-flex items-center gap-1 rounded bg-brand-black px-3 py-1.5 text-xs text-white hover:bg-brand-black/80 disabled:cursor-not-allowed disabled:opacity-50 ${
-                isApplyBusy ? "cursor-wait opacity-60" : ""
-              }`}
-              data-testid="period-planning-apply"
-            >
-              {isApplyBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Check className="h-3.5 w-3.5" />
-              )}
-              {isApplyBusy ? "Сохраняю…" : "Применить"}
+              {isPreviewBusy ? "Считаю…" : preview ? "Перестроить preview" : "Построить preview"}
             </button>
           </div>
-        </aside>
-
-        <div className="min-w-0 md:col-start-1 md:row-start-1">
-
-        {!preview ? (
-          <StateBlock
-            className="m-4"
-            title="Preview ещё не построен"
-            reason="Проверьте период и ограничения, затем рассчитайте новый дедлайн, дефициты и список изменений."
-            action={(
-              <button
-                type="button"
-                onClick={() => void handleBuildPreview()}
-                disabled={!currentRequest || isPreviewBusy || disabled}
-                className="inline-flex items-center gap-1 rounded bg-brand-black px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 md:hidden"
-              >
-                {isPreviewBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" />}
-                {isPreviewBusy ? "Считаю preview…" : "Построить preview"}
-              </button>
-            )}
-          />
-        ) : (
-          <div className="space-y-4 p-4">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded border border-brand-gray/60 px-3 py-2">
-                <div className="text-[10px] text-brand-black/50">Старый дедлайн</div>
-                <div className="text-sm font-semibold text-brand-black">{formatDateLabel(preview.oldDeadline)}</div>
-              </div>
-              <div className="rounded border border-brand-gray/60 px-3 py-2">
-                <div className="text-[10px] text-brand-black/50">Новый прогноз</div>
-                <div className="text-sm font-semibold text-brand-black">{formatDateLabel(preview.newDeadline)}</div>
-              </div>
-              <div className="rounded border border-brand-gray/60 px-3 py-2">
-                <div className="text-[10px] text-brand-black/50">Статус apply</div>
-                <div
-                  className={
-                    !preview.applyAllowed || previewIsStale
-                      ? "text-sm font-semibold text-red-700"
-                      : reviewConfirmed
-                        ? "text-sm font-semibold text-green-700"
-                        : "text-sm font-semibold text-amber-700"
-                  }
-                >
-                  {!preview.applyAllowed
-                    ? "Заблокирован"
-                    : previewIsStale
-                      ? "Preview устарел"
-                      : reviewConfirmed
-                        ? "Готов к apply"
-                        : "Нужно подтверждение"}
-                </div>
-              </div>
-            </div>
-
-            {reviewConfirmed && !previewIsStale && (
-              <div
-                className="rounded border border-green-200 bg-green-50 px-3 py-2 text-xs font-medium text-green-800"
-                data-testid="period-planning-verified-summary"
-              >
-                {getVerifiedPreviewSummary(preview)}
-              </div>
-            )}
-
-            {preview.applyBlockedReason && (
-              <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {preview.applyBlockedReason}
-              </div>
-            )}
-
-            <div
-              className="rounded border border-brand-gray/60 bg-white px-3 py-3 text-xs text-brand-black"
-              data-testid="period-planning-decision-review"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="font-semibold">PM-проверка перед apply</div>
-                  <div className="mt-1 text-brand-black/65">{preview.decisionReview.agreementText}</div>
-                </div>
-                <span
-                  className={`rounded border px-2 py-1 text-[11px] font-semibold ${
-                    reviewConfirmed
-                      ? "border-green-200 bg-green-50 text-green-700"
-                      : "border-amber-200 bg-amber-50 text-amber-700"
-                  }`}
-                >
-                  {reviewConfirmed ? "Согласовано" : "Ждет проверки"}
-                </span>
-              </div>
-
-              <div className="mt-3 grid gap-2 md:grid-cols-3">
-                {preview.decisionReview.items.map((item) => (
-                  <div key={item.id} className={`rounded border px-2 py-2 ${getDecisionReviewItemClassName(item.status)}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold">{item.label}</div>
-                      <div className="text-[10px] font-semibold uppercase tracking-normal">
-                        {getDecisionReviewStatusLabel(item.status)}
-                      </div>
-                    </div>
-                    <div className="mt-1 leading-snug">{item.detail}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-3 rounded border border-brand-gray/60 bg-white px-2 py-2 text-[11px] text-brand-black/70">
-                <span className="font-semibold text-brand-black">Расчет:</span> {getCalculationModeDetail(preview)}
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded border border-brand-gray/60 bg-surface-muted/30 px-2 py-2 text-[11px] text-brand-black">
-                <span>
-                  Проверка выполняется в readonly Gantt-preview. После кнопки «Проверено» apply включится здесь.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPreviewDialogOpen(true)}
-                  disabled={disabled}
-                  className="inline-flex items-center gap-1 rounded border border-brand-black px-2 py-1 text-[11px] text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
-                  data-testid="period-planning-open-preview-dialog"
-                >
-                  <Play className="h-3 w-3" />
-                  Открыть Gantt-preview
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="rounded border border-sky-200 bg-sky-50/60 px-3 py-3 text-xs text-brand-black"
-              data-testid="period-planning-deadline-explanation"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="font-semibold">За счет чего изменился дедлайн</div>
-                  <div className="mt-1 text-brand-black/70">{getDeadlineExplanationSummary(preview)}</div>
-                  <div className="mt-1 text-[11px] leading-snug text-brand-black/60">
-                    Слева показаны задачи, которые сильнее всего подвинули прогноз. Справа показан новый хвост проекта:
-                    задачи, которые теперь заканчиваются последними и держат итоговый дедлайн.
-                  </div>
-                </div>
-                {preview.deadlineExplanation.deltaCalendarDays !== null && (
-                  <div
-                    className={`rounded border px-2 py-1 text-[11px] font-semibold ${
-                      preview.deadlineExplanation.status === "shortened"
-                        ? "border-green-200 bg-green-50 text-green-700"
-                        : preview.deadlineExplanation.status === "extended"
-                          ? "border-red-200 bg-red-50 text-red-700"
-                          : "border-brand-gray bg-white text-brand-black/70"
-                    }`}
-                  >
-                    Δ {preview.deadlineExplanation.deltaCalendarDays > 0 ? "+" : ""}
-                    {preview.deadlineExplanation.deltaCalendarDays} дн.
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                <div>
-                  <div className="mb-1 font-semibold text-brand-black">
-                    {preview.deadlineExplanation.status === "extended" ? "Главные причины задержки" : "Главные причины ускорения"}
-                  </div>
-                  <div className="mb-2 text-[10px] leading-snug text-brand-black/55">
-                    В каждой карточке показано, почему старая дата не удержала задачу на месте: фиксация, зависимости,
-                    исполнитель и объем работ.
-                  </div>
-                  {(preview.deadlineExplanation.status === "extended"
-                    ? preview.deadlineExplanation.topDelayedTasks
-                    : preview.deadlineExplanation.topEarlierTasks
-                  ).length > 0 ? (
-                    <div className="space-y-1.5">
-                      {(preview.deadlineExplanation.status === "extended"
-                        ? preview.deadlineExplanation.topDelayedTasks
-                        : preview.deadlineExplanation.topEarlierTasks
-                      ).map((driver) => (
-                        <div
-                          key={`deadline-driver-${driver.taskId}`}
-                          className="rounded border border-sky-200 bg-white px-2 py-1.5"
-                        >
-                          <div className="font-medium text-brand-black">{driver.taskName}</div>
-                          <div className="mt-0.5 text-[11px] text-brand-black/65">
-                            Было {formatDateLabel(driver.previousEndDate)} → стало {formatDateLabel(driver.nextEndDate)} ·{" "}
-                            {getDeadlineDriverDeltaLabel(driver)}
-                          </div>
-                          <div className="mt-0.5 text-[10px] text-brand-black/50">{driver.reason}</div>
-                          <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] text-brand-black/55">
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Статус: {getDeadlineDriverStatusLabel(driver)}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Фиксация: {getDeadlineDriverScopeLabel(driver)}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Объем: {formatWorkHours(driver.workHours)}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Зависимости: {driver.dependencyCount}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">
-                              Исполнитель: {driver.resourceName ?? "не назначен"}
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[11px] leading-snug text-brand-black/70">{driver.explanation}</div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="rounded border border-sky-200 bg-white px-2 py-2 text-brand-black/55">
-                      Нет отдельных задач с таким сдвигом.
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <div className="mb-1 font-semibold text-brand-black">Что теперь держит новый дедлайн</div>
-                  <div className="mb-2 text-[10px] leading-snug text-brand-black/55">
-                    Это задачи с самой поздней датой окончания после пересчета. Именно их нужно смотреть как текущий
-                    критический хвост.
-                  </div>
-                  {preview.deadlineExplanation.deadlineHolderTasks.length > 0 ? (
-                    <div className="space-y-1.5">
-                      {preview.deadlineExplanation.deadlineHolderTasks.map((driver) => (
-                        <div
-                          key={`deadline-holder-${driver.taskId}`}
-                          className="rounded border border-sky-200 bg-white px-2 py-1.5"
-                        >
-                          <div className="font-medium text-brand-black">{driver.taskName}</div>
-                          <div className="mt-0.5 text-[11px] text-brand-black/65">
-                            Заканчивается {formatDateLabel(driver.nextEndDate)} · было {formatDateLabel(driver.previousEndDate)}
-                          </div>
-                          <div className="mt-0.5 text-[10px] text-brand-black/50">{driver.reason}</div>
-                          <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] text-brand-black/55">
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Статус: {getDeadlineDriverStatusLabel(driver)}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Фиксация: {getDeadlineDriverScopeLabel(driver)}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Объем: {formatWorkHours(driver.workHours)}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">Зависимости: {driver.dependencyCount}</span>
-                            <span className="rounded bg-sky-50 px-1.5 py-0.5">
-                              Исполнитель: {driver.resourceName ?? "не назначен"}
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[11px] leading-snug text-brand-black/70">{driver.explanation}</div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="rounded border border-sky-200 bg-white px-2 py-2 text-brand-black/55">
-                      Новый дедлайн не привязан к отдельной задаче из текущего среза.
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {(preview.warnings.length > 0 || preview.bottleneck || preview.recommendations.length > 0) && (
-              <div className="grid gap-3 xl:grid-cols-3">
-                <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  <div className="mb-1 font-semibold">Дефициты / предупреждения</div>
-                  {preview.warnings.length > 0 ? (
-                    <ul className="space-y-1">
-                      {preview.warnings.map((warning, index) => (
-                        <li key={`${warning}-${index}`}>{warning}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div>Нет предупреждений.</div>
-                  )}
-                </div>
-                <div className="rounded border border-brand-gray/60 px-3 py-2 text-xs text-brand-black/70">
-                  <div className="mb-1 font-semibold text-brand-black">Узкое место</div>
-                  <div>{preview.bottleneck || "Не выявлено."}</div>
-                </div>
-                <div className="rounded border border-brand-gray/60 px-3 py-2 text-xs text-brand-black/70">
-                  <div className="mb-1 font-semibold text-brand-black">Рекомендации</div>
-                  {preview.recommendations.length > 0 ? (
-                    <ul className="space-y-1">
-                      {preview.recommendations.slice(0, 4).map((recommendation, index) => (
-                        <li key={`${recommendation}-${index}`}>{recommendation}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div>Нет рекомендаций.</div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-brand-gray/60 bg-surface-muted/50 text-brand-black/60">
-                    <th className="px-3 py-2 text-left">Период</th>
-                    <th className="px-3 py-2 text-right">Лимит</th>
-                    <th className="px-3 py-2 text-right">Команда</th>
-                    <th className="px-3 py-2 text-right">Сервисы</th>
-                    <th className="px-3 py-2 text-right">Итого</th>
-                    <th className="px-3 py-2 text-right">Остаток</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.budgetDiagnostics.map((diagnostic) => (
-                    <tr key={diagnostic.id} className="border-b border-brand-gray/50">
-                      <td className="px-3 py-2 text-brand-black">{diagnostic.label}</td>
-                      <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(diagnostic.budgetLimit)}</td>
-                      <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(diagnostic.laborCost)}</td>
-                      <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(diagnostic.serviceCost)}</td>
-                      <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(diagnostic.totalCost)}</td>
-                      <td
-                        className={`px-3 py-2 text-right ${
-                          diagnostic.remainingBudget < 0 ? "text-red-600" : "text-green-700"
-                        }`}
-                      >
-                        {formatMoney(diagnostic.remainingBudget)}
-                      </td>
-                    </tr>
-                  ))}
-                  {preview.budgetDiagnostics.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="px-3 py-4 text-center text-brand-black/45">
-                        Бюджетные diagnostics отсутствуют.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-brand-gray/60 bg-surface-muted/50 text-brand-black/60">
-                    <th className="px-3 py-2 text-left">Задача</th>
-                    <th className="px-3 py-2 text-left">Было</th>
-                    <th className="px-3 py-2 text-left">Стало</th>
-                    <th className="px-3 py-2 text-left">Причина</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.taskChanges.slice(0, 20).map((change) => (
-                    <tr key={change.taskId} className="border-b border-brand-gray/50">
-                      <td className="px-3 py-2 text-brand-black">{change.taskName}</td>
-                      <td className="px-3 py-2 text-brand-black/65">
-                        {formatDateLabel(change.previousStartDate)} — {formatDateLabel(change.previousEndDate)}
-                      </td>
-                      <td className="px-3 py-2 text-brand-black/65">
-                        {formatDateLabel(change.nextStartDate)} — {formatDateLabel(change.nextEndDate)}
-                      </td>
-                      <td className="px-3 py-2 text-brand-black/65">{change.reason}</td>
-                    </tr>
-                  ))}
-                  {preview.taskChanges.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-3 py-4 text-center text-brand-black/45">
-                        Изменения задач не найдены.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-              {preview.taskChanges.length > 20 && (
-                <div className="px-3 py-2 text-[10px] text-brand-black/55">
-                  Показаны первые 20 из {preview.taskChanges.length} изменений.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        </div>
+        <div className="border-t border-brand-gray/60 px-4 py-4 text-xs text-brand-black/60">
+          {workspaceSaveStatus !== "saved"
+            ? "Сначала дождитесь автосохранения проекта — preview должен опираться на точную серверную ревизию."
+            : !preview
+            ? "Preview покажет готовность плана, изменения задач, срок, бюджет и влияние на команду."
+            : previewIsStale
+              ? "Входные данные изменились. Перестройте preview перед утверждением."
+              : approvalPreview
+                ? `Основа определена автоматически: ${
+                    approvalPreview.baseline.source === "correct_version"
+                      ? `корректная версия «${approvalPreview.baseline.versionName}»`
+                      : "текущее состояние Gantt — это первичный план"
+                  }.`
+                : preview.applyBlockedReason || "Устраните блокеры и перестройте preview."}
         </div>
       </div>
-
       <div className="bb-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-gray/60 px-4 py-3">
           <div>

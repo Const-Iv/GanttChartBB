@@ -1,339 +1,5 @@
 # QA implementation log
 
-## 2026-08-05 — Автономная классификация disposable scratch при worktree cleanup
-
-### Связь с charter и scope
-
-- Убрано повторяющееся owner-вмешательство в понятную техническую классификацию BMAD scratch без ослабления защиты local-only данных.
-- Scope ограничен GanttBB finish-profile, общим inventory/cleanup seam, Codex-primary правилами и eval/tests; UI, API, SQLite schema/data и production runtime не менялись.
-
-### STAR + profile data + repo-RAG
-
-- Situation: опубликованная задача не могла пройти canonical cleanup из-за ignored `_bmad-output/implementation-artifacts/spec-business-only-version-conflicts.md`, хотя provenance/read-back доказали, что это BMAD execution scratch, полностью дублирующий tracked plan.
-- Task: автоматически разбирать такой известный класс артефактов и не спрашивать владельца о каждом файле, сохранив единственный обязательный выбор судьбы exact worktree.
-- Action: добавлен tracked exact disposable policy; все три cleanup mode переведены на один profile inventory seam; evidence включает reason, policy/content digest и file count; sealed ignored snapshot повторно проверяется непосредственно перед removal.
-- Result: declared `_bmad-output` проходит без per-artifact question; unknown/malformed/overlap/symlink/tracked/drift остаются fail-closed; targeted suite `64/64` и полный `qa:agent` прошли.
-- Profile data: impact zone `governance/ops`; changed seam — 2 finish scripts, 3 test files, tracked profile/rules/evals; baseline dirty signal состоял только из task changes и ignored BMAD scratch; credentials/DB/runtime state не читались и не менялись.
-- Repo-RAG: проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`; найден повторяющийся класс local-only cleanup blockers, поэтому TRIZ pass выполнен до final fix-path.
-
-### Class-level analysis and TRIZ
-
-- Defect class: policy-known execution scratch попадал в общий unknown ignored-root blocker.
-- Broken invariant: агент должен самостоятельно классифицировать доказуемый технический scratch, но не выводить disposable status эвристически.
-- Shared seam: `.memory-bank/finish-profile.json` -> `prepareFinishProfileInventory` -> `prepareLocalOnlyInventory` -> pre-removal snapshot verification.
-- TRIZ: separation by condition — tracked exact declaration включает автоматизм; отсутствие любого доказательства оставляет fail-closed blocker. Дополнительно применены предварительное действие, посредник-profile и обратная связь через fingerprint/read-back.
-
-### Adversarial review and corrections
-
-- Blind/edge/acceptance review выявили четыре patch-класса: post-inventory drift, preserve/disposable overlap в successor modes, потерю policy provenance/reason и неполную negative/route matrix.
-- Исправлено: единый seam для standard/successor/rewritten-successor, profile-level overlap validation, literal Git pathspec, ранний tracked guard, canonical path schema, duplicate/nested rejection, streaming hash, iterative manifest walk и immediate pre-removal revalidation.
-- Не приняты как policy: эвристическое ограничение disposable только каталогами и ошибка на отсутствующем optional root; они противоречат exact tracked allowlist и нормальной опциональности worktree-local scratch.
-
-### Deterministic evidence
-
-1. Baseline focused tests: `12/12 PASS`.
-2. Post-review focused/route suite: `64/64 PASS`; `git diff --check` PASS.
-3. Closing `npm run qa:agent`: lint PASS, typecheck PASS, `1079 passed / 2 skipped`, production build PASS; machine summary `PASS` at `2026-08-05T15:12:21.626Z`.
-4. UI/API browser preview: not applicable — governance/ops/scripts-only change.
-
-### Rollback and Codex applicability check
-
-- Rollback: revert finish-profile disposable entry, inventory/core changes, tests and synchronized rule/eval lines together; undeclared BMAD scratch снова станет fail-closed blocker, данные не будут удалены автоматически.
-- Mandatory rule присутствует в `AGENTS.md` и `.memory-bank/*`; ни одно новое обязательное правило не осталось только в `.cursorrules`.
-- Eval specs обновлены для agent behavior и successor parity; baseline debt и `Docs/qa-baseline.md` не менялись.
-
-## 2026-08-05 — GHSA-rgw5-rvv9-x895: системное исправление brace-expansion DoS
-
-### Связь с charter и scope
-
-- Восстановлен доверенный nightly/security сигнал для безопасной разработки GanttBB без изменений UI, API, backend, SQLite или production dependencies.
-- Scope ограничен двумя dev/tooling ветками `brace-expansion`, локальным compatibility adapter, lockfile и reusable regression guard.
-
-### STAR + profile data + repo-RAG
-
-- Situation: remote `QA Nightly` run `30978556192` и локальный `qa:security` блокировались новым `GHSA-rgw5-rvv9-x895`; локальный audit показывал `high=16`, но все findings восходили к одному advisory fingerprint в двух физических `brace-expansion@5.0.8` paths.
-- Task: убрать уязвимые пути без downgrade Next/ESLint, без нарушения legacy `minimatch@3` API и без ослабления full root dev-aware gate.
-- Action: обе modern implementation ветки подняты до `5.0.9`; adapter metadata синхронизирован как `1.1.18`; добавлен Vitest guard на callable legacy export и object API ветки `typescript-estree -> minimatch@9`.
-- Result: clean install, runtime graph, targeted guard, security, full nightly и closing agent QA завершились PASS.
-- Profile data: изменены `package.json`, `package-lock.json`, `vendor/brace-expansion-compat/package.json` и один test; product runtime/API/DB/config source не менялся; shared security gate не изменялся.
-- Repo-RAG: найден прямой historical recurrence в записях от 2026-07-21 и 2026-07-24; выполнен TRIZ pass до выбора final fix path.
-
-### Class-level analysis
-
-- Defect class: live security-advisory drift в транзитивном dev/tooling graph.
-- Broken invariant: полный root graph должен оставаться без high/critical, сохраняя API-совместимость разных `minimatch` major-линий.
-- Shared seam: conditional npm overrides + local compatibility adapter + reproducible lockfile + fail-closed `scripts/security-gate.mjs`.
-- Fix path: systemic separation by condition; `minimatch@3` получает legacy callable facade, обе ветки исполняют patched `brace-expansion@5.0.9`.
-
-### Deterministic evidence
-
-1. Baseline: `npm run qa:security` expected FAIL — secret scan PASS; dependency audit `high=16`, `critical=0`, fingerprint `GHSA-rgw5-rvv9-x895`.
-2. Lock regeneration: explicit `npm install --save-dev --package-lock-only --ignore-scripts brace-expansion@file:vendor/brace-expansion-compat` PASS — audit `0`; npm корректно переоценил local `file:` package metadata.
-3. Clean install: `npm ci` PASS — `420` packages, `0 vulnerabilities`.
-4. Compatibility guard: `npm test -- --run scripts/brace-expansion-compat.test.ts` — `2/2 PASS`.
-5. Dependency read-back: root adapter `1.1.18 -> brace-expansion-safe@5.0.9`; nested `typescript-estree -> minimatch@9.0.8 -> brace-expansion@5.0.9`; уязвимой `5.0.8` нет.
-6. Security: `npm run qa:security` PASS — secret scan; root graph incl. dev `high=0`, `critical=0`.
-7. Full nightly: PASS — isolated E2E `5 passed / 1 skipped`, contracts `132/132`, security, critical coverage и critical performance.
-8. Closing QA: `npm run qa:agent` PASS — lint, typecheck, `1056 passed / 2 skipped`, production build.
-9. Three-layer adversarial review: blind, edge-case и acceptance audit не нашли actionable patch; upstream DoS load tests не дублировались из-за риска создать OOM/hang внутри project QA.
-
-### Rollback и applicability
-
-- Rollback: revert manifest/vendor/lock/test batch целиком и выполнить `npm ci`; это намеренно вернёт уязвимую ветку и недопустимо, пока advisory активен.
-- Новых security исключений и baseline debt нет; `Docs/qa-baseline.md` не менялся.
-- Codex applicability: process/git/QA rules не менялись; mandatory rule sources и `.cursorrules` не требуют синхронизации; eval spec не применим.
-
-## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
-
-- Task ID: `20260804-152850-eb4d`
-- Branch: `codex/20260804-152850-eb4d-bug-import`
-- Impact zone: `core / ui / governance`
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - общий `timeDoctorTitleRules` использовал `Курс` одновременно как часть отображаемого имени задачи, имени группы и compatibility key;
-  - из-за этого preview и новая сохранённая задача получали имя `Курс 3.3.4 Проверка видео`, хотя цифрового ключа и task tail достаточно;
-  - read-only историческое исследование унаследовало implementation intent и создало незапрошенный diff, сохранённый отдельно без применения.
-- Task:
-  - вернуть новым TD-задачам имя без `Курс`, не переименовывая существующие задачи и не ломая поиск по legacy-формам;
-  - закрепить fail-closed delegation authorization и fingerprint invariant, чтобы исследователь больше не получал право записи неявно.
-- Action:
-  - canonical task name переведён на общий prefix-free builder; group name оставлен `Курс …`;
-  - prefixed, raw и `Ст. 1 К…` формы сохранены в match aliases и закрыты three-form regression guard;
-  - browser oracle проверяет preview, UI после импорта и persisted project state, включая отсутствие prefixed-дубликата;
-  - governance contract обновлён в Codex-primary memory и Eval, реализация выполнена одним root writer без повторной делегации.
-- Result:
-  - focused design-review/title/planner suite: `101 passed`;
-  - governance contract test: `4 passed`;
-  - isolated targeted Time Doctor browser smoke: `2 passed`;
-  - final `task:qa:agent`: lint, typecheck, `1028 passed / 2 skipped` tests, production build и `26 passed / 3 skipped` browser smoke;
-  - новая задача сохраняется как `3.3 Проверка видео` / `17.6.1 Проверка ТЗ`, группа и legacy matching остаются совместимыми.
-- profile data:
-  - shared production seam: `src/lib/import/timeDoctorTitleRules.ts` (`412` строк после изменения);
-  - downstream planner: `src/lib/import/timeDoctorImportPlanner.ts` (`2422` строки), production-код не менялся;
-  - regression surfaces: `143` строки title-rule tests, `2937` строк planner tests, `2994` строки PR smoke;
-  - DB/API/migration changes: none; generated `tsconfig.json` smoke drift восстановлен.
-- repo-RAG:
-  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`;
-  - история связана с title-rule commit `09c385c1`, three-part continuation `b8765e54` и несвязанным task sweep `38a7ebe4`;
-  - historical recurrence и cross-module conflict закрыты TRIZ pass до выбора shared-seam fix.
-
-### Class-level analysis
-
-- Defect class: presentation metadata leaked into persisted canonical entity name.
-- Broken invariant: canonical task name содержит только структурный цифровой ключ и task tail; `Курс` принадлежит group name и backward-compatible aliases.
-- Shared seam: `matchTimeDoctorTitleRule` и единый `buildCanonicalTaskName`.
-- Fix path: systemic shared-seam fix; UI-only replace и миграция существующих данных исключены.
-
-### Codex applicability check
-
-- Новое delegation-правило закреплено в `AGENTS.md` и `.memory-bank/subagent-workflow.md`, а failure modes и golden cases — в `.memory-bank/eval-specs/adaptive-subagent-workflow.md`.
-- `.memory-bank/index.md`, `.memory-bank/code-rules.md` и `.memory-bank/codex-operating-playbook.md` указывают на тот же canonical contract без второго workflow.
-- `.cursorrules`, `CLAUDE.md`, `README.md`, registry и compact mirrors синхронизированы с Codex-primary contract; ни одно новое mandatory rule не осталось только в compatibility mirror.
-- Applicable Eval покрыт `tests/unit/plan-template.test.mjs`; UI/import acceptance покрыт unit/planner и isolated Playwright checks.
-
-### baseline debt changes
-
-- `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-08-03 15:43 — Непрерывный импорт выплат после применения справочников
-
-### STAR + profile data + repo-RAG
-
-- Situation: master-data-only этап закрывал окно импорта и удалял preview, поэтому для подтверждения выплат требовалась повторная загрузка того же CSV.
-- Task: сохранить раздельные эффекты справочников и выплат, но продолжить шаг 2/2 с тем же источником и решениями пользователя.
-- Action: добавлен pure rebase helper, который пересобирает derived preview на обновлённых ролях, сотрудниках и ставках, сохраняя raw CSV, выбор проектов, `ignore-role`, `skip-payment` и source hash; UI оставляет modal открытым и переводит фокус на подтверждение выплат.
-- Result: один CSV upload покрывает весь поток; master-data-only не создаёт выплаты/history, а payment-only по-прежнему создаёт одну запись с reload/read-back и rollback.
-- profile data: изменён общий planner seam и один UI controller; API, SQLite schema, backend и production data не изменялись.
-- repo-RAG: проверены Product Charter, code/QA rules, import bug history, планы и операционные логи; выявлен повторяющийся класс потери import context.
-
-### Defect class and invariant
-
-- Defect class: stable import context удалялся вместе с устаревшим derived preview после частичного применения.
-- Broken invariant: промежуточный master-data-only этап обязан пересчитать preview, не уничтожая источник и решения до success/cancel.
-- Fix path: systemic fix в общем payment import planner плюс unit/UI/E2E guards.
-
-### Deterministic QA
-
-1. Focused baseline до изменений: `42 passed`.
-2. Test-first regression: ожидаемо `2 failed` до реализации helper/UI continuation.
-3. Focused regression после исправления: `44 passed`.
-4. `npm run typecheck`: `PASS`.
-5. Targeted isolated Chromium payment-import smoke: `1 passed`; один upload, modal остаётся на шаге 2/2, history остаётся пустой после master-data-only, payment CTA доступна и получает фокус, затем подтверждены persistence/reload/rollback.
-6. `npm run task:qa:agent`: `PASS` — lint, typecheck, production build, Vitest `991 passed / 2 skipped`, Chromium `25 passed / 3 skipped`; task preview подготовлен на frontend `http://localhost:3122/gant` и backend health `http://localhost:4122/api/health`.
-
-### Safety and applicability
-
-- Изолированные QA-проекты и временная SQLite очищены runner-ом; рабочая и production SQLite в проверках не использовались.
-- `Docs/qa-baseline.md` не изменялся; новое исключение не добавлялось.
-- Процесс/git/QA правила не менялись; синхронизация `AGENTS.md`, `.memory-bank/*` и `.cursorrules` не требуется, новая обязательная норма только в `.cursorrules` не появилась.
-- Eval spec не требуется: agent/governance behavior не менялся.
-
-## 2026-07-31 — Rewritten successor lineage для безопасного cleanup
-
-### STAR + repo-RAG
-
-- Situation: original import-rollback commit `49b5874e85125f78723dc9f6932d22a0f2b6a6e9` конфликтно перенесён в successor task `20260731-125136-ae01`; successor опубликован, original commit не является его предком.
-- Task: удалить original worktree штатно, без повторного merge, ложной Git-эквивалентности и потери local SQLite.
-- Action: добавлен ignored manifest-based `declared_rewritten_successor_lineage`, immutable state/SHA/path gates, terminal successor runtime provenance, original/current-main acceptance и отдельный `SUCCESSOR_LINEAGE_SUPERSESSION` event.
-- Result: real read-only proof подтвердил `superseded_verified`, exact `38/38` functional paths и digest `ac58cff96bde1ab1232f1b6c5bb8f9b67a7be67b059fdde55ddc634c13e15e95` на pre-publication main `803b80c7c5fc919030455eee9e00b001613a64ba`.
-- repo-RAG: проверены existing successor cleanup/reconciliation contracts, `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, Eval spec и `CODEX_MEMORY.md`; historical recurrence потребовал TRIZ pass до выбора fix path.
-
-### Deterministic checks
-
-- Targeted regression: `39 passed` в пяти finish/reconciliation test files.
-- `npm run qa:agent`: `PASS` — lint, typecheck, `987 passed / 2 skipped`, production build.
-- `npm run qa:contracts`: `PASS` — `121/121`.
-- `npm run qa:security`: `PASS` — secret scan, root dependency graph high=0, critical=0.
-- `npm run qa:coverage:critical`: `PASS` — все thresholds выполнены.
-- `npm run qa:perf:critical`: `PASS` — `3/3`.
-- `git diff --check`: `PASS`.
-
-### Safety and rollback
-
-- Default `--successor-commit` ancestry mode не ослаблен; rewritten mode взаимоисключающий и cleanup-only.
-- Manifest/state/main drift, incomplete path coverage, undeclared later path mutation, custom merge resolution, missing successor history, unknown ignored path и backup digest mismatch блокируют deletion.
-- Rollback кода: revert task commit до использования нового флага. Remote branches не удаляются; local-only backup создаётся no-overwrite до canonical cleanup.
-
-### Codex applicability check
-
-- Обновлены Codex-primary `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md` и `.memory-bank/eval-specs/successor-aware-worktree-cleanup.md`.
-- Новое mandatory правило не оставлено только в `.cursorrules`.
-- Baseline debt не добавлен.
-
-## 2026-07-28 17:13 MSK — отзывчивый ввод во всех controlled editors проекта
-
-### Intake
-
-- Source: сообщение коллеги «когда я пишу в проекте что-либо, у меня дико висит, потом появляется текст с опозданием» и screenshot поля `Ключевые цели` в Weekly.
-- Environment: managed task worktree `20260728-161952-97a7`, branch `codex/20260728-161952-97a7-slow`, task-scoped preview `3197/4197`, локальная копия БД.
-- Goal / DoD: символы во вводе отображаются немедленно; последнее значение доходит в существующий parent-state/autosave seam; исправление действует не только в Weekly, но и в остальных controlled text/numeric editors; lint, typecheck, targeted regression, perf gate, full QA, build и browser smoke проходят.
-- Impact zone: `ui`; API, schema, migrations, production runtime и canonical DB не менялись.
-
-### Reproduction
-
-- Browser baseline на проекте `project-1771832570089-doqac`:
-  - Weekly `Ключевые цели`: один символ — `1264 ms`;
-  - Weekly profile `Описание финиша`: один символ — `1270 ms`;
-  - Analytics table filter: один символ — `1288 ms`;
-  - ввод 36 символов в Weekly блокировал browser command более чем на 30 секунд.
-- CPU profile одного символа в Analytics: `1339 ms`, `19189` samples; верх профиля занят созданием JSX (`jsxDEV`), сетевых ошибок и console errors нет.
-- Control case: Analytics filter не участвует в autosave Weekly, но задерживается так же; значит, проблема находится в общем render path, а не в генерации/сохранении Weekly.
-
-### STAR + profile data + repo-RAG
-
-- Situation: `src/app/page.tsx` объединяет все основные вкладки и на каждое controlled `onChange` заново создаёт активное большое JSX-дерево.
-- Task: сохранить немедленный визуальный отклик и существующие контракты сохранения без широкого рискованного разделения монолита.
-- Action: добавлен общий `ResponsiveInput` / `ResponsiveTextarea`: локальный draft обновляется сразу, parent update объединяется на `300 ms` и выполняется transition; blur/pagehide/hidden сбрасывают последний pending change немедленно. На seam переведены controlled text/url/number/decimal inputs в Weekly и `page.tsx`.
-- Result: browser typing — Weekly `32` символа за `53 ms`, Analytics filter `10` символов за `20 ms`; immediate/settled values полные, blur снимает focus, reload подтверждает восстановленное сохранённое значение, console errors `0`.
-- profile data:
-  - `src/app/page.tsx`: `30717` строк, `649` React hook calls, `163` occurrences `onChange` до изменения;
-  - Babel подтверждает legacy hot path: файл больше `500 KB`, code generation deoptimized;
-  - source audit после изменения: `72` responsive controls в `page.tsx` + Weekly; controlled text/url/number/search/email/tel/password native inputs с `value + onChange` не остались;
-  - dirty-tree signal before task: clean.
-- repo-RAG:
-  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/qa-baseline.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
-  - `QAB-002/QAB-003` и SSOT-рекомендации уже отмечают монолитный `page.tsx` как legacy debt, поэтому historical recurrence подтверждён и до окончательного fix-path выполнен TRIZ pass.
-
-### Class-level analysis
-
-- Defect class: high-frequency controlled input вызывает полный тяжёлый render общего screen component на каждый keystroke.
-- Broken invariant: локальное отображение введённого символа не должно ждать расчёта и reconciliation всего активного экрана.
-- Shared seam: `src/app/_components/ResponsiveInput.tsx`.
-- Fix path: `Systemic fix` — общий draft/coalesced-commit adapter для всех controlled text и numeric editors; широкая декомпозиция `page.tsx` остаётся отдельным architectural debt и не входит в безопасный bugfix.
-
-### Changes
-
-- `src/app/_components/ResponsiveInput.tsx`: общий responsive input/textarea seam с локальным draft, coalescing, transition и lifecycle flush.
-- `src/app/_components/WeeklyReportPanel.tsx`: narratives, profile и line configuration переведены на shared seam.
-- `src/app/page.tsx`: controlled editors Ганта, Каталога, Бюджета, Планирования, Аналитики, сценариев и заголовка проекта переведены на shared seam; blur commits читают актуальное DOM value.
-- `src/app/page.performance.test.ts`: source-contract guards на shared seam, межвкладочное покрытие, numeric editors и lifecycle flush.
-- `Docs/triz-usage-log.md`: записан TRIZ contribution.
-
-### Stage history
-
-1. Baseline task QA: `npm run task:qa:agent -- --preview-mode auto` — PASS, `898 passed / 2 skipped`, build PASS, preview `3197/4197`.
-2. TDD regressions: новые source-contract тесты падали до подключения Weekly/common/text/numeric/coalescing seams и проходили после каждого логического batch.
-3. Targeted checks: lint PASS; `page.performance + weeklyReports` — `28/28` PASS; typecheck PASS.
-4. Critical performance gate: `npm run qa:perf:critical` — `2/2` PASS.
-5. Browser oracle: Weekly/profile/Analytics/task/project/numeric editor; immediate visibility, settled value, blur/focus, save/reload read-back; console errors `0`; все временные значения восстановлены.
-6. Full QA attempt 1: unrelated `worktree-finish-core.integration` timeout at `5000 ms`; isolated retry — `3/3` PASS, classified `retryable_flake`, no timeout relaxation.
-7. Final `npm run task:qa:agent -- --preview-mode restart`: lint/typecheck/tests/build PASS, `902 passed / 2 skipped`; isolated PR smoke `19 passed / 5 skipped`; preview restarted at `3197/4197`.
-
-### Rollback notes
-
-- Revert the four source/test files together to return to synchronous parent updates per key; no schema/data rollback is required.
-- `ResponsiveInput` is the single functional seam, so partial rollback of only some consumers would restore lag on those surfaces and is not recommended.
-
-### Codex applicability check
-
-- No process/git/QA rule was added or changed; `AGENTS.md`, `.memory-bank/*` and `.cursorrules` require no sync.
-- No mandatory rule remains only in `.cursorrules`.
-- Eval spec not applicable: Plan-mode, assistant recommendations, conversational commands and agent behavior were not changed.
-
-### baseline debt changes
-
-- `Docs/qa-baseline.md` не изменялся; новый baseline debt не добавлен.
-- Существующий долг декомпозиции `src/app/page.tsx` не маскировался и не расширял scope bugfix.
-
-## 2026-07-23 — QA Nightly: Next.js 16.2.11 security advisory drift
-
-### Связь с charter и scope
-
-- Восстановлен строгий nightly-сигнал безопасности GanttBB без ослабления full-root audit и без изменений пользовательского поведения, API, backend, SQLite или workflow.
-- Implementation scope ограничен exact framework/lint pins, version-scoped `Next -> sharp` override и воспроизводимым root lockfile.
-
-### STAR + profile data + repo-RAG
-
-- Situation: scheduled GitHub `QA Nightly #157`, run `29982896823`, на `main@e3a69b73` прошёл isolated E2E, `44/44` contracts, secret scan, workflow lint и Actions security, затем детерминированно упал на `qa:security`: direct `next@16.2.6`, audit `high=1`, `critical=0`, patched version `16.2.11`; coverage/perf были пропущены после fail.
-- Task: закрыть новый Next.js advisory без audit suppression, semver-major upgrade, runtime/config изменений и без возврата предыдущего vulnerable `sharp@0.34.5` graph.
-- Action: exact `next` и `eslint-config-next` подняты `16.2.6 -> 16.2.11`; parent selector перенесён `next@16.2.6 -> next@16.2.11` с сохранением `sharp@0.35.3`; lockfile регенерирован штатным npm flow и выровнен через clean `npm ci`.
-- Result: physical tree содержит `next@16.2.11`, `eslint-config-next@16.2.11`, `sharp@0.35.3`; root audit `high=0`, `critical=0`; full nightly browser chain и closing `qa:agent` PASS.
-- Profile data: между предыдущим зелёным run `29904918166` (`main@8591046f`) и failed SHA dependency/source diff был `0`, изменились только operational docs; current implementation diff — `package.json` и `package-lock.json`, `51 insertions / 51 deletions`; UI/API/core/DB source и `next.config.ts` не менялись. Монолит `src/app/page.tsx` (`29831` строк, `538` hook calls) не участвовал в failure/fix seam; lint/typecheck/build остались зелёными, dirty-tree до реализации был пустым.
-- Repo-RAG: historical recurrence подтверждён Next advisory repair 2026-04-15, `brace-expansion` advisory 2026-07-21 и `sharp/libvips` advisory 2026-07-22. Выбран прежний systemic seam `exact pins + scoped override + clean install + browser nightly + closing QA`, с отдельной защитой от selector drift.
-
-### Class-level analysis и TRIZ
-
-- Defect class: live production dependency advisory drift на неизменившемся canonical lockfile; project classification `baseline_debt`, не `retryable_flake`, `infra_blocker` или task-local regression.
-- Broken invariant: canonical clean install не должен разрешать high/critical direct production dependency; framework patch не должен отключать уже применённую child-dependency security correction.
-- Shared seam: root exact pins, version-scoped npm override и `package-lock.json`; `scripts/security-gate.mjs` и QA thresholds оставлены неизменными.
-- Fix path: `Systemic fix`.
-- TRIZ trigger: `historical_recurrence`.
-- TRIZ applied: separation by condition / локальное качество — exact parent selector обновлён вместе с Next, поэтому patched framework и patched `sharp@0.35.3` сосуществуют; blind Next-only bump, который dry-run показал как `sharp 0.35.3 -> 0.34.5`, исключён.
-
-### Deterministic evidence
-
-1. Baseline:
-- Remote run `29982896823`: first real failure `Security baseline`; direct `next@16.2.6`, audit `high=1`, `critical=0`; install, browser E2E and contracts PASS.
-- Local `npm run qa:security`: воспроизведён тот же FAIL; `npm audit --omit=dev --audit-level=high` также FAIL, поэтому finding относится к production graph.
-- Previous green run `29904918166` прошёл до advisory disclosure; dependency/source diff до failed SHA пустой.
-
-2. Dependency batch:
-- `npm install --package-lock-only --ignore-scripts`: PASS, `0 vulnerabilities`.
-- `npm ci`: PASS, `421 packages`, `0 vulnerabilities`.
-- `npm ls next eslint-config-next sharp --all`: PASS — `next@16.2.11 overridden`, `eslint-config-next@16.2.11`, `sharp@0.35.3 overridden`, без invalid/extraneous.
-- `npm run qa:security`: PASS — secret scan PASS, root graph incl. dev `high=0`, `critical=0`.
-- `git diff --check`: PASS.
-
-3. Full nightly browser oracle:
-- `npm run qa:nightly`: PASS на `Next.js 16.2.11`; isolated frontend `http://127.0.0.1:50205`, backend `http://127.0.0.1:50206`, temporary SQLite `tmp/qa-db-runs/nightly-1784807662524-51001.sqlite`.
-- Playwright: `4 passed / 1 skipped`; skip — ожидаемый seed-state path для отсутствующих segment-enabled tasks; QA runner завершил isolated lifecycle без blocking cleanup error.
-- Contracts: `44/44` PASS; security PASS; coverage PASS (`82.16% / 86.98% / 89.63% / 92.24%`, threshold `70%`); critical performance `2/2` PASS.
-
-4. Closing gate:
-- `npm run qa:agent`: PASS — lint, typecheck, `793 passed / 2 skipped`, production static build на `Next.js 16.2.11`.
-- Existing non-blocking warnings сохранены: export-mode rewrites notice и Babel large-file deoptimization для `src/app/page.tsx`; новых ошибок нет.
-
-### Risk, rollback и governance
-
-- Residual risk: remote GitHub rerun/published-SHA read-back ещё не выполнялся; он относится к последующему finish/publish conveyor, а не к локальному implementation claim.
-- Rollback: revert exact `package.json`/`package-lock.json` task diff; это вернёт audit failure и допустимо только как аварийный rollback до повторного patched graph.
-- Baseline debt: новый exception не добавлялся, `Docs/qa-baseline.md` не менялся.
-- Standing Orders compliance: PASS — pre-change explanation, surgical diff, no placeholders, secret redaction, no data/function deletion, isolated QA DB, deterministic checks after dependency batch and at closing gate.
-- Codex applicability: PASS — process/git/QA rules не менялись; новых mandatory rules нет, `.cursorrules` не затронут.
-
 ## 2026-02-20 14:59 MSK — Planning mode governance update
 
 - Plan: `plans/2026-02-20-1453-planning-mode-and-text-plan.md`
@@ -16942,6 +16608,62 @@
 
 - Новых исключений нет. Existing backend low advisory не маскировался и не расширял scope root high/critical incident.
 
+## 2026-07-23 — QA Nightly: Next.js 16.2.11 security advisory drift
+
+### Связь с charter и scope
+
+- Восстановлен строгий nightly-сигнал безопасности GanttBB без ослабления full-root audit и без изменений пользовательского поведения, API, backend, SQLite или workflow.
+- Implementation scope ограничен exact framework/lint pins, version-scoped `Next -> sharp` override и воспроизводимым root lockfile.
+
+### STAR + profile data + repo-RAG
+
+- Situation: scheduled GitHub `QA Nightly #157`, run `29982896823`, на `main@e3a69b73` прошёл isolated E2E, `44/44` contracts, secret scan, workflow lint и Actions security, затем детерминированно упал на `qa:security`: direct `next@16.2.6`, audit `high=1`, `critical=0`, patched version `16.2.11`; coverage/perf были пропущены после fail.
+- Task: закрыть новый Next.js advisory без audit suppression, semver-major upgrade, runtime/config изменений и без возврата предыдущего vulnerable `sharp@0.34.5` graph.
+- Action: exact `next` и `eslint-config-next` подняты `16.2.6 -> 16.2.11`; parent selector перенесён `next@16.2.6 -> next@16.2.11` с сохранением `sharp@0.35.3`; lockfile регенерирован штатным npm flow и выровнен через clean `npm ci`.
+- Result: physical tree содержит `next@16.2.11`, `eslint-config-next@16.2.11`, `sharp@0.35.3`; root audit `high=0`, `critical=0`; full nightly browser chain и closing `qa:agent` PASS.
+- Profile data: между предыдущим зелёным run `29904918166` (`main@8591046f`) и failed SHA dependency/source diff был `0`, изменились только operational docs; current implementation diff — `package.json` и `package-lock.json`, `51 insertions / 51 deletions`; UI/API/core/DB source и `next.config.ts` не менялись. Монолит `src/app/page.tsx` (`29831` строк, `538` hook calls) не участвовал в failure/fix seam; lint/typecheck/build остались зелёными, dirty-tree до реализации был пустым.
+- Repo-RAG: historical recurrence подтверждён Next advisory repair 2026-04-15, `brace-expansion` advisory 2026-07-21 и `sharp/libvips` advisory 2026-07-22. Выбран прежний systemic seam `exact pins + scoped override + clean install + browser nightly + closing QA`, с отдельной защитой от selector drift.
+
+### Class-level analysis и TRIZ
+
+- Defect class: live production dependency advisory drift на неизменившемся canonical lockfile; project classification `baseline_debt`, не `retryable_flake`, `infra_blocker` или task-local regression.
+- Broken invariant: canonical clean install не должен разрешать high/critical direct production dependency; framework patch не должен отключать уже применённую child-dependency security correction.
+- Shared seam: root exact pins, version-scoped npm override и `package-lock.json`; `scripts/security-gate.mjs` и QA thresholds оставлены неизменными.
+- Fix path: `Systemic fix`.
+- TRIZ trigger: `historical_recurrence`.
+- TRIZ applied: separation by condition / локальное качество — exact parent selector обновлён вместе с Next, поэтому patched framework и patched `sharp@0.35.3` сосуществуют; blind Next-only bump, который dry-run показал как `sharp 0.35.3 -> 0.34.5`, исключён.
+
+### Deterministic evidence
+
+1. Baseline:
+- Remote run `29982896823`: first real failure `Security baseline`; direct `next@16.2.6`, audit `high=1`, `critical=0`; install, browser E2E and contracts PASS.
+- Local `npm run qa:security`: воспроизведён тот же FAIL; `npm audit --omit=dev --audit-level=high` также FAIL, поэтому finding относится к production graph.
+- Previous green run `29904918166` прошёл до advisory disclosure; dependency/source diff до failed SHA пустой.
+
+2. Dependency batch:
+- `npm install --package-lock-only --ignore-scripts`: PASS, `0 vulnerabilities`.
+- `npm ci`: PASS, `421 packages`, `0 vulnerabilities`.
+- `npm ls next eslint-config-next sharp --all`: PASS — `next@16.2.11 overridden`, `eslint-config-next@16.2.11`, `sharp@0.35.3 overridden`, без invalid/extraneous.
+- `npm run qa:security`: PASS — secret scan PASS, root graph incl. dev `high=0`, `critical=0`.
+- `git diff --check`: PASS.
+
+3. Full nightly browser oracle:
+- `npm run qa:nightly`: PASS на `Next.js 16.2.11`; isolated frontend `http://127.0.0.1:50205`, backend `http://127.0.0.1:50206`, temporary SQLite `tmp/qa-db-runs/nightly-1784807662524-51001.sqlite`.
+- Playwright: `4 passed / 1 skipped`; skip — ожидаемый seed-state path для отсутствующих segment-enabled tasks; QA runner завершил isolated lifecycle без blocking cleanup error.
+- Contracts: `44/44` PASS; security PASS; coverage PASS (`82.16% / 86.98% / 89.63% / 92.24%`, threshold `70%`); critical performance `2/2` PASS.
+
+4. Closing gate:
+- `npm run qa:agent`: PASS — lint, typecheck, `793 passed / 2 skipped`, production static build на `Next.js 16.2.11`.
+- Existing non-blocking warnings сохранены: export-mode rewrites notice и Babel large-file deoptimization для `src/app/page.tsx`; новых ошибок нет.
+
+### Risk, rollback и governance
+
+- Residual risk: remote GitHub rerun/published-SHA read-back ещё не выполнялся; он относится к последующему finish/publish conveyor, а не к локальному implementation claim.
+- Rollback: revert exact `package.json`/`package-lock.json` task diff; это вернёт audit failure и допустимо только как аварийный rollback до повторного patched graph.
+- Baseline debt: новый exception не добавлялся, `Docs/qa-baseline.md` не менялся.
+- Standing Orders compliance: PASS — pre-change explanation, surgical diff, no placeholders, secret redaction, no data/function deletion, isolated QA DB, deterministic checks after dependency batch and at closing gate.
+- Codex applicability: PASS — process/git/QA rules не менялись; новых mandatory rules нет, `.cursorrules` не затронут.
+
 ## 2026-07-24 10:18 MSK — QA Nightly: PostCSS advisory и ежедневная post-check автоматизация
 
 ### Intake
@@ -17057,3 +16779,281 @@
 
 - `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
+
+## 2026-07-28 17:13 MSK — отзывчивый ввод во всех controlled editors проекта
+
+### Intake
+
+- Source: сообщение коллеги «когда я пишу в проекте что-либо, у меня дико висит, потом появляется текст с опозданием» и screenshot поля `Ключевые цели` в Weekly.
+- Environment: managed task worktree `20260728-161952-97a7`, branch `codex/20260728-161952-97a7-slow`, task-scoped preview `3197/4197`, локальная копия БД.
+- Goal / DoD: символы во вводе отображаются немедленно; последнее значение доходит в существующий parent-state/autosave seam; исправление действует не только в Weekly, но и в остальных controlled text/numeric editors; lint, typecheck, targeted regression, perf gate, full QA, build и browser smoke проходят.
+- Impact zone: `ui`; API, schema, migrations, production runtime и canonical DB не менялись.
+
+### Reproduction
+
+- Browser baseline на проекте `project-1771832570089-doqac`:
+  - Weekly `Ключевые цели`: один символ — `1264 ms`;
+  - Weekly profile `Описание финиша`: один символ — `1270 ms`;
+  - Analytics table filter: один символ — `1288 ms`;
+  - ввод 36 символов в Weekly блокировал browser command более чем на 30 секунд.
+- CPU profile одного символа в Analytics: `1339 ms`, `19189` samples; верх профиля занят созданием JSX (`jsxDEV`), сетевых ошибок и console errors нет.
+- Control case: Analytics filter не участвует в autosave Weekly, но задерживается так же; значит, проблема находится в общем render path, а не в генерации/сохранении Weekly.
+
+### STAR + profile data + repo-RAG
+
+- Situation: `src/app/page.tsx` объединяет все основные вкладки и на каждое controlled `onChange` заново создаёт активное большое JSX-дерево.
+- Task: сохранить немедленный визуальный отклик и существующие контракты сохранения без широкого рискованного разделения монолита.
+- Action: добавлен общий `ResponsiveInput` / `ResponsiveTextarea`: локальный draft обновляется сразу, parent update объединяется на `300 ms` и выполняется transition; blur/pagehide/hidden сбрасывают последний pending change немедленно. На seam переведены controlled text/url/number/decimal inputs в Weekly и `page.tsx`.
+- Result: browser typing — Weekly `32` символа за `53 ms`, Analytics filter `10` символов за `20 ms`; immediate/settled values полные, blur снимает focus, reload подтверждает восстановленное сохранённое значение, console errors `0`.
+- profile data:
+  - `src/app/page.tsx`: `30717` строк, `649` React hook calls, `163` occurrences `onChange` до изменения;
+  - Babel подтверждает legacy hot path: файл больше `500 KB`, code generation deoptimized;
+  - source audit после изменения: `72` responsive controls в `page.tsx` + Weekly; controlled text/url/number/search/email/tel/password native inputs с `value + onChange` не остались;
+  - dirty-tree signal before task: clean.
+- repo-RAG:
+  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/qa-baseline.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - `QAB-002/QAB-003` и SSOT-рекомендации уже отмечают монолитный `page.tsx` как legacy debt, поэтому historical recurrence подтверждён и до окончательного fix-path выполнен TRIZ pass.
+
+### Class-level analysis
+
+- Defect class: high-frequency controlled input вызывает полный тяжёлый render общего screen component на каждый keystroke.
+- Broken invariant: локальное отображение введённого символа не должно ждать расчёта и reconciliation всего активного экрана.
+- Shared seam: `src/app/_components/ResponsiveInput.tsx`.
+- Fix path: `Systemic fix` — общий draft/coalesced-commit adapter для всех controlled text и numeric editors; широкая декомпозиция `page.tsx` остаётся отдельным architectural debt и не входит в безопасный bugfix.
+
+### Changes
+
+- `src/app/_components/ResponsiveInput.tsx`: общий responsive input/textarea seam с локальным draft, coalescing, transition и lifecycle flush.
+- `src/app/_components/WeeklyReportPanel.tsx`: narratives, profile и line configuration переведены на shared seam.
+- `src/app/page.tsx`: controlled editors Ганта, Каталога, Бюджета, Планирования, Аналитики, сценариев и заголовка проекта переведены на shared seam; blur commits читают актуальное DOM value.
+- `src/app/page.performance.test.ts`: source-contract guards на shared seam, межвкладочное покрытие, numeric editors и lifecycle flush.
+- `Docs/triz-usage-log.md`: записан TRIZ contribution.
+
+### Stage history
+
+1. Baseline task QA: `npm run task:qa:agent -- --preview-mode auto` — PASS, `898 passed / 2 skipped`, build PASS, preview `3197/4197`.
+2. TDD regressions: новые source-contract тесты падали до подключения Weekly/common/text/numeric/coalescing seams и проходили после каждого логического batch.
+3. Targeted checks: lint PASS; `page.performance + weeklyReports` — `28/28` PASS; typecheck PASS.
+4. Critical performance gate: `npm run qa:perf:critical` — `2/2` PASS.
+5. Browser oracle: Weekly/profile/Analytics/task/project/numeric editor; immediate visibility, settled value, blur/focus, save/reload read-back; console errors `0`; все временные значения восстановлены.
+6. Full QA attempt 1: unrelated `worktree-finish-core.integration` timeout at `5000 ms`; isolated retry — `3/3` PASS, classified `retryable_flake`, no timeout relaxation.
+7. Final `npm run task:qa:agent -- --preview-mode restart`: lint/typecheck/tests/build PASS, `902 passed / 2 skipped`; isolated PR smoke `19 passed / 5 skipped`; preview restarted at `3197/4197`.
+
+### Rollback notes
+
+- Revert the four source/test files together to return to synchronous parent updates per key; no schema/data rollback is required.
+- `ResponsiveInput` is the single functional seam, so partial rollback of only some consumers would restore lag on those surfaces and is not recommended.
+
+### Codex applicability check
+
+- No process/git/QA rule was added or changed; `AGENTS.md`, `.memory-bank/*` and `.cursorrules` require no sync.
+- No mandatory rule remains only in `.cursorrules`.
+- Eval spec not applicable: Plan-mode, assistant recommendations, conversational commands and agent behavior were not changed.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся; новый baseline debt не добавлен.
+- Существующий долг декомпозиции `src/app/page.tsx` не маскировался и не расширял scope bugfix.
+
+## 2026-07-31 — Rewritten successor lineage для безопасного cleanup
+
+### STAR + repo-RAG
+
+- Situation: original import-rollback commit `49b5874e85125f78723dc9f6932d22a0f2b6a6e9` конфликтно перенесён в successor task `20260731-125136-ae01`; successor опубликован, original commit не является его предком.
+- Task: удалить original worktree штатно, без повторного merge, ложной Git-эквивалентности и потери local SQLite.
+- Action: добавлен ignored manifest-based `declared_rewritten_successor_lineage`, immutable state/SHA/path gates, terminal successor runtime provenance, original/current-main acceptance и отдельный `SUCCESSOR_LINEAGE_SUPERSESSION` event.
+- Result: real read-only proof подтвердил `superseded_verified`, exact `38/38` functional paths и digest `ac58cff96bde1ab1232f1b6c5bb8f9b67a7be67b059fdde55ddc634c13e15e95` на pre-publication main `803b80c7c5fc919030455eee9e00b001613a64ba`.
+- repo-RAG: проверены existing successor cleanup/reconciliation contracts, `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, Eval spec и `CODEX_MEMORY.md`; historical recurrence потребовал TRIZ pass до выбора fix path.
+
+### Deterministic checks
+
+- Targeted regression: `39 passed` в пяти finish/reconciliation test files.
+- `npm run qa:agent`: `PASS` — lint, typecheck, `987 passed / 2 skipped`, production build.
+- `npm run qa:contracts`: `PASS` — `121/121`.
+- `npm run qa:security`: `PASS` — secret scan, root dependency graph high=0, critical=0.
+- `npm run qa:coverage:critical`: `PASS` — все thresholds выполнены.
+- `npm run qa:perf:critical`: `PASS` — `3/3`.
+- `git diff --check`: `PASS`.
+
+### Safety and rollback
+
+- Default `--successor-commit` ancestry mode не ослаблен; rewritten mode взаимоисключающий и cleanup-only.
+- Manifest/state/main drift, incomplete path coverage, undeclared later path mutation, custom merge resolution, missing successor history, unknown ignored path и backup digest mismatch блокируют deletion.
+- Rollback кода: revert task commit до использования нового флага. Remote branches не удаляются; local-only backup создаётся no-overwrite до canonical cleanup.
+
+### Codex applicability check
+
+- Обновлены Codex-primary `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md` и `.memory-bank/eval-specs/successor-aware-worktree-cleanup.md`.
+- Новое mandatory правило не оставлено только в `.cursorrules`.
+- Baseline debt не добавлен.
+
+## 2026-08-03 15:43 — Непрерывный импорт выплат после применения справочников
+
+### STAR + profile data + repo-RAG
+
+- Situation: master-data-only этап закрывал окно импорта и удалял preview, поэтому для подтверждения выплат требовалась повторная загрузка того же CSV.
+- Task: сохранить раздельные эффекты справочников и выплат, но продолжить шаг 2/2 с тем же источником и решениями пользователя.
+- Action: добавлен pure rebase helper, который пересобирает derived preview на обновлённых ролях, сотрудниках и ставках, сохраняя raw CSV, выбор проектов, `ignore-role`, `skip-payment` и source hash; UI оставляет modal открытым и переводит фокус на подтверждение выплат.
+- Result: один CSV upload покрывает весь поток; master-data-only не создаёт выплаты/history, а payment-only по-прежнему создаёт одну запись с reload/read-back и rollback.
+- profile data: изменён общий planner seam и один UI controller; API, SQLite schema, backend и production data не изменялись.
+- repo-RAG: проверены Product Charter, code/QA rules, import bug history, планы и операционные логи; выявлен повторяющийся класс потери import context.
+
+### Defect class and invariant
+
+- Defect class: stable import context удалялся вместе с устаревшим derived preview после частичного применения.
+- Broken invariant: промежуточный master-data-only этап обязан пересчитать preview, не уничтожая источник и решения до success/cancel.
+- Fix path: systemic fix в общем payment import planner плюс unit/UI/E2E guards.
+
+### Deterministic QA
+
+1. Focused baseline до изменений: `42 passed`.
+2. Test-first regression: ожидаемо `2 failed` до реализации helper/UI continuation.
+3. Focused regression после исправления: `44 passed`.
+4. `npm run typecheck`: `PASS`.
+5. Targeted isolated Chromium payment-import smoke: `1 passed`; один upload, modal остаётся на шаге 2/2, history остаётся пустой после master-data-only, payment CTA доступна и получает фокус, затем подтверждены persistence/reload/rollback.
+6. `npm run task:qa:agent`: `PASS` — lint, typecheck, production build, Vitest `991 passed / 2 skipped`, Chromium `25 passed / 3 skipped`; task preview подготовлен на frontend `http://localhost:3122/gant` и backend health `http://localhost:4122/api/health`.
+
+### Safety and applicability
+
+- Изолированные QA-проекты и временная SQLite очищены runner-ом; рабочая и production SQLite в проверках не использовались.
+- `Docs/qa-baseline.md` не изменялся; новое исключение не добавлялось.
+- Процесс/git/QA правила не менялись; синхронизация `AGENTS.md`, `.memory-bank/*` и `.cursorrules` не требуется, новая обязательная норма только в `.cursorrules` не появилась.
+- Eval spec не требуется: agent/governance behavior не менялся.
+
+## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
+
+- Task ID: `20260804-152850-eb4d`
+- Branch: `codex/20260804-152850-eb4d-bug-import`
+- Impact zone: `core / ui / governance`
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - общий `timeDoctorTitleRules` использовал `Курс` одновременно как часть отображаемого имени задачи, имени группы и compatibility key;
+  - из-за этого preview и новая сохранённая задача получали имя `Курс 3.3.4 Проверка видео`, хотя цифрового ключа и task tail достаточно;
+  - read-only историческое исследование унаследовало implementation intent и создало незапрошенный diff, сохранённый отдельно без применения.
+- Task:
+  - вернуть новым TD-задачам имя без `Курс`, не переименовывая существующие задачи и не ломая поиск по legacy-формам;
+  - закрепить fail-closed delegation authorization и fingerprint invariant, чтобы исследователь больше не получал право записи неявно.
+- Action:
+  - canonical task name переведён на общий prefix-free builder; group name оставлен `Курс …`;
+  - prefixed, raw и `Ст. 1 К…` формы сохранены в match aliases и закрыты three-form regression guard;
+  - browser oracle проверяет preview, UI после импорта и persisted project state, включая отсутствие prefixed-дубликата;
+  - governance contract обновлён в Codex-primary memory и Eval, реализация выполнена одним root writer без повторной делегации.
+- Result:
+  - focused design-review/title/planner suite: `101 passed`;
+  - governance contract test: `4 passed`;
+  - isolated targeted Time Doctor browser smoke: `2 passed`;
+  - final `task:qa:agent`: lint, typecheck, `1028 passed / 2 skipped` tests, production build и `26 passed / 3 skipped` browser smoke;
+  - новая задача сохраняется как `3.3 Проверка видео` / `17.6.1 Проверка ТЗ`, группа и legacy matching остаются совместимыми.
+- profile data:
+  - shared production seam: `src/lib/import/timeDoctorTitleRules.ts` (`412` строк после изменения);
+  - downstream planner: `src/lib/import/timeDoctorImportPlanner.ts` (`2422` строки), production-код не менялся;
+  - regression surfaces: `143` строки title-rule tests, `2937` строк planner tests, `2994` строки PR smoke;
+  - DB/API/migration changes: none; generated `tsconfig.json` smoke drift восстановлен.
+- repo-RAG:
+  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`;
+  - история связана с title-rule commit `09c385c1`, three-part continuation `b8765e54` и несвязанным task sweep `38a7ebe4`;
+  - historical recurrence и cross-module conflict закрыты TRIZ pass до выбора shared-seam fix.
+
+### Class-level analysis
+
+- Defect class: presentation metadata leaked into persisted canonical entity name.
+- Broken invariant: canonical task name содержит только структурный цифровой ключ и task tail; `Курс` принадлежит group name и backward-compatible aliases.
+- Shared seam: `matchTimeDoctorTitleRule` и единый `buildCanonicalTaskName`.
+- Fix path: systemic shared-seam fix; UI-only replace и миграция существующих данных исключены.
+
+### Codex applicability check
+
+- Новое delegation-правило закреплено в `AGENTS.md` и `.memory-bank/subagent-workflow.md`, а failure modes и golden cases — в `.memory-bank/eval-specs/adaptive-subagent-workflow.md`.
+- `.memory-bank/index.md`, `.memory-bank/code-rules.md` и `.memory-bank/codex-operating-playbook.md` указывают на тот же canonical contract без второго workflow.
+- `.cursorrules`, `CLAUDE.md`, `README.md`, registry и compact mirrors синхронизированы с Codex-primary contract; ни одно новое mandatory rule не осталось только в compatibility mirror.
+- Applicable Eval покрыт `tests/unit/plan-template.test.mjs`; UI/import acceptance покрыт unit/planner и isolated Playwright checks.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-08-05 — GHSA-rgw5-rvv9-x895: системное исправление brace-expansion DoS
+
+### Связь с charter и scope
+
+- Восстановлен доверенный nightly/security сигнал для безопасной разработки GanttBB без изменений UI, API, backend, SQLite или production dependencies.
+- Scope ограничен двумя dev/tooling ветками `brace-expansion`, локальным compatibility adapter, lockfile и reusable regression guard.
+
+### STAR + profile data + repo-RAG
+
+- Situation: remote `QA Nightly` run `30978556192` и локальный `qa:security` блокировались новым `GHSA-rgw5-rvv9-x895`; локальный audit показывал `high=16`, но все findings восходили к одному advisory fingerprint в двух физических `brace-expansion@5.0.8` paths.
+- Task: убрать уязвимые пути без downgrade Next/ESLint, без нарушения legacy `minimatch@3` API и без ослабления full root dev-aware gate.
+- Action: обе modern implementation ветки подняты до `5.0.9`; adapter metadata синхронизирован как `1.1.18`; добавлен Vitest guard на callable legacy export и object API ветки `typescript-estree -> minimatch@9`.
+- Result: clean install, runtime graph, targeted guard, security, full nightly и closing agent QA завершились PASS.
+- Profile data: изменены `package.json`, `package-lock.json`, `vendor/brace-expansion-compat/package.json` и один test; product runtime/API/DB/config source не менялся; shared security gate не изменялся.
+- Repo-RAG: найден прямой historical recurrence в записях от 2026-07-21 и 2026-07-24; выполнен TRIZ pass до выбора final fix path.
+
+### Class-level analysis
+
+- Defect class: live security-advisory drift в транзитивном dev/tooling graph.
+- Broken invariant: полный root graph должен оставаться без high/critical, сохраняя API-совместимость разных `minimatch` major-линий.
+- Shared seam: conditional npm overrides + local compatibility adapter + reproducible lockfile + fail-closed `scripts/security-gate.mjs`.
+- Fix path: systemic separation by condition; `minimatch@3` получает legacy callable facade, обе ветки исполняют patched `brace-expansion@5.0.9`.
+
+### Deterministic evidence
+
+1. Baseline: `npm run qa:security` expected FAIL — secret scan PASS; dependency audit `high=16`, `critical=0`, fingerprint `GHSA-rgw5-rvv9-x895`.
+2. Lock regeneration: explicit `npm install --save-dev --package-lock-only --ignore-scripts brace-expansion@file:vendor/brace-expansion-compat` PASS — audit `0`; npm корректно переоценил local `file:` package metadata.
+3. Clean install: `npm ci` PASS — `420` packages, `0 vulnerabilities`.
+4. Compatibility guard: `npm test -- --run scripts/brace-expansion-compat.test.ts` — `2/2 PASS`.
+5. Dependency read-back: root adapter `1.1.18 -> brace-expansion-safe@5.0.9`; nested `typescript-estree -> minimatch@9.0.8 -> brace-expansion@5.0.9`; уязвимой `5.0.8` нет.
+6. Security: `npm run qa:security` PASS — secret scan; root graph incl. dev `high=0`, `critical=0`.
+7. Full nightly: PASS — isolated E2E `5 passed / 1 skipped`, contracts `132/132`, security, critical coverage и critical performance.
+8. Closing QA: `npm run qa:agent` PASS — lint, typecheck, `1056 passed / 2 skipped`, production build.
+9. Three-layer adversarial review: blind, edge-case и acceptance audit не нашли actionable patch; upstream DoS load tests не дублировались из-за риска создать OOM/hang внутри project QA.
+
+### Rollback и applicability
+
+- Rollback: revert manifest/vendor/lock/test batch целиком и выполнить `npm ci`; это намеренно вернёт уязвимую ветку и недопустимо, пока advisory активен.
+- Новых security исключений и baseline debt нет; `Docs/qa-baseline.md` не менялся.
+- Codex applicability: process/git/QA rules не менялись; mandatory rule sources и `.cursorrules` не требуют синхронизации; eval spec не применим.
+
+## 2026-08-05 — Автономная классификация disposable scratch при worktree cleanup
+
+### Связь с charter и scope
+
+- Убрано повторяющееся owner-вмешательство в понятную техническую классификацию BMAD scratch без ослабления защиты local-only данных.
+- Scope ограничен GanttBB finish-profile, общим inventory/cleanup seam, Codex-primary правилами и eval/tests; UI, API, SQLite schema/data и production runtime не менялись.
+
+### STAR + profile data + repo-RAG
+
+- Situation: опубликованная задача не могла пройти canonical cleanup из-за ignored `_bmad-output/implementation-artifacts/spec-business-only-version-conflicts.md`, хотя provenance/read-back доказали, что это BMAD execution scratch, полностью дублирующий tracked plan.
+- Task: автоматически разбирать такой известный класс артефактов и не спрашивать владельца о каждом файле, сохранив единственный обязательный выбор судьбы exact worktree.
+- Action: добавлен tracked exact disposable policy; все три cleanup mode переведены на один profile inventory seam; evidence включает reason, policy/content digest и file count; sealed ignored snapshot повторно проверяется непосредственно перед removal.
+- Result: declared `_bmad-output` проходит без per-artifact question; unknown/malformed/overlap/symlink/tracked/drift остаются fail-closed; targeted suite `64/64` и полный `qa:agent` прошли.
+- Profile data: impact zone `governance/ops`; changed seam — 2 finish scripts, 3 test files, tracked profile/rules/evals; baseline dirty signal состоял только из task changes и ignored BMAD scratch; credentials/DB/runtime state не читались и не менялись.
+- Repo-RAG: проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`; найден повторяющийся класс local-only cleanup blockers, поэтому TRIZ pass выполнен до final fix-path.
+
+### Class-level analysis and TRIZ
+
+- Defect class: policy-known execution scratch попадал в общий unknown ignored-root blocker.
+- Broken invariant: агент должен самостоятельно классифицировать доказуемый технический scratch, но не выводить disposable status эвристически.
+- Shared seam: `.memory-bank/finish-profile.json` -> `prepareFinishProfileInventory` -> `prepareLocalOnlyInventory` -> pre-removal snapshot verification.
+- TRIZ: separation by condition — tracked exact declaration включает автоматизм; отсутствие любого доказательства оставляет fail-closed blocker. Дополнительно применены предварительное действие, посредник-profile и обратная связь через fingerprint/read-back.
+
+### Adversarial review and corrections
+
+- Blind/edge/acceptance review выявили четыре patch-класса: post-inventory drift, preserve/disposable overlap в successor modes, потерю policy provenance/reason и неполную negative/route matrix.
+- Исправлено: единый seam для standard/successor/rewritten-successor, profile-level overlap validation, literal Git pathspec, ранний tracked guard, canonical path schema, duplicate/nested rejection, streaming hash, iterative manifest walk и immediate pre-removal revalidation.
+- Не приняты как policy: эвристическое ограничение disposable только каталогами и ошибка на отсутствующем optional root; они противоречат exact tracked allowlist и нормальной опциональности worktree-local scratch.
+
+### Deterministic evidence
+
+1. Baseline focused tests: `12/12 PASS`.
+2. Post-review focused/route suite: `64/64 PASS`; `git diff --check` PASS.
+3. Closing `npm run qa:agent`: lint PASS, typecheck PASS, `1079 passed / 2 skipped`, production build PASS; machine summary `PASS` at `2026-08-05T15:12:21.626Z`.
+4. UI/API browser preview: not applicable — governance/ops/scripts-only change.
+
+### Rollback and Codex applicability check
+
+- Rollback: revert finish-profile disposable entry, inventory/core changes, tests and synchronized rule/eval lines together; undeclared BMAD scratch снова станет fail-closed blocker, данные не будут удалены автоматически.
+- Mandatory rule присутствует в `AGENTS.md` и `.memory-bank/*`; ни одно новое обязательное правило не осталось только в `.cursorrules`.
+- Eval specs обновлены для agent behavior и successor parity; baseline debt и `Docs/qa-baseline.md` не менялись.

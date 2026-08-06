@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>KPI PM — концепт</title><link rel="icon" href="data:,"><link rel="stylesheet" href="mockup.css"></head>
+<body>
+  <header class="topbar"><div class="brand"><div class="logo"></div>Разработка нового ББ</div><div class="project-meta"><span class="meta-pill">Прогресс: <b>50%</b></span><span class="meta-pill">Время: <b>66,7%</b></span><span class="meta-pill danger">Дельта: <b>−16,7 п.п.</b></span></div></header>
+  <nav class="nav"><span>Гант</span><span>Таймлайн</span><span>Каталог</span><span>Бюджет</span><span>Планирование</span><span class="active">Аналитика</span></nav>
+  <main class="page">
+    <div class="concept">КОНЦЕПТ — НЕ РЕАЛИЗОВАНО</div>
+    <h1>KPI project-менеджера</h1>
+    <p class="subtitle">Вместо «Автоотчёта периода». Analytics ничего не утверждает и показывает источник каждого числа.</p>
+    <section class="panel toolbar">
+      <div class="field"><label>Отчётный период</label><div class="input">Цикл 1.4 · 24.06–21.07</div></div>
+      <div class="field"><label>Корректный план периода</label><div class="input">P2 · утверждён 02.07</div></div>
+      <div><span class="source">ПЛАН НА СТАРТ: P1</span><div class="hint">Изменения после старта: +2</div></div>
+      <button class="button">Открыть версию в Планировании</button>
+    </section>
+
+    <div class="kpi-layout">
+      <section class="panel hero-card">
+        <span class="hero-tag">ГЛАВНАЯ МЕТРИКА ОТЧЁТНОГО ПЕРИОДА</span>
+        <h2 style="margin-top:12px">Задачи, план / факт</h2>
+        <div class="hero-number">12 план / 11 факт</div>
+        <div class="detail amber">−1 задача к актуальному утверждённому плану</div>
+        <div class="breakdown">
+          <div class="mini"><strong>10</strong><span>план на старт</span></div>
+          <div class="mini"><strong>+2</strong><span>утверждены после старта</span></div>
+          <div class="mini"><strong>10</strong><span>выполнено из плана</span></div>
+          <div class="mini"><strong class="amber">1</strong><span>выполнено вне плана</span></div>
+        </div>
+      </section>
+      <div class="side-stack">
+        <section class="panel side-card"><h2>Выполнение плана задач</h2><div class="side-value">91,7%</div><div class="detail">11 факт / 12 план × 100% · цель 100%</div></section>
+        <section class="panel side-card"><h2>Стоимость 1% прогресса</h2><div class="side-value">$50 план / <span class="green">$45 факт</span></div><div class="detail">Весь проект · к 21.07 · лучше на $5</div></section>
+      </div>
+    </div>
+
+    <section class="formula">
+      <h3>Как считается стоимость 1% — по трудоёмкости, не по количеству задач</h3>
+      <div class="formula-line"><span class="formula-label">План:</span><span>($4 500 труд + $500 сервисы) / 100% проекта = <b>$50</b></span></div>
+      <div class="formula-line"><span class="formula-label">Факт:</span><span>($42 труд + $3 сервисы) / 1% выполненного объёма по плановым часам = <b>$45</b></span></div>
+      <div class="detail">1% в примере = 100 заработанных плановых часов из 10 000. Десять закрытых задач дают 1% только если их суммарный вес равен этим 100 часам.</div>
+    </section>
+
+    <div class="td-line"><div><strong>Неплановый факт Time Doctor:</strong> «Срочная сверка материалов» · 4 ч · завершена в цикле</div><div>Входит в факт задач и фактические затраты; не увеличивает плановые часы</div></div>
+
+    <div class="outline" style="left:23px;top:252px;width:936px;height:256px"></div>
+    <div class="outline" style="left:978px;top:386px;width:576px;height:121px"></div>
+    <div class="outline" style="left:23px;top:524px;width:1530px;height:159px"></div>
+    <div class="arrow" style="left:230px;top:824px;width:480px;transform:rotate(-74deg)"></div>
+    <div class="arrow" style="left:770px;top:824px;width:390px;transform:rotate(-100deg)"></div>
+    <div class="arrow" style="left:1300px;top:824px;width:390px;transform:rotate(-90deg)"></div>
+    <div class="callout-row" style="margin-top:92px">
+      <div class="callout"><b>1</b>«Задачи, план / факт» — самая крупная и первая метрика периода</div>
+      <div class="callout"><b>2</b>Разложение не даёт скрыть перепланирование или работу вне плана</div>
+      <div class="callout"><b>3</b>Стоимость 1% делится только на прогресс по трудоёмкости всего проекта</div>
+    </div>
+    <div class="footer-note">Макет для продуктового утверждения. Значения демонстрационные; приложение не изменено.</div>
+  </main>
+</body>
+</html>

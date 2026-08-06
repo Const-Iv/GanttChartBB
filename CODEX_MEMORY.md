@@ -111,11 +111,6 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
-
-
-
-
-
 Template:
 - Date:
 - Context:
@@ -136,6 +131,8 @@ Entries:
   - Root cause pattern: ancestry-only cleanup не различает потерянную работу и owner-approved conflict-resolved supersession; объявлять такие commits эквивалентными небезопасно, а ручное удаление обходит state/inventory/runtime gates.
   - Prevention rule: Для rewritten successor использовать только ignored owner-confirmed manifest с immutable original/successor state hashes, exact SHA/path ranges, terminal runtime provenance, полным path coverage и запретом незаявленных поздних mutations/custom merge resolutions. Результат — `superseded_verified`, не equivalence.
   - Verification check: Positive/negative temp-Git fixtures, real 38-path proof, exact-original/current-main `qa:agent` + применимый smoke, sealed SQLite backup и штатные pre/post cleanup read-backs.
+
+- 2026-07-28 — Adaptive Subagent Workflow живёт в `.memory-bank/subagent-workflow.md`: каждый нетривиальный plan/spec проходит семиусловный fail-closed Triviality Gate, выбирает `single | sequential | parallel/hybrid`, фиксирует ownership/sync/usage и сохраняет shared writes, live actions, integration, publication и read-back у одного последовательного владельца.
 
 - 2026-07-24
   - Context: Два опубликованных Time Doctor worktree нельзя было удалить по ordinary blob-equivalence gate, потому что их shared paths законно изменили более поздние принятые задачи.
@@ -1165,11 +1162,6 @@ Entries:
 
 
 
-
-
-
-
-
 Template:
 - Date:
 - Task:
@@ -1178,18 +1170,6 @@ Template:
 - Follow-up:
 
 Entries:
-
-- 2026-08-04
-  - Task: Introduce two-level product feature planning for GanttBB.
-  - Decision: Feature-level plans now capture charter link, problem, JTBD, the necessary Job Stories and product verification under one owner product approval; agent-owned task plans keep one Job Story each and require no second technical approval.
-  - Impact: The owner approves the product outcome once, while Codex orchestrates decomposition, implementation and deterministic verification through the existing worktree, UI review, QA and safety gates.
-  - Follow-up: After the first five feature tasks, review whether any material rework came from a missed product scenario and tune the feature template only from that evidence.
-
-- 2026-07-31
-  - Task: Безопасно закрыть исходный import-rollback worktree после conflict-resolved переноса реализации в опубликованную successor-задачу.
-  - Decision: Добавлен взаимоисключающий `--successor-lineage <ignored-manifest.json>` в canonical `task:finish:core`; он доказывает explicit supersession, повторяет acceptance исходного commit и текущего main и не пишет equivalence evidence.
-  - Impact: Неопубликованный original worktree можно удалить без повторного merge и без ложной commit-эквивалентности, сохранив strict default, SQLite backup, remote branch и pre/post runtime verification.
-  - Follow-up: Manifest создаётся только после публикации механизма и связывается с новым exact `main`; любое изменение task state/main требует нового owner-confirmed manifest.
 
 - 2026-07-24
   - Task: Добавить successor-aware cleanup для двух уже опубликованных Time Doctor worktree.
