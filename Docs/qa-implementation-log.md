@@ -1,5 +1,22 @@
 # QA implementation log
 
+## 2026-08-06 — Isolated Playwright tsconfig residue recovery
+
+### STAR + defect class
+
+- Situation: `qa:smoke:pr` добавил две run-specific `tmp/qa-next-runs/smoke-*` записи в tracked `tsconfig.json`; первый finish включил их в task commit и опубликовал в `main`.
+- Task: удалить exact generated residue и предотвратить повторение без broad restore пользовательского config.
+- Action: isolated runner теперь сохраняет исходный `tsconfig.json`, удаляет только две exact записи текущего `QA_E2E_DIST_KEY` и восстанавливает исходные байты лишь при полном отсутствии другого drift; любой дополнительный config diff остаётся нетронутым и блокирует QA.
+- Result: generated paths удалены continuation-коммитом; `scripts/qa-e2e-isolated.test.ts` — `13/13 PASS`; реальный `Password gate` smoke — `1/1 PASS`; SHA-256 `tsconfig.json` до/после smoke совпал (`3ca5c3d4…ff353`).
+- Defect class: generated runtime configuration escapes the isolated test boundary.
+- Broken invariant: isolated QA may create temporary runtime artifacts, but must not change tracked project configuration.
+- Shared seam: `scripts/qa-e2e-isolated.mjs` cleanup phase.
+
+### Rollback и applicability
+
+- Rollback: revert runner guard/tests/QA rule together; this intentionally returns the old residue risk, while application UI/API/data remain unaffected.
+- Codex applicability: the QA rule is present in `.memory-bank/qa-playbook.md`; no mandatory rule was added only to `.cursorrules`; production runtime and SQLite data were not changed.
+
 ## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
 
 - Task ID: `20260804-152850-eb4d`

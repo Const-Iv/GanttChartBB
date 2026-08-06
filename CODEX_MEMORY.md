@@ -112,6 +112,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -120,6 +121,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-06
+  - Context: `qa:smoke:pr` added two run-specific `tmp/qa-next-runs/smoke-*` type paths to tracked `tsconfig.json`, and the first finish continuation published them before cleanup.
+  - Root cause pattern: isolated runtime cleanup removed DB and `distDir` artifacts but did not close the tracked configuration boundary created by Next startup.
+  - Prevention rule: Local isolated smoke/nightly must snapshot `tsconfig.json` before Next starts and restore it only when the entire drift is the two exact current-run `QA_E2E_DIST_KEY` includes; wider drift remains untouched and blocks QA.
+  - Verification check: positive/negative runner tests pass, real auth smoke passes, and pre/post `tsconfig.json` SHA-256 is identical.
 
 - 2026-08-06
   - Context: Финальный QA decision-first планирования периода нашёл unit/source-string и E2E guards, которые всё ещё требовали старый шаг `4 Применение` и удалённую sticky action rail после утверждённого перехода к `4 Утверждение`.
@@ -1135,6 +1142,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

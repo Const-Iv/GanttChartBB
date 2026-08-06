@@ -30198,7 +30198,7 @@
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260805-141938-1038/gantt-bb-srez-byudzheta`
 - Created At: 2026-08-05 14:19:38
 - Base Ref: `origin/main`
-- Start SHA: `fdf30b265af767c5b1c1b0cf2888f9212ba5f3e7`
+- Start SHA: `745bad986e89a77b974dcf2f462e2117e049fc36`
 
 ### START — 2026-08-05 14:19:38
 - task_id: 20260805-141938-1038
@@ -30399,6 +30399,54 @@
 - status: SUCCESS
 - source_branch: codex/20260805-141938-1038-srez-byudzheta
 - merge_commit_sha: 0e5e13b0ad3e1cc1b0284a682d710877ff315da4
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-06 10:56:24
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 745bad986e89a77b974dcf2f462e2117e049fc36
+- autocommit_applied: true
+- autocommit_sha: 745bad986e89a77b974dcf2f462e2117e049fc36
+- reason: -
+- resume_command: -
+
+### PUBLISHED_CONTINUATION — 2026-08-06 11:00:32
+- previous_commit_sha: f8be81746eae73f0a41324407d702c2633f0d9d1
+- continued_from_sha: 745bad986e89a77b974dcf2f462e2117e049fc36
+
+### QA_ATTEMPT #8 — 2026-08-06 11:01:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_ATTEMPT #9 — 2026-08-06 11:03:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-06 11:03:58
+- qa_status: PASS
+- commit_sha: 6a00f89330c89ea481395e98087bea93187c6a71
+- commit_message: Ver. 6.15 fix: preserve tracked config after isolated QA | билд прошел
+- changed_files: .memory-bank/qa-playbook.md, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-06 11:04:01
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260805-141938-1038-srez-byudzheta
+- merge_commit_sha: 70413f0a6c6840452cf5c52640fab1fdda2b576f
 - reason: -
 - resume_command: -
 
