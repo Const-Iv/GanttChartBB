@@ -27931,6 +27931,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-06 10:47:45
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: db68b2fb4dcb46fe758a6e3e1ae70f41db67c06f
+- autocommit_applied: true
+- autocommit_sha: db68b2fb4dcb46fe758a6e3e1ae70f41db67c06f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260729-162501-1461 -->
 
 ## Task 20260729-175822-affe — save DB
@@ -30338,6 +30347,60 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260805-141938-1038-srez-byudzheta-dev-all.log
 - prepared_sha: fdf30b265af767c5b1c1b0cf2888f9212ba5f3e7
+
+### QA_ATTEMPT #6 — 2026-08-06 10:48:34
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-06 10:53:34
+- status: PASS
+- head_sha: fdf30b265af767c5b1c1b0cf2888f9212ba5f3e7
+- qa_last_pass_at: 2026-08-06 10:53:34
+
+### PREVIEW_READY — 2026-08-06 10:53:34
+- source: qa_cycle
+- status: RUNNING
+- pid: 55439
+- frontend_url: http://localhost:3175/gant
+- backend_url: http://localhost:4175/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260805-141938-1038-srez-byudzheta-dev-all.log
+- prepared_sha: fdf30b265af767c5b1c1b0cf2888f9212ba5f3e7
+
+### TRIZ_APPLIED — 2026-08-06 10:54:51
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Применено разделение по условию и времени: финансовые расчёты вынесены в общие pure helpers, история отделена от активного интервала, а редактирование и выход показываются только в нужном контексте; инварианты закреплены unit и browser guards.
+
+### QA_ATTEMPT #7 — 2026-08-06 10:55:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-06 10:55:34
+- qa_status: PASS
+- commit_sha: f8be81746eae73f0a41324407d702c2633f0d9d1
+- commit_message: Ver. 6.13 feat: refine team budget and resource views | билд прошел
+- changed_files: output/playwright/logout-scope-review-390.png, output/playwright/logout-scope-review-desktop.png, output/playwright/team-payment-interval-review-390-decision.png, output/playwright/team-payment-interval-review-390-prompt.png, output/playwright/team-payment-interval-review-390-top.png, output/playwright/team-payment-interval-review-desktop.png, plans/2026-08-05-1450-team-payment-interval-sticky-header.md, plans/2026-08-05-1606-team-table-density.md, src/app/_components/AuthGate.tsx, src/app/design-review/logout-scope/page.test.ts, src/app/design-review/logout-scope/page.tsx, src/app/design-review/resource-safety/page.tsx, src/app/design-review/team-payment-interval-sticky-header/page.test.ts, src/app/design-review/team-payment-interval-sticky-header/page.tsx, src/app/design-review/team-table-density/page.test.ts, src/app/design-review/team-table-density/page.tsx, src/app/page.performance.test.ts, src/app/page.tsx, src/app/teamPaymentIntervalPresentation.test.ts, src/lib/authLogoutVisibility.test.ts, src/lib/authLogoutVisibility.ts, src/lib/design-review/logoutScopeReview.test.ts, src/lib/design-review/logoutScopeReview.ts, src/lib/design-review/resourceSafetyReview.test.ts, src/lib/design-review/resourceSafetyReview.ts, src/lib/design-review/teamPaymentIntervalReview.test.ts, src/lib/design-review/teamPaymentIntervalReview.ts, src/lib/design-review/teamTableDensityReview.test.ts, src/lib/design-review/teamTableDensityReview.ts, src/lib/resourceUsagePresentation.test.ts, src/lib/resourceUsagePresentation.ts, src/lib/teamInterval.test.ts, src/lib/teamInterval.ts, tests/e2e/auth.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-06 10:55:37
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260805-141938-1038-srez-byudzheta
+- merge_commit_sha: 0e5e13b0ad3e1cc1b0284a682d710877ff315da4
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260805-141938-1038 -->
 

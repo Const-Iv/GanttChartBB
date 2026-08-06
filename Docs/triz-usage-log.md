@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-05 14:53:12 — TRIZ_TRIGGER
+- Task ID: 20260805-141938-1038
+- Branch: codex/20260805-141938-1038-srez-byudzheta
+- Title: срез бюджета
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["бюджета","designreview","logoutscope","logoutscopereviewtest","logoutscopereview"],"matches":[{"source":"plans/2026-04-22-1313-scenario-budget-deadline.md","token":"бюджета"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"бюджета"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"бюджета"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"бюджета"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"бюджета"}]}}
+
+## 2026-08-06 10:54:51 — TRIZ_APPLIED
+- Task ID: 20260805-141938-1038
+- Branch: codex/20260805-141938-1038-srez-byudzheta
+- Title: срез бюджета
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Применено разделение по условию и времени: финансовые расчёты вынесены в общие pure helpers, история отделена от активного интервала, а редактирование и выход показываются только в нужном контексте; инварианты закреплены unit и browser guards.
+- Details: {"applied_at":"2026-08-06 10:54:51"}
+
 ## 2026-08-04 17:05:16 — TRIZ_TRIGGER
 - Task ID: 20260804-155949-b2e6
 - Branch: codex/20260804-155949-b2e6-stuff-new
