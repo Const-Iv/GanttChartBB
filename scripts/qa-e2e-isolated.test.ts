@@ -12,6 +12,7 @@ import {
   resolveIsolatedLocalRuntime,
   resolveRunOptions,
   resolveSpecFiles,
+  restoreQaGeneratedTsconfig,
   shouldUseIsolatedDb,
 } from "./qa-e2e-isolated.mjs";
 
@@ -176,6 +177,60 @@ describe("qa-e2e-isolated helpers", () => {
       expect(cleanupQaNextArtifacts({ repoRoot, mode: "smoke" })).toEqual([]);
       expect(fs.existsSync(smokeDistDir)).toBe(false);
       expect(fs.existsSync(nightlyDistDir)).toBe(true);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("restores tsconfig when Next adds only current isolated QA type paths", () => {
+    const repoRoot = fs.mkdtempSync(path.join(process.cwd(), "tmp", "qa-tsconfig-restore-test-"));
+    const configPath = path.join(repoRoot, "tsconfig.json");
+    const qaDistKey = "smoke-1786002514419-16160";
+    const baselineSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts", "tmp/qa-next-runs/preview-*/types/**/*.ts"],
+    }, null, 2)}\n`;
+    const generatedSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: [
+        "next-env.d.ts",
+        "tmp/qa-next-runs/preview-*/types/**/*.ts",
+        `tmp/qa-next-runs/${qaDistKey}/types/**/*.ts`,
+        `tmp/qa-next-runs/${qaDistKey}/dev/types/**/*.ts`,
+      ],
+    }, null, 2)}\n`;
+    fs.writeFileSync(configPath, generatedSource, "utf8");
+
+    try {
+      expect(restoreQaGeneratedTsconfig({ repoRoot, qaDistKey, baselineSource })).toBe("restored");
+      expect(fs.readFileSync(configPath, "utf8")).toBe(baselineSource);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves tsconfig untouched and blocks cleanup when other config drift is present", () => {
+    const repoRoot = fs.mkdtempSync(path.join(process.cwd(), "tmp", "qa-tsconfig-block-test-"));
+    const configPath = path.join(repoRoot, "tsconfig.json");
+    const qaDistKey = "nightly-1786002514419-16160";
+    const baselineSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts"],
+    }, null, 2)}\n`;
+    const driftedSource = `${JSON.stringify({
+      compilerOptions: { strict: false },
+      include: [
+        "next-env.d.ts",
+        `tmp/qa-next-runs/${qaDistKey}/types/**/*.ts`,
+        `tmp/qa-next-runs/${qaDistKey}/dev/types/**/*.ts`,
+      ],
+    }, null, 2)}\n`;
+    fs.writeFileSync(configPath, driftedSource, "utf8");
+
+    try {
+      expect(() => restoreQaGeneratedTsconfig({ repoRoot, qaDistKey, baselineSource }))
+        .toThrowError(/drift вне exact isolated QA include paths/);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(driftedSource);
     } finally {
       fs.rmSync(repoRoot, { recursive: true, force: true });
     }
