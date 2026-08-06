@@ -111,6 +111,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -120,7 +121,11 @@ Template:
 
 Entries:
 
-- 2026-08-05 — Понятный worktree-local scratch нельзя классифицировать по имени или содержимому и нельзя каждый раз перекладывать на владельца: tracked `.memory-bank/finish-profile.json` объявляет только exact `disposableLocalOnlyPaths` с reason; единый inventory для standard/successor/rewritten-successor фиксирует policy/content digest, file count и повторно сверяет ignored snapshot непосредственно перед removal. Любой preserve overlap, tracked content, symlink, malformed/undeclared path или drift остаётся fail-closed blocker; финальный выбор `Удалить / Оставить` не автоматизируется.
+- 2026-08-06
+  - Context: Финальный QA decision-first планирования периода нашёл unit/source-string и E2E guards, которые всё ещё требовали старый шаг `4 Применение` и удалённую sticky action rail после утверждённого перехода к `4 Утверждение`.
+  - Root cause pattern: Cross-surface UI guards были привязаны к заменённой реализации layout, а не синхронизированы с новым наблюдаемым продуктовым инвариантом.
+  - Prevention rule: При утверждённой замене UI-структуры обновлять в одном batch компонентные, source-contract и изолированные browser guards на новые пользовательские инварианты; удалять старые layout-assertions можно только после read-back продуктового решения и с обязательным полным smoke-повтором.
+  - Verification check: Профильные UI-тесты `7/7`, полный `qa:agent` `1055 passed / 2 skipped` и повторный изолированный smoke `27 passed / 3 skipped`.
 
 - 2026-08-04 — Read-only delegation дополнительно требует trusted Authorization Gate без self-authorization из repo content и pre/post Git/runtime fingerprint для tracked, untracked и task-relevant ignored mutable state; если inventory или изоляция недоказуемы, root продолжает `single/sequential`.
 
@@ -131,6 +136,8 @@ Entries:
   - Root cause pattern: ancestry-only cleanup не различает потерянную работу и owner-approved conflict-resolved supersession; объявлять такие commits эквивалентными небезопасно, а ручное удаление обходит state/inventory/runtime gates.
   - Prevention rule: Для rewritten successor использовать только ignored owner-confirmed manifest с immutable original/successor state hashes, exact SHA/path ranges, terminal runtime provenance, полным path coverage и запретом незаявленных поздних mutations/custom merge resolutions. Результат — `superseded_verified`, не equivalence.
   - Verification check: Positive/negative temp-Git fixtures, real 38-path proof, exact-original/current-main `qa:agent` + применимый smoke, sealed SQLite backup и штатные pre/post cleanup read-backs.
+
+- 2026-08-05 — Понятный worktree-local scratch нельзя классифицировать по имени или содержимому и нельзя каждый раз перекладывать на владельца: tracked `.memory-bank/finish-profile.json` объявляет только exact `disposableLocalOnlyPaths` с reason; единый inventory для standard/successor/rewritten-successor фиксирует policy/content digest, file count и повторно сверяет ignored snapshot непосредственно перед removal. Любой preserve overlap, tracked content, symlink, malformed/undeclared path или drift остаётся fail-closed blocker; финальный выбор `Удалить / Оставить` не автоматизируется.
 
 - 2026-07-28 — Adaptive Subagent Workflow живёт в `.memory-bank/subagent-workflow.md`: каждый нетривиальный plan/spec проходит семиусловный fail-closed Triviality Gate, выбирает `single | sequential | parallel/hybrid`, фиксирует ownership/sync/usage и сохраняет shared writes, live actions, integration, publication и read-back у одного последовательного владельца.
 
@@ -1162,6 +1169,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1170,6 +1178,24 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-06
+  - Task: Завершить decision-first планирование периода и единый correct-version baseline.
+  - Decision: Убран ручной второй источник плана; backend выбирает current Gantt или correct approved version, считает comparison и атомарно применяет план вместе с immutable correct version.
+  - Impact: PM сначала видит готовность, риски и дельты, а изменения и Gantt открывает по запросу; stale revision, idempotent replay и rollback защищены общим backend-контрактом.
+  - Follow-up: Сохранять `qa:perf:critical` обязательным перед публикацией изменений comparison seam на больших проектах.
+
+- 2026-08-04
+  - Task: Introduce two-level product feature planning for GanttBB.
+  - Decision: Feature-level plans now capture charter link, problem, JTBD, the necessary Job Stories and product verification under one owner product approval; agent-owned task plans keep one Job Story each and require no second technical approval.
+  - Impact: The owner approves the product outcome once, while Codex orchestrates decomposition, implementation and deterministic verification through the existing worktree, UI review, QA and safety gates.
+  - Follow-up: After the first five feature tasks, review whether any material rework came from a missed product scenario and tune the feature template only from that evidence.
+
+- 2026-07-31
+  - Task: Безопасно закрыть исходный import-rollback worktree после conflict-resolved переноса реализации в опубликованную successor-задачу.
+  - Decision: Добавлен взаимоисключающий `--successor-lineage <ignored-manifest.json>` в canonical `task:finish:core`; он доказывает explicit supersession, повторяет acceptance исходного commit и текущего main и не пишет equivalence evidence.
+  - Impact: Неопубликованный original worktree можно удалить без повторного merge и без ложной commit-эквивалентности, сохранив strict default, SQLite backup, remote branch и pre/post runtime verification.
+  - Follow-up: Manifest создаётся только после публикации механизма и связывается с новым exact `main`; любое изменение task state/main требует нового owner-confirmed manifest.
 
 - 2026-07-24
   - Task: Добавить successor-aware cleanup для двух уже опубликованных Time Doctor worktree.

@@ -1,5 +1,186 @@
 # QA implementation log
 
+## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
+
+- Task ID: `20260804-152850-eb4d`
+- Branch: `codex/20260804-152850-eb4d-bug-import`
+- Impact zone: `core / ui / governance`
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - общий `timeDoctorTitleRules` использовал `Курс` одновременно как часть отображаемого имени задачи, имени группы и compatibility key;
+  - из-за этого preview и новая сохранённая задача получали имя `Курс 3.3.4 Проверка видео`, хотя цифрового ключа и task tail достаточно;
+  - read-only историческое исследование унаследовало implementation intent и создало незапрошенный diff, сохранённый отдельно без применения.
+- Task:
+  - вернуть новым TD-задачам имя без `Курс`, не переименовывая существующие задачи и не ломая поиск по legacy-формам;
+  - закрепить fail-closed delegation authorization и fingerprint invariant, чтобы исследователь больше не получал право записи неявно.
+- Action:
+  - canonical task name переведён на общий prefix-free builder; group name оставлен `Курс …`;
+  - prefixed, raw и `Ст. 1 К…` формы сохранены в match aliases и закрыты three-form regression guard;
+  - browser oracle проверяет preview, UI после импорта и persisted project state, включая отсутствие prefixed-дубликата;
+  - governance contract обновлён в Codex-primary memory и Eval, реализация выполнена одним root writer без повторной делегации.
+- Result:
+  - focused design-review/title/planner suite: `101 passed`;
+  - governance contract test: `4 passed`;
+  - isolated targeted Time Doctor browser smoke: `2 passed`;
+  - final `task:qa:agent`: lint, typecheck, `1028 passed / 2 skipped` tests, production build и `26 passed / 3 skipped` browser smoke;
+  - новая задача сохраняется как `3.3 Проверка видео` / `17.6.1 Проверка ТЗ`, группа и legacy matching остаются совместимыми.
+- profile data:
+  - shared production seam: `src/lib/import/timeDoctorTitleRules.ts` (`412` строк после изменения);
+  - downstream planner: `src/lib/import/timeDoctorImportPlanner.ts` (`2422` строки), production-код не менялся;
+  - regression surfaces: `143` строки title-rule tests, `2937` строк planner tests, `2994` строки PR smoke;
+  - DB/API/migration changes: none; generated `tsconfig.json` smoke drift восстановлен.
+- repo-RAG:
+  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`;
+  - история связана с title-rule commit `09c385c1`, three-part continuation `b8765e54` и несвязанным task sweep `38a7ebe4`;
+  - historical recurrence и cross-module conflict закрыты TRIZ pass до выбора shared-seam fix.
+
+### Class-level analysis
+
+- Defect class: presentation metadata leaked into persisted canonical entity name.
+- Broken invariant: canonical task name содержит только структурный цифровой ключ и task tail; `Курс` принадлежит group name и backward-compatible aliases.
+- Shared seam: `matchTimeDoctorTitleRule` и единый `buildCanonicalTaskName`.
+- Fix path: systemic shared-seam fix; UI-only replace и миграция существующих данных исключены.
+
+### Codex applicability check
+
+- Новое delegation-правило закреплено в `AGENTS.md` и `.memory-bank/subagent-workflow.md`, а failure modes и golden cases — в `.memory-bank/eval-specs/adaptive-subagent-workflow.md`.
+- `.memory-bank/index.md`, `.memory-bank/code-rules.md` и `.memory-bank/codex-operating-playbook.md` указывают на тот же canonical contract без второго workflow.
+- `.cursorrules`, `CLAUDE.md`, `README.md`, registry и compact mirrors синхронизированы с Codex-primary contract; ни одно новое mandatory rule не осталось только в compatibility mirror.
+- Applicable Eval покрыт `tests/unit/plan-template.test.mjs`; UI/import acceptance покрыт unit/planner и isolated Playwright checks.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-08-03 15:43 — Непрерывный импорт выплат после применения справочников
+
+### STAR + profile data + repo-RAG
+
+- Situation: master-data-only этап закрывал окно импорта и удалял preview, поэтому для подтверждения выплат требовалась повторная загрузка того же CSV.
+- Task: сохранить раздельные эффекты справочников и выплат, но продолжить шаг 2/2 с тем же источником и решениями пользователя.
+- Action: добавлен pure rebase helper, который пересобирает derived preview на обновлённых ролях, сотрудниках и ставках, сохраняя raw CSV, выбор проектов, `ignore-role`, `skip-payment` и source hash; UI оставляет modal открытым и переводит фокус на подтверждение выплат.
+- Result: один CSV upload покрывает весь поток; master-data-only не создаёт выплаты/history, а payment-only по-прежнему создаёт одну запись с reload/read-back и rollback.
+- profile data: изменён общий planner seam и один UI controller; API, SQLite schema, backend и production data не изменялись.
+- repo-RAG: проверены Product Charter, code/QA rules, import bug history, планы и операционные логи; выявлен повторяющийся класс потери import context.
+
+### Defect class and invariant
+
+- Defect class: stable import context удалялся вместе с устаревшим derived preview после частичного применения.
+- Broken invariant: промежуточный master-data-only этап обязан пересчитать preview, не уничтожая источник и решения до success/cancel.
+- Fix path: systemic fix в общем payment import planner плюс unit/UI/E2E guards.
+
+### Deterministic QA
+
+1. Focused baseline до изменений: `42 passed`.
+2. Test-first regression: ожидаемо `2 failed` до реализации helper/UI continuation.
+3. Focused regression после исправления: `44 passed`.
+4. `npm run typecheck`: `PASS`.
+5. Targeted isolated Chromium payment-import smoke: `1 passed`; один upload, modal остаётся на шаге 2/2, history остаётся пустой после master-data-only, payment CTA доступна и получает фокус, затем подтверждены persistence/reload/rollback.
+6. `npm run task:qa:agent`: `PASS` — lint, typecheck, production build, Vitest `991 passed / 2 skipped`, Chromium `25 passed / 3 skipped`; task preview подготовлен на frontend `http://localhost:3122/gant` и backend health `http://localhost:4122/api/health`.
+
+### Safety and applicability
+
+- Изолированные QA-проекты и временная SQLite очищены runner-ом; рабочая и production SQLite в проверках не использовались.
+- `Docs/qa-baseline.md` не изменялся; новое исключение не добавлялось.
+- Процесс/git/QA правила не менялись; синхронизация `AGENTS.md`, `.memory-bank/*` и `.cursorrules` не требуется, новая обязательная норма только в `.cursorrules` не появилась.
+- Eval spec не требуется: agent/governance behavior не менялся.
+
+## 2026-07-31 — Rewritten successor lineage для безопасного cleanup
+
+### STAR + repo-RAG
+
+- Situation: original import-rollback commit `49b5874e85125f78723dc9f6932d22a0f2b6a6e9` конфликтно перенесён в successor task `20260731-125136-ae01`; successor опубликован, original commit не является его предком.
+- Task: удалить original worktree штатно, без повторного merge, ложной Git-эквивалентности и потери local SQLite.
+- Action: добавлен ignored manifest-based `declared_rewritten_successor_lineage`, immutable state/SHA/path gates, terminal successor runtime provenance, original/current-main acceptance и отдельный `SUCCESSOR_LINEAGE_SUPERSESSION` event.
+- Result: real read-only proof подтвердил `superseded_verified`, exact `38/38` functional paths и digest `ac58cff96bde1ab1232f1b6c5bb8f9b67a7be67b059fdde55ddc634c13e15e95` на pre-publication main `803b80c7c5fc919030455eee9e00b001613a64ba`.
+- repo-RAG: проверены existing successor cleanup/reconciliation contracts, `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, Eval spec и `CODEX_MEMORY.md`; historical recurrence потребовал TRIZ pass до выбора fix path.
+
+### Deterministic checks
+
+- Targeted regression: `39 passed` в пяти finish/reconciliation test files.
+- `npm run qa:agent`: `PASS` — lint, typecheck, `987 passed / 2 skipped`, production build.
+- `npm run qa:contracts`: `PASS` — `121/121`.
+- `npm run qa:security`: `PASS` — secret scan, root dependency graph high=0, critical=0.
+- `npm run qa:coverage:critical`: `PASS` — все thresholds выполнены.
+- `npm run qa:perf:critical`: `PASS` — `3/3`.
+- `git diff --check`: `PASS`.
+
+### Safety and rollback
+
+- Default `--successor-commit` ancestry mode не ослаблен; rewritten mode взаимоисключающий и cleanup-only.
+- Manifest/state/main drift, incomplete path coverage, undeclared later path mutation, custom merge resolution, missing successor history, unknown ignored path и backup digest mismatch блокируют deletion.
+- Rollback кода: revert task commit до использования нового флага. Remote branches не удаляются; local-only backup создаётся no-overwrite до canonical cleanup.
+
+### Codex applicability check
+
+- Обновлены Codex-primary `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md` и `.memory-bank/eval-specs/successor-aware-worktree-cleanup.md`.
+- Новое mandatory правило не оставлено только в `.cursorrules`.
+- Baseline debt не добавлен.
+
+## 2026-07-31 — Decision-first планирование периода и correct-version baseline
+
+- Task ID: `20260729-162501-1461`
+- Branch: `codex/20260729-162501-1461-planbaseline`
+- Goal: убрать второй источник планов, сделать preview экраном решения и атомарно сохранять применённый план как immutable correct PM-version.
+- Defect class: cross-source/cross-calculator comparison и рассинхрон server revision после атомарной серверной операции.
+- Shared seam: `backend/src/periodPlans.js`, `backend/src/db.js`, `/api/period-replans/preview-comparison`, `/api/period-replans/apply`.
+
+### Deterministic verification
+
+1. Targeted UI
+- Command: `npx vitest run src/app/_components/PeriodPlanningPanel.test.ts src/app/_components/PeriodPlanningPreviewDialog.test.ts`.
+- Result: `PASS`, 2 files / 3 tests.
+
+2. Backend contracts
+- Command: `node --test backend/tests/contracts/period-plans.test.mjs backend/tests/contracts/period-replans.test.mjs backend/tests/contracts/pm-plan-versions.test.mjs`.
+- Result: `PASS`, 3 suites / 15 tests; exact self-delta `0`, persisted backend source, stale revision/replay, archived guard, reassignment count, atomic approval and rollback of correct assignment proven.
+
+3. Full gate and UI smoke
+- Command: `npm run task:qa:agent -- --preview-mode restart`.
+- Result: `PASS`; lint, typecheck, `923 passed / 2 skipped`, production build; browser smoke `21 passed / 5 skipped`.
+
+4. Performance
+- Command: `npm run qa:perf:critical`.
+- Result: `PASS`, 2 tests; comparison remains linear over task scope.
+
+5. Target browser oracle
+- URL: `http://localhost:3374/gant/p/qa-pm-plan-cjm-final-20260731/?tab=planning` on an isolated import of MBA RUS.
+- Evidence: `.agent-optimization/outputs/browser-oracles/period-planning-cjm-20260731/`.
+- Result: `PASS`; freeze default on, off-mode guidance present, primary baseline `current_gantt`, replan baseline correct approved version, inline validation focuses the missing field, Escape closes dialog, atomic approval succeeds without project revision conflict, visible runtime errors `0`, horizontal overflow `0`; QA-copy read-back after cleanup `0` rows across project tables.
+
+6. PDF verification
+- Artifact: `output/pdf/obnovlenie-funktsionala-planirovanie-perioda-i-utverzhdenie-planov-26.07.31.pdf`.
+- Result: `PASS`; 10 A4 landscape pages, metadata/read-back valid, every page rendered and visually inspected, page 2 contains both freeze scenarios without clipping, text extraction confirms per-step `Зачем` / `Что сделать`, removed date-format caption absent.
+
+### Codex applicability check
+
+- No process/git/QA rule was added or changed; `AGENTS.md`, `.memory-bank/*` and `.cursorrules` require no sync.
+- No mandatory rule remains only in `.cursorrules`.
+- Eval spec not applicable: no AI/agent behavior changed.
+
+### Baseline debt changes
+
+- `Docs/qa-baseline.md` unchanged.
+- No new baseline exception added.
+
+## 2026-08-06 — Повторная QA-проверка decision-first планирования периода
+
+- Task ID: `20260729-162501-1461`.
+- Exact worktree: `/Users/constantine.ivshin/.codex/worktrees/20260729-162501-1461/gantt-bb-planbaseline`.
+- Первый актуальный `task:qa:agent` остановился на stale source-contract: тест требовал `4 Применение`, а утверждённый UI реализует `4 Утверждение`.
+- После обновления общего UI guard профильные тесты прошли `7/7`; backend contracts прошли `15/15`.
+- Следующий полный `qa:agent` прошёл: lint, typecheck, `1055 passed / 2 skipped`, production build.
+- Первый isolated smoke дал два FAIL: stale planning E2E и соседний timeline geometry check. Planning E2E переведён на новые инварианты; timeline-код task diff не меняет, а полный повтор прошёл без исправления timeline.
+- Повторный `qa:smoke:pr`: `27 passed / 3 skipped`; временная SQLite и QA-сущности очищены runner-ом.
+- Defect class: cross-surface UI guard drift after an approved interaction-model replacement.
+- Invariant: component/source/browser guards must assert the same approved user-visible flow.
+- Shared seam: `PeriodPlanningPanel` system UI contract plus isolated `design-polish` smoke.
+- Fix path: systemic guard synchronization; production behavior was not weakened.
+- Baseline debt: `Docs/qa-baseline.md` unchanged; no exception added.
+
 ## 2026-02-20 14:59 MSK — Planning mode governance update
 
 - Plan: `plans/2026-02-20-1453-planning-mode-and-text-plan.md`
@@ -16854,126 +17035,6 @@
 
 - `Docs/qa-baseline.md` не изменялся; новый baseline debt не добавлен.
 - Существующий долг декомпозиции `src/app/page.tsx` не маскировался и не расширял scope bugfix.
-
-## 2026-07-31 — Rewritten successor lineage для безопасного cleanup
-
-### STAR + repo-RAG
-
-- Situation: original import-rollback commit `49b5874e85125f78723dc9f6932d22a0f2b6a6e9` конфликтно перенесён в successor task `20260731-125136-ae01`; successor опубликован, original commit не является его предком.
-- Task: удалить original worktree штатно, без повторного merge, ложной Git-эквивалентности и потери local SQLite.
-- Action: добавлен ignored manifest-based `declared_rewritten_successor_lineage`, immutable state/SHA/path gates, terminal successor runtime provenance, original/current-main acceptance и отдельный `SUCCESSOR_LINEAGE_SUPERSESSION` event.
-- Result: real read-only proof подтвердил `superseded_verified`, exact `38/38` functional paths и digest `ac58cff96bde1ab1232f1b6c5bb8f9b67a7be67b059fdde55ddc634c13e15e95` на pre-publication main `803b80c7c5fc919030455eee9e00b001613a64ba`.
-- repo-RAG: проверены existing successor cleanup/reconciliation contracts, `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, Eval spec и `CODEX_MEMORY.md`; historical recurrence потребовал TRIZ pass до выбора fix path.
-
-### Deterministic checks
-
-- Targeted regression: `39 passed` в пяти finish/reconciliation test files.
-- `npm run qa:agent`: `PASS` — lint, typecheck, `987 passed / 2 skipped`, production build.
-- `npm run qa:contracts`: `PASS` — `121/121`.
-- `npm run qa:security`: `PASS` — secret scan, root dependency graph high=0, critical=0.
-- `npm run qa:coverage:critical`: `PASS` — все thresholds выполнены.
-- `npm run qa:perf:critical`: `PASS` — `3/3`.
-- `git diff --check`: `PASS`.
-
-### Safety and rollback
-
-- Default `--successor-commit` ancestry mode не ослаблен; rewritten mode взаимоисключающий и cleanup-only.
-- Manifest/state/main drift, incomplete path coverage, undeclared later path mutation, custom merge resolution, missing successor history, unknown ignored path и backup digest mismatch блокируют deletion.
-- Rollback кода: revert task commit до использования нового флага. Remote branches не удаляются; local-only backup создаётся no-overwrite до canonical cleanup.
-
-### Codex applicability check
-
-- Обновлены Codex-primary `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md` и `.memory-bank/eval-specs/successor-aware-worktree-cleanup.md`.
-- Новое mandatory правило не оставлено только в `.cursorrules`.
-- Baseline debt не добавлен.
-
-## 2026-08-03 15:43 — Непрерывный импорт выплат после применения справочников
-
-### STAR + profile data + repo-RAG
-
-- Situation: master-data-only этап закрывал окно импорта и удалял preview, поэтому для подтверждения выплат требовалась повторная загрузка того же CSV.
-- Task: сохранить раздельные эффекты справочников и выплат, но продолжить шаг 2/2 с тем же источником и решениями пользователя.
-- Action: добавлен pure rebase helper, который пересобирает derived preview на обновлённых ролях, сотрудниках и ставках, сохраняя raw CSV, выбор проектов, `ignore-role`, `skip-payment` и source hash; UI оставляет modal открытым и переводит фокус на подтверждение выплат.
-- Result: один CSV upload покрывает весь поток; master-data-only не создаёт выплаты/history, а payment-only по-прежнему создаёт одну запись с reload/read-back и rollback.
-- profile data: изменён общий planner seam и один UI controller; API, SQLite schema, backend и production data не изменялись.
-- repo-RAG: проверены Product Charter, code/QA rules, import bug history, планы и операционные логи; выявлен повторяющийся класс потери import context.
-
-### Defect class and invariant
-
-- Defect class: stable import context удалялся вместе с устаревшим derived preview после частичного применения.
-- Broken invariant: промежуточный master-data-only этап обязан пересчитать preview, не уничтожая источник и решения до success/cancel.
-- Fix path: systemic fix в общем payment import planner плюс unit/UI/E2E guards.
-
-### Deterministic QA
-
-1. Focused baseline до изменений: `42 passed`.
-2. Test-first regression: ожидаемо `2 failed` до реализации helper/UI continuation.
-3. Focused regression после исправления: `44 passed`.
-4. `npm run typecheck`: `PASS`.
-5. Targeted isolated Chromium payment-import smoke: `1 passed`; один upload, modal остаётся на шаге 2/2, history остаётся пустой после master-data-only, payment CTA доступна и получает фокус, затем подтверждены persistence/reload/rollback.
-6. `npm run task:qa:agent`: `PASS` — lint, typecheck, production build, Vitest `991 passed / 2 skipped`, Chromium `25 passed / 3 skipped`; task preview подготовлен на frontend `http://localhost:3122/gant` и backend health `http://localhost:4122/api/health`.
-
-### Safety and applicability
-
-- Изолированные QA-проекты и временная SQLite очищены runner-ом; рабочая и production SQLite в проверках не использовались.
-- `Docs/qa-baseline.md` не изменялся; новое исключение не добавлялось.
-- Процесс/git/QA правила не менялись; синхронизация `AGENTS.md`, `.memory-bank/*` и `.cursorrules` не требуется, новая обязательная норма только в `.cursorrules` не появилась.
-- Eval spec не требуется: agent/governance behavior не менялся.
-
-## 2026-08-04 — Time Doctor: имя задачи без синтетического `Курс`
-
-- Task ID: `20260804-152850-eb4d`
-- Branch: `codex/20260804-152850-eb4d-bug-import`
-- Impact zone: `core / ui / governance`
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - общий `timeDoctorTitleRules` использовал `Курс` одновременно как часть отображаемого имени задачи, имени группы и compatibility key;
-  - из-за этого preview и новая сохранённая задача получали имя `Курс 3.3.4 Проверка видео`, хотя цифрового ключа и task tail достаточно;
-  - read-only историческое исследование унаследовало implementation intent и создало незапрошенный diff, сохранённый отдельно без применения.
-- Task:
-  - вернуть новым TD-задачам имя без `Курс`, не переименовывая существующие задачи и не ломая поиск по legacy-формам;
-  - закрепить fail-closed delegation authorization и fingerprint invariant, чтобы исследователь больше не получал право записи неявно.
-- Action:
-  - canonical task name переведён на общий prefix-free builder; group name оставлен `Курс …`;
-  - prefixed, raw и `Ст. 1 К…` формы сохранены в match aliases и закрыты three-form regression guard;
-  - browser oracle проверяет preview, UI после импорта и persisted project state, включая отсутствие prefixed-дубликата;
-  - governance contract обновлён в Codex-primary memory и Eval, реализация выполнена одним root writer без повторной делегации.
-- Result:
-  - focused design-review/title/planner suite: `101 passed`;
-  - governance contract test: `4 passed`;
-  - isolated targeted Time Doctor browser smoke: `2 passed`;
-  - final `task:qa:agent`: lint, typecheck, `1028 passed / 2 skipped` tests, production build и `26 passed / 3 skipped` browser smoke;
-  - новая задача сохраняется как `3.3 Проверка видео` / `17.6.1 Проверка ТЗ`, группа и legacy matching остаются совместимыми.
-- profile data:
-  - shared production seam: `src/lib/import/timeDoctorTitleRules.ts` (`412` строк после изменения);
-  - downstream planner: `src/lib/import/timeDoctorImportPlanner.ts` (`2422` строки), production-код не менялся;
-  - regression surfaces: `143` строки title-rule tests, `2937` строк planner tests, `2994` строки PR smoke;
-  - DB/API/migration changes: none; generated `tsconfig.json` smoke drift восстановлен.
-- repo-RAG:
-  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*` и `CODEX_MEMORY.md`;
-  - история связана с title-rule commit `09c385c1`, three-part continuation `b8765e54` и несвязанным task sweep `38a7ebe4`;
-  - historical recurrence и cross-module conflict закрыты TRIZ pass до выбора shared-seam fix.
-
-### Class-level analysis
-
-- Defect class: presentation metadata leaked into persisted canonical entity name.
-- Broken invariant: canonical task name содержит только структурный цифровой ключ и task tail; `Курс` принадлежит group name и backward-compatible aliases.
-- Shared seam: `matchTimeDoctorTitleRule` и единый `buildCanonicalTaskName`.
-- Fix path: systemic shared-seam fix; UI-only replace и миграция существующих данных исключены.
-
-### Codex applicability check
-
-- Новое delegation-правило закреплено в `AGENTS.md` и `.memory-bank/subagent-workflow.md`, а failure modes и golden cases — в `.memory-bank/eval-specs/adaptive-subagent-workflow.md`.
-- `.memory-bank/index.md`, `.memory-bank/code-rules.md` и `.memory-bank/codex-operating-playbook.md` указывают на тот же canonical contract без второго workflow.
-- `.cursorrules`, `CLAUDE.md`, `README.md`, registry и compact mirrors синхронизированы с Codex-primary contract; ни одно новое mandatory rule не осталось только в compatibility mirror.
-- Applicable Eval покрыт `tests/unit/plan-template.test.mjs`; UI/import acceptance покрыт unit/planner и isolated Playwright checks.
-
-### baseline debt changes
-
-- `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
 
 ## 2026-08-05 — GHSA-rgw5-rvv9-x895: системное исправление brace-expansion DoS
 

@@ -2,6 +2,375 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-04 17:05:16 — TRIZ_TRIGGER
+- Task ID: 20260804-155949-b2e6
+- Branch: codex/20260804-155949-b2e6-stuff-new
+- Title: stuff new
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+## 2026-08-04 17:57:59 — TRIZ_TRIGGER
+- Task ID: 20260804-155949-b2e6
+- Branch: codex/20260804-155949-b2e6-stuff-new
+- Title: stuff new
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["stuff","trizusagelog","routes","state","contracts","dbmigrationstest","routeparitytest","pagessotpresentationtest","designreview","implementationprompt","import","paymentimportplanner","timedoctorimportplannertest","timedoctorimportplanner","namematchtest","namematch","types","resourcesafety","dbresourcesafetytest","resourcesafetytest","resourcesafetyreviewtest","resourcesafetyreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"}]}}
+
+## 2026-08-04 18:04:24 — TRIZ_APPLIED
+- Task ID: 20260804-155949-b2e6
+- Branch: codex/20260804-155949-b2e6-stuff-new
+- Title: stuff new
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение по условию и во времени: hard delete разрешён только при нулевых бизнес-связях после повторного server preflight; связанные карточки сохраняют историю через merge или деактивацию, а order-independent identity resolver и aliases предотвращают повторное создание дублей.
+- Details: {"applied_at":"2026-08-04 18:04:24","verification":["npm run qa:agent","qa:smoke:pr","desktop browser oracle","390px browser oracle"]}
+
+## 2026-08-04 16:31:32 — TRIZ_TRIGGER
+- Task ID: 20260804-152832-fc42
+- Branch: codex/20260804-152832-fc42-change-stuff
+- Title: change stuff
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","template","worktreeledger","plantemplatetest","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-04 16:43:14 — TRIZ_TRIGGER
+- Task ID: 20260804-152832-fc42
+- Branch: codex/20260804-152832-fc42-change-stuff
+- Title: change stuff
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","trizusagelog","template","worktreeledger","designreview","implementationprompt","plantemplatetest","tsconfig","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate","epicassigneereplacement","epicassigneereplacementreviewtest","epicassigneereplacementreview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-04 18:03:37 — TRIZ_APPLIED
+- Task ID: 20260804-152832-fc42
+- Branch: codex/20260804-152832-fc42-change-stuff
+- Title: change stuff
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Разделили будущий план и исторический факт: preview классифицирует безопасные назначения, done/fact/Time Doctor и конфликты пропускаются; fingerprint блокирует устаревшее применение, а точная немедленная отмена возвращает только затронутый срез.
+- Details: {"applied_at":"2026-08-04 18:03:37"}
+
+## 2026-08-04 15:37:57 — TRIZ_TRIGGER
+- Task ID: 20260804-100018-4f73
+- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
+- Title: Исправить QA Nightly selector создания проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","selector","создания","проекта","helpers","nightlyfullspec","e2eselectorcontracttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"selector"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"создания"}]}}
+
+## 2026-08-04 15:39:05 — TRIZ_APPLIED
+- Task ID: 20260804-100018-4f73
+- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
+- Title: Исправить QA Nightly selector создания проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение по контексту: selectors ограничены точным dialog и exact accessible name на общем Playwright helper; regression guard запрещает возврат к unscoped locator и first-visible обходу.
+- Details: {"applied_at":"2026-08-04 15:39:05"}
+
+## 2026-08-04 16:10:47 — TRIZ_TRIGGER
+- Task ID: 20260804-152850-eb4d
+- Branch: codex/20260804-152850-eb4d-bug-import
+- Title: bug import
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","coderules","codexoperatingplaybook","evalspecs","adaptivesubagentworkflow","subagentworkflow","agents","plantemplatetest","designreview","importtaskname","timedoctortasknamereviewtest","timedoctortasknamereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-04 16:17:56 — TRIZ_APPLIED
+- Task ID: 20260804-152850-eb4d
+- Branch: codex/20260804-152850-eb4d-bug-import
+- Title: bug import
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены display name, group name и legacy match aliases: новая задача должна сохранять номер и название без синтетического `Курс`, а `Курс …` остаётся только у группы и в backward-compatible ключах поиска.
+- Details: История показала повторное смешение presentation и matching: canonical title-rule одновременно формировал пользовательское имя, group hint и ключи совместимости. Выбран shared title-rule seam с prefix-free canonicalTaskName и явными aliases для prefix-free, `Курс …` и raw `Ст. 1 К…`; UI-only replace и переименование существующих задач исключены.
+
+## 2026-07-31 16:35:54 — TRIZ_TRIGGER
+- Task ID: 20260731-160442-a539
+- Branch: codex/20260731-160442-a539-ui
+- Title: UI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["uidesigncode","skills","betteraccessibility","bettercolors","betterinterface","betterlayout","bettertypography","betterui","betterwriting","jakubkrehelinterfaceskillsprovenance","evalspecs","interfaceskillsrouting","designreview"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
+
+## 2026-07-31 16:42:20 — TRIZ_APPLIED
+- Task ID: 20260731-160442-a539
+- Branch: codex/20260731-160442-a539-ui
+- Title: UI
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделение по системе и условию: внешние interface-скиллы работают как advisory-аудит в изолированном /design-review, а рабочий UI меняется только после выбора владельца; применены segmentation и local quality без новой UI-библиотеки.
+- Details: {"contradiction":"Методика должна влиять на решения, но не должна самовольно менять рабочий интерфейс.","resources":["existing Next route","local UI Design Code","native controls","localStorage","browser evidence"],"newRisk":"review route can drift from working UI","guard":"source evidence, pinned revision, explicit owner opt-in, no automatic implementation","verification":"qa:agent PASS; smoke 25 passed; browser oracle PASS"}
+
+## 2026-08-03 16:58:08 — TRIZ_TRIGGER
+- Task ID: 20260803-164409-1911
+- Branch: codex/20260803-164409-1911-gantt-subagent-adoption-parity
+- Title: Gantt subagent adoption parity
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["gantt","subagent","adoption","parity","starterruleadoptions","worktreefinishcoreintegrationtest","plantemplatetest","20260803ganttsubagentadoptionparity"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-08-03 16:20:29 — TRIZ_TRIGGER
+- Task ID: 20260803-154109-a853
+- Branch: codex/20260803-154109-a853-unified-subagent-governance
+- Title: unified subagent governance
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["unified","subagent","governance","coderules","contexthygiene","evalspecs","adaptivesubagentworkflow","qaplaybook","starterruleregistry","subagentworkflow","agents","claude","codexmemory","readme","bugfixtemplate","template","plantemplatetest","20260803unifiedsubagentgovernance"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-03 16:20:46 — TRIZ_APPLIED
+- Task ID: 20260803-154109-a853
+- Branch: codex/20260803-154109-a853-unified-subagent-governance
+- Title: unified subagent governance
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; reusable frozen contract проверяется per-project assertions, а shared/live/finish stages остаются sequential.
+- Details: {"applied_at":"2026-08-03 16:20:46"}
+
+## 2026-08-03 16:21:18 — TRIZ_APPLIED
+- Task ID: 20260803-154109-a853
+- Branch: codex/20260803-154109-a853-unified-subagent-governance
+- Title: unified subagent governance
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; frozen reusable contract проверяется project-owned assertions, а shared/live/finish stages остаются sequential.
+- Details: {"applied_at":"2026-08-03 16:21:18"}
+
+## 2026-08-03 15:43:28 — TRIZ_TRIGGER
+- Task ID: 20260803-130138-dd6e
+- Branch: codex/20260803-130138-dd6e-import-cash
+- Title: import cash
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","pagebudgetuitest","pagessotpresentationtest","paymentimportplannertest","paymentimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-08-03 15:43:43 — TRIZ_APPLIED
+- Task ID: 20260803-130138-dd6e
+- Branch: codex/20260803-130138-dd6e-import-cash
+- Title: Непрерывный импорт выплат после применения справочников
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Стабильный raw CSV и решения пользователя отделены от derived preview; после master-data-only пересчитывается только preview, а раздельное подтверждение выплат и history contract сохраняются.
+- Details: {"contradiction":"preview нужно обновить после изменения справочников, но источник и решения нельзя терять","principles":["separation in parts","dynamics","feedback","continuity"],"rejected":["combined auto-apply","persistent import draft","second file chooser"],"verification":["focused unit and UI 44 passed","targeted Chromium 1 passed","task qa agent PASS","Chromium 25 passed 3 skipped"]}
+
+## 2026-08-03 15:57:05 — TRIZ_APPLIED
+- Task ID: 20260803-130138-dd6e
+- Branch: codex/20260803-130138-dd6e-import-cash
+- Title: import cash
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Stable raw CSV and user decisions are separated from derived preview; after master-data-only only preview is rebuilt, while payment and history confirmation remain explicit.
+- Details: {"applied_at":"2026-08-03 15:57:05"}
+
+## 2026-07-31 17:05:32 — TRIZ_APPLIED
+- Task ID: 20260731-165839-ca9c
+- Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- Title: идемпотентный resume rewritten successor cleanup
+- Status: applied
+- Reasons: -
+- Summary: Разделили sealed local-only backup и lint scope; полные successor task ranges отделены от покрытия исходных путей
+- Details: {"applied_at":"2026-07-31 17:05:32"}
+
+## 2026-07-31 17:06:03 — TRIZ_TRIGGER
+- Task ID: 20260731-165839-ca9c
+- Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
+- Title: идемпотентный resume rewritten successor cleanup
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["идемпотентный","resume","rewritten","successor","cleanup","evalspecs","successorawareworktreecleanup","qaplaybook","trizusagelog","eslintconfig","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"resume"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"resume"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
+
+## 2026-07-31 16:31:00 — TRIZ_APPLIED
+- Task ID: 20260731-161557-7ab0
+- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- Title: successor-lineage для переписанного импорта
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Применено разделение по условию: ordinary ancestry/equivalence gate оставлен строгим, а conflict-resolved перенос получил отдельный manifest-based supersession gate с результатом `superseded_verified`, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
+- Details: {"originalTaskId":"20260729-161955-fe79","successorTaskId":"20260731-125136-ae01","proof":"38/38 functional paths","negativeGuards":["state/main drift","incomplete coverage","undeclared mutation","custom merge resolution","missing runtime provenance"]}
+
+## 2026-07-31 16:32:54 — TRIZ_APPLIED
+- Task ID: 20260731-161557-7ab0
+- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- Title: successor-lineage для переписанного импорта
+- Status: applied
+- Reasons: -
+- Summary: Применено разделение по условию: строгий ancestry cleanup сохранён, а conflict-resolved перенос получил отдельный manifest-based supersession gate с immutable provenance, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
+- Details: {"applied_at":"2026-07-31 16:32:54"}
+
+## 2026-07-31 16:33:32 — TRIZ_TRIGGER
+- Task ID: 20260731-161557-7ab0
+- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
+- Title: successor-lineage для переписанного импорта
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["successor","lineage","переписанного","импорта","coderules","evalspecs","successorawareworktreecleanup","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-07-31 12:57:56 — TRIZ_TRIGGER
+- Task ID: 20260731-125136-ae01
+- Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- Title: интеграция безопасного отката импорта
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["интеграция","безопасного","отката","импорта"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"отката"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"отката"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"отката"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"отката"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"отката"}]}}
+
+## 2026-07-31 13:10:53 — TRIZ_APPLIED
+- Task ID: 20260731-125136-ae01
+- Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
+- Title: интеграция безопасного отката импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Сегментация по состоянию сохранила строгий блокер для нерешённых строк и разрешила подтверждение только для уже валидного решения «создать новую задачу» с непустым нормализованным названием; production-логика не ослаблялась, устаревшее smoke-ожидание синхронизировано с действующим контрактом.
+- Details: {"situation":"personal Time Doctor preview already selected create-new with a non-empty normalized title","task":"preserve unresolved-row safety while accepting valid create-new decisions","action":"reuse the shared row-decision invariant and update only the stale browser oracle","result":"targeted 1/1 and full 25 passed / 3 skipped","guards":["named unresolved-row footer blocker","arbitrary non-empty task title","valid create-new preview"]}
+
+## 2026-07-31 11:43:54 — TRIZ_APPLIED
+- Task ID: 20260731-104944-afba
+- Branch: codex/20260731-104944-afba-td-token
+- Title: TD token
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделены provisioning и rollout: канонический Time Doctor crypto-validator проверяет server capability до остановки backend; тесты фиксируют fail-closed порядок и отсутствие frontend шага при ошибке.
+- Details: {"applied_at":"2026-07-31 11:43:54"}
+
+## 2026-07-31 10:33:47 — TRIZ_TRIGGER
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: double epic
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["double","gantt","epiccreationtest","epiccreation"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-07-31 10:35:00 — TRIZ_APPLIED
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: Устранить накопительное дублирование номера при копировании эпика
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Верхнее поле номера закреплено как единственный источник; общий helper снимает предыдущий ведущий draft-префикс перед применением нового и сохраняет описательную часть названия.
+- Details: {"principles":["24: посредник","2: вынесение","10: предварительное действие"],"verification":["focused unit 23/23","full QA 945 tests","browser 21 tasks","console errors 0"]}
+
+## 2026-07-31 10:41:00 — TRIZ_APPLIED
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: Разрешить выбор одного исполнителя копии из нескольких исполнителей источника
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Валидация разделена по состояниям: fingerprint сохраняет неизменность multi-assignee источника, а итоговый draft создаёт копию ровно с одним явно выбранным исполнителем.
+- Details: {"principles":["1: сегментация","24: посредник","3: локальное качество"],"verification":["focused unit 23/23","isolated browser smoke 1/1","Save/Load PASS","full QA 945 tests"]}
+
+## 2026-07-31 11:05:03 — TRIZ_APPLIED
+- Task ID: 20260731-101954-9d99
+- Branch: codex/20260731-101954-9d99-double-epic
+- Title: double epic
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделены source snapshot и target draft: верхний номер заменяет предыдущий префикс, multi-assignee источник допускается, копия получает одного выбранного исполнителя; регрессии закреплены unit и isolated browser smoke.
+- Details: {"applied_at":"2026-07-31 11:05:03"}
+
+## 2026-07-31 11:42:02 — TRIZ_TRIGGER
+- Task ID: 20260731-104944-afba
+- Branch: codex/20260731-104944-afba-td-token
+- Title: TD token
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["token","deploy","deployagent","deployagenttest"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"token"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"token"},{"source":"plans/2026-05-27-1153-openai-codex-rules-audit.md","token":"deploy"}]}}
+
+## 2026-07-30 11:56:46 — TRIZ_TRIGGER
+- Task ID: 20260729-175822-affe
+- Branch: codex/20260729-175822-affe-save-db
+- Title: save DB
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["package","routes","snapshots","contracts","dbmigrationstest","savedstateretentioncli","savedstateretentionoperator","savedstateretentionoperatortest","savedstateretentiontest","202607301048savedstateretention2010"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-07-30 12:28:17 — TRIZ_APPLIED
+- Task ID: 20260729-175822-affe
+- Branch: codex/20260729-175822-affe-save-db
+- Title: save DB
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделение по условию и времени: legacy-проекты остаются retention_pending до sealed hash-confirmation; новые проекты работают по 20+10. Предварительное действие: export и backup; обратная связь: drift hash; локальное качество: pinned не ротируются.
+- Details: {"applied_at":"2026-07-30 12:28:17"}
+
+## 2026-07-29 16:11:05 — TRIZ_TRIGGER
+- Task ID: 20260729-105304-372c
+- Branch: codex/20260729-105304-372c-bagi-ui
+- Title: баги UI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["deploy","dockercompose","contracts","dbmigrationstest","routeparitytest","timedoctorcompanionlib","components","timedoctorconnectdialog","prsmokespec","routes","timedoctor","timedoctorapi","timedoctorconnectionservice","timedoctorcredentialcrypto","timedoctorapitest","timedoctorconnectionservicetest","timedoctorconnectionstoretest","timedoctorcredentialcryptotest","timedoctorroutestest","202607291536timedoctorpersonalapi","timedoctorconnectdialogtest","timedoctorconnectiontest","timedoctorconnection"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"}]}}
+
+## 2026-07-31 17:36:00 — TRIZ_APPLIED
+- Task ID: 20260729-162501-1461
+- Branch: codex/20260729-162501-1461-planbaseline
+- Title: Decision-first планирование периода и единый baseline
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделение по уровням скрыло сложный Gantt за управленческой сводкой, а разделение по времени и функции оставило browser только кандидатом плана: исходное состояние и revision проверяет backend; утверждение и создание correct version объединены в одну транзакцию.
+- Details: {"contradictions":["PM должен принять решение быстро, но при необходимости видеть полный расчёт","preview должен блокировать реальный stale state, но browser и backend по-разному нормализуют производные поля","применение графика и утверждение версии не должны оставлять промежуточное состояние"],"principles":["separation in space","separation in time","preliminary action"],"result":["summary -> changes -> optional Gantt","persisted backend source + project revision gate","atomic apply + immutable correct version","rollback restores prior correct assignment"],"verification":["15 backend contracts","923 tests and build","21 browser smokes","MBA RUS primary and replan oracle","qa:perf:critical"]}
+
+## 2026-08-06 10:15:16 — TRIZ_TRIGGER
+- Task ID: 20260729-162501-1461
+- Branch: codex/20260729-162501-1461-planbaseline
+- Title: planbaseline
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["planbaseline","qaimplementationlog","trizusagelog","periodplans","routes","periodreplans","contracts","periodreplanstest","components","periodplanningpaneltest","periodplanningpanel","periodplanningpreviewdialogtest","periodplanningpreviewdialog","output","obnovleniefunktsionalaplanirovanieperiodaiutverzhdenieplanov260731","202607311127periodplanningpreviewandcomparison"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"}]}}
+
+## 2026-08-06 10:38:21 — TRIZ_APPLIED
+- Task ID: 20260729-162501-1461
+- Branch: codex/20260729-162501-1461-planbaseline
+- Title: planbaseline
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделили продуктовый инвариант утверждения версии плана и конкретную UI-компоновку: синхронизировали component, source-string и browser guards с decision-first flow; единичный timeline flake подтвердили независимым повтором без несвязанных изменений.
+- Details: {"applied_at":"2026-08-06 10:38:21"}
+
+## 2026-07-30 11:57:11 — TRIZ_TRIGGER
+- Task ID: 20260729-162501-1461
+- Branch: codex/20260729-162501-1461-planbaseline
+- Title: planbaseline
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["planbaseline","ssotmetriccoveragematrix","periodplans","contracts","routeparitytest","metrics","registry","types","pmkpi","routes","pmplans","pmkpitest","pmplanversionstest","fixtures","output","202607291715pmkpiplanbaseline","components","pmkpipanel","pmplangovernancepanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"metrics"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+## 2026-07-30 12:40:00 — TRIZ_APPLIED
+- Task ID: 20260729-162501-1461
+- Branch: codex/20260729-162501-1461-planbaseline
+- Title: planbaseline
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Изменяемый выбор корректной версии отделён от неизменяемых plan payload; Analytics оставлена read-only, а API/core/UI сведены к одному backend-owned KPI calculator и ledger.
+- Details: {"principles":["separation_in_time","separation_by_condition","prior_action","feedback"],"result":"immutable_versions_mutable_correct_pointer_reader_only_analytics"}
+
+## 2026-07-30 15:16:16 — TRIZ_APPLIED
+- Task ID: 20260729-162501-1461
+- Branch: codex/20260729-162501-1461-planbaseline
+- Title: planbaseline review fixes
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Workspace v3 отделяет полный новый PM-snapshot от legacy v2; последний completion/reopen event определяет факт периода, а удаление проекта очищает весь PM lifecycle без переписывания истории при удалении отдельной задачи.
+- Details: {"principles":["separation_in_time","separation_by_condition","feedback"],"verification":["26 contract tests","qa:agent","qa:perf:critical"]}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -3948,321 +4317,6 @@
 - Reasons: historical_recurrence, cross_module_conflict
 - Summary: Объединение + посредник: единый pure draft/materialize seam обслуживает template и duplicate, page.tsx остаётся UI-адаптером.
 - Details: Противоречие «единый UX без третьего расходящегося clone-handler» разрешено общим валидируемым materializer и тонкими UI entry points.
-
-## 2026-07-29 16:11:05 — TRIZ_TRIGGER
-- Task ID: 20260729-105304-372c
-- Branch: codex/20260729-105304-372c-bagi-ui
-- Title: баги UI
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["deploy","dockercompose","contracts","dbmigrationstest","routeparitytest","timedoctorcompanionlib","components","timedoctorconnectdialog","prsmokespec","routes","timedoctor","timedoctorapi","timedoctorconnectionservice","timedoctorcredentialcrypto","timedoctorapitest","timedoctorconnectionservicetest","timedoctorconnectionstoretest","timedoctorcredentialcryptotest","timedoctorroutestest","202607291536timedoctorpersonalapi","timedoctorconnectdialogtest","timedoctorconnectiontest","timedoctorconnection"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"}]}}
-
-## 2026-07-30 11:56:46 — TRIZ_TRIGGER
-- Task ID: 20260729-175822-affe
-- Branch: codex/20260729-175822-affe-save-db
-- Title: save DB
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["package","routes","snapshots","contracts","dbmigrationstest","savedstateretentioncli","savedstateretentionoperator","savedstateretentionoperatortest","savedstateretentiontest","202607301048savedstateretention2010"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
-
-## 2026-07-30 12:28:17 — TRIZ_APPLIED
-- Task ID: 20260729-175822-affe
-- Branch: codex/20260729-175822-affe-save-db
-- Title: save DB
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Разделение по условию и времени: legacy-проекты остаются retention_pending до sealed hash-confirmation; новые проекты работают по 20+10. Предварительное действие: export и backup; обратная связь: drift hash; локальное качество: pinned не ротируются.
-- Details: {"applied_at":"2026-07-30 12:28:17"}
-
-## 2026-07-31 10:33:47 — TRIZ_TRIGGER
-- Task ID: 20260731-101954-9d99
-- Branch: codex/20260731-101954-9d99-double-epic
-- Title: double epic
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["double","gantt","epiccreationtest","epiccreation"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
-
-## 2026-07-31 10:35:00 — TRIZ_APPLIED
-- Task ID: 20260731-101954-9d99
-- Branch: codex/20260731-101954-9d99-double-epic
-- Title: Устранить накопительное дублирование номера при копировании эпика
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Верхнее поле номера закреплено как единственный источник; общий helper снимает предыдущий ведущий draft-префикс перед применением нового и сохраняет описательную часть названия.
-- Details: {"principles":["24: посредник","2: вынесение","10: предварительное действие"],"verification":["focused unit 23/23","full QA 945 tests","browser 21 tasks","console errors 0"]}
-
-## 2026-07-31 10:41:00 — TRIZ_APPLIED
-- Task ID: 20260731-101954-9d99
-- Branch: codex/20260731-101954-9d99-double-epic
-- Title: Разрешить выбор одного исполнителя копии из нескольких исполнителей источника
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Валидация разделена по состояниям: fingerprint сохраняет неизменность multi-assignee источника, а итоговый draft создаёт копию ровно с одним явно выбранным исполнителем.
-- Details: {"principles":["1: сегментация","24: посредник","3: локальное качество"],"verification":["focused unit 23/23","isolated browser smoke 1/1","Save/Load PASS","full QA 945 tests"]}
-
-## 2026-07-31 11:05:03 — TRIZ_APPLIED
-- Task ID: 20260731-101954-9d99
-- Branch: codex/20260731-101954-9d99-double-epic
-- Title: double epic
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Разделены source snapshot и target draft: верхний номер заменяет предыдущий префикс, multi-assignee источник допускается, копия получает одного выбранного исполнителя; регрессии закреплены unit и isolated browser smoke.
-- Details: {"applied_at":"2026-07-31 11:05:03"}
-
-## 2026-07-31 11:42:02 — TRIZ_TRIGGER
-- Task ID: 20260731-104944-afba
-- Branch: codex/20260731-104944-afba-td-token
-- Title: TD token
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["token","deploy","deployagent","deployagenttest"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"token"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"token"},{"source":"plans/2026-05-27-1153-openai-codex-rules-audit.md","token":"deploy"}]}}
-
-## 2026-07-31 11:43:54 — TRIZ_APPLIED
-- Task ID: 20260731-104944-afba
-- Branch: codex/20260731-104944-afba-td-token
-- Title: TD token
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Разделены provisioning и rollout: канонический Time Doctor crypto-validator проверяет server capability до остановки backend; тесты фиксируют fail-closed порядок и отсутствие frontend шага при ошибке.
-- Details: {"applied_at":"2026-07-31 11:43:54"}
-
-## 2026-07-31 12:57:56 — TRIZ_TRIGGER
-- Task ID: 20260731-125136-ae01
-- Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
-- Title: интеграция безопасного отката импорта
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["интеграция","безопасного","отката","импорта"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"отката"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"отката"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"отката"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"отката"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"отката"}]}}
-
-## 2026-07-31 13:10:53 — TRIZ_APPLIED
-- Task ID: 20260731-125136-ae01
-- Branch: codex/20260731-125136-ae01-integratsiya-bezopasnogo-otkata-importa
-- Title: интеграция безопасного отката импорта
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Сегментация по состоянию сохранила строгий блокер для нерешённых строк и разрешила подтверждение только для уже валидного решения «создать новую задачу» с непустым нормализованным названием; production-логика не ослаблялась, устаревшее smoke-ожидание синхронизировано с действующим контрактом.
-- Details: {"situation":"personal Time Doctor preview already selected create-new with a non-empty normalized title","task":"preserve unresolved-row safety while accepting valid create-new decisions","action":"reuse the shared row-decision invariant and update only the stale browser oracle","result":"targeted 1/1 and full 25 passed / 3 skipped","guards":["named unresolved-row footer blocker","arbitrary non-empty task title","valid create-new preview"]}
-
-## 2026-07-31 16:31:00 — TRIZ_APPLIED
-- Task ID: 20260731-161557-7ab0
-- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
-- Title: successor-lineage для переписанного импорта
-- Status: applied
-- Reasons: historical_recurrence, cross_module_conflict
-- Summary: Применено разделение по условию: ordinary ancestry/equivalence gate оставлен строгим, а conflict-resolved перенос получил отдельный manifest-based supersession gate с результатом `superseded_verified`, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
-- Details: {"originalTaskId":"20260729-161955-fe79","successorTaskId":"20260731-125136-ae01","proof":"38/38 functional paths","negativeGuards":["state/main drift","incomplete coverage","undeclared mutation","custom merge resolution","missing runtime provenance"]}
-
-## 2026-07-31 16:32:54 — TRIZ_APPLIED
-- Task ID: 20260731-161557-7ab0
-- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
-- Title: successor-lineage для переписанного импорта
-- Status: applied
-- Reasons: -
-- Summary: Применено разделение по условию: строгий ancestry cleanup сохранён, а conflict-resolved перенос получил отдельный manifest-based supersession gate с immutable provenance, двумя acceptance-прогонами и теми же inventory/pre-post барьерами.
-- Details: {"applied_at":"2026-07-31 16:32:54"}
-
-## 2026-07-31 16:33:32 — TRIZ_TRIGGER
-- Task ID: 20260731-161557-7ab0
-- Branch: codex/20260731-161557-7ab0-successor-lineage-dlya-perepisannogo-importa
-- Title: successor-lineage для переписанного импорта
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["successor","lineage","переписанного","импорта","coderules","evalspecs","successorawareworktreecleanup","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-07-31 16:35:54 — TRIZ_TRIGGER
-- Task ID: 20260731-160442-a539
-- Branch: codex/20260731-160442-a539-ui
-- Title: UI
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["uidesigncode","skills","betteraccessibility","bettercolors","betterinterface","betterlayout","bettertypography","betterui","betterwriting","jakubkrehelinterfaceskillsprovenance","evalspecs","interfaceskillsrouting","designreview"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"skills"}]}}
-
-## 2026-07-31 16:42:20 — TRIZ_APPLIED
-- Task ID: 20260731-160442-a539
-- Branch: codex/20260731-160442-a539-ui
-- Title: UI
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Разделение по системе и условию: внешние interface-скиллы работают как advisory-аудит в изолированном /design-review, а рабочий UI меняется только после выбора владельца; применены segmentation и local quality без новой UI-библиотеки.
-- Details: {"contradiction":"Методика должна влиять на решения, но не должна самовольно менять рабочий интерфейс.","resources":["existing Next route","local UI Design Code","native controls","localStorage","browser evidence"],"newRisk":"review route can drift from working UI","guard":"source evidence, pinned revision, explicit owner opt-in, no automatic implementation","verification":"qa:agent PASS; smoke 25 passed; browser oracle PASS"}
-
-## 2026-07-31 17:05:32 — TRIZ_APPLIED
-- Task ID: 20260731-165839-ca9c
-- Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
-- Title: идемпотентный resume rewritten successor cleanup
-- Status: applied
-- Reasons: -
-- Summary: Разделили sealed local-only backup и lint scope; полные successor task ranges отделены от покрытия исходных путей
-- Details: {"applied_at":"2026-07-31 17:05:32"}
-
-## 2026-07-31 17:06:03 — TRIZ_TRIGGER
-- Task ID: 20260731-165839-ca9c
-- Branch: codex/20260731-165839-ca9c-idempotentnyy-resume-rewritten-successor-cleanup
-- Title: идемпотентный resume rewritten successor cleanup
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["идемпотентный","resume","rewritten","successor","cleanup","evalspecs","successorawareworktreecleanup","qaplaybook","trizusagelog","eslintconfig","worktreefinishcore","worktreefinishcoretest","worktreerewrittensuccessorlineage","worktreerewrittensuccessorlineagetest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"resume"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"resume"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
-
-## 2026-08-03 15:43:28 — TRIZ_TRIGGER
-- Task ID: 20260803-130138-dd6e
-- Branch: codex/20260803-130138-dd6e-import-cash
-- Title: import cash
-- Status: required
-- Reasons: cross_module_conflict
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","pagebudgetuitest","pagessotpresentationtest","paymentimportplannertest","paymentimportplanner","prsmokespec"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"import"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
-
-## 2026-08-03 15:43:43 — TRIZ_APPLIED
-- Task ID: 20260803-130138-dd6e
-- Branch: codex/20260803-130138-dd6e-import-cash
-- Title: Непрерывный импорт выплат после применения справочников
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Стабильный raw CSV и решения пользователя отделены от derived preview; после master-data-only пересчитывается только preview, а раздельное подтверждение выплат и history contract сохраняются.
-- Details: {"contradiction":"preview нужно обновить после изменения справочников, но источник и решения нельзя терять","principles":["separation in parts","dynamics","feedback","continuity"],"rejected":["combined auto-apply","persistent import draft","second file chooser"],"verification":["focused unit and UI 44 passed","targeted Chromium 1 passed","task qa agent PASS","Chromium 25 passed 3 skipped"]}
-
-## 2026-08-03 15:57:05 — TRIZ_APPLIED
-- Task ID: 20260803-130138-dd6e
-- Branch: codex/20260803-130138-dd6e-import-cash
-- Title: import cash
-- Status: applied
-- Reasons: historical_recurrence, cross_module_conflict
-- Summary: Stable raw CSV and user decisions are separated from derived preview; after master-data-only only preview is rebuilt, while payment and history confirmation remain explicit.
-- Details: {"applied_at":"2026-08-03 15:57:05"}
-
-## 2026-08-03 16:20:29 — TRIZ_TRIGGER
-- Task ID: 20260803-154109-a853
-- Branch: codex/20260803-154109-a853-unified-subagent-governance
-- Title: unified subagent governance
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["unified","subagent","governance","coderules","contexthygiene","evalspecs","adaptivesubagentworkflow","qaplaybook","starterruleregistry","subagentworkflow","agents","claude","codexmemory","readme","bugfixtemplate","template","plantemplatetest","20260803unifiedsubagentgovernance"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"governance"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"governance"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-08-03 16:20:46 — TRIZ_APPLIED
-- Task ID: 20260803-154109-a853
-- Branch: codex/20260803-154109-a853-unified-subagent-governance
-- Title: unified subagent governance
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; reusable frozen contract проверяется per-project assertions, а shared/live/finish stages остаются sequential.
-- Details: {"applied_at":"2026-08-03 16:20:46"}
-
-## 2026-08-03 16:21:18 — TRIZ_APPLIED
-- Task ID: 20260803-154109-a853
-- Branch: codex/20260803-154109-a853-unified-subagent-governance
-- Title: unified subagent governance
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Объединили legacy read-only и adaptive contracts в один fail-closed workflow; frozen reusable contract проверяется project-owned assertions, а shared/live/finish stages остаются sequential.
-- Details: {"applied_at":"2026-08-03 16:21:18"}
-
-## 2026-08-03 16:58:08 — TRIZ_TRIGGER
-- Task ID: 20260803-164409-1911
-- Branch: codex/20260803-164409-1911-gantt-subagent-adoption-parity
-- Title: Gantt subagent adoption parity
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["gantt","subagent","adoption","parity","starterruleadoptions","worktreefinishcoreintegrationtest","plantemplatetest","20260803ganttsubagentadoptionparity"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
-
-## 2026-08-04 15:37:57 — TRIZ_TRIGGER
-- Task ID: 20260804-100018-4f73
-- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
-- Title: Исправить QA Nightly selector создания проекта
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","selector","создания","проекта","helpers","nightlyfullspec","e2eselectorcontracttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"selector"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"создания"}]}}
-
-## 2026-08-04 15:39:05 — TRIZ_APPLIED
-- Task ID: 20260804-100018-4f73
-- Branch: codex/20260804-100018-4f73-ispravit-qa-nightly-selector-sozdaniya-proekta
-- Title: Исправить QA Nightly selector создания проекта
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Применено разделение по контексту: selectors ограничены точным dialog и exact accessible name на общем Playwright helper; regression guard запрещает возврат к unscoped locator и first-visible обходу.
-- Details: {"applied_at":"2026-08-04 15:39:05"}
-
-## 2026-08-04 16:10:47 — TRIZ_TRIGGER
-- Task ID: 20260804-152850-eb4d
-- Branch: codex/20260804-152850-eb4d-bug-import
-- Title: bug import
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["import","coderules","codexoperatingplaybook","evalspecs","adaptivesubagentworkflow","subagentworkflow","agents","plantemplatetest","designreview","importtaskname","timedoctortasknamereviewtest","timedoctortasknamereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-08-04 16:17:56 — TRIZ_APPLIED
-- Task ID: 20260804-152850-eb4d
-- Branch: codex/20260804-152850-eb4d-bug-import
-- Title: bug import
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Разделены display name, group name и legacy match aliases: новая задача должна сохранять номер и название без синтетического `Курс`, а `Курс …` остаётся только у группы и в backward-compatible ключах поиска.
-- Details: История показала повторное смешение presentation и matching: canonical title-rule одновременно формировал пользовательское имя, group hint и ключи совместимости. Выбран shared title-rule seam с prefix-free canonicalTaskName и явными aliases для prefix-free, `Курс …` и raw `Ст. 1 К…`; UI-only replace и переименование существующих задач исключены.
-
-## 2026-08-04 16:31:32 — TRIZ_TRIGGER
-- Task ID: 20260804-152832-fc42
-- Branch: codex/20260804-152832-fc42-change-stuff
-- Title: change stuff
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","template","worktreeledger","plantemplatetest","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-08-04 16:43:14 — TRIZ_TRIGGER
-- Task ID: 20260804-152832-fc42
-- Branch: codex/20260804-152832-fc42-change-stuff
-- Title: change stuff
-- Status: required
-- Reasons: cross_module_conflict
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["stuff","coderules","codexoperatingplaybook","evalspecs","defaultgoalloop","implementationnotes","superpowersrouting","projectcontext","agents","codexmemory","trizusagelog","template","worktreeledger","designreview","implementationprompt","plantemplatetest","tsconfig","productfeatureplanning","202608041558productfeatureplanning","202608041617epicassigneereplacement","featuretemplate","epicassigneereplacement","epicassigneereplacementreviewtest","epicassigneereplacementreview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-## 2026-08-04 17:05:16 — TRIZ_TRIGGER
-- Task ID: 20260804-155949-b2e6
-- Branch: codex/20260804-155949-b2e6-stuff-new
-- Title: stuff new
-- Status: required
-- Reasons: cross_module_conflict
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
-
-## 2026-08-04 17:57:59 — TRIZ_TRIGGER
-- Task ID: 20260804-155949-b2e6
-- Branch: codex/20260804-155949-b2e6-stuff-new
-- Title: stuff new
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["stuff","trizusagelog","routes","state","contracts","dbmigrationstest","routeparitytest","pagessotpresentationtest","designreview","implementationprompt","import","paymentimportplanner","timedoctorimportplannertest","timedoctorimportplanner","namematchtest","namematch","types","resourcesafety","dbresourcesafetytest","resourcesafetytest","resourcesafetyreviewtest","resourcesafetyreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"}]}}
-
-## 2026-08-04 18:03:37 — TRIZ_APPLIED
-- Task ID: 20260804-152832-fc42
-- Branch: codex/20260804-152832-fc42-change-stuff
-- Title: change stuff
-- Status: applied
-- Reasons: historical_recurrence, cross_module_conflict
-- Summary: Разделили будущий план и исторический факт: preview классифицирует безопасные назначения, done/fact/Time Doctor и конфликты пропускаются; fingerprint блокирует устаревшее применение, а точная немедленная отмена возвращает только затронутый срез.
-- Details: {"applied_at":"2026-08-04 18:03:37"}
-
-## 2026-08-04 18:04:24 — TRIZ_APPLIED
-- Task ID: 20260804-155949-b2e6
-- Branch: codex/20260804-155949-b2e6-stuff-new
-- Title: stuff new
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Применено разделение по условию и во времени: hard delete разрешён только при нулевых бизнес-связях после повторного server preflight; связанные карточки сохраняют историю через merge или деактивацию, а order-independent identity resolver и aliases предотвращают повторное создание дублей.
-- Details: {"applied_at":"2026-08-04 18:04:24","verification":["npm run qa:agent","qa:smoke:pr","desktop browser oracle","390px browser oracle"]}
 
 ## 2026-08-05 11:55:00 — TRIZ_APPLIED
 - Task ID: 20260805-114112-53ac
