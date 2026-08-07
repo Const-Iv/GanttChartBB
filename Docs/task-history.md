@@ -27940,6 +27940,24 @@
 - reason: -
 - resume_command: -
 
+### QA_ATTEMPT #18 — 2026-08-06 12:03:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #19 — 2026-08-06 12:40:37
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
 <!-- /TASK:20260729-162501-1461 -->
 
 ## Task 20260729-175822-affe — save DB
@@ -30450,6 +30468,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-06 11:04:50
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203
+- autocommit_applied: true
+- autocommit_sha: 2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-06 11:26:27
+- status: passed
+- main_sha: 2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203
+- local_only_fingerprint: e7d30457752ba3821c0a2eaecd9e9908fa6b34a19f510e7c127d3ab786f9ad48
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-06 11:26:27
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260805-141938-1038/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: e7d30457752ba3821c0a2eaecd9e9908fa6b34a19f510e7c127d3ab786f9ad48
+
+### CLEANUP — 2026-08-06 11:26:33
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-06 11:26:33
+- qa_attempts: 9
+- qa_final_status: pass
+- commit_sha: 6a00f89330c89ea481395e98087bea93187c6a71
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-06 11:26:35
+- status: passed
+- main_sha: 2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203
+- local_only_fingerprint: e7d30457752ba3821c0a2eaecd9e9908fa6b34a19f510e7c127d3ab786f9ad48
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260805-141938-1038 -->
 
 ## Task 20260805-145551-514d — ставки
@@ -30708,3 +30772,62 @@
 - runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260805-145551-514d -->
+
+## Task 20260807-101311-8139 — Исправить QA Nightly js-yaml advisory
+<!-- TASK:20260807-101311-8139 -->
+- Task ID: `20260807-101311-8139`
+- Title: Исправить QA Nightly js-yaml advisory
+- Branch: `codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260807-101311-8139/gantt-bb-ispravit-qa-nightly-js-yaml-advisory`
+- Created At: 2026-08-07 10:13:12
+- Base Ref: `origin/main`
+- Start SHA: `2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203`
+
+### START — 2026-08-07 10:13:12
+- task_id: 20260807-101311-8139
+- title: Исправить QA Nightly js-yaml advisory
+- branch: codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260807-101311-8139/gantt-bb-ispravit-qa-nightly-js-yaml-advisory
+- base_ref: origin/main
+- start_sha: 2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203
+- seed_message_preview: Исправить падение QA Nightly run 31148415540 из-за GHSA-5p4m-2wfm-xmqj: минимально обновить транзитивный js-yaml 4.3.0 до безопасной версии 4.3.1 или новее без ослабления security ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-07 10:19:33
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, package-lock.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","advisory","codexmemory","qaimplementationlog","trizusagelog","packagelock"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"исправить"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"исправить"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-07 10:19:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-07 10:19:36
+- qa_status: PASS
+- commit_sha: 602b858648b8977894447475090f64e9eafb5a1e
+- commit_message: Ver. 6.17 fix: qa nightly js-yaml advisory | билд прошел
+- changed_files: package-lock.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-07 10:19:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory
+- merge_commit_sha: d85366f27ca87994018cf4232ac661a94d8a9670
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260807-101311-8139 -->

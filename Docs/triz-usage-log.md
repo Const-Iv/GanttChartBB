@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-07 10:17:34 — TRIZ_TRIGGER
+- Task ID: 20260807-101311-8139
+- Branch: codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory
+- Title: Исправить QA Nightly js-yaml advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Новый js-yaml advisory повторил класс nightly security drift в транзитивном dev/tooling graph.
+- Details: {"advisory":"GHSA-5p4m-2wfm-xmqj","path":"eslint/@eslint/eslintrc/js-yaml","baseline":{"version":"4.3.0","high":1,"critical":0}}
+
+## 2026-08-07 10:17:34 — TRIZ_APPLIED
+- Task ID: 20260807-101311-8139
+- Branch: codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory
+- Title: Исправить QA Nightly js-yaml advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Separation by condition сохранило неизменными dependency contract и security policy: обновлён только совместимый lockfile node, а clean install и runtime read-back подтвердили patched graph до полного QA.
+- Details: {"advisory":"GHSA-5p4m-2wfm-xmqj","from":"4.3.0","to":"4.3.1","verification":["clean npm ci","npm ls js-yaml --all","qa:security","qa:nightly","qa:agent"]}
+
+## 2026-08-07 10:19:33 — TRIZ_TRIGGER
+- Task ID: 20260807-101311-8139
+- Branch: codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory
+- Title: Исправить QA Nightly js-yaml advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","advisory","codexmemory","qaimplementationlog","trizusagelog","packagelock"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"исправить"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"исправить"}]}}
+
 ## 2026-08-05 14:53:12 — TRIZ_TRIGGER
 - Task ID: 20260805-141938-1038
 - Branch: codex/20260805-141938-1038-srez-byudzheta

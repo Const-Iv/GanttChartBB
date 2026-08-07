@@ -1,5 +1,45 @@
 # QA implementation log
 
+## 2026-08-07 — GHSA-5p4m-2wfm-xmqj: patched js-yaml для QA Nightly
+
+### Связь с charter и scope
+
+- Восстановлен доверенный nightly/security сигнал GanttBB без изменений UI, API, backend, SQLite или production runtime.
+- Scope ограничен транзитивным root dev/tooling lock resolution `js-yaml@4.3.0 -> 4.3.1`.
+
+### STAR + profile data + repo-RAG
+
+- Situation: scheduled run `31148415540` на `main@2c37a2fcda54ed2bcbf1a7d200d2d2e3c715b203` остановился на `Security baseline`; E2E и contracts прошли, audit нашёл один high advisory `GHSA-5p4m-2wfm-xmqj`.
+- Task: убрать уязвимый транзитивный узел без прямой зависимости, override, ослабления security gate или широкого dependency update.
+- Action: `npm update js-yaml --package-lock-only --ignore-scripts` поднял единственный lockfile node до `4.3.1`; затем выполнены clean install, runtime graph read-back и полные QA gates.
+- Result: root audit `0`, `qa:security`, `qa:nightly` и `qa:agent` завершились PASS; уязвимая `4.3.0` отсутствует.
+- Profile data: task diff — один `package-lock.json`, `3 insertions / 3 deletions`; source/config/test/runtime/data файлы не менялись.
+- Repo-RAG: учтены dev-aware security invariant от 2026-07-20 и повторяющийся класс advisory drift из исправления `brace-expansion` от 2026-08-05; новый fingerprint ранее не встречался.
+
+### Class-level analysis и TRIZ
+
+- Defect class: live security-advisory drift в транзитивном dev/tooling graph.
+- Broken invariant: полный root graph, включая исполняемый tooling, должен оставаться без high/critical advisories.
+- Shared seam: reproducible root lockfile + fail-closed `scripts/security-gate.mjs`.
+- TRIZ: separation by condition — изменён только совместимый узел внутри уже разрешённого `@eslint/eslintrc -> js-yaml ^4.1.1`; direct dependency, override и security-policy остаются неизменными. Предварительное действие и обратная связь — clean install и exact runtime graph read-back до полного QA.
+
+### Deterministic evidence
+
+1. Baseline: `npm run qa:security` expected FAIL — secret scan PASS, `high=1`, `critical=0`, exact fingerprint `GHSA-5p4m-2wfm-xmqj`; `npm ls js-yaml --all` показал единственный `4.3.0` path.
+2. Lockfile update: `npm update js-yaml --package-lock-only --ignore-scripts` — diff только `4.3.0 -> 4.3.1`, registry URL и integrity.
+3. Clean restore: `npm ci` и `npm --prefix backend ci` PASS; root install `0 vulnerabilities`.
+4. Graph/audit: `npm ls js-yaml --all` показывает только `js-yaml@4.3.1`; `npm audit --json` — total `0`.
+5. Reusable guard: `node --test tests/unit/security-gate.test.mjs` — `1/1 PASS`; `npm run qa:security` — high `0`, critical `0`.
+6. Full nightly: PASS — isolated E2E `5 passed / 1 skipped`, contracts `159/159`, security, critical coverage и critical performance.
+7. Closing QA: `npm run qa:agent` PASS — lint, typecheck, `1131 passed / 2 skipped`, production build; machine summary `PASS` at `2026-08-07T07:16:22.894Z`.
+8. Review: dependency remains transitive and semver-compatible; unrelated dependency drift, product-surface changes и security exceptions отсутствуют; `git diff --check` PASS.
+
+### Rollback и applicability
+
+- До публикации rollback — удалить task change и выполнить `npm ci` из прежнего lockfile. После публикации откат на уязвимую `4.3.0` недопустим; при несовместимости нужна другая patched resolution.
+- Новых baseline exceptions и debt нет; `Docs/qa-baseline.md` не менялся.
+- Process/git/QA rules не менялись; Codex-primary rule sources и eval specs не требуют синхронизации.
+
 ## 2026-08-06 — Isolated Playwright tsconfig residue recovery
 
 ### STAR + defect class

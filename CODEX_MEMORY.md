@@ -113,6 +113,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -121,6 +122,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-07
+  - Context: Scheduled `QA Nightly` стал красным после публикации нового high advisory для единственного транзитивного `js-yaml@4.3.0` в root dev/tooling graph.
+  - Root cause pattern: Даже неизменившийся semver-совместимый lockfile node может стать небезопасным после обновления advisory database; вчерашний remote PASS не доказывает текущую безопасность.
+  - Prevention rule: При новом security advisory сначала фиксировать exact runtime path и проверять, допускает ли parent patched версию; если допускает, обновлять только lock resolution, затем обязательно выполнять clean install, exact `npm ls`, full root audit, nightly и agent QA без direct dependency/override и без ослабления gate.
+  - Verification check: `npm ls js-yaml --all` показывает только `4.3.1+`; `npm audit --json`, `npm run qa:security`, `npm run qa:nightly` и `npm run qa:agent` проходят, а remote closure привязана к exact published SHA.
 
 - 2026-08-06
   - Context: `qa:smoke:pr` added two run-specific `tmp/qa-next-runs/smoke-*` type paths to tracked `tsconfig.json`, and the first finish continuation published them before cleanup.
@@ -1178,6 +1185,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1186,6 +1194,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-07
+  - Task: Restore QA Nightly after `GHSA-5p4m-2wfm-xmqj` flagged transitive `js-yaml@4.3.0`.
+  - Decision: Updated only the root lock resolution to semver-compatible `js-yaml@4.3.1`; kept dependency manifests, product code and fail-closed security policy unchanged.
+  - Impact: Clean root graph has zero advisories, and security/nightly/agent QA pass without UI, API, backend, SQLite or runtime behavior changes.
+  - Follow-up: Verify a successful remote `QA Nightly` on the exact published SHA; do not treat local PASS as remote closure.
 
 - 2026-08-06
   - Task: Завершить decision-first планирование периода и единый correct-version baseline.
