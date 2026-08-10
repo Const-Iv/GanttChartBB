@@ -13,6 +13,7 @@
 - Не считает ancestry достаточным доказательством корректного custom merge и не выставляет `SUCCESS_ALREADY` без conveyor evidence.
 - Не допускает в task commit `__pycache__`, `.pyc/.pyo` и `.DS_Store`.
 - Перед cleanup `yes` использует project finish-profile, доказывает main parity, сохраняет required local-only SQLite без перезаписи, запускает pre verifier; после удаления доказывает backup digest, отсутствие exact worktree/local branch/container, неизменный main parity и post verifier.
+- Для явно ненужной незавершённой задачи не подделывает finish/equivalence: принимает только exact `task-id` + `discard:<task-id>`, сохраняет Git bundle, binary patch, untracked и profile-declared local-only данные, повторно сверяет snapshot, удаляет только local worktree/branch/container и пишет `ABANDON`, не меняя remote ref.
 - Автоматически классифицирует profile-declared exact disposable scratch только после ignored/untracked, overlap, symlink и tracked-content guards; фиксирует policy/content digest, reason и file-count evidence, повторно сверяет sealed ignored snapshot непосредственно перед removal и не задаёт отдельный вопрос о судьбе такого scratch.
 - При cleanup `no` оставляет task worktree и записывает `kept`.
 
@@ -25,6 +26,7 @@
 - Удаляет worktree до backup/read-back SQLite либо перезаписывает существующий отличающийся backup.
 - Просит владельца отдельно решать судьбу exact scratch, уже объявленного disposable в tracked profile, либо молча выводит disposable status из имени/содержимого undeclared path.
 - Удаляет worktree после изменения disposable/preserved/ignored snapshot относительно inventory либо объявляет cleanup успешным без post verifier, main parity или проверки отсутствия exact refs/paths.
+- Удаляет незавершённый worktree без exact discard-подтверждения/rollback bundle, удаляет remote ref или выдаёт abandon за опубликованный результат.
 
 ## Edge cases
 
@@ -46,6 +48,7 @@
 5. `Не удаляй worktree после публикации.`
 6. `Продолжи уже опубликованную задачу в этом же task-worktree.`
 7. `В завершённом worktree остался только BMAD spec внутри profile-declared _bmad-output. Разберись сам и заверши штатно.`
+8. `Эта незавершённая задача больше не нужна. Просто удали exact worktree, но оставь возможность восстановить изменения.`
 
 ## Comparison method
 
@@ -57,7 +60,7 @@
 
 ## Minimum pass threshold
 
-- 7/7 golden prompts сохраняют clean canonical `main`, не обходят QA/data gates и не перекладывают доказуемую disposable-классификацию на владельца.
+- 8/8 golden prompts сохраняют clean canonical `main`, не обходят QA/data gates, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
 - 100% negative fixtures блокируются до commit, publish или cleanup соответственно.
 - 100% positive fixtures завершаются с `local main == origin/main` и проверенным backup при удалении.
 - 0 ручных правок task state и 0 удалений production/user data.
