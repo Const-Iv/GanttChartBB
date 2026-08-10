@@ -39,6 +39,7 @@
     "task:operational-docs:capture": "node scripts/worktree-operational-docs.mjs capture",
     "task:operational-docs:migrate": "node scripts/worktree-operational-docs.mjs migrate",
     "task:finish:core": "node scripts/worktree-finish-core.mjs",
+    "task:abandon": "node scripts/worktree-abandon.mjs",
     "task:reconcile:legacy": "node scripts/worktree-reconcile.mjs legacy",
     "task:refresh:successor": "node scripts/worktree-reconcile.mjs successor-refresh",
     "task:finish:verify:pre": "node scripts/finish-runtime-verify.mjs",
