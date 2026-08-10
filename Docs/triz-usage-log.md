@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-10 10:21:07 — TRIZ_TRIGGER
+- Task ID: 20260810-100749-3b10
+- Branch: codex/20260810-100749-3b10-bag-ui
+- Title: баг UI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["designreview","implementationprompt","groupdeletelayer","groupdeletelayerreviewtest","groupdeletelayerreview"],"matches":[{"source":"plans/2026-08-04-1617-epic-assignee-replacement.md","token":"implementationprompt"}]}}
+
+## 2026-08-10 11:09:50 — TRIZ_APPLIED
+- Task ID: 20260810-100749-3b10
+- Branch: codex/20260810-100749-3b10-bag-ui
+- Title: баг UI
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделили Gantt-слои 0–55 и destructive modal-layer 1400: overlay удаления группы использует общий Gantt modal-инвариант выше sticky header без изменения трёх destructive-flow сценариев; regression guard фиксирует порядок слоёв.
+- Details: {"applied_at":"2026-08-10 11:09:50"}
+
 ## 2026-08-10 11:02:32 — TRIZ_TRIGGER
 - Task ID: 20260810-105802-3da1
 - Branch: codex/20260810-105802-3da1-ispravit-qa-nightly-nanoid-security-advisory

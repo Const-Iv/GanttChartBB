@@ -30967,6 +30967,36 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260810-100749-3b10-bag-ui-dev-all.log
 - prepared_sha: db6fec29841e77ffca3f59b224912b322ef60094
 
+### TRIZ_APPLIED — 2026-08-10 11:09:50
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделили Gantt-слои 0–55 и destructive modal-layer 1400: overlay удаления группы использует общий Gantt modal-инвариант выше sticky header без изменения трёх destructive-flow сценариев; regression guard фиксирует порядок слоёв.
+
+### QA_ATTEMPT #4 — 2026-08-10 11:10:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-10 11:10:34
+- qa_status: PASS
+- commit_sha: b20bdaf63caf57a4b4401e41f35dff64f2586994
+- commit_message: Ver. 6.19 feat: implement task scope changes | билд прошел
+- changed_files: src/app/design-review/group-delete-layer/page.test.ts, src/app/design-review/group-delete-layer/page.tsx, src/app/groupDeleteDialogPresentation.test.ts, src/app/page.tsx, src/lib/design-review/groupDeleteLayerReview.test.ts, src/lib/design-review/groupDeleteLayerReview.ts, src/lib/design-review/implementationPrompt.ts, src/lib/gantt/layers.test.ts, src/lib/gantt/layers.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-10 11:10:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260810-100749-3b10-bag-ui
+- merge_commit_sha: a201f33baca7112d2ea4da59c2c8811f8e1cab90
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260810-100749-3b10 -->
 
 ## Task 20260810-105802-3da1 — Исправить QA Nightly nanoid security advisory
@@ -31052,6 +31082,15 @@
 - status: SUCCESS
 - source_branch: codex/20260810-105802-3da1-ispravit-qa-nightly-nanoid-security-advisory
 - merge_commit_sha: 1f466e016edd85a78edbb1d855839fa33351c15a
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-10 11:06:26
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 888a8e1897dadb51375d247d7f70cde12572d415
+- autocommit_applied: true
+- autocommit_sha: 888a8e1897dadb51375d247d7f70cde12572d415
 - reason: -
 - resume_command: -
 
