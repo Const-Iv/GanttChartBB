@@ -1,5 +1,45 @@
 # QA implementation log
 
+## 2026-08-10 — GHSA-2v37-7h3g-55p8: patched nanoid для QA Nightly
+
+### Связь с charter и scope
+
+- Восстановлен доверенный nightly/security сигнал GanttBB без изменений UI, API, backend, SQLite или production runtime.
+- Scope ограничен транзитивным root lock resolution `postcss@8.5.23 -> nanoid@3.3.16 -> 3.3.18`.
+
+### STAR + profile data + repo-RAG
+
+- Situation: scheduled runs `31238535687`, `31293928295` и `31355170799` на неизменном `main@db6fec29841e77ffca3f59b224912b322ef60094` прошли E2E и contracts, затем остановились на `Security baseline`; audit нашёл один high advisory `GHSA-2v37-7h3g-55p8` для `nanoid <3.3.17`.
+- Task: убрать уязвимый транзитивный узел без direct dependency, нового override, обновления parent `postcss` или ослабления fail-closed security gate.
+- Action: `npm update nanoid --package-lock-only --ignore-scripts` поднял единственный lockfile node до семантически совместимого `3.3.18`; затем выполнены clean install, exact graph read-back и полные QA gates.
+- Result: root audit `0`; `qa:security`, полный `qa:nightly` и task-scoped `qa:agent` завершились PASS; уязвимая `3.3.16` отсутствует.
+- Profile data: продуктовый task diff — только `package-lock.json`, `3 insertions / 3 deletions`; source/config/test/runtime/data файлы не менялись. Generated preview include-пути удалены до finish.
+- Repo-RAG: использован тот же lock-only seam, что в исправлении `js-yaml` от 2026-08-07; учтены advisory-drift incidents `brace-expansion`, PostCSS, Next и Sharp. Fingerprint `nanoid` ранее в project history не исправлялся.
+
+### Class-level analysis и TRIZ
+
+- Defect class: live security-advisory drift в транзитивном dev/tooling graph.
+- Broken invariant: полный root graph, включая исполняемый tooling, должен оставаться без high/critical advisories.
+- Shared seam: reproducible root lockfile + неизменный `scripts/security-gate.mjs`.
+- TRIZ: separation by condition / local quality — изменён только совместимый leaf-node внутри уже разрешённого `postcss -> nanoid ^3.3.16`; parent dependency, manifest и security policy сохранены. Предварительное действие и обратная связь — clean restore и exact runtime graph read-back до полного QA.
+
+### Deterministic evidence
+
+1. Baseline: `npm run qa:security` expected FAIL — secret scan PASS, `high=1`, `critical=0`, exact fingerprint `GHSA-2v37-7h3g-55p8`; `npm ls nanoid postcss --all` показал `postcss@8.5.23 -> nanoid@3.3.16`.
+2. Lockfile update: `npm update nanoid --package-lock-only --ignore-scripts` — diff только `3.3.16 -> 3.3.18`, registry URL и integrity.
+3. Clean restore: `npm ci` и `npm --prefix backend ci` PASS; root install нашёл `0 vulnerabilities`.
+4. Graph/audit: `npm ls nanoid postcss --all` показывает единственный `nanoid@3.3.18`; `npm audit --json` — total `0`.
+5. Strict gate: `npm run qa:security` — secret scan PASS, high `0`, critical `0`.
+6. Full nightly: PASS — isolated E2E `5 passed / 1 skipped`, contracts `159/159`, security, critical coverage и critical performance.
+7. Task closing QA: PASS — lint, typecheck, `1131 passed / 2 skipped`, production build; machine summary `PASS` at `2026-08-10T08:02:32.653Z`.
+8. Review: dependency остаётся транзитивной и semver-compatible; unrelated dependency drift, product-surface changes и security exceptions отсутствуют.
+
+### Rollback и applicability
+
+- До публикации rollback — удалить task change и выполнить `npm ci` из прежнего lockfile. После публикации откат на уязвимую `3.3.16` недопустим; при несовместимости нужна другая patched resolution `>=3.3.17`.
+- Новых baseline exceptions и debt нет; `Docs/qa-baseline.md` не менялся.
+- Process/git/QA rules не менялись; Codex-primary rule sources и eval specs не требуют синхронизации.
+
 ## 2026-08-07 — GHSA-5p4m-2wfm-xmqj: patched js-yaml для QA Nightly
 
 ### Связь с charter и scope

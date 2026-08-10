@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-10 11:02:32 — TRIZ_TRIGGER
+- Task ID: 20260810-105802-3da1
+- Branch: codex/20260810-105802-3da1-ispravit-qa-nightly-nanoid-security-advisory
+- Title: Исправить QA Nightly nanoid security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","nanoid","security","advisory","packagelock"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"security"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"security"},{"source":"plans/2026-03-13-1225-security-governance.md","token":"security"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"security"}]}}
+
+## 2026-08-10 11:04:50 — TRIZ_APPLIED
+- Task ID: 20260810-105802-3da1
+- Branch: codex/20260810-105802-3da1-ispravit-qa-nightly-nanoid-security-advisory
+- Title: Исправить QA Nightly nanoid security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Separation by condition: обновлён только semver-совместимый leaf lockfile node nanoid внутри postcss range; parent dependency, product code и fail-closed security gate сохранены, clean graph read-back и полный QA подтвердили результат.
+- Details: {"applied_at":"2026-08-10 11:04:50"}
+
 ## 2026-08-07 10:17:34 — TRIZ_TRIGGER
 - Task ID: 20260807-101311-8139
 - Branch: codex/20260807-101311-8139-ispravit-qa-nightly-js-yaml-advisory
