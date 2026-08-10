@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-10 13:57:01 — TRIZ_TRIGGER
+- Task ID: 20260810-134620-358f
+- Branch: codex/20260810-134620-358f-bezopasnoe-udalenie-nenuzhnyh-worktree
+- Title: Безопасное удаление ненужных worktree
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["безопасное","удаление","ненужных","worktree","evalspecs","worktreefinishsafety","qaplaybook","agents","package","worktreeabandon","worktreeabandontest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-10 10:21:07 — TRIZ_TRIGGER
 - Task ID: 20260810-100749-3b10
 - Branch: codex/20260810-100749-3b10-bag-ui

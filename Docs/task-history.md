@@ -29208,6 +29208,49 @@
 - commit_sha: 4af5bf6ac161409f6b491a445637f7be5327db3c
 - cleanup_status: skipped
 
+### MAIN_EQUIVALENCE — 2026-08-10 12:12:32
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 4af5bf6ac161409f6b491a445637f7be5327db3c
+- successor_commit: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- task_patch_id: 33ab6267f04e68d371484fd466f12d4c3b4b7010
+- ancestry_digest: 124e1c3c70d516c08b9ba6c52fe99f336dfd68cf4cbf6cdf5b93a47486539778
+- proof_sha256: bd608e68ad942bcaa5b33a361431d17bf7b877ede2acfa96ea2a865d4555eef9
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260803-154109-a853/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-10 12:12:32
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260803-154109-a853/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 64ff36c4ab59a77779311da360be2b42a812b2949429c480a7b500fcb4723247
+
+### CLEANUP — 2026-08-10 12:12:38
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-10 12:12:38
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4af5bf6ac161409f6b491a445637f7be5327db3c
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-10 12:12:41
+- status: passed
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 64ff36c4ab59a77779311da360be2b42a812b2949429c480a7b500fcb4723247
+
 <!-- /TASK:20260803-154109-a853 -->
 
 ## Task 20260803-164409-1911 — Gantt subagent adoption parity
@@ -29304,6 +29347,49 @@
 - qa_final_status: pass
 - commit_sha: c01231680b7b2092325aa1c819cc6b4e7b4378ba
 - cleanup_status: skipped
+
+### MAIN_EQUIVALENCE — 2026-08-10 12:19:38
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: c01231680b7b2092325aa1c819cc6b4e7b4378ba
+- successor_commit: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- task_patch_id: 80c8436257dc358674620b61d146c36835a2534c
+- ancestry_digest: 32e3cb68ae46a7e5e6711cf9eea3d4d3750c7951ad23b00268469d98f7fcf68d
+- proof_sha256: ac5b2cbe590140567cb4616a1ec68ce0ee3b77466a84b7efde32afaddb44b55d
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260803-164409-1911/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-10 12:19:38
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260803-164409-1911/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: b9f369dbf5571ceeb3f3b8115c129933fc30da32886e0f0452d045f0bcdea975
+
+### CLEANUP — 2026-08-10 12:19:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-10 12:19:45
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: c01231680b7b2092325aa1c819cc6b4e7b4378ba
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-10 12:19:48
+- status: passed
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: b9f369dbf5571ceeb3f3b8115c129933fc30da32886e0f0452d045f0bcdea975
 
 <!-- /TASK:20260803-164409-1911 -->
 
@@ -30997,6 +31083,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-10 11:11:31
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- autocommit_applied: true
+- autocommit_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-10 11:24:21
+- status: passed
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- local_only_fingerprint: 09419beb7b5a717c65d073ea1d836e33f961801b9b6d713effc32a5ef91b6f63
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-10 11:24:21
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260810-100749-3b10/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 09419beb7b5a717c65d073ea1d836e33f961801b9b6d713effc32a5ef91b6f63
+
+### CLEANUP — 2026-08-10 11:24:28
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-10 11:24:28
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: b20bdaf63caf57a4b4401e41f35dff64f2586994
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-10 11:24:30
+- status: passed
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- local_only_fingerprint: 09419beb7b5a717c65d073ea1d836e33f961801b9b6d713effc32a5ef91b6f63
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260810-100749-3b10 -->
 
 ## Task 20260810-105802-3da1 — Исправить QA Nightly nanoid security advisory
@@ -31094,4 +31226,106 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-08-10 11:37:31
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: ef39d35855204b718c61924abe8117ba96998c5c
+- successor_commit: 1f466e016edd85a78edbb1d855839fa33351c15a
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- task_patch_id: 9d58d061ddd07707458be21374c55f0c6a6d413b
+- ancestry_digest: b3c91b1f8d44b1b723948b4ca1af90b719e7b00eaaa602d0e64e976301e97cc7
+- proof_sha256: 1030337fa12534dbdff4a5dd1f00b4525bacb41e3a8af6ed6387ca942b9a2694
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260810-105802-3da1/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-10 11:37:32
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260810-105802-3da1/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 78d26f615c055e6f28ea8a7e816ecba8ee7b0b376e8d9b9dc5c74b4a161e4a15
+
+### CLEANUP — 2026-08-10 11:37:38
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-10 11:37:38
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: ef39d35855204b718c61924abe8117ba96998c5c
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-10 11:37:41
+- status: passed
+- main_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 78d26f615c055e6f28ea8a7e816ecba8ee7b0b376e8d9b9dc5c74b4a161e4a15
+
 <!-- /TASK:20260810-105802-3da1 -->
+
+## Task 20260810-134620-358f — Безопасное удаление ненужных worktree
+<!-- TASK:20260810-134620-358f -->
+- Task ID: `20260810-134620-358f`
+- Title: Безопасное удаление ненужных worktree
+- Branch: `codex/20260810-134620-358f-bezopasnoe-udalenie-nenuzhnyh-worktree`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260810-134620-358f/gantt-bb-bezopasnoe-udalenie-nenuzhnyh-worktree`
+- Created At: 2026-08-10 13:46:21
+- Base Ref: `origin/main`
+- Start SHA: `95313dfe5f5a43ed9114ab1ecab54a7935d25ff5`
+
+### START — 2026-08-10 13:46:21
+- task_id: 20260810-134620-358f
+- title: Безопасное удаление ненужных worktree
+- branch: codex/20260810-134620-358f-bezopasnoe-udalenie-nenuzhnyh-worktree
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260810-134620-358f/gantt-bb-bezopasnoe-udalenie-nenuzhnyh-worktree
+- base_ref: origin/main
+- start_sha: 95313dfe5f5a43ed9114ab1ecab54a7935d25ff5
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Безопасное удаление ненужных worktree Задача пользователя: Добавить минимальный канонический task:abandon ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-10 13:57:01
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/qa-playbook.md, AGENTS.md, package.json, scripts/worktree-abandon.mjs, scripts/worktree-abandon.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["безопасное","удаление","ненужных","worktree","evalspecs","worktreefinishsafety","qaplaybook","agents","package","worktreeabandon","worktreeabandontest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-10 13:57:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-10 13:57:04
+- qa_status: PASS
+- commit_sha: 5d0714e24a39d57d0dadcb5b80970179302cbb2a
+- commit_message: Ver. 6.21 ops: безопасное удаление ненужных worktree | билд прошел
+- changed_files: .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/qa-playbook.md, AGENTS.md, package.json, scripts/worktree-abandon.mjs, scripts/worktree-abandon.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-10 13:57:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260810-134620-358f-bezopasnoe-udalenie-nenuzhnyh-worktree
+- merge_commit_sha: cebcb6fdc177b6d996ca98edad11afe234741ba2
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260810-134620-358f -->
