@@ -11,6 +11,7 @@ type BuildDesignReviewImplementationPromptInput = {
   reviewRoute: string;
   decisions: DesignReviewPromptDecision[];
   additionalBoundary?: string;
+  worktreeContext?: string;
 };
 
 export const buildDesignReviewImplementationPrompt = ({
@@ -18,6 +19,7 @@ export const buildDesignReviewImplementationPrompt = ({
   reviewRoute,
   decisions,
   additionalBoundary,
+  worktreeContext,
 }: BuildDesignReviewImplementationPromptInput): string => {
   const decisionLines = decisions.flatMap((decision, index) => {
     const lines = [
@@ -36,6 +38,7 @@ export const buildDesignReviewImplementationPrompt = ({
     "Контекст выполнения",
     "- Проект: GanttBB (`gantt-bb`).",
     "- Рабочая среда: текущий managed `codex/*` worktree этого чата. Не создавай новый worktree, не переключайся на `main` и сохрани все посторонние изменения.",
+    ...(worktreeContext ? [`- Точный worktree: ${worktreeContext}`] : []),
     `- Review-источник: ${reviewRoute}`,
     "- Источники правил: `AGENTS.md`, `.memory-bank/index.md`, `.memory-bank/ui-design-code.md`, `CODEX_MEMORY.md`.",
     "",

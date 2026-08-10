@@ -529,7 +529,39 @@ test("PR smoke: grouped header is standardized and task actions live in drawer",
     await expect(firstGroupDelete).toHaveCSS("opacity", "1");
     await firstGroupDelete.click();
     await expect(page.getByRole("heading", { name: "Удалить группу?" })).toBeVisible();
-    await page.getByRole("button", { name: "Отменить" }).click();
+    const groupDeleteOverlay = page.getByTestId("group-delete-dialog-overlay");
+    const timelineHeader = page.getByTestId("gantt-timeline-header");
+    await expect(groupDeleteOverlay).toBeVisible();
+    await expect(timelineHeader).toBeVisible();
+
+    const layerOracle = await page.evaluate(() => {
+      const overlay = document.querySelector<HTMLElement>("[data-testid='group-delete-dialog-overlay']");
+      const header = document.querySelector<HTMLElement>("[data-testid='gantt-timeline-header']");
+      if (!overlay || !header) {
+        return null;
+      }
+      const headerRect = header.getBoundingClientRect();
+      const hitTarget = document.elementFromPoint(
+        Math.min(window.innerWidth - 1, Math.max(0, headerRect.left + 8)),
+        Math.min(window.innerHeight - 1, Math.max(0, headerRect.top + 8))
+      );
+      return {
+        overlayZIndex: Number.parseInt(getComputedStyle(overlay).zIndex, 10),
+        headerZIndex: Number.parseInt(getComputedStyle(header).zIndex, 10),
+        overlayOwnsHeaderHitTarget: hitTarget === overlay || overlay.contains(hitTarget),
+      };
+    });
+    expect(layerOracle).not.toBeNull();
+    expect(layerOracle?.overlayZIndex).toBeGreaterThan(layerOracle?.headerZIndex ?? Number.MAX_SAFE_INTEGER);
+    expect(layerOracle?.overlayOwnsHeaderHitTarget).toBe(true);
+
+    await expect(page.getByRole("radio", { name: "Удалить группу и задачи" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Вынести из группы (создать новую)" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Переместить в другую группу" })).toBeVisible();
+    const cancelGroupDelete = page.getByRole("button", { name: "Отменить" });
+    await cancelGroupDelete.focus();
+    await expect(cancelGroupDelete).toBeFocused();
+    await cancelGroupDelete.press("Enter");
     await expect(page.getByRole("heading", { name: "Удалить группу?" })).toHaveCount(0);
 
     const groupSummaryBars = page.locator("[data-gantt-group-summary-bar='true']");

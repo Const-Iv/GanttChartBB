@@ -39,6 +39,11 @@ import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplace
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
+import {
+  GANTT_LAYER_HEADER,
+  GANTT_LAYER_HEADER_LEFT,
+  GANTT_LAYER_MODAL,
+} from "@/lib/gantt/layers";
 import type {
   CalendarException,
   ConstraintType,
@@ -985,8 +990,6 @@ const GANTT_LAYER_DEPENDENCIES = 8;
 const GANTT_LAYER_LEFT_STICKY = 30;
 const GANTT_LAYER_LEFT_STICKY_ACTIVE = 35;
 const GANTT_LAYER_INSERT_OVERLAY = 36;
-const GANTT_LAYER_HEADER = 50;
-const GANTT_LAYER_HEADER_LEFT = 55;
 const GANTT_FULL_NAME_POPOVER_WIDTH = 360;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
@@ -21083,7 +21086,8 @@ function ProjectApp() {
 
           return (
             <div
-              className="fixed inset-0 bg-black/40 z-[1400] flex items-center justify-center"
+              className="fixed inset-0 bg-black/40 flex items-center justify-center"
+              style={{ zIndex: GANTT_LAYER_MODAL }}
               data-testid="dependency-guard-dialog"
             >
               <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg">
@@ -21151,7 +21155,10 @@ function ProjectApp() {
             : `задачи «${getTaskDisplayName(dependencyGuardPrompt.taskId)}»`;
 
         return (
-          <div className="fixed inset-0 bg-black/40 z-[1400] flex items-center justify-center">
+          <div
+            className="fixed inset-0 bg-black/40 flex items-center justify-center"
+            style={{ zIndex: GANTT_LAYER_MODAL }}
+          >
             <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg" data-testid="dependency-guard-dialog">
               <h3 className="text-lg font-semibold text-brand-black mb-2">
                 Зависимости могут разорваться
@@ -21234,7 +21241,11 @@ function ProjectApp() {
         const ungroupPreviewName = `Без группы — ${formatShortDateWithYear(new Date())}`;
 
         return (
-          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
+          <div
+            className="fixed inset-0 bg-black/40 flex items-center justify-center"
+            style={{ zIndex: GANTT_LAYER_MODAL }}
+            data-testid="group-delete-dialog-overlay"
+          >
             <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full">
               <h3 className="text-lg font-semibold text-brand-black mb-2">
                 Удалить группу?
@@ -30547,6 +30558,7 @@ function ProjectApp() {
           <div
             className="flex border-b-2 border-brand-gray bg-white sticky top-0"
             style={{ height: `${timelineHeaderHeight}px`, zIndex: GANTT_LAYER_HEADER }}
+            data-testid="gantt-timeline-header"
           >
             {/* Task Names Header */}
             <div
