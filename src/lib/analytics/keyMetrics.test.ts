@@ -120,6 +120,7 @@ describe("buildKeyMetricsPeriodRows", () => {
   it("returns ordered rows with progress dynamics and key financial metrics", () => {
     const rows = buildKeyMetricsPeriodRows({
       snapshot,
+      baseline: snapshot,
       periods: reportingPeriods,
       kind: "cycle",
     });
@@ -130,9 +131,9 @@ describe("buildKeyMetricsPeriodRows", () => {
       plannedProgressDelta: 40,
       plannedProgressStart: 0,
       plannedProgressEnd: 40,
-      actualProgressDelta: 20,
-      actualProgressStart: 0,
-      actualProgressEnd: 20,
+      actualProgressDelta: null,
+      actualProgressStart: null,
+      actualProgressEnd: null,
       plannedHours: 400,
       actualHours: 200,
       plannedLaborCost: 4600,
@@ -140,7 +141,7 @@ describe("buildKeyMetricsPeriodRows", () => {
       plannedCost: 13852,
       actualCost: 2800,
       plannedCostPer1Percent: 346.3,
-      actualCostPer1Percent: 140,
+      actualCostPer1Percent: null,
       plannedAverageRate: 11.5,
       actualAverageRate: 11.5,
     });
@@ -156,6 +157,14 @@ describe("buildKeyMetricsPeriodRows", () => {
       plannedAverageRate: 11.5,
       actualAverageRate: null,
     });
+  });
+
+  it("does not substitute the current snapshot when an approved baseline is absent", () => {
+    expect(buildKeyMetricsPeriodRows({
+      snapshot,
+      periods: reportingPeriods,
+      kind: "cycle",
+    })).toEqual([]);
   });
 
   it("reports uncovered leaf tasks instead of silently excluding them", () => {

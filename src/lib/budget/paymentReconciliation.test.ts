@@ -111,8 +111,8 @@ describe("buildPaymentReconciliation", () => {
   it("создает произвольный период по умолчанию за вчерашний день", () => {
     const range = createYesterdayPaymentReconciliationDateRange(new Date(2026, 4, 13, 15, 30));
 
-    expect(range.startDate).toEqual(new Date(2026, 4, 12));
-    expect(range.endDate).toEqual(new Date(2026, 4, 12));
+    expect(range.startDate.toISOString()).toBe("2026-05-12T12:00:00.000Z");
+    expect(range.endDate.toISOString()).toBe("2026-05-12T12:00:00.000Z");
   });
 
   it("считает начислено по фактическим часам и ставке на дату, а выплачено берет из resourcePayments", () => {

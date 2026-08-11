@@ -9,6 +9,12 @@ const {
   deletePeriodPlanVersion,
 } = require("../db");
 const { resolveReportRange, createAutoPlanBaselineName, buildPeriodPlanPayload } = require("../periodPlans");
+const {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} = require("../lib/projectTimeZone");
 
 const router = express.Router();
 const PLAN_VERSION_KINDS = new Set(["day", "week", "cycle", "quarter", "custom"]);
@@ -21,19 +27,16 @@ const isSnapshotLike = (value) =>
 
 const normalizeSnapshotDate = (value) => {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const date = normalizeProjectDate(value);
+  return date ? formatProjectDateKey(date) : null;
 };
 
-const addDays = (date, days) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+const addDays = addProjectCalendarDays;
 
 const getTaskEndDate = (task) => {
   const startDateKey = normalizeSnapshotDate(task?.startDate);
   if (!startDateKey) return null;
-  const [year, month, day] = startDateKey.split("-").map(Number);
-  const startDate = new Date(year, month - 1, day);
+  const startDate = parseProjectDateKey(startDateKey);
   return normalizeSnapshotDate(addDays(startDate, Math.max(1, Math.round(Number(task.duration) || 1)) - 1));
 };
 

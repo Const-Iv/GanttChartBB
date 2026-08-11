@@ -14,6 +14,11 @@ import {
   formatCalendarDate,
   type CalendarDisplayFormat,
 } from "@/lib/calendarDatePicker";
+import {
+  createProjectDate,
+  getProjectDateParts,
+  normalizeProjectDate,
+} from "@/lib/schedule/projectTimeZone";
 
 type InlineDatePickerProps = {
   value: Date | null;
@@ -68,7 +73,9 @@ export default function InlineDatePicker({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [popupPosition, setPopupPosition] = useState<CalendarPopoverPosition | null>(null);
-  const [calendarDate, setCalendarDate] = useState(() => new Date(value || new Date()));
+  const [calendarDate, setCalendarDate] = useState(
+    () => normalizeProjectDate(value || new Date()) ?? createProjectDate(1970, 0, 1)
+  );
 
   const rows = useMemo(
     () => buildCalendarRows(calendarDate, getRowLabel),
@@ -128,7 +135,7 @@ export default function InlineDatePicker({
   const handleToggle = (event: React.MouseEvent<HTMLButtonElement>) => {
     stopEvent(event);
     if (disabled) return;
-    setCalendarDate(new Date(value || new Date()));
+    setCalendarDate(normalizeProjectDate(value || new Date()) ?? createProjectDate(1970, 0, 1));
     setIsOpen(open => !open);
   };
 
@@ -145,7 +152,7 @@ export default function InlineDatePicker({
         id: "today",
         label: "Сегодня",
         onClick: () => {
-          const today = new Date();
+          const today = normalizeProjectDate(new Date()) ?? createProjectDate(1970, 0, 1);
           onChange(today);
           setCalendarDate(today);
           setIsOpen(false);
@@ -204,8 +211,14 @@ export default function InlineDatePicker({
           calendarDate={calendarDate}
           rows={rows}
           selectedDate={value}
-          onPrevMonth={() => setCalendarDate(date => new Date(date.getFullYear(), date.getMonth() - 1, 1))}
-          onNextMonth={() => setCalendarDate(date => new Date(date.getFullYear(), date.getMonth() + 1, 1))}
+          onPrevMonth={() => setCalendarDate(date => {
+            const parts = getProjectDateParts(date);
+            return createProjectDate(parts.year, parts.month - 2, 1);
+          })}
+          onNextMonth={() => setCalendarDate(date => {
+            const parts = getProjectDateParts(date);
+            return createProjectDate(parts.year, parts.month, 1);
+          })}
           onSelectDate={handleSelectDate}
           actions={defaultActions}
           onMouseDown={stopEvent}

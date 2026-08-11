@@ -148,6 +148,8 @@ describe("PM plan lifecycle", () => {
     );
     assert.equal(asReportedB1.status, 200);
     assert.equal(asReportedB1.body.sources.projectPlan.name, "B1");
+    assert.equal(asReportedB1.body.metrics.progress.fact, null);
+    assert.equal(asReportedB1.body.metrics.progress.historicalFactAvailable, false);
 
     const list = await fetchJson("/api/pm-plans?projectId=qa-pm-plans&scopeKind=project&scopeKey=project");
     assert.equal(list.status, 200);
@@ -173,14 +175,19 @@ describe("PM plan lifecycle", () => {
     );
     assert.equal(kpi.status, 200);
     assert.equal(kpi.body.available, true);
+    assert.equal(Number.isInteger(kpi.body.revision.projectRevision), true);
+    assert.equal(kpi.body.metrics.formulaVersion, "pm-kpi/v3");
+    assert.equal(kpi.body.metrics.progress.fact, null);
+    assert.equal(kpi.body.metrics.progress.historicalFactAvailable, false);
+    assert.equal(kpi.body.metrics.costBreakdown.fact.laborHours, 2);
     assert.deepEqual(kpi.body.metrics.tasks, {
       plan: 2,
-      fact: 0,
+      fact: null,
       completedInPlanTaskIds: [],
       approvedChangeTaskIds: [],
       unplannedActualTaskIds: [],
     });
-    assert.equal(kpi.body.metrics.taskCompletionPercent.fact, 0);
+    assert.equal(kpi.body.metrics.taskCompletionPercent.fact, null);
     assert.equal(kpi.body.metrics.costPerProgressPercent.plan, 1.2);
     assert.equal(kpi.body.metrics.costPerProgressPercent.fact, null);
     assert.equal(kpi.body.metrics.totals.plannedServiceCost, 20);
@@ -228,7 +235,7 @@ describe("PM plan lifecycle", () => {
     saveProjectState(buildState({
       taskOneProgress: 100,
       taskOneStatus: "done",
-      taskOneActualFinish: "2026-03-05T12:00:00.000Z",
+      taskOneActualFinish: "2026-03-07T18:00:00.000Z",
       parentProgress: 100,
       parentStatus: "done",
       parentActualFinish: "2026-03-04T12:00:00.000Z",
@@ -237,7 +244,12 @@ describe("PM plan lifecycle", () => {
     const events = listTaskCompletionEvents("qa-pm-plans", { taskId: "t1" });
     assert.deepEqual(events.map((event) => event.eventType), ["completed", "reopened", "completed"]);
     assert.equal(events[0].occurredAt, "2026-03-04T12:00:00.000Z");
-    assert.equal(events[2].occurredAt, "2026-03-05T12:00:00.000Z");
+    assert.equal(events[2].occurredAt, "2026-03-07T18:00:00.000Z");
+
+    const finalDayPeriodKpi = await fetchJson(
+      "/api/pm-plans/kpi?projectId=qa-pm-plans&scopeKind=week&scopeKey=week-1&cutoff=9999-12-31T23:59:59.999Z"
+    );
+    assert.equal(finalDayPeriodKpi.body.metrics.tasks.fact, 1);
 
     const parentEvents = listTaskCompletionEvents("qa-pm-plans", { taskId: "parent" });
     assert.equal(parentEvents[0].eventType, "completed");

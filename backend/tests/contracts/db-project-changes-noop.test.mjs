@@ -378,6 +378,29 @@ describe("applyProjectChanges no-op guard", () => {
     assert.deepEqual(replay, { ...acknowledgment, replayed: true });
   });
 
+  it("treats equivalent project-day timestamps as the same metadata during a view-only patch", () => {
+    const fixture = createRevisionFixture("same-project-day-collapse");
+    const beforeMetadata = getProjectStateMetadata(fixture.fixtureProjectId);
+    const payload = buildRevisionPayload({
+      ...fixture,
+      state: {
+        ...fixture.state,
+        projectStartDate: "2026-03-10T12:00:00.000Z",
+      },
+      changeId: "same-project-day-collapse-only",
+      baseProjectRevision: Math.max(0, beforeMetadata.projectRevision - 1),
+      changes: {
+        groups: { upsert: [{ ...fixture.group, isCollapsed: true }] },
+      },
+    });
+    const acknowledgment = applyProjectChanges(payload, fixture.fixtureProjectId);
+
+    const afterMetadata = getProjectStateMetadata(fixture.fixtureProjectId);
+    assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision);
+    assert.equal(acknowledgment.viewRevision, beforeMetadata.viewRevision + 1);
+    assert.equal(afterMetadata.updatedAt, fixedUpdatedAt);
+  });
+
   it("keeps explicit personal collapse arrays authoritative during a full save", () => {
     const fixture = createRevisionFixture("full-save-explicit-collapse");
     saveProjectState(

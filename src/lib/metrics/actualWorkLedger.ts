@@ -1,4 +1,7 @@
-import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
+import {
+  formatProjectDateKey,
+  isProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type { Resource, Task, TaskAssignment } from "@/lib/types";
 
 export type ActualWorkLedgerReason = "budgeted" | "parent-task" | "missing-task" | "missing-resource";
@@ -27,6 +30,13 @@ export type ActualWorkLedger = {
 };
 
 const toSeconds = (hours: number) => Math.max(0, Math.round(hours * 60 * 60));
+
+export const getCountableActualDailyEntries = (
+  actualDaily: Record<string, number> | null | undefined
+): [string, number][] =>
+  Object.entries(actualDaily ?? {}).filter(
+    ([dateKey, hours]) => isProjectDateKey(dateKey) && Number.isFinite(hours) && hours > 0
+  );
 
 export const buildActualWorkLedger = ({
   tasks,
@@ -59,10 +69,9 @@ export const buildActualWorkLedger = ({
       : null;
 
     if (daily) {
-      Object.entries(daily)
+      getCountableActualDailyEntries(daily)
         .sort(([left], [right]) => left.localeCompare(right))
         .forEach(([dateKey, hours]) => {
-          if (!/^\d{4}-\d{2}-\d{2}$/u.test(dateKey) || !Number.isFinite(hours) || hours <= 0) return;
           if (cutoffKey && dateKey > cutoffKey) return;
           const seconds = toSeconds(hours);
           if (seconds <= 0) return;

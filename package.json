@@ -26,7 +26,7 @@
     "qa:metric-registry": "node scripts/metric-registry-guard.mjs",
     "qa:security": "node scripts/security-gate.mjs",
     "qa:coverage:critical": "node scripts/coverage-critical.mjs",
-    "qa:perf:critical": "PERF_GUARD=1 npm test -- --run src/lib/perf/perf-critical.test.ts src/lib/analytics/keyMetrics.performance.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism",
+    "qa:perf:critical": "PERF_GUARD=1 npm test -- --run src/lib/perf/perf-critical.test.ts src/lib/perf/savedState.performance.test.ts src/lib/analytics/keyMetrics.performance.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism && node --test backend/tests/contracts/saved-state-performance.test.mjs",
     "qa:pr": "npm run qa:agent && npm run qa:smoke:pr && npm run qa:contracts && npm run qa:security && npm run qa:coverage:critical && npm run qa:perf:critical",
     "qa:nightly": "npm run qa:e2e:nightly && npm run qa:contracts && npm run qa:security && npm run qa:coverage:critical && npm run qa:perf:critical",
     "deploy:agent": "node scripts/deploy-agent.mjs",

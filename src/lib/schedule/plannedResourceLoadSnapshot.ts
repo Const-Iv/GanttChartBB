@@ -5,6 +5,10 @@ import {
   type PlannedResourceAllocation,
 } from "@/lib/schedule/resourceAllocation";
 import { findWorkNormForTask } from "@/lib/schedule/taskWorkHours";
+import {
+  getProjectCalendarDayOfWeek,
+  normalizeProjectDate,
+} from "@/lib/schedule/projectTimeZone";
 import type {
   Group,
   Resource,
@@ -58,9 +62,9 @@ const buildAssignmentsByResourceIdMap = (assignments: TaskAssignment[]) => {
 };
 
 const isDateInRange = (date: Date, start: Date, end: Date) => {
-  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const rangeStart = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
-  const rangeEnd = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
+  const target = normalizeProjectDate(date)?.getTime() ?? Number.NaN;
+  const rangeStart = normalizeProjectDate(start)?.getTime() ?? Number.NaN;
+  const rangeEnd = normalizeProjectDate(end)?.getTime() ?? Number.NaN;
   return target >= rangeStart && target <= rangeEnd;
 };
 
@@ -86,7 +90,8 @@ const isResourceAvailableOnSnapshotDate = (
   if (!resource || resource.isActive === false) return false;
 
   const calendar = getResourceCalendarForSnapshot(resourceId, date, snapshot);
-  if (!calendar.workingDays.includes(date.getDay())) return false;
+  const dayOfWeek = getProjectCalendarDayOfWeek(date);
+  if (dayOfWeek === null || !calendar.workingDays.includes(dayOfWeek)) return false;
 
   return !calendar.exceptions.some((exception) =>
     isDateInRange(date, exception.startDate, exception.endDate)

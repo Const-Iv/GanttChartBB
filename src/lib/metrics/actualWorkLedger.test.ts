@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
+import {
+  buildActualWorkLedger,
+  getCountableActualDailyEntries,
+} from "@/lib/metrics/actualWorkLedger";
 import type { Resource, Task, TaskAssignment } from "@/lib/types";
 
 const task = (id: string, isParent = false): Task => ({
@@ -32,6 +35,18 @@ const resource: Resource = {
 };
 
 describe("actual work ledger", () => {
+  it("keeps only canonical project-day entries with positive finite hours", () => {
+    expect(
+      getCountableActualDailyEntries({
+        "2026-07-01": 1.5,
+        "2026-02-30": 2,
+        "2026-07-01T00:00:00.000Z": 3,
+        "2026-07-02": Number.NaN,
+        "2026-07-03": 0,
+      })
+    ).toEqual([["2026-07-01", 1.5]]);
+  });
+
   it("conserves raw seconds across dated, undated, budgeted and unbudgeted buckets", () => {
     const assignments: TaskAssignment[] = [
       {

@@ -20,6 +20,8 @@ describe("package QA scripts", () => {
 
     expect(perfScript).toBeDefined();
     expect(perfScript).not.toContain("--poolOptions");
+    expect(perfScript).toContain("src/lib/perf/savedState.performance.test.ts");
+    expect(perfScript).toContain("backend/tests/contracts/saved-state-performance.test.mjs");
     expect(perfScript).toContain("--maxWorkers=1");
     expect(perfScript).toContain("--no-file-parallelism");
   });

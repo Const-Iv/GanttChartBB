@@ -6,6 +6,7 @@ import {
 } from "@/lib/scenarios/scenarioPageSeams";
 import type { ScenarioPlanningContext } from "@/lib/scenarios/planningConstraints";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, ScheduleValidationError } from "@/lib/types";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 export const PERIOD_PLANNING_ITERATIVE_OPTIMIZATION_LINE_LIMIT = 500;
 
@@ -17,10 +18,7 @@ export interface PeriodPlanningScenarioScheduleResult {
   calculationMode: PeriodPlanningCalculationMode;
 }
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const buildPeriodPlanningContext = ({
   snapshot,

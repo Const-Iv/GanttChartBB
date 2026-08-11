@@ -1,4 +1,10 @@
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  formatProjectDateKey,
+  formatProjectLongDate,
+  formatProjectShortDateWithYear,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { resolveReportingPeriodByIdOrDate } from "@/lib/reportingCalendar";
 import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
@@ -151,17 +157,8 @@ const roundHours = (value: number) => Math.round(value * 10000) / 10000;
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 
-const formatDateKey = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-};
+const formatDateKey = formatProjectDateKey;
+const parseDateKey = parseProjectDateKey;
 
 export const parsePeriodReportDayValue = (value: string): Date | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -169,19 +166,8 @@ export const parsePeriodReportDayValue = (value: string): Date | null => {
   return isDateValid(parsed) ? parsed : null;
 };
 
-const formatShortDate = (date: Date) => {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear()).slice(-2);
-  return `${day}.${month}.${year}`;
-};
-
-const formatFullDate = (date: Date) => {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear());
-  return `${day}.${month}.${year}`;
-};
+const formatShortDate = formatProjectShortDateWithYear;
+const formatFullDate = formatProjectLongDate;
 
 const isDateValid = (date: Date) => !Number.isNaN(date.getTime());
 
@@ -388,7 +374,7 @@ export const collectActualAssignmentPoints = (snapshot: ProjectSnapshot): Assign
   return points;
 };
 
-const getProgressMetrics = (baselineHoursSeries: NumericSeries, actualHoursSeries: NumericSeries, range: PeriodReportRange) => {
+const getProgressMetrics = (baselineHoursSeries: NumericSeries, _actualHoursSeries: NumericSeries, range: PeriodReportRange) => {
   const baselineTotal = getSeriesTotal(baselineHoursSeries);
   if (!Number.isFinite(baselineTotal) || baselineTotal <= 0) {
     return {
@@ -399,15 +385,10 @@ const getProgressMetrics = (baselineHoursSeries: NumericSeries, actualHoursSerie
 
   const plannedBefore = getSeriesBeforeDate(baselineHoursSeries, range.startDate);
   const plannedToEnd = getSeriesToDateInclusive(baselineHoursSeries, range.endDate);
-  const actualBefore = getSeriesBeforeDate(actualHoursSeries, range.startDate);
-  const actualToEnd = getSeriesToDateInclusive(actualHoursSeries, range.endDate);
 
   const plannedStart = roundPercent((plannedBefore / baselineTotal) * 100);
   const plannedEnd = roundPercent((plannedToEnd / baselineTotal) * 100);
   const plannedDelta = roundPercent(plannedEnd - plannedStart);
-  const actualStart = roundPercent((actualBefore / baselineTotal) * 100);
-  const actualEnd = roundPercent((actualToEnd / baselineTotal) * 100);
-  const actualDelta = roundPercent(actualEnd - actualStart);
 
   return {
     planned: {
@@ -415,11 +396,7 @@ const getProgressMetrics = (baselineHoursSeries: NumericSeries, actualHoursSerie
       end: plannedEnd,
       delta: plannedDelta,
     },
-    actual: {
-      start: actualStart,
-      end: actualEnd,
-      delta: actualDelta,
-    },
+    actual: { start: null, end: null, delta: null },
   };
 };
 
@@ -654,7 +631,7 @@ const buildPeriodPlanFactSummaryFromAggregation = ({
     range
   );
   const plannedCostPer1Percent = calculateCostPer1Percent(plannedCost, totalProgress.planned.delta);
-  const actualCostPer1Percent = calculateCostPer1Percent(actualCost, totalProgress.actual.delta);
+  const actualCostPer1Percent = null;
 
   return {
     range,
@@ -885,7 +862,7 @@ export const buildPeriodPlanFactReport = (params: {
 
     const progress = getProgressMetrics(plannedHoursSeries, actualHoursSeries, range);
     const plannedCostPer1 = calculateCostPer1Percent(groupPlannedCost, progress.planned.delta);
-    const actualCostPer1 = calculateCostPer1Percent(groupActualCost, progress.actual.delta);
+    const actualCostPer1 = null;
 
     groupRows.push({
       groupId,

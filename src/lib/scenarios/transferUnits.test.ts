@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type { ScenarioCalculatedSlot } from "@/lib/types";
 import {
   buildScenarioTransferTaskWindow,
@@ -79,7 +80,7 @@ describe("buildScenarioTransferTaskWindow", () => {
     });
 
     expect(buildScenarioTransferTaskWindow(slot)).toEqual({
-      startDate: new Date(2026, 2, 9),
+      startDate: parseProjectDateKey("2026-03-09"),
       duration: 2,
       breakDates: ["2026-03-10", "2026-03-11"],
       manualWorkingDates: [],
@@ -97,7 +98,7 @@ describe("buildScenarioTransferTaskWindow", () => {
     };
 
     expect(buildScenarioTransferTaskWindow(slot)).toEqual({
-      startDate: new Date(2026, 2, 21),
+      startDate: parseProjectDateKey("2026-03-21"),
       duration: 2,
       breakDates: [],
       manualWorkingDates: ["2026-03-21"],

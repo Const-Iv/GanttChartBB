@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveTeamPlanRange, selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type { PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
 
 const reportingPeriods: ReportingPeriod[] = [
@@ -85,12 +86,8 @@ describe("resolveTeamPlanRange", () => {
     });
 
     expect(range?.label).toBe("Daily План 27.03.26");
-    expect(range?.startDate.getFullYear()).toBe(2026);
-    expect(range?.startDate.getMonth()).toBe(2);
-    expect(range?.startDate.getDate()).toBe(27);
-    expect(range?.endDate.getFullYear()).toBe(2026);
-    expect(range?.endDate.getMonth()).toBe(2);
-    expect(range?.endDate.getDate()).toBe(27);
+    expect(range && formatProjectDateKey(range.startDate)).toBe("2026-03-27");
+    expect(range && formatProjectDateKey(range.endDate)).toBe("2026-03-27");
   });
 
   it("builds weekly team plan from any date inside the reporting week", () => {
@@ -102,12 +99,8 @@ describe("resolveTeamPlanRange", () => {
 
     expect(range?.id).toBe("reporting-week-2026-03-25");
     expect(range?.label).toBe("Weekly План ОГ 25/26 · 4.3.4");
-    expect(range?.startDate.getFullYear()).toBe(2026);
-    expect(range?.startDate.getMonth()).toBe(2);
-    expect(range?.startDate.getDate()).toBe(25);
-    expect(range?.endDate.getFullYear()).toBe(2026);
-    expect(range?.endDate.getMonth()).toBe(2);
-    expect(range?.endDate.getDate()).toBe(31);
+    expect(range && formatProjectDateKey(range.startDate)).toBe("2026-03-25");
+    expect(range && formatProjectDateKey(range.endDate)).toBe("2026-03-31");
   });
 
   it("builds quarter team plan from canonical period id", () => {
@@ -119,7 +112,7 @@ describe("resolveTeamPlanRange", () => {
 
     expect(range?.id).toBe("reporting-quarter-2026-04-01");
     expect(range?.label).toBe("Quarter План ОГ 26/27 · Q1");
-    expect(range?.startDate).toEqual(new Date(2026, 3, 1));
-    expect(range?.endDate).toEqual(new Date(2026, 6, 21));
+    expect(range && formatProjectDateKey(range.startDate)).toBe("2026-04-01");
+    expect(range && formatProjectDateKey(range.endDate)).toBe("2026-07-21");
   });
 });

@@ -6,6 +6,7 @@ const {
   assignCorrectPmPlanVersion,
   createPmPlanDraft,
   deleteOrArchivePmPlanVersion,
+  getProjectStateMetadata,
   listPmPlanVersions,
   listTaskCompletionEvents,
   loadPlanBaselineRecord,
@@ -17,8 +18,8 @@ const {
   buildPmKpiFromSnapshots,
   buildPmPlanManifest,
   buildPlannedCostBreakdown,
-  isCountableTask,
 } = require("../pmKpi");
+const { formatProjectDateKey } = require("../lib/projectTimeZone");
 
 const router = express.Router();
 
@@ -27,9 +28,6 @@ const normalizeDate = (value) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 };
-
-const isTaskComplete = (task) =>
-  task?.status === "done" || (Number.isFinite(Number(task?.progress)) && Number(task.progress) >= 99.95);
 
 const getScopeRange = (snapshot, scopeKind, scopeKey, body) => {
   if (scopeKind === "project") return { rangeStart: null, rangeEnd: null };
@@ -46,50 +44,67 @@ const getScopeRange = (snapshot, scopeKind, scopeKey, body) => {
   };
 };
 
-const resolveCompletedTaskIds = ({ snapshot, events, scopeKind, rangeStart, rangeEnd, cutoff }) => {
+const resolveCompletedTaskIds = ({ events, scopeKind, rangeStart, rangeEnd, cutoff }) => {
   const cutoffIso = normalizeDate(cutoff) || new Date().toISOString();
-  if (scopeKind !== "project") {
-    const startIso = normalizeDate(rangeStart);
-    const endIso = normalizeDate(rangeEnd);
-    const latestByTaskId = new Map();
-    events
-      .filter((event) => event.isCountable !== false)
-      .filter((event) => event.occurredAt <= cutoffIso)
-      .forEach((event) => latestByTaskId.set(event.taskId, event));
-    const completed = new Set(
-      Array.from(latestByTaskId.values())
-        .filter((event) => event.eventType === "completed")
-        .filter((event) => (!startIso || event.occurredAt >= startIso) && (!endIso || event.occurredAt <= endIso))
-        .map((event) => event.taskId)
-    );
-    (snapshot?.tasksData || []).filter(isCountableTask).forEach((task) => {
-      if (latestByTaskId.has(String(task.id)) || !isTaskComplete(task)) return;
-      const actualFinish = normalizeDate(task.actualFinish);
-      if (actualFinish && (!startIso || actualFinish >= startIso) && (!endIso || actualFinish <= endIso) && actualFinish <= cutoffIso) {
-        completed.add(String(task.id));
-      }
-    });
-    return Array.from(completed);
-  }
-
+  const rangeEndKey = scopeKind === "project" ? null : formatProjectDateKey(rangeEnd);
+  const startKey = scopeKind === "project" ? null : formatProjectDateKey(rangeStart);
   const latestByTaskId = new Map();
   events
     .filter((event) => event.isCountable !== false)
     .filter((event) => event.occurredAt <= cutoffIso)
-    .forEach((event) => {
-    latestByTaskId.set(event.taskId, event);
-  });
-  const completed = new Set(
-    Array.from(latestByTaskId.values())
+    .forEach((event) => latestByTaskId.set(event.taskId, event));
+
+  if (scopeKind !== "project") {
+    return Array.from(latestByTaskId.values())
       .filter((event) => event.eventType === "completed")
-      .map((event) => event.taskId)
+      .filter((event) => {
+        const eventKey = formatProjectDateKey(event.occurredAt);
+        return (!startKey || eventKey >= startKey) && (!rangeEndKey || eventKey <= rangeEndKey);
+      })
+      .map((event) => event.taskId);
+  }
+
+  return Array.from(latestByTaskId.values())
+    .filter((event) => event.eventType === "completed")
+    .map((event) => event.taskId);
+};
+
+const isTaskComplete = (task) =>
+  task?.status === "done" || (Number.isFinite(Number(task?.progress)) && Number(task.progress) >= 99.95);
+
+const hasHistoricalFactForScope = ({
+  events,
+  currentSnapshot,
+  projectPlanManifest,
+  scopeKind,
+  rangeStart,
+  rangeEnd,
+  cutoff,
+}) => {
+  const cutoffIso = normalizeDate(cutoff) || new Date().toISOString();
+  const startKey = scopeKind === "project" ? null : formatProjectDateKey(rangeStart);
+  const endKey = scopeKind === "project" ? null : formatProjectDateKey(rangeEnd);
+  const countableEvents = events.filter(
+    (event) => event.isCountable !== false && event.occurredAt <= cutoffIso
   );
-  (snapshot?.tasksData || []).filter(isCountableTask).forEach((task) => {
-    if (latestByTaskId.has(String(task.id)) || !isTaskComplete(task)) return;
-    const actualFinish = normalizeDate(task.actualFinish);
-    if (!actualFinish || actualFinish <= cutoffIso) completed.add(String(task.id));
+  if (countableEvents.length === 0) return false;
+  const eventTaskIds = new Set(countableEvents.map((event) => String(event.taskId)));
+  const baselineTaskIds = new Set(
+    (projectPlanManifest?.tasks || []).map((task) => String(task.id))
+  );
+  const uncoveredCompletedTask = (currentSnapshot?.tasksData || [])
+    .filter((task) => baselineTaskIds.has(String(task.id)) && task?.isParent !== true && isTaskComplete(task))
+    .filter((task) => {
+      const actualFinish = normalizeDate(task.actualFinish);
+      return !actualFinish || actualFinish <= cutoffIso;
+    })
+    .some((task) => !eventTaskIds.has(String(task.id)));
+  if (uncoveredCompletedTask) return false;
+  if (scopeKind === "project") return true;
+  return countableEvents.some((event) => {
+    const eventKey = formatProjectDateKey(event.occurredAt);
+    return (!startKey || eventKey >= startKey) && (!endKey || eventKey <= endKey);
   });
-  return Array.from(completed);
 };
 
 const collectApprovedTaskIds = (versions, cutoff) => {
@@ -117,6 +132,7 @@ router.get("/", (req, res) => {
 router.get("/kpi", (req, res) => {
   try {
     const projectId = req.query.projectId;
+    const revision = getProjectStateMetadata(projectId);
     const scopeKind = String(req.query.scopeKind || "project");
     const scopeKey = String(req.query.scopeKey || (scopeKind === "project" ? "project" : ""));
     const normalizedCutoff = normalizeDate(req.query.cutoff);
@@ -141,7 +157,7 @@ router.get("/kpi", (req, res) => {
     if (!taskPlan) missing.push(scopeKind === "project" ? "project-plan" : "period-plan");
     if (!projectPlan && !missing.includes("project-plan")) missing.push("project-plan");
     if (missing.length > 0) {
-      res.json({ available: false, missing, scope: { scopeKind, scopeKey }, cutoff });
+      res.json({ available: false, missing, scope: { scopeKind, scopeKey }, cutoff, revision });
       return;
     }
 
@@ -152,10 +168,38 @@ router.get("/kpi", (req, res) => {
       res.status(409).json({ error: "PM KPI source snapshot is unavailable." });
       return;
     }
+    const invalidBaselineSources = [
+      ["task-plan-baseline", taskBaseline],
+      ["project-plan-baseline", projectBaseline],
+    ]
+      .filter(([, baseline]) =>
+        baseline.metadata?.immutable !== true ||
+        baseline.metadata?.formulaVersion !== "plan-baseline/v2" ||
+        !baseline.metadata?.scopeHash
+      )
+      .map(([name]) => name);
+    if (invalidBaselineSources.length > 0) {
+      res.json({
+        available: false,
+        missing: invalidBaselineSources,
+        scope: { scopeKind, scopeKey },
+        cutoff,
+        revision,
+      });
+      return;
+    }
     const events = listTaskCompletionEvents(projectId, { endDate: cutoff });
     const completedTaskIds = resolveCompletedTaskIds({
-      snapshot: currentSnapshot,
       events,
+      scopeKind,
+      rangeStart: taskPlan.rangeStart,
+      rangeEnd: taskPlan.rangeEnd,
+      cutoff,
+    });
+    const historicalFactAvailable = hasHistoricalFactForScope({
+      events,
+      currentSnapshot,
+      projectPlanManifest: projectPlan.manifest,
       scopeKind,
       rangeStart: taskPlan.rangeStart,
       rangeEnd: taskPlan.rangeEnd,
@@ -178,6 +222,7 @@ router.get("/kpi", (req, res) => {
       rangeStart: taskPlan.rangeStart,
       rangeEnd: taskPlan.rangeEnd,
       cutoff,
+      historicalFactAvailable,
     });
     res.json({
       available: true,
@@ -189,6 +234,7 @@ router.get("/kpi", (req, res) => {
       },
       cutoff,
       mode: asReportedAt ? "as-reported" : "restated",
+      revision,
       metrics,
       sources: {
         taskPlan: {

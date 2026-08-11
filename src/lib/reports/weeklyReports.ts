@@ -9,6 +9,12 @@ import {
   getTaskProgressPercent,
 } from "@/lib/progress/projectProgress";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
+import {
+  addProjectCalendarDays,
+  createProjectDate,
+  formatProjectLongDate,
+  formatProjectShortDateWithYear,
+} from "@/lib/schedule/projectTimeZone";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import { formatWorkHours, parseWorkHours } from "@/lib/workHoursFormat";
 import type {
@@ -100,24 +106,18 @@ const parseRuDate = (value: string): Date | null => {
   if (!match) return null;
   const [, dayRaw, monthRaw, yearRaw] = match;
   const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw);
-  const date = new Date(year, Number(monthRaw) - 1, Number(dayRaw));
+  const date = createProjectDate(year, Number(monthRaw) - 1, Number(dayRaw));
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
 const formatFullDate = (date: Date | null) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear());
-  return `${day}.${month}.${year}`;
+  return formatProjectLongDate(date);
 };
 
 const formatShortYearDate = (date: Date | null) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear()).slice(-2);
-  return `${day}.${month}.${year}`;
+  return formatProjectShortDateWithYear(date);
 };
 
 const formatCompactHours = (value: number) => formatWorkHours(value);
@@ -695,8 +695,7 @@ const getTaskReportEndDate = (task: Task) => {
   const startDate = normalizeToLocalMidnight(new Date(task.startDate));
   if (Number.isNaN(startDate.getTime())) return null;
   const duration = Math.max(1, Math.round(Number(task.duration) || 1));
-  const endDate = new Date(startDate);
-  endDate.setDate(startDate.getDate() + duration - 1);
+  const endDate = addProjectCalendarDays(startDate, duration - 1) ?? startDate;
   return normalizeToLocalMidnight(endDate);
 };
 

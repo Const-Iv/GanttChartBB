@@ -13,11 +13,12 @@ fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
 
-const { initDb, saveProjectState } = require("../../src/db");
+const { initDb, saveProjectState, saveNamedState } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
 let server;
 let baseUrl = "";
+let savedStateId = "";
 
 const createLargeProjectState = (
   projectName = "Compression fixture",
@@ -94,6 +95,7 @@ const requestRaw = (route, headers = {}) =>
 before(() => {
   initDb();
   saveProjectState(createLargeProjectState(), "qa-compression");
+  savedStateId = saveNamedState("Compression saved state", undefined, "qa-compression").id;
   const app = createApp();
   server = app.listen(0);
   const address = server.address();
@@ -111,6 +113,42 @@ after(() => {
 });
 
 describe("API response compression", () => {
+  it("uses the fast gzip profile for a raw saved workspace even when Brotli is accepted", async () => {
+    const response = await requestRaw(
+      `/gant/api/saves/${encodeURIComponent(savedStateId)}/workspace?projectId=qa-compression`,
+      { "Accept-Encoding": "br, gzip" },
+    );
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["content-encoding"], "gzip");
+    assert.equal(response.headers["cache-control"], "private, no-store");
+    const decompressed = zlib.gunzipSync(response.body);
+    const payload = JSON.parse(decompressed.toString("utf8"));
+    assert.equal(payload.version, 3);
+    assert.equal(payload.state.tasksData.length, 180);
+  });
+
+  it("respects explicit compression quality exclusions on the fast profile", async () => {
+    const brotliResponse = await requestRaw(
+      `/api/saves/${encodeURIComponent(savedStateId)}/workspace?projectId=qa-compression`,
+      { "Accept-Encoding": "gzip;q=0, br;q=1" },
+    );
+    assert.equal(brotliResponse.statusCode, 200);
+    assert.equal(brotliResponse.headers["content-encoding"], "br");
+    assert.equal(
+      JSON.parse(zlib.brotliDecompressSync(brotliResponse.body).toString("utf8")).version,
+      3,
+    );
+
+    const identityResponse = await requestRaw(
+      `/api/saves/${encodeURIComponent(savedStateId)}/workspace?projectId=qa-compression`,
+      { "Accept-Encoding": "gzip;q=0, br;q=0" },
+    );
+    assert.equal(identityResponse.statusCode, 200);
+    assert.equal(identityResponse.headers["content-encoding"], undefined);
+    assert.equal(JSON.parse(identityResponse.body.toString("utf8")).version, 3);
+  });
+
   it("compresses large JSON responses when the client accepts gzip", async () => {
     const response = await requestRaw(
       "/gant/api/state?projectId=qa-compression",

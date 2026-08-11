@@ -14,17 +14,14 @@ import type {
   ScenarioLine,
   Task,
 } from "@/lib/types";
+import { formatProjectDateKey, parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 const PERIOD_PLANNING_TASK_TYPE_ID = "__period_planning_work";
 const PERIOD_PLANNING_TASK_TYPE_NAME = "Period planning work";
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
-const formatDateKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const formatDateKey = formatProjectDateKey;
 
 const getTaskLineId = (taskId: string): string => `period-task-${taskId}`;
 

@@ -112,7 +112,7 @@ describe("key metrics large-project performance", () => {
 
     for (let index = 0; index < 4; index += 1) {
       const startedAt = performance.now();
-      const rows = buildKeyMetricsPeriodRows({ snapshot, periods, kind: "week" });
+      const rows = buildKeyMetricsPeriodRows({ snapshot, baseline: snapshot, periods, kind: "week" });
       const elapsedMs = performance.now() - startedAt;
       expect(rows).toHaveLength(PERIOD_COUNT);
       if (index > 0) samples.push(elapsedMs);

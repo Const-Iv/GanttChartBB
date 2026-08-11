@@ -112,6 +112,7 @@ const resolveSpecFiles = (mode) => {
       "tests/e2e/auth.spec.ts",
       "tests/e2e/design-polish.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
+      "tests/e2e/saved-state-performance.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ];
   }
@@ -129,6 +130,25 @@ const resolveSpecFiles = (mode) => {
 };
 
 const shouldUseIsolatedDb = (mode) => mode === "smoke" || mode === "nightly";
+
+const SAVED_STATE_PERFORMANCE_SPEC = "tests/e2e/saved-state-performance.spec.ts";
+
+const resolvePlaywrightRuns = ({ mode, specFiles }) => {
+  if (mode !== "smoke" || !specFiles.includes(SAVED_STATE_PERFORMANCE_SPEC)) {
+    return [{ specFiles, workers: null }];
+  }
+
+  return [
+    {
+      specFiles: specFiles.filter((specFile) => specFile !== SAVED_STATE_PERFORMANCE_SPEC),
+      workers: null,
+    },
+    {
+      specFiles: [SAVED_STATE_PERFORMANCE_SPEC],
+      workers: 1,
+    },
+  ];
+};
 
 /** @returns {Promise<number>} */
 const allocateLocalPort = () => {
@@ -486,15 +506,17 @@ const buildRunnerEnv = ({
   return env;
 };
 
-const runPlaywright = ({ repoRoot, options, dbPath, runtime, qaDistKey = null, createdProjectsFile = null }) => {
+const runPlaywright = ({ repoRoot, options, run, dbPath, runtime, qaDistKey = null, createdProjectsFile = null }) => {
   const command = process.platform === "win32" ? "playwright.cmd" : "playwright";
   const args = [
     "test",
-    ...options.specFiles,
+    ...run.specFiles,
     "--project",
     options.project,
     "--reporter",
     options.reporter,
+    "--pass-with-no-tests",
+    ...(run.workers ? ["--workers", String(run.workers)] : []),
     ...options.passThroughArgs,
   ];
 
@@ -561,14 +583,18 @@ const run = async () => {
       prodCreatedProjectsFile = createProdCreatedProjectsRegistryPath({ repoRoot });
     }
 
-    exitCode = runPlaywright({
-      repoRoot,
-      options,
-      dbPath: isolatedDbPath,
-      runtime,
-      qaDistKey,
-      createdProjectsFile: prodCreatedProjectsFile,
-    });
+    for (const playwrightRun of resolvePlaywrightRuns(options)) {
+      exitCode = runPlaywright({
+        repoRoot,
+        options,
+        run: playwrightRun,
+        dbPath: isolatedDbPath,
+        runtime,
+        qaDistKey,
+        createdProjectsFile: prodCreatedProjectsFile,
+      });
+      if (exitCode !== 0) break;
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[qa-e2e-isolated] ${message}`);
@@ -657,6 +683,7 @@ export {
   parseArgs,
   prepareIsolatedDb,
   resolveIsolatedLocalRuntime,
+  resolvePlaywrightRuns,
   resolveRunOptions,
   resolveSpecFiles,
   shouldUseIsolatedDb,

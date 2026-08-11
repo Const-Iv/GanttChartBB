@@ -5,6 +5,7 @@ const {
   getHourlyRateDetailsForDate,
   getTaskPlannedDailyMap,
 } = require("./periodPlans");
+const { formatProjectDateKey } = require("./lib/projectTimeZone");
 
 const round = (value, precision = 2) => {
   if (!Number.isFinite(value)) return null;
@@ -28,7 +29,7 @@ const toDate = (value) => {
 const toDateKey = (value) => {
   const date = toDate(value);
   if (!date) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return formatProjectDateKey(date) || null;
 };
 
 const isDateKeyInRange = (dateKey, startDate, endDate) => {
@@ -324,73 +325,30 @@ const buildActualCostToCutoff = (snapshot, cutoff) => {
 
 const buildEarnedProgressForScope = ({
   projectPlanManifest,
-  currentSnapshot,
-  scopeKind,
-  rangeStart,
-  rangeEnd,
-  cutoff,
+  completedTaskIds,
+  historicalFactAvailable = true,
 }) => {
-  const cutoffKey = toDateKey(cutoff) || "9999-12-31";
-  const startKey = scopeKind === "project" ? null : toDateKey(rangeStart);
-  const endKey = scopeKind === "project" ? null : toDateKey(rangeEnd);
-  const currentTaskById = new Map((currentSnapshot?.tasksData || []).map((task) => [String(task.id), task]));
-  const assignmentsByTaskId = new Map();
-  (currentSnapshot?.assignments || []).forEach((assignment) => {
-    const taskId = String(assignment.taskId);
-    if (!assignmentsByTaskId.has(taskId)) assignmentsByTaskId.set(taskId, []);
-    assignmentsByTaskId.get(taskId).push(assignment);
-  });
-
+  const factAvailable = historicalFactAvailable !== false;
+  const completedIdSet = new Set((completedTaskIds || []).map((id) => String(id)));
   let totalProjectPlannedHours = 0;
-  let totalEarnedPlannedHours = 0;
   let scopeEarnedPlannedHours = 0;
-  let unattributedEarnedPlannedHours = 0;
   (projectPlanManifest?.tasks || []).forEach((plannedTask) => {
     const plannedHours = normalizeNonNegative(plannedTask.plannedHours);
     if (plannedHours <= 0) return;
     totalProjectPlannedHours += plannedHours;
-    const currentTask = currentTaskById.get(String(plannedTask.id));
-    const progress = Math.min(100, normalizeNonNegative(currentTask?.progress));
-    const earnedHours = plannedHours * (progress / 100);
-    totalEarnedPlannedHours += earnedHours;
-    if (scopeKind === "project") {
-      scopeEarnedPlannedHours += earnedHours;
-      return;
-    }
-
-    let allDatedActualHours = 0;
-    let rangeDatedActualHours = 0;
-    (assignmentsByTaskId.get(String(plannedTask.id)) || []).forEach((assignment) => {
-      Object.entries(assignment?.actualDaily || {}).forEach(([dateKey, value]) => {
-        const hours = normalizeNonNegative(value);
-        if (hours <= 0 || dateKey > cutoffKey) return;
-        allDatedActualHours += hours;
-        if ((!startKey || dateKey >= startKey) && (!endKey || dateKey <= endKey)) rangeDatedActualHours += hours;
-      });
-    });
-    if (allDatedActualHours > 0) {
-      scopeEarnedPlannedHours += earnedHours * (rangeDatedActualHours / allDatedActualHours);
-      return;
-    }
-    const fallbackDateKey = toDateKey(currentTask?.actualFinish || currentTask?.actualStart);
-    if (fallbackDateKey && fallbackDateKey <= cutoffKey) {
-      if ((!startKey || fallbackDateKey >= startKey) && (!endKey || fallbackDateKey <= endKey)) {
-        scopeEarnedPlannedHours += earnedHours;
-      }
-      return;
-    }
-    unattributedEarnedPlannedHours += earnedHours;
+    if (factAvailable && completedIdSet.has(String(plannedTask.id))) scopeEarnedPlannedHours += plannedHours;
   });
 
   return {
     totalProjectPlannedHours: round(totalProjectPlannedHours, 4),
-    totalEarnedPlannedHours: round(totalEarnedPlannedHours, 4),
+    totalEarnedPlannedHours: round(scopeEarnedPlannedHours, 4),
     scopeEarnedPlannedHours: round(scopeEarnedPlannedHours, 4),
-    progressDelta: totalProjectPlannedHours > 0
+    progressDelta: factAvailable && totalProjectPlannedHours > 0
       ? round((scopeEarnedPlannedHours / totalProjectPlannedHours) * 100)
       : null,
-    unattributedEarnedPlannedHours: round(unattributedEarnedPlannedHours, 4),
-    attributionMethod: scopeKind === "project" ? "current_weighted_progress" : "restated_by_actual_daily",
+    unattributedEarnedPlannedHours: 0,
+    attributionMethod: "completion_events",
+    historicalFactAvailable: factAvailable,
   };
 };
 
@@ -407,6 +365,7 @@ const buildPmKpiFromSnapshots = ({
   rangeStart,
   rangeEnd,
   cutoff,
+  historicalFactAvailable = true,
 }) => {
   const currentTaskById = new Map((currentSnapshot?.tasksData || []).map((task) => [String(task.id), task]));
   const projectTasks = (projectPlanManifest?.tasks || []).map((task) => ({
@@ -441,11 +400,8 @@ const buildPmKpiFromSnapshots = ({
   });
   const earnedProgress = buildEarnedProgressForScope({
     projectPlanManifest,
-    currentSnapshot,
-    scopeKind: effectiveScopeKind,
-    rangeStart,
-    rangeEnd,
-    cutoff,
+    completedTaskIds,
+    historicalFactAvailable,
   });
   const plannedProgressDelta = effectiveScopeKind === "project"
     ? 100
@@ -487,7 +443,19 @@ const buildPmKpiFromSnapshots = ({
   };
   return {
     ...result,
-    formulaVersion: "pm-kpi/v2",
+    tasks: earnedProgress.historicalFactAvailable
+      ? result.tasks
+      : {
+          ...result.tasks,
+          fact: null,
+          completedInPlanTaskIds: [],
+          approvedChangeTaskIds: [],
+          unplannedActualTaskIds: [],
+        },
+    taskCompletionPercent: earnedProgress.historicalFactAvailable
+      ? result.taskCompletionPercent
+      : { ...result.taskCompletionPercent, fact: null },
+    formulaVersion: "pm-kpi/v3",
     weightedProgressPercent: earnedProgress.progressDelta,
     progress: {
       plan: plannedProgressDelta,
@@ -496,6 +464,7 @@ const buildPmKpiFromSnapshots = ({
       earnedPlannedHours: earnedProgress.scopeEarnedPlannedHours,
       unattributedEarnedPlannedHours: earnedProgress.unattributedEarnedPlannedHours,
       attributionMethod: earnedProgress.attributionMethod,
+      historicalFactAvailable: earnedProgress.historicalFactAvailable,
     },
     costPerProgressPercent: {
       plan: planCostBreakdown.costPerProgressPercent,
@@ -545,9 +514,11 @@ const buildPmKpi = ({ plan, actual }) => {
   const plannedProgressPercent = Number.isFinite(Number(plan?.progressPercent))
     ? normalizeNonNegative(plan.progressPercent)
     : 100;
-  const weightedProgressPercent = Number.isFinite(Number(actual?.progressPercent))
-    ? normalizeNonNegative(actual.progressPercent)
-    : calculatedWeightedProgressPercent;
+  const weightedProgressPercent = actual?.progressPercent === null
+    ? null
+    : Number.isFinite(Number(actual?.progressPercent))
+      ? normalizeNonNegative(actual.progressPercent)
+      : calculatedWeightedProgressPercent;
   const plannedCost = normalizeNonNegative(plan?.plannedLaborCost) + normalizeNonNegative(plan?.plannedServiceCost);
   const actualCost = normalizeNonNegative(actual?.laborCost) + normalizeNonNegative(actual?.serviceCost);
   const taskCompletionPercent = planTasks.length > 0

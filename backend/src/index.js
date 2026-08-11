@@ -33,6 +33,7 @@ const COMPRESSIBLE_RESPONSE_TYPES = [
   "text/javascript",
   "text/plain",
 ];
+const SAVED_WORKSPACE_COMPRESSION_PROFILE = "saved-workspace-fast";
 
 const normalizeCorsOriginEntry = (value) => {
   const entry = String(value || "").trim();
@@ -148,11 +149,41 @@ const appendVaryHeader = (currentValue, nextValue) => {
   return [...values, nextValue].join(", ");
 };
 
-const selectResponseEncoding = (acceptEncodingHeader) => {
-  const header = String(acceptEncodingHeader || "").toLowerCase();
-  if (/\bbr\b/.test(header)) return "br";
-  if (/\bgzip\b/.test(header)) return "gzip";
-  return null;
+const parseAcceptedEncodingQuality = (acceptEncodingHeader, encoding) => {
+  let exactQuality = null;
+  let wildcardQuality = null;
+  String(acceptEncodingHeader || "")
+    .toLowerCase()
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .forEach((entry) => {
+      const [rawName, ...parameters] = entry.split(";").map((part) => part.trim());
+      let quality = 1;
+      const qualityParameter = parameters.find((parameter) => parameter.startsWith("q="));
+      if (qualityParameter) {
+        const parsed = Number(qualityParameter.slice(2));
+        quality = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0;
+      }
+      if (rawName === encoding) exactQuality = quality;
+      if (rawName === "*") wildcardQuality = quality;
+    });
+  return exactQuality ?? wildcardQuality ?? 0;
+};
+
+const selectResponseEncoding = (acceptEncodingHeader, profile = "default") => {
+  const tiePriority = profile === SAVED_WORKSPACE_COMPRESSION_PROFILE
+    ? { gzip: 2, br: 1 }
+    : { gzip: 1, br: 2 };
+  const candidates = ["gzip", "br"]
+    .map((encoding) => ({
+      encoding,
+      quality: parseAcceptedEncodingQuality(acceptEncodingHeader, encoding),
+      priority: tiePriority[encoding],
+    }))
+    .filter((candidate) => candidate.quality > 0)
+    .sort((left, right) => right.quality - left.quality || right.priority - left.priority);
+  return candidates[0]?.encoding || null;
 };
 
 const isCompressibleResponse = (res, bodyLength) => {
@@ -163,20 +194,25 @@ const isCompressibleResponse = (res, bodyLength) => {
   return COMPRESSIBLE_RESPONSE_TYPES.some((type) => contentType.includes(type));
 };
 
-const compressBody = (encoding, body, callback) => {
+const compressBody = (encoding, body, profile, callback) => {
   if (encoding === "br") {
     zlib.brotliCompress(
       body,
       {
         params: {
-          [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+          [zlib.constants.BROTLI_PARAM_QUALITY]:
+            profile === SAVED_WORKSPACE_COMPRESSION_PROFILE ? 1 : 4,
         },
       },
       callback
     );
     return;
   }
-  zlib.gzip(body, { level: 6 }, callback);
+  zlib.gzip(
+    body,
+    { level: profile === SAVED_WORKSPACE_COMPRESSION_PROFILE ? 1 : 6 },
+    callback
+  );
 };
 
 const compressApiResponses = (req, res, next) => {
@@ -185,8 +221,8 @@ const compressApiResponses = (req, res, next) => {
     return;
   }
 
-  const encoding = selectResponseEncoding(req.headers["accept-encoding"]);
-  if (!encoding) {
+  const acceptEncodingHeader = req.headers["accept-encoding"];
+  if (!selectResponseEncoding(acceptEncodingHeader)) {
     next();
     return;
   }
@@ -218,7 +254,13 @@ const compressApiResponses = (req, res, next) => {
       return originalEnd(body, endCallback);
     }
 
-    compressBody(encoding, body, (error, compressedBody) => {
+    const profile = res.locals.responseCompressionProfile || "default";
+    const encoding = selectResponseEncoding(acceptEncodingHeader, profile);
+    if (!encoding) {
+      return originalEnd(body, endCallback);
+    }
+
+    compressBody(encoding, body, profile, (error, compressedBody) => {
       if (error) {
         return originalEnd(body, endCallback);
       }

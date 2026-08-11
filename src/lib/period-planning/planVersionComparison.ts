@@ -1,7 +1,11 @@
 import { buildPeriodPlanReport, type PeriodReportRange } from "@/lib/reports/periodReports";
 import type { PeriodPlanRange, PeriodPlanVersion, ProjectSnapshot, Task } from "@/lib/types";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  getProjectCalendarDayDiff,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 export interface PlanVersionTaskDelta {
   taskId: string;
@@ -42,24 +46,21 @@ const toDate = (value: unknown): Date | null => {
 const formatDateKey = (value: unknown): string | null => {
   const date = toDate(value);
   if (!date) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return formatProjectDateKey(date);
 };
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const getDateDeltaDays = (fromDateKey: string | null, toDateKey: string | null): number | null => {
   if (!fromDateKey || !toDateKey) return null;
-  return Math.round((parseDateKey(toDateKey).getTime() - parseDateKey(fromDateKey).getTime()) / DAY_MS);
+  return getProjectCalendarDayDiff(parseDateKey(fromDateKey), parseDateKey(toDateKey));
 };
 
 const getTaskEndDateKey = (task: Task): string | null => {
   const startDate = toDate(task.startDate);
   if (!startDate) return null;
   const duration = Math.max(1, Math.round(Number(task.duration) || 1));
-  const endDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + duration - 1);
+  const endDate = addProjectCalendarDays(startDate, duration - 1) ?? startDate;
   return formatDateKey(endDate);
 };
 

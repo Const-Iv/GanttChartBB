@@ -136,6 +136,28 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
     });
   });
 
+  it("exports the same read-only workspace v3 through both state mounts", async () => {
+    const before = await fetchJson("/api/state/revision?projectId=qa-contracts");
+    const [apiResponse, gantResponse] = await Promise.all([
+      fetchJson("/api/state/workspace?projectId=qa-contracts"),
+      fetchJson("/gant/api/state/workspace?projectId=qa-contracts"),
+    ]);
+    const after = await fetchJson("/api/state/revision?projectId=qa-contracts");
+
+    assert.equal(apiResponse.status, 200);
+    assert.equal(gantResponse.status, 200);
+    assert.equal(apiResponse.body.version, 3);
+    assert.deepEqual(normalizeJson(apiResponse.body), normalizeJson(gantResponse.body));
+    assert.equal(apiResponse.body.state.projectName, "Route parity");
+    assert.ok(Array.isArray(apiResponse.body.pmPlanVersions));
+    assert.ok(Array.isArray(apiResponse.body.taskCompletionEvents));
+    assert.equal(
+      after.body.revision.projectRevision,
+      before.body.revision.projectRevision,
+      "workspace export must not mutate the project revision"
+    );
+  });
+
   it("rejects direct incremental import history writes through both mounts", async () => {
     const writeHistory = async (prefix, id) => {
       const response = await fetch(`${baseUrl}/${prefix}/state?projectId=qa-contracts`, {
@@ -185,7 +207,7 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         write: { changeId: "parity-import-apply", baseProjectRevision },
-        project: { name: "Route parity", startDate: "2026-07-01T00:00:00.000Z" },
+        project: { name: "Route parity", startDate: "2026-07-01T12:00:00.000Z" },
         changes: {
           resourcePayments: {
             upsert: [{

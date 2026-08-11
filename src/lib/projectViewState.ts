@@ -77,6 +77,24 @@ export type ProjectViewReferenceCatalog = {
   scenarioIds?: Iterable<string>;
 };
 
+const serializeWithoutPersonalCollapseState = (
+  entity: object
+): string => {
+  const businessState = { ...entity } as Record<string, unknown>;
+  delete businessState.isCollapsed;
+  return JSON.stringify(businessState);
+};
+
+export const serializeProjectGroupBusinessState = serializeWithoutPersonalCollapseState;
+
+export const serializeProjectTaskBusinessState = (entity: object): string => {
+  const task = entity as Record<string, unknown>;
+  const isTopLevelEpic = task.isParent === true && (task.parentId == null || task.parentId === "");
+  return isTopLevelEpic
+    ? serializeWithoutPersonalCollapseState(entity)
+    : JSON.stringify(entity);
+};
+
 type ProjectViewReferences = Pick<
   PersistedProjectViewState,
   | "selectedPlanBaselineId"

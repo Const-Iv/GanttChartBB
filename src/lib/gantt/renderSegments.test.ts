@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildTaskRenderSegments } from "@/lib/gantt/renderSegments";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type { Task, TaskSegment } from "@/lib/types";
 
 const createSegment = (id: string, startDate: string, duration: number): TaskSegment => ({
@@ -59,9 +60,9 @@ describe("buildTaskRenderSegments", () => {
     const result = buildTaskRenderSegments(task, segments, []);
 
     expect(result).toHaveLength(2);
-    expect(result.map((segment) => segment.startDate.toISOString())).toEqual([
-      "2026-04-03T00:00:00.000Z",
-      "2026-04-06T00:00:00.000Z",
+    expect(result.map((segment) => formatProjectDateKey(segment.startDate))).toEqual([
+      "2026-04-03",
+      "2026-04-06",
     ]);
     expect(result.map((segment) => segment.days)).toEqual([1, 1]);
   });
@@ -84,7 +85,7 @@ describe("buildTaskRenderSegments", () => {
       segmentId: "seg-parent",
       days: 5,
     });
-    expect(result[0].startDate.toISOString()).toBe("2026-04-03T00:00:00.000Z");
-    expect(result[0].endDate.toISOString()).toBe("2026-04-07T00:00:00.000Z");
+    expect(formatProjectDateKey(result[0].startDate)).toBe("2026-04-03");
+    expect(formatProjectDateKey(result[0].endDate)).toBe("2026-04-07");
   });
 });

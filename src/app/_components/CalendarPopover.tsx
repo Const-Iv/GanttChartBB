@@ -10,6 +10,7 @@ import {
   formatCalendarMonthLabel,
   isSameCalendarDay,
 } from "@/lib/calendarDatePicker";
+import { createProjectDate, getProjectDateParts } from "@/lib/schedule/projectTimeZone";
 
 export type CalendarPopoverAction = {
   id: string;
@@ -201,9 +202,10 @@ const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(functio
                 return <div key={`${dayKeyPrefix}-empty-${rowIndex}-${cellIndex}`} />;
               }
 
-              const cellDate = new Date(
-                calendarDate.getFullYear(),
-                calendarDate.getMonth(),
+              const calendarParts = getProjectDateParts(calendarDate);
+              const cellDate = createProjectDate(
+                calendarParts.year,
+                calendarParts.month - 1,
                 day
               );
               const isSelected = isSameCalendarDay(cellDate, selectedDate);

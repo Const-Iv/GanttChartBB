@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
@@ -7,6 +7,10 @@ const weeklyPanelSource = () =>
   readFileSync(path.resolve(process.cwd(), "src/app/_components/WeeklyReportPanel.tsx"), "utf8");
 const responsiveInputSource = () =>
   readFileSync(path.resolve(process.cwd(), "src/app/_components/ResponsiveInput.tsx"), "utf8");
+const savedStatesDialogControllerSource = () => {
+  const filePath = path.resolve(process.cwd(), "src/app/_components/SavedStatesDialogController.tsx");
+  return existsSync(filePath) ? readFileSync(filePath, "utf8") : "";
+};
 const expectSourceToInclude = (source: string, snippet: string) => {
   expect(source.includes(snippet), `missing source snippet: ${snippet}`).toBe(true);
 };
@@ -73,10 +77,13 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(source, "if (!targetTask || targetTask.name === nextName) return prevTasks;");
   });
 
-  it("renders key metrics as five adjacent Plan and Fact column pairs", () => {
+  it("renders execution and hours separately while keeping financial Plan and Fact pairs", () => {
     const source = pageSource();
 
-    expectSourceToInclude(source, '>Доля объёма</th>');
+    expectSourceToInclude(source, '>План выполнения</th>');
+    expectSourceToInclude(source, '>Факт выполнения</th>');
+    expectSourceToInclude(source, '>План часов</th>');
+    expectSourceToInclude(source, '>Затрачено часов</th>');
     expectSourceToInclude(source, '>Средняя ставка</th>');
     expectSourceToInclude(source, "row.actualProgressDelta");
     expectSourceToInclude(source, "row.actualCostPer1Percent");
@@ -142,6 +149,32 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(source, "const flushPendingChangeImmediately = useCallback");
     expectSourceToInclude(source, 'window.addEventListener("pagehide", flushPendingChangeImmediately);');
     expectSourceToInclude(source, 'document.addEventListener("visibilitychange", flushWhenHidden);');
+  });
+
+  it("isolates saved-state dialogs from the root workspace render path", () => {
+    const page = pageSource();
+    const controller = savedStatesDialogControllerSource();
+
+    expectSourceToInclude(
+      page,
+      'import SavedStatesDialogController from "@/app/_components/SavedStatesDialogController";'
+    );
+    expectSourceToInclude(page, '<SavedStatesDialogController\n                  key={projectId}');
+    expect(page).not.toContain("const [saveDialogOpen, setSaveDialogOpen]");
+    expect(page).not.toContain("const [savedStates, setSavedStates]");
+    expect(page).not.toContain("const [pendingLoadAction, setPendingLoadAction]");
+    expect(page).not.toContain('data-testid="pending-load-dialog"');
+    expectSourceToInclude(controller, "const [saveDialogOpen, setSaveDialogOpen]");
+    expectSourceToInclude(controller, "const [savedStates, setSavedStates]");
+    expectSourceToInclude(controller, "const [pendingLoadAction, setPendingLoadAction]");
+    expectSourceToInclude(controller, 'data-testid="pending-load-dialog"');
+    expectSourceToInclude(controller, "await captureSavedState(");
+    expectSourceToInclude(controller, "startTransition(() => onWriteAcknowledged(acknowledgment));");
+    expectSourceToInclude(controller, "await preflightSavedStateDownload(item.id, projectId)");
+    expectSourceToInclude(controller, "downloadAnchor.click()");
+    expect(controller).not.toContain("<a\n                  href={buildSavedStateDownloadUrl");
+    expect(controller).not.toContain("new Blob(");
+    expect(controller).not.toContain("JSON.stringify(payload");
   });
 
 });

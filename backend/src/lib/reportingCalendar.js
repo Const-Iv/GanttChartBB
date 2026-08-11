@@ -1,6 +1,14 @@
 "use strict";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const {
+  addProjectCalendarDays,
+  createProjectDate,
+  formatProjectDateKey,
+  getProjectCalendarDayDiff,
+  getProjectDateParts,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} = require("./projectTimeZone");
 const REPORTING_YEAR_ANCHOR = Object.freeze({ year: 2026, month: 3, day: 1 });
 const WEEKS_PER_YEAR = 52;
 const DAYS_PER_YEAR = WEEKS_PER_YEAR * 7;
@@ -9,59 +17,17 @@ const CYCLES_PER_QUARTER = Object.freeze([4, 3, 3, 3]);
 const CYCLES_PER_YEAR = CYCLES_PER_QUARTER.reduce((sum, value) => sum + value, 0);
 const WEEKS_PER_QUARTER = Object.freeze(CYCLES_PER_QUARTER.map((cycles) => cycles * WEEKS_PER_CYCLE));
 
-const createDate = (year, month, day) => new Date(year, month, day);
-
-const parseDateKey = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
-  if (!match) return null;
-  const [, year, month, day] = match;
-  const date = createDate(Number(year), Number(month) - 1, Number(day));
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
-const normalizeDate = (value) => {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return null;
-    return createDate(value.getFullYear(), value.getMonth(), value.getDate());
-  }
-  if (typeof value === "string") {
-    const keyed = parseDateKey(value);
-    if (keyed) return keyed;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return createDate(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-};
-
-const formatDateKey = (date) => {
-  const normalized = normalizeDate(date);
-  if (!normalized) return "";
-  const year = normalized.getFullYear();
-  const month = String(normalized.getMonth() + 1).padStart(2, "0");
-  const day = String(normalized.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const addCalendarDays = (date, days) => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return normalizeDate(result);
-};
-
-const getCalendarDayDiff = (startDate, endDate) => {
-  const start = normalizeDate(startDate);
-  const end = normalizeDate(endDate);
-  if (!start || !end) return 0;
-  const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
-  const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
-  return Math.floor((endUtc - startUtc) / DAY_MS);
-};
+const parseDateKey = parseProjectDateKey;
+const normalizeDate = normalizeProjectDate;
+const formatDateKey = formatProjectDateKey;
+const addCalendarDays = addProjectCalendarDays;
+const getCalendarDayDiff = getProjectCalendarDayDiff;
 
 const getAnchorDate = () =>
-  createDate(REPORTING_YEAR_ANCHOR.year, REPORTING_YEAR_ANCHOR.month, REPORTING_YEAR_ANCHOR.day);
+  createProjectDate(REPORTING_YEAR_ANCHOR.year, REPORTING_YEAR_ANCHOR.month, REPORTING_YEAR_ANCHOR.day);
 
 const getYearLabel = (yearStartDate) => {
-  const startYear = yearStartDate.getFullYear();
+  const startYear = getProjectDateParts(yearStartDate).year;
   const startYearSuffix = String(startYear % 100).padStart(2, "0");
   const nextYearSuffix = String((startYear + 1) % 100).padStart(2, "0");
   return `ОГ ${startYearSuffix}/${nextYearSuffix}`;

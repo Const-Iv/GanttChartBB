@@ -1,26 +1,25 @@
 import type { PeriodPlanningProjectSlice } from "@/lib/period-planning/projectSliceAdapter";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  getProjectCalendarDayDiff,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, ScenarioCalculatedSlot, Task, TaskSegment } from "@/lib/types";
 
 export type ApplyPeriodPlanResult =
   | { ok: true; snapshot: ProjectSnapshot; changedTaskIds: string[] }
   | { ok: false; reason: string };
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
-const formatDateKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const formatDateKey = formatProjectDateKey;
 
 const addDays = (date: Date, days: number): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  addProjectCalendarDays(date, days) ?? date;
 
-const getDurationDays = (startDate: Date, endDate: Date): number => {
-  const start = Date.UTC(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-  const end = Date.UTC(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
-  return Math.max(1, Math.floor((end - start) / (24 * 60 * 60 * 1000)) + 1);
-};
+const getDurationDays = (startDate: Date, endDate: Date): number =>
+  Math.max(1, getProjectCalendarDayDiff(startDate, endDate) + 1);
 
 const getTaskWorkHours = (task: Task): number => {
   if (typeof task.work === "number" && Number.isFinite(task.work)) return Math.max(0, task.work);

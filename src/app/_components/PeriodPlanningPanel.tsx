@@ -33,6 +33,12 @@ import type {
   PeriodPlanningRequest,
 } from "@/lib/period-planning/types";
 import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  formatProjectLongDate,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 type PeriodPlanningPanelProps = {
   projectId?: string;
@@ -57,19 +63,15 @@ const ABSENCE_TYPE_OPTIONS: Array<{ value: PeriodPlanningAvailabilityType; label
 ];
 
 const addDays = (date: Date, days: number): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  addProjectCalendarDays(date, days) ?? date;
 
-const formatDateKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const formatDateKey = formatProjectDateKey;
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const formatDateLabel = (value: string | null | undefined): string => {
   if (!value) return "—";
-  return parseDateKey(value).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatProjectLongDate(parseDateKey(value));
 };
 
 const formatMoney = (value: number): string =>
