@@ -1,4 +1,5 @@
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
+const { formatProjectDateKey, parseProjectDateKey } = require("./projectTimeZone");
 
 const toDateKey = (value) => {
   if (!value) return null;
@@ -7,7 +8,7 @@ const toDateKey = (value) => {
     return match ? match[1] : null;
   }
   if (value instanceof Date && Number.isFinite(value.getTime())) {
-    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+    return formatProjectDateKey(value) || null;
   }
   return null;
 };
@@ -51,8 +52,8 @@ const createResourceDailyCapacityResolver = ({
     if (!resource || !/^\d{4}-\d{2}-\d{2}$/u.test(dateKey)) return 0;
     const calendar = calendarByResourceId.get(resourceId);
     const workingDays = calendar?.workingDays ?? DEFAULT_WORKING_DAYS;
-    const date = new Date(`${dateKey}T00:00:00`);
-    if (!workingDays.includes(date.getDay())) return 0;
+    const date = parseProjectDateKey(dateKey);
+    if (!date || !workingDays.includes(date.getUTCDay())) return 0;
     if ((calendar?.exceptions || []).some((exception) => isDateInsideException(dateKey, exception))) return 0;
 
     const matchedLoad = findEffectiveEntry(loadsByResourceId.get(resourceId) || [], dateKey);

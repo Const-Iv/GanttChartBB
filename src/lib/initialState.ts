@@ -17,10 +17,10 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 import { getReportingPeriodsForYear } from "@/lib/reportingCalendar";
-import { DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZone";
+import { createProjectDate, DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZone";
 
 const HOURS_PER_DAY = 8;
-const REPORTING_YEAR_ANCHOR_DATE = new Date(2026, 3, 1);
+const REPORTING_YEAR_ANCHOR_DATE = createProjectDate(2026, 3, 1);
 export const DEFAULT_WEEKLY_PROJECT_MANAGER_NAME = "";
 
 export const createDefaultWeeklyProfile = (projectStartDate: Date): WeeklyReportProfile => ({

@@ -15,6 +15,12 @@ const parseDateKeyParts = (dateKey: string) => {
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (!year || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const validation = new Date(Date.UTC(year, month - 1, day, 12));
+  if (
+    validation.getUTCFullYear() !== year ||
+    validation.getUTCMonth() !== month - 1 ||
+    validation.getUTCDate() !== day
+  ) return null;
   return { year, month, day };
 };
 
@@ -24,6 +30,7 @@ export const formatProjectDateKey = (
   date: Date,
   offsetMinutes = DEFAULT_PROJECT_REPORTING_UTC_OFFSET_MINUTES
 ) => {
+  if (Number.isNaN(date.getTime())) return "";
   const shifted = new Date(date.getTime() + offsetMinutes * MINUTE_MS);
   const year = shifted.getUTCFullYear();
   const month = padDatePart(shifted.getUTCMonth() + 1);
@@ -33,8 +40,32 @@ export const formatProjectDateKey = (
 
 export const parseProjectDateKey = (dateKey: string) => {
   const parts = parseDateKeyParts(dateKey);
-  if (!parts) return new Date(Date.UTC(1970, 0, 1, 12));
+  if (!parts) return new Date(Number.NaN);
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12));
+};
+
+export const createProjectDate = (year: number, monthIndex: number, day: number) =>
+  new Date(Date.UTC(year, monthIndex, day, 12));
+
+export const normalizeProjectDate = (value: Date | string | number) => {
+  if (typeof value === "string" && isProjectDateKey(value)) return parseProjectDateKey(value);
+  if (typeof value === "string" && DATE_KEY_RE.test(value)) return null;
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parseProjectDateKey(formatProjectDateKey(parsed));
+};
+
+export const addProjectCalendarDays = (value: Date, days: number) => {
+  const normalized = normalizeProjectDate(value);
+  if (!normalized) return null;
+  return new Date(normalized.getTime() + days * 24 * 60 * 60 * 1000);
+};
+
+export const getProjectCalendarDayDiff = (startDate: Date, endDate: Date) => {
+  const start = normalizeProjectDate(startDate);
+  const end = normalizeProjectDate(endDate);
+  if (!start || !end) return 0;
+  return Math.floor((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
 };
 
 export const getProjectDateParts = (date: Date) => {
@@ -78,6 +109,9 @@ export const getProjectDayOfWeekFromDateKey = (dateKey: string) => {
   if (!parts) return null;
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12)).getUTCDay();
 };
+
+export const getProjectCalendarDayOfWeek = (date: Date) =>
+  getProjectDayOfWeekFromDateKey(formatProjectDateKey(date));
 
 export const isProjectWeekendDateKey = (dateKey: string) => {
   const dayOfWeek = getProjectDayOfWeekFromDateKey(dateKey);

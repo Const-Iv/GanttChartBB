@@ -3,11 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PROJECT_REPORTING_TIMEZONE,
   formatProjectDateKey,
+  isProjectDateKey,
   isProjectWeekendDateKey,
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 
 describe("project reporting timezone", () => {
+  it("keeps invalid dates fail-closed", () => {
+    expect(formatProjectDateKey(new Date(Number.NaN))).toBe("");
+  });
+
   it("uses Madagascar as the default project accounting timezone", () => {
     expect(DEFAULT_PROJECT_REPORTING_TIMEZONE).toBe("Indian/Antananarivo");
   });
@@ -27,5 +32,9 @@ describe("project reporting timezone", () => {
   it("checks weekends from the project calendar date", () => {
     expect(isProjectWeekendDateKey("2026-05-02")).toBe(true);
     expect(isProjectWeekendDateKey("2026-05-04")).toBe(false);
+  });
+
+  it("rejects calendar rollovers instead of normalizing them into another day", () => {
+    expect(isProjectDateKey("2026-02-31")).toBe(false);
   });
 });

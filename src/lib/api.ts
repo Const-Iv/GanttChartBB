@@ -39,7 +39,11 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 import type { PersistedProjectViewState } from "@/lib/projectViewState";
-import { DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZone";
+import {
+  DEFAULT_PROJECT_REPORTING_TIMEZONE,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
@@ -274,8 +278,7 @@ type ProjectWorkspacePlanBaselineDto = {
 };
 
 const parseDateKeyString = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
+  return parseProjectDateKey(value);
 };
 
 const toIso = (value?: Date | string | number | null) => {
@@ -288,8 +291,28 @@ const toIso = (value?: Date | string | number | null) => {
         : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
+const toBusinessDateIso = (value?: Date | string | number | null) => {
+  if (!value) return null;
+  const normalized = normalizeProjectDate(
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? parseDateKeyString(value)
+      : value
+  );
+  return normalized?.toISOString() ?? null;
+};
 const fromIso = (value?: string | null) => (value ? new Date(value) : null);
 const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
+const fromBusinessDateIso = (value?: string | null) => {
+  if (!value) return null;
+  const parsed = normalizeProjectDate(value);
+  if (!parsed) throw new RangeError("Invalid business date.");
+  return parsed;
+};
+const fromBusinessDateIsoRequired = (value?: string | null) => {
+  const parsed = value ? normalizeProjectDate(value) : null;
+  if (!parsed) throw new RangeError("Invalid required business date.");
+  return parsed;
+};
 const normalizeSegmentStatus = (value: string | null | undefined): TaskSegment["status"] => {
   if (value === "done" || value === "in-progress") return value;
   return "todo";
@@ -445,47 +468,47 @@ type ProjectChangesDto = {
 
 const serializeTask = (task: Task): TaskDto => ({
   ...task,
-  startDate: toIso(task.startDate),
-  constraintDate: toIso(task.constraintDate ?? null),
-  actualStart: toIso(task.actualStart ?? null),
-  actualFinish: toIso(task.actualFinish ?? null),
-  earlyStart: toIso(task.earlyStart ?? null),
-  earlyFinish: toIso(task.earlyFinish ?? null),
-  lateStart: toIso(task.lateStart ?? null),
-  lateFinish: toIso(task.lateFinish ?? null),
+  startDate: toBusinessDateIso(task.startDate),
+  constraintDate: toBusinessDateIso(task.constraintDate ?? null),
+  actualStart: toBusinessDateIso(task.actualStart ?? null),
+  actualFinish: toBusinessDateIso(task.actualFinish ?? null),
+  earlyStart: toBusinessDateIso(task.earlyStart ?? null),
+  earlyFinish: toBusinessDateIso(task.earlyFinish ?? null),
+  lateStart: toBusinessDateIso(task.lateStart ?? null),
+  lateFinish: toBusinessDateIso(task.lateFinish ?? null),
   segments: task.segments
     ? task.segments.map(segment => ({
         ...segment,
         status: normalizeSegmentStatus(segment.status),
-        startDate: toIso(segment.startDate),
+        startDate: toBusinessDateIso(segment.startDate),
       }))
     : undefined,
 });
 
 const serializeResourceRate = (entry: ResourceRateEntry): ResourceRateEntryDto => ({
   ...entry,
-  effectiveDate: toIso(entry.effectiveDate),
+  effectiveDate: toBusinessDateIso(entry.effectiveDate),
 });
 
 const serializeResourceLoad = (entry: ResourceLoadEntry): ResourceLoadEntryDto => ({
   ...entry,
-  effectiveDate: toIso(entry.effectiveDate),
+  effectiveDate: toBusinessDateIso(entry.effectiveDate),
 });
 
 const serializeResourcePayment = (payment: ResourcePayment): ResourcePaymentDto => ({
   ...payment,
-  date: toIso(payment.date),
+  date: toBusinessDateIso(payment.date),
 });
 
 const serializeServiceExpense = (expense: ServiceExpense): ServiceExpenseDto => ({
   ...expense,
-  date: toIso(expense.date),
+  date: toBusinessDateIso(expense.date),
 });
 
 const serializeCalendarException = (exception: ResourceCalendar["exceptions"][number]): CalendarExceptionDto => ({
   ...exception,
-  startDate: toIso(exception.startDate),
-  endDate: toIso(exception.endDate),
+  startDate: toBusinessDateIso(exception.startDate),
+  endDate: toBusinessDateIso(exception.endDate),
 });
 
 const serializeResourceCalendar = (calendar: ResourceCalendar): ResourceCalendarDto => ({
@@ -495,8 +518,8 @@ const serializeResourceCalendar = (calendar: ResourceCalendar): ResourceCalendar
 
 const serializeReportingPeriod = (period: ReportingPeriod): ReportingPeriodDto => ({
   ...period,
-  startDate: toIso(period.startDate),
-  endDate: toIso(period.endDate),
+  startDate: toBusinessDateIso(period.startDate),
+  endDate: toBusinessDateIso(period.endDate),
 });
 
 const serializeWeeklyReportProfile = (
@@ -505,8 +528,8 @@ const serializeWeeklyReportProfile = (
   if (!profile) return null;
   return {
     ...profile,
-    kickoffDate: toIso(profile.kickoffDate),
-    deadlineDate: toIso(profile.deadlineDate),
+    kickoffDate: toBusinessDateIso(profile.kickoffDate),
+    deadlineDate: toBusinessDateIso(profile.deadlineDate),
   };
 };
 
@@ -517,17 +540,17 @@ const serializeWeeklyComputedSnapshot = (
   return {
     ...snapshot,
     lineFacts: Array.isArray(snapshot.lineFacts) ? snapshot.lineFacts : [],
-    rangeStartDate: toIso(snapshot.rangeStartDate),
-    rangeEndDate: toIso(snapshot.rangeEndDate),
-    kickoffDate: toIso(snapshot.kickoffDate),
-    deadlineDate: toIso(snapshot.deadlineDate),
+    rangeStartDate: toBusinessDateIso(snapshot.rangeStartDate),
+    rangeEndDate: toBusinessDateIso(snapshot.rangeEndDate),
+    kickoffDate: toBusinessDateIso(snapshot.kickoffDate),
+    deadlineDate: toBusinessDateIso(snapshot.deadlineDate),
   };
 };
 
 const serializeWeeklyHistoryEntry = (entry: WeeklyReportHistoryEntry): WeeklyReportHistoryEntryDto => ({
   ...entry,
-  rangeStartDate: toIso(entry.rangeStartDate),
-  rangeEndDate: toIso(entry.rangeEndDate),
+  rangeStartDate: toBusinessDateIso(entry.rangeStartDate),
+  rangeEndDate: toBusinessDateIso(entry.rangeEndDate),
   generatedAt: toIso(entry.generatedAt),
   updatedAt: toIso(entry.updatedAt),
   snapshot: serializeWeeklyComputedSnapshot(entry.snapshot),
@@ -559,7 +582,7 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   weeklyProfile: serializeWeeklyReportProfile(snapshot.weeklyProfile),
   weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(serializeWeeklyHistoryEntry),
   weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
-  projectStartDate: toIso(snapshot.projectStartDate),
+  projectStartDate: toBusinessDateIso(snapshot.projectStartDate),
   projectName: snapshot.projectName,
   reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
 });
@@ -570,8 +593,8 @@ const deserializeWeeklyReportProfile = (
   if (!profile) return null;
   return {
     ...profile,
-    kickoffDate: fromIso(profile.kickoffDate),
-    deadlineDate: fromIso(profile.deadlineDate),
+    kickoffDate: fromBusinessDateIso(profile.kickoffDate),
+    deadlineDate: fromBusinessDateIso(profile.deadlineDate),
   };
 };
 
@@ -582,10 +605,10 @@ const deserializeWeeklyComputedSnapshot = (
   return {
     ...snapshot,
     lineFacts: Array.isArray(snapshot.lineFacts) ? snapshot.lineFacts : [],
-    rangeStartDate: fromIsoRequired(snapshot.rangeStartDate),
-    rangeEndDate: fromIsoRequired(snapshot.rangeEndDate),
-    kickoffDate: fromIso(snapshot.kickoffDate),
-    deadlineDate: fromIso(snapshot.deadlineDate),
+    rangeStartDate: fromBusinessDateIsoRequired(snapshot.rangeStartDate),
+    rangeEndDate: fromBusinessDateIsoRequired(snapshot.rangeEndDate),
+    kickoffDate: fromBusinessDateIso(snapshot.kickoffDate),
+    deadlineDate: fromBusinessDateIso(snapshot.deadlineDate),
   };
 };
 
@@ -593,8 +616,8 @@ const deserializeWeeklyHistoryEntry = (
   entry: WeeklyReportHistoryEntryDto
 ): WeeklyReportHistoryEntry => ({
   ...entry,
-  rangeStartDate: fromIsoRequired(entry.rangeStartDate),
-  rangeEndDate: fromIsoRequired(entry.rangeEndDate),
+  rangeStartDate: fromBusinessDateIsoRequired(entry.rangeStartDate),
+  rangeEndDate: fromBusinessDateIsoRequired(entry.rangeEndDate),
   generatedAt: fromIsoRequired(entry.generatedAt),
   updatedAt: fromIsoRequired(entry.updatedAt),
   snapshot: deserializeWeeklyComputedSnapshot(entry.snapshot),
@@ -603,19 +626,19 @@ const deserializeWeeklyHistoryEntry = (
 export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
   tasksData: snapshot.tasksData.map(task => ({
     ...task,
-    startDate: fromIsoRequired(task.startDate),
-    constraintDate: fromIso(task.constraintDate ?? null),
-    actualStart: fromIso(task.actualStart ?? null),
-    actualFinish: fromIso(task.actualFinish ?? null),
-    earlyStart: fromIso(task.earlyStart ?? null) ?? undefined,
-    earlyFinish: fromIso(task.earlyFinish ?? null) ?? undefined,
-    lateStart: fromIso(task.lateStart ?? null) ?? undefined,
-    lateFinish: fromIso(task.lateFinish ?? null) ?? undefined,
+    startDate: fromBusinessDateIsoRequired(task.startDate),
+    constraintDate: fromBusinessDateIso(task.constraintDate ?? null),
+    actualStart: fromBusinessDateIso(task.actualStart ?? null),
+    actualFinish: fromBusinessDateIso(task.actualFinish ?? null),
+    earlyStart: fromBusinessDateIso(task.earlyStart ?? null) ?? undefined,
+    earlyFinish: fromBusinessDateIso(task.earlyFinish ?? null) ?? undefined,
+    lateStart: fromBusinessDateIso(task.lateStart ?? null) ?? undefined,
+    lateFinish: fromBusinessDateIso(task.lateFinish ?? null) ?? undefined,
     segments: task.segments
       ? task.segments.map(segment => ({
           ...segment,
           status: normalizeSegmentStatus(segment.status),
-          startDate: fromIsoRequired(segment.startDate),
+          startDate: fromBusinessDateIsoRequired(segment.startDate),
         }))
       : undefined,
   })),
@@ -627,15 +650,15 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   resources: snapshot.resources,
   resourceRates: (snapshot.resourceRates || []).map(entry => ({
     ...entry,
-    effectiveDate: fromIsoRequired(entry.effectiveDate),
+    effectiveDate: fromBusinessDateIsoRequired(entry.effectiveDate),
   })),
   resourceLoads: (snapshot.resourceLoads || []).map(entry => ({
     ...entry,
-    effectiveDate: fromIsoRequired(entry.effectiveDate),
+    effectiveDate: fromBusinessDateIsoRequired(entry.effectiveDate),
   })),
   resourcePayments: (snapshot.resourcePayments || []).map(payment => ({
     ...payment,
-    date: fromIsoRequired(payment.date),
+    date: fromBusinessDateIsoRequired(payment.date),
   })),
   importHistory: (snapshot.importHistory ?? []).map(entry => ({
     ...entry,
@@ -645,42 +668,42 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   })),
   serviceExpenses: (snapshot.serviceExpenses || []).map(expense => ({
     ...expense,
-    date: fromIsoRequired(expense.date),
+    date: fromBusinessDateIsoRequired(expense.date),
   })),
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
     ...calendar,
     exceptions: calendar.exceptions.map(exception => ({
       ...exception,
-      startDate: fromIsoRequired(exception.startDate),
-      endDate: fromIsoRequired(exception.endDate),
+      startDate: fromBusinessDateIsoRequired(exception.startDate),
+      endDate: fromBusinessDateIsoRequired(exception.endDate),
     })),
   })),
   reportingPeriods: (snapshot.reportingPeriods || []).map(period => ({
     ...period,
-    startDate: fromIsoRequired(period.startDate),
-    endDate: fromIsoRequired(period.endDate),
+    startDate: fromBusinessDateIsoRequired(period.startDate),
+    endDate: fromBusinessDateIsoRequired(period.endDate),
   })),
   weeklyProfile: deserializeWeeklyReportProfile(snapshot.weeklyProfile),
   weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(deserializeWeeklyHistoryEntry),
   weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
-  projectStartDate: fromIsoRequired(snapshot.projectStartDate),
+  projectStartDate: fromBusinessDateIsoRequired(snapshot.projectStartDate),
   projectName: snapshot.projectName,
   reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
 });
 
 const deserializePeriodPlanRange = (range: PeriodPlanRangeDto): PeriodPlanRange => ({
   ...range,
-  startDate: fromIsoRequired(range.startDate),
-  endDate: fromIsoRequired(range.endDate),
+  startDate: fromBusinessDateIsoRequired(range.startDate),
+  endDate: fromBusinessDateIsoRequired(range.endDate),
 });
 
 const deserializePeriodPlanVersionSummary = (
   item: PeriodPlanVersionSummaryDto
 ): PeriodPlanVersionSummary => ({
   ...item,
-  startDate: fromIsoRequired(item.startDate),
-  endDate: fromIsoRequired(item.endDate),
+  startDate: fromBusinessDateIsoRequired(item.startDate),
+  endDate: fromBusinessDateIsoRequired(item.endDate),
   createdAt: fromIsoRequired(item.createdAt),
   updatedAt: fromIsoRequired(item.updatedAt),
   publishedAt: fromIso(item.publishedAt),
@@ -715,7 +738,7 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
   write: input.write ?? { changeId: createProjectChangeId() },
   project: {
     name: input.project.name,
-    startDate: toIso(input.project.startDate),
+    startDate: toBusinessDateIso(input.project.startDate),
     ...(input.project.viewState !== undefined ? { viewState: input.project.viewState } : {}),
   },
   changes: {
@@ -770,6 +793,11 @@ export type ProjectWriteAcknowledgment = {
   projectRevision: number;
   viewRevision: number;
   replayed?: boolean;
+};
+
+export type ProjectWriteBaseRevisions = {
+  baseProjectRevision: number;
+  baseViewRevision: number;
 };
 
 export class ProjectWriteError extends Error {
@@ -848,6 +876,10 @@ export type CreateSavedStateResult = {
   item: SavedStateSummary;
   replacedItem: SavedStateSummary | null;
   policy: SavedStatePolicy;
+};
+
+export type CaptureSavedStateResult = CreateSavedStateResult & {
+  acknowledgment: ProjectWriteAcknowledgment;
 };
 
 export class SavedStateClientError extends Error {
@@ -1265,6 +1297,24 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectState
   }
 };
 
+export const loadProjectRevision = async (projectId?: string): Promise<ProjectStateBundle["revision"] | null> => {
+  try {
+    const response = await fetchWithSession(buildProjectUrl("/api/state/revision", projectId));
+    if (!response.ok) return null;
+    const payload = await response.json() as { revision?: Partial<ProjectStateBundle["revision"]> };
+    const revision = payload.revision;
+    if (!revision || !Number.isInteger(revision.projectRevision)) return null;
+    return {
+      projectRevision: Number(revision.projectRevision),
+      viewRevision: Number.isInteger(revision.viewRevision) ? Number(revision.viewRevision) : 0,
+      updatedAt: typeof revision.updatedAt === "string" ? revision.updatedAt : null,
+      viewUpdatedAt: typeof revision.viewUpdatedAt === "string" ? revision.viewUpdatedAt : null,
+    };
+  } catch {
+    return null;
+  }
+};
+
 export const saveProjectChanges = async (
   changes: ProjectChangesInput,
   projectId?: string
@@ -1323,6 +1373,34 @@ export const saveProjectState = async (
   return parseProjectWriteAcknowledgment(response, changeId);
 };
 
+export const buildCurrentProjectWorkspaceDocument = async (
+  snapshot: ProjectSnapshot,
+  viewState: PersistedProjectViewState | null = null,
+  projectId?: string,
+): Promise<Record<string, unknown>> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/state/workspace", projectId));
+  if (!response.ok) {
+    throw new ProjectWriteError(
+      await readApiErrorMessage(response, "Не удалось подготовить локальную копию проекта."),
+      response.status,
+      "PROJECT_WORKSPACE_EXPORT_FAILED",
+    );
+  }
+  const payload = await response.json();
+  if (!payload || typeof payload !== "object" || payload.version !== 3) {
+    throw new ProjectWriteError(
+      "Не удалось подготовить локальную копию: backend вернул неполный workspace.",
+      response.status,
+      "PROJECT_WORKSPACE_EXPORT_INVALID",
+    );
+  }
+  return {
+    ...payload,
+    state: serializeSnapshot(snapshot),
+    viewState,
+  };
+};
+
 export const listProjects = async (): Promise<ProjectSummary[]> => {
   try {
     const response = await fetchWithSession(buildGlobalUrl("/api/projects"));
@@ -1346,7 +1424,7 @@ export const createProject = async (input: CreateProjectInput): Promise<ProjectS
       body: JSON.stringify({
         id: input.id,
         name: input.name,
-        startDate: toIso(input.startDate),
+        startDate: toBusinessDateIso(input.startDate),
       }),
     });
     if (!response.ok) return null;
@@ -1445,6 +1523,34 @@ const normalizeSavedStatePolicy = (policy: Partial<SavedStatePolicy> | null | un
   ...(policy || {}),
 });
 
+const isSavedStateSummaryPayload = (value: unknown): value is SavedStateSummary => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Partial<SavedStateSummary>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.name === "string" &&
+    typeof item.createdAt === "string" &&
+    typeof item.isPinned === "boolean" &&
+    (typeof item.pinnedAt === "string" || item.pinnedAt === null)
+  );
+};
+
+const isSavedStatePolicyPayload = (value: unknown): value is SavedStatePolicy => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const policy = value as Partial<SavedStatePolicy>;
+  return (
+    (policy.status === "active" || policy.status === "retention_pending") &&
+    (typeof policy.enabledAt === "string" || policy.enabledAt === null) &&
+    [
+      policy.ordinaryLimit,
+      policy.pinnedLimit,
+      policy.ordinaryCount,
+      policy.pinnedCount,
+      policy.totalCount,
+    ].every(count => Number.isInteger(count) && Number(count) >= 0)
+  );
+};
+
 export const listSavedStates = async (projectId?: string): Promise<SavedStateCatalog> => {
   try {
     const response = await fetchWithSession(buildProjectUrl("/api/saves", projectId));
@@ -1496,6 +1602,69 @@ export const createSavedState = async (
     return {
       ...responsePayload,
       policy: normalizeSavedStatePolicy(responsePayload.policy),
+    };
+  } catch (error) {
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось сохранить состояние проекта.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
+  }
+};
+
+export const captureSavedState = async (
+  name: string,
+  snapshot: ProjectSnapshot,
+  viewState: PersistedProjectViewState | null,
+  baseRevisions: ProjectWriteBaseRevisions,
+  projectId?: string,
+): Promise<CaptureSavedStateResult> => {
+  const changeId = createProjectChangeId();
+  try {
+    const response = await fetchWithSession(buildProjectUrl("/api/saves/capture", projectId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        state: serializeSnapshot(snapshot),
+        viewState,
+        write: { changeId, ...baseRevisions },
+      }),
+    });
+    const payload = await readSavedStateResponse<CaptureSavedStateResult>(
+      response,
+      "Не удалось сохранить состояние проекта.",
+    );
+    const acknowledgment = payload.acknowledgment;
+    if (
+      acknowledgment?.ok !== true ||
+      acknowledgment.changeId !== changeId ||
+      acknowledgment.applied !== true ||
+      !Number.isInteger(acknowledgment.projectRevision) ||
+      !Number.isInteger(acknowledgment.viewRevision)
+    ) {
+      throw new SavedStateClientError(
+        "Сервер вернул некорректное подтверждение сохранения.",
+        response.status,
+        "INVALID_WRITE_ACK",
+      );
+    }
+    if (
+      !isSavedStateSummaryPayload(payload.item) ||
+      !(payload.replacedItem === null || isSavedStateSummaryPayload(payload.replacedItem)) ||
+      !isSavedStatePolicyPayload(payload.policy)
+    ) {
+      throw new SavedStateClientError(
+        "Сервер вернул неполный результат сохранения.",
+        response.status,
+        "SAVED_STATE_INVALID_RESPONSE",
+      );
+    }
+    return {
+      ...payload,
+      acknowledgment,
+      policy: normalizeSavedStatePolicy(payload.policy),
     };
   } catch (error) {
     if (error instanceof SavedStateClientError) throw error;
@@ -1574,19 +1743,88 @@ export const deleteSavedState = async (
   }
 };
 
+const isSavedWorkspacePayload = (value: unknown): value is Record<string, unknown> => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  if (
+    (record.version === 2 || record.version === 3) &&
+    record.state !== null &&
+    typeof record.state === "object" &&
+    !Array.isArray(record.state)
+  ) {
+    return true;
+  }
+  return (
+    typeof record.projectName === "string" &&
+    (Array.isArray(record.tasksData) || Array.isArray(record.groups))
+  );
+};
+
+export const buildSavedStateDownloadUrl = (id: string, projectId?: string): string =>
+  buildProjectUrl(`/api/saves/${encodeURIComponent(id)}/download`, projectId);
+
+export const preflightSavedStateDownload = async (
+  id: string,
+  projectId?: string,
+): Promise<void> => {
+  try {
+    const response = await fetchWithSession(buildSavedStateDownloadUrl(id, projectId), {
+      method: "HEAD",
+    });
+    if (response.ok) return;
+    const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    const responseCode = response.headers.get("x-saved-state-error-code");
+    throw new SavedStateClientError(
+      typeof payload?.error === "string"
+        ? payload.error
+        : response.status === 404
+          ? "Сохранение не найдено. Обновите список и повторите попытку."
+          : "Не удалось подготовить скачивание сохранения.",
+      response.status,
+      typeof payload?.code === "string"
+        ? payload.code
+        : responseCode || "SAVED_STATE_DOWNLOAD_FAILED",
+    );
+  } catch (error) {
+    if (error instanceof SavedStateClientError) throw error;
+    throw new SavedStateClientError(
+      "Не удалось подготовить скачивание сохранения.",
+      0,
+      "SAVED_STATE_NETWORK_ERROR",
+    );
+  }
+};
+
 export const loadSavedState = async (id: string, projectId?: string): Promise<unknown> => {
   try {
     const response = await fetchWithSession(
-      buildProjectUrl(`/api/saves/${encodeURIComponent(id)}`, projectId),
+      buildProjectUrl(`/api/saves/${encodeURIComponent(id)}/workspace`, projectId),
     );
-    const payload = await readSavedStateResponse<{ payload?: unknown; state?: unknown }>(
-      response,
-      "Не удалось загрузить сохранение.",
-    );
-    const savedState = payload.payload ?? payload.state;
-    if (savedState === null || savedState === undefined) {
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
       throw new SavedStateClientError(
-        "Сервер вернул неполное сохранение.",
+        typeof payload?.error === "string" ? payload.error : "Не удалось загрузить сохранение.",
+        response.status,
+        typeof payload?.code === "string" ? payload.code : "SAVED_STATE_WRITE_FAILED",
+        payload?.details && typeof payload.details === "object"
+          ? payload.details as Record<string, unknown>
+          : null,
+      );
+    }
+    const text = await response.text();
+    let savedState: unknown;
+    try {
+      savedState = JSON.parse(text);
+    } catch {
+      throw new SavedStateClientError(
+        "Сохранение повреждено и не может быть загружено.",
+        response.status,
+        "SAVED_STATE_PAYLOAD_INVALID",
+      );
+    }
+    if (!isSavedWorkspacePayload(savedState)) {
+      throw new SavedStateClientError(
+        "Сервер вернул некорректное сохранение.",
         response.status,
         "SAVED_STATE_INVALID_RESPONSE",
       );
@@ -1674,7 +1912,7 @@ const requestProjectWorkspaceImport = async ({
       "X-Workspace-Import-Mode": mode,
     });
     if (sourceHash) headers.set("X-Workspace-Source-Sha256", sourceHash);
-    const response = await fetch(buildProjectUrl("/api/workspace-import", projectId), {
+    const response = await fetchWithSession(buildProjectUrl("/api/workspace-import", projectId), {
       method: "POST",
       headers,
       body: text,
@@ -2141,7 +2379,7 @@ export type ScenarioSummary = {
 
 const deserializeScenario = (dto: ScenarioDto): Scenario => ({
   ...dto,
-  startDate: fromIso(dto.startDate),
+  startDate: fromBusinessDateIso(dto.startDate),
   createdAt: new Date(dto.createdAt),
   // catalog игнорируется - сценарии используют каталог проекта
   calculatedSchedule: dto.calculatedSchedule ?? null,
@@ -2269,7 +2507,7 @@ export const createScenario = async (
       body: JSON.stringify({
         name,
         lines,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         catalog: null,
         calculatedSchedule,
         planningConstraint,
@@ -2284,7 +2522,7 @@ export const createScenario = async (
         id,
         name,
         createdAt,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule,
@@ -2295,7 +2533,7 @@ export const createScenario = async (
         id,
         name: getLocalScenarioDraftName(name),
         createdAt,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         lines,
         catalog: null,
         calculatedSchedule,
@@ -2314,7 +2552,7 @@ export const createScenario = async (
         id,
         name,
         createdAt,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule,
@@ -2325,7 +2563,7 @@ export const createScenario = async (
         id,
         name: getLocalScenarioDraftName(name),
         createdAt,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         lines,
         catalog: null,
         calculatedSchedule,
@@ -2357,7 +2595,7 @@ export const updateScenario = async (
       body: JSON.stringify({
         name,
         lines,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         catalog: null,
         calculatedSchedule,
         planningConstraint,
@@ -2371,7 +2609,7 @@ export const updateScenario = async (
       const updated: ScenarioStored = {
         ...existing,
         name,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule: calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule,
@@ -2401,7 +2639,7 @@ export const updateScenario = async (
       const updated: ScenarioStored = {
         ...existing,
         name,
-        startDate: toIso(startDate),
+        startDate: toBusinessDateIso(startDate),
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule: calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule,

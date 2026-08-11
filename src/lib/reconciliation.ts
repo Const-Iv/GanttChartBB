@@ -1,25 +1,23 @@
 import type { ProjectSnapshot, ReportingPeriod, ServiceExpenseKind, Task } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  getProjectCalendarDayOfWeek,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
+import {
   collectActualAssignmentPoints,
   collectPlannedAssignmentPoints,
   type AssignmentPoint,
 } from "@/lib/reports/periodReports";
 
-const formatDateKey = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+const formatDateKey = formatProjectDateKey;
 
-const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-};
+const parseDateKey = parseProjectDateKey;
 
 const isWorkingDayDefault = (date: Date) => {
-  const day = date.getDay(); // 0..6
+  const day = getProjectCalendarDayOfWeek(date);
   return day !== 0 && day !== 6;
 };
 
@@ -85,7 +83,7 @@ const computeFinishDate = (task: Task) => {
   const breakSet = new Set((task.breakDates || []).map(String));
   const manualSet = new Set((task.manualWorkingDates || []).map(String));
   let remaining = duration;
-  const cursor = new Date(start);
+  let cursor = new Date(start);
   let safety = 0;
   const maxIterations = 20000;
   let lastWorking: Date | null = null;
@@ -100,7 +98,7 @@ const computeFinishDate = (task: Task) => {
       remaining -= 1;
       lastWorking = new Date(cursor);
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addProjectCalendarDays(cursor, 1) ?? cursor;
   }
 
   return lastWorking;

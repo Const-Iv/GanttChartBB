@@ -1,5 +1,9 @@
 import { resolveReportingPeriodByIdOrDate } from "@/lib/reportingCalendar";
 import { formatDateKey } from "@/lib/schedule/dates";
+import {
+  formatProjectShortDateWithYear,
+  normalizeProjectDate,
+} from "@/lib/schedule/projectTimeZone";
 import type { PeriodPlanKind, PeriodPlanRange, PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
 
 const getTimestamp = (value: Date | null) => {
@@ -11,14 +15,9 @@ const getTimestamp = (value: Date | null) => {
 const isValidDate = (value: Date | null | undefined): value is Date =>
   value instanceof Date && Number.isFinite(value.getTime());
 
-const formatShortDate = (value: Date) => {
-  const day = String(value.getDate()).padStart(2, "0");
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const year = String(value.getFullYear()).slice(-2);
-  return `${day}.${month}.${year}`;
-};
+const formatShortDate = formatProjectShortDateWithYear;
 
-const normalizeRangeDate = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate());
+const normalizeRangeDate = (value: Date) => normalizeProjectDate(value) ?? value;
 
 const buildTeamPlanLabel = (kind: PeriodPlanKind, startDate: Date, endDate: Date, fallbackLabel?: string) => {
   if (kind === "day") return `Daily План ${formatShortDate(startDate)}`;

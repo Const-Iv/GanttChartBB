@@ -15,7 +15,6 @@ import {
   GripVertical,
   Filter,
   Save,
-  Pin,
 } from "lucide-react";
 import {
   useState,
@@ -34,6 +33,8 @@ import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
+import SavedStatesDialogController from "@/app/_components/SavedStatesDialogController";
+import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
@@ -63,6 +64,7 @@ import type {
   ReportingPeriodKind,
   Role,
   ProjectRollup,
+  PmKpiResponse,
   ServiceExpense,
   ServiceExpenseKind,
   Task,
@@ -91,23 +93,17 @@ import {
   createReportingPeriods,
 } from "@/lib/initialState";
 import {
-  createSavedState,
-  deleteSavedState,
   createPlanBaseline,
-  listSavedStates,
+  buildCurrentProjectWorkspaceDocument,
   listPlanBaselines,
+  loadProjectRevision,
   loadProjectState,
   loadResourceSafetyPreflight,
   loadPlanBaseline,
-  loadPeriodPlanVersion,
-  loadSavedState,
   applyPreflightedProjectWorkspaceText,
-  preflightProjectWorkspaceText,
   restoreProjectWorkspace,
   saveProjectChanges,
-  saveProjectState,
   ProjectWriteError,
-  listPeriodPlanVersions,
   createPeriodPlanSnapshotVersion,
   listScenarios,
   getScenario,
@@ -116,8 +112,7 @@ import {
   deleteScenario,
   cloneScenario,
   listProjects,
-  setSavedStatePin,
-  SavedStateClientError,
+  loadPmKpi,
 } from "@/lib/api";
 import type {
   AssignmentKey,
@@ -126,10 +121,9 @@ import type {
   ProjectImportOperation,
   ProjectResourceOperation,
   ProjectSummary,
+  ProjectWriteAcknowledgment,
   ResourceDeletePreflight,
   ResourceMergePreflight,
-  SavedStatePolicy,
-  SavedStateSummary,
   ScenarioSummary,
 } from "@/lib/api";
 import taskGroupMap from "@/lib/taskGroupMap.json";
@@ -143,6 +137,7 @@ import {
 import {
   buildCanonicalBudgetActualSummary,
   collectBudgetActualFactDiagnostics,
+  getCountableActualDailyEntries,
   getAssignmentActualCost as getAssignmentActualCostModel,
   getAssignmentActualHours as getAssignmentActualHoursModel,
 } from "@/lib/budget/actualHours";
@@ -226,6 +221,7 @@ import {
   startProjectCalculation,
   type ProjectCalculationState,
 } from "@/lib/calculation/projectCalculationState";
+import { resolveProjectDataFreshness } from "@/lib/calculation/projectDataFreshness";
 import {
   isTaskCanonicalScheduleConsistent,
   syncTaskToCanonicalSchedule,
@@ -238,10 +234,10 @@ import {
   buildEpicProgressRollup,
   buildGroupProgressRollup,
   buildProjectProgressDelta,
-  buildProjectProgressRollup,
   calculateCalendarElapsedPercent,
   type ProgressRollup,
 } from "@/lib/progress/projectProgress";
+import { resolveTrustedProjectProgress } from "@/lib/progress/trustedProjectProgress";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import {
   calculateScenarioScheduleIteratively,
@@ -321,6 +317,8 @@ import {
   normalizeGanttTaskNameWidth,
   normalizePersistedProjectViewState,
   reconcilePersistedProjectViewReferences,
+  serializeProjectGroupBusinessState,
+  serializeProjectTaskBusinessState,
   type GanttPresentationMode,
   type GanttTimelineScale,
   type PersistedProjectViewState,
@@ -357,7 +355,6 @@ import {
   type TimeDoctorConnectionStatus,
 } from "@/lib/timeDoctorConnection";
 import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
-import { buildSavedStateName } from "@/lib/savedStateName";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -377,12 +374,17 @@ import {
 } from "@/lib/schedule/dates";
 import {
   DEFAULT_PROJECT_REPORTING_TIMEZONE,
+  createProjectDate,
   formatProjectDateInput,
   formatProjectDateTimeStamp,
   formatProjectLongDate,
   formatProjectShortDate,
   formatProjectShortDateWithYear,
+  getProjectCalendarDayDiff,
+  getProjectCalendarDayOfWeek,
+  getProjectDateParts,
   isProjectWeekendDateKey,
+  normalizeProjectDate,
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import { buildProjectToTodayInterval } from "@/lib/teamInterval";
@@ -712,43 +714,6 @@ type AppTab = HistoryTab;
 
 type WorkspaceSaveStatus = "saved" | "dirty" | "saving" | "error" | "conflict";
 
-type SavedStateBoundaryPrompt =
-  | {
-      kind: "replace-oldest-pin";
-      target: SavedStateSummary;
-      candidate: SavedStateSummary;
-    }
-  | {
-      kind: "unpin-delete-oldest";
-      target: SavedStateSummary;
-      candidate: SavedStateSummary;
-    }
-  | {
-      kind: "delete";
-      target: SavedStateSummary;
-    };
-
-const DEFAULT_SAVED_STATE_POLICY: SavedStatePolicy = {
-  status: "retention_pending",
-  enabledAt: null,
-  ordinaryLimit: 20,
-  pinnedLimit: 10,
-  ordinaryCount: 0,
-  pinnedCount: 0,
-  totalCount: 0,
-};
-
-const isSavedStateSummary = (value: unknown): value is SavedStateSummary => {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<SavedStateSummary>;
-  return (
-    typeof candidate.id === "string" &&
-    typeof candidate.name === "string" &&
-    typeof candidate.createdAt === "string" &&
-    typeof candidate.isPinned === "boolean"
-  );
-};
-
 const createAutosaveChangeId = () =>
   globalThis.crypto?.randomUUID?.() ?? `autosave-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -923,8 +888,7 @@ const createEmptyPaymentReconciliationSummary = (): PaymentReconciliationSummary
 
 const createDefaultBudgetComparisonDate = () => {
   const date = normalizeToLocalMidnight(new Date());
-  date.setDate(date.getDate() - 1);
-  return date;
+  return new Date(date.getTime() - DAY_MS);
 };
 
 type ScenarioOptimizerDialogState = {
@@ -1332,7 +1296,7 @@ const collectWeekendKeysForDuration = (
       }
       workingCount += 1;
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
     safety += 1;
   }
   return weekendKeys;
@@ -1808,6 +1772,7 @@ function ProjectApp() {
   const [workspaceSaveError, setWorkspaceSaveError] = useState<string | null>(null);
   const [isProjectArchived, setIsProjectArchived] = useState(false);
   const [snapshotRevision, setSnapshotRevision] = useState(0);
+  const [projectPmKpi, setProjectPmKpi] = useState<PmKpiResponse | null>(null);
 
   const hasLoadedRemoteStateRef = useRef(false);
   const canPersistWorkspaceRef = useRef(false);
@@ -1861,20 +1826,9 @@ function ProjectApp() {
     createProjectCalculationState<ProjectCalculationSnapshot>()
   );
 
-  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
-  const [loadDialogOpen, setLoadDialogOpen] = useState(false);
   const [newDialogOpen, setNewDialogOpen] = useState(false);
   const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
-  const [saveNameDraft, setSaveNameDraft] = useState("");
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
-  const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
-  const [savedStatePolicy, setSavedStatePolicy] = useState<SavedStatePolicy>(DEFAULT_SAVED_STATE_POLICY);
-  const [savedStateFeedback, setSavedStateFeedback] = useState<{
-    kind: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [savedStateBoundaryPrompt, setSavedStateBoundaryPrompt] = useState<SavedStateBoundaryPrompt | null>(null);
-  const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
   // Plan baselines (Plan-vs-Fact)
   const [planBaselines, setPlanBaselines] = useState<PlanBaselineSummary[]>([]);
   const [planBaselinesCatalogLoaded, setPlanBaselinesCatalogLoaded] = useState(false);
@@ -2248,18 +2202,6 @@ function ProjectApp() {
     isProjectArchivedRef.current = isProjectArchived;
   }, [isProjectArchived]);
 
-
-  const [loadFileError, setLoadFileError] = useState<string | null>(null);
-  const [pendingLoadAction, setPendingLoadAction] = useState<{
-    payload: unknown;
-    label: string;
-    importedFile?: {
-      text: string;
-      sourceHash: string;
-      sizeBytes: number;
-    };
-  } | null>(null);
-  const [pendingLoadError, setPendingLoadError] = useState<string | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
   const [timeDoctorImportParsing, setTimeDoctorImportParsing] = useState(false);
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
@@ -2329,7 +2271,6 @@ function ProjectApp() {
   const timeDoctorCatalogRequestIdRef = useRef(0);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const paymentApplyButtonRef = useRef<HTMLButtonElement | null>(null);
-  const loadFileInputRef = useRef<HTMLInputElement | null>(null);
   const resourceSafetyCancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
   const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{
@@ -3120,9 +3061,13 @@ function ProjectApp() {
     (snapshot: ProjectSnapshot) => {
       const previous = previousEntitiesRef.current;
       previous.tasks.clear();
-      snapshot.tasksData.forEach(task => previous.tasks.set(task.id, serializeForDiff(task)));
+      snapshot.tasksData.forEach(task =>
+        previous.tasks.set(task.id, serializeProjectTaskBusinessState(task))
+      );
       previous.groups.clear();
-      snapshot.groups.forEach(group => previous.groups.set(group.id, serializeForDiff(group)));
+      snapshot.groups.forEach(group =>
+        previous.groups.set(group.id, serializeProjectGroupBusinessState(group))
+      );
       previous.roles.clear();
       snapshot.roles.forEach((role, index) => previous.roles.set(role.id, serializeForDiff({ ...role, sortOrder: index })));
       previous.taskTypes.clear();
@@ -3659,9 +3604,10 @@ function ProjectApp() {
       items: T[],
       previousMap: Map<string, string>,
       getKey: (item: T) => string,
-      mapDeleteKey: (key: string) => D
+      mapDeleteKey: (key: string) => D,
+      serialize: (item: T) => string = serializeForDiff
     ) {
-      const { upsert, deletions } = computeDiff(items, previousMap, getKey, mapDeleteKey, serializeForDiff);
+      const { upsert, deletions } = computeDiff(items, previousMap, getKey, mapDeleteKey, serialize);
       if (upsert.length || deletions.length) {
         appendEntityChanges(key, { upsert, delete: deletions });
       }
@@ -3679,7 +3625,8 @@ function ProjectApp() {
           tasksData,
           previousEntitiesRef.current.tasks,
           task => task.id,
-          key => key
+          key => key,
+          serializeProjectTaskBusinessState
         ),
       () =>
         enqueueAutosaveEntityDiff(
@@ -3687,7 +3634,8 @@ function ProjectApp() {
           groups,
           previousEntitiesRef.current.groups,
           group => group.id,
-          key => key
+          key => key,
+          serializeProjectGroupBusinessState
         ),
       () =>
         enqueueAutosaveEntityDiff(
@@ -4037,21 +3985,6 @@ function ProjectApp() {
     if (byFirstName !== 0) return byFirstName;
     return left.id.localeCompare(right.id, "ru", { sensitivity: "base" });
   };
-
-  const refreshSavedStates = useCallback(async () => {
-    try {
-      const catalog = await listSavedStates(projectId);
-      setSavedStates(catalog.items);
-      setSavedStatePolicy(catalog.policy);
-      return catalog;
-    } catch (error) {
-      setSavedStateFeedback({
-        kind: "error",
-        message: error instanceof Error ? error.message : "Не удалось загрузить список сохранений.",
-      });
-      return null;
-    }
-  }, [projectId]);
 
   const refreshPlanBaselines = useCallback(async () => {
     const items = await listPlanBaselines(projectId);
@@ -6473,27 +6406,6 @@ function ProjectApp() {
   };
 
 
-  const openSaveDialog = () => {
-    void runWithBusy("header-open-save-dialog", async () => {
-      setSavedStateFeedback(null);
-      await refreshSavedStates();
-      setSavedStateDateFilter("");
-      setSaveNameDraft("");
-      setSaveDialogOpen(true);
-    });
-  };
-
-  const openLoadDialog = () => {
-    void runWithBusy("header-open-load-dialog", async () => {
-      setSavedStateFeedback(null);
-      await refreshSavedStates();
-      setSavedStateDateFilter("");
-      setLoadFileError(null);
-      setPendingLoadError(null);
-      setLoadDialogOpen(true);
-    });
-  };
-
   useEffect(() => {
     if (activeTab !== "analytics") return;
     refreshPlanBaselines();
@@ -6561,61 +6473,11 @@ function ProjectApp() {
   }, [projectName]);
 
   const buildCurrentWorkspaceDocument = useCallback(async () => {
-    const snapshot = createSnapshotRef.current();
-    const viewState = createPersistedViewStateRef.current();
-    const [scenarioItems, planBaselineItems, periodPlanSummaryGroups] = await Promise.all([
-      listScenarios(projectId),
-      listPlanBaselines(projectId),
-      Promise.all(
-        (["day", "week", "cycle"] as const).map((kind) => listPeriodPlanVersions(kind, projectId))
-      ),
-    ]);
-
-    const scenariosLoaded = (
-      await Promise.all(scenarioItems.map((item) => getScenario(item.id, projectId)))
-    ).filter(Boolean) as Scenario[];
-
-    const planBaselinesLoaded = (
-      await Promise.all(
-        planBaselineItems.map(async (item) => {
-          const state = await loadPlanBaseline(item.id, projectId);
-          if (!state) return null;
-          return {
-            id: item.id,
-            name: item.name,
-            createdAt: item.createdAt,
-            state,
-            metadata: {
-              schemaVersion: item.schemaVersion,
-              reportingMode: item.reportingMode,
-              effectiveFrom: item.effectiveFrom,
-              reason: item.reason,
-              scopeHash: item.scopeHash,
-              formulaVersion: item.formulaVersion,
-              sourceBaselineId: item.sourceBaselineId,
-              immutable: item.immutable,
-            },
-          };
-        })
-      )
-    ).filter(Boolean);
-
-    const uniquePeriodPlanIds = Array.from(
-      new Map(periodPlanSummaryGroups.flat().map((item) => [item.id, item])).values()
-    ).map((item) => item.id);
-
-    const periodPlanVersionsLoaded = (
-      await Promise.all(uniquePeriodPlanIds.map((id) => loadPeriodPlanVersion(id, projectId)))
-    ).filter(Boolean);
-
-    return {
-      version: 2 as const,
-      state: snapshot,
-      viewState,
-      scenarios: scenariosLoaded,
-      planBaselines: planBaselinesLoaded,
-      periodPlanVersions: periodPlanVersionsLoaded,
-    };
+    return buildCurrentProjectWorkspaceDocument(
+      createSnapshotRef.current(),
+      createPersistedViewStateRef.current(),
+      projectId,
+    );
   }, [projectId]);
 
   const handleDownloadCurrentWorkspace = useCallback(async () => {
@@ -7901,7 +7763,6 @@ function ProjectApp() {
       const [scenarioItems, planBaselineItems] = await Promise.all([
         refreshScenarios(),
         refreshPlanBaselines(),
-        refreshSavedStates(),
       ]);
       const reconciledViewState = reconcilePersistedProjectViewReferences(normalizedViewState, {
         planBaselineIds: planBaselineItems.map(item => item.id),
@@ -7926,16 +7787,12 @@ function ProjectApp() {
         setComparisonData([]);
       }
 
-      setPendingLoadAction(null);
-      setPendingLoadError(null);
-      setLoadFileError(null);
       return { ok: true as const };
     },
     [
       loadScenariosForComparison,
       projectId,
       refreshPlanBaselines,
-      refreshSavedStates,
       refreshScenarios,
       reloadWorkspaceFromServer,
       setComparisonBaselineScenarioId,
@@ -7944,234 +7801,6 @@ function ProjectApp() {
       setSelectedScenarioIds,
     ]
   );
-
-  const handleSaveState = () => {
-    const trimmed = saveNameDraft.trim();
-    if (!trimmed) return;
-    void runWithBusy("dialog-save-state", async () => {
-      setSavedStateFeedback(null);
-      try {
-        const savedStateName = buildSavedStateName(trimmed, projectName, new Date());
-        const snapshot = createSnapshot();
-        const viewState = createPersistedViewStateRef.current();
-        const acknowledgment = await saveProjectState(snapshot, viewState, projectId);
-        projectRevisionRef.current = acknowledgment.projectRevision;
-        viewRevisionRef.current = acknowledgment.viewRevision;
-        const result = await createSavedState(savedStateName, projectId);
-        setSavedStatePolicy(result.policy);
-        const refreshedState = await loadProjectState(projectId);
-        if (refreshedState) {
-          projectRevisionRef.current = refreshedState.revision.projectRevision;
-          viewRevisionRef.current = refreshedState.revision.viewRevision;
-        }
-        await refreshSavedStates();
-        setSaveNameDraft("");
-        setSavedStateDateFilter("");
-        setSavedStateFeedback({
-          kind: "success",
-          message: result.replacedItem
-            ? `Сохранено. Заменён самый старый снимок «${result.replacedItem.name}».`
-            : "Состояние проекта сохранено.",
-        });
-      } catch (error) {
-        setSavedStateFeedback({
-          kind: "error",
-          message: error instanceof Error ? error.message : "Не удалось сохранить состояние проекта.",
-        });
-      }
-    });
-  };
-
-  const handleSavedStatePin = (item: SavedStateSummary) => {
-    void runWithBusy(`dialog-pin-saved-state:${item.id}`, async () => {
-      setSavedStateFeedback(null);
-      try {
-        const result = await setSavedStatePin(item.id, !item.isPinned, projectId);
-        setSavedStatePolicy(result.policy);
-        await refreshSavedStates();
-        setSavedStateFeedback({
-          kind: "success",
-          message: result.item.isPinned ? "Сохранение закреплено." : "Закрепление снято.",
-        });
-      } catch (error) {
-        if (error instanceof SavedStateClientError) {
-          const oldestPinned = error.details?.oldestPinned;
-          if (error.code === "SAVED_STATE_PIN_LIMIT" && isSavedStateSummary(oldestPinned)) {
-            setSavedStateBoundaryPrompt({
-              kind: "replace-oldest-pin",
-              target: item,
-              candidate: oldestPinned,
-            });
-            return;
-          }
-          const oldestOrdinary = error.details?.oldestOrdinary;
-          if (
-            error.code === "SAVED_STATE_UNPIN_REQUIRES_DELETE" &&
-            isSavedStateSummary(oldestOrdinary)
-          ) {
-            setSavedStateBoundaryPrompt({
-              kind: "unpin-delete-oldest",
-              target: item,
-              candidate: oldestOrdinary,
-            });
-            return;
-          }
-        }
-        setSavedStateFeedback({
-          kind: "error",
-          message: error instanceof Error ? error.message : "Не удалось изменить закрепление.",
-        });
-      }
-    });
-  };
-
-  const confirmSavedStateBoundary = () => {
-    const prompt = savedStateBoundaryPrompt;
-    if (!prompt) return;
-    void runWithBusy("dialog-confirm-saved-state-boundary", async () => {
-      setSavedStateFeedback(null);
-      try {
-        if (prompt.kind === "delete") {
-          const result = await deleteSavedState(prompt.target.id, projectId);
-          setSavedStatePolicy(result.policy);
-          setSavedStateFeedback({ kind: "success", message: "Сохранение удалено." });
-        } else if (prompt.kind === "replace-oldest-pin") {
-          const result = await setSavedStatePin(prompt.target.id, true, projectId, {
-            replaceOldestPinned: true,
-            expectedOldestPinnedId: prompt.candidate.id,
-          });
-          setSavedStatePolicy(result.policy);
-          setSavedStateFeedback({
-            kind: "success",
-            message: `Сохранение закреплено вместо «${prompt.candidate.name}».`,
-          });
-        } else {
-          const result = await setSavedStatePin(prompt.target.id, false, projectId, {
-            deleteOldestOrdinary: true,
-            expectedDeleteId: prompt.candidate.id,
-          });
-          setSavedStatePolicy(result.policy);
-          setSavedStateFeedback({
-            kind: "success",
-            message: `Закрепление снято; удалён снимок «${prompt.candidate.name}».`,
-          });
-        }
-        setSavedStateBoundaryPrompt(null);
-        await refreshSavedStates();
-      } catch (error) {
-        setSavedStateBoundaryPrompt(null);
-        await refreshSavedStates();
-        setSavedStateFeedback({
-          kind: "error",
-          message: error instanceof Error ? error.message : "Список сохранений изменился. Повторите действие.",
-        });
-      }
-    });
-  };
-
-  const handleLoadState = async (id: string) => {
-    setSavedStateFeedback(null);
-    try {
-      const loaded = await loadSavedState(id, projectId);
-      if (hasProjectData) {
-        setPendingLoadAction({
-          payload: loaded,
-          label: "Загрузка сохранения заменит текущие данные проекта.",
-        });
-        setPendingLoadError(null);
-        setLoadDialogOpen(false);
-        return;
-      }
-      const restored = await restoreWorkspacePayloadAndReload(loaded);
-      if (restored.ok) {
-        setLoadDialogOpen(false);
-        return;
-      }
-      setLoadFileError(restored.error);
-    } catch (error) {
-      setSavedStateFeedback({
-        kind: "error",
-        message: error instanceof Error ? error.message : "Не удалось загрузить сохранение.",
-      });
-    }
-  };
-
-  const handleLoadFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const preflight = await preflightProjectWorkspaceText(text, projectId);
-      if (!preflight.ok) {
-        setLoadFileError(preflight.error);
-        return;
-      }
-      const importedFile = {
-        text,
-        sourceHash: preflight.sourceHash,
-        sizeBytes: preflight.sizeBytes,
-      };
-      const fileSizeMb = (preflight.sizeBytes / (1024 * 1024)).toFixed(1);
-      if (hasProjectData) {
-        setPendingLoadAction({
-          payload: null,
-          importedFile,
-          label: `Файл проверен: ${preflight.manifest.taskCount} задач, ${fileSizeMb} МБ, SHA-256 ${preflight.sourceHash.slice(0, 12)}…. Загрузка заменит текущие данные проекта.`,
-        });
-        setPendingLoadError(null);
-        setLoadDialogOpen(false);
-        return;
-      }
-      const restored = await restoreWorkspacePayloadAndReload(null, importedFile);
-      if (restored.ok) {
-        setLoadDialogOpen(false);
-      } else {
-        setLoadFileError(restored.error);
-      }
-    } catch (error) {
-       
-      console.warn("Не удалось загрузить файл проекта.", error);
-      setLoadFileError("Не удалось загрузить файл. Проверьте формат JSON.");
-    } finally {
-      event.target.value = "";
-    }
-  };
-
-  const confirmPendingLoad = () => {
-    if (!pendingLoadAction) return;
-    void runWithBusy("dialog-confirm-pending-load", async () => {
-      setPendingLoadError(null);
-      const restored = await restoreWorkspacePayloadAndReload(
-        pendingLoadAction.payload,
-        pendingLoadAction.importedFile,
-      );
-      if (!restored.ok) {
-        setPendingLoadError(restored.error);
-      }
-    });
-  };
-
-  const cancelPendingLoad = () => {
-    setPendingLoadAction(null);
-    setPendingLoadError(null);
-  };
-
-  const handleDownloadSavedState = async (id: string, name: string) => {
-    setSavedStateFeedback(null);
-    try {
-      const payload = await loadSavedState(id, projectId);
-      downloadJsonFile(payload, name);
-    } catch (error) {
-      setSavedStateFeedback({
-        kind: "error",
-        message: error instanceof Error ? error.message : "Не удалось скачать сохранение.",
-      });
-    }
-  };
-
-  const requestDeleteSavedState = (item: SavedStateSummary) => {
-    setSavedStateBoundaryPrompt({ kind: "delete", target: item });
-  };
 
   const handleCreateNewProject = () => {
     const trimmed = newProjectNameDraft.trim();
@@ -8185,11 +7814,6 @@ function ProjectApp() {
     setNewDialogOpen(false);
     setNewProjectNameDraft("");
   };
-
-  const filteredSavedStates = useMemo(() => {
-    if (!savedStateDateFilter) return savedStates;
-    return savedStates.filter(item => item.createdAt.startsWith(savedStateDateFilter));
-  }, [savedStateDateFilter, savedStates]);
 
   const renderAnalyticsIntervalControls = () => (
     <div className="flex flex-wrap items-center gap-2 text-[10px] text-brand-black/60">
@@ -8271,7 +7895,7 @@ function ProjectApp() {
     const resource = resources.find(item => item.id === resourceId);
     if (!resource || resource.isActive === false) return false;
     const calendar = getResourceCalendar(resourceId, date);
-    const dayOfWeek = date.getDay();
+    const dayOfWeek = getProjectCalendarDayOfWeek(date) ?? -1;
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
     if (!isWorkingDay) return false;
     const hasException = calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
@@ -8282,7 +7906,7 @@ function ProjectApp() {
 
   const isResourceWorkingOnDate = useCallback((resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId, date);
-    const dayOfWeek = date.getDay();
+    const dayOfWeek = getProjectCalendarDayOfWeek(date) ?? -1;
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
     if (!isWorkingDay) return false;
     return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
@@ -9721,6 +9345,20 @@ function ProjectApp() {
     serviceExpenses.length,
   ]);
 
+  const getSavedStateSnapshot = useCallback(() => createSnapshotRef.current(), []);
+  const getSavedStateViewState = useCallback(() => createPersistedViewStateRef.current(), []);
+  const getSavedStateWriteBaseRevisions = useCallback(() => ({
+    baseProjectRevision: projectRevisionRef.current,
+    baseViewRevision: viewRevisionRef.current,
+  }), []);
+  const handleSavedStateWriteAcknowledged = useCallback(
+    (acknowledgment: ProjectWriteAcknowledgment) => {
+      projectRevisionRef.current = acknowledgment.projectRevision;
+      viewRevisionRef.current = acknowledgment.viewRevision;
+      setSnapshotRevision(previous => previous + 1);
+    },
+    [],
+  );
   const resourceRatesByResource = useMemo(() => {
     const map = new Map<string, ResourceRateEntry[]>();
     resourceRates.forEach(entry => {
@@ -9869,19 +9507,7 @@ function ProjectApp() {
   }, [tasksData]);
 
   const getCalendarDayDiff = useCallback((dateA: Date, dateB: Date) => {
-    const normalizedA = normalizeDate(dateA);
-    const normalizedB = normalizeDate(dateB);
-    const utcA = Date.UTC(
-      normalizedA.getFullYear(),
-      normalizedA.getMonth(),
-      normalizedA.getDate()
-    );
-    const utcB = Date.UTC(
-      normalizedB.getFullYear(),
-      normalizedB.getMonth(),
-      normalizedB.getDate()
-    );
-    return Math.round((utcA - utcB) / DAY_MS);
+    return getProjectCalendarDayDiff(dateB, dateA);
   }, []);
 
   const getDependencyRequiredStart = useCallback((task: Task, dep: Dependency, predecessor: Task) => {
@@ -12967,8 +12593,8 @@ function ProjectApp() {
     if (!projectStartDate || isNaN(projectStartDate.getTime())) return 0;
 
     // Нормализуем даты до полуночи для корректного вычисления разницы в днях
-    const normalizedTaskDate = new Date(taskStartDate.getFullYear(), taskStartDate.getMonth(), taskStartDate.getDate());
-    const normalizedProjectStart = new Date(projectStartDate.getFullYear(), projectStartDate.getMonth(), projectStartDate.getDate());
+    const normalizedTaskDate = normalizeDate(taskStartDate);
+    const normalizedProjectStart = normalizeDate(projectStartDate);
     
     const days = Math.max(
       0,
@@ -14185,19 +13811,21 @@ function ProjectApp() {
   }, [isPanning]);
 
   // Календарь - состояние для текущего отображаемого месяца
-  const [calendarDate, setCalendarDate] = useState(new Date());
+  const [calendarDate, setCalendarDate] = useState(
+    () => normalizeProjectDate(new Date()) ?? createProjectDate(1970, 0, 1)
+  );
 
   const openProjectDatePicker = () => {
     if (isProjectArchived) return;
-    setCalendarDate(new Date(projectStartDate));
+    setCalendarDate(normalizeProjectDate(projectStartDate) ?? createProjectDate(1970, 0, 1));
     setShowDatePicker(true);
   };
 
   const requestProjectStartDateChange = useCallback(
     (nextDate: Date) => {
-      const normalizedNextDate = new Date(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate());
+      const normalizedNextDate = normalizeProjectDate(nextDate) ?? createProjectDate(1970, 0, 1);
       setShowDatePicker(false);
-      setCalendarDate(new Date(normalizedNextDate));
+      setCalendarDate(normalizedNextDate);
       if (formatDateKey(normalizedNextDate) === formatDateKey(projectStartDate)) return;
       setProjectStartChangeConfirm({
         previousDate: new Date(projectStartDate),
@@ -14579,11 +14207,13 @@ function ProjectApp() {
 
   // Навигация по месяцам
   const prevMonth = () => {
-    setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1));
+    const parts = getProjectDateParts(calendarDate);
+    setCalendarDate(createProjectDate(parts.year, parts.month - 2, 1));
   };
 
   const nextMonth = () => {
-    setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1));
+    const parts = getProjectDateParts(calendarDate);
+    setCalendarDate(createProjectDate(parts.year, parts.month, 1));
   };
 
   const cancelProjectStartDateChange = useCallback(() => {
@@ -14736,8 +14366,7 @@ function ProjectApp() {
       const actualDaily = assignment.actualDaily;
       if (actualDaily && Object.keys(actualDaily).length > 0) {
         const resourceLoad = load.get(resource.id) ?? {};
-        Object.entries(actualDaily).forEach(([dateKey, hours]) => {
-          if (!hours || hours <= 0) return;
+        getCountableActualDailyEntries(actualDaily).forEach(([dateKey, hours]) => {
           resourceLoad[dateKey] = (resourceLoad[dateKey] || 0) + hours;
         });
         load.set(resource.id, resourceLoad);
@@ -14763,7 +14392,7 @@ function ProjectApp() {
           const calendar = getResourceCalendar(resource.id, currentDate);
           const dailyCapacity = (assignment.units / 100) * calendar.workingHoursPerDay;
           if (dailyCapacity <= 0) {
-            currentDate.setDate(currentDate.getDate() + 1);
+            currentDate.setUTCDate(currentDate.getUTCDate() + 1);
             continue;
           }
           const resourceLoad = load.get(resource.id) ?? {};
@@ -14772,7 +14401,7 @@ function ProjectApp() {
           load.set(resource.id, resourceLoad);
           remainingHours -= allocation;
         }
-        currentDate.setDate(currentDate.getDate() + 1);
+        currentDate.setUTCDate(currentDate.getUTCDate() + 1);
       }
     });
 
@@ -15911,7 +15540,7 @@ function ProjectApp() {
       isAnalyticsTabActive
         ? buildKeyMetricsPeriodRows({
             snapshot: currentSnapshotForAnalytics,
-            baseline: keyMetricsSnapshot,
+            baseline: selectedPlanBaseline ?? undefined,
             periods: keyMetricsReportingPeriods,
             kind: keyMetricsPeriodKind,
           })
@@ -15919,16 +15548,72 @@ function ProjectApp() {
     [
       isAnalyticsTabActive,
       currentSnapshotForAnalytics,
-      keyMetricsSnapshot,
+      selectedPlanBaseline,
       keyMetricsPeriodKind,
       keyMetricsReportingPeriods,
     ]
   );
 
-  const projectWorkProgressRollup = useMemo(
-    () => buildProjectProgressRollup(currentSnapshotForAnalytics),
-    [currentSnapshotForAnalytics]
+  useEffect(() => {
+    let cancelled = false;
+    if (!isStateReady || workspaceSaveStatus !== "saved") {
+      setProjectPmKpi(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setProjectPmKpi(null);
+    void loadPmKpi({ scopeKind: "project", scopeKey: "project", mode: "restated" }, projectId)
+      .then((response) => {
+        if (!cancelled) setProjectPmKpi(response);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectPmKpi(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isStateReady, projectId, snapshotRevision, workspaceSaveStatus]);
+  useEffect(() => {
+    if (!isStateReady || workspaceSaveStatus !== "saved") return;
+    let cancelled = false;
+    let checking = false;
+    const checkServerRevision = async () => {
+      if (checking || cancelled) return;
+      checking = true;
+      try {
+        const revision = await loadProjectRevision(projectId);
+        if (!cancelled && revision && revision.projectRevision > projectRevisionRef.current) {
+          setProjectPmKpi(null);
+          setWorkspaceSaveError("На сервере появилась более новая версия проекта.");
+          setWorkspaceSaveStatus("conflict");
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    const onFocus = () => void checkServerRevision();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void checkServerRevision();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const intervalId = window.setInterval(() => void checkServerRevision(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [isStateReady, projectId, workspaceSaveStatus]);
+  const trustedProjectProgress = resolveTrustedProjectProgress(
+    projectPmKpi,
+    projectRevisionRef.current
   );
+  const projectPmKpiRevisionMatches =
+    !projectPmKpi || projectPmKpi.revision.projectRevision === projectRevisionRef.current;
   const projectElapsedProgressPercent = useMemo(
     () =>
       calculateCalendarElapsedPercent({
@@ -15938,12 +15623,19 @@ function ProjectApp() {
     [projectRollup.deadlineDate, projectStartDate]
   );
   const projectProgressDelta = useMemo(
-    () => buildProjectProgressDelta(projectWorkProgressRollup.progressPercent, projectElapsedProgressPercent),
-    [projectElapsedProgressPercent, projectWorkProgressRollup.progressPercent]
+    () => buildProjectProgressDelta(trustedProjectProgress.progressPercent ?? 0, projectElapsedProgressPercent),
+    [projectElapsedProgressPercent, trustedProjectProgress.progressPercent]
   );
   const projectHeaderMetricEnvelopeIsFresh = isProjectMetricEnvelopeFresh({
     rollup: projectRollup,
     scheduleRevision: scheduleInputRevision,
+  });
+  const projectDataFreshness = resolveProjectDataFreshness({
+    workspaceSaveStatus,
+    calculationStatus: projectCalculationState.status,
+    metricEnvelopeFresh: projectHeaderMetricEnvelopeIsFresh,
+    trustedProgressAvailable: trustedProjectProgress.available,
+    serverRevisionMatches: projectPmKpiRevisionMatches,
   });
   const groupProgressById = useMemo(() => {
     const map = new Map<string, ProgressRollup>();
@@ -16392,22 +16084,14 @@ function ProjectApp() {
 
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
   const getTimelineDate = useCallback((dayIndex: number): string => {
-    const date = new Date(projectStartDate);
-    date.setDate(date.getDate() + dayIndex);
-    
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    
-    return `${day}.${month}`;
+    return formatProjectShortDate(addCalendarDays(projectStartDate, dayIndex));
   }, [projectStartDate]);
 
   // Функция для получения дня недели (двухбуквенное обозначение)
   const getDayOfWeek = useCallback((dayIndex: number): string => {
-    const date = new Date(projectStartDate);
-    date.setDate(date.getDate() + dayIndex);
-    
+    const date = addCalendarDays(projectStartDate, dayIndex);
     const days = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-    return days[date.getDay()];
+    return days[getProjectCalendarDayOfWeek(date) ?? 0];
   }, [projectStartDate]);
 
   const milestoneMarkers = useMemo(() => {
@@ -16452,8 +16136,7 @@ function ProjectApp() {
 
   const timelineDays = useMemo(() => {
     return Array.from({ length: totalProjectDays }, (_, index) => {
-      const date = new Date(projectStartDate);
-      date.setDate(date.getDate() + index);
+      const date = addCalendarDays(projectStartDate, index);
       const milestoneDay = milestoneMarkers.getDayAggregate(index);
       return {
         index,
@@ -16498,9 +16181,7 @@ function ProjectApp() {
 
   const getDateFromDayIndex = useCallback((dayIndex: number) => {
     const clampedIndex = Math.max(0, Math.min(dayIndex, totalProjectDays - 1));
-    const date = new Date(projectStartDate);
-    date.setDate(date.getDate() + clampedIndex);
-    return date;
+    return addCalendarDays(projectStartDate, clampedIndex);
   }, [projectStartDate, totalProjectDays]);
 
   const { timelineColumns, dayIndexToColumnIndex } = useMemo(() => {
@@ -16948,7 +16629,7 @@ function ProjectApp() {
 
   const budgetComparisonPaymentDateRange = useMemo(
     () => ({
-      startDate: new Date(1970, 0, 1),
+      startDate: createProjectDate(1970, 0, 1),
       endDate: budgetComparisonCutoffDate,
     }),
     [budgetComparisonCutoffDate]
@@ -20600,28 +20281,22 @@ function ProjectApp() {
             </div>
             <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 lg:h-[38px] lg:w-full" data-testid="project-header-control-group">
               <div className={`${segmentedShellClassName} lg:h-full lg:w-full`}>
-                <button
-                  type="button"
-                  onMouseDown={stopMouseDown}
-                  onClick={openSaveDialog}
-                  disabled={isProjectArchived || isActionBusy("header-open-save-dialog")}
-                  aria-busy={isActionBusy("header-open-save-dialog")}
-                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-save-dialog"))}`}
-                >
-                  {renderBusySpinner(isActionBusy("header-open-save-dialog"))}
-                  <span>Сохранить</span>
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={stopMouseDown}
-                  onClick={openLoadDialog}
-                  disabled={isProjectArchived || isActionBusy("header-open-load-dialog")}
-                  aria-busy={isActionBusy("header-open-load-dialog")}
-                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-load-dialog"))}`}
-                >
-                  {renderBusySpinner(isActionBusy("header-open-load-dialog"))}
-                  <span>Загрузить</span>
-                </button>
+                <SavedStatesDialogController
+                  key={projectId}
+                  projectId={projectId}
+                  projectName={projectName}
+                  disabled={isProjectArchived}
+                  triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  onTriggerMouseDown={stopMouseDown}
+                  getSnapshot={getSavedStateSnapshot}
+                  getViewState={getSavedStateViewState}
+                  getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                  getWeekCycleLabelByDate={getWeekCycleLabelByDate}
+                  onWriteAcknowledged={handleSavedStateWriteAcknowledged}
+                  hasProjectData={hasProjectData}
+                  onRestoreWorkspace={restoreWorkspacePayloadAndReload}
+                  onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
+                />
                 <button
                   type="button"
                   onMouseDown={stopMouseDown}
@@ -20683,24 +20358,34 @@ function ProjectApp() {
             >
             <button
               onClick={recalculateProjectNow}
-              disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
+              disabled={isProjectArchived || !projectDataFreshness.canRecalculate || isActionBusy("project-rollup-recalculate")}
               aria-busy={isActionBusy("project-rollup-recalculate")}
               aria-label={
-                projectCalculationState.status === "fresh"
+                projectDataFreshness.status === "stale-server"
+                  ? "Данные устарели"
+                  : projectCalculationState.status === "fresh"
                   ? "Расчёт актуален"
                   : "Пересчитать расчёт проекта"
               }
               data-testid="project-header-recalculate"
-              data-calculation-status={projectCalculationState.status}
+              data-calculation-status={
+                projectDataFreshness.status === "stale-server"
+                  ? "stale-server"
+                  : projectCalculationState.status
+              }
               className={`flex h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                projectCalculationState.status === "fresh"
+                projectDataFreshness.status === "stale-server"
+                  ? "bg-red-100 text-red-700"
+                  : projectCalculationState.status === "fresh"
                   ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                   : projectCalculationState.status === "error"
                     ? "bg-red-100 text-red-700 hover:bg-red-200"
                     : "bg-brand-black text-white hover:bg-brand-black/85"
               }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
               title={
-                projectCalculationState.status === "fresh"
+                projectDataFreshness.status === "stale-server"
+                  ? "Сначала загрузите актуальную версию проекта"
+                  : projectCalculationState.status === "fresh"
                   ? "Расчёт проекта актуален"
                   : projectCalculationState.status === "error"
                     ? "Последний пересчёт не завершён. Повторить"
@@ -20712,6 +20397,8 @@ function ProjectApp() {
                   {renderBusySpinner(true)}
                   <span>Пересчитываю…</span>
                 </>
+              ) : projectDataFreshness.status === "stale-server" ? (
+                <span>Данные устарели</span>
               ) : projectCalculationState.status === "fresh" ? (
                 <>
                   <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />
@@ -20763,9 +20450,8 @@ function ProjectApp() {
                       id: "project-today",
                       label: "Сегодня",
                       onClick: () => {
-                        const today = new Date();
                         requestProjectStartDateChange(
-                          new Date(today.getFullYear(), today.getMonth(), today.getDate())
+                          normalizeProjectDate(new Date()) ?? createProjectDate(1970, 0, 1)
                         );
                       },
                     },
@@ -20785,7 +20471,7 @@ function ProjectApp() {
                 Дедлайн:
               </span>
               <span className="text-xs font-semibold text-red-700">
-                {projectHeaderMetricEnvelopeIsFresh && projectRollup.deadlineDate
+                {projectDataFreshness.kpiFresh && projectRollup.deadlineDate
                   ? formatLongDate(projectRollup.deadlineDate)
                   : "—"}
               </span>
@@ -20794,24 +20480,24 @@ function ProjectApp() {
           <div
             data-testid="project-header-progress-summary"
             className={`grid h-[38px] w-full max-w-[208px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_84px] items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs lg:max-w-[260px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px] ${
-              !projectHeaderMetricEnvelopeIsFresh || projectProgressDelta.status === "unknown"
+              !projectDataFreshness.progressFresh || projectProgressDelta.status === "unknown"
                 ? "bg-white text-brand-black"
                 : projectProgressDelta.status === "behind"
                 ? "bg-red-50 text-red-700"
                 : "border-emerald-200 bg-emerald-50 text-emerald-800"
             }`}
             title={
-              !projectHeaderMetricEnvelopeIsFresh
-                ? "KPI обновляются"
+              !projectDataFreshness.progressFresh
+                ? projectDataFreshness.label
                 : projectProgressDelta.elapsedPercent === null
                   ? "Календарный прогресс недоступен без дедлайна проекта"
-                  : "Рабочий прогресс считается по плановым часам"
+                  : "Выполнение считается по завершённому объёму утверждённого плана"
             }
           >
             <div className="min-w-0 px-2 leading-none">
-              <div className="truncate text-[8px] leading-none text-brand-black/55">Прогресс</div>
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Выполнение проекта</div>
               <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
-                {projectHeaderMetricEnvelopeIsFresh
+                {projectDataFreshness.progressFresh
                   ? formatProgressPercent(projectProgressDelta.workProgressPercent)
                   : "—"}
               </div>
@@ -20819,7 +20505,7 @@ function ProjectApp() {
             <div className="min-w-0 px-2 leading-none">
               <div className="truncate text-[8px] leading-none text-brand-black/55">Время</div>
               <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
-                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.elapsedPercent !== null
+                {projectDataFreshness.kpiFresh && projectProgressDelta.elapsedPercent !== null
                   ? formatProgressPercent(projectProgressDelta.elapsedPercent)
                   : "—"}
               </div>
@@ -20828,9 +20514,9 @@ function ProjectApp() {
               <div className="truncate text-[8px] leading-none text-brand-black/55">Дельта</div>
               <div
                 className={`mt-0.5 flex min-w-0 items-baseline gap-1 text-xs font-semibold leading-none ${
-                  projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "behind"
+                  projectDataFreshness.progressFresh && projectProgressDelta.status === "behind"
                     ? "text-red-700"
-                    : projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status === "ahead"
+                    : projectDataFreshness.progressFresh && projectProgressDelta.status === "ahead"
                     ? "text-emerald-700"
                     : "text-brand-black"
                 }`}
@@ -20839,11 +20525,11 @@ function ProjectApp() {
                   data-testid="project-header-progress-delta-value"
                   className="shrink-0 whitespace-nowrap tabular-nums"
                 >
-                  {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.deltaPercent !== null
+                  {projectDataFreshness.progressFresh && projectProgressDelta.deltaPercent !== null
                     ? formatProgressDelta(projectProgressDelta.deltaPercent)
                     : "—"}
                 </span>
-                {projectHeaderMetricEnvelopeIsFresh && projectProgressDelta.status !== "unknown" && (
+                {projectDataFreshness.progressFresh && projectProgressDelta.status !== "unknown" && (
                   <span className="hidden shrink-0 text-[8px] leading-none lg:inline">
                     {projectProgressDelta.status === "behind" ? "отст." : "ок"}
                   </span>
@@ -20858,10 +20544,16 @@ function ProjectApp() {
               </span>
             </div>
           )}
-          {workspaceSaveStatus !== "saved" && (
+          {workspaceSaveStatus === "conflict" ? (
+            <StaleProjectDataBanner
+              onDownloadLocalCopy={handleDownloadCurrentWorkspace}
+              onLoadLatest={() => window.location.reload()}
+              showDownload={retryChangesRef.current.length > 0 || pendingChangesRef.current !== null}
+            />
+          ) : workspaceSaveStatus !== "saved" && (
             <div
               className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
-                workspaceSaveStatus === "error" || workspaceSaveStatus === "conflict"
+                workspaceSaveStatus === "error"
                   ? "border-red-200 bg-red-50 text-red-700"
                   : "border-amber-200 bg-amber-50 text-amber-800"
               }`}
@@ -20874,18 +20566,11 @@ function ProjectApp() {
                   ? "Сохранение…"
                   : workspaceSaveStatus === "dirty"
                     ? "Есть изменения"
-                    : workspaceSaveStatus === "conflict"
-                      ? "Конфликт версии"
-                      : "Не сохранено"}
+                    : "Не сохранено"}
               </span>
               {workspaceSaveStatus === "error" && (
                 <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
                   Повторить
-                </button>
-              )}
-              {workspaceSaveStatus === "conflict" && (
-                <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>
-                  Перезагрузить
                 </button>
               )}
             </div>
@@ -25421,7 +25106,15 @@ function ProjectApp() {
           data-testid="project-panel-budget"
           data-project-panel="budget"
         >
-          <div className="space-y-4 p-4 xl:p-6">
+          {!projectDataFreshness.serverRevisionFresh && (
+            <div
+              className="m-4 rounded-md border border-red-300 bg-red-50 px-4 py-5 text-center text-xs font-semibold text-red-800 xl:m-6"
+              data-testid="budget-stale-state"
+            >
+              Данные устарели · показатели бюджета временно скрыты
+            </div>
+          )}
+          <div className={projectDataFreshness.serverRevisionFresh ? "space-y-4 p-4 xl:p-6" : "hidden"}>
             <div
               className="grid grid-cols-1 gap-2 xl:grid-cols-[auto_auto_minmax(0,1fr)] xl:items-center xl:gap-3"
               data-testid="budget-toolbar"
@@ -26114,8 +25807,28 @@ function ProjectApp() {
       )}
 
       {activeTab === "analytics" && (
-        <div className="order-40 flex-1 overflow-auto bg-white">
-          <div className="space-y-4 p-4 xl:p-6">
+        <div className="order-40 flex-1 overflow-auto bg-white" data-testid="project-panel-analytics">
+          {!projectDataFreshness.serverRevisionFresh && (
+            <div className="space-y-3 p-4 xl:p-6" data-testid="analytics-stale-state">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-brand-black">Analytics</h3>
+                <span className="text-[10px] font-semibold text-red-700">Данные устарели</span>
+              </div>
+              <section className="bb-panel p-3" aria-label="Выполнение проекта">
+                <div className="text-xs font-semibold text-brand-black">Выполнение проекта</div>
+                <div className="mt-1 text-[10px] text-brand-black/55">Источник недоступен до загрузки актуальной версии</div>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {["План выполнения", "Факт выполнения", "Затрачено часов"].map((label) => (
+                    <div key={label} className="bb-kpi-card px-3 py-2">
+                      <div className="bb-kpi-label">{label}</div>
+                      <div className="mt-1 text-base font-semibold tabular-nums">—</div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+          <div className={projectDataFreshness.serverRevisionFresh ? "space-y-4 p-4 xl:p-6" : "hidden"}>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Analytics</h3>
               <span className="text-[10px] text-brand-black/60">
@@ -26125,8 +25838,20 @@ function ProjectApp() {
 
             <PmKpiPanel
               projectId={projectId}
+              projectResult={projectPmKpi}
               reportingPeriods={canonicalReportingPeriods}
-              liveProjectProgressPercent={projectWorkProgressRollup.progressPercent}
+              onRefreshProject={async () => {
+                if (!isStateReady || workspaceSaveStatus !== "saved") {
+                  setProjectPmKpi(null);
+                  return;
+                }
+                try {
+                  setProjectPmKpi(await loadPmKpi({ scopeKind: "project", scopeKey: "project", mode: "restated" }, projectId));
+                } catch {
+                  setProjectPmKpi(null);
+                }
+              }}
+              stale={!projectDataFreshness.serverRevisionFresh}
               onOpenPlanning={(versionId) => {
                 if (versionId && typeof window !== "undefined") {
                   window.sessionStorage.setItem("gantt-bb:pm-plan-focus", versionId);
@@ -26142,21 +25867,21 @@ function ProjectApp() {
             >
               <div className="bb-kpi-card px-3 py-2">
                 <div className="bb-kpi-label">Критический путь</div>
-                <div className="mt-1 text-base font-semibold tabular-nums">{criticalPathStats.criticalCount} задач</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">{projectDataFreshness.kpiFresh ? `${criticalPathStats.criticalCount} задач` : "—"}</div>
               </div>
               <div className="bb-kpi-card px-3 py-2">
                 <div className="bb-kpi-label">Длина проекта</div>
                 <div className="mt-1 text-base font-semibold tabular-nums">
-                  {criticalPathStats.projectLengthDays === null ? "—" : `${criticalPathStats.projectLengthDays} дн.`}
+                  {projectDataFreshness.kpiFresh && criticalPathStats.projectLengthDays !== null ? `${criticalPathStats.projectLengthDays} дн.` : "—"}
                 </div>
               </div>
               <div className="bb-kpi-card px-3 py-2">
                 <div className="bb-kpi-label">Узкие места</div>
-                <div className="mt-1 text-base font-semibold tabular-nums">{bottleneckAnalysis.cpRows.length}</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">{projectDataFreshness.kpiFresh ? bottleneckAnalysis.cpRows.length : "—"}</div>
               </div>
               <div className="bb-kpi-card px-3 py-2">
                 <div className="bb-kpi-label">Риски дедлайна</div>
-                <div className="mt-1 text-base font-semibold tabular-nums">{bottleneckAnalysis.deadlineImpactRows.length}</div>
+                <div className="mt-1 text-base font-semibold tabular-nums">{projectDataFreshness.kpiFresh ? bottleneckAnalysis.deadlineImpactRows.length : "—"}</div>
               </div>
             </section>
 
@@ -26411,16 +26136,24 @@ function ProjectApp() {
                   <span>Анализ ключевых метрик</span>
                   <span
                     className={`rounded px-2 py-0.5 text-[10px] font-medium ${
-                      projectCalculationState.status === "fresh"
+                      projectDataFreshness.status === "stale-server"
+                        ? "bg-red-100 text-red-700"
+                        : projectCalculationState.status === "fresh"
                         ? "bg-emerald-100 text-emerald-800"
                         : projectCalculationState.status === "error"
                           ? "bg-red-100 text-red-700"
                           : "bg-amber-100 text-amber-800"
                     }`}
                     data-testid="key-metrics-calculation-status"
-                    data-calculation-status={projectCalculationState.status}
+                    data-calculation-status={
+                      projectDataFreshness.status === "stale-server"
+                        ? "stale-server"
+                        : projectCalculationState.status
+                    }
                   >
-                    {projectCalculationState.status === "fresh"
+                    {projectDataFreshness.status === "stale-server"
+                      ? "Данные устарели"
+                      : projectCalculationState.status === "fresh"
                       ? "Расчёт актуален"
                       : projectCalculationState.status === "computing"
                         ? "Пересчитываю…"
@@ -26457,7 +26190,17 @@ function ProjectApp() {
                 </div>
               </div>
               <div className="p-3" data-testid="key-metrics-table-container">
-                <div className="divide-y divide-brand-gray/60 md:hidden" data-testid="key-metrics-mobile-list">
+                {!projectDataFreshness.kpiFresh && (
+                  <div className="rounded-md border border-red-300 bg-red-50 px-4 py-5 text-center text-xs font-semibold text-red-800" data-testid="key-metrics-stale-state">
+                    {projectDataFreshness.label} · значения скрыты до восстановления доверенного источника.
+                  </div>
+                )}
+                <div className={`${projectDataFreshness.kpiFresh ? "" : "hidden"} divide-y divide-brand-gray/60 md:hidden`} data-testid="key-metrics-mobile-list">
+                  {keyMetricsRows.length === 0 && (
+                    <div className="px-3 py-4 text-center text-xs text-brand-black/40">
+                      {selectedPlanBaseline ? "Нет отчетных периодов выбранного типа." : "— · корректный план не выбран"}
+                    </div>
+                  )}
                   {keyMetricsRows.map((row) => (
                     <div key={`${row.periodId}-mobile`} className="py-2 text-xs">
                       <div className="flex items-center justify-between gap-3">
@@ -26469,7 +26212,8 @@ function ProjectApp() {
                         <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs text-brand-black/70">
                           <dt>Даты</dt><dd>{formatShortDateWithYear(row.startDate)} — {formatShortDateWithYear(row.endDate)}</dd>
                           <dt>Бюджет, план / факт</dt><dd>{formatKeyMetricBudget(row.plannedCost)} / {formatKeyMetricBudget(row.actualCost)}</dd>
-                          <dt>Часы, план / факт</dt><dd>{formatKeyMetricHours(row.plannedHours)} / {formatKeyMetricHours(row.actualHours)}</dd>
+                          <dt>План часов</dt><dd>{formatKeyMetricHours(row.plannedHours)}</dd>
+                          <dt>Затрачено часов</dt><dd>{formatKeyMetricHours(row.actualHours)}</dd>
                           <dt>Стоимость 1%, план / факт</dt><dd>{formatKeyMetricCostPerPercent(row.plannedCostPer1Percent)} / {formatKeyMetricCostPerPercent(row.actualCostPer1Percent)}</dd>
                           <dt>Ставка, план / факт</dt><dd>{formatKeyMetricRate(row.plannedAverageRate)} / {formatKeyMetricRate(row.actualAverageRate)}</dd>
                         </dl>
@@ -26477,7 +26221,7 @@ function ProjectApp() {
                     </div>
                   ))}
                 </div>
-                <table className="hidden w-full table-fixed border-separate border-spacing-0 text-[11px] leading-tight tabular-nums md:table">
+                <table className={`${projectDataFreshness.kpiFresh ? "hidden md:table" : "hidden"} w-full table-fixed border-separate border-spacing-0 text-[11px] leading-tight tabular-nums`}>
                   <colgroup>
                     <col className="w-[14%]" />
                     <col className="w-[15%]" />
@@ -26496,14 +26240,16 @@ function ProjectApp() {
                     <tr className="bg-surface-muted text-brand-black">
                       <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Период</th>
                       <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-left align-middle">Даты</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Доля объёма</th>
+                      <th rowSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center align-middle">План выполнения</th>
+                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-center align-middle">Факт выполнения</th>
                       <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Бюджет</th>
-                      <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Часы</th>
+                      <th rowSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center align-middle">План часов</th>
+                      <th rowSpan={2} className="border-b border-brand-gray/60 px-1.5 py-2 text-center align-middle">Затрачено часов</th>
                       <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Стоимость 1%</th>
                       <th colSpan={2} className="border-b border-l border-brand-gray/60 px-1.5 py-2 text-center">Средняя ставка</th>
                     </tr>
                     <tr className="border-b border-brand-gray/60 bg-white text-brand-black/70">
-                      {Array.from({ length: 5 }, (_, index) => (
+                      {Array.from({ length: 3 }, (_, index) => (
                         <React.Fragment key={`key-metrics-plan-fact-${index}`}>
                           <th className="border-b border-l border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">План</th>
                           <th className="border-b border-brand-gray/60 px-1.5 py-1.5 text-right font-medium">Факт</th>
@@ -26553,7 +26299,7 @@ function ProjectApp() {
                     {keyMetricsRows.length === 0 && (
                       <tr>
                         <td colSpan={12} className="px-3 py-4 text-center text-brand-black/40">
-                          Нет отчетных периодов выбранного типа.
+                          {selectedPlanBaseline ? "Нет отчетных периодов выбранного типа." : "— · корректный план не выбран"}
                         </td>
                       </tr>
                     )}
@@ -27539,454 +27285,6 @@ function ProjectApp() {
                     </tbody>
                   </table>
                 </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {saveDialogOpen && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg" role="dialog" aria-modal="true" aria-label="Сохранить состояние" data-testid="save-state-dialog">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Сохранить состояние</span>
-              <button
-                onClick={() => setSaveDialogOpen(false)}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
-              >
-                Закрыть
-              </button>
-            </div>
-            <label className="text-[10px] text-brand-black/60">Название</label>
-            <ResponsiveInput
-              value={saveNameDraft}
-              onChange={(e) => setSaveNameDraft(e.target.value)}
-              autoFocus
-              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
-              placeholder="Например: Итоги спринта"
-            />
-            <div className="mt-2 text-[10px] text-brand-black/60">
-              Итоговое имя:{" "}
-              {saveNameDraft.trim()
-                ? buildSavedStateName(saveNameDraft, projectName, new Date())
-                : "—"}
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                onClick={() => setSaveDialogOpen(false)}
-                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
-              >
-                Отмена
-              </button>
-              <button
-                onClick={handleSaveState}
-                disabled={!saveNameDraft.trim() || isActionBusy("dialog-save-state")}
-                aria-busy={isActionBusy("dialog-save-state")}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-brand-black text-white font-semibold disabled:opacity-50${busyButtonClassName(isActionBusy("dialog-save-state"))}`}
-                data-testid="save-state-submit"
-              >
-                {renderBusySpinner(isActionBusy("dialog-save-state"))}
-                <span>Сохранить</span>
-              </button>
-            </div>
-            <div className="mt-4 border-t border-brand-gray/60 pt-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-brand-black">Сохранения проекта</span>
-                <div className="flex items-center gap-2 text-[10px] text-brand-black/60">
-                  <span>Обычные {savedStatePolicy.ordinaryCount}/{savedStatePolicy.ordinaryLimit}</span>
-                  <span>Закреплённые {savedStatePolicy.pinnedCount}/{savedStatePolicy.pinnedLimit}</span>
-                </div>
-              </div>
-              {savedStatePolicy.status === "retention_pending" && (
-                <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-800">
-                  Для существующего проекта лимит ещё не активирован; текущие снимки не удаляются автоматически.
-                </div>
-              )}
-              {savedStateFeedback && (
-                <div
-                  role={savedStateFeedback.kind === "error" ? "alert" : "status"}
-                  className={`mb-2 rounded border px-2 py-1 text-[10px] ${
-                    savedStateFeedback.kind === "error"
-                      ? "border-red-200 bg-red-50 text-red-700"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  }`}
-                >
-                  {savedStateFeedback.message}
-                </div>
-              )}
-              <div className="mb-2 flex items-center gap-2 text-[10px] text-brand-black/60">
-                <span>Фильтр по дате</span>
-                <InlineDatePicker
-                  value={savedStateDateFilter ? parseDateKey(savedStateDateFilter) : null}
-                  onChange={(date) => setSavedStateDateFilter(date ? formatDateInput(date) : "")}
-                  ariaLabel="Фильтр сохранений по дате"
-                  triggerClassName="min-w-[132px] justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
-                  textClassName="text-xs text-brand-black"
-                  format="long"
-                  getRowLabel={getWeekCycleLabelByDate}
-                  clearable
-                />
-                {savedStateDateFilter && (
-                  <button
-                    onClick={() => setSavedStateDateFilter("")}
-                    className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                  >
-                    Сбросить
-                  </button>
-                )}
-              </div>
-              <div className="max-h-64 overflow-y-auto rounded-md border border-brand-gray">
-                {filteredSavedStates.map(item => (
-                  <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2" data-testid="saved-state-row">
-                    <div className="min-w-0 flex-1 pr-2">
-                      <div className="truncate text-xs text-brand-black">{item.name}</div>
-                      <div className="text-[10px] text-brand-black/60">
-                        {formatDateTimeStamp(new Date(item.createdAt))}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleSavedStatePin(item)}
-                        disabled={isActionBusy(`dialog-pin-saved-state:${item.id}`)}
-                        aria-label={item.isPinned ? `Снять закрепление «${item.name}»` : `Закрепить «${item.name}»`}
-                        aria-pressed={item.isPinned}
-                        title={item.isPinned ? "Снять закрепление" : "Закрепить"}
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded border bg-white hover:bg-brand-yellow/10 disabled:opacity-50 ${
-                          item.isPinned ? "border-brand-yellow text-brand-black" : "border-brand-gray text-brand-black/45"
-                        }`}
-                      >
-                        <Pin className="h-3.5 w-3.5" fill={item.isPinned ? "currentColor" : "none"} />
-                      </button>
-                      <button
-                        onClick={() => {
-                          void runWithBusy(`dialog-download-saved-state:${item.id}`, async () => {
-                            await handleDownloadSavedState(item.id, item.name);
-                          });
-                        }}
-                        disabled={isActionBusy(`dialog-download-saved-state:${item.id}`)}
-                        aria-busy={isActionBusy(`dialog-download-saved-state:${item.id}`)}
-                        className={`inline-flex items-center gap-2 px-2 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-download-saved-state:${item.id}`))}`}
-                      >
-                        {renderBusySpinner(isActionBusy(`dialog-download-saved-state:${item.id}`), "h-3 w-3")}
-                        <span>Скачать</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => requestDeleteSavedState(item)}
-                        aria-label={`Удалить сохранение «${item.name}»`}
-                        title="Удалить сохранение"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-gray bg-white text-red-600 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {filteredSavedStates.length === 0 && (
-                  <div className="px-3 py-4 text-center text-xs text-brand-black/40">
-                    Нет сохраненных состояний
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {loadDialogOpen && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div
-            className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
-            data-testid="load-state-dialog"
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Загрузить состояние</span>
-              <button
-                onClick={() => setLoadDialogOpen(false)}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
-              >
-                Закрыть
-              </button>
-            </div>
-            <div className="mb-2 flex items-center gap-2 text-[10px] text-brand-black/60">
-              <span>Обычные {savedStatePolicy.ordinaryCount}/{savedStatePolicy.ordinaryLimit}</span>
-              <span>Закреплённые {savedStatePolicy.pinnedCount}/{savedStatePolicy.pinnedLimit}</span>
-            </div>
-            {savedStatePolicy.status === "retention_pending" && (
-              <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-800">
-                Лимит ещё не активирован; текущие снимки не удаляются автоматически.
-              </div>
-            )}
-            {savedStateFeedback && (
-              <div
-                role={savedStateFeedback.kind === "error" ? "alert" : "status"}
-                className={`mb-2 rounded border px-2 py-1 text-[10px] ${
-                  savedStateFeedback.kind === "error"
-                    ? "border-red-200 bg-red-50 text-red-700"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                }`}
-              >
-                {savedStateFeedback.message}
-              </div>
-            )}
-            <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
-              <input
-                ref={loadFileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={handleLoadFileChange}
-              />
-              <button
-                type="button"
-                onClick={() => loadFileInputRef.current?.click()}
-                className="px-2 py-1 text-[10px] rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
-              >
-                Загрузить файл
-              </button>
-              {loadFileError && <span className="text-[10px] text-red-600">{loadFileError}</span>}
-            </div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
-              <span>Фильтр по дате</span>
-              <InlineDatePicker
-                value={savedStateDateFilter ? parseDateKey(savedStateDateFilter) : null}
-                onChange={(date) => setSavedStateDateFilter(date ? formatDateInput(date) : "")}
-                ariaLabel="Фильтр загрузки по дате"
-                triggerClassName="min-w-[132px] justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
-                textClassName="text-xs text-brand-black"
-                format="long"
-                getRowLabel={getWeekCycleLabelByDate}
-                clearable
-              />
-              {savedStateDateFilter && (
-                <button
-                  onClick={() => setSavedStateDateFilter("")}
-                  className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                >
-                  Сбросить
-                </button>
-              )}
-            </div>
-            <div className="max-h-72 overflow-y-auto rounded-md border border-brand-gray">
-              {filteredSavedStates.map(item => (
-                <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2" data-testid="saved-state-row">
-                  <div className="min-w-0 flex-1 pr-2">
-                    <div className="truncate text-xs text-brand-black">{item.name}</div>
-                    <div className="text-[10px] text-brand-black/60">
-                      {formatDateTimeStamp(new Date(item.createdAt))}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleSavedStatePin(item)}
-                      disabled={isActionBusy(`dialog-pin-saved-state:${item.id}`)}
-                      aria-label={item.isPinned ? `Снять закрепление «${item.name}»` : `Закрепить «${item.name}»`}
-                      aria-pressed={item.isPinned}
-                      title={item.isPinned ? "Снять закрепление" : "Закрепить"}
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded border bg-white hover:bg-brand-yellow/10 disabled:opacity-50 ${
-                        item.isPinned ? "border-brand-yellow text-brand-black" : "border-brand-gray text-brand-black/45"
-                      }`}
-                    >
-                      <Pin className="h-3.5 w-3.5" fill={item.isPinned ? "currentColor" : "none"} />
-                    </button>
-                    <button
-                      onClick={() => {
-                        void runWithBusy(`dialog-load-saved-state:${item.id}`, async () => {
-                          await handleLoadState(item.id);
-                        });
-                      }}
-                      disabled={isActionBusy(`dialog-load-saved-state:${item.id}`)}
-                      aria-busy={isActionBusy(`dialog-load-saved-state:${item.id}`)}
-                      className={`inline-flex items-center gap-2 px-2 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-load-saved-state:${item.id}`))}`}
-                    >
-                      {renderBusySpinner(isActionBusy(`dialog-load-saved-state:${item.id}`), "h-3 w-3")}
-                      <span>Загрузить</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => requestDeleteSavedState(item)}
-                      aria-label={`Удалить сохранение «${item.name}»`}
-                      title="Удалить сохранение"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-gray bg-white text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {filteredSavedStates.length === 0 && (
-                <div className="px-3 py-4 text-center text-xs text-brand-black/40">
-                  Нет сохраненных состояний
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {savedStateBoundaryPrompt && (
-        <div className="fixed inset-0 z-[2100] flex items-center justify-center bg-black/45">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="saved-state-boundary-title"
-            onKeyDown={(event) => {
-              if (
-                event.key === "Escape" &&
-                !isActionBusy("dialog-confirm-saved-state-boundary")
-              ) {
-                setSavedStateBoundaryPrompt(null);
-              }
-            }}
-            className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-xl"
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <span id="saved-state-boundary-title" className="text-sm font-semibold text-brand-black">
-                {savedStateBoundaryPrompt.kind === "replace-oldest-pin"
-                  ? "Лимит закреплений достигнут"
-                  : savedStateBoundaryPrompt.kind === "unpin-delete-oldest"
-                    ? "Снять закрепление"
-                    : "Удалить сохранение"}
-              </span>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setSavedStateBoundaryPrompt(null)}
-                disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
-                className="text-xs text-brand-black/60 hover:text-brand-black disabled:opacity-50"
-              >
-                Закрыть
-              </button>
-            </div>
-
-            {savedStateBoundaryPrompt.kind === "replace-oldest-pin" && (
-              <>
-                <p className="mb-3 text-xs text-brand-black/70">
-                  Уже закреплено {savedStatePolicy.pinnedLimit} сохранений. Можно закрепить
-                  «{savedStateBoundaryPrompt.target.name}» вместо самого старого закреплённого.
-                  Ни один снимок не будет удалён.
-                </p>
-                <div className="mb-4 rounded border border-brand-gray bg-brand-gray/10 p-3 text-xs text-brand-black/75">
-                  <div className="font-medium">Будет откреплено: {savedStateBoundaryPrompt.candidate.name}</div>
-                  <div className="mt-1 text-[10px] text-brand-black/55">
-                    {formatDateTimeStamp(new Date(savedStateBoundaryPrompt.candidate.createdAt))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {savedStateBoundaryPrompt.kind === "unpin-delete-oldest" && (
-              <>
-                <p className="mb-3 text-xs text-brand-black/70">
-                  После снятия закрепления обычных снимков стало бы больше {savedStatePolicy.ordinaryLimit}.
-                  Для продолжения нужно удалить указанный самый старый обычный снимок.
-                </p>
-                <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                  <div className="font-medium">Будет удалено: {savedStateBoundaryPrompt.candidate.name}</div>
-                  <div className="mt-1 text-[10px] text-red-600">
-                    {formatDateTimeStamp(new Date(savedStateBoundaryPrompt.candidate.createdAt))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {savedStateBoundaryPrompt.kind === "delete" && (
-              <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                Сохранение «{savedStateBoundaryPrompt.target.name}» будет удалено без возможности
-                восстановить его из интерфейса.
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSavedStateBoundaryPrompt(null)}
-                disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
-                className="rounded-md border border-brand-gray bg-white px-3 py-1.5 text-xs text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
-              >
-                {savedStateBoundaryPrompt.kind === "replace-oldest-pin" ? "Отказаться" : "Отмена"}
-              </button>
-              <button
-                type="button"
-                onClick={confirmSavedStateBoundary}
-                disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
-                aria-busy={isActionBusy("dialog-confirm-saved-state-boundary")}
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
-                  savedStateBoundaryPrompt.kind === "replace-oldest-pin"
-                    ? "bg-brand-yellow text-brand-black"
-                    : "bg-red-600 text-white hover:bg-red-700"
-                }${busyButtonClassName(isActionBusy("dialog-confirm-saved-state-boundary"))}`}
-              >
-                {renderBusySpinner(isActionBusy("dialog-confirm-saved-state-boundary"), "h-3 w-3")}
-                <span>
-                  {savedStateBoundaryPrompt.kind === "replace-oldest-pin"
-                    ? "Закрепить вместо самого старого"
-                    : savedStateBoundaryPrompt.kind === "unpin-delete-oldest"
-                      ? "Снять закрепление и удалить снимок"
-                      : "Удалить сохранение"}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {pendingLoadAction && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40" data-testid="pending-load-dialog">
-          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Подтвердить загрузку</span>
-              <button
-                onClick={cancelPendingLoad}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
-              >
-                Закрыть
-              </button>
-            </div>
-            <div className="text-xs text-brand-black/70 mb-3">
-              {pendingLoadAction.label}
-            </div>
-            <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-              Замена сотрет все данные текущего проекта. Рекомендуем сохранить данные на компьютер.
-            </div>
-            {pendingLoadError && (
-              <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-600">
-                {pendingLoadError}
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => {
-                  void runWithBusy("dialog-download-current-workspace", async () => {
-                    await handleDownloadCurrentWorkspace();
-                  });
-                }}
-                disabled={isActionBusy("dialog-download-current-workspace")}
-                aria-busy={isActionBusy("dialog-download-current-workspace")}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50${busyButtonClassName(isActionBusy("dialog-download-current-workspace"))}`}
-              >
-                {renderBusySpinner(isActionBusy("dialog-download-current-workspace"), "h-3 w-3")}
-                <span>Скачать текущие данные</span>
-              </button>
-              <div className="flex gap-2">
-                <button
-                  onClick={cancelPendingLoad}
-                  disabled={isActionBusy("dialog-confirm-pending-load")}
-                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
-                >
-                  Отмена
-                </button>
-                <button
-                  onClick={confirmPendingLoad}
-                  disabled={isActionBusy("dialog-confirm-pending-load")}
-                  aria-busy={isActionBusy("dialog-confirm-pending-load")}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("dialog-confirm-pending-load"))}`}
-                >
-                  {renderBusySpinner(isActionBusy("dialog-confirm-pending-load"), "h-3 w-3")}
-                  Продолжить
-                </button>
               </div>
             </div>
           </div>

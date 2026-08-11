@@ -1,15 +1,26 @@
-export const normalizeToLocalMidnight = (date: Date): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
+import {
+  formatProjectDateKey,
+  getProjectCalendarDayDiff,
+  normalizeProjectDate,
+} from "@/lib/schedule/projectTimeZone";
+
+export const normalizeToProjectDate = (date: Date): Date => {
+  const normalized = normalizeProjectDate(date);
+  if (!normalized) throw new RangeError("Invalid project date.");
+  return normalized;
+};
+
+/** @deprecated Business dates use the fixed project calendar, not browser-local midnight. */
+export const normalizeToLocalMidnight = normalizeToProjectDate;
 
 export const normalizeToUTCMidnight = (date: Date): Date =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export const isSameLocalDay = (a: Date, b: Date): boolean =>
-  a.getFullYear() === b.getFullYear() &&
-  a.getMonth() === b.getMonth() &&
-  a.getDate() === b.getDate();
+export const isSameLocalDay = (a: Date, b: Date): boolean => {
+  const leftKey = formatProjectDateKey(a);
+  const rightKey = formatProjectDateKey(b);
+  return Boolean(leftKey && rightKey && leftKey === rightKey);
+};
 
 export const findEffectiveEntry = <T>(
   entries: T[],
@@ -37,8 +48,8 @@ export const findEffectiveEntry = <T>(
 };
 
 export const getCalendarDaySpanInclusive = (startDate: Date, endDate: Date): number => {
-  const startUtc = Date.UTC(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-  const endUtc = Date.UTC(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
-  const diffDays = Math.floor((endUtc - startUtc) / DAY_MS);
+  const normalizedStart = normalizeToProjectDate(startDate);
+  const normalizedEnd = normalizeToProjectDate(endDate);
+  const diffDays = getProjectCalendarDayDiff(normalizedStart, normalizedEnd);
   return Math.max(1, diffDays + 1);
 };

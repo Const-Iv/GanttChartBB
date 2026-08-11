@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
+const savedStatesDialogControllerSource = () =>
+  readFileSync(
+    path.resolve(process.cwd(), "src/app/_components/SavedStatesDialogController.tsx"),
+    "utf8",
+  );
 
 describe("Budget tab UI contracts", () => {
   it("places import history after KPI cards and before the unbudgeted warning", () => {
@@ -420,13 +425,15 @@ describe("Budget tab UI contracts", () => {
 
   it("uses Russian labels for the selected project actions", () => {
     const source = pageSource();
+    const savedStatesSource = savedStatesDialogControllerSource();
 
     expect(source).toContain("Подключить Time Doctor");
-    expect(source).toContain("<span>Сохранить</span>");
-    expect(source).toContain("<span>Загрузить</span>");
+    expect(source).toContain("<SavedStatesDialogController");
+    expect(savedStatesSource).toContain("<span>Сохранить</span>");
+    expect(savedStatesSource).toContain("<span>Загрузить</span>");
     expect(source).toContain("Сценарии");
     expect(source).not.toContain("Connect Time Doctor");
-    expect(source).not.toContain("<span>Save</span>");
-    expect(source).not.toContain("<span>Load</span>");
+    expect(savedStatesSource).not.toContain("<span>Save</span>");
+    expect(savedStatesSource).not.toContain("<span>Load</span>");
   });
 });

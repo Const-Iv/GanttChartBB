@@ -1,4 +1,8 @@
 import { findEffectiveEntry } from "@/lib/dateUtils";
+import {
+  getProjectCalendarDayOfWeek,
+  normalizeProjectDate,
+} from "@/lib/schedule/projectTimeZone";
 import type { Resource, ResourceCalendar, ResourceLoadEntry } from "@/lib/types";
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
@@ -11,12 +15,12 @@ type ResourceCalendarContext = {
 };
 
 const normalizeDay = (value: Date) =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  normalizeProjectDate(value);
 
 const isDateInsideException = (date: Date, exception: ResourceCalendar["exceptions"][number]) => {
-  const target = normalizeDay(date).getTime();
-  const start = normalizeDay(new Date(exception.startDate)).getTime();
-  const end = normalizeDay(new Date(exception.endDate)).getTime();
+  const target = normalizeDay(date)?.getTime() ?? Number.NaN;
+  const start = normalizeDay(new Date(exception.startDate))?.getTime() ?? Number.NaN;
+  const end = normalizeDay(new Date(exception.endDate))?.getTime() ?? Number.NaN;
   return Number.isFinite(start) && Number.isFinite(end) && target >= start && target <= end;
 };
 
@@ -61,7 +65,8 @@ export const createResourceDailyCapacityResolver = (context: ResourceCalendarCon
   return (resourceId: string, date: Date): number => {
     const calendar = calendarByResourceId.get(resourceId);
     const workingDays = calendar?.workingDays ?? DEFAULT_WORKING_DAYS;
-    if (!workingDays.includes(date.getDay())) return 0;
+    const dayOfWeek = getProjectCalendarDayOfWeek(date);
+    if (dayOfWeek === null || !workingDays.includes(dayOfWeek)) return 0;
     if ((calendar?.exceptions ?? []).some((exception) => isDateInsideException(date, exception))) return 0;
 
     const resource = resourceById.get(resourceId);

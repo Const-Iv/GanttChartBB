@@ -1,5 +1,9 @@
 import type { Resource, Task, TaskAssignment } from "@/lib/types";
-import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
+import {
+  buildActualWorkLedger,
+  getCountableActualDailyEntries,
+} from "@/lib/metrics/actualWorkLedger";
+import { normalizeProjectDate, parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 const roundHoursValue = (value: number, precision = 4) => {
   const factor = 10 ** precision;
@@ -10,7 +14,7 @@ export const getAssignmentActualHours = (assignment: Pick<TaskAssignment, "actua
   const actualDaily = assignment.actualDaily;
   if (actualDaily && Object.keys(actualDaily).length > 0) {
     return roundHoursValue(
-      Object.values(actualDaily).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0),
+      getCountableActualDailyEntries(actualDaily).reduce((sum, [, value]) => sum + value, 0),
       4
     );
   }
@@ -18,12 +22,9 @@ export const getAssignmentActualHours = (assignment: Pick<TaskAssignment, "actua
   return Number.isFinite(assignment.actualHours) ? assignment.actualHours || 0 : 0;
 };
 
-const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-};
+const parseDateKey = parseProjectDateKey;
 
-const normalizeDate = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const normalizeDate = (date: Date) => normalizeProjectDate(date) ?? parseProjectDateKey("1970-01-01");
 
 const isOnOrBeforeDate = (date: Date, cutoffDate: Date) =>
   normalizeDate(date).getTime() <= normalizeDate(cutoffDate).getTime();
@@ -36,8 +37,7 @@ export const getAssignmentActualHoursUntil = (
   const actualDaily = assignment.actualDaily;
   if (actualDaily && Object.keys(actualDaily).length > 0) {
     return roundHoursValue(
-      Object.entries(actualDaily).reduce((sum, [dateKey, value]) => {
-        if (!Number.isFinite(value) || value <= 0) return sum;
+      getCountableActualDailyEntries(actualDaily).reduce((sum, [dateKey, value]) => {
         return isOnOrBeforeDate(parseDateKey(dateKey), cutoffDate) ? sum + value : sum;
       }, 0),
       4
@@ -60,8 +60,7 @@ export const getAssignmentActualCost = (
 ) => {
   const actualDaily = assignment.actualDaily;
   if (actualDaily && Object.keys(actualDaily).length > 0) {
-    return Object.entries(actualDaily).reduce((sum, [dateKey, hours]) => {
-      if (!Number.isFinite(hours) || hours <= 0) return sum;
+    return getCountableActualDailyEntries(actualDaily).reduce((sum, [dateKey, hours]) => {
       return sum + hours * getHourlyRateForDate(parseDateKey(dateKey));
     }, 0);
   }
@@ -83,8 +82,7 @@ export const getAssignmentActualCostUntil = (
 ) => {
   const actualDaily = assignment.actualDaily;
   if (actualDaily && Object.keys(actualDaily).length > 0) {
-    return Object.entries(actualDaily).reduce((sum, [dateKey, hours]) => {
-      if (!Number.isFinite(hours) || hours <= 0) return sum;
+    return getCountableActualDailyEntries(actualDaily).reduce((sum, [dateKey, hours]) => {
       const date = parseDateKey(dateKey);
       if (!isOnOrBeforeDate(date, cutoffDate)) return sum;
       return sum + hours * getHourlyRateForDate(date);
@@ -94,6 +92,8 @@ export const getAssignmentActualCostUntil = (
   if (!isOnOrBeforeDate(fallbackDate, cutoffDate)) return 0;
   return getAssignmentActualHours(assignment) * getHourlyRateForDate(fallbackDate);
 };
+
+export { getCountableActualDailyEntries };
 
 export type BudgetActualFactIssueReason = "parent-task" | "missing-task" | "missing-resource";
 

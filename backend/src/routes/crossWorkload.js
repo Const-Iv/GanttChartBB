@@ -2,6 +2,11 @@ const express = require("express");
 const { listProjects, loadProjectState } = require("../db");
 const taskLoadModel = require("../lib/taskLoadModel");
 const { createResourceDailyCapacityResolver } = require("../lib/resourceCapacity");
+const {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  normalizeProjectDate,
+} = require("../lib/projectTimeZone");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 
@@ -28,10 +33,7 @@ const toDateKey = (value) => {
     return m ? m[1] : null;
   }
   if (value instanceof Date) {
-    const y = value.getFullYear();
-    const mo = String(value.getMonth() + 1).padStart(2, "0");
-    const d = String(value.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${d}`;
+    return formatProjectDateKey(value) || null;
   }
   return null;
 };
@@ -41,11 +43,12 @@ const toDateKey = (value) => {
  */
 const enumerateDays = (from, to) => {
   const days = [];
-  const d = new Date(from);
-  const end = new Date(to);
+  let d = normalizeProjectDate(from);
+  const end = normalizeProjectDate(to);
+  if (!d || !end) return days;
   while (d <= end) {
     days.push(toDateKey(d));
-    d.setDate(d.getDate() + 1);
+    d = addProjectCalendarDays(d, 1);
   }
   return days;
 };
@@ -55,18 +58,18 @@ const enumerateDays = (from, to) => {
  */
 const computeTaskEndDate = (task) => {
   if (!task.startDate || !task.duration) return null;
-  const start = new Date(typeof task.startDate === "string" ? task.startDate : task.startDate);
+  const start = normalizeProjectDate(task.startDate);
   if (isNaN(start.getTime())) return null;
 
   const breakSet = new Set(task.breakDates || []);
   const manualSet = new Set(task.manualWorkingDates || []);
   let remaining = task.duration;
-  const d = new Date(start);
+  let d = new Date(start);
   let lastWorkDay = toDateKey(d);
 
   while (remaining > 0) {
     const dk = toDateKey(d);
-    const dow = d.getDay();
+    const dow = d.getUTCDay();
     const isWeekday = dow >= 1 && dow <= 5;
     const isBreak = breakSet.has(dk);
     const isManual = manualSet.has(dk);
@@ -74,34 +77,34 @@ const computeTaskEndDate = (task) => {
       remaining--;
       lastWorkDay = dk;
     }
-    if (remaining > 0) d.setDate(d.getDate() + 1);
+    if (remaining > 0) d = addProjectCalendarDays(d, 1);
   }
   return lastWorkDay;
 };
 
 const collectTaskWorkingDateKeys = (taskLike) => {
   if (!taskLike.startDate || !taskLike.duration) return [];
-  const startDate = new Date(typeof taskLike.startDate === "string" ? taskLike.startDate : taskLike.startDate);
+  const startDate = normalizeProjectDate(taskLike.startDate);
   if (Number.isNaN(startDate.getTime())) return [];
 
   const breakSet = new Set(taskLike.breakDates || []);
   const manualSet = new Set(taskLike.manualWorkingDates || []);
   const duration = Math.max(1, Math.floor(Number(taskLike.duration) || 1));
-  const cursor = new Date(startDate);
+  let cursor = new Date(startDate);
   const dates = [];
   let safety = 0;
 
   while (dates.length < duration && safety < 20000) {
     safety += 1;
     const dateKey = toDateKey(cursor);
-    const dow = cursor.getDay();
+    const dow = cursor.getUTCDay();
     const isWeekday = dow >= 1 && dow <= 5;
     const isBreak = breakSet.has(dateKey);
     const isManual = manualSet.has(dateKey);
     if ((isWeekday && !isBreak) || isManual) {
       dates.push(dateKey);
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addProjectCalendarDays(cursor, 1);
   }
 
   return dates;

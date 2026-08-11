@@ -2,6 +2,11 @@ import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { createResourceDailyCapacityResolver } from "@/lib/resources/resourceCalendar";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { getTaskFinishDateByDuration } from "@/lib/schedule/dates";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type {
   ReportingPeriod,
   Resource,
@@ -118,17 +123,9 @@ export type BuildBottleneckAnalysisParams = {
 
 const normalizeDate = (date: Date) => normalizeToLocalMidnight(date);
 
-const formatDateKey = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+const formatDateKey = formatProjectDateKey;
 
-const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-};
+const parseDateKey = parseProjectDateKey;
 
 const getResourceDisplayName = (resource: Resource) => {
   const firstName = (resource.firstName || "").trim();
@@ -174,13 +171,13 @@ const iterateDatesInRange = (
   cb: (date: Date, dateKey: string) => void
 ) => {
   const [start, end] = sortDateRange(startDate, endDate);
-  const cursor = new Date(start);
+  let cursor = new Date(start);
   let guard = 0;
   while (cursor.getTime() <= end.getTime() && guard < 100000) {
     guard += 1;
     const key = formatDateKey(cursor);
     cb(new Date(cursor), key);
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addProjectCalendarDays(cursor, 1) ?? cursor;
   }
 };
 

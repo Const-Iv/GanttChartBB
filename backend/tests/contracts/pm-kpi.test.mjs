@@ -134,7 +134,115 @@ describe("PM KPI canonical calculator", () => {
     assert.equal(result.costPerProgressPercent.fact, 4);
     assert.equal(result.costBreakdown.fact.laborHours, 4);
     assert.equal(result.costBreakdown.fact.laborCost, 40);
-    assert.equal(result.progress.attributionMethod, "restated_by_actual_daily");
+    assert.equal(result.progress.attributionMethod, "completion_events");
+  });
+
+  it("uses completed baseline work instead of current partial progress or spent hours", () => {
+    const baseline = {
+      projectStartDate: "2026-01-01T12:00:00.000Z",
+      groups: [], workNorms: [], resources: [], resourceRates: [], serviceExpenses: [], assignments: [],
+      tasksData: [
+        { id: "partial", name: "Partial", work: 100, progress: 0, isParent: false },
+        { id: "done", name: "Done", work: 900, progress: 0, isParent: false },
+      ],
+    };
+    const current = {
+      ...baseline,
+      tasksData: [
+        { ...baseline.tasksData[0], progress: 50, status: "in-progress" },
+        { ...baseline.tasksData[1], progress: 100, status: "done" },
+      ],
+      assignments: [{ taskId: "partial", resourceId: "r1", actualHours: 800, actualDaily: { "2026-01-10": 800 } }],
+    };
+    const manifest = { tasks: [{ id: "partial", plannedHours: 100 }, { id: "done", plannedHours: 900 }] };
+
+    const result = buildPmKpiFromSnapshots({
+      projectPlanManifest: manifest,
+      taskPlanManifest: manifest,
+      projectPlanSnapshot: baseline,
+      taskPlanSnapshot: baseline,
+      currentSnapshot: current,
+      completedTaskIds: ["done"],
+      approvedTaskIds: new Set(),
+      scopeKind: "project",
+      scopeKey: "project",
+      cutoff: "2026-01-31T23:59:59.999Z",
+      historicalFactAvailable: true,
+    });
+
+    assert.equal(result.progress.fact, 90);
+    assert.equal(result.progress.earnedPlannedHours, 900);
+    assert.equal(result.progress.attributionMethod, "completion_events");
+  });
+
+  it("returns unavailable historical progress when a legacy period has no completion history", () => {
+    const baseline = {
+      projectStartDate: "2026-01-01T12:00:00.000Z",
+      groups: [], workNorms: [], resources: [], resourceRates: [], serviceExpenses: [], assignments: [],
+      tasksData: [{ id: "legacy", name: "Legacy", work: 100, progress: 0, isParent: false }],
+    };
+    const current = {
+      ...baseline,
+      tasksData: [{ ...baseline.tasksData[0], progress: 100, status: "done" }],
+      assignments: [{ taskId: "legacy", resourceId: "r1", actualHours: 10, actualDaily: { "2026-01-10": 10 } }],
+    };
+    const manifest = { tasks: [{ id: "legacy", plannedHours: 100 }] };
+
+    const result = buildPmKpiFromSnapshots({
+      projectPlanManifest: manifest,
+      taskPlanManifest: manifest,
+      projectPlanSnapshot: baseline,
+      taskPlanSnapshot: baseline,
+      currentSnapshot: current,
+      completedTaskIds: [],
+      approvedTaskIds: new Set(),
+      scopeKind: "week",
+      scopeKey: "legacy-week",
+      rangeStart: "2026-01-05T12:00:00.000Z",
+      rangeEnd: "2026-01-11T12:00:00.000Z",
+      cutoff: "2026-01-11T23:59:59.999Z",
+      historicalFactAvailable: false,
+    });
+
+    assert.equal(result.progress.fact, null);
+    assert.equal(result.weightedProgressPercent, null);
+    assert.equal(result.costBreakdown.fact.laborHours, 10);
+    assert.equal(result.tasks.fact, null);
+    assert.equal(result.taskCompletionPercent.fact, null);
+  });
+
+  it("does not expose project progress from current completed ids without completion history", () => {
+    const baseline = {
+      projectStartDate: "2026-01-01T12:00:00.000Z",
+      groups: [], workNorms: [], resources: [], resourceRates: [], serviceExpenses: [], assignments: [],
+      tasksData: [{ id: "task-1", name: "Legacy complete", work: 100, progress: 0, isParent: false }],
+    };
+    const current = {
+      ...baseline,
+      tasksData: [{ ...baseline.tasksData[0], progress: 100, status: "done" }],
+    };
+    const manifest = { tasks: [{ id: "task-1", plannedHours: 100 }] };
+    const result = buildPmKpiFromSnapshots({
+      projectPlanManifest: manifest,
+      taskPlanManifest: manifest,
+      projectPlanSnapshot: baseline,
+      taskPlanSnapshot: baseline,
+      currentSnapshot: current,
+      completedTaskIds: ["task-1"],
+      approvedTaskIds: new Set(["task-1"]),
+      scopeKind: "project",
+      scopeKey: "project",
+      rangeStart: null,
+      rangeEnd: null,
+      cutoff: "2026-08-10T12:00:00.000Z",
+      historicalFactAvailable: false,
+    });
+
+    assert.equal(result.progress.fact, null);
+    assert.equal(result.weightedProgressPercent, null);
+    assert.equal(result.progress.historicalFactAvailable, false);
+    assert.equal(result.tasks.fact, null);
+    assert.equal(result.taskCompletionPercent.fact, null);
   });
 
   it("shows rate provenance and flags a material outlier in the plan breakdown", () => {

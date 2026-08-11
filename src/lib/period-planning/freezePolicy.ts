@@ -1,4 +1,10 @@
-import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  isProjectDateKey,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type { Task, TaskAssignment, TaskSegment } from "@/lib/types";
 import type { PeriodPlanningFreezeMode } from "@/lib/period-planning/types";
 
@@ -12,18 +18,18 @@ export interface PeriodPlanningTaskFreezeResult {
 }
 
 const formatDateKey = (date: Date): string => {
-  const normalized = normalizeToLocalMidnight(date);
-  return `${normalized.getFullYear()}-${String(normalized.getMonth() + 1).padStart(2, "0")}-${String(normalized.getDate()).padStart(2, "0")}`;
+  return formatProjectDateKey(date);
 };
 
 const parseDateKey = (value: string): Date | null => {
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
+  return isProjectDateKey(value) ? parseProjectDateKey(value) : null;
 };
 
+const normalizeBusinessDate = (date: Date): Date =>
+  normalizeProjectDate(date) ?? parseProjectDateKey("1970-01-01");
+
 const addDays = (date: Date, days: number): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  addProjectCalendarDays(date, days) ?? normalizeBusinessDate(date);
 
 const getTaskWorkHours = (task: Task): number => {
   if (typeof task.work === "number" && Number.isFinite(task.work)) return Math.max(0, task.work);
@@ -52,7 +58,7 @@ const getTaskActualHours = (task: Task, assignments: TaskAssignment[]): number =
     }, 0);
 
 const getTaskActualHoursBeforeBoundary = (task: Task, assignments: TaskAssignment[], boundary: Date): number => {
-  const boundaryTime = normalizeToLocalMidnight(boundary).getTime();
+  const boundaryTime = normalizeBusinessDate(boundary).getTime();
   return assignments
     .filter((assignment) => assignment.taskId === task.id)
     .reduce((sum, assignment) => {
@@ -60,7 +66,7 @@ const getTaskActualHoursBeforeBoundary = (task: Task, assignments: TaskAssignmen
       if (dailyEntries.length > 0) {
         return sum + dailyEntries.reduce((dailySum, [dateKey, hours]) => {
           const date = parseDateKey(dateKey);
-          if (!date || normalizeToLocalMidnight(date).getTime() >= boundaryTime) return dailySum;
+          if (!date || normalizeBusinessDate(date).getTime() >= boundaryTime) return dailySum;
           return dailySum + (typeof hours === "number" && Number.isFinite(hours) ? Math.max(0, hours) : 0);
         }, 0);
       }
@@ -71,28 +77,28 @@ const getTaskActualHoursBeforeBoundary = (task: Task, assignments: TaskAssignmen
 };
 
 const getSegmentEndDate = (segment: TaskSegment): Date =>
-  addDays(normalizeToLocalMidnight(segment.startDate), Math.max(0, Math.round(segment.duration || 1)) - 1);
+  addDays(normalizeBusinessDate(segment.startDate), Math.max(0, Math.round(segment.duration || 1)) - 1);
 
 const getTaskEndDate = (task: Task): Date => {
   const segmentEndTimes = (task.segments ?? []).map((segment) => getSegmentEndDate(segment).getTime());
   if (segmentEndTimes.length > 0) return new Date(Math.max(...segmentEndTimes));
-  return addDays(normalizeToLocalMidnight(task.startDate), Math.max(0, Math.round(task.duration || 1)) - 1);
+  return addDays(normalizeBusinessDate(task.startDate), Math.max(0, Math.round(task.duration || 1)) - 1);
 };
 
 const getPlannedDailyHoursBeforeBoundary = (task: Task, boundary: Date): number | null => {
   const entries = Object.entries(task.plannedDailyHours ?? {});
   if (entries.length === 0) return null;
-  const boundaryTime = normalizeToLocalMidnight(boundary).getTime();
+  const boundaryTime = normalizeBusinessDate(boundary).getTime();
   return entries.reduce((sum, [dateKey, hours]) => {
     const date = parseDateKey(dateKey);
-    if (!date || normalizeToLocalMidnight(date).getTime() >= boundaryTime) return sum;
+    if (!date || normalizeBusinessDate(date).getTime() >= boundaryTime) return sum;
     return sum + (typeof hours === "number" && Number.isFinite(hours) ? Math.max(0, hours) : 0);
   }, 0);
 };
 
 const getSegmentHoursBeforeBoundary = (task: Task, boundary: Date): number | null => {
   if (!task.segments?.length) return null;
-  const boundaryTime = normalizeToLocalMidnight(boundary).getTime();
+  const boundaryTime = normalizeBusinessDate(boundary).getTime();
   return task.segments.reduce((sum, segment) => {
     const duration = Math.max(1, Math.round(segment.duration || 1));
     const loadHours = typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours)
@@ -101,7 +107,7 @@ const getSegmentHoursBeforeBoundary = (task: Task, boundary: Date): number | nul
     const dailyHours = loadHours / duration;
     let segmentSum = 0;
     for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
-      const day = addDays(normalizeToLocalMidnight(segment.startDate), dayIndex);
+      const day = addDays(normalizeBusinessDate(segment.startDate), dayIndex);
       if (day.getTime() < boundaryTime) {
         segmentSum += dailyHours;
       }
@@ -113,10 +119,10 @@ const getSegmentHoursBeforeBoundary = (task: Task, boundary: Date): number | nul
 const getTaskWindowHoursBeforeBoundary = (task: Task, boundary: Date): number => {
   const duration = Math.max(1, Math.round(task.duration || 1));
   const dailyHours = getTaskWorkHours(task) / duration;
-  const boundaryTime = normalizeToLocalMidnight(boundary).getTime();
+  const boundaryTime = normalizeBusinessDate(boundary).getTime();
   let plannedBefore = 0;
   for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
-    const day = addDays(normalizeToLocalMidnight(task.startDate), dayIndex);
+    const day = addDays(normalizeBusinessDate(task.startDate), dayIndex);
     if (day.getTime() < boundaryTime) {
       plannedBefore += dailyHours;
     }
@@ -181,7 +187,7 @@ export const classifyTaskForPeriodPlanning = ({
         taskId: task.id,
         scope: "fixed",
         remainingHours: 0,
-        fixedReason: normalizeToLocalMidnight(taskEnd).getTime() < normalizeToLocalMidnight(freezeBoundary).getTime()
+        fixedReason: normalizeBusinessDate(taskEnd).getTime() < normalizeBusinessDate(freezeBoundary).getTime()
           ? "before_boundary"
           : "done_status",
       };
@@ -195,7 +201,7 @@ export const classifyTaskForPeriodPlanning = ({
         fixedReason: "before_boundary",
       };
     }
-    if (normalizeToLocalMidnight(taskEnd).getTime() < normalizeToLocalMidnight(freezeBoundary).getTime()) {
+    if (normalizeBusinessDate(taskEnd).getTime() < normalizeBusinessDate(freezeBoundary).getTime()) {
       return {
         taskId: task.id,
         scope: "remainder",

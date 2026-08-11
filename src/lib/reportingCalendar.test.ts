@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,10 +8,43 @@ import {
   resolveReportingDateInfo,
   resolveReportingPeriodForDate,
 } from "@/lib/reportingCalendar";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 describe("reportingCalendar", () => {
+  it("keeps canonical period boundaries identical across runtime timezones", () => {
+    const modulePath = path.resolve(process.cwd(), "backend/src/lib/reportingCalendar.js");
+    const script = `
+      const calendar = require(${JSON.stringify(modulePath)});
+      const period = calendar.resolveReportingPeriodByIdOrDate({
+        kind: "week",
+        periodId: "reporting-week-2026-08-05",
+      });
+      const toProjectKey = (date) => new Date(date.getTime() + 3 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+      process.stdout.write(JSON.stringify({
+        id: period.id,
+        start: toProjectKey(period.startDate),
+        end: toProjectKey(period.endDate),
+      }));
+    `;
+
+    const results = ["Europe/Moscow", "Asia/Yekaterinburg", "America/New_York"].map((timezone) =>
+      JSON.parse(execFileSync(process.execPath, ["-e", script], {
+        encoding: "utf8",
+        env: { ...process.env, TZ: timezone },
+      }))
+    );
+
+    expect(results).toEqual([
+      { id: "reporting-week-2026-08-05", start: "2026-08-05", end: "2026-08-11" },
+      { id: "reporting-week-2026-08-05", start: "2026-08-05", end: "2026-08-11" },
+      { id: "reporting-week-2026-08-05", start: "2026-08-05", end: "2026-08-11" },
+    ]);
+  });
+
   it("uses 2026-04-01 as the 2026/27 reporting-year anchor", () => {
-    const info = resolveReportingDateInfo(new Date(2026, 3, 1));
+    const info = resolveReportingDateInfo(parseProjectDateKey("2026-04-01"));
 
     expect(info?.yearLabel).toBe("ОГ 26/27");
     expect(info?.weekCode).toBe("1.1.1");
@@ -18,15 +53,15 @@ describe("reportingCalendar", () => {
   });
 
   it("keeps previous reporting years on the same 52-week cadence", () => {
-    const info = resolveReportingDateInfo(new Date(2025, 3, 2));
+    const info = resolveReportingDateInfo(parseProjectDateKey("2025-04-02"));
 
     expect(info?.yearLabel).toBe("ОГ 25/26");
     expect(info?.weekCode).toBe("1.1.1");
-    expect(info?.weekStartDate).toEqual(new Date(2025, 3, 2));
+    expect(info?.weekStartDate).toEqual(parseProjectDateKey("2025-04-02"));
   });
 
   it("numbers the fifth reporting week as the first week of the second cycle", () => {
-    const info = resolveReportingDateInfo(new Date(2026, 3, 29));
+    const info = resolveReportingDateInfo(parseProjectDateKey("2026-04-29"));
 
     expect(info?.yearLabel).toBe("ОГ 26/27");
     expect(info?.weekCode).toBe("1.2.1");
@@ -34,7 +69,7 @@ describe("reportingCalendar", () => {
   });
 
   it("rolls 2027-03-31 into the next reporting year", () => {
-    const info = resolveReportingDateInfo(new Date(2027, 2, 31));
+    const info = resolveReportingDateInfo(parseProjectDateKey("2027-03-31"));
 
     expect(info?.yearLabel).toBe("ОГ 27/28");
     expect(info?.weekCode).toBe("1.1.1");
@@ -42,8 +77,8 @@ describe("reportingCalendar", () => {
 
   it("builds compatible reporting periods for a range", () => {
     const periods = getReportingPeriodsForRange({
-      startDate: new Date(2026, 3, 27),
-      endDate: new Date(2026, 4, 10),
+      startDate: parseProjectDateKey("2026-04-27"),
+      endDate: parseProjectDateKey("2026-05-10"),
       kinds: ["week", "cycle", "quarter"],
     });
 
@@ -58,7 +93,7 @@ describe("reportingCalendar", () => {
   });
 
   it("builds the canonical 52-week reporting year", () => {
-    const periods = getReportingPeriodsForYear(new Date(2026, 3, 1));
+    const periods = getReportingPeriodsForYear(parseProjectDateKey("2026-04-01"));
 
     expect(periods.filter((period) => period.kind === "week")).toHaveLength(52);
     expect(periods.filter((period) => period.kind === "cycle")).toHaveLength(13);
@@ -67,8 +102,8 @@ describe("reportingCalendar", () => {
   });
 
   it("creates stable canonical period ids", () => {
-    const week = resolveReportingPeriodForDate("week", new Date(2026, 3, 1));
-    const cycle = resolveReportingPeriodForDate("cycle", new Date(2026, 3, 29));
+    const week = resolveReportingPeriodForDate("week", parseProjectDateKey("2026-04-01"));
+    const cycle = resolveReportingPeriodForDate("cycle", parseProjectDateKey("2026-04-29"));
 
     expect(week?.id).toBe("reporting-week-2026-04-01");
     expect(cycle?.id).toBe("reporting-cycle-2026-04-29");

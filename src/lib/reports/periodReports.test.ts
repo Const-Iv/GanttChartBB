@@ -9,6 +9,7 @@ import {
   parsePeriodReportDayValue,
   resolveReportRange,
 } from "@/lib/reports/periodReports";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 const groups: Group[] = [
   { id: "group-a", name: "Группа A", color: "#111111", isCollapsed: false, order: 0 },
@@ -83,8 +84,8 @@ const reportingPeriods: ReportingPeriod[] = [
     id: "week-1",
     kind: "week",
     label: "Неделя 1",
-    startDate: new Date(2025, 3, 2),
-    endDate: new Date(2025, 3, 8),
+    startDate: parseProjectDateKey("2025-04-02"),
+    endDate: parseProjectDateKey("2025-04-08"),
     order: 1,
     parentId: "cycle-1",
   },
@@ -92,8 +93,8 @@ const reportingPeriods: ReportingPeriod[] = [
     id: "cycle-1",
     kind: "cycle",
     label: "Цикл 1",
-    startDate: new Date(2025, 3, 2),
-    endDate: new Date(2025, 3, 29),
+    startDate: parseProjectDateKey("2025-04-02"),
+    endDate: parseProjectDateKey("2025-04-29"),
     order: 1,
     parentId: "quarter-1",
   },
@@ -101,8 +102,8 @@ const reportingPeriods: ReportingPeriod[] = [
     id: "quarter-1",
     kind: "quarter",
     label: "Квартал 1",
-    startDate: new Date(2025, 3, 2),
-    endDate: new Date(2025, 5, 24),
+    startDate: parseProjectDateKey("2025-04-02"),
+    endDate: parseProjectDateKey("2025-06-24"),
     order: 1,
     parentId: "year-1",
   },
@@ -113,7 +114,7 @@ const tasks: Task[] = [
     id: "task-1",
     name: "Задача A",
     groupId: "group-a",
-    startDate: new Date(2025, 3, 2),
+    startDate: parseProjectDateKey("2025-04-02"),
     duration: 2,
     assignedResources: ["resource-1"],
     plannedDailyHours: {
@@ -126,7 +127,7 @@ const tasks: Task[] = [
     id: "task-2",
     name: "Задача B",
     groupId: "group-b",
-    startDate: new Date(2025, 3, 5),
+    startDate: parseProjectDateKey("2025-04-05"),
     assignedResources: ["resource-2"],
     plannedDailyHours: {
       "2025-04-05": 3,
@@ -201,7 +202,7 @@ const createSnapshot = (params: {
   weeklyProfile: null,
   weeklyReportHistory: [],
   weeklyReportLineConfig: [],
-  projectStartDate: new Date(2025, 3, 2),
+  projectStartDate: parseProjectDateKey("2025-04-02"),
   projectName: "Test",
 });
 
@@ -210,7 +211,7 @@ describe("resolveReportRange", () => {
     const dayRange = resolveReportRange({
       kind: "day",
       reportingPeriods,
-      dayDate: new Date(2025, 3, 2),
+      dayDate: parseProjectDateKey("2025-04-02"),
     });
     const weekRange = resolveReportRange({
       kind: "week",
@@ -238,7 +239,7 @@ describe("resolveReportRange", () => {
     const weekRange = resolveReportRange({
       kind: "week",
       reportingPeriods,
-      dayDate: new Date(2025, 3, 3),
+      dayDate: parseProjectDateKey("2025-04-03"),
     });
 
     expect(weekRange?.id).toBe("reporting-week-2025-04-02");
@@ -260,8 +261,8 @@ describe("resolveReportRange", () => {
 
     expect(quarterRange?.id).toBe("reporting-quarter-2026-04-01");
     expect(quarterRange?.label).toBe("ОГ 26/27 · Q1");
-    expect(quarterRange?.startDate).toEqual(new Date(2026, 3, 1));
-    expect(quarterRange?.endDate).toEqual(new Date(2026, 6, 21));
+    expect(quarterRange?.startDate).toEqual(parseProjectDateKey("2026-04-01"));
+    expect(quarterRange?.endDate).toEqual(parseProjectDateKey("2026-07-21"));
   });
 });
 
@@ -287,12 +288,12 @@ describe("calculateCostPer1Percent", () => {
 describe("period report aggregation", () => {
   const baseline = createSnapshot({
     assignments: baselineAssignments,
-    serviceExpenses: [{ id: "svc-plan", name: "Service", date: new Date(2025, 3, 3), amount: 50, kind: "plan" }],
+    serviceExpenses: [{ id: "svc-plan", name: "Service", date: parseProjectDateKey("2025-04-03"), amount: 50, kind: "plan" }],
   });
 
   const current = createSnapshot({
     assignments: currentAssignments,
-    serviceExpenses: [{ id: "svc-fact", name: "Service", date: new Date(2025, 3, 3), amount: 70, kind: "actual" }],
+    serviceExpenses: [{ id: "svc-fact", name: "Service", date: parseProjectDateKey("2025-04-03"), amount: 70, kind: "actual" }],
   });
 
   it("builds period plan summary and rows", () => {
@@ -331,9 +332,12 @@ describe("period report aggregation", () => {
     expect(cycleReport.summary.actualCost).toBe(870);
     expect(cycleReport.summary.deltaCost).toBe(-380);
     expect(cycleReport.summary.plannedCostPer1Percent).toBe(12.5);
-    expect(cycleReport.summary.actualCostPer1Percent).toBeCloseTo(11.19, 2);
+    expect(cycleReport.summary.actualProgressStart).toBeNull();
+    expect(cycleReport.summary.actualProgressEnd).toBeNull();
+    expect(cycleReport.summary.actualProgressDelta).toBeNull();
+    expect(cycleReport.summary.actualCostPer1Percent).toBeNull();
 
-    const emptyDayRange = resolveReportRange({ kind: "day", reportingPeriods, dayDate: new Date(2025, 3, 4) });
+    const emptyDayRange = resolveReportRange({ kind: "day", reportingPeriods, dayDate: parseProjectDateKey("2025-04-04") });
     expect(emptyDayRange).not.toBeNull();
 
     const emptyDayReport = buildPeriodPlanFactReport({
@@ -343,7 +347,7 @@ describe("period report aggregation", () => {
     });
 
     expect(emptyDayReport.summary.plannedProgressDelta).toBe(0);
-    expect(emptyDayReport.summary.actualProgressDelta).toBe(0);
+    expect(emptyDayReport.summary.actualProgressDelta).toBeNull();
     expect(emptyDayReport.summary.plannedCostPer1Percent).toBeNull();
     expect(emptyDayReport.summary.actualCostPer1Percent).toBeNull();
   });
@@ -370,7 +374,7 @@ describe("period report aggregation", () => {
       id: "task-future",
       name: "Будущая задача",
       groupId: "group-a",
-      startDate: new Date(2025, 3, 2),
+      startDate: parseProjectDateKey("2025-04-02"),
       duration: 2,
       assignedResources: ["resource-1"],
       plannedDailyHours: {
@@ -400,7 +404,7 @@ describe("period report aggregation", () => {
     const dayRange = resolveReportRange({
       kind: "day",
       reportingPeriods,
-      dayDate: new Date(2025, 3, 2),
+      dayDate: parseProjectDateKey("2025-04-02"),
     });
 
     expect(dayRange).not.toBeNull();
@@ -429,7 +433,7 @@ describe("period report aggregation", () => {
       id: "task-shifted-profile",
       name: "Сдвинутая задача",
       groupId: "group-a",
-      startDate: new Date(2025, 3, 10),
+      startDate: parseProjectDateKey("2025-04-10"),
       assignedResources: ["resource-1"],
       plannedDailyHours: {
         "2025-04-02": 5,
@@ -457,12 +461,12 @@ describe("period report aggregation", () => {
     const currentDayRange = resolveReportRange({
       kind: "day",
       reportingPeriods,
-      dayDate: new Date(2025, 3, 10),
+      dayDate: parseProjectDateKey("2025-04-10"),
     });
     const staleDayRange = resolveReportRange({
       kind: "day",
       reportingPeriods,
-      dayDate: new Date(2025, 3, 2),
+      dayDate: parseProjectDateKey("2025-04-02"),
     });
 
     expect(currentDayRange).not.toBeNull();
@@ -495,7 +499,7 @@ describe("period report aggregation", () => {
     const dayRange = resolveReportRange({
       kind: "day",
       reportingPeriods,
-      dayDate: new Date(2025, 3, 2),
+      dayDate: parseProjectDateKey("2025-04-02"),
     });
     expect(dayRange).not.toBeNull();
 
@@ -505,7 +509,7 @@ describe("period report aggregation", () => {
     });
 
     const markdown = buildPeriodReportMarkdown({
-      generatedAt: new Date(2026, 2, 13, 18, 30, 13),
+      generatedAt: new Date("2026-03-13T15:30:13.000Z"),
       mode: "plan",
       range: dayRange!,
       planReport,

@@ -17,16 +17,12 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
+import { getProjectCalendarDayDiff, normalizeProjectDate } from "@/lib/schedule/projectTimeZone";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
-const normalizeToMidnight = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const getCalendarDayDiff = (dateA: Date, dateB: Date) =>
-  Math.round(
-    (normalizeToMidnight(dateA).getTime() - normalizeToMidnight(dateB).getTime()) / DAY_MS
-  );
+  getProjectCalendarDayDiff(dateB, dateA);
 
 const syncShiftedTaskSegments = (task: Task, nextStartDate: Date) => {
   if (!task.segments || task.segments.length === 0) {
@@ -119,11 +115,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
   const taskMap = new Map<string, Task>();
   const calculated = new Map<string, Task>();
   // Нормализуем projectStart до полуночи, чтобы корректно сравнивать с constraintDate
-  const normalizedProjectStart = new Date(
-    projectStartDate.getFullYear(),
-    projectStartDate.getMonth(),
-    projectStartDate.getDate()
-  );
+  const normalizedProjectStart = normalizeProjectDate(projectStartDate) ?? new Date(projectStartDate);
   const projectStart = alignToWorkingDayForward(normalizedProjectStart);
 
   // Clone tasks and reset CPM fields

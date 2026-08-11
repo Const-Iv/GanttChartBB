@@ -9,6 +9,7 @@ import {
   normalizeBaseUrl,
   parseArgs,
   prepareIsolatedDb,
+  resolvePlaywrightRuns,
   resolveIsolatedLocalRuntime,
   resolveRunOptions,
   resolveSpecFiles,
@@ -77,6 +78,7 @@ describe("qa-e2e-isolated helpers", () => {
       "tests/e2e/auth.spec.ts",
       "tests/e2e/design-polish.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
+      "tests/e2e/saved-state-performance.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ]);
     expect(resolveSpecFiles("nightly")).toEqual([
@@ -85,6 +87,29 @@ describe("qa-e2e-isolated helpers", () => {
       "tests/e2e/project-crud-status.spec.ts",
     ]);
     expect(resolveSpecFiles("prod")).toEqual(["tests/e2e/project-crud-status.spec.ts"]);
+  });
+
+  it("runs the saved-state performance oracle separately with one worker", () => {
+    const runs = resolvePlaywrightRuns({
+      mode: "smoke",
+      specFiles: resolveSpecFiles("smoke"),
+    });
+
+    expect(runs).toEqual([
+      {
+        specFiles: [
+          "tests/e2e/auth.spec.ts",
+          "tests/e2e/design-polish.spec.ts",
+          "tests/e2e/pr-smoke.spec.ts",
+          "tests/e2e/project-crud-status.spec.ts",
+        ],
+        workers: null,
+      },
+      {
+        specFiles: ["tests/e2e/saved-state-performance.spec.ts"],
+        workers: 1,
+      },
+    ]);
   });
 
   it("marks only local modes as isolated", () => {

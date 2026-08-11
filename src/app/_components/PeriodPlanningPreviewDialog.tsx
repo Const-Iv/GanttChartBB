@@ -10,6 +10,13 @@ import {
 } from "@/lib/period-planning/visualPreview";
 import type { PeriodPlanningPreview, PeriodPlanningRequest } from "@/lib/period-planning/types";
 import type { ProjectSnapshot } from "@/lib/types";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  formatProjectShortDate,
+  getProjectCalendarDayDiff,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 type PeriodPlanningPreviewDialogProps = {
   open: boolean;
@@ -45,22 +52,20 @@ export const resolvePeriodPlanningApprovalStatus = ({
   return "ready";
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const PREVIEW_TASK_NAME_WIDTH = 320;
 const PREVIEW_DAY_WIDTH = 28;
 const PREVIEW_MIN_TIMELINE_WIDTH = 620;
 
 const parseDateKey = (value: string | null | undefined): Date | null => {
   if (!value) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
+  const parsed = parseProjectDateKey(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
 };
 
 const formatDateLabel = (value: string | null | undefined): string => {
   const date = parseDateKey(value);
   if (!date) return "—";
-  return date.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+  return formatProjectShortDate(date);
 };
 
 const formatMoney = (value: number): string =>
@@ -77,13 +82,12 @@ const formatHours = (value: number): string =>
 const formatDeadlineDelta = (days: number): string => `${days > 0 ? "+" : ""}${days} дн.`;
 
 const addDays = (date: Date, days: number): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  addProjectCalendarDays(date, days) ?? date;
 
-const toDateKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const toDateKey = formatProjectDateKey;
 
 const daysBetween = (start: Date, end: Date): number =>
-  Math.round((end.getTime() - start.getTime()) / DAY_MS);
+  getProjectCalendarDayDiff(start, end);
 
 const getTimelineBounds = (rows: PeriodPlanningVisualTaskRow[], request: PeriodPlanningRequest) => {
   const dates = [

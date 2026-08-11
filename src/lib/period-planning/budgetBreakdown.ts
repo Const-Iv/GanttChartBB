@@ -1,4 +1,9 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  formatProjectDateKey,
+  getProjectCalendarDayDiff,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import { buildPeriodPlanReport, type PeriodReportRange } from "@/lib/reports/periodReports";
 import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 import type {
@@ -11,15 +16,9 @@ import type {
 type Clock = () => Date;
 export type PeriodPlanningBudgetSource = "manual" | "planned";
 
-const formatDateKey = (date: Date): string => {
-  const normalized = normalizeToLocalMidnight(date);
-  return `${normalized.getFullYear()}-${String(normalized.getMonth() + 1).padStart(2, "0")}-${String(normalized.getDate()).padStart(2, "0")}`;
-};
+const formatDateKey = formatProjectDateKey;
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const periodStartTime = (period: ReportingPeriod): number =>
   normalizeToLocalMidnight(period.startDate).getTime();
@@ -243,7 +242,5 @@ export const updatePeriodPlanningBudgetRow = (
 export const getPeriodPlanningRangeDurationDays = (range: PeriodPlanningRange): number => {
   const start = parseDateKey(range.startDate);
   const end = parseDateKey(range.endDate);
-  const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
-  const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
-  return Math.max(1, Math.floor((endUtc - startUtc) / (24 * 60 * 60 * 1000)) + 1);
+  return Math.max(1, getProjectCalendarDayDiff(start, end) + 1);
 };

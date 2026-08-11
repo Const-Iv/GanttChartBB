@@ -6,16 +6,15 @@ import {
   isWorkingDay,
   parseDateKey,
 } from "@/lib/schedule/dates";
+import {
+  getProjectCalendarDayDiff,
+  normalizeProjectDate,
+} from "@/lib/schedule/projectTimeZone";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const normalizeToMidnight = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-const getCalendarDayDiff = (dateA: Date, dateB: Date) => {
-  const diff = normalizeToMidnight(dateA).getTime() - normalizeToMidnight(dateB).getTime();
-  return Math.round(diff / DAY_MS);
-};
+const getCalendarDayDiff = (dateA: Date, dateB: Date) =>
+  getProjectCalendarDayDiff(dateB, dateA);
 
 const roundSegmentMetric = (value: number) => Math.round(value * 10) / 10;
 
@@ -123,7 +122,7 @@ export const collectSegmentWorkingDates = (
 ) => {
   const dates: Date[] = [];
   if (!segment.startDate || segment.duration <= 0) return dates;
-  const cursor = new Date(segment.startDate);
+  let cursor = normalizeProjectDate(segment.startDate) ?? new Date(segment.startDate);
   let safety = 0;
   while (dates.length < segment.duration && safety < 10000) {
     safety += 1;
@@ -135,7 +134,7 @@ export const collectSegmentWorkingDates = (
       manualSet.add(key);
       dates.push(new Date(cursor));
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addCalendarDays(cursor, 1);
   }
   return dates;
 };
@@ -213,7 +212,7 @@ export const buildTaskScheduleFromSegments = (
   const breakDates: string[] = [];
   if (allWorkingDates.length > 0) {
     const endDate = allWorkingDates[allWorkingDates.length - 1];
-    const cursor = new Date(startDate);
+    let cursor = new Date(startDate);
     let safety = 0;
     while (cursor.getTime() <= endDate.getTime() && safety < 10000) {
       safety += 1;
@@ -222,7 +221,7 @@ export const buildTaskScheduleFromSegments = (
       if (potentialWorking && !workingDateKeys.has(key)) {
         breakDates.push(key);
       }
-      cursor.setDate(cursor.getDate() + 1);
+      cursor = addCalendarDays(cursor, 1);
     }
   }
 

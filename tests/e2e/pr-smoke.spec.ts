@@ -897,7 +897,9 @@ test("PR smoke: epic duplication and Alt-create share assignment wizard", async 
     await expect(savedRow).toBeVisible({ timeout: 30_000 });
     await savedRow.getByRole("button", { name: "Загрузить" }).click();
     const continueButton = page.getByRole("button", { name: "Продолжить" });
-    if (await continueButton.isVisible().catch(() => false)) await continueButton.click();
+    await expect(continueButton).toBeVisible({ timeout: 30_000 });
+    await continueButton.click();
+    await expect(page.getByTestId("pending-load-dialog")).toBeHidden({ timeout: 30_000 });
     await expect(page.locator("[data-task-row-id]").filter({ hasText: "4.1.5 QA Duplicate Epic 2026" })).toHaveCount(1);
     await expect(page.locator("[data-task-row-id]").filter({ hasText: /^4\.1\.6 / })).toHaveCount(0);
   });
@@ -1335,14 +1337,16 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(keyMetricsPanel.getByText("Анализ ключевых метрик")).toBeVisible();
     await keyMetricsPanel.getByTestId("key-metrics-period-kind").selectOption("cycle");
     await expect(keyMetricsPanel.getByTestId("key-metrics-period-kind")).toHaveValue("cycle");
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Доля объёма" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "План выполнения" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Факт выполнения" })).toBeVisible();
     await expect(keyMetricsPanel.getByRole("columnheader", { name: "Бюджет" })).toBeVisible();
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Часы" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "План часов" })).toBeVisible();
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Затрачено часов" })).toBeVisible();
     await expect(keyMetricsPanel.getByRole("columnheader", { name: "Стоимость 1%" })).toBeVisible();
     await expect(keyMetricsPanel.getByRole("columnheader", { name: "Средняя ставка" })).toBeVisible();
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "План", exact: true })).toHaveCount(5);
-    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Факт", exact: true })).toHaveCount(5);
-    await expect(keyMetricsPanel).toContainText("➡️");
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "План", exact: true })).toHaveCount(3);
+    await expect(keyMetricsPanel.getByRole("columnheader", { name: "Факт", exact: true })).toHaveCount(3);
+    await expect(keyMetricsPanel).toContainText("— · корректный план не выбран");
     const keyMetricsTableContainer = keyMetricsPanel.getByTestId("key-metrics-table-container");
     const keyMetricsTableDimensions = await keyMetricsTableContainer.evaluate((element) => ({
       clientWidth: element.clientWidth,
@@ -1367,7 +1371,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       const progressSummary = page.getByTestId("project-header-progress-summary");
       const maxExpectedHeaderHeight = width >= 1024 ? 104 : 184;
       await expect(progressSummary).toBeVisible();
-      await expect(progressSummary.getByText("Прогресс", { exact: true })).toBeVisible();
+      await expect(progressSummary.getByText("Выполнение проекта", { exact: true })).toBeVisible();
       await expect(progressSummary.getByText("Время")).toBeVisible();
       await expect(progressSummary.getByText("Дельта")).toBeVisible();
       await expect(header.getByRole("button", { name: "Сохранить" })).toBeVisible();

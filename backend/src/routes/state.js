@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const {
   applyProjectChanges,
+  exportProjectWorkspace,
   getResourceSafetyPreflight,
   getProjectStateMetadata,
   loadProjectState,
@@ -124,6 +125,40 @@ router.get("/", (req, res) => {
   });
   setCachedStateResponse(cacheKey, body);
   sendStateJson(res, body);
+});
+
+router.get("/revision", (req, res) => {
+  const metadata = getProjectStateMetadata(req.query.projectId, req.auth?.username);
+  res.setHeader("Cache-Control", "private, no-cache");
+  res.vary("Cookie");
+  res.vary("Authorization");
+  res.json({
+    revision: {
+      projectRevision: metadata.projectRevision,
+      viewRevision: metadata.viewRevision,
+      updatedAt: metadata.updatedAt,
+      viewUpdatedAt: metadata.viewUpdatedAt,
+    },
+  });
+});
+
+router.get("/workspace", (req, res) => {
+  const workspace = exportProjectWorkspace(
+    req.query.projectId,
+    {},
+    req.auth?.username
+  );
+  if (!workspace) {
+    res.status(404).json({
+      error: "Project workspace not found.",
+      code: "PROJECT_WORKSPACE_NOT_FOUND",
+    });
+    return;
+  }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Cookie");
+  res.vary("Authorization");
+  res.json(workspace);
 });
 
 router.get("/resource-safety/:resourceId", (req, res) => {

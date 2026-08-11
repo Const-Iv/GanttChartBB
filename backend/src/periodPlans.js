@@ -2,6 +2,13 @@
 
 const taskLoadModel = require("./lib/taskLoadModel");
 const { resolveReportingPeriodByIdOrDate } = require("./lib/reportingCalendar");
+const {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  getProjectDateParts,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} = require("./lib/projectTimeZone");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 
@@ -15,43 +22,20 @@ const roundHours = (value) => Math.round(value * 10000) / 10000;
 const roundMoney = (value) => Math.round(value * 100) / 100;
 const roundPercent = (value) => Math.round(value * 100) / 100;
 
-const normalizeToLocalMidnight = (value) => {
-  const date =
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
-      ? parseDateKey(value)
-      : value instanceof Date
-        ? new Date(value)
-        : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-};
-
-const formatDateKey = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const parseDateKey = (value) => {
-  const [year, month, day] = String(value || "").split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-};
+const normalizeToLocalMidnight = normalizeProjectDate;
+const formatDateKey = formatProjectDateKey;
+const parseDateKey = parseProjectDateKey;
 
 const isDateValid = (date) => date instanceof Date && !Number.isNaN(date.getTime());
 
 const formatShortDate = (date) => {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear()).slice(-2);
-  return `${day}.${month}.${year}`;
+  const { day, month, year } = getProjectDateParts(date);
+  return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${String(year).slice(-2)}`;
 };
 
 const formatFullDate = (date) => {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear());
-  return `${day}.${month}.${year}`;
+  const { day, month, year } = getProjectDateParts(date);
+  return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
 };
 
 const formatGeneratedAt = (date) =>
@@ -279,7 +263,8 @@ const getHourlyRateForDate = (snapshot, resourceId, date) =>
   getHourlyRateDetailsForDate(snapshot, resourceId, date).hourlyRate;
 
 const isWorkingDay = (date) => {
-  const day = date.getDay();
+  const normalized = normalizeProjectDate(date);
+  const day = normalized ? normalized.getUTCDay() : null;
   return day !== 0 && day !== 6;
 };
 
@@ -296,14 +281,14 @@ const collectTaskWorkingDates = (startDate, duration, breakDates, manualWorkingD
   const breakSet = new Set(Array.isArray(breakDates) ? breakDates : []);
   const manualSet = new Set(Array.isArray(manualWorkingDates) ? manualWorkingDates : []);
   const dates = [];
-  const cursor = new Date(start);
+  let cursor = new Date(start);
   let safety = 0;
   while (dates.length < plannedDuration && safety < 10000) {
     safety += 1;
     if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addProjectCalendarDays(cursor, 1);
   }
   return dates;
 };

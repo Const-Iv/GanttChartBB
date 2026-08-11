@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Task } from "@/lib/types";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import {
   buildProjectRollupFromTasks,
   recalculateProject,
@@ -39,12 +40,7 @@ const makeTask = (overrides: Partial<Task> & Pick<Task, "id" | "name" | "startDa
   })),
 });
 
-const toDateKey = (value: Date) => {
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+const toDateKey = formatProjectDateKey;
 
 describe("buildProjectRollupFromTasks", () => {
   it("counts only leaf tasks and ignores parent dates in rollup", () => {
@@ -77,8 +73,8 @@ describe("buildProjectRollupFromTasks", () => {
 
     const rollup = buildProjectRollupFromTasks([parent, leafA, leafB]);
 
-    expect(rollup.startDate?.toISOString()).toBe("2026-03-10T00:00:00.000Z");
-    expect(rollup.deadlineDate?.toISOString()).toBe("2026-03-19T00:00:00.000Z");
+    expect(rollup.startDate && toDateKey(rollup.startDate)).toBe("2026-03-10");
+    expect(rollup.deadlineDate && toDateKey(rollup.deadlineDate)).toBe("2026-03-19");
     expect(rollup.taskCountLeaf).toBe(2);
     expect(rollup.projectDaysCalendar).toBe(10);
     expect(rollup.criticalCountLeaf).toBe(1);
@@ -96,7 +92,7 @@ describe("buildProjectRollupFromTasks", () => {
       }),
     ]);
 
-    expect(rollup.deadlineDate?.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+    expect(rollup.deadlineDate && toDateKey(rollup.deadlineDate)).toBe("2026-03-16");
     expect(rollup.projectDaysCalendar).toBe(1);
   });
 
@@ -222,9 +218,9 @@ describe("recalculateProject", () => {
 
     const scheduledTask = result.scheduledTasks[0];
     expect(scheduledTask?.segments).toHaveLength(2);
-    expect(scheduledTask?.segments?.map(segment => segment.startDate.toISOString())).toEqual([
-      "2026-03-17T00:00:00.000Z",
-      "2026-03-19T00:00:00.000Z",
+    expect(scheduledTask?.segments?.map(segment => toDateKey(segment.startDate))).toEqual([
+      "2026-03-17",
+      "2026-03-19",
     ]);
   });
 

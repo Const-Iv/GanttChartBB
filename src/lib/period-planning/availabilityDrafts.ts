@@ -1,12 +1,10 @@
 import type { CalendarException, Resource, ResourceCalendar } from "@/lib/types";
 import type { PeriodPlanningAvailabilityDraft } from "@/lib/period-planning/types";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const cloneException = (exception: CalendarException): CalendarException => ({
   ...exception,

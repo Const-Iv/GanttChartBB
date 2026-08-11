@@ -5,15 +5,19 @@ import fs from "node:fs";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
+const Database = require("better-sqlite3");
 const dbPath = path.resolve(process.cwd(), "tmp", `qa-saved-state-routes-${Date.now()}.sqlite`);
 process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
 
 const {
   initDb,
+  getProjectStateMetadata,
+  loadProjectState,
   saveProjectState,
   saveNamedState,
   setSavedStatePinned,
+  setProjectArchived,
 } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
@@ -41,6 +45,24 @@ const fetchJson = async (route, options = {}) => {
   return { status: response.status, body: await response.json() };
 };
 
+const fetchRaw = async (route, options = {}) => {
+  const response = await fetch(`${baseUrl}${route}`, options);
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: await response.text(),
+  };
+};
+
+const overwriteSavedPayload = (id, payload) => {
+  const database = new Database(dbPath, { fileMustExist: true });
+  try {
+    database.prepare("UPDATE saved_states SET payload = ? WHERE id = ?").run(payload, id);
+  } finally {
+    database.close();
+  }
+};
+
 before(() => {
   initDb();
   const app = createApp();
@@ -57,6 +79,296 @@ after(() => {
 });
 
 describe("saved-state routes", () => {
+  it("captures only the requesting principal view state", async () => {
+    const projectId = "qa-saved-state-principal-view";
+    saveProjectState(
+      { state: projectState, viewState: { activeTab: "analytics", ownerMarker: "alice-only" } },
+      projectId,
+      "alice",
+    );
+    saveProjectState(
+      { state: projectState, viewState: { activeTab: "budget", ownerMarker: "bob-only" } },
+      projectId,
+      "bob",
+    );
+    const authService = {
+      enabled: true,
+      login: (_req, res) => res.status(405).end(),
+      session: (_req, res) => res.status(405).end(),
+      logout: (_req, res) => res.status(405).end(),
+      requireSession: (req, res, next) => {
+        const username = req.headers["x-test-user"];
+        if (typeof username !== "string" || !username.trim()) {
+          res.status(401).json({ error: "unauthorized" });
+          return;
+        }
+        req.auth = { username };
+        next();
+      },
+    };
+    const authenticatedServer = createApp({
+      authService,
+      frontendOrigin: "http://127.0.0.1",
+    }).listen(0);
+    const address = authenticatedServer.address();
+    assert(address && typeof address === "object" && typeof address.port === "number");
+    const authenticatedBaseUrl = `http://127.0.0.1:${address.port}`;
+    const request = (route, username, init = {}) => fetch(`${authenticatedBaseUrl}${route}`, {
+      ...init,
+      headers: {
+        "x-test-user": username,
+        origin: "http://127.0.0.1",
+        ...(init.body ? { "content-type": "application/json" } : {}),
+        ...(init.headers || {}),
+      },
+    });
+
+    try {
+      const captures = [
+        { mount: "/api", username: " Alice ", expectedMarker: "alice-only" },
+        { mount: "/gant/api", username: "BOB", expectedMarker: "bob-only" },
+      ];
+      for (const capture of captures) {
+        const createResponse = await request(
+          `${capture.mount}/saves?projectId=${encodeURIComponent(projectId)}`,
+          capture.username,
+          { method: "POST", body: JSON.stringify({ name: capture.expectedMarker }) },
+        );
+        assert.equal(createResponse.status, 201);
+        const created = await createResponse.json();
+        const workspaceResponse = await request(
+          `${capture.mount}/saves/${encodeURIComponent(created.item.id)}/workspace?projectId=${encodeURIComponent(projectId)}`,
+          capture.username,
+        );
+        assert.equal(workspaceResponse.status, 200);
+        const workspace = await workspaceResponse.json();
+        assert.equal(workspace.viewState.ownerMarker, capture.expectedMarker);
+        assert.equal(JSON.stringify(workspace.viewState).includes(
+          capture.expectedMarker === "alice-only" ? "bob-only" : "alice-only",
+        ), false);
+      }
+    } finally {
+      await new Promise(resolve => authenticatedServer.close(resolve));
+    }
+  });
+
+  it("returns one raw workspace body and a direct download on both API mounts", async () => {
+    const projectId = "qa-saved-state-raw-project";
+    saveProjectState(projectState, projectId);
+    const saved = saveNamedState('Снимок /\r\n"без подвисания"', undefined, projectId);
+
+    for (const prefix of ["/api", "/gant/api"]) {
+      const workspace = await fetchRaw(
+        `${prefix}/saves/${encodeURIComponent(saved.id)}/workspace?projectId=${encodeURIComponent(projectId)}`,
+      );
+      assert.equal(workspace.status, 200);
+      assert.match(String(workspace.headers.get("content-type") || ""), /^application\/json/);
+      assert.equal(workspace.headers.get("cache-control"), "private, no-store");
+      const parsed = JSON.parse(workspace.body);
+      assert.equal(parsed.version, 3);
+      assert.equal(parsed.state.projectName, projectState.projectName);
+      assert.equal(workspace.body.includes('"payload"'), false);
+
+      const download = await fetchRaw(
+        `${prefix}/saves/${encodeURIComponent(saved.id)}/download?projectId=${encodeURIComponent(projectId)}`,
+      );
+      assert.equal(download.status, 200);
+      assert.deepEqual(JSON.parse(download.body), parsed);
+      assert.match(String(download.headers.get("content-disposition") || ""), /^attachment;/);
+      assert.match(String(download.headers.get("content-disposition") || ""), /filename\*=UTF-8''/);
+      assert.equal(String(download.headers.get("content-disposition") || "").includes("\r"), false);
+      assert.equal(String(download.headers.get("content-disposition") || "").includes("\n"), false);
+
+      const preflight = await fetch(
+        `${baseUrl}${prefix}/saves/${encodeURIComponent(saved.id)}/download?projectId=${encodeURIComponent(projectId)}`,
+        { method: "HEAD" },
+      );
+      assert.equal(preflight.status, 204);
+      assert.equal(await preflight.text(), "");
+      assert.match(String(preflight.headers.get("content-disposition") || ""), /^attachment;/);
+    }
+
+    const legacy = await fetchJson(
+      `/api/saves/${encodeURIComponent(saved.id)}?projectId=${encodeURIComponent(projectId)}`,
+    );
+    assert.equal(legacy.status, 200);
+    assert.deepEqual(legacy.body.payload, legacy.body.state);
+  });
+
+  it("fails closed before sending a malformed raw saved workspace", async () => {
+    const projectId = "qa-saved-state-invalid-project";
+    saveProjectState(projectState, projectId);
+    const saved = saveNamedState("Corrupt me", undefined, projectId);
+    overwriteSavedPayload(saved.id, "{broken");
+
+    const response = await fetchRaw(
+      `/api/saves/${encodeURIComponent(saved.id)}/workspace?projectId=${encodeURIComponent(projectId)}`,
+    );
+    assert.equal(response.status, 500);
+    const error = JSON.parse(response.body);
+    assert.equal(error.code, "SAVED_STATE_PAYLOAD_INVALID");
+    assert.equal(response.body.includes("{broken"), false);
+
+    overwriteSavedPayload(saved.id, "null");
+    const nonObjectResponse = await fetchRaw(
+      `/api/saves/${encodeURIComponent(saved.id)}/workspace?projectId=${encodeURIComponent(projectId)}`,
+    );
+    assert.equal(nonObjectResponse.status, 500);
+    assert.equal(JSON.parse(nonObjectResponse.body).code, "SAVED_STATE_PAYLOAD_INVALID");
+  });
+
+  it("captures the current state and named snapshot in one request", async () => {
+    for (const [index, prefix] of ["/api", "/gant/api"].entries()) {
+      const projectId = `qa-saved-state-capture-${index}`;
+      const changeId = `capture-change-${index}`;
+      const response = await fetchRaw(
+        `${prefix}/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: `Capture ${index}`,
+            state: { ...projectState, projectName: `Captured ${index}` },
+            viewState: { activeTab: "gantt" },
+            write: { changeId, baseProjectRevision: 0 },
+          }),
+        },
+      );
+
+      assert.equal(response.status, 201);
+      const result = JSON.parse(response.body);
+      assert.deepEqual(result.acknowledgment, {
+        ok: true,
+        applied: true,
+        changeId,
+        projectRevision: 2,
+        viewRevision: 1,
+      });
+      assert.equal(result.item.name, `Capture ${index}`);
+      assert.equal(result.replacedItem, null);
+      assert.equal(result.policy.totalCount, 1);
+
+      const workspace = await fetchRaw(
+        `${prefix}/saves/${encodeURIComponent(result.item.id)}/workspace?projectId=${encodeURIComponent(projectId)}`,
+      );
+      assert.equal(workspace.status, 200);
+      const payload = JSON.parse(workspace.body);
+      assert.equal(payload.state.projectName, `Captured ${index}`);
+      assert.equal(payload.viewState.activeTab, "gantt");
+    }
+  });
+
+  it("rejects a stale full-state capture without overwriting a newer business revision", async () => {
+    const projectId = "qa-saved-state-stale-capture";
+    saveProjectState(projectState, projectId);
+    const staleRevision = getProjectStateMetadata(projectId).projectRevision;
+    saveProjectState({ ...projectState, projectName: "Newer server state" }, projectId);
+
+    const response = await fetchJson(
+      `/api/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Stale capture",
+          state: { ...projectState, projectName: "Stale client state" },
+          viewState: null,
+          write: {
+            changeId: "stale-capture-change",
+            baseProjectRevision: staleRevision,
+          },
+        }),
+      },
+    );
+
+    assert.equal(response.status, 409);
+    assert.equal(response.body.code, "PROJECT_REVISION_CONFLICT");
+    assert.equal(loadProjectState(projectId).projectName, "Newer server state");
+    const catalog = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`);
+    assert.equal(catalog.body.items.length, 0);
+  });
+
+  it("returns an acknowledgment when state save succeeds but snapshot capture fails", async () => {
+    const projectId = "qa-saved-state-capture-partial";
+    saveProjectState(projectState, projectId);
+    const database = new Database(dbPath, { fileMustExist: true });
+    try {
+      database.prepare(
+        "UPDATE projects SET saved_state_retention_enabled_at = NULL WHERE id = ?",
+      ).run(projectId);
+    } finally {
+      database.close();
+    }
+    for (let index = 0; index < 21; index += 1) {
+      saveNamedState(`Legacy ${index}`, undefined, projectId);
+    }
+    const activeDatabase = new Database(dbPath, { fileMustExist: true });
+    try {
+      activeDatabase.prepare(
+        "UPDATE projects SET saved_state_retention_enabled_at = ? WHERE id = ?",
+      ).run("2026-08-10T12:00:00.000Z", projectId);
+    } finally {
+      activeDatabase.close();
+    }
+
+    const response = await fetchRaw(
+      `/api/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Must be partial",
+          state: { ...projectState, projectName: "State still saved" },
+          viewState: null,
+          write: {
+            changeId: "capture-partial-change",
+            baseProjectRevision: getProjectStateMetadata(projectId).projectRevision,
+          },
+        }),
+      },
+    );
+
+    assert.equal(response.status, 500);
+    const error = JSON.parse(response.body);
+    assert.equal(error.code, "SAVED_STATE_CAPTURE_PARTIAL");
+    assert.equal(error.details.causeCode, "SAVED_STATE_RETENTION_INVARIANT");
+    assert.equal(error.details.acknowledgment.ok, true);
+    assert.equal(error.details.acknowledgment.applied, true);
+    assert.equal(error.details.acknowledgment.changeId, "capture-partial-change");
+    assert.equal(Number.isInteger(error.details.acknowledgment.projectRevision), true);
+    assert.equal(Number.isInteger(error.details.acknowledgment.viewRevision), true);
+    assert.ok(error.details.acknowledgment.projectRevision > 0);
+  });
+
+  it("rejects capture for an archived project without creating a named snapshot", async () => {
+    const projectId = "qa-saved-state-capture-archived";
+    saveProjectState(projectState, projectId);
+    setProjectArchived(projectId, true);
+
+    const capture = await fetchJson(
+      `/api/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Archived capture",
+          state: { ...projectState, projectName: "Must not be saved" },
+          viewState: null,
+          write: {
+            changeId: "capture-archived-change",
+            baseProjectRevision: getProjectStateMetadata(projectId).projectRevision,
+          },
+        }),
+      },
+    );
+    assert.equal(capture.status, 409);
+    assert.equal(capture.body.error, "Project is archived.");
+
+    const catalog = await fetchJson(
+      `/api/saves?projectId=${encodeURIComponent(projectId)}`,
+    );
+    assert.equal(catalog.status, 200);
+    assert.equal(catalog.body.items.length, 0);
+  });
+
   it("keeps expected boundaries console-safe and exposes mutations on both API mounts", async () => {
     const projectId = "qa-saved-state-route-project";
     saveProjectState(projectState, projectId);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { pinTasksToCurrentSchedule, pinTasksToOwnStartDates } from "@/lib/gantt/taskChainMove";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type { Task } from "@/lib/types";
 
 const buildTask = (overrides: Partial<Task>): Task => ({
@@ -82,7 +83,7 @@ describe("pinTasksToCurrentSchedule", () => {
     const scheduled = calculateSchedule([movedPredecessor, pinned[1]], new Date("2026-05-14T00:00:00"));
     const scheduledSuccessor = scheduled.find(task => task.id === "successor");
 
-    expect(scheduledSuccessor?.startDate).toEqual(new Date("2026-05-15T00:00:00"));
+    expect(scheduledSuccessor && formatProjectDateKey(scheduledSuccessor.startDate)).toBe("2026-05-15");
   });
 });
 

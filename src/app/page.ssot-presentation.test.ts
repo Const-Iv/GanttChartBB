@@ -47,9 +47,9 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(saveStatusBlock).not.toContain("Сохранено · r");
     expect(saveStatusBlock).toContain("Сохранение…");
     expect(saveStatusBlock).toContain("Есть изменения");
-    expect(saveStatusBlock).toContain("Конфликт версии");
+    expect(source).toContain("<StaleProjectDataBanner");
     expect(saveStatusBlock).toContain("Повторить");
-    expect(saveStatusBlock).toContain("Перезагрузить");
+    expect(source).not.toContain("Конфликт версии");
   });
 
   it("keeps the header business wording without revision details", () => {
@@ -60,11 +60,26 @@ describe("owner-facing SSOT presentation contract", () => {
       "{isProjectArchived && ("
     );
 
-    expect(progressBlock).toContain(">Прогресс<");
-    expect(progressBlock).not.toContain("Готовность работ");
+    expect(progressBlock).toContain(">Выполнение проекта<");
+    expect(progressBlock).not.toContain(">Прогресс<");
     expect(progressBlock).not.toContain("projectRevision");
     expect(progressBlock).not.toContain("scheduleRevision");
-    expect(progressBlock).toContain("Рабочий прогресс считается по плановым часам");
+    expect(progressBlock).toContain("Выполнение считается по завершённому объёму утверждённого плана");
+    expect(progressBlock).toContain("projectDataFreshness.progressFresh");
+  });
+
+  it("fails closed on every dependent report surface while server data is stale", () => {
+    const source = readSource("src/app/page.tsx");
+
+    expect(source).toContain('data-testid="budget-stale-state"');
+    expect(source).toContain('data-testid="analytics-stale-state"');
+    expect(source).toContain('data-testid="project-panel-analytics"');
+    expect(source).toContain(
+      'projectDataFreshness.serverRevisionFresh ? "space-y-4 p-4 xl:p-6" : "hidden"',
+    );
+    expect(source).toContain("показатели бюджета временно скрыты");
+    expect(source).toContain("Источник недоступен до загрузки актуальной версии");
+    expect(source).toContain('["План выполнения", "Факт выполнения", "Затрачено часов"]');
   });
 
   it("keeps both header rows on one shared leading rail", () => {
@@ -148,9 +163,12 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(keyMetricsBlock).not.toContain("Baseline:");
     expect(keyMetricsBlock).not.toContain("Данные: complete");
     expect(keyMetricsBlock).not.toContain("Данные: partial");
-    expect(keyMetricsBlock).toContain(">Доля объёма</th>");
+    expect(keyMetricsBlock).toContain(">План выполнения</th>");
+    expect(keyMetricsBlock).toContain(">Факт выполнения</th>");
+    expect(keyMetricsBlock).toContain(">План часов</th>");
+    expect(keyMetricsBlock).toContain(">Затрачено часов</th>");
+    expect(keyMetricsBlock).not.toContain(">Доля объёма</th>");
     expect(keyMetricsBlock).toContain(">Бюджет</th>");
-    expect(keyMetricsBlock).toContain(">Часы</th>");
     expect(keyMetricsBlock).toContain(">Стоимость 1%</th>");
     expect(keyMetricsBlock).toContain(">Средняя ставка</th>");
     expect(keyMetricsBlock).toContain(">План</th>");

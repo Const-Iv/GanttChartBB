@@ -5,6 +5,7 @@ import type {
   PeriodPlanningTaskChange,
 } from "@/lib/period-planning/types";
 import type { Group, ProjectSnapshot, Task } from "@/lib/types";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 export interface PeriodPlanningVisualTaskRow {
   taskId: string;
@@ -53,9 +54,8 @@ export interface PeriodPlanningVisualPreviewModel {
 
 const parseDateKey = (value: string | null | undefined): number | null => {
   if (!value) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day).getTime();
+  const parsed = parseProjectDateKey(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.getTime() : null;
 };
 
 const getInclusiveDayCount = (startTime: number, endTime: number): number =>

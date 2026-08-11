@@ -7,6 +7,11 @@ const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require(".
 const { buildPmPlanManifest } = require("./pmKpi");
 const { buildResourceOperationPlan } = require("./resourceSafety");
 const {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  normalizeProjectDate,
+} = require("./lib/projectTimeZone");
+const {
   assertImportChangesAllowed,
   buildImportRollbackChanges,
   createImportRollbackError,
@@ -74,6 +79,14 @@ const normalizeDateString = (value) => {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "string") return value;
   return null;
+};
+
+const areProjectStartDatesEquivalent = (left, right) => {
+  if (!left || !right) return left === right;
+  const leftDateKey = formatProjectDateKey(left);
+  const rightDateKey = formatProjectDateKey(right);
+  if (!leftDateKey || !rightDateKey) return left === right;
+  return leftDateKey === rightDateKey;
 };
 
 const normalizeImportTimestamp = (value) => {
@@ -354,15 +367,11 @@ const normalizeSegmentMetricValue = (value) => {
 
 const normalizePlannedDailyHoursPayload = (value) => normalizeSharedPlannedDailyHours(value);
 
-const formatDateKey = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+const formatDateKey = formatProjectDateKey;
 
 const isWorkingDay = (date) => {
-  const day = date.getDay();
+  const normalized = normalizeProjectDate(date);
+  const day = normalized ? normalized.getUTCDay() : null;
   return day !== 0 && day !== 6;
 };
 
@@ -373,23 +382,24 @@ const isTaskWorkingDate = (date, breakSet, manualSet) => {
 };
 
 const alignToTaskWorkingDayForward = (date, breakSet, manualSet) => {
-  const result = new Date(date);
+  let result = normalizeProjectDate(date);
+  if (!result) return null;
   let safety = 0;
   while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
     safety += 1;
-    result.setDate(result.getDate() + 1);
+    result = addProjectCalendarDays(result, 1);
   }
   return result;
 };
 
 const buildTaskWorkingDatesForSegments = (taskLike) => {
-  const startDate = taskLike.startDate ? new Date(taskLike.startDate) : null;
+  const startDate = taskLike.startDate ? normalizeProjectDate(taskLike.startDate) : null;
   if (!startDate || Number.isNaN(startDate.getTime())) return [];
   const duration = Math.max(1, Math.floor(Number(taskLike.duration) || 1));
   const breakSet = new Set(Array.isArray(taskLike.breakDates) ? taskLike.breakDates : []);
   const manualSet = new Set(Array.isArray(taskLike.manualWorkingDates) ? taskLike.manualWorkingDates : []);
   const alignedStart = alignToTaskWorkingDayForward(startDate, breakSet, manualSet);
-  const cursor = new Date(alignedStart);
+  let cursor = new Date(alignedStart);
   const dates = [];
   let safety = 0;
   while (dates.length < duration && safety < 20000) {
@@ -397,7 +407,7 @@ const buildTaskWorkingDatesForSegments = (taskLike) => {
     if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addProjectCalendarDays(cursor, 1);
   }
   return dates;
 };
@@ -406,13 +416,13 @@ const getTaskWorkingDateKeys = (taskLike) =>
   buildTaskWorkingDatesForSegments(taskLike).map((date) => formatDateKey(date));
 
 const getSegmentWorkingDateKeys = (taskLike, segment) => {
-  const startDate = segment?.startDate ? new Date(segment.startDate) : null;
+  const startDate = segment?.startDate ? normalizeProjectDate(segment.startDate) : null;
   if (!startDate || Number.isNaN(startDate.getTime())) return [];
 
   const duration = Math.max(1, Math.floor(Number(segment.duration) || 1));
   const manualSet = new Set(Array.isArray(taskLike.manualWorkingDates) ? taskLike.manualWorkingDates : []);
   const allowWeekend = !isWorkingDay(startDate);
-  const cursor = new Date(startDate);
+  let cursor = new Date(startDate);
   const keys = [];
   let safety = 0;
 
@@ -426,7 +436,7 @@ const getSegmentWorkingDateKeys = (taskLike, segment) => {
       }
       keys.push(dateKey);
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addProjectCalendarDays(cursor, 1);
   }
 
   return keys;
@@ -2264,18 +2274,12 @@ const parsePlanBaselinePayload = (payload) => {
   };
 };
 
-const loadPlanBaselineRecord = (id, projectId) => {
-  if (!id) return null;
-  const resolvedProjectId = resolveProjectId(projectId);
-  const row = db
-    .prepare("SELECT id, name, created_at, payload FROM plan_baselines WHERE project_id = ? AND id = ?")
-    .get(resolvedProjectId, id);
-  if (!row) return null;
+const mapPlanBaselineRecordRow = (row, resolvedProjectId) => {
   const payload = parseCriticalJsonField(row.payload, null, {
     table: "plan_baselines",
     field: "payload",
     projectId: resolvedProjectId,
-    rowId: id,
+    rowId: row.id,
   });
   const parsed = parsePlanBaselinePayload(payload);
   return {
@@ -2287,23 +2291,32 @@ const loadPlanBaselineRecord = (id, projectId) => {
   };
 };
 
-const listPlanBaselines = (projectId) => {
+const loadPlanBaselineRecord = (id, projectId) => {
+  if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
-  return db
-    .prepare("SELECT id, name, created_at, payload FROM plan_baselines WHERE project_id = ? ORDER BY created_at DESC")
-    .all(resolvedProjectId)
-    .map((row) => {
-      const payload = parseCriticalJsonField(row.payload, null, {
-        table: "plan_baselines",
-        field: "payload",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      });
+  const row = db
+    .prepare("SELECT id, name, created_at, payload FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  return row ? mapPlanBaselineRecordRow(row, resolvedProjectId) : null;
+};
+
+const loadWorkspacePlanBaselines = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db.prepare(`
+    SELECT id, name, created_at, payload
+    FROM plan_baselines
+    WHERE project_id = ?
+    ORDER BY created_at DESC
+  `).all(resolvedProjectId).map((row) => mapPlanBaselineRecordRow(row, resolvedProjectId));
+};
+
+const listPlanBaselines = (projectId) => {
+  return loadWorkspacePlanBaselines(projectId).map((record) => {
       return {
-        id: row.id,
-        name: row.name,
-        createdAt: row.created_at,
-        ...parsePlanBaselinePayload(payload).metadata,
+        id: record.id,
+        name: record.name,
+        createdAt: record.createdAt,
+        ...record.metadata,
       };
     });
 };
@@ -3017,17 +3030,30 @@ const loadPeriodPlanVersion = (id, projectId) => {
   const row = db
     .prepare("SELECT * FROM period_plan_versions WHERE project_id = ? AND id = ?")
     .get(resolvedProjectId, id);
-  if (!row) return null;
+  return row ? mapPeriodPlanVersionDetailRow(row, resolvedProjectId) : null;
+};
+
+const mapPeriodPlanVersionDetailRow = (row, resolvedProjectId) => {
   return {
     ...mapPeriodPlanVersionRow(row),
     payload: parseCriticalJsonField(row.payload, {}, {
       table: "period_plan_versions",
       field: "payload",
       projectId: resolvedProjectId,
-      rowId: id,
+      rowId: row.id,
     }),
     markdown: row.markdown || "",
   };
+};
+
+const loadWorkspacePeriodPlanVersions = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db.prepare(`
+    SELECT *
+    FROM period_plan_versions
+    WHERE project_id = ?
+    ORDER BY created_at DESC, id DESC
+  `).all(resolvedProjectId).map((row) => mapPeriodPlanVersionDetailRow(row, resolvedProjectId));
 };
 
 const publishPeriodPlanVersion = (id, projectId) => {
@@ -3471,6 +3497,18 @@ const saveProjectState = (state, projectId, principal) => {
     ? applyCollapsePreferences(viewState, {}, { groups, tasksData: tasks })
     : viewState;
   const beforeViewMetadata = getProjectStateMetadata(resolvedProjectId, principal);
+  const expectedProjectRevision = state?.write?.baseProjectRevision;
+  if (
+    Number.isInteger(expectedProjectRevision) &&
+    expectedProjectRevision >= 0 &&
+    expectedProjectRevision !== beforeViewMetadata.projectRevision
+  ) {
+    const error = new Error(
+      `Project revision conflict. Expected ${expectedProjectRevision}, current ${beforeViewMetadata.projectRevision}.`
+    );
+    error.code = "PROJECT_REVISION_CONFLICT";
+    throw error;
+  }
   const beforeViewState = beforeViewMetadata.exists
     ? loadProjectViewState(resolvedProjectId, principal)
     : null;
@@ -4397,7 +4435,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
       : existingProjectRow.reporting_timezone;
     if (
       projectName !== existingProjectRow.name ||
-      projectStartDate !== existingProjectRow.start_date ||
+      !areProjectStartDatesEquivalent(projectStartDate, existingProjectRow.start_date) ||
       requestedReportingTimezone !== existingProjectRow.reporting_timezone
     ) {
       throw createImportRollbackError(
@@ -4667,7 +4705,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
   const hasBusinessMetaChanges =
     !existingProjectRow ||
     existingProjectRow.name !== projectName ||
-    existingProjectRow.start_date !== projectStartDate ||
+    !areProjectStartDatesEquivalent(existingProjectRow.start_date, projectStartDate) ||
     existingProjectRow.weekly_profile !== toJson(nextWeeklyProfile, null) ||
     existingProjectRow.weekly_report_history !== toJson(nextWeeklyReportHistory, []) ||
     existingProjectRow.weekly_report_line_config !== toJson(nextWeeklyReportLineConfig, []) ||
@@ -4695,7 +4733,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
     existingProjectRow &&
     !entityChangeClassification.hasBusinessEntityChanges &&
     existingProjectRow.name === projectName &&
-    existingProjectRow.start_date === projectStartDate &&
+    areProjectStartDatesEquivalent(existingProjectRow.start_date, projectStartDate) &&
     !hasViewChanges &&
     existingProjectRow.weekly_profile === toJson(nextWeeklyProfile, null) &&
     existingProjectRow.weekly_report_history === toJson(nextWeeklyReportHistory, []) &&
@@ -5829,36 +5867,9 @@ const exportProjectWorkspace = (projectId, overrides = {}, principal) => {
     ? (isPlainObject(overrides.viewState) ? overrides.viewState : null)
     : loadProjectViewState(projectId, principal);
 
-  const scenarios = listScenarios(projectId)
-    .map((item) => getScenario(item.id, projectId))
-    .filter(Boolean);
-
-  const planBaselines = listPlanBaselines(projectId)
-    .map((item) => {
-      const baselineState = loadPlanBaseline(item.id, projectId);
-      if (!baselineState) return null;
-      return {
-        id: item.id,
-        name: item.name,
-        createdAt: item.createdAt,
-        state: baselineState,
-        metadata: {
-          schemaVersion: item.schemaVersion,
-          reportingMode: item.reportingMode,
-          effectiveFrom: item.effectiveFrom,
-          reason: item.reason,
-          scopeHash: item.scopeHash,
-          formulaVersion: item.formulaVersion,
-          sourceBaselineId: item.sourceBaselineId,
-          immutable: item.immutable,
-        },
-      };
-    })
-    .filter(Boolean);
-
-  const periodPlanVersions = listPeriodPlanVersions(projectId)
-    .map((item) => loadPeriodPlanVersion(item.id, projectId))
-    .filter(Boolean);
+  const scenarios = loadWorkspaceScenarios(projectId);
+  const planBaselines = loadWorkspacePlanBaselines(projectId);
+  const periodPlanVersions = loadWorkspacePeriodPlanVersions(projectId);
 
   const resolvedProjectId = resolveProjectId(projectId);
   const pmPlanVersions = db.prepare(`${PM_PLAN_VERSION_SELECT}
@@ -6716,6 +6727,55 @@ const loadSavedState = (id, projectId) => {
   });
 };
 
+const loadSavedStatePayloadText = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db.prepare(`
+    SELECT id, name, created_at, payload, json_valid(payload) AS is_valid_json,
+           CASE WHEN json_valid(payload) THEN json_type(payload) ELSE NULL END AS payload_type
+    FROM saved_states
+    WHERE project_id = ? AND id = ?
+  `).get(resolvedProjectId, id);
+  if (!row) return null;
+  if (
+    Number(row.is_valid_json) !== 1 ||
+    row.payload_type !== "object" ||
+    typeof row.payload !== "string"
+  ) {
+    const error = new Error("Сохранение повреждено и не может быть загружено.");
+    error.code = "SAVED_STATE_PAYLOAD_INVALID";
+    throw error;
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+    payloadText: row.payload,
+  };
+};
+
+const inspectSavedStatePayload = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db.prepare(`
+    SELECT id, name, created_at, json_valid(payload) AS is_valid_json,
+           CASE WHEN json_valid(payload) THEN json_type(payload) ELSE NULL END AS payload_type
+    FROM saved_states
+    WHERE project_id = ? AND id = ?
+  `).get(resolvedProjectId, id);
+  if (!row) return null;
+  if (Number(row.is_valid_json) !== 1 || row.payload_type !== "object") {
+    const error = new Error("Сохранение повреждено и не может быть загружено.");
+    error.code = "SAVED_STATE_PAYLOAD_INVALID";
+    throw error;
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+  };
+};
+
 
 // ============ Scenario Estimation Module ============
 
@@ -6733,6 +6793,49 @@ const listScenarios = (projectId) => {
     }));
 };
 
+const mapScenarioRow = (row, resolvedProjectId, includeSchedule = true) => ({
+  id: row.id,
+  name: row.name,
+  startDate: row.start_date ?? null,
+  catalog: parseOptionalJsonField(row.catalog, null, {
+    table: "scenarios",
+    field: "catalog",
+    projectId: resolvedProjectId,
+    rowId: row.id,
+  }),
+  lines: parseCriticalJsonField(row.lines, [], {
+    table: "scenarios",
+    field: "lines",
+    projectId: resolvedProjectId,
+    rowId: row.id,
+  }),
+  createdAt: row.created_at,
+  calculatedSchedule: includeSchedule
+    ? parseOptionalJsonField(row.calculated_schedule, null, {
+        table: "scenarios",
+        field: "calculated_schedule",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      })
+    : null,
+  planningConstraint: parseOptionalJsonField(row.planning_constraint, null, {
+    table: "scenarios",
+    field: "planning_constraint",
+    projectId: resolvedProjectId,
+    rowId: row.id,
+  }),
+});
+
+const loadWorkspaceScenarios = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db.prepare(`
+    SELECT id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint
+    FROM scenarios
+    WHERE project_id = ?
+    ORDER BY created_at DESC
+  `).all(resolvedProjectId).map((row) => mapScenarioRow(row, resolvedProjectId));
+};
+
 const getScenario = (id, projectId, options = {}) => {
   if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
@@ -6744,38 +6847,7 @@ const getScenario = (id, projectId, options = {}) => {
     .prepare(`SELECT ${selectedFields} FROM scenarios WHERE project_id = ? AND id = ?`)
     .get(resolvedProjectId, id);
   if (!row) return null;
-  return {
-    id: row.id,
-    name: row.name,
-    startDate: row.start_date ?? null,
-    catalog: parseOptionalJsonField(row.catalog, null, {
-      table: "scenarios",
-      field: "catalog",
-      projectId: resolvedProjectId,
-      rowId: row.id,
-    }),
-    lines: parseCriticalJsonField(row.lines, [], {
-      table: "scenarios",
-      field: "lines",
-      projectId: resolvedProjectId,
-      rowId: row.id,
-    }),
-    createdAt: row.created_at,
-    calculatedSchedule: includeSchedule
-      ? parseOptionalJsonField(row.calculated_schedule, null, {
-          table: "scenarios",
-          field: "calculated_schedule",
-          projectId: resolvedProjectId,
-          rowId: row.id,
-        })
-      : null,
-    planningConstraint: parseOptionalJsonField(row.planning_constraint, null, {
-      table: "scenarios",
-      field: "planning_constraint",
-      projectId: resolvedProjectId,
-      rowId: row.id,
-    }),
-  };
+  return mapScenarioRow(row, resolvedProjectId, includeSchedule);
 };
 
 // catalog больше не сохраняется - сценарии используют каталог проекта
@@ -6918,6 +6990,8 @@ module.exports = {
   setSavedStatePinned,
   deleteSavedState,
   loadSavedState,
+  loadSavedStatePayloadText,
+  inspectSavedStatePayload,
   listScenarios,
   getScenario,
   createScenario,

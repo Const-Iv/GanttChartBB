@@ -16,10 +16,14 @@ import { buildPeriodPlanReport } from "@/lib/reports/periodReports";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, Task } from "@/lib/types";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  getProjectCalendarDayDiff,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 const AVERAGE_MONTH_DAYS = 30.4375;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 const hashString = (value: string): string => {
   let hash = 0;
   for (let index = 0; index < value.length; index += 1) {
@@ -28,21 +32,17 @@ const hashString = (value: string): string => {
   return Math.abs(hash).toString(36);
 };
 
-const parseDateKey = (value: string): Date => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const isDateInRange = (dateKey: string, startDate: string, endDate: string): boolean => {
   const time = parseDateKey(dateKey).getTime();
   return time >= parseDateKey(startDate).getTime() && time <= parseDateKey(endDate).getTime();
 };
 
-const formatDateKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const formatDateKey = formatProjectDateKey;
 
 const getDateDeltaDays = (fromDateKey: string, toDateKey: string): number =>
-  Math.round((parseDateKey(toDateKey).getTime() - parseDateKey(fromDateKey).getTime()) / DAY_MS);
+  getProjectCalendarDayDiff(parseDateKey(fromDateKey), parseDateKey(toDateKey));
 
 const formatBudgetAmount = (value: number): string =>
   new Intl.NumberFormat("en-US", {
@@ -60,7 +60,7 @@ const formatWorkHours = (value: number): string =>
 
 const getTaskEndDateKey = (task: Task): string => {
   const start = new Date(task.startDate);
-  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + Math.max(1, task.duration || 1) - 1);
+  const end = addProjectCalendarDays(start, Math.max(1, task.duration || 1) - 1) ?? start;
   return formatDateKey(end);
 };
 

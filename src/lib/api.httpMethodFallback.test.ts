@@ -329,8 +329,10 @@ describe("api method fallback", () => {
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/workspace-import?projectId=project-import");
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(rawText);
+    expect(fetchMock.mock.calls[0]?.[1]?.credentials).toBe("include");
     expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("x-workspace-import-mode")).toBe("preflight");
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(rawText);
+    expect(fetchMock.mock.calls[1]?.[1]?.credentials).toBe("include");
     const applyHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(applyHeaders.get("x-workspace-import-mode")).toBe("apply");
     expect(applyHeaders.get("x-workspace-source-sha256")).toBe("a".repeat(64));

@@ -115,9 +115,10 @@ export const buildKeyMetricsPeriodRows = (params: {
   periods: ReportingPeriod[];
   kind: KeyMetricsPeriodKind;
 }): KeyMetricsPeriodRow[] => {
+  if (!params.baseline) return [];
   const periods = getOrderedReportingPeriodsByKind(params.periods, params.kind);
   const reports = buildPeriodPlanFactSummaryIndex({
-    baseline: params.baseline ?? params.snapshot,
+    baseline: params.baseline,
     current: params.snapshot,
     ranges: periods.map(toPeriodReportRange),
   });
@@ -139,9 +140,9 @@ export const buildKeyMetricsPeriodRows = (params: {
       plannedProgressDelta: summary.plannedProgressDelta,
       plannedProgressStart: summary.plannedProgressStart,
       plannedProgressEnd: summary.plannedProgressEnd,
-      actualProgressDelta: report.hasActualData ? summary.actualProgressDelta : null,
-      actualProgressStart: report.hasActualData ? summary.actualProgressStart : null,
-      actualProgressEnd: report.hasActualData ? summary.actualProgressEnd : null,
+      actualProgressDelta: null,
+      actualProgressStart: null,
+      actualProgressEnd: null,
       plannedHours: summary.plannedHours,
       actualHours: report.hasActualData ? summary.actualHours : null,
       plannedLaborCost: summary.plannedLaborCost,
@@ -149,7 +150,7 @@ export const buildKeyMetricsPeriodRows = (params: {
       plannedCost: summary.plannedCost,
       actualCost: report.hasActualData ? summary.actualCost : null,
       plannedCostPer1Percent: summary.plannedCostPer1Percent,
-      actualCostPer1Percent: report.hasActualData ? summary.actualCostPer1Percent : null,
+      actualCostPer1Percent: null,
       plannedAverageRate,
       actualAverageRate,
     };

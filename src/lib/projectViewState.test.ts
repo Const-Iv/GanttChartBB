@@ -5,10 +5,40 @@ import {
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
   reconcilePersistedProjectViewReferences,
+  serializeProjectGroupBusinessState,
+  serializeProjectTaskBusinessState,
   shouldTabComputePlannedResourceLoad,
 } from "@/lib/projectViewState";
 
 describe("projectViewState", () => {
+  it("excludes only personal group and top-level epic collapse from business comparisons", () => {
+    const expanded = {
+      id: "epic-1",
+      name: "Epic",
+      isParent: true,
+      parentId: null,
+      isCollapsed: false,
+      segments: [{ id: "segment-1", duration: 3 }],
+    };
+    const collapsed = { ...expanded, isCollapsed: true };
+
+    expect(serializeProjectTaskBusinessState(expanded)).toBe(
+      serializeProjectTaskBusinessState(collapsed)
+    );
+    expect(
+      serializeProjectTaskBusinessState({ ...collapsed, name: "Renamed epic" })
+    ).not.toBe(serializeProjectTaskBusinessState(collapsed));
+    expect(
+      serializeProjectTaskBusinessState({ ...expanded, id: "nested", parentId: "epic-1" })
+    ).not.toBe(
+      serializeProjectTaskBusinessState({ ...collapsed, id: "nested", parentId: "epic-1" })
+    );
+    expect(serializeProjectGroupBusinessState({ id: "group-1", isCollapsed: false })).toBe(
+      serializeProjectGroupBusinessState({ id: "group-1", isCollapsed: true })
+    );
+    expect(expanded.isCollapsed).toBe(false);
+  });
+
   it("creates defaults tied to project start date", () => {
     const projectStartDate = new Date("2026-03-10T00:00:00.000Z");
     const now = new Date("2026-03-15T12:30:00.000Z");

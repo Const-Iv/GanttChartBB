@@ -7,6 +7,13 @@ import type {
 } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  isProjectDateKey,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 export type PaymentReconciliationDateRange = {
   startDate: Date;
@@ -53,8 +60,8 @@ export const createEmptyCanonicalPaymentReconciliationSummary = (): CanonicalPay
 export const createYesterdayPaymentReconciliationDateRange = (
   referenceDate: Date = new Date()
 ): PaymentReconciliationDateRange => {
-  const yesterday = normalizeToLocalMidnight(referenceDate);
-  yesterday.setDate(yesterday.getDate() - 1);
+  const today = normalizeProjectDate(referenceDate) ?? parseProjectDateKey("1970-01-01");
+  const yesterday = addProjectCalendarDays(today, -1) ?? today;
   return {
     startDate: new Date(yesterday),
     endDate: new Date(yesterday),
@@ -63,16 +70,10 @@ export const createYesterdayPaymentReconciliationDateRange = (
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-const formatDateKey = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+const formatDateKey = formatProjectDateKey;
 
 const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
+  return isProjectDateKey(value) ? parseProjectDateKey(value) : parseProjectDateKey("1970-01-01");
 };
 
 const normalizeDateRange = (range?: PaymentReconciliationDateRange | null) => {
