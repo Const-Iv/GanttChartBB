@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -114,6 +115,92 @@ const buildBackendImageRef = (repository, sha) => {
     throw new Error("Backend image tag requires a full 40-character Git SHA.");
   }
   return `${normalizedRepository}:${normalizedSha}`;
+};
+
+const buildBackendImageArtifactName = (sha) => `gantt-bb-backend-image-${sha}`;
+const buildBackendImageArchiveName = (sha) => `gantt-bb-backend-${sha}.tar.gz`;
+
+const prepareBackendImageArtifact = (runtime, releaseSha) => {
+  const artifactName = buildBackendImageArtifactName(releaseSha);
+  const archiveName = buildBackendImageArchiveName(releaseSha);
+  const dryRunDir = path.join(os.tmpdir(), `gantt-backend-image-${releaseSha}`);
+  const listArgs = [
+    "run",
+    "list",
+    "--workflow",
+    "Backend Image",
+    "--commit",
+    releaseSha,
+    "--status",
+    "success",
+    "--limit",
+    "1",
+    "--json",
+    "databaseId,headSha,status,conclusion",
+  ];
+  const runList = runtime.runLocal({
+    command: "gh",
+    commandArgs: listArgs,
+    mutating: false,
+    executeInDryRun: true,
+  });
+
+  if (runtime.args.dryRun) {
+    runtime.runLocal({
+      command: "gh",
+      commandArgs: ["run", "download", "<exact-run-id>", "--name", artifactName, "--dir", dryRunDir],
+      mutating: true,
+    });
+    return {
+      artifactName,
+      archivePath: path.join(dryRunDir, archiveName),
+      archiveSha256: "0".repeat(64),
+      cleanup: () => {},
+    };
+  }
+
+  const runs = tryParseJsonLine(runList.stdout);
+  const exactRun = Array.isArray(runs)
+    ? runs.find((entry) => entry?.headSha === releaseSha && entry?.conclusion === "success")
+    : null;
+  if (!exactRun || !Number.isInteger(exactRun.databaseId)) {
+    throw new Error(`Шаг 1: не найден успешный Backend Image run для exact SHA ${releaseSha}.`);
+  }
+
+  const artifactDir = runtime.makeTempDir("gantt-backend-image-");
+  const cleanup = () => runtime.removeTempDir(artifactDir);
+  try {
+    runtime.runLocal({
+      command: "gh",
+      commandArgs: [
+        "run",
+        "download",
+        String(exactRun.databaseId),
+        "--name",
+        artifactName,
+        "--dir",
+        artifactDir,
+      ],
+      mutating: true,
+    });
+    const archivePath = path.join(artifactDir, archiveName);
+    if (!runtime.fileExists(archivePath)) {
+      throw new Error(`Шаг 1: скачанный backend image artifact не содержит ${archiveName}.`);
+    }
+    const hashOutput = runtime.runLocal({
+      command: "shasum",
+      commandArgs: ["-a", "256", archivePath],
+      mutating: false,
+    }).stdout.trim();
+    const archiveSha256 = hashOutput.split(/\s+/)[0]?.toLowerCase() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(archiveSha256)) {
+      throw new Error("Шаг 1: не удалось вычислить SHA-256 backend image artifact.");
+    }
+    return { artifactName, archivePath, archiveSha256, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 };
 
 const buildProductionComposePrefix = ({ imageRef, composeFile }) =>
@@ -286,6 +373,8 @@ const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
     runLocal,
     runRemote,
     fileExists: fs.existsSync,
+    makeTempDir: (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix)),
+    removeTempDir: (dirPath) => fs.rmSync(dirPath, { recursive: true, force: true }),
     persistHealthEvidence: (evidence) => {
       const commonDirRaw = runSpawn({
         command: "git",
@@ -397,33 +486,57 @@ const runStep1 = (runtime) => {
     composeFile: runtime.config.backendComposeFile,
   });
 
-  runtime.runRemote({
-    remoteCommand: `sudo docker manifest inspect ${quoteShellValue(imageRef)} >/dev/null`,
-    mutating: false,
-  });
+  const imageArtifact = prepareBackendImageArtifact(runtime, releaseSha);
+  const remoteArtifactPath = `/tmp/${buildBackendImageArchiveName(releaseSha)}`;
 
-  runtime.runRemote({
-    remoteCommand:
-      `cd ${quoteShellValue(backendRoot)} && ` +
-      `GIT_SSH_COMMAND=${quoteShellValue(runtime.config.serverGitSshCommand)} ` +
-      "git pull --ff-only origin main",
-    mutating: true,
-  });
+  try {
+    runtime.runRemote({
+      remoteCommand:
+        `cd ${quoteShellValue(backendRoot)} && ` +
+        `GIT_SSH_COMMAND=${quoteShellValue(runtime.config.serverGitSshCommand)} ` +
+        "git pull --ff-only origin main",
+      mutating: true,
+    });
 
-  const serverHead = runtime.runRemote({
-    remoteCommand: `cd ${quoteShellValue(backendRoot)} && git rev-parse HEAD`,
-    mutating: false,
-  }).stdout.trim();
-  if (!runtime.args.dryRun && serverHead !== releaseSha) {
-    throw new Error(
-      `Шаг 1: server checkout не совпадает с release SHA (${serverHead || "empty"} != ${releaseSha}).`,
-    );
+    const serverHead = runtime.runRemote({
+      remoteCommand: `cd ${quoteShellValue(backendRoot)} && git rev-parse HEAD`,
+      mutating: false,
+    }).stdout.trim();
+    if (!runtime.args.dryRun && serverHead !== releaseSha) {
+      throw new Error(
+        `Шаг 1: server checkout не совпадает с release SHA (${serverHead || "empty"} != ${releaseSha}).`,
+      );
+    }
+
+    runtime.runLocal({
+      command: "scp",
+      commandArgs: [
+        "-i",
+        runtime.config.sshKey,
+        imageArtifact.archivePath,
+        `${runtime.config.sshUser}@${runtime.config.sshHost}:${remoteArtifactPath}`,
+      ],
+      mutating: true,
+    });
+    runtime.runRemote({
+      remoteCommand:
+        `task_artifact_path=${quoteShellValue(remoteArtifactPath)}; ` +
+        `task_actual_hash="$(sha256sum ${quoteShellValue(remoteArtifactPath)} | cut -d ' ' -f 1)"; ` +
+        `if [ "${"$"}{task_actual_hash}" != ${quoteShellValue(imageArtifact.archiveSha256)} ]; then ` +
+        `rm -f "${"$"}{task_artifact_path}"; exit 1; fi`,
+      mutating: true,
+    });
+    runtime.runRemote({
+      remoteCommand:
+        `sudo docker load --input ${quoteShellValue(remoteArtifactPath)}; ` +
+        "load_exit=$?; " +
+        `rm -f ${quoteShellValue(remoteArtifactPath)}; ` +
+        "exit ${load_exit}",
+      mutating: true,
+    });
+  } finally {
+    imageArtifact.cleanup();
   }
-
-  runtime.runRemote({
-    remoteCommand: `sudo docker pull ${quoteShellValue(imageRef)}`,
-    mutating: true,
-  });
 
   const imageRevision = runtime.runRemote({
     remoteCommand:
@@ -438,15 +551,15 @@ const runStep1 = (runtime) => {
     );
   }
 
-  const imageRepoDigest = runtime.runRemote({
+  const imageId = runtime.runRemote({
     remoteCommand:
       "sudo docker image inspect --format " +
-      quoteShellValue("{{ join .RepoDigests \"\\n\" }}") +
+      quoteShellValue("{{.Id}}") +
       ` ${quoteShellValue(imageRef)}`,
     mutating: false,
   }).stdout.trim();
-  if (!runtime.args.dryRun && !imageRepoDigest.includes("@sha256:")) {
-    throw new Error("Шаг 1: не удалось подтвердить immutable RepoDigest backend-образа.");
+  if (!runtime.args.dryRun && !/^sha256:[0-9a-f]{64}$/.test(imageId)) {
+    throw new Error("Шаг 1: не удалось подтвердить content-addressed image ID backend-образа.");
   }
 
   const migrationStatusResult = runtime.runRemote({
@@ -522,6 +635,16 @@ const runStep1 = (runtime) => {
   if (!runtime.args.dryRun && runningRevision !== releaseSha) {
     throw new Error(
       `Шаг 1: работающий контейнер не подтверждает release SHA (${runningRevision || "empty"} != ${releaseSha}).`,
+    );
+  }
+
+  const runningImageId = runtime.runRemote({
+    remoteCommand: "sudo docker inspect --format " + quoteShellValue("{{.Image}}") + " gantt-bb-backend",
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && runningImageId !== imageId) {
+    throw new Error(
+      `Шаг 1: работающий контейнер использует неожиданный image ID (${runningImageId || "empty"} != ${imageId}).`,
     );
   }
 
@@ -723,6 +846,8 @@ export {
   STEP_IDS,
   STEP_TITLES,
   buildBackendImageRef,
+  buildBackendImageArtifactName,
+  buildBackendImageArchiveName,
   buildResumeCommand,
   createRuntime,
   parseArgs,
