@@ -261,6 +261,12 @@ describe("PM plan lifecycle", () => {
     assert.equal(projectKpi.status, 200);
     assert.equal(projectKpi.body.metrics.tasks.fact, 1);
     assert.deepEqual(projectKpi.body.metrics.tasks.unplannedActualTaskIds, []);
+
+    const completedPeriodKpi = await fetchJson(
+      "/api/pm-plans/kpi?projectId=qa-pm-plans&scopeKind=week&scopeKey=week-1&cutoff=2026-03-07T23:59:59.999Z"
+    );
+    assert.equal(completedPeriodKpi.status, 200);
+    assert.equal(completedPeriodKpi.body.metrics.tasks.fact, 1);
   });
 
   it("rejects malformed historical KPI timestamps instead of silently restating", async () => {

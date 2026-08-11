@@ -1,5 +1,5 @@
 import type { ProjectSnapshot, ReportingPeriod, ServiceExpenseKind, Task } from "@/lib/types";
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -11,6 +11,7 @@ import {
   collectPlannedAssignmentPoints,
   type AssignmentPoint,
 } from "@/lib/reports/periodReports";
+import { findReportingEffectiveEntry, normalizeReportingDate } from "@/lib/reportingCalendar";
 
 const formatDateKey = formatProjectDateKey;
 
@@ -32,7 +33,7 @@ const getResourceDisplayNameFallback = (resource: { firstName?: string; lastName
 
 const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, date: Date) => {
   const entries = (snapshot.resourceRates || []).filter(entry => entry.resourceId === resourceId);
-  const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+  const matched = findReportingEffectiveEntry(entries, date, entry => entry.effectiveDate);
   if (matched && typeof matched.hourlyRate === "number") return matched.hourlyRate;
   const resource = snapshot.resources.find(item => item.id === resourceId);
   return resource?.hourlyRate ?? 0;
@@ -327,6 +328,9 @@ type DailyValueMap = Map<string, number>; // dateKey -> value
 const normalizeDate = normalizeToLocalMidnight;
 const PERIOD_TOTAL_ENTITY_ID = "__period_total__";
 
+const normalizeReportingBoundary = (value: Date): Date =>
+  normalizeReportingDate(value) ?? normalizeDate(new Date(value));
+
 const isDateInRange = (date: Date, start: Date, end: Date) => {
   const t = normalizeDate(date).getTime();
   const a = normalizeDate(start).getTime();
@@ -470,15 +474,15 @@ export const buildPlanFactByPeriods = (params: {
   const sortedPeriods = [...params.periods].sort((left, right) => {
     const byOrder = (left.order ?? 0) - (right.order ?? 0);
     if (byOrder !== 0) return byOrder;
-    const byStart = normalizeDate(new Date(left.startDate)).getTime() - normalizeDate(new Date(right.startDate)).getTime();
+    const byStart = normalizeReportingBoundary(left.startDate).getTime() - normalizeReportingBoundary(right.startDate).getTime();
     if (byStart !== 0) return byStart;
     return left.label.localeCompare(right.label, "ru", { sensitivity: "base" });
   });
 
   const rows: PlanFactPeriodRow[] = [];
   sortedPeriods.forEach((period, periodIndex) => {
-    const start = new Date(period.startDate);
-    const end = new Date(period.endDate);
+    const start = normalizeReportingBoundary(period.startDate);
+    const end = normalizeReportingBoundary(period.endDate);
     const detailRows: PlanFactPeriodRow[] = [];
     let periodPlannedHours = 0;
     let periodActualHours = 0;
@@ -560,7 +564,7 @@ export const buildPlanFactByPeriods = (params: {
         periodId: period.id,
         periodLabel: period.label,
         periodOrder: period.order ?? periodIndex,
-        periodStartDate: new Date(period.startDate),
+        periodStartDate: new Date(start),
         dimension: params.dimension,
         entityId,
         entityLabel: entitySortLabel,
@@ -593,7 +597,7 @@ export const buildPlanFactByPeriods = (params: {
       periodId: period.id,
       periodLabel: period.label,
       periodOrder: period.order ?? periodIndex,
-      periodStartDate: new Date(period.startDate),
+      periodStartDate: new Date(start),
       dimension: params.dimension,
       entityId: PERIOD_TOTAL_ENTITY_ID,
       entityLabel: "Итого по периоду",

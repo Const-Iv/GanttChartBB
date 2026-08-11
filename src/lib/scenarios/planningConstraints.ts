@@ -3,6 +3,7 @@ import {
   getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
+import { formatReportingDateKey, normalizeReportingDate } from "@/lib/reportingCalendar";
 import { createScheduleInputHash } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { getEffectiveLoadForDate, getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
@@ -138,6 +139,9 @@ export type ApplyScenarioPlanningConstraintParams = ScenarioPlanningContext & {
 
 const normalizeDate = normalizeToLocalMidnight;
 
+const normalizeReportingBoundary = (value: Date): Date =>
+  normalizeReportingDate(value) ?? normalizeDate(new Date(value));
+
 const isFinitePositive = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
 
@@ -151,7 +155,12 @@ const formatDateKey = (date: Date): string => {
 
 const parseDateValue = (value: Date | string | null | undefined): Date | null => {
   if (!value) return null;
-  const parsed = value instanceof Date ? value : new Date(value);
+  const dateKeyMatch = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const parsed = dateKeyMatch
+    ? new Date(Number(dateKeyMatch[1]), Number(dateKeyMatch[2]) - 1, Number(dateKeyMatch[3]))
+    : value instanceof Date
+      ? value
+      : new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return normalizeDate(parsed);
 };
@@ -256,8 +265,8 @@ export const createScenarioPlanningHashExtra = ({
       .map((period) => ({
         id: period.id,
         label: period.label,
-        startDate: formatDateKey(normalizeDate(period.startDate)),
-        endDate: formatDateKey(normalizeDate(period.endDate)),
+        startDate: formatReportingDateKey(period.startDate),
+        endDate: formatReportingDateKey(period.endDate),
       }))
       .sort((a, b) => a.startDate.localeCompare(b.startDate)),
     budgetLimits: (constraint.budgetLimits ?? []).map((limit) => ({
@@ -497,8 +506,8 @@ const buildInitialCycles = (
     .map((period) => ({
       id: period.id,
       label: period.label,
-      startDate: normalizeDate(period.startDate),
-      endDate: normalizeDate(period.endDate),
+      startDate: normalizeReportingBoundary(period.startDate),
+      endDate: normalizeReportingBoundary(period.endDate),
       isSynthetic: false,
       budgetLimit: null,
     }))
@@ -536,11 +545,14 @@ const ensureCycleForDate = (
   date: Date,
   cycles: BudgetCycle[],
   ledgers: Map<string, CycleLedger>,
-  fallbackBudgetLimit: number,
+  fallbackBudgetLimit: number | null,
   monthlyServiceBase: number
-): CycleLedger => {
+): CycleLedger | null => {
   const normalizedDate = normalizeDate(date);
-  while (normalizedDate.getTime() > cycles[cycles.length - 1].endDate.getTime()) {
+  while (
+    fallbackBudgetLimit !== null &&
+    normalizedDate.getTime() > cycles[cycles.length - 1].endDate.getTime()
+  ) {
     const previous = cycles[cycles.length - 1];
     const start = addDays(previous.endDate, 1);
     const syntheticIndex = cycles.length + 1;
@@ -558,14 +570,16 @@ const ensureCycleForDate = (
     (item) =>
       normalizedDate.getTime() >= item.startDate.getTime() &&
       normalizedDate.getTime() <= item.endDate.getTime()
-  ) ?? cycles[cycles.length - 1];
+  );
+  if (!cycle) return null;
 
   const existing = ledgers.get(cycle.id);
   if (existing) return existing;
 
+  const budgetLimit = cycle.budgetLimit ?? fallbackBudgetLimit;
+  if (budgetLimit === null) return null;
   const cycleDays = getCalendarDaySpanInclusive(cycle.startDate, cycle.endDate);
   const serviceCost = (monthlyServiceBase * cycleDays) / AVERAGE_MONTH_DAYS;
-  const budgetLimit = cycle.budgetLimit ?? fallbackBudgetLimit;
   const ledger = {
     cycle,
     budgetLimit,
@@ -689,16 +703,7 @@ const calculateEarliestStartForUnit = (
   return earliestStart;
 };
 
-const getNextCycleStart = (
-  date: Date,
-  cycles: BudgetCycle[],
-  ledgers: Map<string, CycleLedger>,
-  budgetLimit: number,
-  monthlyServiceBase: number
-): Date => {
-  const ledger = ensureCycleForDate(date, cycles, ledgers, budgetLimit, monthlyServiceBase);
-  return addDays(ledger.cycle.endDate, 1);
-};
+const getNextCycleStart = (ledger: CycleLedger): Date => addDays(ledger.cycle.endDate, 1);
 
 const simulateOptimizedCandidate = ({
   unit,
@@ -794,22 +799,24 @@ const simulateOptimizedCandidate = ({
     const rate = resourceId
       ? getEffectiveRateForDate(resourceId, state.currentDate, catalog.resourceRates, catalog.resources)
       : 0;
-    const cycleLedger = budgetLimit !== null
-      ? ensureCycleForDate(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase)
-      : null;
-    if (budgetLimit !== null && cycleLedger && cycleLedger.serviceCost > cycleLedger.budgetLimit + EPSILON) {
+    const cycleLedger = ensureCycleForDate(
+      state.currentDate,
+      nextCycles,
+      nextLedgers,
+      budgetLimit,
+      monthlyServiceBase
+    );
+    if (cycleLedger && cycleLedger.serviceCost > cycleLedger.budgetLimit + EPSILON) {
       budgetBlocked = true;
       warnings.push("Плановые сервисные расходы выше бюджета цикла: ограничение бюджета недостижимо.");
     }
     let affordableHours = Number.POSITIVE_INFINITY;
-    if (budgetLimit !== null && resourceId && rate > EPSILON) {
-      if (cycleLedger) {
-        const remainingBudget = cycleLedger.budgetLimit - cycleLedger.serviceCost - cycleLedger.laborCost;
-        affordableHours = remainingBudget / rate;
-      }
+    if (cycleLedger && resourceId && rate > EPSILON) {
+      const remainingBudget = cycleLedger.budgetLimit - cycleLedger.serviceCost - cycleLedger.laborCost;
+      affordableHours = remainingBudget / rate;
       if (affordableHours <= EPSILON) {
         budgetBlocked = true;
-        const nextCycleDay = getNextCycleStart(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase);
+        const nextCycleDay = getNextCycleStart(cycleLedger);
         state.currentDate = getNextWorkingDay(nextCycleDay, getCalendarAt(nextCycleDay));
         state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
         continue;
@@ -829,9 +836,9 @@ const simulateOptimizedCandidate = ({
     remainingTaskHours -= hoursToAssign;
     state.remainingHoursInDay -= hoursToAssign;
     cost += hoursToAssign * rate;
-    if (budgetLimit !== null && resourceId && rate > EPSILON) {
+    if (cycleLedger && resourceId && rate > EPSILON) {
       const ledger = ensureCycleForDate(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase);
-      ledger.laborCost += hoursToAssign * rate;
+      if (ledger) ledger.laborCost += hoursToAssign * rate;
     }
   }
 
@@ -1218,8 +1225,8 @@ const calculateOptimizedPlanningSchedule = ({
     ? parseDateValue(constraint.targetDeadline)
     : null;
   const context = buildScheduleContext(startDate, catalog);
-  const budgetLimit = hasBudget
-    ? Math.max(0, constraint.cycleBudget ?? budgetLimits[budgetLimits.length - 1]?.budget ?? 0)
+  const budgetLimit = hasBudget && isFinitePositive(constraint.cycleBudget)
+    ? constraint.cycleBudget
     : null;
   const activeBlockLimitPerResource = normalizeScenarioActiveBlockLimit(constraint.activeBlockLimitPerResource);
   const monthlyServiceBase = constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(serviceExpenses);

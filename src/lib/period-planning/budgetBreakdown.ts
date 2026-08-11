@@ -1,9 +1,10 @@
-import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import {
-  formatProjectDateKey,
-  getProjectCalendarDayDiff,
-  parseProjectDateKey,
-} from "@/lib/schedule/projectTimeZone";
+  formatReportingDateKey,
+  getReportingCalendarDayDiff,
+  getReportingPeriodsForRange,
+  normalizeReportingDate,
+  parseCanonicalReportingPeriodId,
+} from "@/lib/reportingCalendar";
 import { buildPeriodPlanReport, type PeriodReportRange } from "@/lib/reports/periodReports";
 import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 import type {
@@ -16,21 +17,24 @@ import type {
 type Clock = () => Date;
 export type PeriodPlanningBudgetSource = "manual" | "planned";
 
-const formatDateKey = formatProjectDateKey;
+const formatDateKey = formatReportingDateKey;
 
-const parseDateKey = parseProjectDateKey;
+const parseDateKey = (value: string): Date => normalizeReportingDate(value) ?? new Date(Number.NaN);
+
+const normalizePeriodDate = (value: Date): Date =>
+  normalizeReportingDate(value) ?? new Date(Number.NaN);
 
 const periodStartTime = (period: ReportingPeriod): number =>
-  normalizeToLocalMidnight(period.startDate).getTime();
+  normalizePeriodDate(period.startDate).getTime();
 
 const byPeriodStart = (a: ReportingPeriod, b: ReportingPeriod): number =>
   periodStartTime(a) - periodStartTime(b) || a.order - b.order || a.label.localeCompare(b.label);
 
 const isWithin = (child: ReportingPeriod, parent: ReportingPeriod): boolean => {
-  const childStart = normalizeToLocalMidnight(child.startDate).getTime();
-  const childEnd = normalizeToLocalMidnight(child.endDate).getTime();
-  const parentStart = normalizeToLocalMidnight(parent.startDate).getTime();
-  const parentEnd = normalizeToLocalMidnight(parent.endDate).getTime();
+  const childStart = normalizePeriodDate(child.startDate).getTime();
+  const childEnd = normalizePeriodDate(child.endDate).getTime();
+  const parentStart = normalizePeriodDate(parent.startDate).getTime();
+  const parentEnd = normalizePeriodDate(parent.endDate).getTime();
   return childStart >= parentStart && childEnd <= parentEnd;
 };
 
@@ -111,12 +115,23 @@ const findChildPeriods = (
   reportingPeriods: ReportingPeriod[],
   parent: ReportingPeriod,
   childKind: ReportingPeriod["kind"],
-): ReportingPeriod[] =>
-  reportingPeriods
+): ReportingPeriod[] => {
+  if (parseCanonicalReportingPeriodId(parent.kind, parent.id)) {
+    return getReportingPeriodsForRange({
+      startDate: parent.startDate,
+      endDate: parent.endDate,
+      kinds: [childKind],
+    })
+      .filter((period) => isWithin(period, parent))
+      .sort(byPeriodStart);
+  }
+
+  return reportingPeriods
     .filter((period) => period.kind === childKind)
     .filter((period) => period.parentId === parent.id || isWithin(period, parent))
     .slice()
     .sort(byPeriodStart);
+};
 
 const splitBudgetEvenly = (budget: number, count: number): number[] => {
   if (count <= 0) return [];
@@ -242,5 +257,5 @@ export const updatePeriodPlanningBudgetRow = (
 export const getPeriodPlanningRangeDurationDays = (range: PeriodPlanningRange): number => {
   const start = parseDateKey(range.startDate);
   const end = parseDateKey(range.endDate);
-  return Math.max(1, getProjectCalendarDayDiff(start, end) + 1);
+  return Math.max(1, getReportingCalendarDayDiff(start, end) + 1);
 };

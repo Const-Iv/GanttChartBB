@@ -1,5 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import PeriodPlanningPreviewDialog, {
@@ -81,7 +83,7 @@ const preview: PeriodPlanningPreview = {
   oldDeadline: "2026-06-10",
   newDeadline: "2026-06-13",
   calculationMode: "standard",
-  calculationLineCount: 1,
+  calculationLineCount: 616,
   calculationIterationCount: 1,
   deadlineExplanation: {
     status: "extended",
@@ -135,6 +137,20 @@ const preview: PeriodPlanningPreview = {
       reason: "Пересчитана задача целиком",
     },
   ],
+  causalAnalysis: {
+    changedInputs: [
+      { id: "wip", kind: "wip", label: "WIP 5 → 6" },
+      { id: "availability:draft-1", kind: "availability", label: "Отпуск Екатерины · 11–15.08" },
+    ],
+    baseline: { deadline: "2026-06-10", plannedCost: 1000 },
+    proposal: { deadline: "2026-06-13", plannedCost: 1120 },
+    marginalEffects: [
+      { inputId: "wip", deadlineDeltaDays: 2, plannedCostDelta: 100 },
+      { inputId: "availability:draft-1", deadlineDeltaDays: 1, plannedCostDelta: 0 },
+    ],
+    interactionEffect: { deadlineDeltaDays: 0, plannedCostDelta: 20 },
+    summary: "Главный изолированный эффект: WIP 5 → 6 — +2 дн. Взаимодействие входов: 0 дней.",
+  },
   application: null,
   applyAllowed: true,
   applyBlockedReason: null,
@@ -176,12 +192,58 @@ const approvalPreview: PeriodPlanApprovalPreview = {
     baselineResourceCount: 3,
     candidateResourceCount: 3,
     affectedResourceCount: 1,
-    taskDeltas: [],
+    taskDeltas: [
+      {
+        taskId: "task-1",
+        taskName: "Слайды урока 3.1",
+        changeType: "rescheduled",
+        baselineStartDate: "2026-05-20",
+        baselineEndDate: "2026-05-21",
+        candidateStartDate: "2026-05-21",
+        candidateEndDate: "2026-05-22",
+        startDeltaDays: 1,
+        endDeltaDays: 1,
+      },
+    ],
   },
 };
 
 describe("PeriodPlanningPreviewDialog", () => {
-  it("renders the decision summary before the optional Gantt details", () => {
+  it("renders a restored controlled decision context and keeps it mounted while Gantt comparison is active", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(PeriodPlanningPreviewDialog, {
+        open: true,
+        suspended: true,
+        snapshot,
+        preview,
+        approvalPreview,
+        request,
+        uiState: {
+          previewDialogOpen: true,
+          comparisonMode: true,
+          versionName: "План после проверки на Gantt",
+          approvalReason: "Согласовано с командой",
+          selectedGroupId: "after_period",
+          selectedTaskId: "task-after",
+          visibleRowLimits: { inside_period: 20, after_period: 40 },
+          previewBodyScrollTop: 35,
+          registryScrollTop: 120,
+          detailScrollTop: 15,
+        },
+        onUiStateChange: () => undefined,
+        onClose: () => undefined,
+        onApprove: async () => null,
+      })
+    );
+
+    expect(markup).toContain('data-testid="period-planning-preview-dialog"');
+    expect(markup).toContain('hidden=""');
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).toContain('value="План после проверки на Gantt"');
+    expect(markup).toContain('value="Согласовано с командой"');
+  });
+
+  it("renders the summary, grouped registry and selected task detail on one decision surface", () => {
     const markup = renderToStaticMarkup(
       React.createElement(PeriodPlanningPreviewDialog, {
         open: true,
@@ -195,15 +257,118 @@ describe("PeriodPlanningPreviewDialog", () => {
     );
 
     expect(markup).toContain('data-testid="period-planning-preview-dialog"');
+    expect(markup).toContain('data-testid="period-planning-preview-body"');
+    expect(markup).toContain("flex min-h-0 flex-1 flex-col overflow-auto xl:overflow-hidden");
     expect(markup).toContain("Readonly до утверждения");
+    expect(markup).toContain("Назад к планированию");
+    expect(markup).toContain('aria-label="Назад к планированию без применения плана"');
     expect(markup).toContain('data-testid="period-planning-preview-summary"');
+    expect(markup).toContain('data-testid="period-planning-causal-summary"');
+    expect(markup).toContain("Пересчитан весь незавершённый хвост: 616 задач.");
+    expect(markup).toContain("Главный изолированный эффект: WIP 5 → 6 — +2 дн.");
+    expect(markup).toContain('data-testid="period-planning-causal-details"');
+    expect(markup).toContain("Показать вклад входов и блоки дедлайна");
+    expect(markup).toContain("Отпуск Екатерины · 11–15.08");
+    expect(markup).toContain("Взаимодействие входов");
+    expect(markup).toContain("Дедлайн удерживают");
     expect(markup).toContain('data-testid="period-planning-approval-status-warning"');
-    expect(markup).toContain("корректная утверждённая версия");
+    expect(markup).toContain("P1 · 20-26 мая");
     expect(markup).toContain("10 → 11");
     expect(markup).toContain("$1,000 → $1,100");
-    expect(markup).toContain("Gantt деталей");
+    expect(markup).toContain('data-testid="period-planning-decision-notices"');
+    expect(markup).toContain('data-testid="period-planning-change-registry"');
+    expect(markup).toContain('data-testid="period-planning-change-registry-scroll"');
+    expect(markup).toContain('data-testid="period-planning-selected-task-detail"');
+    expect(markup).toContain('data-testid="period-planning-mini-gantt"');
+    expect(markup).toContain("Внутри выбранного периода · 1");
+    expect(markup).toContain("Каскад после периода · 0");
+    expect(markup).toContain("Открыть сравнение на Gantt");
     expect(markup).toContain("Утвердить план периода");
-    expect(markup).not.toContain('data-testid="period-planning-gantt-readonly-viewport"');
+    expect(markup).not.toContain("Gantt деталей");
+    expect(markup).toContain("xl:flex xl:h-full xl:flex-col");
+    expect(markup).toContain("xl:max-h-none xl:min-h-0 xl:flex-1");
+  });
+
+  it("renders a large grouped registry in deterministic pages of 20 rows", () => {
+    const taskDeltas = Array.from({ length: 45 }, (_, index) => ({
+      ...approvalPreview.comparison.taskDeltas[0],
+      taskId: `task-${index + 1}`,
+      taskName: `Задача ${index + 1}`,
+    }));
+    const markup = renderToStaticMarkup(
+      React.createElement(PeriodPlanningPreviewDialog, {
+        open: true,
+        snapshot,
+        preview,
+        approvalPreview: {
+          ...approvalPreview,
+          comparison: {
+            ...approvalPreview.comparison,
+            changedTaskCount: taskDeltas.length,
+            taskDeltas,
+          },
+        },
+        request,
+        onClose: () => undefined,
+        onApprove: async () => null,
+      })
+    );
+
+    expect(markup.match(/data-testid="period-planning-change-row-/g)).toHaveLength(20);
+    expect(markup).toContain('data-testid="period-planning-show-more-inside_period"');
+    expect(markup).toContain("показано 20 из 45");
+  });
+
+  it("states that missing baseline comparison is unavailable instead of claiming no changes", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(PeriodPlanningPreviewDialog, {
+        open: true,
+        snapshot,
+        preview,
+        approvalPreview: null,
+        request,
+        onClose: () => undefined,
+        onApprove: async () => null,
+      })
+    );
+
+    expect(markup).toContain("Сравнение с baseline недоступно");
+    expect(markup).toContain("Это не означает, что изменений нет");
+    expect(markup).not.toContain("изменений относительно baseline нет");
+  });
+
+  it("does not allow an outdated Preview to reopen comparison on the main Gantt", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(PeriodPlanningPreviewDialog, {
+        open: true,
+        snapshot,
+        preview,
+        approvalPreview,
+        request,
+        previewIsStale: true,
+        onClose: () => undefined,
+        onApprove: async () => null,
+        onOpenGanttComparison: () => undefined,
+      })
+    );
+
+    expect(markup).toContain('data-testid="period-planning-open-gantt-comparison"');
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*data-testid="period-planning-open-gantt-comparison"/);
+    expect(markup).toContain("Preview устарел — перестройте его перед сравнением");
+  });
+
+  it("keeps the selected group, task, pagination and scroll on the controlled cockpit seam", () => {
+    const source = readFileSync(
+      path.resolve(process.cwd(), "src/app/_components/PeriodPlanningDecisionCockpit.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain("uiState.selectedGroupId");
+    expect(source).toContain("uiState.selectedTaskId");
+    expect(source).toContain("uiState.visibleRowLimits");
+    expect(source).toContain("uiState.registryScrollTop");
+    expect(source).toContain("onUiStateChange");
+    expect(source).toContain("useLayoutEffect");
   });
 
   it("distinguishes ready, warning and blocked approval states", () => {

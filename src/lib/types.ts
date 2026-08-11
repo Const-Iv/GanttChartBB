@@ -654,6 +654,18 @@ export interface WeeklyReportHistoryEntry {
   markdown: string;
 }
 
+export type ProjectPlanningPolicySource =
+  | "project_default"
+  | "legacy_default"
+  | "scenario"
+  | "period_replan";
+
+export interface ProjectPlanningPolicy {
+  activeBlockLimitPerResource: number;
+  source: ProjectPlanningPolicySource;
+  sourceScenarioId: string | null;
+}
+
 export type ProjectSnapshot = {
   tasksData: Task[];
   groups: Group[];
@@ -673,6 +685,7 @@ export type ProjectSnapshot = {
   weeklyProfile: WeeklyReportProfile | null;
   weeklyReportHistory: WeeklyReportHistoryEntry[];
   weeklyReportLineConfig: WeeklyReportLineConfig[];
+  planningPolicy?: ProjectPlanningPolicy;
   projectStartDate: Date;
   projectName: string;
   reportingTimezone?: "Indian/Antananarivo";

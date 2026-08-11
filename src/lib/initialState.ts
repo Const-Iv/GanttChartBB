@@ -16,6 +16,7 @@ import type {
   WeeklyReportProfile,
   WorkNorm,
 } from "@/lib/types";
+import { createDefaultProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
 import { getReportingPeriodsForYear } from "@/lib/reportingCalendar";
 import { createProjectDate, DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZone";
 
@@ -1061,6 +1062,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     weeklyProfile: createDefaultWeeklyProfile(projectStartDate),
     weeklyReportHistory: [],
     weeklyReportLineConfig: [],
+    planningPolicy: createDefaultProjectPlanningPolicy(),
     projectStartDate,
     projectName,
     reportingTimezone: DEFAULT_PROJECT_REPORTING_TIMEZONE,

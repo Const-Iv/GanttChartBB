@@ -6,6 +6,7 @@ const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require("./periodPlans");
 const { buildPmPlanManifest } = require("./pmKpi");
 const { buildResourceOperationPlan } = require("./resourceSafety");
+const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
 const {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -140,6 +141,7 @@ const sortForPlanningHash = (items, getKey) =>
 
 const buildPeriodPlanningStateHash = (snapshot) => buildCanonicalHash({
   projectStartDate: snapshot?.projectStartDate ?? null,
+  planningPolicy: normalizeProjectPlanningPolicy(snapshot?.planningPolicy),
   groups: sortForPlanningHash((snapshot?.groups || []).map((group) => ({
     id: group?.id ?? null,
     name: group?.name ?? null,
@@ -1406,6 +1408,16 @@ const applyProjectsReportingTimezoneMigration = () => {
   ).run(DEFAULT_PROJECT_REPORTING_TIMEZONE);
 };
 
+const applyProjectsPlanningPolicyMigration = () => {
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (!projectColumns.some((column) => column.name === "planning_policy")) {
+    db.prepare("ALTER TABLE projects ADD COLUMN planning_policy TEXT NOT NULL DEFAULT 'null'").run();
+  }
+  db.prepare(
+    "UPDATE projects SET planning_policy = 'null' WHERE planning_policy IS NULL OR TRIM(planning_policy) = ''"
+  ).run();
+};
+
 const applyProjectWriteRevisionsMigration = () => {
   const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
   if (!projectColumns.some((column) => column.name === "business_revision")) {
@@ -1843,6 +1855,11 @@ const MIGRATIONS = [
     id: "20260804_resources_aliases",
     description: "Persist stable employee identity aliases",
     apply: applyResourcesAliasesMigration,
+  },
+  {
+    id: "20260811_projects_planning_policy",
+    description: "Persist project WIP planning policy and provenance",
+    apply: applyProjectsPlanningPolicyMigration,
   },
 ];
 
@@ -3462,6 +3479,7 @@ const saveProjectState = (state, projectId, principal) => {
   const projectName = String(statePayload.projectName || "Untitled project");
   const projectStartDate = normalizeDateString(statePayload.projectStartDate);
   const reportingTimezone = normalizeProjectReportingTimezone(statePayload.reportingTimezone);
+  const planningPolicy = normalizeProjectPlanningPolicy(statePayload.planningPolicy);
 
   const tasks = Array.isArray(statePayload.tasksData) ? statePayload.tasksData : [];
   const groups = Array.isArray(statePayload.groups) ? statePayload.groups : [];
@@ -3570,16 +3588,18 @@ const saveProjectState = (state, projectId, principal) => {
         weekly_report_history,
         weekly_report_line_config,
         reporting_timezone,
+        planning_policy,
         saved_state_retention_enabled_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config,
-        reporting_timezone = excluded.reporting_timezone
+        reporting_timezone = excluded.reporting_timezone,
+        planning_policy = excluded.planning_policy
     `).run(
       resolvedProjectId,
       projectName,
@@ -3589,6 +3609,7 @@ const saveProjectState = (state, projectId, principal) => {
       toJson(weeklyReportHistory, []),
       toJson(weeklyReportLineConfig, []),
       reportingTimezone,
+      toJson(planningPolicy, null),
       new Date().toISOString()
     );
 
@@ -4417,10 +4438,23 @@ const applyProjectChanges = (payload, projectId, principal) => {
   const existingProjectRow = db
     .prepare(
       `SELECT name, start_date, view_state, weekly_profile, weekly_report_history,
-              weekly_report_line_config, reporting_timezone, business_revision, view_revision
+              weekly_report_line_config, reporting_timezone, planning_policy, business_revision, view_revision
        FROM projects WHERE id = ?`
     )
     .get(resolvedProjectId);
+  const currentPlanningPolicy = existingProjectRow
+    ? normalizeProjectPlanningPolicy(parseCriticalJsonField(existingProjectRow.planning_policy, null, {
+        table: "projects",
+        field: "planning_policy",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      }))
+    : normalizeProjectPlanningPolicy(null);
+  const planningPolicy = Object.prototype.hasOwnProperty.call(project, "planningPolicy")
+    ? normalizeProjectPlanningPolicy(project.planningPolicy)
+    : currentPlanningPolicy;
+  const currentPlanningPolicyJson = toJson(currentPlanningPolicy, null);
+  const planningPolicyJson = toJson(planningPolicy, null);
   const existingUserViewRow = existingProjectRow
     ? getProjectUserViewRow(resolvedProjectId, principal)
     : null;
@@ -4436,7 +4470,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
     if (
       projectName !== existingProjectRow.name ||
       !areProjectStartDatesEquivalent(projectStartDate, existingProjectRow.start_date) ||
-      requestedReportingTimezone !== existingProjectRow.reporting_timezone
+      requestedReportingTimezone !== existingProjectRow.reporting_timezone ||
+      planningPolicyJson !== currentPlanningPolicyJson
     ) {
       throw createImportRollbackError(
         resourceOperation ? "RESOURCE_OPERATION_INVALID" : "IMPORT_OPERATION_INVALID",
@@ -4709,7 +4744,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
     existingProjectRow.weekly_profile !== toJson(nextWeeklyProfile, null) ||
     existingProjectRow.weekly_report_history !== toJson(nextWeeklyReportHistory, []) ||
     existingProjectRow.weekly_report_line_config !== toJson(nextWeeklyReportLineConfig, []) ||
-    existingProjectRow.reporting_timezone !== reportingTimezone;
+    existingProjectRow.reporting_timezone !== reportingTimezone ||
+    currentPlanningPolicyJson !== planningPolicyJson;
   const hasBusinessChanges =
     entityChangeClassification.hasBusinessEntityChanges || hasBusinessMetaChanges;
   const currentViewRevision = Number(
@@ -4738,7 +4774,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
     existingProjectRow.weekly_profile === toJson(nextWeeklyProfile, null) &&
     existingProjectRow.weekly_report_history === toJson(nextWeeklyReportHistory, []) &&
     existingProjectRow.weekly_report_line_config === toJson(nextWeeklyReportLineConfig, []) &&
-    existingProjectRow.reporting_timezone === reportingTimezone;
+    existingProjectRow.reporting_timezone === reportingTimezone &&
+    currentPlanningPolicyJson === planningPolicyJson;
 
   if (isNoOpProjectPatch) {
     const ack = {
@@ -4781,16 +4818,18 @@ const applyProjectChanges = (payload, projectId, principal) => {
         weekly_report_history,
         weekly_report_line_config,
         reporting_timezone,
+        planning_policy,
         saved_state_retention_enabled_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config,
-        reporting_timezone = excluded.reporting_timezone
+        reporting_timezone = excluded.reporting_timezone,
+        planning_policy = excluded.planning_policy
     `).run(
       resolvedProjectId,
       projectName,
@@ -4800,6 +4839,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
       toJson(nextWeeklyReportHistory, []),
       toJson(nextWeeklyReportLineConfig, []),
       reportingTimezone,
+      planningPolicyJson,
       writeTimestamp
     );
 
@@ -5473,7 +5513,7 @@ const loadProjectViewState = (projectId, principal) => {
 const loadProjectState = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const project = db
-    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config, reporting_timezone FROM projects WHERE id = ?")
+    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config, reporting_timezone, planning_policy FROM projects WHERE id = ?")
     .get(resolvedProjectId);
 
   if (!project) {
@@ -5498,6 +5538,14 @@ const loadProjectState = (projectId) => {
     projectId: resolvedProjectId,
     rowId: resolvedProjectId,
   });
+  const planningPolicy = normalizeProjectPlanningPolicy(
+    parseCriticalJsonField(project.planning_policy, null, {
+      table: "projects",
+      field: "planning_policy",
+      projectId: resolvedProjectId,
+      rowId: resolvedProjectId,
+    })
+  );
 
   const groups = db
     .prepare("SELECT * FROM groups WHERE project_id = ? ORDER BY order_index")
@@ -5838,6 +5886,7 @@ const loadProjectState = (projectId) => {
     weeklyProfile,
     weeklyReportHistory,
     weeklyReportLineConfig,
+    planningPolicy,
     projectStartDate: project.start_date,
     projectName: project.name,
     reportingTimezone: normalizeProjectReportingTimezone(project.reporting_timezone),

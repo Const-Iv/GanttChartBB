@@ -7,6 +7,7 @@ import {
   resolvePeriodPlanningReportingPeriods,
   updatePeriodPlanningBudgetRow,
 } from "@/lib/period-planning/budgetBreakdown";
+import { getReportingPeriodsForYear } from "@/lib/reportingCalendar";
 import type { ProjectSnapshot, ReportingPeriod, Task } from "@/lib/types";
 
 const period = (
@@ -138,6 +139,47 @@ describe("period planning budget breakdown", () => {
     expect(rows.map((row) => row.budget)).toEqual([500, 500]);
   });
 
+  it("expands a canonical cycle into all four weeks even when the project range is shorter", () => {
+    const canonicalPeriods = getReportingPeriodsForYear("2026-04-01");
+    const cycle = canonicalPeriods.find(item => item.id === "reporting-cycle-2026-08-19")!;
+    const rows = createPeriodPlanningBudgetRows({
+      kind: "cycle",
+      selectedPeriod: cycle,
+      reportingPeriods: [cycle],
+      totalBudget: 1000,
+    });
+
+    expect(rows.map(row => [row.startDate, row.endDate])).toEqual([
+      ["2026-08-19", "2026-08-25"],
+      ["2026-08-26", "2026-09-01"],
+      ["2026-09-02", "2026-09-08"],
+      ["2026-09-09", "2026-09-15"],
+    ]);
+    expect(rows.map(row => row.budget)).toEqual([250, 250, 250, 250]);
+  });
+
+  it("expands canonical quarters according to the 4/3/3/3 cycle structure", () => {
+    const canonicalPeriods = getReportingPeriodsForYear("2026-04-01");
+    const q1 = canonicalPeriods.find(item => item.id === "reporting-quarter-2026-04-01")!;
+    const q2 = canonicalPeriods.find(item => item.id === "reporting-quarter-2026-07-22")!;
+
+    const q1Rows = createPeriodPlanningBudgetRows({
+      kind: "quarter",
+      selectedPeriod: q1,
+      reportingPeriods: [q1],
+      totalBudget: 400,
+    });
+    const q2Rows = createPeriodPlanningBudgetRows({
+      kind: "quarter",
+      selectedPeriod: q2,
+      reportingPeriods: [q2],
+      totalBudget: 300,
+    });
+
+    expect(q1Rows).toHaveLength(4);
+    expect(q2Rows).toHaveLength(3);
+  });
+
   it("seeds cycle budget rows from current planned weekly budget", () => {
     const rows = createPeriodPlanningBudgetRows({
       kind: "cycle",
@@ -192,7 +234,7 @@ describe("period planning budget breakdown", () => {
 
   it("keeps custom range available and defaults start date to injected today", () => {
     const range = createCustomPeriodPlanningRange({
-      clock: () => new Date(2026, 4, 18),
+      clock: () => new Date("2026-05-17T21:00:00.000Z"),
     });
     const rows = createPeriodPlanningBudgetRows({
       kind: "custom",

@@ -13,11 +13,19 @@ import {
   loadPmPlanCostBreakdown,
   selectCorrectPmPlanVersion,
 } from "@/lib/api";
-import type { PmPlanCostBreakdownResponse, PmPlanScopeKind, PmPlanVersion, ProjectSnapshot } from "@/lib/types";
+import { normalizeReportingDate } from "@/lib/reportingCalendar";
+import type {
+  PmPlanCostBreakdownResponse,
+  PmPlanScopeKind,
+  PmPlanVersion,
+  ProjectSnapshot,
+  ReportingPeriod,
+} from "@/lib/types";
 
 type Props = {
   projectId?: string;
   snapshot: ProjectSnapshot;
+  reportingPeriods?: ReportingPeriod[];
   disabled?: boolean;
 };
 
@@ -54,11 +62,33 @@ const getStatusClass = (version: PmPlanVersion) => {
   return "border-amber-200 bg-amber-50 text-amber-800";
 };
 
-export default function PmPlanGovernancePanel({ projectId, snapshot, disabled = false }: Props) {
+export const resolvePmPlanDraftRange = ({
+  periodKind,
+  dayDate,
+  selectedPeriod,
+}: {
+  periodKind: Exclude<PmPlanScopeKind, "project" | "custom">;
+  dayDate: string;
+  selectedPeriod: ReportingPeriod | null;
+}) => {
+  const start = normalizeReportingDate(periodKind === "day" ? dayDate : selectedPeriod?.startDate);
+  const end = normalizeReportingDate(periodKind === "day" ? dayDate : selectedPeriod?.endDate);
+  return {
+    rangeStart: start?.toISOString() ?? null,
+    rangeEnd: end?.toISOString() ?? null,
+  };
+};
+
+export default function PmPlanGovernancePanel({
+  projectId,
+  snapshot,
+  reportingPeriods = snapshot.reportingPeriods,
+  disabled = false,
+}: Props) {
   const [periodKind, setPeriodKind] = useState<Exclude<PmPlanScopeKind, "project" | "custom">>("cycle");
   const periodOptions = useMemo(
-    () => snapshot.reportingPeriods.filter((period) => period.kind === periodKind),
-    [periodKind, snapshot.reportingPeriods]
+    () => reportingPeriods.filter((period) => period.kind === periodKind),
+    [periodKind, reportingPeriods]
   );
   const [periodKey, setPeriodKey] = useState("");
   const [dayDate, setDayDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -145,20 +175,13 @@ export default function PmPlanGovernancePanel({ projectId, snapshot, disabled = 
       return;
     }
     setDraftNameError(null);
+    const draftRange = resolvePmPlanDraftRange({ periodKind, dayDate, selectedPeriod });
     await run(async () => createPmPlanDraft({
       scopeKind,
       scopeKey: isProject ? "project" : effectivePeriodKey,
       name,
-      rangeStart: isProject
-        ? null
-        : periodKind === "day"
-          ? `${dayDate}T00:00:00.000Z`
-          : selectedPeriod?.startDate.toISOString(),
-      rangeEnd: isProject
-        ? null
-        : periodKind === "day"
-          ? `${dayDate}T23:59:59.999Z`
-          : selectedPeriod?.endDate.toISOString(),
+      rangeStart: isProject ? null : draftRange.rangeStart,
+      rangeEnd: isProject ? null : draftRange.rangeEnd,
     }, projectId), "Черновик создан. Проверьте состав перед утверждением.");
     if (isProject) setProjectName("");
     else setPeriodName("");

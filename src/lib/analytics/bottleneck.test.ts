@@ -351,6 +351,42 @@ describe("buildBottleneckAnalysis", () => {
     expect(result.heatmapRows[0].cells[0].hours).toBe(2);
   });
 
+  it("включает вторник в каноническую отчетную неделю UTC+3", () => {
+    const resource = makeResource({ id: "res-1", maxUnits: 10 });
+    const canonicalWeek: ReportingPeriod = {
+      id: "reporting-week-2026-04-01",
+      kind: "week",
+      label: "ОГ 26/27 · 1.1.1",
+      startDate: new Date("2026-03-31T21:00:00.000Z"),
+      endDate: new Date("2026-04-06T21:00:00.000Z"),
+      order: 1,
+      parentId: "reporting-cycle-2026-04-01",
+    };
+
+    const result = buildBottleneckAnalysis({
+      mode: "past_fact",
+      pastPeriodKind: "week",
+      selectedPastPeriodId: canonicalWeek.id,
+      reportingPeriods: [canonicalWeek],
+      analyticsIntervalStart: new Date("2026-04-01T00:00:00"),
+      analyticsIntervalEnd: new Date("2026-04-07T00:00:00"),
+      tasks: [],
+      tasksForSchedule: [],
+      assignments: [],
+      resources: [resource],
+      resourceCalendars: [makeCalendar(resource.id)],
+      resourceLoads: [],
+      projectStartDate: new Date("2026-04-01T00:00:00"),
+      projectDeadline: new Date("2026-04-30T00:00:00"),
+      resourceLoadMap: toDailyMap({}),
+      taskResourceLoadMap: toTaskResourceLoadMap({}),
+      resourceActualDailyMap: toDailyMap({ "res-1": { "2026-04-07": 7 } }),
+      now: new Date("2026-04-08T00:00:00"),
+    });
+
+    expect(result.heatmapRows[0].cells[0].hours).toBe(7);
+  });
+
   it("в hybrid режиме применяет границу факт/план по выбранному прошлому периоду", () => {
     const resource = makeResource({ id: "res-1", maxUnits: 10 });
 

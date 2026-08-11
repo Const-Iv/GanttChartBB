@@ -36,6 +36,7 @@ export interface PeriodPlanningRequest {
   range: PeriodPlanningRange;
   freezeMode: PeriodPlanningFreezeMode;
   freezeBoundary: string;
+  activeBlockLimitPerResource?: number | null;
   budgetRows: PeriodPlanningBudgetRow[];
   availabilityDrafts: PeriodPlanningAvailabilityDraft[];
 }
@@ -130,6 +131,34 @@ export interface PeriodPlanningDecisionReview {
   items: PeriodPlanningDecisionReviewItem[];
 }
 
+export type PeriodPlanningCausalInputKind = "wip" | "availability" | "budget";
+
+export interface PeriodPlanningCausalInput {
+  id: string;
+  kind: PeriodPlanningCausalInputKind;
+  label: string;
+}
+
+export interface PeriodPlanningCausalOutcome {
+  deadline: string | null;
+  plannedCost: number | null;
+}
+
+export interface PeriodPlanningCausalEffect {
+  inputId: string;
+  deadlineDeltaDays: number | null;
+  plannedCostDelta: number | null;
+}
+
+export interface PeriodPlanningCausalAnalysis {
+  changedInputs: PeriodPlanningCausalInput[];
+  baseline: PeriodPlanningCausalOutcome;
+  proposal: PeriodPlanningCausalOutcome;
+  marginalEffects: PeriodPlanningCausalEffect[];
+  interactionEffect: Omit<PeriodPlanningCausalEffect, "inputId">;
+  summary: string;
+}
+
 export interface PeriodPlanningPreview {
   previewHash: string;
   oldDeadline: string | null;
@@ -144,6 +173,7 @@ export interface PeriodPlanningPreview {
   recommendations: string[];
   warnings: string[];
   taskChanges: PeriodPlanningTaskChange[];
+  causalAnalysis?: PeriodPlanningCausalAnalysis;
   application: PeriodPlanningPreviewApplication | null;
   applyAllowed: boolean;
   applyBlockedReason: string | null;

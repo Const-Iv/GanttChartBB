@@ -5,7 +5,7 @@ const {
   getHourlyRateDetailsForDate,
   getTaskPlannedDailyMap,
 } = require("./periodPlans");
-const { formatProjectDateKey } = require("./lib/projectTimeZone");
+const { formatDateKey: formatReportingDateKey } = require("./lib/reportingCalendar");
 
 const round = (value, precision = 2) => {
   if (!Number.isFinite(value)) return null;
@@ -29,7 +29,7 @@ const toDate = (value) => {
 const toDateKey = (value) => {
   const date = toDate(value);
   if (!date) return null;
-  return formatProjectDateKey(date) || null;
+  return formatReportingDateKey(date) || null;
 };
 
 const isDateKeyInRange = (dateKey, startDate, endDate) => {

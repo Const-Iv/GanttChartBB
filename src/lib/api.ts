@@ -38,6 +38,7 @@ import type {
   WeeklyReportSourceRollup,
   WorkNorm,
 } from "@/lib/types";
+import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
 import type { PersistedProjectViewState } from "@/lib/projectViewState";
 import {
   DEFAULT_PROJECT_REPORTING_TIMEZONE,
@@ -396,6 +397,7 @@ export type ProjectChangesInput = {
   project: {
     name: string;
     startDate: Date | null;
+    planningPolicy?: ProjectSnapshot["planningPolicy"];
     viewState?: PersistedProjectViewState | null;
   };
   changes: {
@@ -431,6 +433,7 @@ type ProjectChangesDto = {
   project: {
     name: string;
     startDate: string | null;
+    planningPolicy?: ProjectSnapshot["planningPolicy"];
     viewState?: PersistedProjectViewStateDto | null;
   };
   changes: {
@@ -582,6 +585,7 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   weeklyProfile: serializeWeeklyReportProfile(snapshot.weeklyProfile),
   weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(serializeWeeklyHistoryEntry),
   weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
+  planningPolicy: normalizeProjectPlanningPolicy(snapshot.planningPolicy),
   projectStartDate: toBusinessDateIso(snapshot.projectStartDate),
   projectName: snapshot.projectName,
   reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
@@ -687,6 +691,7 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   weeklyProfile: deserializeWeeklyReportProfile(snapshot.weeklyProfile),
   weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(deserializeWeeklyHistoryEntry),
   weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
+  planningPolicy: normalizeProjectPlanningPolicy(snapshot.planningPolicy),
   projectStartDate: fromBusinessDateIsoRequired(snapshot.projectStartDate),
   projectName: snapshot.projectName,
   reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
@@ -739,6 +744,9 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
   project: {
     name: input.project.name,
     startDate: toBusinessDateIso(input.project.startDate),
+    ...(input.project.planningPolicy !== undefined
+      ? { planningPolicy: normalizeProjectPlanningPolicy(input.project.planningPolicy) }
+      : {}),
     ...(input.project.viewState !== undefined ? { viewState: input.project.viewState } : {}),
   },
   changes: {

@@ -179,4 +179,41 @@ describe("period planning project slice adapter", () => {
     expect(futureLine?.earliestStartDate).toBe("2026-05-20");
     expect(result.fixedTaskFinishDates.get("done")).toBe("2026-05-19");
   });
+
+  it("preserves one shared epic block identity for sibling project tasks", () => {
+    const result = adaptProjectSliceToScenarioInput({
+      snapshot: snapshot([
+        task({
+          id: "epic-1",
+          name: "Lesson 1",
+          isParent: true,
+          level: 0,
+          order: 1,
+        }),
+        task({ id: "child-1", name: "Script", parentId: "epic-1", level: 1, order: 2 }),
+        task({ id: "child-2", name: "Slides", parentId: "epic-1", level: 1, order: 3 }),
+      ]),
+      request,
+    });
+
+    expect(result.lines).toHaveLength(2);
+    expect(result.lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "period-task-child-1",
+          epicId: "epic-1",
+          epicName: "Lesson 1",
+          epicGroupId: "group-1",
+          epicGroupName: "Group",
+        }),
+        expect.objectContaining({
+          id: "period-task-child-2",
+          epicId: "epic-1",
+          epicName: "Lesson 1",
+          epicGroupId: "group-1",
+          epicGroupName: "Group",
+        }),
+      ])
+    );
+  });
 });

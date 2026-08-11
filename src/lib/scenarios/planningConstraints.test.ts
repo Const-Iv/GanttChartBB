@@ -142,6 +142,44 @@ describe("normalizeScenarioPlanningConstraint scheduling policy", () => {
 });
 
 describe("applyScenarioPlanningConstraints cycle budget", () => {
+  it("keeps the final Tuesday inside a canonical UTC+3 reporting cycle", () => {
+    const startDate = new Date(2026, 3, 28);
+    const catalog = createCatalog();
+    const lines: ScenarioLine[] = [{
+      id: "line-boundary",
+      taskTypeId: taskType.id,
+      units: 1,
+      customHoursPerUnit: 8,
+      assignments: [{ resourceId: "res-dev" }],
+      dependencies: [],
+    }];
+    const canonicalCycle: ReportingPeriod = {
+      id: "reporting-cycle-2026-04-01",
+      kind: "cycle",
+      label: "ОГ 26/27 · 1.1",
+      startDate: new Date("2026-03-31T21:00:00.000Z"),
+      endDate: new Date("2026-04-27T21:00:00.000Z"),
+      order: 1,
+    };
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: 1000,
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: [canonicalCycle],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.cycleBudgetDiagnostics?.[0].cycleId).toBe(canonicalCycle.id);
+  });
+
   it("moves work to the next reporting cycle when the current cycle budget is exhausted", () => {
     const startDate = new Date(2026, 0, 5);
     const catalog = createCatalog();
@@ -230,6 +268,55 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
     expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.cycleLabel)).toEqual(["Week 1", "Week 2"]);
     expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.budgetLimit)).toEqual([400, 1200]);
     expect(schedule.cycleBudgetDiagnostics?.map(cycle => cycle.laborCost)).toEqual([400, 1200]);
+  });
+
+  it("does not repeat an explicit dated budget after its end date", () => {
+    const startDate = new Date(2026, 0, 5);
+    const catalog = createCatalog();
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-1",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 24,
+        assignments: [{ resourceId: "res-dev" }],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: null,
+        budgetLimits: [{
+          id: "week-1",
+          label: "Week 1",
+          startDate: "2026-01-05",
+          endDate: "2026-01-05",
+          budget: 800,
+        }],
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: cycles,
+      serviceExpenses: [],
+    });
+
+    expect(schedule.forecastFinish).toBe("2026-01-07");
+    expect(schedule.cycleBudgetDiagnostics).toEqual([
+      expect.objectContaining({
+        cycleId: "week-1",
+        startDate: "2026-01-05",
+        endDate: "2026-01-05",
+        budgetLimit: 800,
+        laborCost: 800,
+        isSynthetic: false,
+      }),
+    ]);
   });
 
   it("prorates planned services by cycle and warns when services exceed the cycle budget", () => {

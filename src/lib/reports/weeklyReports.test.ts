@@ -193,6 +193,45 @@ const lineConfig: WeeklyReportLineConfig[] = [
 ];
 
 describe("weeklyReports", () => {
+  it("includes Tuesday facts at the canonical UTC+3 week boundary", () => {
+    const period: ReportingPeriod = {
+      id: "reporting-week-2026-04-01",
+      kind: "week",
+      label: "ОГ 26/27 · 1.1.1",
+      startDate: new Date("2026-03-31T21:00:00.000Z"),
+      endDate: new Date("2026-04-06T21:00:00.000Z"),
+      order: 1,
+      parentId: "reporting-cycle-2026-04-01",
+    };
+    const boundaryTask: Task = {
+      ...tasks[0],
+      startDate: new Date("2026-04-06T21:00:00.000Z"),
+      duration: 1,
+      work: 5,
+      plannedDailyHours: { "2026-04-07": 5 },
+    };
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      tasksData: [boundaryTask],
+      assignments: [{
+        ...assignments[0],
+        actualHours: 6,
+        actualDaily: { "2026-04-07": 6 },
+      }],
+      reportingPeriods: [period],
+    };
+
+    const computed = buildWeeklyComputedSnapshot({
+      snapshot,
+      period,
+      profile: weeklyProfile,
+      lineConfig: [lineConfig[0]],
+    });
+
+    expect(computed.weeklyPlannedHours).toBe(5);
+    expect(computed.weeklyActualHours).toBe(6);
+  });
+
   it("builds generated weekly report entry with group and milestone rollups", () => {
     const snapshot = createSnapshot();
     const errors = validateWeeklyReportSetup(snapshot, weeklyProfile, lineConfig);

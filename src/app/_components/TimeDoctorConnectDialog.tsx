@@ -3,6 +3,10 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
+import {
+  alignDateRangeOnBoundaryChange,
+  type DateRangeBoundary,
+} from "@/lib/dateUtils";
 import type {
   TimeDoctorCompanyOption,
   TimeDoctorProjectOption,
@@ -117,6 +121,18 @@ export default function TimeDoctorConnectDialog({
   const showTokenForm = connectionStatus.status !== "connected" || replaceMode;
   const showCatalog = connectionStatus.status === "connected" && !replaceMode;
   const canSubmit = Boolean(companyId && projectId && from && to && from <= to && !loadingCatalog && !busy);
+
+  const applyTimeDoctorDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
+    const next = alignDateRangeOnBoundaryChange(
+      { start: parseIsoDate(from), end: parseIsoDate(to) },
+      boundary,
+      value,
+    );
+    const nextFrom = formatIsoDate(next.start);
+    const nextTo = formatIsoDate(next.end);
+    if (nextFrom !== from) onFromChange(nextFrom);
+    if (nextTo !== to) onToChange(nextTo);
+  };
 
   const chooseProject = (project: TimeDoctorProjectOption) => {
     setProjectSearch(project.name);
@@ -457,7 +473,7 @@ export default function TimeDoctorConnectDialog({
                 Дата с
                 <InlineDatePicker
                   value={parseIsoDate(from)}
-                  onChange={value => onFromChange(formatIsoDate(value))}
+                  onChange={value => applyTimeDoctorDateRangeBoundary("start", value)}
                   disabled={busy}
                   clearable={false}
                   format="iso"
@@ -473,7 +489,7 @@ export default function TimeDoctorConnectDialog({
                 Дата по
                 <InlineDatePicker
                   value={parseIsoDate(to)}
-                  onChange={value => onToChange(formatIsoDate(value))}
+                  onChange={value => applyTimeDoctorDateRangeBoundary("end", value)}
                   disabled={busy}
                   clearable={false}
                   format="iso"

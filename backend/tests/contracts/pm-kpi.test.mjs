@@ -11,6 +11,7 @@ const {
   buildActualCostBreakdown,
   buildPmKpi,
   buildPmKpiFromSnapshots,
+  buildPmPlanManifest,
   buildPlannedCostBreakdown,
 } = require("../../src/pmKpi");
 const { getHourlyRateDetailsForDate } = require("../../src/periodPlans");
@@ -243,6 +244,41 @@ describe("PM KPI canonical calculator", () => {
     assert.equal(result.progress.historicalFactAvailable, false);
     assert.equal(result.tasks.fact, null);
     assert.equal(result.taskCompletionPercent.fact, null);
+  });
+
+  it("keeps UTC+3 reporting boundaries as business date keys", () => {
+    const snapshot = {
+      projectStartDate: "2026-03-31T21:00:00.000Z",
+      groups: [],
+      workNorms: [],
+      resources: [{ id: "r1", firstName: "Анна", lastName: "Петрова", hourlyRate: 10 }],
+      resourceRates: [],
+      serviceExpenses: [],
+      tasksData: [{
+        id: "t1",
+        name: "Задача на старте отчетной недели",
+        startDate: "2026-03-31T21:00:00.000Z",
+        duration: 1,
+        work: 4,
+        progress: 0,
+        status: "todo",
+        plannedDailyHours: { "2026-04-01": 4 },
+        assignedResources: ["r1"],
+      }],
+      assignments: [{ taskId: "t1", resourceId: "r1", units: 100, actualHours: 0 }],
+    };
+
+    const manifest = buildPmPlanManifest({
+      snapshot,
+      scopeKind: "week",
+      scopeKey: "reporting-week-2026-04-01",
+      rangeStart: "2026-03-31T21:00:00.000Z",
+      rangeEnd: "2026-04-06T21:00:00.000Z",
+    });
+
+    assert.equal(manifest.rangeStart, "2026-04-01");
+    assert.equal(manifest.rangeEnd, "2026-04-07");
+    assert.deepEqual(manifest.tasks.map((task) => task.id), ["t1"]);
   });
 
   it("shows rate provenance and flags a material outlier in the plan breakdown", () => {

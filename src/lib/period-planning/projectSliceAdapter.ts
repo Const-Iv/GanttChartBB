@@ -56,19 +56,19 @@ const toScenarioDependency = (
 
 const getFixedPredecessorEarliestStartDate = ({
   task,
-  snapshot,
+  taskById,
   freezeByTaskId,
   lineIdByTaskId,
 }: {
   task: Task;
-  snapshot: ProjectSnapshot;
+  taskById: Map<string, Task>;
   freezeByTaskId: Map<string, PeriodPlanningTaskFreezeResult>;
   lineIdByTaskId: Map<string, string>;
 }): string | undefined => {
   const requiredStarts = (task.dependencies ?? [])
     .filter((dependency) => !lineIdByTaskId.has(dependency.predecessorId))
     .map((dependency) => {
-      const predecessor = snapshot.tasksData.find((candidate) => candidate.id === dependency.predecessorId);
+      const predecessor = taskById.get(dependency.predecessorId);
       const predecessorFreeze = predecessor ? freezeByTaskId.get(predecessor.id) : null;
       if (!predecessor || predecessorFreeze?.scope !== "fixed") return null;
       return getFsRequiredStart(predecessor, dependency.lag || 0);
@@ -108,6 +108,8 @@ export const adaptProjectSliceToScenarioInput = ({
     resources: snapshot.resources,
     availabilityDrafts: request.availabilityDrafts,
   });
+  const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
+  const groupById = new Map(snapshot.groups.map((group) => [group.id, group]));
   const freezeResults = snapshot.tasksData
     .filter((task) => !task.isParent)
     .map((task) =>
@@ -125,7 +127,7 @@ export const adaptProjectSliceToScenarioInput = ({
 
   freezeResults.forEach((result) => {
     if (result.scope !== "fixed") return;
-    const task = snapshot.tasksData.find((candidate) => candidate.id === result.taskId);
+    const task = taskById.get(result.taskId);
     if (task) {
       fixedTaskFinishDates.set(result.taskId, getPeriodPlanningTaskEndDateKey(task));
     }
@@ -145,22 +147,35 @@ export const adaptProjectSliceToScenarioInput = ({
   });
 
   const lines: ScenarioLine[] = taskMap.map((item) => {
-    const task = snapshot.tasksData.find((candidate) => candidate.id === item.taskId);
+    const task = taskById.get(item.taskId);
     if (!task) {
       throw new Error(`Task ${item.taskId} was not found while building period planning slice.`);
     }
     const resourceId = getTaskAssignedResourceId(snapshot, task);
     const roleId = getTaskRoleId(snapshot, task, resourceId);
+    const parentTask = task.parentId ? taskById.get(task.parentId) : null;
+    const epicTask = parentTask?.isParent ? parentTask : null;
+    const group = groupById.get(task.groupId);
     return {
       id: item.lineId,
       taskTypeId: task.taskTypeId || PERIOD_PLANNING_TASK_TYPE_ID,
       units: 1,
       customHoursPerUnit: item.remainingHours,
       title: task.name,
+      ...(epicTask
+        ? {
+            epicId: epicTask.id,
+            epicName: epicTask.name,
+            epicGroupId: group?.id ?? task.groupId,
+            epicGroupName: group?.name ?? "",
+            epicGroupOrder: group?.order ?? 0,
+            epicTypeOrder: epicTask.order,
+          }
+        : {}),
       roleId,
       earliestStartDate: getFixedPredecessorEarliestStartDate({
         task,
-        snapshot,
+        taskById,
         freezeByTaskId,
         lineIdByTaskId,
       }),

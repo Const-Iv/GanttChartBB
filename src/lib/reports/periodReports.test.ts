@@ -244,12 +244,8 @@ describe("resolveReportRange", () => {
 
     expect(weekRange?.id).toBe("reporting-week-2025-04-02");
     expect(weekRange?.label).toBe("ОГ 25/26 · 1.1.1");
-    expect(weekRange?.startDate.getFullYear()).toBe(2025);
-    expect(weekRange?.startDate.getMonth()).toBe(3);
-    expect(weekRange?.startDate.getDate()).toBe(2);
-    expect(weekRange?.endDate.getFullYear()).toBe(2025);
-    expect(weekRange?.endDate.getMonth()).toBe(3);
-    expect(weekRange?.endDate.getDate()).toBe(8);
+    expect(weekRange?.startDate.toISOString()).toBe("2025-04-02T12:00:00.000Z");
+    expect(weekRange?.endDate.toISOString()).toBe("2025-04-08T12:00:00.000Z");
   });
 
   it("builds quarter range from canonical period id without saved reporting periods", () => {
@@ -261,8 +257,8 @@ describe("resolveReportRange", () => {
 
     expect(quarterRange?.id).toBe("reporting-quarter-2026-04-01");
     expect(quarterRange?.label).toBe("ОГ 26/27 · Q1");
-    expect(quarterRange?.startDate).toEqual(parseProjectDateKey("2026-04-01"));
-    expect(quarterRange?.endDate).toEqual(parseProjectDateKey("2026-07-21"));
+    expect(quarterRange?.startDate.toISOString()).toBe("2026-04-01T12:00:00.000Z");
+    expect(quarterRange?.endDate.toISOString()).toBe("2026-07-21T12:00:00.000Z");
   });
 });
 
@@ -271,9 +267,7 @@ describe("parsePeriodReportDayValue", () => {
     const parsed = parsePeriodReportDayValue("2025-04-02");
 
     expect(parsed).not.toBeNull();
-    expect(parsed?.getFullYear()).toBe(2025);
-    expect(parsed?.getMonth()).toBe(3);
-    expect(parsed?.getDate()).toBe(2);
+    expect(parsed?.toISOString()).toBe("2025-04-02T12:00:00.000Z");
   });
 });
 
@@ -313,6 +307,28 @@ describe("period report aggregation", () => {
     expect(report.groupRows.length).toBe(3);
     expect(report.resourceTaskRows.length).toBe(2);
     expect(report.resourceTaskRows[0].plannedHours + report.resourceTaskRows[1].plannedHours).toBe(9);
+  });
+
+  it("applies a rate effective on the first UTC+3 reporting day", () => {
+    const dayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date("2025-04-01T21:00:00.000Z"),
+    });
+    const baselineWithRate: ProjectSnapshot = {
+      ...baseline,
+      resourceRates: [{
+        id: "rate-apr-2",
+        resourceId: "resource-1",
+        effectiveDate: new Date("2025-04-02T00:00:00.000Z"),
+        hourlyRate: 300,
+      }],
+    };
+
+    const report = buildPeriodPlanReport({ baseline: baselineWithRate, range: dayRange! });
+
+    expect(report.summary.plannedHours).toBeGreaterThan(0);
+    expect(report.summary.plannedLaborCost).toBe(report.summary.plannedHours * 300);
   });
 
   it("builds plan-fact and keeps cost per 1% null when delta is zero", () => {

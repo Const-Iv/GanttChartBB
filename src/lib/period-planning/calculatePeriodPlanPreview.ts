@@ -1,5 +1,6 @@
 import { applyPeriodPlanScheduleToSnapshot } from "@/lib/period-planning/applyPeriodPlan";
 import { calculatePeriodPlanScenarioSchedule } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
+import { buildPeriodPlanningCausalAnalysis } from "@/lib/period-planning/causalAnalysis";
 import type {
   PeriodPlanningDeadlineDriver,
   PeriodPlanningDeadlineExplanation,
@@ -121,12 +122,31 @@ const buildPeriodBudgetDiagnostics = ({
       laborCost,
       serviceCost,
       totalCost,
-      remainingBudget: row.budget - totalCost,
+      remainingBudget: roundPeriodPlanningMoney(row.budget - totalCost),
     };
   });
 };
 
+export const roundPeriodPlanningMoney = (value: number): number => {
+  if (!Number.isFinite(value)) return value;
+  const scaledMagnitude = Math.abs(value) * 100;
+  const roundedMagnitude = Math.round(
+    scaledMagnitude + Number.EPSILON * Math.max(1, scaledMagnitude) * 4
+  ) / 100;
+  return value < 0 ? -roundedMagnitude : roundedMagnitude;
+};
+
+export const hasPeriodPlanningMoneyDeficit = (remainingBudget: number): boolean =>
+  !Number.isFinite(remainingBudget) || roundPeriodPlanningMoney(remainingBudget) < 0;
+
 const createBudgetDeficitBlocker = (diagnostic: PeriodPlanningBudgetDiagnostic): string => {
+  if (
+    !Number.isFinite(diagnostic.budgetLimit) ||
+    !Number.isFinite(diagnostic.totalCost) ||
+    !Number.isFinite(diagnostic.remainingBudget)
+  ) {
+    return `Бюджет ${diagnostic.label} не удалось корректно рассчитать. Это жесткое ограничение и блокирует применение.`;
+  }
   const deficit = Math.abs(diagnostic.remainingBudget);
   return [
     `Бюджет ${diagnostic.label} превышен на ${formatBudgetAmount(deficit)}:`,
@@ -161,8 +181,16 @@ const formatPeriodCount = (count: number): string => {
   return `${count} периодов`;
 };
 
-const getBudgetDeficitDecisionDetail = (diagnostic: PeriodPlanningBudgetDiagnostic): string =>
-  `${diagnostic.label}: бюджет был ${formatBudgetAmount(diagnostic.budgetLimit)}, теперь будет ${formatBudgetAmount(diagnostic.totalCost)}, превышение ${formatBudgetAmount(Math.abs(diagnostic.remainingBudget))}.`;
+const getBudgetDeficitDecisionDetail = (diagnostic: PeriodPlanningBudgetDiagnostic): string => {
+  if (
+    !Number.isFinite(diagnostic.budgetLimit) ||
+    !Number.isFinite(diagnostic.totalCost) ||
+    !Number.isFinite(diagnostic.remainingBudget)
+  ) {
+    return `${diagnostic.label}: прогноз бюджета содержит некорректное числовое значение.`;
+  }
+  return `${diagnostic.label}: бюджет был ${formatBudgetAmount(diagnostic.budgetLimit)}, теперь будет ${formatBudgetAmount(diagnostic.totalCost)}, превышение ${formatBudgetAmount(Math.abs(diagnostic.remainingBudget))}.`;
+};
 
 const getScheduleUnplannedHours = (schedule: ScenarioCalculatedSchedule): number =>
   schedule.slots.reduce((sum, slot) => {
@@ -197,11 +225,15 @@ const getProjectBudgetDecisionDetail = (summary: ProjectBudgetDecisionSummary | 
 
 const getBudgetDecisionDetail = (
   budgetDiagnostics: PeriodPlanningBudgetDiagnostic[],
-  projectBudgetSummary: ProjectBudgetDecisionSummary | null
+  projectBudgetSummary: ProjectBudgetDecisionSummary | null,
+  totalBudgetDeficit: number
 ): string => {
   const projectDetail = getProjectBudgetDecisionDetail(projectBudgetSummary);
   if (budgetDiagnostics.length === 0) return `Бюджетные ограничения не заданы для выбранного периода. ${projectDetail}`;
-  const deficits = budgetDiagnostics.filter((diagnostic) => diagnostic.remainingBudget < 0);
+  const deficits = budgetDiagnostics.filter((diagnostic) => hasPeriodPlanningMoneyDeficit(diagnostic.remainingBudget));
+  if (deficits.length === 0 && totalBudgetDeficit > 0) {
+    return `Общий бюджет выбранного периода превышен на ${formatBudgetAmount(totalBudgetDeficit)}. ${projectDetail}`;
+  }
   if (deficits.length === 0) return `Прогноз укладывается в заданные бюджетные лимиты. ${projectDetail}`;
   const largestDeficit = [...deficits].sort((left, right) => left.remainingBudget - right.remainingBudget)[0];
   const prefix = deficits.length === 1
@@ -216,14 +248,18 @@ const buildDecisionReview = ({
   projectBudgetSummary,
   taskChanges,
   calculationMode,
+  totalBudgetDeficit = 0,
 }: {
   deadlineExplanation: PeriodPlanningDeadlineExplanation;
   budgetDiagnostics: PeriodPlanningBudgetDiagnostic[];
   projectBudgetSummary: ProjectBudgetDecisionSummary | null;
   taskChanges: PeriodPlanningTaskChange[];
   calculationMode: PeriodPlanningCalculationMode;
+  totalBudgetDeficit?: number;
 }): PeriodPlanningDecisionReview => {
-  const hasBudgetDeficit = budgetDiagnostics.some((diagnostic) => diagnostic.remainingBudget < 0);
+  const hasBudgetDeficit = totalBudgetDeficit > 0 || budgetDiagnostics.some(
+    (diagnostic) => hasPeriodPlanningMoneyDeficit(diagnostic.remainingBudget)
+  );
   const isLargeSlice = calculationMode === "large_slice";
   const scopeDetail = isLargeSlice
     ? `Пересчитано ${taskChanges.length} задач. Дедлайн, бюджет и apply рассчитаны по всему срезу; таблица ниже показывает первые 20 строк только как пример для аудита.`
@@ -242,7 +278,7 @@ const buildDecisionReview = ({
         id: "budget",
         label: "Бюджет",
         status: hasBudgetDeficit ? "blocked" : "ok",
-        detail: getBudgetDecisionDetail(budgetDiagnostics, projectBudgetSummary),
+        detail: getBudgetDecisionDetail(budgetDiagnostics, projectBudgetSummary, totalBudgetDeficit),
       },
       {
         id: "scope",
@@ -423,7 +459,7 @@ export const calculatePeriodPlanPreview = ({
   request: PeriodPlanningRequest;
 }): PeriodPlanningPreview => {
   const calculation = calculatePeriodPlanScenarioSchedule({ snapshot, request });
-  const { slice, result, calculationMode } = calculation;
+  const { slice, result, calculationMode, activeBlockLimitPerResource } = calculation;
   const emptyPreview = (reason: string): PeriodPlanningPreview => {
     const oldDeadline = getDeadline(snapshot);
     const deadlineExplanation = buildDeadlineExplanation({
@@ -471,6 +507,7 @@ export const calculatePeriodPlanPreview = ({
     slice,
     schedule: result.schedule,
     freezeBoundary: request.freezeBoundary,
+    activeBlockLimitPerResource,
   });
   const unfixableErrors = result.unfixableErrors.length > 0
     ? result.unfixableErrors
@@ -484,12 +521,13 @@ export const calculatePeriodPlanPreview = ({
   const requestBudgetTotal = request.budgetRows.reduce((sum, row) => sum + row.budget, 0);
   const forecastTotalCost = budgetDiagnostics.reduce((sum, diagnostic) => sum + diagnostic.totalCost, 0);
   const budgetWarnings = budgetDiagnostics
-    .filter((diagnostic) => diagnostic.remainingBudget < 0)
+    .filter((diagnostic) => hasPeriodPlanningMoneyDeficit(diagnostic.remainingBudget))
     .map(createBudgetDeficitBlocker);
   let budgetBlockedReason = budgetWarnings[0] ?? null;
-  if (requestBudgetTotal > 0 && forecastTotalCost > requestBudgetTotal) {
+  const totalBudgetDeficit = roundPeriodPlanningMoney(forecastTotalCost - requestBudgetTotal);
+  if (requestBudgetTotal > 0 && Number.isFinite(totalBudgetDeficit) && totalBudgetDeficit > 0) {
     const totalBudgetWarning = [
-      `Общий бюджет выбранного периода превышен на ${formatBudgetAmount(forecastTotalCost - requestBudgetTotal)}:`,
+      `Общий бюджет выбранного периода превышен на ${formatBudgetAmount(totalBudgetDeficit)}:`,
       `общий лимит ${formatBudgetAmount(requestBudgetTotal)},`,
       `прогноз ${formatBudgetAmount(forecastTotalCost)}.`,
       "Это жесткое ограничение и блокирует применение.",
@@ -499,7 +537,7 @@ export const calculatePeriodPlanPreview = ({
   }
   if (!budgetBlockedReason) {
     const zeroOrNegativeBudgetDeficit = budgetDiagnostics.find(
-      (diagnostic) => diagnostic.budgetLimit <= 0 && diagnostic.totalCost > 0
+      (diagnostic) => diagnostic.budgetLimit <= 0 && roundPeriodPlanningMoney(diagnostic.totalCost) > 0
     );
     if (zeroOrNegativeBudgetDeficit) {
       budgetBlockedReason = createBudgetDeficitBlocker(zeroOrNegativeBudgetDeficit);
@@ -565,6 +603,12 @@ export const calculatePeriodPlanPreview = ({
         manifest,
       }
     : null;
+  const causalAnalysis = buildPeriodPlanningCausalAnalysis({
+    snapshot,
+    request,
+    proposalSnapshot: dryRun.ok ? dryRun.snapshot : null,
+    proposalDeadline: newDeadline,
+  });
 
   return {
     previewHash,
@@ -580,6 +624,7 @@ export const calculatePeriodPlanPreview = ({
       projectBudgetSummary,
       taskChanges,
       calculationMode,
+      totalBudgetDeficit,
     }),
     budgetDiagnostics,
     bottleneck: result.schedule.optimizationDiagnostics?.bottlenecks[0]?.message ?? null,
@@ -591,6 +636,7 @@ export const calculatePeriodPlanPreview = ({
       ...budgetWarnings,
     ],
     taskChanges,
+    causalAnalysis,
     application,
     applyAllowed,
     applyBlockedReason: resolvedApplyBlockedReason,

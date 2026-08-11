@@ -6,6 +6,11 @@ import { Trash2 } from "lucide-react";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import ResponsiveInput, { ResponsiveTextarea } from "@/app/_components/ResponsiveInput";
 import {
+  alignDateRangeOnBoundaryChange,
+  type DateRangeBoundary,
+} from "@/lib/dateUtils";
+import { normalizeReportingDate } from "@/lib/reportingCalendar";
+import {
   buildDefaultCourseWeeklyLineConfig,
   buildGeneratedWeeklyReportEntry,
   buildWeeklyCleanText,
@@ -69,17 +74,16 @@ const formatDateLabel = (date: Date | null) => {
 };
 
 const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
+  return normalizeReportingDate(value) ?? new Date(Number.NaN);
 };
 
-const getLocalDayTime = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+const getReportingDayTime = (date: Date) =>
+  normalizeReportingDate(date)?.getTime() ?? Number.NaN;
 
-const isDateInPeriod = (date: Date, period: ReportingPeriod) => {
-  const current = getLocalDayTime(date);
-  const start = getLocalDayTime(new Date(period.startDate));
-  const end = getLocalDayTime(new Date(period.endDate));
+export const isDateInReportingPeriod = (date: Date, period: ReportingPeriod) => {
+  const current = getReportingDayTime(date);
+  const start = getReportingDayTime(new Date(period.startDate));
+  const end = getReportingDayTime(new Date(period.endDate));
   return current >= start && current <= end;
 };
 
@@ -173,19 +177,19 @@ export default function WeeklyReportPanel({
     }, null);
 
     const periodWithActual = latestActualDate
-      ? weekPeriods.find((period) => isDateInPeriod(latestActualDate, period))
+      ? weekPeriods.find((period) => isDateInReportingPeriod(latestActualDate, period))
       : null;
     if (periodWithActual) return periodWithActual.id;
 
     const today = new Date();
-    const currentPeriod = weekPeriods.find((period) => isDateInPeriod(today, period));
+    const currentPeriod = weekPeriods.find((period) => isDateInReportingPeriod(today, period));
     if (currentPeriod) return currentPeriod.id;
 
-    const todayTime = getLocalDayTime(today);
+    const todayTime = getReportingDayTime(today);
     const latestPastPeriod = weekPeriods
       .slice()
       .reverse()
-      .find((period) => getLocalDayTime(new Date(period.startDate)) <= todayTime);
+      .find((period) => getReportingDayTime(new Date(period.startDate)) <= todayTime);
     return latestPastPeriod?.id || weekPeriods[0]?.id || "";
   }, [defaultCourseLineConfig, snapshot.assignments, snapshot.tasksData, weekPeriods, weeklyReportLineConfig]);
 
@@ -332,6 +336,19 @@ export default function WeeklyReportPanel({
     onWeeklyProfileChange({
       ...resolvedProfile,
       [key]: value,
+    });
+  };
+
+  const applyWeeklyProfileDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
+    const next = alignDateRangeOnBoundaryChange(
+      { start: resolvedProfile.kickoffDate, end: resolvedProfile.deadlineDate },
+      boundary,
+      value,
+    );
+    onWeeklyProfileChange({
+      ...resolvedProfile,
+      kickoffDate: next.start,
+      deadlineDate: next.end,
     });
   };
 
@@ -627,7 +644,7 @@ export default function WeeklyReportPanel({
                 <span className="text-brand-black/60">Старт</span>
                 <InlineDatePicker
                   value={resolvedProfile.kickoffDate}
-                  onChange={(date) => handleProfileField("kickoffDate", date)}
+                  onChange={(date) => applyWeeklyProfileDateRangeBoundary("start", date)}
                   ariaLabel="Старт weekly profile"
                   triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                   textClassName="text-[10px] text-brand-black"
@@ -638,7 +655,7 @@ export default function WeeklyReportPanel({
                 <span className="text-brand-black/60">Дедлайн</span>
                 <InlineDatePicker
                   value={resolvedProfile.deadlineDate}
-                  onChange={(date) => handleProfileField("deadlineDate", date)}
+                  onChange={(date) => applyWeeklyProfileDateRangeBoundary("end", date)}
                   ariaLabel="Дедлайн weekly profile"
                   triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                   textClassName="text-[10px] text-brand-black"

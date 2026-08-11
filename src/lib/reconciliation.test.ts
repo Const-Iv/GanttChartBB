@@ -330,6 +330,47 @@ describe("buildPlanFactByPeriods", () => {
 
     expect(rows.filter(row => row.isPeriodTotal).map(row => row.actualHours)).toEqual([0, 0]);
   });
+
+  it("includes the final reporting day for canonical UTC+3 period boundaries", () => {
+    const period: ReportingPeriod = {
+      id: "reporting-week-2025-04-01",
+      kind: "week",
+      label: "ОГ 25/26 · 1.1.1",
+      startDate: new Date("2025-03-31T21:00:00.000Z"),
+      endDate: new Date("2025-04-06T21:00:00.000Z"),
+      order: 1,
+      parentId: "reporting-cycle-2025-04-01",
+    };
+    const boundaryTask = {
+      ...tasks.find(task => task.id === "task-a")!,
+      startDate: new Date("2025-04-06T21:00:00.000Z"),
+      manualWorkingDates: ["2025-04-06"],
+      plannedDailyHours: { "2025-04-07": 4 },
+    };
+    const boundaryAssignment: TaskAssignment = {
+      ...baselineAssignments[0],
+      actualHours: 5,
+      actualDaily: { "2025-04-07": 5 },
+    };
+    const baselineAtBoundary = {
+      ...createSnapshot([boundaryAssignment]),
+      tasksData: [boundaryTask],
+    };
+    const currentAtBoundary = {
+      ...baselineAtBoundary,
+      assignments: [boundaryAssignment],
+    };
+
+    const rows = buildPlanFactByPeriods({
+      baseline: baselineAtBoundary,
+      current: currentAtBoundary,
+      periods: [period],
+      dimension: "resource",
+    });
+
+    expect(rows.find(row => row.isPeriodTotal)?.plannedHours).toBe(4);
+    expect(rows.find(row => row.isPeriodTotal)?.actualHours).toBe(5);
+  });
 });
 
 describe("reconcilePlanVsFact", () => {

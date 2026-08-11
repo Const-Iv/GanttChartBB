@@ -1,6 +1,7 @@
 "use strict";
 
 const {
+  DEFAULT_PROJECT_REPORTING_UTC_OFFSET_MINUTES,
   addProjectCalendarDays,
   createProjectDate,
   formatProjectDateKey,
@@ -9,6 +10,7 @@ const {
   normalizeProjectDate,
   parseProjectDateKey,
 } = require("./projectTimeZone");
+const REPORTING_UTC_OFFSET_MINUTES = DEFAULT_PROJECT_REPORTING_UTC_OFFSET_MINUTES;
 const REPORTING_YEAR_ANCHOR = Object.freeze({ year: 2026, month: 3, day: 1 });
 const WEEKS_PER_YEAR = 52;
 const DAYS_PER_YEAR = WEEKS_PER_YEAR * 7;
@@ -22,6 +24,13 @@ const normalizeDate = normalizeProjectDate;
 const formatDateKey = formatProjectDateKey;
 const addCalendarDays = addProjectCalendarDays;
 const getCalendarDayDiff = getProjectCalendarDayDiff;
+
+const getReportingDayOfWeek = (value) => {
+  const date = normalizeDate(value);
+  if (!date) return null;
+  const parts = getProjectDateParts(date);
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12)).getUTCDay();
+};
 
 const getAnchorDate = () =>
   createProjectDate(REPORTING_YEAR_ANCHOR.year, REPORTING_YEAR_ANCHOR.month, REPORTING_YEAR_ANCHOR.day);
@@ -213,13 +222,16 @@ const resolveReportingPeriodByIdOrDate = ({ kind, periodId, dayDate }) => {
 };
 
 module.exports = {
+  REPORTING_UTC_OFFSET_MINUTES,
   REPORTING_YEAR_ANCHOR,
   WEEKS_PER_YEAR,
   CYCLES_PER_YEAR,
   CYCLES_PER_QUARTER,
   normalizeDate,
   formatDateKey,
+  addCalendarDays,
   getCalendarDayDiff,
+  getReportingDayOfWeek,
   resolveReportingDateInfo,
   resolveReportingPeriodForDate,
   resolveReportingPeriodByIdOrDate,
