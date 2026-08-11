@@ -27981,6 +27981,24 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #21 — 2026-08-11 14:55:24
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #22 — 2026-08-11 15:06:20
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
 <!-- /TASK:20260729-162501-1461 -->
 
 ## Task 20260729-175822-affe — save DB
@@ -31625,4 +31643,190 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-11 10:52:58
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- autocommit_applied: true
+- autocommit_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-11 10:58:30
+- status: passed
+- main_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- local_only_fingerprint: ca8392acd434fefc97d39e346bb0a2911a6a263f4f2af4a2e810a8abc97e6046
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-11 10:58:30
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260810-151106-16f4/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: ca8392acd434fefc97d39e346bb0a2911a6a263f4f2af4a2e810a8abc97e6046
+
+### CLEANUP — 2026-08-11 10:58:34
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-11 10:58:34
+- qa_attempts: 8
+- qa_final_status: pass
+- commit_sha: fea63a5a701aad802e5b61b5df2cddc9de5eb316
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-11 10:58:37
+- status: passed
+- main_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- local_only_fingerprint: ca8392acd434fefc97d39e346bb0a2911a6a263f4f2af4a2e810a8abc97e6046
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260810-151106-16f4 -->
+
+## Task 20260811-155326-5cd2 — Artifact-only deploy и безопасное уплотнение SQLite
+<!-- TASK:20260811-155326-5cd2 -->
+- Task ID: `20260811-155326-5cd2`
+- Title: Artifact-only deploy и безопасное уплотнение SQLite
+- Branch: `codex/20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260811-155326-5cd2/gantt-bb-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql`
+- Created At: 2026-08-11 15:53:26
+- Base Ref: `origin/main`
+- Start SHA: `467455da7dc987772763edfff2b27e21b2ce3b00`
+
+### START — 2026-08-11 15:53:26
+- task_id: 20260811-155326-5cd2
+- title: Artifact-only deploy и безопасное уплотнение SQLite
+- branch: codex/20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260811-155326-5cd2/gantt-bb-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql
+- base_ref: origin/main
+- start_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Artifact-only deploy и безопасное уплотнение SQLite Задача пользователя: Реализуй утвержденный план: убрат...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-11 16:15:20
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-11 16:15:20
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, README.md, backend/src/db-cli.js, backend/src/db-maintenance.js, backend/tests/contracts/saved-state-performance.test.mjs, package.json, scripts/db-maintenance.test.ts, scripts/db-prod-agent.mjs, scripts/db-prod-agent.test.ts, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/package-scripts.test.ts, .github/workflows/backend-image.yml, .memory-bank/eval-specs/artifact-only-deploy.md, backend/docker-compose.prod.yml, plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, scripts/backend-image-workflow.test.ts, scripts/db-cli-maintenance.test.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["artifact","deploy","безопасное","уплотнение","sqlite","coderules","qaplaybook","agents","readme","dbcli","dbmaintenance","contracts","savedstateperformancetest","package","dbmaintenancetest","dbprodagent","dbprodagenttest","deployagent","deployagenttest","packagescriptstest","workflows","backendimage","evalspecs","artifactonlydeploy","dockercomposeprod","202608111554artifactdeploysqlitecompaction","backendimageworkflowtest","dbclimaintenancetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-08-11 16:15:20
+- status: PASS
+- head_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- qa_last_pass_at: 2026-08-11 16:15:20
+
+### PREVIEW_READY — 2026-08-11 16:15:21
+- source: qa_cycle
+- status: RUNNING
+- pid: 70718
+- frontend_url: http://localhost:3170/gant
+- backend_url: http://localhost:4170/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql-dev-all.log
+- prepared_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+
+### QA_ATTEMPT #2 — 2026-08-11 16:34:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-08-11 16:34:35
+- status: PASS
+- head_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- qa_last_pass_at: 2026-08-11 16:34:35
+
+### PREVIEW_READY — 2026-08-11 16:34:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 13410
+- frontend_url: http://localhost:3170/gant
+- backend_url: http://localhost:4170/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql-dev-all.log
+- prepared_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+
+### TRIZ_APPLIED — 2026-08-11 16:35:06
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применены принципы 10, 2, 24 и 13: backend заранее собирается в exact-SHA image вне production; SQLite уплотняется только в проверенный отдельный candidate с manifest parity и сохранённым rollback.
+
+### QA_ATTEMPT #3 — 2026-08-11 16:35:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-11 16:35:48
+- qa_status: PASS
+- commit_sha: 010b659eead2bbc32fcfada69ea61ce5f1bed4d0
+- commit_message: Ver. 6.25 feat: artifact-only deploy sqlite | билд прошел
+- changed_files: .github/workflows/backend-image.yml, .memory-bank/code-rules.md, .memory-bank/eval-specs/artifact-only-deploy.md, .memory-bank/qa-playbook.md, AGENTS.md, README.md, backend/docker-compose.prod.yml, backend/src/db-cli.js, backend/src/db-maintenance.js, backend/tests/contracts/saved-state-performance.test.mjs, package.json, plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, scripts/backend-image-workflow.test.ts, scripts/db-cli-maintenance.test.ts, scripts/db-maintenance.test.ts, scripts/db-prod-agent.mjs, scripts/db-prod-agent.test.ts, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/package-scripts.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, tests/e2e/saved-state-performance.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-11 16:37:10
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql
+- merge_commit_sha: 53d5788be91bb8ee90afe770d6fd33a8385b497d
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260811-155326-5cd2 -->
+
+## Task 20260811-162909-13d2 — Интеграция незакоммиченных изменений planbaseline
+<!-- TASK:20260811-162909-13d2 -->
+- Task ID: `20260811-162909-13d2`
+- Title: Интеграция незакоммиченных изменений planbaseline
+- Branch: `codex/20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260811-162909-13d2/gantt-bb-integratsiya-nezakommichennyh-izmeneniy-planbase`
+- Created At: 2026-08-11 16:29:09
+- Base Ref: `origin/main`
+- Start SHA: `467455da7dc987772763edfff2b27e21b2ce3b00`
+
+### START — 2026-08-11 16:29:09
+- task_id: 20260811-162909-13d2
+- title: Интеграция незакоммиченных изменений planbaseline
+- branch: codex/20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260811-162909-13d2/gantt-bb-integratsiya-nezakommichennyh-izmeneniy-planbase
+- base_ref: origin/main
+- start_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Интеграция незакоммиченных изменений planbaseline Задача пользователя: Оркестрируй перенос всех незакоммич...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260811-162909-13d2 -->

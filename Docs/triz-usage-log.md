@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-11 16:15:20 — TRIZ_TRIGGER
+- Task ID: 20260811-155326-5cd2
+- Branch: codex/20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql
+- Title: Artifact-only deploy и безопасное уплотнение SQLite
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["artifact","deploy","безопасное","уплотнение","sqlite","coderules","qaplaybook","agents","readme","dbcli","dbmaintenance","contracts","savedstateperformancetest","package","dbmaintenancetest","dbprodagent","dbprodagenttest","deployagent","deployagenttest","packagescriptstest","workflows","backendimage","evalspecs","artifactonlydeploy","dockercomposeprod","202608111554artifactdeploysqlitecompaction","backendimageworkflowtest","dbclimaintenancetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-08-11 16:35:06 — TRIZ_APPLIED
+- Task ID: 20260811-155326-5cd2
+- Branch: codex/20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql
+- Title: Artifact-only deploy и безопасное уплотнение SQLite
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены принципы 10, 2, 24 и 13: backend заранее собирается в exact-SHA image вне production; SQLite уплотняется только в проверенный отдельный candidate с manifest parity и сохранённым rollback.
+- Details: {"applied_at":"2026-08-11 16:35:06"}
+
 ## 2026-08-10 17:35:14 — TRIZ_TRIGGER
 - Task ID: 20260810-151106-16f4
 - Branch: codex/20260810-151106-16f4-bagi
