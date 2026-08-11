@@ -35,4 +35,11 @@ describe("package QA scripts", () => {
     expect(source).toContain("ensureTaskWorktreeDependencies");
     expect(source).toContain("describeTaskWorktreeDependencyFailure");
   });
+
+  it("exposes artifact-only production database inspection and compaction commands", () => {
+    const scripts = readPackageScripts();
+
+    expect(scripts["db:prod:space"]).toBe("node scripts/db-prod-agent.mjs space");
+    expect(scripts["db:prod:compact"]).toBe("node scripts/db-prod-agent.mjs compact");
+  });
 });

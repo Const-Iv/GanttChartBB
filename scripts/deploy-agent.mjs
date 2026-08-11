@@ -35,6 +35,8 @@ const DEFAULT_CONFIG = {
   backendSubdir: "backend",
   frontendRoot: "/srv/gant/frontend/",
   serverGitSshCommand: "ssh -i ~/.ssh/gant -o IdentitiesOnly=yes",
+  backendImageRepository: "ghcr.io/const-iv/ganttchartbb-backend",
+  backendComposeFile: "docker-compose.prod.yml",
   backendHealthUrl: "http://127.0.0.1:4000/api/health",
   frontendHealthUrl: "http://18.199.37.133/gant/",
 };
@@ -102,9 +104,25 @@ const buildResumeCommand = (args, failedStep) => {
   return parts.join(" ");
 };
 
-const buildTimeDoctorCredentialPreflightCommand = (backendServicePath) =>
+const buildBackendImageRef = (repository, sha) => {
+  const normalizedRepository = String(repository ?? "").trim();
+  const normalizedSha = String(sha ?? "").trim().toLowerCase();
+  if (!normalizedRepository) {
+    throw new Error("Backend image repository is required.");
+  }
+  if (!/^[0-9a-f]{40}$/.test(normalizedSha)) {
+    throw new Error("Backend image tag requires a full 40-character Git SHA.");
+  }
+  return `${normalizedRepository}:${normalizedSha}`;
+};
+
+const buildProductionComposePrefix = ({ imageRef, composeFile }) =>
+  `sudo env GANTT_BB_BACKEND_IMAGE=${quoteShellValue(imageRef)} ` +
+  `docker compose -f ${quoteShellValue(composeFile)}`;
+
+const buildTimeDoctorCredentialPreflightCommand = ({ backendServicePath, composePrefix }) =>
   `cd ${quoteShellValue(backendServicePath)} && ` +
-  "sudo docker compose run --rm -T " +
+  `${composePrefix} run --rm -T ` +
   "-e NODE_ENV=production " +
   "-e DB_STRICT_SCHEMA=1 " +
   "-e DB_AUTO_MIGRATE=0 " +
@@ -167,6 +185,10 @@ const resolveConfig = (env = process.env, fileExists = fs.existsSync) => {
     frontendRoot: env.DEPLOY_FRONTEND_ROOT || DEFAULT_CONFIG.frontendRoot,
     serverGitSshCommand:
       env.DEPLOY_SERVER_GIT_SSH_COMMAND || DEFAULT_CONFIG.serverGitSshCommand,
+    backendImageRepository:
+      env.DEPLOY_BACKEND_IMAGE_REPOSITORY || DEFAULT_CONFIG.backendImageRepository,
+    backendComposeFile:
+      env.DEPLOY_BACKEND_COMPOSE_FILE || DEFAULT_CONFIG.backendComposeFile,
     backendHealthUrl: env.DEPLOY_BACKEND_HEALTH_URL || DEFAULT_CONFIG.backendHealthUrl,
     frontendHealthUrl: env.DEPLOY_FRONTEND_HEALTH_URL || DEFAULT_CONFIG.frontendHealthUrl,
   };
@@ -344,12 +366,13 @@ const assertMainIsSyncedWithOrigin = (runtime, stepId) => {
       "Сначала выполните `git pull --ff-only origin main`.",
     );
   }
+  return localHead;
 };
 
 const assertDeploySourcePreflight = (runtime, stepId) => {
   assertMainBranch(runtime, stepId);
   assertWorkingTreeClean(runtime, stepId);
-  assertMainIsSyncedWithOrigin(runtime, stepId);
+  return assertMainIsSyncedWithOrigin(runtime, stepId);
 };
 
 const runStep1 = (runtime) => {
@@ -367,16 +390,69 @@ const runStep1 = (runtime) => {
 
   const backendRoot = runtime.config.backendRoot;
   const backendServicePath = path.posix.join(backendRoot, runtime.config.backendSubdir);
+  const releaseSha = runtime.releaseSha;
+  const imageRef = buildBackendImageRef(runtime.config.backendImageRepository, releaseSha);
+  const composePrefix = buildProductionComposePrefix({
+    imageRef,
+    composeFile: runtime.config.backendComposeFile,
+  });
 
   runtime.runRemote({
-    remoteCommand: `cd ${quoteShellValue(backendRoot)} && GIT_SSH_COMMAND=${quoteShellValue(runtime.config.serverGitSshCommand)} git pull`,
+    remoteCommand: `sudo docker manifest inspect ${quoteShellValue(imageRef)} >/dev/null`,
+    mutating: false,
+  });
+
+  runtime.runRemote({
+    remoteCommand:
+      `cd ${quoteShellValue(backendRoot)} && ` +
+      `GIT_SSH_COMMAND=${quoteShellValue(runtime.config.serverGitSshCommand)} ` +
+      "git pull --ff-only origin main",
     mutating: true,
   });
+
+  const serverHead = runtime.runRemote({
+    remoteCommand: `cd ${quoteShellValue(backendRoot)} && git rev-parse HEAD`,
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && serverHead !== releaseSha) {
+    throw new Error(
+      `Шаг 1: server checkout не совпадает с release SHA (${serverHead || "empty"} != ${releaseSha}).`,
+    );
+  }
+
+  runtime.runRemote({
+    remoteCommand: `sudo docker pull ${quoteShellValue(imageRef)}`,
+    mutating: true,
+  });
+
+  const imageRevision = runtime.runRemote({
+    remoteCommand:
+      "sudo docker image inspect --format " +
+      quoteShellValue('{{ index .Config.Labels "org.opencontainers.image.revision" }}') +
+      ` ${quoteShellValue(imageRef)}`,
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && imageRevision !== releaseSha) {
+    throw new Error(
+      `Шаг 1: OCI revision образа не совпадает с release SHA (${imageRevision || "empty"} != ${releaseSha}).`,
+    );
+  }
+
+  const imageRepoDigest = runtime.runRemote({
+    remoteCommand:
+      "sudo docker image inspect --format " +
+      quoteShellValue("{{ join .RepoDigests \"\\n\" }}") +
+      ` ${quoteShellValue(imageRef)}`,
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && !imageRepoDigest.includes("@sha256:")) {
+    throw new Error("Шаг 1: не удалось подтвердить immutable RepoDigest backend-образа.");
+  }
 
   const migrationStatusResult = runtime.runRemote({
     remoteCommand:
       `cd ${quoteShellValue(backendServicePath)} && ` +
-      "sudo docker compose run --rm --build -T " +
+      `${composePrefix} run --rm -T ` +
       "-e NODE_ENV=production " +
       "-e DB_STRICT_SCHEMA=1 " +
       "-e DB_AUTO_MIGRATE=0 " +
@@ -384,13 +460,13 @@ const runStep1 = (runtime) => {
     mutating: false,
   });
   const migrationStatus = tryParseJsonLine(migrationStatusResult.stdout);
-  if (!migrationStatus || typeof migrationStatus.pendingCount !== "number") {
+  if (!runtime.args.dryRun && (!migrationStatus || typeof migrationStatus.pendingCount !== "number")) {
     throw new Error(
       "Шаг 1: не удалось получить валидный migration status с сервера. " +
       "Проверьте backend DB CLI и выполните ручной preflight: npm run db:prod:status."
     );
   }
-  if (migrationStatus?.pendingCount > 0) {
+  if (!runtime.args.dryRun && migrationStatus?.pendingCount > 0) {
     throw new Error(
       "Шаг 1: обнаружены непримененные DB-миграции на проде. " +
       "Сначала выполните ручную команду: npm run db:prod:migrate -- --label <release-tag>."
@@ -400,29 +476,54 @@ const runStep1 = (runtime) => {
   runtime.runRemote({
     remoteCommand:
       `cd ${quoteShellValue(backendServicePath)} && ` +
-      "sudo docker compose run --rm --build -T " +
+      `${composePrefix} run --rm -T ` +
       "-e NODE_ENV=production " +
       "gantt-bb-backend node -e \"require('./src/auth').createAuthService();\"",
     mutating: true,
   });
 
   runtime.runRemote({
-    remoteCommand: buildTimeDoctorCredentialPreflightCommand(backendServicePath),
+    remoteCommand: buildTimeDoctorCredentialPreflightCommand({
+      backendServicePath,
+      composePrefix,
+    }),
     mutating: false,
   });
 
   runtime.runRemote({
     remoteCommand:
       `cd ${quoteShellValue(backendServicePath)} && ` +
-      "sudo docker compose down && " +
-      "sudo docker compose up -d",
+      `${composePrefix} up -d --no-build gantt-bb-backend`,
     mutating: true,
   });
 
   runtime.runRemote({
-    remoteCommand: `cd ${quoteShellValue(backendServicePath)} && sudo docker compose ps`,
+    remoteCommand: `cd ${quoteShellValue(backendServicePath)} && ${composePrefix} ps`,
     mutating: false,
   });
+
+  const runningImageRef = runtime.runRemote({
+    remoteCommand: "sudo docker inspect --format " + quoteShellValue("{{.Config.Image}}") + " gantt-bb-backend",
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && runningImageRef !== imageRef) {
+    throw new Error(
+      `Шаг 1: работающий контейнер использует неожиданный image ref (${runningImageRef || "empty"} != ${imageRef}).`,
+    );
+  }
+
+  const runningRevision = runtime.runRemote({
+    remoteCommand:
+      "sudo docker inspect --format " +
+      quoteShellValue('{{ index .Config.Labels "org.opencontainers.image.revision" }}') +
+      " gantt-bb-backend",
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && runningRevision !== releaseSha) {
+    throw new Error(
+      `Шаг 1: работающий контейнер не подтверждает release SHA (${runningRevision || "empty"} != ${releaseSha}).`,
+    );
+  }
 
   runtime.runRemote({
     remoteCommand: `curl -fsS ${quoteShellValue(runtime.config.backendHealthUrl)}`,
@@ -508,7 +609,7 @@ const runPipeline = (runtime) => {
   };
 
   try {
-    assertDeploySourcePreflight(runtime, preflightStep);
+    runtime.releaseSha = assertDeploySourcePreflight(runtime, preflightStep);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const resumeCommand = buildResumeCommand(runtime.args, preflightStep);
@@ -621,6 +722,7 @@ export {
   DEFAULT_CONFIG,
   STEP_IDS,
   STEP_TITLES,
+  buildBackendImageRef,
   buildResumeCommand,
   createRuntime,
   parseArgs,

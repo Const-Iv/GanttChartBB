@@ -60,6 +60,8 @@
     "db:prod:backup": "node scripts/db-prod-agent.mjs backup",
     "db:prod:migrate": "node scripts/db-prod-agent.mjs migrate",
     "db:prod:restore": "node scripts/db-prod-agent.mjs restore",
+    "db:prod:space": "node scripts/db-prod-agent.mjs space",
+    "db:prod:compact": "node scripts/db-prod-agent.mjs compact",
     "auth:generate": "node scripts/generate-auth-env.mjs",
     "agent-opt:profile": "node scripts/project-skill-optimizer.mjs profile --out .agent-optimization/profile/project-profile.json",
     "agent-opt:research": "node scripts/project-skill-optimizer.mjs research-upgrade",

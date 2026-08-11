@@ -11,6 +11,16 @@ const percentile95 = (samples: number[]) => {
   return ordered[Math.ceil(ordered.length * 0.95) - 1] ?? Number.POSITIVE_INFINITY;
 };
 
+const readPositiveBudget = (name: string, fallbackMs: number) => {
+  const rawValue = process.env[name]?.trim();
+  if (!rawValue) return fallbackMs;
+  const parsedValue = Number(rawValue);
+  if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
+    throw new Error(`${name} must be a positive number, got "${rawValue}".`);
+  }
+  return parsedValue;
+};
+
 const canonicalizeJson = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonicalizeJson);
   if (!value || typeof value !== "object") return value;
@@ -135,6 +145,10 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
   request,
 }) => {
   test.setTimeout(480_000);
+  const catalogBudgetMs = readPositiveBudget("QA_SAVED_STATE_CATALOG_BUDGET_MS", 100);
+  const saveBudgetMs = readPositiveBudget("QA_SAVED_STATE_SAVE_BUDGET_MS", 1_500);
+  const loadBudgetMs = readPositiveBudget("QA_SAVED_STATE_LOAD_BUDGET_MS", 1_000);
+  const downloadBudgetMs = readPositiveBudget("QA_SAVED_STATE_DOWNLOAD_BUDGET_MS", 500);
   await withQaWorkspaceViaApi(page, request, async workspace => {
     if (!workspace.projectId) throw new Error("QA workspace projectId is missing.");
     const fixture = buildSavedStatePerformanceFixture();
@@ -299,7 +313,7 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
       `[saved-state-browser-perf] shellMs=${shellDurationsMs.map(value => value.toFixed(1)).join(",")} catalogMs=${catalogDurationsMs.map(value => value.toFixed(1)).join(",")} openingLongTaskMs=${openingLongTasks.map(value => value.duration.toFixed(1)).join(",")}`,
     );
     expect(percentile95(shellDurationsMs), `shell samples: ${shellDurationsMs.join(", ")}`).toBeLessThanOrEqual(250);
-    expect(percentile95(catalogDurationsMs), `catalog samples: ${catalogDurationsMs.join(", ")}`).toBeLessThanOrEqual(100);
+    expect(percentile95(catalogDurationsMs), `catalog samples: ${catalogDurationsMs.join(", ")}`).toBeLessThanOrEqual(catalogBudgetMs);
     expect(
       Math.max(0, ...openingLongTasks.map(entry => entry.duration)),
       `opening long tasks: ${openingLongTasks.map(entry => entry.duration).join(", ")}`,
@@ -348,7 +362,7 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
     }
     page.off("request", onRequest);
     console.info("[saved-state-browser-perf] stage=save-response-visible");
-    expect(percentile95(saveDurationsMs), `save samples: ${saveDurationsMs.join(", ")}`).toBeLessThanOrEqual(1_500);
+    expect(percentile95(saveDurationsMs), `save samples: ${saveDurationsMs.join(", ")}`).toBeLessThanOrEqual(saveBudgetMs);
     expect(savedStateWriteRequests.filter(requestPath => requestPath === "POST /api/saves/capture"))
       .toHaveLength(5);
     expect(savedStateWriteRequests.filter(requestPath => (
@@ -391,7 +405,7 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
         await expect(pendingLoadDialog).toBeHidden();
       }
     }
-    expect(percentile95(loadDurationsMs), `load samples: ${loadDurationsMs.join(", ")}`).toBeLessThanOrEqual(1_000);
+    expect(percentile95(loadDurationsMs), `load samples: ${loadDurationsMs.join(", ")}`).toBeLessThanOrEqual(loadBudgetMs);
     console.info(`[saved-state-browser-perf] stage=load-handoff-pass p95Ms=${percentile95(loadDurationsMs).toFixed(1)} samplesMs=${loadDurationsMs.map(value => value.toFixed(1)).join(",")}`);
     await pendingLoadDialog.getByRole("button", { name: "Продолжить", exact: true }).click();
     await expect(pendingLoadDialog).toBeHidden({ timeout: 60_000 });
@@ -422,7 +436,7 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
       downloadedPath = await download.path();
       downloadedFilename = download.suggestedFilename();
     }
-    expect(percentile95(downloadDurationsMs), `download samples: ${downloadDurationsMs.join(", ")}`).toBeLessThanOrEqual(500);
+    expect(percentile95(downloadDurationsMs), `download samples: ${downloadDurationsMs.join(", ")}`).toBeLessThanOrEqual(downloadBudgetMs);
     if (!downloadedPath) throw new Error("Playwright did not expose the downloaded saved-state path.");
     const downloadedWorkspace = JSON.parse(fs.readFileSync(downloadedPath, "utf8")) as {
       version?: number;

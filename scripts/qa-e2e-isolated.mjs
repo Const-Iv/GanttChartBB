@@ -124,7 +124,10 @@ const resolveSpecFiles = (mode) => {
     ];
   }
   if (mode === "prod") {
-    return ["tests/e2e/project-crud-status.spec.ts"];
+    return [
+      "tests/e2e/project-crud-status.spec.ts",
+      SAVED_STATE_PERFORMANCE_SPEC,
+    ];
   }
   throw new Error(`Unsupported mode: ${mode}`);
 };
@@ -134,7 +137,7 @@ const shouldUseIsolatedDb = (mode) => mode === "smoke" || mode === "nightly";
 const SAVED_STATE_PERFORMANCE_SPEC = "tests/e2e/saved-state-performance.spec.ts";
 
 const resolvePlaywrightRuns = ({ mode, specFiles }) => {
-  if (mode !== "smoke" || !specFiles.includes(SAVED_STATE_PERFORMANCE_SPEC)) {
+  if (!new Set(["smoke", "prod"]).has(mode) || !specFiles.includes(SAVED_STATE_PERFORMANCE_SPEC)) {
     return [{ specFiles, workers: null }];
   }
 
@@ -486,6 +489,10 @@ const buildRunnerEnv = ({
 
   if (mode === "prod") {
     env.QA_BACKEND_ORIGIN = normalizeBaseUrl(baseUrl);
+    env.QA_SAVED_STATE_CATALOG_BUDGET_MS = "2000";
+    env.QA_SAVED_STATE_SAVE_BUDGET_MS = "8000";
+    env.QA_SAVED_STATE_LOAD_BUDGET_MS = "5000";
+    env.QA_SAVED_STATE_DOWNLOAD_BUDGET_MS = "2000";
     if (createdProjectsFile) {
       env.QA_CREATED_PROJECTS_FILE = createdProjectsFile;
     }

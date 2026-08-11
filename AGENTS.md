@@ -258,7 +258,7 @@ Default-mode completion rule (chat replies outside conveyor command):
    - if deploy is blocked by pending DB migrations, before proposing/applying `db:prod:migrate` provide mandatory migration triage in response: pending ids, creation commit + exact date per id, migration changes (DDL/DML + target tables/columns), functional impact/risk, explicit recommendation (`применять`/`не применять`) and next command;
    - after migration decision/action, run and report `npm run db:prod:status` (pending count) before returning to deploy;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
-   - for step `1` run backend server update in order (`git pull` -> migration preflight status check -> `docker compose down/up -d` -> health checks);
+   - for step `1` run backend server update in order: pull the exact full-SHA image published by `.github/workflows/backend-image.yml` -> verify OCI revision and RepoDigest -> migration/auth credential preflights through `backend/docker-compose.prod.yml` -> `docker compose up -d --no-build` -> running image/revision and health checks; production `docker build`, `docker compose build`, and `--build` are forbidden;
    - for step `2` run frontend update in order (`npm run build` -> `rsync` -> frontend availability check);
    - if any step fails, stop immediately, print failed step + reason + resume command, and wait for user decision;
    - if no errors, report success per step and continue automatically to next step.
@@ -345,7 +345,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
-- `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with preflight (`main` clean+synced with `origin/main`), stop-on-error, and resume from failed step.
+- `npm run deploy:agent`: stepwise deploy conveyor (`1: immutable backend image pull/run` -> `2: locally built frontend rsync`) with preflight (`main` clean+synced with `origin/main`), exact SHA/digest/revision checks, no production build, stop-on-error, and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:test -- [vitest args]`: targeted vitest wrapper for fresh `codex/*` worktrees; runs shared root/backend dependency preflight before delegating to `npm test`.
 - `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares a task-scoped local preview checkpoint (`previewPreparedSha` + runtime URLs + dedicated ports/distDir) for current `codex/*` task state; при релевантном `ui/api/projects/state` diff дополнительно запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
@@ -355,6 +355,8 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run db:prod:backup -- --label <release-tag>`: manual prod DB backup.
 - `npm run db:prod:migrate -- --label <release-tag>`: manual prod DB migration with backup/verify/rollback flow.
 - `npm run db:prod:restore -- --backup <backup-file>`: manual prod DB restore from backup.
+- `npm run db:prod:space [-- --image <registry/image:full-git-sha>]`: read-only SQLite page/freelist/size inventory through an immutable image.
+- `npm run db:prod:compact -- --label <maintenance-tag> --confirm compact:<maintenance-tag> [--image <registry/image:full-git-sha>]`: manual rollback-ready `VACUUM INTO` with manifest parity, retained pre-swap file, no in-place VACUUM and no production build.
 - `npm run task:history -- tail --lines N [--source runtime|docs]`: show recent task pipeline events (default source: runtime).
 - `npm run task:history -- sync [--task-id <id>] [--dry-run]`: build/update `Docs/task-history.md` snapshot from runtime-history.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.

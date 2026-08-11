@@ -1,0 +1,317 @@
+Название задачи: Artifact-only deploy и безопасное уплотнение SQLite
+Тип задачи: refactor
+Уровень плана: task
+Связанный продуктовый план: `plans/2026-08-10-1554-saved-state-performance-recovery.md` и утверждённый владельцем план в текущем чате
+Дата создания: 2026-08-11 15:54
+
+Статус задачи:
+- [ ] Не начато
+- [x] В процессе
+- [ ] Завершено
+
+## Коротко
+
+- Production перестанет собирать backend GanttBB: сервер будет только загружать и запускать заранее собранный immutable-образ точного Git SHA.
+- Готовая оптимизация сохранений будет развёрнута через новый безопасный контур.
+- SQLite будет уплотняться отдельной rollback-ready процедурой через `VACUUM INTO`, без удаления снимков и без изменения логических данных.
+
+## Связь с charter проекта
+
+- Изменение поддерживает надёжное сохранение полного рабочего контекста проекта и снижает вероятность 504/OOM во время Save/Load.
+- Состав workspace, retention, optimistic locking и пользовательский интерфейс не меняются.
+
+## Цель
+
+- Устранить конкуренцию production-сборок с рабочим backend и освободить неиспользуемые страницы SQLite без потери данных.
+
+## Контекст
+
+### Как работает сейчас
+
+- `scripts/deploy-agent.mjs` и `scripts/db-prod-agent.mjs` используют `docker compose run --build`; backend compose содержит `build:`.
+- Production-хост имеет общий ограниченный ресурсный контур, а наблюдавшийся 504 сопровождался высоким CPU steal и OOM соседнего процесса.
+- Готовая оптимизация saved-state уже находится в `origin/main`, но production оставался на старом SHA.
+- SQLite-файл около 1.85 ГБ содержит около 86.5% freelist и требует физического уплотнения без изменения логических данных.
+
+### Проблема
+
+- Деплой и DB-команды создают тяжёлую сборочную нагрузку на том же узле, который обслуживает пользовательские запросы.
+- В репозитории нет штатного fail-closed пути `VACUUM INTO` с manifest parity и rollback-копией.
+
+### Где и кем используется результат
+
+- Владелец использует deployment/DB conveyor при публикации GanttBB; коллеги используют сохранения проектов в production.
+
+## Job Story
+
+> Когда владелец выкладывает новую версию или обслуживает production SQLite, он хочет запускать только проверенный готовый артефакт и иметь доказанный откат, чтобы сохранения оставались доступны даже на ограниченном общем сервере.
+
+## Сценарий использования
+
+### Основной slice
+
+1. CI собирает backend-образ для точного SHA и публикует его в GHCR.
+2. `deploy:agent` проверяет SHA/digest, выполняет preflight и обновляет контейнер без build.
+3. Production canary проверяет Save/Load/Download на QA-managed проекте.
+4. После стабильного окна `db:prod:compact` создаёт candidate через `VACUUM INTO`, проверяет manifest и переключает файл с rollback-копией.
+
+### Граничные и ошибочные варианты
+
+- Нет образа/не совпадает revision — остановка до mutation.
+- В deployment-команде обнаружен build — тест и runtime guard блокируют выполнение.
+- Недостаточно диска, candidate существует, input равен output или manifest отличается — compaction останавливается до swap.
+- Post-swap read-back не проходит — возврат сохранённого rollback-файла.
+
+## Входные данные
+
+| Источник | Что используем | Статус |
+| --- | --- | --- |
+| `plans/2026-08-10-1554-saved-state-performance-recovery.md` | root cause, SLO, rollback и готовность application fix | подтверждено |
+| `scripts/deploy-agent.mjs` | канонический rollout | подтверждено |
+| `scripts/db-prod-agent.mjs` | канонические production DB-команды | подтверждено |
+| `backend/src/db-maintenance.js` | backup/restore/integrity seam | подтверждено |
+| production read-only inventory | актуальные SHA/digest/DB/resources | требуется перед live action |
+
+## Допущения и неизвестные данные
+
+- GHCR package может быть private; production потребуется отдельный least-privilege `read:packages` credential, который не хранится и не выводится репозиторием.
+- AI Sale находится вне этого репозитория и должен получить отдельный managed task по собственным правилам; до этого его production-build должен быть заморожен.
+- `VACUUM INTO` выполняется только после успешного rollout и окна наблюдения; точный итоговый размер БД не является контрактом.
+
+## Ожидаемый результат
+
+1. Ни один production-путь GanttBB не содержит `docker build`, `compose build` или `--build`.
+2. Backend image привязан к exact SHA и проверяется по digest/revision до и после обновления.
+3. SQLite candidate проходит integrity и manifest parity до атомарного swap; rollback-файл сохраняется.
+
+## Критерии приёмки
+
+- **AC-1.** Backend deploy выполняет pull/run exact image без сборки на production.
+- **AC-2.** DB status/backup/migrate/restore/compact работают через тот же exact image и не выполняют git pull/build.
+- **AC-3.** CI публикует `linux/amd64` image с OCI revision полного SHA.
+- **AC-4.** `space-status` достоверно сообщает page/freelist/размеры.
+- **AC-5.** `compact-into` fail-closed проверяет путь, свободное место, integrity и manifest parity.
+- **AC-6.** Application canary не получает 5xx и сохраняет полный workspace.
+- **AC-7.** Production compaction не изменяет логические данные и имеет проверенный откат.
+
+## Метрика успеха
+
+- Production-build commands: `0`.
+- Saved-state canary HTTP 5xx: `0`; Save p95 ≤ 8 с, Load p95 ≤ 5 с, download TTFB p95 ≤ 2 с.
+- SQLite integrity/manifest mismatches: `0`; freelist существенно уменьшается без удаления данных.
+
+## План проверки
+
+| Критерий | Способ проверки | Ожидаемое наблюдение | Evidence |
+| --- | --- | --- | --- |
+| AC-1–AC-3 | deployment unit tests + workflow lint/read-back | exact SHA/digest, no build | task QA log |
+| AC-4–AC-5 | temp SQLite contract tests | fail-closed и parity | Vitest output |
+| AC-6 | task preview и production QA-managed canary | бюджеты и 0 ошибок | smoke artifacts |
+| AC-7 | backup receipt, manifest before/after, health/load read-back | полное совпадение | runtime history |
+
+## Eval spec
+
+**Применимо:** нет
+
+- Причина: AI/agent behavior и product decision contract не меняются.
+
+## Echo-test
+
+**Применимо:** да
+
+- Minimal scenario: deploy dry-run и compaction временной SQLite с большим freelist.
+- Expected observable result: команды не содержат build; candidate меньше и логически равен source.
+- Evidence path / actual result: результаты targeted tests и task QA.
+- Decision: proceed при полном PASS, иначе blocked.
+
+## Ограничения
+
+- Не менять видимый UI, workspace schema, retention, optimistic locking или validation.
+- Не удалять production snapshots и rollback-файл.
+- Не выполнять in-place `VACUUM`.
+- Не печатать registry/SSH/auth credentials.
+- Не внедрять дедупликацию и ресурсную изоляцию.
+
+## Техническая часть
+
+### Definition of Done
+
+- [ ] Artifact-only GanttBB deployment реализован и проверен.
+- [ ] DB production commands используют exact image без build.
+- [ ] Safe compaction tooling реализован test-first.
+- [ ] `qa:perf:critical`, targeted tests и `qa:agent` прошли.
+- [ ] Runtime/browser canary прошёл на QA-managed данных.
+- [ ] Production rollout и read-back доказаны.
+- [ ] После окна наблюдения compaction выполнена или явно остановлена stop condition.
+
+Область:
+- `.github/workflows`, backend production compose, deployment/DB scripts, SQLite maintenance CLI/tests, package scripts и операционные docs.
+
+Вне scope:
+- UI, storage v3/deduplication, capacity/isolation, удаление сохранений.
+
+Класс дефекта / системный риск:
+- Production artifact amplification: сборка и пользовательская нагрузка конкурируют на одном ограниченном хосте; DB maintenance зависит от mutable source/build state.
+
+Инвариант:
+- Production только запускает заранее проверенный exact artifact; DB-файл заменяется только проверенным логически эквивалентным candidate при наличии rollback.
+
+Общий seam / точка системного исправления:
+- `deploy-agent` + `db-prod-agent` + production compose; `db-maintenance` + `db-cli`.
+
+Формат исправления:
+- [x] Systemic fix
+- [ ] Exception
+
+Default Goal Loop:
+- [x] Цикл применяется без отдельной команды пользователя.
+- [x] После каждого logical batch выполнена релевантная проверка.
+- [ ] Цикл остановлен только по Definition of Done или stop condition.
+
+## Stop conditions
+
+- [ ] Не найден или не опубликован exact image.
+- [ ] Нет production registry access/SSH credential.
+- [ ] Production inventory показывает schema/data/space drift.
+- [ ] Canary не проходит либо возникает 5xx/OOM/swap growth.
+- [ ] Manifest candidate отличается от source.
+- [ ] AI Sale repo не позволяет безопасно убрать build без отдельного product tradeoff.
+
+UI browser oracle:
+- UI impact: no
+- Пользовательский flow: saved-state Save/Load/Download без видимых изменений.
+- Browser evidence source: isolated Playwright + production QA-managed smoke.
+- Итог browser oracle: PASS на isolated Chromium smoke и saved-state production-shape сценарии.
+
+Шаги реализации:
+- [x] Создать managed task, выполнить recon и baseline `18/18`.
+- [x] TDD: запретить production-build и внедрить immutable image pipeline.
+- [x] TDD: добавить space manifest и `VACUUM INTO` candidate.
+- [x] Интегрировать production compaction orchestration с rollback.
+- [x] Выполнить targeted/full QA и task runtime canary.
+- [ ] Опубликовать canonical main и выполнить application rollout.
+- [ ] Создать отдельный AI Sale task и удалить его production-build.
+- [ ] После observation gate выполнить production compaction.
+
+## Карта выполнения
+
+- **Классификация:** `nontrivial`
+- **Delegation Authorization Gate:** `FAIL`; владелец не запрашивал subagents.
+- **Triviality Gate:** `FAIL` — production, SQLite, multi-module contracts.
+- **Delegation Eligibility Gate:** не применяется без authorization.
+- **Режим:** `single`, последовательно.
+- **Root owner:** `/root`.
+- **Максимум одновременно активных subagents:** `0`.
+- **Максимальная глубина:** `0`.
+- **Обоснование:** один writer сохраняет общий deployment/DB contract и выполняет authoritative read-back.
+
+### Workstreams
+
+| ID | Цель | Role | Depends on | File/module ownership | Read/write scope | Result/evidence | Sync point |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W1 | Immutable image | root | baseline | workflow/compose | exact write | published SHA/digest | targeted QA |
+| W2 | No-build rollout | root | W1 | deploy/db-prod scripts | exact write | command guards | targeted QA |
+| W3 | Safe compaction | root | W2 | db-maintenance/db-cli | exact write | temp DB parity | targeted QA |
+| W4 | Integration/live | root | W1–W3 | conveyor/runtime | approved live action | read-back | final gate |
+
+## План для агента
+
+- Сначала писать падающий тест и подтверждать RED для каждого нового contract.
+- Для image использовать exact full SHA tag и OCI revision; production compose не содержит `build:`.
+- Для DB использовать `VACUUM INTO` только в отсутствующий отдельный файл; проверять disk headroom, integrity и deterministic manifest.
+- После каждого batch запускать его targeted tests; перед завершением `qa:perf:critical` и `qa:agent`.
+- Live-последовательность: artifact availability → deploy → canary/read-back → observation → backup → candidate → parity → atomic swap → read-back.
+
+## План QA
+
+### Автоматические проверки
+
+- [x] `npx vitest run scripts/backend-image-workflow.test.ts scripts/deploy-agent.test.ts scripts/db-prod-agent.test.ts scripts/db-maintenance.test.ts scripts/db-cli-maintenance.test.ts scripts/package-scripts.test.ts`: `37/37 PASS`.
+- [x] `npm run qa:perf:critical`: frontend `5/5`, backend `3/3`; payload `13,569,839 B`, backend p95 `94.5 ms`.
+- [x] `npm run qa:contracts`: `177/177 PASS`.
+- [x] `npm run qa:agent`: `199` files passed, `2` skipped; `1204` tests passed, `4` skipped; lint/typecheck/build PASS.
+- [x] `npm run task:qa:agent -- --preview-mode restart`: QA checkpoint и preview `3170/4170` готовы.
+- [x] `npm run qa:smoke:pr`: общие browser tests `27 passed / 3 skipped`; saved-state production-shape `1/1 PASS`.
+
+Ручные проверки:
+- [x] Workflow/compose inspection: production compose не содержит `build:`, remote runtime commands не содержат `docker build`, `docker compose build` или `--build`.
+- [ ] Exact SHA/digest/revision read-back.
+- [ ] Production health/auth/saved-state canary и exact QA cleanup.
+- [x] Локальная temp-copy SQLite oracle: integrity `ok`, manifest 30 таблиц совпал, `18,030,592 -> 12,824,576 B`, rollback retained; temp-каталог удалён.
+
+## Риски и откат
+
+- Риск registry unavailable: остановка до container mutation; остаётся старый контейнер.
+- Риск wrong image: revision/digest guard блокирует rollout.
+- Риск SQLite mismatch: candidate не переключается.
+- Риск post-swap failure: остановить backend, вернуть rollback-файл, запустить предыдущий digest.
+
+Продуктовое основание:
+- [x] Связанный продуктовый план согласован
+- [x] Точный approved prompt получен
+- [ ] Для refactor без нового продуктового поведения отдельный product gate не применим
+Источник: утверждённый план и сообщение владельца «реализуй»
+Согласовано в: текущем Codex-чате, 2026-08-11
+
+Технический план:
+- [x] Agent-owned; отдельное согласование не требуется
+
+Лог выполнения:
+- [x] Начато: 2026-08-11 15:53
+- [ ] Завершено:
+
+## Фактические результаты
+
+### Автоматические проверки
+
+- Baseline targeted: `18/18 PASS` до изменений.
+- Каждый новый contract прошёл зафиксированный RED до implementation и GREEN после минимального исправления.
+- Production saved-state canary contract прошёл `3 RED -> 15/15 GREEN`: production-smoke запускает CRUD и отдельный однопоточный Save/Load/Download/Import oracle с QA-managed cleanup.
+- Fresh-worktree performance blocker исправлен: каталог fixture создаётся до eager import `backend/src/db`.
+- Browser budgets: shell p95 `17.4 ms`, catalog p95 `3.1 ms`, Save p95 `1078.1 ms`, Load p95 `432.4 ms`, Download p95 `121.4 ms`; Import и narrow viewport PASS.
+- Security gate: secret scan PASS, dependency audit `high=0`, `critical=0`.
+- Локальный `actionlint` не запущен из-за отсутствующего Go; workflow YAML parser PASS, authoritative actionlint остаётся GitHub CI gate.
+
+### STAR + profile data + repo-RAG
+
+- **Situation:** production 504 совпал с shared-host CPU steal/OOM, а deployment/DB helpers выполняли remote Docker build.
+- **Task:** убрать сам класс production-build нагрузки и подготовить безопасное физическое уплотнение без изменения workspace.
+- **Action:** immutable full-SHA GHCR image, exact revision/digest guards, image-only compose, no-build DB helpers, write-locked backup, payload-free logical manifest, `VACUUM INTO` candidate и retained pre-swap rollback.
+- **Result:** локальные deterministic/browser gates PASS; production mutation ещё не выполнялась.
+- **Profile:** общий seam затрагивает workflow/compose/deploy/DB CLI, поэтому выбран systemic fix; saved-state payload `13.57 MB`, локальная task SQLite reclaimable `5.12 MB`.
+- **Repo-RAG:** переиспользованы manual migration/backup/rollback, deploy source preflight и saved-state performance contracts; исправление не объявлено новым isolated symptom patch.
+
+### TRIZ-вклад
+
+- Противоречие: production должен получить exact runnable backend и DB tooling, но не может тратить ресурсы на их сборку; SQLite должна стать меньше, но рабочий файл нельзя изменять до доказательства эквивалентности.
+- Принципы: `10 — предварительное действие` (CI build до deploy), `2 — вынесение` (build вынесен с production; VACUUM вынесен в candidate), `24 — посредник` (immutable image и verified candidate), `13 — наоборот` (не уплотнять live DB, а создать новую и затем переключить).
+- Решение: production выполняет только pull/verify/run exact artifact; DB swap разрешён только после integrity и полного логического manifest parity, прежний файл остаётся rollback.
+
+Codex applicability check:
+- [x] Artifact-only deploy и safe compaction правила внесены в `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md` и eval spec.
+- [x] Новых mandatory-правил только в `.cursorrules` нет.
+
+Изменённые файлы:
+- `.github/workflows/backend-image.yml`
+- `.memory-bank/code-rules.md`
+- `.memory-bank/eval-specs/artifact-only-deploy.md`
+- `.memory-bank/qa-playbook.md`
+- `AGENTS.md`
+- `README.md`
+- `backend/docker-compose.prod.yml`
+- `backend/src/db-cli.js`
+- `backend/src/db-maintenance.js`
+- `backend/tests/contracts/saved-state-performance.test.mjs`
+- `package.json`
+- `plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md`
+- `scripts/backend-image-workflow.test.ts`
+- `scripts/db-cli-maintenance.test.ts`
+- `scripts/db-maintenance.test.ts`
+- `scripts/db-prod-agent.mjs`
+- `scripts/db-prod-agent.test.ts`
+- `scripts/deploy-agent.mjs`
+- `scripts/deploy-agent.test.ts`
+- `scripts/package-scripts.test.ts`
+- `scripts/qa-e2e-isolated.mjs`
+- `scripts/qa-e2e-isolated.test.ts`
+- `tests/e2e/saved-state-performance.spec.ts`

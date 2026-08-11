@@ -323,7 +323,8 @@ Mandatory order for nightly pipeline:
 
 ## Production DB Safety Gate
 
-- Production DB migrations are manual-only (`npm run db:prod:status|backup|migrate|restore`).
+- Production DB migrations and compaction are manual-only (`npm run db:prod:status|backup|migrate|restore|space|compact`) and run only through an immutable full-SHA image without production build.
+- `db:prod:compact` PASS requires: exact confirmation; fresh space inventory; locked verified backup; stopped Gantt backend; `VACUUM INTO` candidate integrity and logical manifest parity; same-filesystem rename swap retaining the pre-swap DB; `up -d --no-build`; health, integrity, saved-state canary and exact QA cleanup. Any mismatch blocks swap; any post-swap failure restores the exact pre-swap file first and the earlier backup only as fallback.
 - `deploy:agent` must run pending-migration preflight and fail fast with remediation command when pending migrations exist.
 - If deploy is blocked by pending migrations, run a mandatory migration triage before applying:
   - capture pending migration ids from `db:prod:status`;
@@ -337,6 +338,7 @@ Mandatory order for nightly pipeline:
   1. `npm run db:prod:status`
   2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
   3. `npm run deploy:agent`
+- Artifact-only deploy QA must prove the GHCR full-SHA image exists, OCI revision equals `origin/main`, a RepoDigest is present, the running container uses the same image/revision, and rendered remote commands contain no `docker build`, `docker compose build`, or `--build`.
 
 ## Shared Starter Baseline Pointer
 
