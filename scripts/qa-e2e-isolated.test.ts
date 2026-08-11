@@ -86,7 +86,10 @@ describe("qa-e2e-isolated helpers", () => {
       "tests/e2e/nightly-full.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ]);
-    expect(resolveSpecFiles("prod")).toEqual(["tests/e2e/project-crud-status.spec.ts"]);
+    expect(resolveSpecFiles("prod")).toEqual([
+      "tests/e2e/project-crud-status.spec.ts",
+      "tests/e2e/saved-state-performance.spec.ts",
+    ]);
   });
 
   it("runs the saved-state performance oracle separately with one worker", () => {
@@ -103,6 +106,24 @@ describe("qa-e2e-isolated helpers", () => {
           "tests/e2e/pr-smoke.spec.ts",
           "tests/e2e/project-crud-status.spec.ts",
         ],
+        workers: null,
+      },
+      {
+        specFiles: ["tests/e2e/saved-state-performance.spec.ts"],
+        workers: 1,
+      },
+    ]);
+  });
+
+  it("runs the production saved-state canary separately with one worker", () => {
+    const runs = resolvePlaywrightRuns({
+      mode: "prod",
+      specFiles: resolveSpecFiles("prod"),
+    });
+
+    expect(runs).toEqual([
+      {
+        specFiles: ["tests/e2e/project-crud-status.spec.ts"],
         workers: null,
       },
       {
@@ -159,6 +180,10 @@ describe("qa-e2e-isolated helpers", () => {
     expect(env.QA_SKIP_WEBSERVER).toBe("1");
     expect(env.QA_BACKEND_ORIGIN).toBe("https://vibe.bbooster.io/gant");
     expect(env.QA_CREATED_PROJECTS_FILE).toBe("/tmp/qa-created-projects.txt");
+    expect(env.QA_SAVED_STATE_CATALOG_BUDGET_MS).toBe("2000");
+    expect(env.QA_SAVED_STATE_SAVE_BUDGET_MS).toBe("8000");
+    expect(env.QA_SAVED_STATE_LOAD_BUDGET_MS).toBe("5000");
+    expect(env.QA_SAVED_STATE_DOWNLOAD_BUDGET_MS).toBe("2000");
     expect(Object.hasOwn(env, "QA_E2E_DB_PATH")).toBe(false);
   });
 

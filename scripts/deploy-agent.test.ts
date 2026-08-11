@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG,
+  buildBackendImageRef,
   parseArgs,
   resolveConfig,
   runPipeline,
@@ -42,6 +43,7 @@ type MockOptions = {
   localResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
   remoteResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
   existingPaths?: string[];
+  dryRunRemoteOutputsEmpty?: boolean;
 };
 
 const createMockRuntime = (options: MockOptions = {}) => {
@@ -78,10 +80,10 @@ const createMockRuntime = (options: MockOptions = {}) => {
       return { status: 0, stdout: "", stderr: "" };
     }
     if (rendered === "git rev-parse HEAD") {
-      return { status: 0, stdout: "1111111\n", stderr: "" };
+      return { status: 0, stdout: `${"1".repeat(40)}\n`, stderr: "" };
     }
     if (rendered === "git rev-parse origin/main") {
-      return { status: 0, stdout: "1111111\n", stderr: "" };
+      return { status: 0, stdout: `${"1".repeat(40)}\n`, stderr: "" };
     }
     if (rendered === "git status --porcelain") {
       return { status: 0, stdout: "", stderr: "" };
@@ -91,6 +93,9 @@ const createMockRuntime = (options: MockOptions = {}) => {
   };
 
   const pickRemoteResponse = (remoteCommand: string) => {
+    if (options.dryRunRemoteOutputsEmpty && args.dryRun) {
+      return { status: 0, stdout: "", stderr: "" };
+    }
     const entry = Object.entries(remoteResponses).find(([needle]) => remoteCommand.includes(needle));
     if (entry) {
       return {
@@ -104,6 +109,34 @@ const createMockRuntime = (options: MockOptions = {}) => {
       return {
         status: 0,
         stdout: "{\"pendingCount\":0}\n",
+        stderr: "",
+      };
+    }
+    if (remoteCommand.includes("git rev-parse HEAD")) {
+      return {
+        status: 0,
+        stdout: `${"1".repeat(40)}\n`,
+        stderr: "",
+      };
+    }
+    if (remoteCommand.includes("org.opencontainers.image.revision")) {
+      return {
+        status: 0,
+        stdout: `${"1".repeat(40)}\n`,
+        stderr: "",
+      };
+    }
+    if (remoteCommand.includes("{{.Config.Image}}")) {
+      return {
+        status: 0,
+        stdout: `ghcr.io/const-iv/ganttchartbb-backend:${"1".repeat(40)}\n`,
+        stderr: "",
+      };
+    }
+    if (remoteCommand.includes("RepoDigests")) {
+      return {
+        status: 0,
+        stdout: "ghcr.io/const-iv/ganttchartbb-backend@sha256:abc123\n",
         stderr: "",
       };
     }
@@ -195,17 +228,26 @@ describe("deploy-agent", () => {
     });
 
     expect(history[0]).toContain("local:git branch --show-current");
-    expect(history.some((line) => line.includes("remote:cd '/srv/gant/backend'"))).toBe(true);
+    expect(history.some((line) => line.includes("docker pull 'ghcr.io/const-iv/ganttchartbb-backend:"))).toBe(true);
+    expect(history.some((line) => line.includes("docker compose -f 'docker-compose.prod.yml'"))).toBe(true);
     expect(history.some((line) => line.includes("/api/auth/session") && line.includes('= "401"'))).toBe(true);
     expect(history.some((line) => line.includes("/gant/api/auth/session") && line.includes('= "401"'))).toBe(true);
     expect(history.some((line) => line.includes("local:npm run build"))).toBe(true);
     expect(history.some((line) => line.includes("curl -fsSIL --max-time 20"))).toBe(true);
     expect(history.some((line) => line.includes("local:git push origin main"))).toBe(false);
     const timeDoctorPreflight = history.findIndex((line) => line.includes("timeDoctorCredentialCrypto"));
-    const backendRestart = history.findIndex((line) => line.includes("docker compose down"));
+    const backendRestart = history.findIndex((line) => line.includes("up -d --no-build"));
     expect(timeDoctorPreflight).toBeGreaterThan(-1);
     expect(backendRestart).toBeGreaterThan(timeDoctorPreflight);
     expect(history[timeDoctorPreflight]).not.toContain("--build");
+    expect(history.join("\n")).not.toMatch(/docker compose build|docker build|--build/);
+    expect(history.join("\n")).not.toContain("docker compose down");
+    expect(history.filter((line) => line.includes("org.opencontainers.image.revision")).length).toBeGreaterThanOrEqual(2);
+    const manifestPreflight = history.findIndex((line) => line.includes("docker manifest inspect"));
+    const serverGitPull = history.findIndex((line) => line.includes("git pull --ff-only origin main"));
+    expect(manifestPreflight).toBeGreaterThan(-1);
+    expect(serverGitPull).toBeGreaterThan(manifestPreflight);
+    expect(history.some((line) => line.includes("git rev-parse HEAD"))).toBe(true);
 
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);
     expect(logs.some((line) => line.includes(`Шаг 2: ${STEP_TITLES[2]}`))).toBe(true);
@@ -251,8 +293,8 @@ describe("deploy-agent", () => {
     const executedUp = calls.some(
       (call) =>
         call.kind === "remote"
-        && call.command.includes("docker compose down")
-        && call.command.includes("docker compose up -d"),
+        && call.command.includes("docker compose")
+        && call.command.includes("up -d --no-build"),
     );
     expect(executedUp).toBe(false);
     expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
@@ -278,7 +320,7 @@ describe("deploy-agent", () => {
       (call) => call.kind === "remote" && call.command.includes("createAuthService"),
     );
     const backendRestart = calls.findIndex(
-      (call) => call.kind === "remote" && call.command.includes("docker compose down"),
+      (call) => call.kind === "remote" && call.command.includes("up -d --no-build"),
     );
     expect(authPreflight).toBeGreaterThan(-1);
     expect(authPreflightCall?.mutating).toBe(true);
@@ -303,7 +345,7 @@ describe("deploy-agent", () => {
       (call) => call.kind === "remote" && call.command.includes("timeDoctorCredentialCrypto"),
     );
     const backendRestart = calls.findIndex(
-      (call) => call.kind === "remote" && call.command.includes("docker compose down"),
+      (call) => call.kind === "remote" && call.command.includes("up -d --no-build"),
     );
     const frontendBuild = calls.findIndex(
       (call) => call.kind === "local" && call.command === "npm" && call.args.join(" ") === "run build",
@@ -416,6 +458,7 @@ describe("deploy-agent", () => {
       DEPLOY_SERVER_GIT_SSH_COMMAND: "ssh -i ~/.ssh/custom",
       DEPLOY_BACKEND_HEALTH_URL: "http://127.0.0.1:5000/health",
       DEPLOY_FRONTEND_HEALTH_URL: "https://example.com/gant/",
+      DEPLOY_BACKEND_IMAGE_REPOSITORY: "ghcr.io/example/custom-backend",
     } as unknown as NodeJS.ProcessEnv;
 
     const config = resolveConfig(env);
@@ -429,5 +472,52 @@ describe("deploy-agent", () => {
     expect(config.serverGitSshCommand).toBe("ssh -i ~/.ssh/custom");
     expect(config.backendHealthUrl).toBe("http://127.0.0.1:5000/health");
     expect(config.frontendHealthUrl).toBe("https://example.com/gant/");
+    expect(config.backendImageRepository).toBe("ghcr.io/example/custom-backend");
+  });
+
+  it("builds an immutable image reference only from a full Git SHA", () => {
+    expect(buildBackendImageRef("ghcr.io/const-iv/ganttchartbb-backend", "a".repeat(40))).toBe(
+      `ghcr.io/const-iv/ganttchartbb-backend:${"a".repeat(40)}`,
+    );
+    expect(() => buildBackendImageRef("ghcr.io/const-iv/ganttchartbb-backend", "abc1234")).toThrow(
+      /full 40-character Git SHA/i,
+    );
+  });
+
+  it("dry-run renders the artifact-only rollout without requiring remote read-back", () => {
+    const { runtime, calls } = createMockRuntime({
+      args: { fromStep: 1, toStep: 1, dryRun: true },
+      dryRunRemoteOutputsEmpty: true,
+    });
+
+    expect(() => runPipeline(runtime)).not.toThrow();
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker pull"))).toBe(true);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("up -d --no-build"))).toBe(true);
+  });
+
+  it("stops before restart when the pulled image revision differs from main", () => {
+    const { runtime, calls } = createMockRuntime({
+      remoteResponses: {
+        "org.opencontainers.image.revision": {
+          stdout: `${"2".repeat(40)}\n`,
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrow(/OCI revision/);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("up -d --no-build"))).toBe(false);
+  });
+
+  it("stops when the server checkout does not match the exact release SHA", () => {
+    const { runtime, calls } = createMockRuntime({
+      remoteResponses: {
+        "git rev-parse HEAD": {
+          stdout: `${"3".repeat(40)}\n`,
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrow(/server checkout/i);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker pull"))).toBe(false);
   });
 });

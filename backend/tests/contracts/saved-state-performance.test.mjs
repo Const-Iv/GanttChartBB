@@ -7,6 +7,7 @@ import path from "node:path";
 const require = createRequire(import.meta.url);
 const Database = require("better-sqlite3");
 const dbPath = path.resolve(process.cwd(), "tmp", `qa-saved-state-performance-${Date.now()}.sqlite`);
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 process.env.DB_PATH = dbPath;
 
 const {
@@ -81,7 +82,6 @@ const buildProductionShapeState = () => ({
 });
 
 before(() => {
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   initDb();
 });
 

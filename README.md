@@ -95,7 +95,7 @@ GanttBB является copied-baseline проектом относительн
 - при legacy dirty `Docs/task-history.md` автоматически архивирует локальную копию в `.git/codex-task-pipeline/history/legacy/` и восстанавливает файл из `HEAD` перед `pull`;
 - при ошибке останавливается и выводит команду повтора.
 
-`npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push.
+`npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push. Backend заранее собирается workflow `Backend Image`, публикуется в GHCR под полным Git SHA и на production только загружается/запускается через `docker compose up -d --no-build`; Docker-сборки на production запрещены. Frontend собирается локально и передаётся готовым каталогом `out/`.
 
 ## BMAD Method в этом репозитории
 
@@ -128,8 +128,10 @@ npm run bmad:update
 - Backup прод-БД: `npm run db:prod:backup -- --label <release-tag>`
 - Миграции прод-БД: `npm run db:prod:migrate -- --label <release-tag>`
 - Restore прод-БД: `npm run db:prod:restore -- --backup <backup-file>`
+- Read-only размер/freelist: `npm run db:prod:space [-- --image <registry/image:full-git-sha>]`
+- Безопасное уплотнение: `npm run db:prod:compact -- --label <maintenance-tag> --confirm compact:<maintenance-tag> [--image <registry/image:full-git-sha>]`
 
-Важно: прод-миграции не запускаются автоматически ни из `task:*`, ни из `deploy:agent`, ни из backend startup в production strict-режиме.
+Важно: прод-миграции и compaction не запускаются автоматически ни из `task:*`, ни из `deploy:agent`, ни из backend startup. `compact` использует только `VACUUM INTO`, проверяет логический manifest, сохраняет pre-swap rollback-файл и не удаляет его в рамках операции.
 
 Подробная пользовательская памятка в табличном формате: `Docs/task-conveyor-user-guide.md`.
 

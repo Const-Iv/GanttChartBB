@@ -8,9 +8,13 @@ const {
 } = require("./db");
 const {
   backupDatabaseFile,
+  createDatabaseManifest,
+  inspectDatabaseSpace,
   resolveDbPath,
   restoreDatabaseFile,
   runIntegrityCheckForPath,
+  swapCompactedDatabase,
+  vacuumDatabaseInto,
 } = require("./db-maintenance");
 
 const parseArgs = (argv) => {
@@ -20,6 +24,7 @@ const parseArgs = (argv) => {
     dbPath: null,
     out: null,
     from: null,
+    rollback: null,
     help: false,
   };
 
@@ -47,6 +52,11 @@ const parseArgs = (argv) => {
       i += 1;
       continue;
     }
+    if (arg === "--rollback") {
+      parsed.rollback = args[i + 1] || null;
+      i += 1;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
       continue;
@@ -63,6 +73,10 @@ const printUsage = () => {
   console.log("  node src/db-cli.js integrity-check [--db-path <path>] [--json]");
   console.log("  node src/db-cli.js backup --out <file> [--db-path <path>] [--json]");
   console.log("  node src/db-cli.js restore --from <file> [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js space-status [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js manifest [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js compact-into --out <file> [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js swap-compacted --from <file> --rollback <file> [--db-path <path>] [--json]");
 };
 
 const printJson = (payload) => {
@@ -199,6 +213,95 @@ const runRestore = ({ parsed }) => {
   });
 };
 
+const runSpaceStatus = ({ parsed }) => {
+  const payload = {
+    command: "space-status",
+    ...inspectDatabaseSpace(parsed.dbPath || DB_PATH),
+  };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] DB: ${payload.dbPath}`,
+      `[db-cli] file bytes: ${payload.fileSizeBytes}`,
+      `[db-cli] pages: ${payload.pageCount}; free pages: ${payload.freePageCount}`,
+      `[db-cli] reclaimable bytes: ${payload.reclaimableBytes}`,
+    ],
+  });
+};
+
+const runManifest = ({ parsed }) => {
+  const dbPath = resolveDbPath(parsed.dbPath || DB_PATH);
+  const payload = {
+    command: "manifest",
+    dbPath,
+    manifest: createDatabaseManifest(dbPath),
+  };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] DB: ${dbPath}`,
+      `[db-cli] schema sha256: ${payload.manifest.schemaSha256}`,
+      `[db-cli] tables: ${payload.manifest.tables.length}`,
+    ],
+  });
+};
+
+const runCompactInto = ({ parsed }) => {
+  if (!parsed.out) {
+    throw new Error("Missing required --out <file> argument for compact-into.");
+  }
+  const result = vacuumDatabaseInto({
+    dbPath: parsed.dbPath || DB_PATH,
+    outPath: parsed.out,
+  });
+  const payload = {
+    command: "compact-into",
+    dbPath: result.sourcePath,
+    outPath: result.outPath,
+    requiredFreeBytes: result.requiredFreeBytes,
+    availableDiskBytes: result.availableDiskBytes,
+    sourceSpace: result.sourceSpace,
+    candidateSpace: result.candidateSpace,
+    manifest: result.candidateManifest,
+    integrity: result.integrity.status,
+  };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] compact source: ${payload.dbPath}`,
+      `[db-cli] compact candidate: ${payload.outPath}`,
+      `[db-cli] integrity: ${payload.integrity}`,
+    ],
+  });
+};
+
+const runSwapCompacted = ({ parsed }) => {
+  if (!parsed.from || !parsed.rollback) {
+    throw new Error("swap-compacted requires --from <candidate> and --rollback <file>.");
+  }
+  const result = swapCompactedDatabase({
+    dbPath: parsed.dbPath || DB_PATH,
+    candidatePath: parsed.from,
+    rollbackPath: parsed.rollback,
+  });
+  const payload = {
+    command: "swap-compacted",
+    ...result,
+  };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] active DB: ${payload.dbPath}`,
+      `[db-cli] rollback DB: ${payload.rollbackPath}`,
+      `[db-cli] integrity: ${payload.integrity}`,
+    ],
+  });
+};
+
 const run = () => {
   const parsed = parseArgs(process.argv.slice(2));
   if (parsed.help || !parsed.command) {
@@ -221,6 +324,18 @@ const run = () => {
       return;
     case "restore":
       runRestore({ parsed });
+      return;
+    case "space-status":
+      runSpaceStatus({ parsed });
+      return;
+    case "manifest":
+      runManifest({ parsed });
+      return;
+    case "compact-into":
+      runCompactInto({ parsed });
+      return;
+    case "swap-compacted":
+      runSwapCompacted({ parsed });
       return;
     default:
       throw new Error(`Unsupported command: ${parsed.command}`);
