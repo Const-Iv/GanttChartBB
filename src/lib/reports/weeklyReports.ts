@@ -3,6 +3,7 @@ import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { DEFAULT_WEEKLY_PROJECT_MANAGER_NAME, createDefaultWeeklyProfile } from "@/lib/initialState";
 import { SSOT_CANONICAL_ACTUAL_CUTOVER_DATE } from "@/lib/metrics/canonicalActivation";
 import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
+import { formatReportingDateKey, normalizeReportingDate } from "@/lib/reportingCalendar";
 import {
   buildProgressRollup,
   buildProjectProgressRollup,
@@ -12,8 +13,6 @@ import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "
 import {
   addProjectCalendarDays,
   createProjectDate,
-  formatProjectLongDate,
-  formatProjectShortDateWithYear,
 } from "@/lib/schedule/projectTimeZone";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import { formatWorkHours, parseWorkHours } from "@/lib/workHoursFormat";
@@ -112,12 +111,14 @@ const parseRuDate = (value: string): Date | null => {
 
 const formatFullDate = (date: Date | null) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
-  return formatProjectLongDate(date);
+  const [year, month, day] = formatReportingDateKey(date).split("-");
+  return `${day}.${month}.${year}`;
 };
 
 const formatShortYearDate = (date: Date | null) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
-  return formatProjectShortDateWithYear(date);
+  const [year, month, day] = formatReportingDateKey(date).split("-");
+  return `${day}.${month}.${year.slice(-2)}`;
 };
 
 const formatCompactHours = (value: number) => formatWorkHours(value);
@@ -180,6 +181,9 @@ const isDateInRange = (date: Date, startDate: Date, endDate: Date) => {
   const end = normalizeToLocalMidnight(endDate).getTime();
   return current >= start && current <= end;
 };
+
+const getReportingBoundary = (value: Date): Date =>
+  normalizeReportingDate(value) ?? normalizeToLocalMidnight(new Date(value));
 
 const collectTaskPlannedDailyMap = (
   task: Task,
@@ -287,8 +291,8 @@ const buildRollupFromTasks = (
 
 const findPeriodByRange = (reportingPeriods: ReportingPeriod[] | undefined, startDate: Date, endDate: Date) => {
   return (reportingPeriods || []).find((period) => {
-    const periodStart = normalizeToLocalMidnight(new Date(period.startDate)).getTime();
-    const periodEnd = normalizeToLocalMidnight(new Date(period.endDate)).getTime();
+    const periodStart = getReportingBoundary(period.startDate).getTime();
+    const periodEnd = getReportingBoundary(period.endDate).getTime();
     return (
       periodStart === normalizeToLocalMidnight(startDate).getTime() &&
       periodEnd === normalizeToLocalMidnight(endDate).getTime()
@@ -652,7 +656,7 @@ const getPreviousEntryForPeriod = (
   selectedPeriod: ReportingPeriod
 ) => {
   return history
-    .filter((entry) => entry.rangeEndDate.getTime() < new Date(selectedPeriod.startDate).getTime())
+    .filter((entry) => normalizeToLocalMidnight(entry.rangeEndDate).getTime() < getReportingBoundary(selectedPeriod.startDate).getTime())
     .sort((left, right) => right.rangeEndDate.getTime() - left.rangeEndDate.getTime())[0] || null;
 };
 
@@ -752,8 +756,8 @@ const buildWeeklyActualLedgerContext = (
   });
   const leafTasks = getLeafTasks(snapshot);
   const reportTaskIds = new Set(reportTasks.map(task => task.id));
-  const periodStart = new Date(period.startDate);
-  const periodEnd = new Date(period.endDate);
+  const periodStart = getReportingBoundary(period.startDate);
+  const periodEnd = getReportingBoundary(period.endDate);
   const periodEntries = ledger.entries.filter(entry => {
     if (!entry.dateKey) return false;
     return isDateInRange(parseDateKey(entry.dateKey), periodStart, periodEnd);
@@ -802,6 +806,8 @@ const getWeeklyHours = (
   actualLedger: WeeklyActualLedgerContext
 ) => {
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
+  const periodStart = getReportingBoundary(period.startDate);
+  const periodEnd = getReportingBoundary(period.endDate);
   const plannedHours = roundHours(
     reportTasks.reduce((sum, task) => {
       const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
@@ -809,7 +815,7 @@ const getWeeklyHours = (
         sum +
         Object.entries(daily).reduce((dailySum, [dateKey, hours]) => {
           const date = parseDateKey(dateKey);
-          return dailySum + (isDateInRange(date, new Date(period.startDate), new Date(period.endDate)) ? hours : 0);
+          return dailySum + (isDateInRange(date, periodStart, periodEnd) ? hours : 0);
         }, 0)
       );
     }, 0)
@@ -824,10 +830,12 @@ const getTaskWeeklyPlannedHours = (
   workNormByTaskTypeId: Map<string, WorkNorm>
 ) => {
   const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
+  const periodStart = getReportingBoundary(period.startDate);
+  const periodEnd = getReportingBoundary(period.endDate);
   return roundHours(
     Object.entries(daily).reduce((sum, [dateKey, hours]) => {
       const date = parseDateKey(dateKey);
-      return sum + (isDateInRange(date, new Date(period.startDate), new Date(period.endDate)) ? hours : 0);
+      return sum + (isDateInRange(date, periodStart, periodEnd) ? hours : 0);
     }, 0)
   );
 };

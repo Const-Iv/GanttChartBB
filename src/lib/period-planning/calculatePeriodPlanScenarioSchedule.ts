@@ -5,6 +5,7 @@ import {
   calculateScenarioScheduleWithValidation,
 } from "@/lib/scenarios/scenarioPageSeams";
 import type { ScenarioPlanningContext } from "@/lib/scenarios/planningConstraints";
+import { normalizeScenarioActiveBlockLimit } from "@/lib/scenarios/scenarioSchedulingOrder";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, ScheduleValidationError } from "@/lib/types";
 import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
@@ -16,6 +17,7 @@ export interface PeriodPlanningScenarioScheduleResult {
   slice: ReturnType<typeof adaptProjectSliceToScenarioInput>;
   result: { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null;
   calculationMode: PeriodPlanningCalculationMode;
+  activeBlockLimitPerResource: number;
 }
 
 const parseDateKey = parseProjectDateKey;
@@ -26,24 +28,28 @@ const buildPeriodPlanningContext = ({
 }: {
   snapshot: ProjectSnapshot;
   request: PeriodPlanningRequest;
-}): ScenarioPlanningContext | undefined => {
-  if (request.budgetRows.length === 0) return undefined;
-  if (!request.budgetRows.some((row) => row.budget > 0)) return undefined;
+}): ScenarioPlanningContext => {
+  const hasBudgetConstraint = request.budgetRows.some((row) => row.budget > 0);
+  const activeBlockLimitPerResource = normalizeScenarioActiveBlockLimit(
+    request.activeBlockLimitPerResource ?? snapshot.planningPolicy?.activeBlockLimitPerResource
+  );
 
   return {
     planningConstraint: {
-      mode: "cycle_budget",
+      mode: hasBudgetConstraint ? "cycle_budget" : "none",
       cycleBudget: null,
-      budgetLimits: request.budgetRows.map((row) => ({
-        id: row.id,
-        label: row.label,
-        startDate: row.startDate,
-        endDate: row.endDate,
-        budget: row.budget,
-      })),
+      budgetLimits: hasBudgetConstraint
+        ? request.budgetRows.map((row) => ({
+            id: row.id,
+            label: row.label,
+            startDate: row.startDate,
+            endDate: row.endDate,
+            budget: row.budget,
+          }))
+        : [],
       cycleSource: "project_reporting_periods",
       includeServices: true,
-      activeBlockLimitPerResource: null,
+      activeBlockLimitPerResource,
       interchangeableRoleIds: [],
     },
     reportingPeriods: snapshot.reportingPeriods,
@@ -59,22 +65,26 @@ export const calculatePeriodPlanScenarioSchedule = ({
   request: PeriodPlanningRequest;
 }): PeriodPlanningScenarioScheduleResult => {
   const slice = adaptProjectSliceToScenarioInput({ snapshot, request });
+  const planningContext = buildPeriodPlanningContext({ snapshot, request });
+  const activeBlockLimitPerResource = normalizeScenarioActiveBlockLimit(
+    planningContext.planningConstraint?.activeBlockLimitPerResource
+  );
   if (slice.lines.length === 0) {
     return {
       slice,
       result: null,
       calculationMode: "empty",
+      activeBlockLimitPerResource,
     };
   }
 
   const startDate = parseDateKey(request.range.startDate);
-  const planningContext = buildPeriodPlanningContext({ snapshot, request });
-
   if (slice.lines.length > PERIOD_PLANNING_ITERATIVE_OPTIMIZATION_LINE_LIMIT) {
     return {
       slice,
       result: calculateScenarioScheduleWithValidation(slice.lines, startDate, slice.catalog, null, planningContext),
       calculationMode: "large_slice",
+      activeBlockLimitPerResource,
     };
   }
 
@@ -82,5 +92,6 @@ export const calculatePeriodPlanScenarioSchedule = ({
     slice,
     result: calculateScenarioScheduleIteratively(slice.lines, startDate, slice.catalog, null, planningContext),
     calculationMode: "standard",
+    activeBlockLimitPerResource,
   };
 };

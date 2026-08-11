@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveTeamPlanRange, selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
-import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type { PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
 
 const reportingPeriods: ReportingPeriod[] = [
@@ -86,8 +85,8 @@ describe("resolveTeamPlanRange", () => {
     });
 
     expect(range?.label).toBe("Daily План 27.03.26");
-    expect(range && formatProjectDateKey(range.startDate)).toBe("2026-03-27");
-    expect(range && formatProjectDateKey(range.endDate)).toBe("2026-03-27");
+    expect(range?.startDate.toISOString()).toBe("2026-03-27T12:00:00.000Z");
+    expect(range?.endDate.toISOString()).toBe("2026-03-27T12:00:00.000Z");
   });
 
   it("builds weekly team plan from any date inside the reporting week", () => {
@@ -99,8 +98,8 @@ describe("resolveTeamPlanRange", () => {
 
     expect(range?.id).toBe("reporting-week-2026-03-25");
     expect(range?.label).toBe("Weekly План ОГ 25/26 · 4.3.4");
-    expect(range && formatProjectDateKey(range.startDate)).toBe("2026-03-25");
-    expect(range && formatProjectDateKey(range.endDate)).toBe("2026-03-31");
+    expect(range?.startDate.toISOString()).toBe("2026-03-25T12:00:00.000Z");
+    expect(range?.endDate.toISOString()).toBe("2026-03-31T12:00:00.000Z");
   });
 
   it("builds quarter team plan from canonical period id", () => {
@@ -112,7 +111,7 @@ describe("resolveTeamPlanRange", () => {
 
     expect(range?.id).toBe("reporting-quarter-2026-04-01");
     expect(range?.label).toBe("Quarter План ОГ 26/27 · Q1");
-    expect(range && formatProjectDateKey(range.startDate)).toBe("2026-04-01");
-    expect(range && formatProjectDateKey(range.endDate)).toBe("2026-07-21");
+    expect(range?.startDate.toISOString()).toBe("2026-04-01T12:00:00.000Z");
+    expect(range?.endDate.toISOString()).toBe("2026-07-21T12:00:00.000Z");
   });
 });

@@ -423,6 +423,14 @@ describe("Budget tab UI contracts", () => {
     expect(source).toContain("Перейти в Гант");
   });
 
+  it("portals every saved-state overlay above Gantt stacking contexts", () => {
+    const source = savedStatesDialogControllerSource();
+
+    expect(source).toContain('import { createPortal } from "react-dom";');
+    expect(source.match(/createPortal\(/g)).toHaveLength(4);
+    expect(source.match(/document\.body/g)).toHaveLength(4);
+  });
+
   it("uses Russian labels for the selected project actions", () => {
     const source = pageSource();
     const savedStatesSource = savedStatesDialogControllerSource();

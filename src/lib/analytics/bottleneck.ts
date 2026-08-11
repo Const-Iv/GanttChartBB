@@ -1,4 +1,5 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { normalizeReportingDate } from "@/lib/reportingCalendar";
 import { createResourceDailyCapacityResolver } from "@/lib/resources/resourceCalendar";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { getTaskFinishDateByDuration } from "@/lib/schedule/dates";
@@ -122,6 +123,9 @@ export type BuildBottleneckAnalysisParams = {
 };
 
 const normalizeDate = (date: Date) => normalizeToLocalMidnight(date);
+
+const normalizeReportingBoundary = (value: Date): Date =>
+  normalizeReportingDate(value) ?? normalizeDate(new Date(value));
 
 const formatDateKey = formatProjectDateKey;
 
@@ -403,15 +407,15 @@ const resolvePastPeriods = (params: {
   const today = normalizeDate(now);
   const options = reportingPeriods
     .filter((period) => period.kind === kind)
-    .filter((period) => normalizeDate(new Date(period.endDate)).getTime() < today.getTime())
+    .filter((period) => normalizeReportingBoundary(period.endDate).getTime() < today.getTime())
     .slice()
     .sort((left, right) => left.order - right.order)
     .map((period) => ({
       id: period.id,
       label: period.label,
       kind,
-      startDate: normalizeDate(new Date(period.startDate)),
-      endDate: normalizeDate(new Date(period.endDate)),
+      startDate: normalizeReportingBoundary(period.startDate),
+      endDate: normalizeReportingBoundary(period.endDate),
       order: period.order,
     }));
 
@@ -468,8 +472,8 @@ const buildHeatmapColumns = (params: {
   return reportingPeriods
     .filter((period) => period.kind === "week")
     .filter((period) => {
-      const periodStart = normalizeDate(new Date(period.startDate));
-      const periodEnd = normalizeDate(new Date(period.endDate));
+      const periodStart = normalizeReportingBoundary(period.startDate);
+      const periodEnd = normalizeReportingBoundary(period.endDate);
       return Boolean(intersectDateRanges(periodStart, periodEnd, rangeStart, rangeEnd));
     })
     .slice()
@@ -477,8 +481,8 @@ const buildHeatmapColumns = (params: {
     .map((period) => ({
       periodId: period.id,
       label: period.label,
-      startDate: normalizeDate(new Date(period.startDate)),
-      endDate: normalizeDate(new Date(period.endDate)),
+      startDate: normalizeReportingBoundary(period.startDate),
+      endDate: normalizeReportingBoundary(period.endDate),
     }));
 };
 

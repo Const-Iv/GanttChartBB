@@ -1,14 +1,14 @@
 "use strict";
 
 const taskLoadModel = require("./lib/taskLoadModel");
-const { resolveReportingPeriodByIdOrDate } = require("./lib/reportingCalendar");
 const {
-  addProjectCalendarDays,
-  formatProjectDateKey,
-  getProjectDateParts,
-  normalizeProjectDate,
-  parseProjectDateKey,
-} = require("./lib/projectTimeZone");
+  addCalendarDays,
+  formatDateKey,
+  getCalendarDayDiff,
+  getReportingDayOfWeek,
+  normalizeDate: normalizeToReportingMidnight,
+  resolveReportingPeriodByIdOrDate,
+} = require("./lib/reportingCalendar");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 
@@ -22,20 +22,18 @@ const roundHours = (value) => Math.round(value * 10000) / 10000;
 const roundMoney = (value) => Math.round(value * 100) / 100;
 const roundPercent = (value) => Math.round(value * 100) / 100;
 
-const normalizeToLocalMidnight = normalizeProjectDate;
-const formatDateKey = formatProjectDateKey;
-const parseDateKey = parseProjectDateKey;
+const parseDateKey = (value) => normalizeToReportingMidnight(value);
 
 const isDateValid = (date) => date instanceof Date && !Number.isNaN(date.getTime());
 
 const formatShortDate = (date) => {
-  const { day, month, year } = getProjectDateParts(date);
-  return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${String(year).slice(-2)}`;
+  const [year, month, day] = formatDateKey(date).split("-");
+  return `${day}.${month}.${year.slice(-2)}`;
 };
 
 const formatFullDate = (date) => {
-  const { day, month, year } = getProjectDateParts(date);
-  return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
+  const [year, month, day] = formatDateKey(date).split("-");
+  return `${day}.${month}.${year}`;
 };
 
 const formatGeneratedAt = (date) =>
@@ -49,8 +47,8 @@ const formatGeneratedAt = (date) =>
   });
 
 const normalizeRange = (range) => {
-  const startDate = normalizeToLocalMidnight(range.startDate);
-  const endDate = normalizeToLocalMidnight(range.endDate);
+  const startDate = normalizeToReportingMidnight(range.startDate);
+  const endDate = normalizeToReportingMidnight(range.endDate);
   if (!startDate || !endDate) return null;
   if (startDate.getTime() <= endDate.getTime()) {
     return { ...range, startDate, endDate };
@@ -76,7 +74,7 @@ const buildTeamPlanLabel = (kind, startDate, endDate, fallbackLabel) => {
 };
 
 const isDateInRange = (date, startDate, endDate) => {
-  const current = normalizeToLocalMidnight(date);
+  const current = normalizeToReportingMidnight(date);
   if (!current) return false;
   return current.getTime() >= startDate.getTime() && current.getTime() <= endDate.getTime();
 };
@@ -98,7 +96,7 @@ const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
   };
 
   if (kind === "day") {
-    const normalizedDate = normalizeToLocalMidnight(dayDate);
+    const normalizedDate = normalizeToReportingMidnight(dayDate);
     if (!normalizedDate) return null;
     return {
       id: `day-${formatDateKey(normalizedDate)}`,
@@ -110,7 +108,7 @@ const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
   }
 
   if (kind === "week") {
-    const normalizedDate = normalizeToLocalMidnight(dayDate);
+    const normalizedDate = normalizeToReportingMidnight(dayDate);
     const canonical = resolveReportingPeriodByIdOrDate({
       kind,
       periodId,
@@ -141,14 +139,14 @@ const createAutoPlanBaselineName = (range, now = new Date()) =>
   `${buildAutoPlanBaselinePrefix(range)}${range.label}::${now.toISOString()}`;
 
 const findEffectiveEntry = (entries, date, getDate) => {
-  const target = normalizeToLocalMidnight(date);
+  const target = normalizeToReportingMidnight(date);
   if (!target) return null;
   let matched = null;
   let matchedDayTime = Number.NEGATIVE_INFINITY;
   let matchedExactTime = Number.NEGATIVE_INFINITY;
   for (const entry of entries) {
     const entryDateValue = getDate(entry);
-    const effectiveDate = normalizeToLocalMidnight(entryDateValue);
+    const effectiveDate = normalizeToReportingMidnight(entryDateValue);
     if (!effectiveDate) continue;
     const effectiveDayTime = effectiveDate.getTime();
     if (effectiveDayTime > target.getTime()) continue;
@@ -201,9 +199,9 @@ const sumSeries = (series, predicate) => {
 const getSeriesTotal = (series) => sumSeries(series, () => true);
 const getRangeSeries = (series, startDate, endDate) => sumSeries(series, (date) => isDateInRange(date, startDate, endDate));
 const getSeriesBeforeDate = (series, boundaryDate) =>
-  sumSeries(series, (date) => normalizeToLocalMidnight(date).getTime() < boundaryDate.getTime());
+  sumSeries(series, (date) => normalizeToReportingMidnight(date).getTime() < boundaryDate.getTime());
 const getSeriesToDateInclusive = (series, boundaryDate) =>
-  sumSeries(series, (date) => normalizeToLocalMidnight(date).getTime() <= boundaryDate.getTime());
+  sumSeries(series, (date) => normalizeToReportingMidnight(date).getTime() <= boundaryDate.getTime());
 
 const getProgressMetrics = (hoursSeries, range) => {
   const total = getSeriesTotal(hoursSeries);
@@ -263,8 +261,7 @@ const getHourlyRateForDate = (snapshot, resourceId, date) =>
   getHourlyRateDetailsForDate(snapshot, resourceId, date).hourlyRate;
 
 const isWorkingDay = (date) => {
-  const normalized = normalizeProjectDate(date);
-  const day = normalized ? normalized.getUTCDay() : null;
+  const day = getReportingDayOfWeek(date);
   return day !== 0 && day !== 6;
 };
 
@@ -275,7 +272,7 @@ const isTaskWorkingDate = (date, breakSet, manualSet) => {
 };
 
 const collectTaskWorkingDates = (startDate, duration, breakDates, manualWorkingDates) => {
-  const start = normalizeToLocalMidnight(startDate);
+  const start = normalizeToReportingMidnight(startDate);
   if (!start) return [];
   const plannedDuration = Math.max(1, Math.floor(Number(duration) || 1));
   const breakSet = new Set(Array.isArray(breakDates) ? breakDates : []);
@@ -288,7 +285,8 @@ const collectTaskWorkingDates = (startDate, duration, breakDates, manualWorkingD
     if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));
     }
-    cursor = addProjectCalendarDays(cursor, 1);
+    cursor = addCalendarDays(cursor, 1);
+    if (!cursor) break;
   }
   return dates;
 };
@@ -324,7 +322,7 @@ const getDateDeltaDays = (fromDateKey, toDateKey) => {
   const fromDate = parseDateKey(fromDateKey);
   const toDate = parseDateKey(toDateKey);
   if (!isDateValid(fromDate) || !isDateValid(toDate)) return null;
-  return Math.round((toDate.getTime() - fromDate.getTime()) / (24 * 60 * 60 * 1000));
+  return getCalendarDayDiff(fromDate, toDate);
 };
 
 const getTaskPlanBounds = (task, workNormByTaskTypeId) => {
@@ -336,7 +334,7 @@ const getTaskPlanBounds = (task, workNormByTaskTypeId) => {
   if (workingKeys.length > 0) {
     return { startDate: workingKeys[0], endDate: workingKeys[workingKeys.length - 1] };
   }
-  const startDate = normalizeToLocalMidnight(task?.startDate);
+  const startDate = normalizeToReportingMidnight(task?.startDate);
   const startDateKey = startDate ? formatDateKey(startDate) : null;
   return { startDate: startDateKey, endDate: startDateKey };
 };

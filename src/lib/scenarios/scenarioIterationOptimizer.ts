@@ -1,4 +1,5 @@
 import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
+import { toLocalReportingDate } from "@/lib/reportingCalendar";
 import { getEffectiveLoadForDate, getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
 import { getScenarioLineUnits } from "@/lib/scenarios/lineMath";
@@ -45,7 +46,7 @@ type BudgetLedger = {
 };
 
 type BudgetState = {
-  budgetLimit: number;
+  budgetLimit: number | null;
   monthlyServiceBase: number;
   cycles: BudgetCycle[];
   ledgers: Map<string, BudgetLedger>;
@@ -74,6 +75,9 @@ type OptimizationResult = {
 
 const normalizeDate = (date: Date): Date =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const normalizeReportingBoundary = (value: Date): Date =>
+  toLocalReportingDate(value) ?? normalizeDate(new Date(value));
 
 const addDays = (date: Date, days: number): Date =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
@@ -236,8 +240,8 @@ const buildInitialCycles = (planningContext: ScenarioPlanningContext, startDate:
     .map((period) => ({
       id: period.id,
       label: period.label,
-      startDate: normalizeDate(period.startDate),
-      endDate: normalizeDate(period.endDate),
+      startDate: normalizeReportingBoundary(period.startDate),
+      endDate: normalizeReportingBoundary(period.endDate),
       isSynthetic: false,
       budgetLimit: null,
     }))
@@ -273,9 +277,12 @@ const buildInitialCycles = (planningContext: ScenarioPlanningContext, startDate:
   return cycles;
 };
 
-const ensureCycleForDate = (state: BudgetState, date: Date): BudgetLedger => {
+const ensureCycleForDate = (state: BudgetState, date: Date): BudgetLedger | null => {
   const normalizedDate = normalizeDate(date);
-  while (normalizedDate.getTime() > state.cycles[state.cycles.length - 1].endDate.getTime()) {
+  while (
+    state.budgetLimit !== null &&
+    normalizedDate.getTime() > state.cycles[state.cycles.length - 1].endDate.getTime()
+  ) {
     const previous = state.cycles[state.cycles.length - 1];
     const start = addDays(previous.endDate, 1);
     const syntheticIndex = state.cycles.length + 1;
@@ -289,20 +296,22 @@ const ensureCycleForDate = (state: BudgetState, date: Date): BudgetLedger => {
     });
   }
 
-  const cycle =
-    state.cycles.find(
-      (item) =>
-        normalizedDate.getTime() >= item.startDate.getTime() &&
-        normalizedDate.getTime() <= item.endDate.getTime()
-    ) ?? state.cycles[state.cycles.length - 1];
+  const cycle = state.cycles.find(
+    (item) =>
+      normalizedDate.getTime() >= item.startDate.getTime() &&
+      normalizedDate.getTime() <= item.endDate.getTime()
+  );
+  if (!cycle) return null;
 
   const existing = state.ledgers.get(cycle.id);
   if (existing) return existing;
 
+  const budgetLimit = cycle.budgetLimit ?? state.budgetLimit;
+  if (budgetLimit === null) return null;
   const cycleDays = getCalendarDaySpanInclusive(cycle.startDate, cycle.endDate);
   const ledger = {
     cycle,
-    budgetLimit: cycle.budgetLimit ?? state.budgetLimit,
+    budgetLimit,
     serviceCost: (state.monthlyServiceBase * cycleDays) / AVERAGE_MONTH_DAYS,
     laborCost: 0,
   };
@@ -329,7 +338,12 @@ const createBudgetState = (
   if (!hasBudget) return null;
 
   const state: BudgetState = {
-    budgetLimit: Math.max(0, constraint.cycleBudget ?? budgetLimits[budgetLimits.length - 1]?.budget ?? 0),
+    budgetLimit:
+      typeof constraint.cycleBudget === "number" &&
+      Number.isFinite(constraint.cycleBudget) &&
+      constraint.cycleBudget > 0
+        ? constraint.cycleBudget
+        : null,
     monthlyServiceBase: constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(planningContext.serviceExpenses),
     cycles: buildInitialCycles(planningContext, startDate),
     ledgers: new Map(),
@@ -341,7 +355,7 @@ const createBudgetState = (
       const date = parseDateKey(dateKey);
       const rate = getEffectiveRateForDate(slot.resourceId ?? "", date, catalog.resourceRates, catalog.resources);
       const ledger = ensureCycleForDate(state, date);
-      ledger.laborCost += Number(hours) * rate;
+      if (ledger) ledger.laborCost += Number(hours) * rate;
     });
   });
 
@@ -456,11 +470,13 @@ const buildCompactedSlot = (
       const rate = getEffectiveRateForDate(slot.resourceId, current, catalog.resourceRates, catalog.resources);
       if (rate > EPSILON) {
         const ledger = ensureCycleForDate(candidateBudgetState, current);
-        const remainingBudget = ledger.budgetLimit - ledger.serviceCost - ledger.laborCost;
-        availableHours = Math.min(availableHours, Math.max(0, remainingBudget / rate));
-        if (availableHours <= EPSILON) {
-          current = getNextWorkingDay(addDays(ledger.cycle.endDate, 1), slot.resourceId, catalog);
-          continue;
+        if (ledger) {
+          const remainingBudget = ledger.budgetLimit - ledger.serviceCost - ledger.laborCost;
+          availableHours = Math.min(availableHours, Math.max(0, remainingBudget / rate));
+          if (availableHours <= EPSILON) {
+            current = getNextWorkingDay(addDays(ledger.cycle.endDate, 1), slot.resourceId, catalog);
+            continue;
+          }
         }
       }
     }
@@ -471,7 +487,7 @@ const buildCompactedSlot = (
     if (candidateBudgetState && slot.resourceId) {
       const rate = getEffectiveRateForDate(slot.resourceId, current, catalog.resourceRates, catalog.resources);
       const ledger = ensureCycleForDate(candidateBudgetState, current);
-      ledger.laborCost += assignedHours * rate;
+      if (ledger) ledger.laborCost += assignedHours * rate;
     }
     remainingHours -= assignedHours;
     if (remainingHours > EPSILON) {

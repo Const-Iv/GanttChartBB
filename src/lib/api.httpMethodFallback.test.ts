@@ -167,6 +167,39 @@ describe("api method fallback", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/state?projectId=project-import&_method=PATCH");
   });
 
+  it("serializes project WIP policy through incremental autosave", async () => {
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      const requestBody = JSON.parse(String(init?.body));
+      return jsonResponse({
+        ok: true,
+        changeId: requestBody.write.changeId,
+        applied: true,
+        projectRevision: 9,
+        viewRevision: 2,
+      });
+    });
+
+    await saveProjectChanges({
+      project: {
+        name: "WIP policy",
+        startDate: new Date("2026-08-11T00:00:00.000Z"),
+        planningPolicy: {
+          activeBlockLimitPerResource: 6,
+          source: "period_replan",
+          sourceScenarioId: null,
+        },
+      },
+      changes: {},
+    } as ProjectChangesInput, "project-wip-policy");
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.project.planningPolicy).toEqual({
+      activeBlockLimitPerResource: 6,
+      source: "period_replan",
+      sourceScenarioId: null,
+    });
+  });
+
   it("sends full state save with persisted viewState payload", async () => {
     fetchMock.mockImplementationOnce(async (_url, init) => {
       const requestBody = JSON.parse(String(init?.body));

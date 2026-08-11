@@ -2,6 +2,7 @@
 
 import { Loader2, Pin, Trash2 } from "lucide-react";
 import { startTransition, useCallback, useMemo, useRef, useState, type MouseEventHandler } from "react";
+import { createPortal } from "react-dom";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
@@ -599,7 +600,7 @@ export default function SavedStatesDialogController({
         <span>Загрузить</span>
       </button>
 
-      {saveDialogOpen && (
+      {saveDialogOpen && createPortal(
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
           <div
             className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
@@ -664,10 +665,11 @@ export default function SavedStatesDialogController({
               {renderCatalog("save")}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {loadDialogOpen && (
+      {loadDialogOpen && createPortal(
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
           <div
             className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
@@ -709,10 +711,11 @@ export default function SavedStatesDialogController({
             {renderDateFilter("Фильтр загрузки по дате")}
             {renderCatalog("load")}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {pendingLoadAction && (
+      {pendingLoadAction && createPortal(
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40" data-testid="pending-load-dialog">
           <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between">
@@ -776,10 +779,11 @@ export default function SavedStatesDialogController({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {savedStateBoundaryPrompt && (
+      {savedStateBoundaryPrompt && createPortal(
         <div className="fixed inset-0 z-[2100] flex items-center justify-center bg-black/45">
           <div
             role="dialog"
@@ -880,7 +884,8 @@ export default function SavedStatesDialogController({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

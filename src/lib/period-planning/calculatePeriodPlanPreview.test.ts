@@ -5,7 +5,11 @@ import {
   calculatePeriodPlanScenarioSchedule,
   PERIOD_PLANNING_ITERATIVE_OPTIMIZATION_LINE_LIMIT,
 } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
-import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
+import {
+  calculatePeriodPlanPreview,
+  hasPeriodPlanningMoneyDeficit,
+  roundPeriodPlanningMoney,
+} from "@/lib/period-planning/calculatePeriodPlanPreview";
 import { adaptProjectSliceToScenarioInput } from "@/lib/period-planning/projectSliceAdapter";
 import type { PeriodPlanningRequest } from "@/lib/period-planning/types";
 import type { ProjectSnapshot, Task } from "@/lib/types";
@@ -100,6 +104,17 @@ const fittingBudgetRequest: PeriodPlanningRequest = {
 };
 
 describe("period planning preview and apply adapter", () => {
+  it("does not treat a sub-cent floating point remainder as a budget deficit", () => {
+    expect(roundPeriodPlanningMoney(-0.004)).toBe(-0);
+    expect(hasPeriodPlanningMoneyDeficit(-0.004)).toBe(false);
+    expect(hasPeriodPlanningMoneyDeficit(-0.005)).toBe(true);
+    expect(roundPeriodPlanningMoney(10.075)).toBe(10.08);
+    expect(roundPeriodPlanningMoney(-10.075)).toBe(-10.08);
+    expect(hasPeriodPlanningMoneyDeficit(Number.NaN)).toBe(true);
+    expect(hasPeriodPlanningMoneyDeficit(Number.NEGATIVE_INFINITY)).toBe(true);
+    expect(roundPeriodPlanningMoney(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+  });
+
   it("builds preview through shared scenario seam while treating the period budget as a scheduling constraint", () => {
     const base = snapshot();
     base.tasksData[0] = {
@@ -108,7 +123,7 @@ describe("period planning preview and apply adapter", () => {
     };
     const preview = calculatePeriodPlanPreview({ snapshot: base, request });
 
-    expect(preview.newDeadline).toBeTruthy();
+    expect(preview.newDeadline).toBe("2026-05-26");
     expect(preview.budgetDiagnostics[0]).toMatchObject({
       id: "limit-1",
       budgetLimit: 100,
@@ -116,29 +131,30 @@ describe("period planning preview and apply adapter", () => {
     expect(preview.budgetDiagnostics[0].totalCost).toBeLessThanOrEqual(100);
     expect(preview.budgetDiagnostics[0].remainingBudget).toBeGreaterThanOrEqual(0);
     expect(preview.taskChanges[0].previousEndDate).toBe("2026-05-27");
-    expect(preview.taskChanges[0].nextEndDate).not.toBe("2026-05-19");
-    expect(preview.taskChanges[0].nextEndDate).toBeTruthy();
+    expect(preview.taskChanges[0].nextEndDate).toBe("2026-05-26");
     expect(preview.deadlineExplanation).toMatchObject({
-      status: "extended",
+      status: "shortened",
       oldDeadline: "2026-05-27",
-      movedEarlierCount: 0,
-      movedLaterCount: 1,
+      newDeadline: "2026-05-26",
+      movedEarlierCount: 1,
+      movedLaterCount: 0,
       unchangedCount: 0,
       recalculatedTaskCount: 1,
     });
-    expect(preview.deadlineExplanation.topDelayedTasks[0]).toMatchObject({
+    expect(preview.deadlineExplanation.topEarlierTasks[0]).toMatchObject({
       taskId: "task-1",
       previousEndDate: "2026-05-27",
+      nextEndDate: "2026-05-26",
       scope: "full",
       taskStatus: "todo",
       workHours: 16,
       dependencyCount: 0,
       resourceName: "Ivan Ivanov",
     });
-    expect(preview.deadlineExplanation.topDelayedTasks[0].explanation).toContain(
+    expect(preview.deadlineExplanation.topEarlierTasks[0].explanation).toContain(
       "Задача была полностью свободна для пересчета"
     );
-    expect(preview.deadlineExplanation.topDelayedTasks[0].explanation).toContain(
+    expect(preview.deadlineExplanation.topEarlierTasks[0].explanation).toContain(
       "Старые даты используются только как база сравнения"
     );
     expect(preview.deadlineExplanation.deadlineHolderTasks[0]).toMatchObject({
@@ -151,8 +167,8 @@ describe("period planning preview and apply adapter", () => {
         expect.objectContaining({
           id: "deadline",
           label: "Дедлайн",
-          status: "warning",
-          detail: expect.stringContaining("стал позже"),
+          status: "ok",
+          detail: expect.stringContaining("стал раньше"),
         }),
         expect.objectContaining({
           id: "budget",
@@ -175,6 +191,138 @@ describe("period planning preview and apply adapter", () => {
     expect(preview.applyAllowed).toBe(true);
     expect(preview.applyBlockedReason).toBeNull();
     expect(preview.application?.changedTaskIds).toEqual(["task-1"]);
+  });
+
+  it("uses draft WIP without requiring a period budget", () => {
+    const base = {
+      ...snapshot(),
+      planningPolicy: {
+        activeBlockLimitPerResource: 3,
+        source: "scenario" as const,
+        sourceScenarioId: "scenario-3",
+      },
+    };
+    const calculation = calculatePeriodPlanScenarioSchedule({
+      snapshot: base,
+      request: {
+        ...request,
+        budgetRows: [],
+        activeBlockLimitPerResource: 6,
+      } as PeriodPlanningRequest,
+    }) as ReturnType<typeof calculatePeriodPlanScenarioSchedule> & {
+      activeBlockLimitPerResource?: number;
+    };
+
+    expect(calculation.result?.schedule.slots).toHaveLength(1);
+    expect(calculation.activeBlockLimitPerResource).toBe(6);
+  });
+
+  it("keeps draft WIP isolated until the preview snapshot is applied", () => {
+    const base = {
+      ...snapshot(),
+      planningPolicy: {
+        activeBlockLimitPerResource: 3,
+        source: "scenario" as const,
+        sourceScenarioId: "scenario-3",
+      },
+    };
+
+    const preview = calculatePeriodPlanPreview({
+      snapshot: base,
+      request: {
+        ...fittingBudgetRequest,
+        activeBlockLimitPerResource: 6,
+      },
+    });
+
+    expect(base.planningPolicy).toEqual({
+      activeBlockLimitPerResource: 3,
+      source: "scenario",
+      sourceScenarioId: "scenario-3",
+    });
+    expect(preview.applyAllowed).toBe(true);
+    expect(preview.application?.afterProjectState.planningPolicy).toEqual({
+      activeBlockLimitPerResource: 6,
+      source: "period_replan",
+      sourceScenarioId: null,
+    });
+  });
+
+  it("isolates the marginal deadline effect of one availability draft", () => {
+    const preview = calculatePeriodPlanPreview({
+      snapshot: snapshot(),
+      request: {
+        ...request,
+        budgetRows: [],
+        availabilityDrafts: [{
+          id: "vacation-1",
+          resourceId: "res-1",
+          startDate: "2026-05-18",
+          endDate: "2026-05-18",
+          type: "vacation",
+          description: "Отпуск Ivan Ivanov",
+        }],
+      },
+    }) as ReturnType<typeof calculatePeriodPlanPreview> & {
+      causalAnalysis?: {
+        changedInputs: Array<{ id: string; kind: string; label: string }>;
+        baseline: { deadline: string | null; plannedCost: number | null };
+        proposal: { deadline: string | null; plannedCost: number | null };
+        marginalEffects: Array<{ inputId: string; deadlineDeltaDays: number | null; plannedCostDelta: number | null }>;
+        interactionEffect: { deadlineDeltaDays: number | null; plannedCostDelta: number | null };
+        summary: string;
+      };
+    };
+
+    expect(preview.causalAnalysis?.changedInputs).toEqual([
+      expect.objectContaining({
+        id: "availability:vacation-1",
+        kind: "availability",
+        label: expect.stringContaining("Отпуск Ivan Ivanov"),
+      }),
+    ]);
+    expect(preview.causalAnalysis?.baseline.deadline).toBe("2026-05-19");
+    expect(preview.causalAnalysis?.proposal.deadline).toBe("2026-05-20");
+    expect(preview.causalAnalysis?.marginalEffects).toEqual([
+      expect.objectContaining({
+        inputId: "availability:vacation-1",
+        deadlineDeltaDays: 1,
+        plannedCostDelta: 0,
+      }),
+    ]);
+    expect(preview.causalAnalysis?.interactionEffect).toEqual({
+      deadlineDeltaDays: 0,
+      plannedCostDelta: 0,
+    });
+    expect(preview.causalAnalysis?.summary).toContain("Отпуск Ivan Ivanov");
+    expect(preview.causalAnalysis?.summary).toContain("+1");
+    expect(preview.causalAnalysis?.summary).not.toContain("дн..");
+  });
+
+  it("reports zero causal effect for a no-op period preview", () => {
+    const preview = calculatePeriodPlanPreview({
+      snapshot: snapshot(),
+      request: {
+        ...request,
+        budgetRows: [],
+        availabilityDrafts: [],
+      },
+    }) as ReturnType<typeof calculatePeriodPlanPreview> & {
+      causalAnalysis?: {
+        changedInputs: unknown[];
+        marginalEffects: unknown[];
+        interactionEffect: { deadlineDeltaDays: number | null; plannedCostDelta: number | null };
+        summary: string;
+      };
+    };
+
+    expect(preview.causalAnalysis?.changedInputs).toEqual([]);
+    expect(preview.causalAnalysis?.marginalEffects).toEqual([]);
+    expect(preview.causalAnalysis?.interactionEffect).toEqual({
+      deadlineDeltaDays: 0,
+      plannedCostDelta: 0,
+    });
+    expect(preview.causalAnalysis?.summary).toContain("Изменённых period-входов нет");
   });
 
   it("blocks large zero-budget previews while making large-slice audit explicit", () => {

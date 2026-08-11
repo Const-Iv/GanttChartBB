@@ -15,6 +15,7 @@ import {
   GripVertical,
   Filter,
   Save,
+  ArrowLeft,
 } from "lucide-react";
 import {
   useState,
@@ -253,6 +254,10 @@ import {
   SCENARIO_MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE,
   SCENARIO_MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE,
 } from "@/lib/scenarios/scenarioSchedulingOrder";
+import {
+  createProjectPlanningPolicyFromScenario,
+  normalizeProjectPlanningPolicy,
+} from "@/lib/projectPlanningPolicy";
 import ProjectsList from "@/app/_components/ProjectsList";
 import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
@@ -261,6 +266,8 @@ import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
 import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
+import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
+import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
 import PmKpiPanel from "@/app/_components/PmKpiPanel";
 import PmPlanGovernancePanel from "@/app/_components/PmPlanGovernancePanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
@@ -394,6 +401,7 @@ import {
   getReportingPeriodsForYear,
   resolveReportingDateInfo,
   resolveReportingPeriodByIdOrDate,
+  toLocalReportingDate,
 } from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
@@ -409,9 +417,11 @@ import {
   formatMetricPointDelta,
 } from "@/lib/metrics/metricFormatters";
 import {
+  alignDateRangeOnBoundaryChange,
   findEffectiveEntry,
   getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
+  type DateRangeBoundary,
 } from "@/lib/dateUtils";
 import {
   buildTableMultiFilterOptions,
@@ -1060,11 +1070,13 @@ const WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE =
 const serializeProjectAutosaveBaseline = (
   name: string,
   startDate: Date | null,
+  planningPolicy: ProjectSnapshot["planningPolicy"],
   viewState: PersistedProjectViewState | null
 ) =>
   JSON.stringify({
     name,
     startDate: startDate instanceof Date ? startDate.toISOString() : null,
+    planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
     viewState,
   });
 const hasQueuedEntityChanges = (changes: ProjectChangesInput["changes"]) =>
@@ -1077,6 +1089,8 @@ const hasQueuedEntityChanges = (changes: ProjectChangesInput["changes"]) =>
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
 const normalizeDate = normalizeToLocalMidnight;
+const toReportingUiDate = (value: Date): Date =>
+  toLocalReportingDate(value) ?? normalizeDate(new Date(value));
 
 const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
 
@@ -1630,6 +1644,7 @@ function ProjectApp() {
     tasksData,
     projectStartDate,
     projectName,
+    planningPolicy,
   } = workspaceStore.domain;
 
   const groupsRef = useRef(groups);
@@ -1710,6 +1725,17 @@ function ProjectApp() {
   const setProjectName = useCallback((value: React.SetStateAction<string>) => {
     updateWorkspaceDomainField("projectName", value);
   }, [updateWorkspaceDomainField]);
+  const setPlanningPolicy = useCallback(
+    (value: React.SetStateAction<NonNullable<ProjectSnapshot["planningPolicy"]>>) => {
+      updateWorkspaceDomain((previous) => ({
+        ...previous,
+        planningPolicy: normalizeProjectPlanningPolicy(
+          resolveStateAction(value, normalizeProjectPlanningPolicy(previous.planningPolicy))
+        ),
+      }));
+    },
+    [resolveStateAction, updateWorkspaceDomain]
+  );
 
   const setEditingScenario = useCallback((value: React.SetStateAction<Scenario | null>) => {
     updateWorkspaceScenarioField("editingScenario", value);
@@ -1798,7 +1824,11 @@ function ProjectApp() {
   }>>([]);
   const projectRevisionRef = useRef(0);
   const viewRevisionRef = useRef(0);
-  const prevProjectMetaRef = useRef<{ name: string; startDate: string | null } | null>(null);
+  const prevProjectMetaRef = useRef<{
+    name: string;
+    startDate: string | null;
+    planningPolicy: string;
+  } | null>(null);
   const prevProjectViewStateRef = useRef<string | null>(null);
   const previousEntitiesRef = useRef({
     tasks: new Map<string, string>(),
@@ -1835,6 +1865,17 @@ function ProjectApp() {
   const [selectedPlanBaseline, setSelectedPlanBaseline] = useState<ProjectSnapshot | null>(null);
   const [planBaselineError, setPlanBaselineError] = useState<string | null>(null);
   const [planBaselineLoading, setPlanBaselineLoading] = useState(false);
+  const [periodPlanningGanttComparison, setPeriodPlanningGanttComparison] = useState<PeriodPlanningGanttComparison | null>(null);
+  const [showPeriodPlanningComparison, setShowPeriodPlanningComparison] = useState(false);
+  const [periodPlanningComparisonSession, setPeriodPlanningComparisonSession] = useState<{
+    projectId: string;
+    rangeLabel: string;
+  } | null>(null);
+  const [periodPlanningPreviewParked, setPeriodPlanningPreviewParked] = useState(false);
+  const periodPlanningTaskDeltaById = useMemo(
+    () => new Map(periodPlanningGanttComparison?.taskDeltas.map((delta) => [delta.taskId, delta]) ?? []),
+    [periodPlanningGanttComparison]
+  );
 
   const {
     activeTab,
@@ -1884,6 +1925,46 @@ function ProjectApp() {
       updateWorkspaceViewField("activeTab", value);
     });
   }, [startViewTransition, updateWorkspaceViewField]);
+  const handlePeriodPlanningGanttComparisonReady = useCallback((comparison: PeriodPlanningGanttComparison | null) => {
+    setPeriodPlanningGanttComparison(comparison);
+    if (!comparison) setShowPeriodPlanningComparison(false);
+  }, []);
+  const handleOpenPeriodPlanningGanttComparison = useCallback((comparison: PeriodPlanningGanttComparison) => {
+    if (
+      comparison.taskDeltas.length === 0 ||
+      comparison.sourceProjectRevision !== projectRevisionRef.current
+    ) return;
+    setPeriodPlanningGanttComparison(comparison);
+    setShowPeriodPlanningComparison(true);
+    setPeriodPlanningComparisonSession({ projectId: projectId ?? "", rangeLabel: comparison.rangeLabel });
+    setPeriodPlanningPreviewParked(true);
+    setActiveTab("gantt");
+  }, [projectId, setActiveTab]);
+  const handlePeriodPlanningComparisonSessionChange = useCallback((session: { rangeLabel: string } | null) => {
+    if (session) {
+      setPeriodPlanningComparisonSession({ projectId: projectId ?? "", rangeLabel: session.rangeLabel });
+      setPeriodPlanningPreviewParked(true);
+      return;
+    }
+    setPeriodPlanningComparisonSession(null);
+    setPeriodPlanningPreviewParked(false);
+  }, [projectId]);
+  const handleReturnToPeriodPlanningPreview = useCallback(() => {
+    setActiveTab("planning");
+  }, [setActiveTab]);
+  useEffect(() => {
+    setPeriodPlanningGanttComparison(null);
+    const draftSession = readPeriodPlanningComparisonDraftSession(projectId ?? "");
+    if (draftSession) {
+      setPeriodPlanningComparisonSession(draftSession);
+      setPeriodPlanningPreviewParked(true);
+      setShowPeriodPlanningComparison(true);
+      return;
+    }
+    setPeriodPlanningPreviewParked(false);
+    setPeriodPlanningComparisonSession(null);
+    setShowPeriodPlanningComparison(false);
+  }, [projectId]);
   const setDictTab = useCallback((value: React.SetStateAction<DictTab>) => {
     updateWorkspaceViewField("dictTab", value);
   }, [updateWorkspaceViewField]);
@@ -2698,7 +2779,12 @@ function ProjectApp() {
         activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
       };
       const persistedViewState = serializeWorkspaceViewState(hydratedViewForStore, loadedProjectStartDate);
-      return serializeProjectAutosaveBaseline(snapshot.projectName, loadedProjectStartDate, persistedViewState);
+      return serializeProjectAutosaveBaseline(
+        snapshot.projectName,
+        loadedProjectStartDate,
+        snapshot.planningPolicy,
+        persistedViewState
+      );
     },
     [requestedProjectTab]
   );
@@ -2725,6 +2811,7 @@ function ProjectApp() {
     weeklyProfile: cloneWeeklyProfile(weeklyProfile),
     weeklyReportHistory: cloneWeeklyReportHistory(weeklyReportHistory),
     weeklyReportLineConfig: cloneWeeklyReportLineConfig(weeklyReportLineConfig),
+    planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
     projectStartDate: new Date(projectStartDate),
     projectName,
     reportingTimezone: DEFAULT_PROJECT_REPORTING_TIMEZONE,
@@ -2747,6 +2834,7 @@ function ProjectApp() {
     weeklyProfile,
     weeklyReportHistory,
     weeklyReportLineConfig,
+    planningPolicy,
     projectStartDate,
     projectName,
   ]);
@@ -2826,6 +2914,7 @@ function ProjectApp() {
         savedProjectPayloadRef.current = serializeProjectAutosaveBaseline(
           savedProject.name,
           savedProject.startDate,
+          savedProject.planningPolicy,
           savedProject.viewState ?? null
         );
       }
@@ -2916,7 +3005,12 @@ function ProjectApp() {
   const queueProjectMetaSave = useCallback(() => {
     if (!autosaveEnabledRef.current) return;
     const nextViewState = createPersistedViewStateRef.current();
-    const nextProjectPayloadSignature = serializeProjectAutosaveBaseline(projectName, projectStartDate, nextViewState);
+    const nextProjectPayloadSignature = serializeProjectAutosaveBaseline(
+      projectName,
+      projectStartDate,
+      planningPolicy,
+      nextViewState
+    );
     const pendingChanges = pendingChangesRef.current;
     const hasPendingEntityChanges = pendingChanges ? hasQueuedEntityChanges(pendingChanges.payload.changes) : false;
     const canSkipCurrentProjectMeta = !pendingChanges || pendingChanges.projectId === projectId;
@@ -2950,6 +3044,7 @@ function ProjectApp() {
           project: {
             name: projectName,
             startDate: projectStartDate,
+            planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
             viewState: nextViewState,
           },
           changes: {},
@@ -2960,13 +3055,14 @@ function ProjectApp() {
       pendingChangesRef.current.payload.project = {
         name: projectName,
         startDate: projectStartDate,
+        planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
         viewState: nextViewState,
       };
     }
     setWorkspaceSaveStatus("dirty");
     setWorkspaceSaveError(null);
     scheduleFlush();
-  }, [projectId, projectName, projectStartDate, scheduleFlush]);
+  }, [planningPolicy, projectId, projectName, projectStartDate, scheduleFlush]);
 
   const appendEntityChanges = useCallback(
     (
@@ -2991,13 +3087,21 @@ function ProjectApp() {
               baseProjectRevision: projectRevisionRef.current,
               baseViewRevision: viewRevisionRef.current,
             },
-            project: { name: projectName, startDate: projectStartDate },
+            project: {
+              name: projectName,
+              startDate: projectStartDate,
+              planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
+            },
             changes: {},
           },
           attempts: 0,
         };
       } else {
-        pendingChangesRef.current.payload.project = { name: projectName, startDate: projectStartDate };
+        pendingChangesRef.current.payload.project = {
+          name: projectName,
+          startDate: projectStartDate,
+          planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
+        };
       }
       const pendingPayloadChanges = pendingChangesRef.current.payload.changes as Record<
         string,
@@ -3021,7 +3125,7 @@ function ProjectApp() {
       setWorkspaceSaveError(null);
       scheduleFlush();
     },
-    [projectId, projectName, projectStartDate, scheduleFlush]
+    [planningPolicy, projectId, projectName, projectStartDate, scheduleFlush]
   );
 
   const flushPendingChangesOnTeardown = useCallback(() => {
@@ -3159,6 +3263,7 @@ function ProjectApp() {
       weeklyReportHistory: weeklyReportHistoryNext,
       weeklyReportLineConfig: weeklyReportLineConfigNext,
       importHistory: importHistoryNext,
+      planningPolicy: normalizeProjectPlanningPolicy(snapshot.planningPolicy),
       reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
     };
   }, [defaultNicknameByKey]);
@@ -3221,6 +3326,7 @@ function ProjectApp() {
       weeklyProfile: cloneWeeklyProfile(normalizedSnapshot.weeklyProfile),
       weeklyReportHistory: cloneWeeklyReportHistory(normalizedSnapshot.weeklyReportHistory || []),
       weeklyReportLineConfig: cloneWeeklyReportLineConfig(normalizedSnapshot.weeklyReportLineConfig || []),
+      planningPolicy: normalizeProjectPlanningPolicy(normalizedSnapshot.planningPolicy),
       projectStartDate: new Date(normalizedSnapshot.projectStartDate),
       projectName: normalizedSnapshot.projectName,
     };
@@ -3241,6 +3347,7 @@ function ProjectApp() {
       prevProjectMetaRef.current = {
         name: hydratedDomain.projectName,
         startDate: hydratedDomain.projectStartDate.toISOString(),
+        planningPolicy: JSON.stringify(normalizeProjectPlanningPolicy(hydratedDomain.planningPolicy)),
       };
       setWorkspaceSaveStatus("saved");
       setWorkspaceSaveError(null);
@@ -3277,10 +3384,16 @@ function ProjectApp() {
       prevProjectMetaRef.current = {
         name: hydratedDomain.projectName,
         startDate: hydratedDomain.projectStartDate.toISOString(),
+        planningPolicy: JSON.stringify(normalizeProjectPlanningPolicy(hydratedDomain.planningPolicy)),
       };
       prevProjectViewStateRef.current = JSON.stringify(persistedViewState);
       savedProjectPayloadRef.current = options?.seedRemoteBaseline
-        ? serializeProjectAutosaveBaseline(hydratedDomain.projectName, hydratedDomain.projectStartDate, persistedViewState)
+        ? serializeProjectAutosaveBaseline(
+            hydratedDomain.projectName,
+            hydratedDomain.projectStartDate,
+            hydratedDomain.planningPolicy,
+            persistedViewState
+          )
         : null;
       setGanttGroupFilterDraftIds([...hydratedView.ganttGroupFilterIds]);
       setGanttGroupFilterDraftImplicitAll(hydratedView.ganttGroupFilterImplicitAll);
@@ -3577,13 +3690,23 @@ function ProjectApp() {
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
     const startDate = projectStartDate.toISOString();
+    const planningPolicySignature = JSON.stringify(normalizeProjectPlanningPolicy(planningPolicy));
     const previous = prevProjectMetaRef.current;
-    if (!previous || previous.name !== projectName || previous.startDate !== startDate) {
-      prevProjectMetaRef.current = { name: projectName, startDate };
+    if (
+      !previous ||
+      previous.name !== projectName ||
+      previous.startDate !== startDate ||
+      previous.planningPolicy !== planningPolicySignature
+    ) {
+      prevProjectMetaRef.current = {
+        name: projectName,
+        startDate,
+        planningPolicy: planningPolicySignature,
+      };
       if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
-  }, [isStateReady, projectName, projectStartDate, queueProjectMetaSave]);
+  }, [isStateReady, planningPolicy, projectName, projectStartDate, queueProjectMetaSave]);
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
@@ -6311,6 +6434,10 @@ function ProjectApp() {
     // Заменяем все задачи на новые из сценария (а не добавляем к существующим)
     const tasksNext = newTasks;
     const assignmentsNext = newAssignments;
+    const scenarioProjectPlanningPolicy = createProjectPlanningPolicyFromScenario({
+      scenarioId: scenario.id,
+      planningConstraint: scenario.planningConstraint ?? null,
+    });
 
     const scenarioSnapshot: ProjectSnapshot = {
       tasksData: tasksNext,
@@ -6330,6 +6457,7 @@ function ProjectApp() {
       weeklyProfile,
       weeklyReportHistory,
       weeklyReportLineConfig,
+      planningPolicy: scenarioProjectPlanningPolicy,
       projectStartDate: convertedProjectStartDate,
       projectName,
     };
@@ -6366,6 +6494,7 @@ function ProjectApp() {
     setGroups(groupsNext);
     setTasksData(tasksNext);
     setAssignments(assignmentsNext);
+    setPlanningPolicy(scenarioProjectPlanningPolicy);
     setProjectStartDate(convertedProjectStartDate);
     setActiveTab("gantt");
     setScenarioError(null);
@@ -9138,6 +9267,25 @@ function ProjectApp() {
     () => timelineTasks.slice(0, ganttFlatRowRenderLimit),
     [ganttFlatRowRenderLimit, timelineTasks]
   );
+  const renderedGanttTaskIds = useMemo(() => {
+    if (ganttPresentationMode === "flat") {
+      return new Set(renderedTimelineTasks.map((task) => task.id));
+    }
+    const ids = new Set<string>();
+    const appendTask = (task: Task) => {
+      ids.add(task.id);
+      (renderedChildrenByParentId.get(task.id) ?? []).forEach(appendTask);
+    };
+    renderedRootTasksByGroupId.forEach((rootTasks) => rootTasks.forEach(appendTask));
+    return ids;
+  }, [ganttPresentationMode, renderedChildrenByParentId, renderedRootTasksByGroupId, renderedTimelineTasks]);
+  const periodPlanningVisibleDeltaCount = useMemo(
+    () => periodPlanningGanttComparison?.taskDeltas.reduce(
+      (count, delta) => count + (renderedGanttTaskIds.has(delta.taskId) ? 1 : 0),
+      0
+    ) ?? 0,
+    [periodPlanningGanttComparison, renderedGanttTaskIds]
+  );
   const ganttFlatHasMoreRows = renderedTimelineTasks.length < timelineTasks.length;
 
   useEffect(() => {
@@ -11409,6 +11557,27 @@ function ProjectApp() {
     updateResourceCalendar(resourceId, { exceptions: nextExceptions });
   };
 
+  const updateCalendarExceptionDate = (
+    resourceId: string,
+    exceptionId: string,
+    boundary: DateRangeBoundary,
+    value: Date,
+  ) => {
+    const calendar = getResourceCalendar(resourceId, new Date());
+    const exception = calendar.exceptions.find(item => item.id === exceptionId);
+    if (!exception) return;
+    const next = alignDateRangeOnBoundaryChange(
+      { start: exception.startDate, end: exception.endDate },
+      boundary,
+      value,
+    );
+    if (!next.start || !next.end) return;
+    updateCalendarException(resourceId, exceptionId, {
+      startDate: next.start,
+      endDate: next.end,
+    });
+  };
+
   const deleteCalendarException = (resourceId: string, exceptionId: string) => {
     const calendar = getResourceCalendar(resourceId, new Date());
     updateResourceCalendar(resourceId, {
@@ -12254,6 +12423,17 @@ function ProjectApp() {
     setAllTopLevelEpicsCollapsed(false);
   };
 
+  const revealPeriodPlanningComparisonRows = () => {
+    setGanttGroupFilterImplicitAll(true);
+    setGanttResourceFilterImplicitAll(true);
+    setTaskViewShowCompleted(true);
+    setCollapseLastWeek(false);
+    setCollapseOlderPeriod(false);
+    expandAllGroupsAndEpics();
+    setGanttGroupedRowRenderLimit(Number.MAX_SAFE_INTEGER);
+    setGanttFlatRowRenderLimit(Number.MAX_SAFE_INTEGER);
+  };
+
   // Добавление новой группы
   const addGroup = () => {
     const newGroup: Group = {
@@ -12491,16 +12671,25 @@ function ProjectApp() {
 
   // Вычисляем общую длительность проекта для корректного отображения
   const totalProjectDays = useMemo(() => {
-    if (tasks.length === 0) return TOTAL_DAYS;
-    const maxEndDate = Math.max(
-      ...tasks.map(t => (t.earlyFinish ? t.earlyFinish.getTime() : t.startDate.getTime() + t.duration * DAY_MS))
-    );
+    const taskEndTimes = tasks.map(t => (
+      t.earlyFinish ? t.earlyFinish.getTime() : t.startDate.getTime() + t.duration * DAY_MS
+    ));
+    const comparisonDateTimes = showPeriodPlanningComparison
+      ? periodPlanningGanttComparison?.taskDeltas.flatMap((delta) => [
+          delta.baselineStartDate,
+          delta.baselineEndDate,
+          delta.candidateStartDate,
+          delta.candidateEndDate,
+        ]).filter((value): value is string => Boolean(value)).map((value) => parseDateKey(value).getTime()) ?? []
+      : [];
+    if (taskEndTimes.length === 0 && comparisonDateTimes.length === 0) return TOTAL_DAYS;
+    const maxEndDate = Math.max(...taskEndTimes, ...comparisonDateTimes);
     const days = Math.max(
       0,
       getCalendarDaySpanInclusive(projectStartDate, new Date(maxEndDate)) - 1
     );
     return Math.max(days + 2, TOTAL_DAYS); // +2 дня запаса
-  }, [tasks, projectStartDate]);
+  }, [periodPlanningGanttComparison, projectStartDate, showPeriodPlanningComparison, tasks]);
 
   const timelineScalePeriodsForPositions = useMemo(() => {
     if (ganttTimelineScale === "day") return [];
@@ -12538,8 +12727,8 @@ function ProjectApp() {
     if (ganttTimelineScale !== "day") {
       const mapping = new Array(totalProjectDays).fill(0);
       timelineScalePeriodsForPositions.forEach((period, columnIndex) => {
-        const startIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.startDate))));
-        const endIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.endDate))));
+        const startIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(toReportingUiDate(period.startDate))));
+        const endIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(toReportingUiDate(period.endDate))));
         for (let dayIndex = startIndex; dayIndex <= endIndex; dayIndex += 1) {
           mapping[dayIndex] = columnIndex;
         }
@@ -13878,14 +14067,20 @@ function ProjectApp() {
     setTeamDatePickerOpen(target);
   };
 
+  const applyTeamIntervalDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
+    const next = alignDateRangeOnBoundaryChange(
+      { start: teamIntervalStart, end: teamIntervalEnd },
+      boundary,
+      value,
+    );
+    setTeamIntervalStart(next.start);
+    setTeamIntervalEnd(next.end);
+  };
+
   const selectTeamIntervalDate = (newDate: Date) => {
     if (!teamDatePickerOpen) return;
     setTeamIntervalPresetNotice(null);
-    if (teamDatePickerOpen === "start") {
-      setTeamIntervalStart(newDate);
-    } else {
-      setTeamIntervalEnd(newDate);
-    }
+    applyTeamIntervalDateRangeBoundary(teamDatePickerOpen, newDate);
     setTeamDatePickerOpen(null);
   };
 
@@ -13917,13 +14112,19 @@ function ProjectApp() {
     setAnalyticsDatePickerOpen(target);
   };
 
+  const applyAnalyticsIntervalDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
+    const next = alignDateRangeOnBoundaryChange(
+      { start: analyticsIntervalStart, end: analyticsIntervalEnd },
+      boundary,
+      value,
+    );
+    setAnalyticsIntervalStart(next.start);
+    setAnalyticsIntervalEnd(next.end);
+  };
+
   const selectAnalyticsIntervalDate = (newDate: Date) => {
     if (!analyticsDatePickerOpen) return;
-    if (analyticsDatePickerOpen === "start") {
-      setAnalyticsIntervalStart(newDate);
-    } else {
-      setAnalyticsIntervalEnd(newDate);
-    }
+    applyAnalyticsIntervalDateRangeBoundary(analyticsDatePickerOpen, newDate);
     setAnalyticsIntervalIsDefault(false);
     setCalendarDate(newDate);
     setAnalyticsDatePickerOpen(null);
@@ -15114,6 +15315,19 @@ function ProjectApp() {
   const paymentReconciliationReportingKind =
     paymentReconciliationReportingKindByMode[paymentReconciliationPeriodMode] ?? null;
 
+  const applyPaymentReconciliationDateRangeBoundary = (
+    boundary: DateRangeBoundary,
+    value: Date | null,
+  ) => {
+    const next = alignDateRangeOnBoundaryChange(
+      { start: paymentReconciliationStartDate, end: paymentReconciliationEndDate },
+      boundary,
+      value,
+    );
+    setPaymentReconciliationStartDate(next.start);
+    setPaymentReconciliationEndDate(next.end);
+  };
+
   const handlePaymentReconciliationPeriodModeChange = (mode: PaymentReconciliationPeriodMode) => {
     setPaymentReconciliationPeriodMode(mode);
 
@@ -15200,8 +15414,8 @@ function ProjectApp() {
 
     if (selectedPaymentReconciliationReportingPeriod) {
       return {
-        startDate: normalizeDate(selectedPaymentReconciliationReportingPeriod.startDate),
-        endDate: normalizeDate(selectedPaymentReconciliationReportingPeriod.endDate),
+        startDate: toReportingUiDate(selectedPaymentReconciliationReportingPeriod.startDate),
+        endDate: toReportingUiDate(selectedPaymentReconciliationReportingPeriod.endDate),
       };
     }
 
@@ -15230,8 +15444,8 @@ function ProjectApp() {
       period.kind === "week"
         ? resolveReportingDateInfo(period.startDate)?.weekCode
         : period.label;
-    return `${code || period.label}: ${formatShortDateWithYear(period.startDate)} — ${formatShortDateWithYear(
-      period.endDate
+    return `${code || period.label}: ${formatShortDateWithYear(toReportingUiDate(period.startDate))} — ${formatShortDateWithYear(
+      toReportingUiDate(period.endDate)
     )}`;
   };
 
@@ -15295,8 +15509,8 @@ function ProjectApp() {
   const isPeriodInAnalyticsRange = useCallback((period: ReportingPeriod) => {
     const start = analyticsIntervalStart ? normalizeDate(analyticsIntervalStart) : null;
     const end = analyticsIntervalEnd ? normalizeDate(analyticsIntervalEnd) : null;
-    const periodStart = normalizeDate(new Date(period.startDate));
-    const periodEnd = normalizeDate(new Date(period.endDate));
+    const periodStart = toReportingUiDate(period.startDate);
+    const periodEnd = toReportingUiDate(period.endDate);
     if (start && periodEnd < start) return false;
     if (end && periodStart > end) return false;
     return true;
@@ -15309,11 +15523,13 @@ function ProjectApp() {
       let planHours = 0;
       let planCost = 0;
       const planBoundary = lastActualDate ? normalizeDate(lastActualDate).getTime() : null;
+      const periodStart = toReportingUiDate(period.startDate);
+      const periodEnd = toReportingUiDate(period.endDate);
 
       resourceIds.forEach(resourceId => {
         const actualEntries = resourceActualEntries.get(resourceId) || [];
         actualEntries.forEach(entry => {
-          if (isDateInRange(entry.date, period.startDate, period.endDate)) {
+          if (isDateInRange(entry.date, periodStart, periodEnd)) {
             actualHours += entry.hours;
             actualCost += entry.cost;
           }
@@ -15321,7 +15537,7 @@ function ProjectApp() {
 
         const plannedEntries = resourcePlannedEntries.get(resourceId) || [];
         plannedEntries.forEach(entry => {
-          if (!isDateInRange(entry.date, period.startDate, period.endDate)) return;
+          if (!isDateInRange(entry.date, periodStart, periodEnd)) return;
           const entryTime = normalizeDate(entry.date).getTime();
           if (planBoundary !== null && entryTime <= planBoundary) return;
           planHours += entry.hours;
@@ -15335,7 +15551,7 @@ function ProjectApp() {
       const hasPlan =
         planBoundary === null
           ? true
-          : normalizeDate(new Date(period.endDate)).getTime() > planBoundary;
+          : periodEnd.getTime() > planBoundary;
       return {
         period,
         hours,
@@ -15685,8 +15901,8 @@ function ProjectApp() {
     if (!selectedPlanBaseline) return [];
     const periods = getOrderedReportingPeriodsByKind(canonicalReportingPeriods, planFactPeriodKind);
     return periods.map(period => {
-      const start = new Date(period.startDate);
-      const end = new Date(period.endDate);
+      const start = toReportingUiDate(period.startDate);
+      const end = toReportingUiDate(period.endDate);
       const planned = (selectedPlanBaseline.serviceExpenses || []).reduce((sum, e) => {
         const d = e?.date ? new Date(e.date) : null;
         if (!d) return sum;
@@ -15895,9 +16111,9 @@ function ProjectApp() {
       key: "endDate",
       label: "Дата конца",
       align: "left",
-      getSortValue: row => new Date(row.period.endDate),
-      getFilterValue: row => formatShortDateWithYear(new Date(row.period.endDate)),
-      render: row => formatShortDateWithYear(new Date(row.period.endDate)),
+      getSortValue: row => toReportingUiDate(row.period.endDate),
+      getFilterValue: row => formatShortDateWithYear(toReportingUiDate(row.period.endDate)),
+      render: row => formatShortDateWithYear(toReportingUiDate(row.period.endDate)),
     },
     {
       key: "hours",
@@ -15946,9 +16162,9 @@ function ProjectApp() {
       key: "endDate",
       label: "Дата конца",
       align: "left",
-      getSortValue: row => new Date(row.period.endDate),
-      getFilterValue: row => formatShortDateWithYear(new Date(row.period.endDate)),
-      render: row => formatShortDateWithYear(new Date(row.period.endDate)),
+      getSortValue: row => toReportingUiDate(row.period.endDate),
+      getFilterValue: row => formatShortDateWithYear(toReportingUiDate(row.period.endDate)),
+      render: row => formatShortDateWithYear(toReportingUiDate(row.period.endDate)),
     },
     {
       key: "hours",
@@ -16214,8 +16430,8 @@ function ProjectApp() {
 
     if (ganttTimelineScale !== "day") {
       timelineScalePeriodsForPositions.forEach((period, columnIndex) => {
-        const startIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.startDate))));
-        const endIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.endDate))));
+        const startIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(toReportingUiDate(period.startDate))));
+        const endIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(toReportingUiDate(period.endDate))));
         const rangeStart = getDateFromDayIndex(startIndex);
         const rangeEnd = getDateFromDayIndex(endIndex);
         const rangeMilestones = milestoneMarkers.getRangeAggregate(startIndex, endIndex);
@@ -17262,6 +17478,21 @@ function ProjectApp() {
     const previewSegments = previewTask
       ? getTaskRenderSegments(previewTask, previewForTask?.segments, previewForTask?.manualWorkingDates)
       : [];
+    const periodPlanningDelta = !isTimelineView && showPeriodPlanningComparison
+      ? periodPlanningTaskDeltaById.get(task.id) ?? null
+      : null;
+    const periodPlanningBaselineBar = periodPlanningDelta?.baselineStartDate && periodPlanningDelta.baselineEndDate
+      ? buildTimelineRangeBar(
+          parseDateKey(periodPlanningDelta.baselineStartDate),
+          parseDateKey(periodPlanningDelta.baselineEndDate)
+        )
+      : null;
+    const periodPlanningCandidateBar = periodPlanningDelta?.candidateStartDate && periodPlanningDelta.candidateEndDate
+      ? buildTimelineRangeBar(
+          parseDateKey(periodPlanningDelta.candidateStartDate),
+          parseDateKey(periodPlanningDelta.candidateEndDate)
+        )
+      : null;
     const totalSegmentDays = taskSegments.reduce((sum, segment) => sum + segment.days, 0);
     let remainingFillDays = Math.round(totalSegmentDays * (displayProgress / 100));
 
@@ -18983,6 +19214,32 @@ function ProjectApp() {
                 }}
               />
             ))}
+            {periodPlanningBaselineBar && (
+              <div
+                className="pointer-events-none absolute top-1 h-1.5 border border-brand-black/60 bg-white"
+                style={{
+                  left: `${periodPlanningBaselineBar.left}px`,
+                  width: `${periodPlanningBaselineBar.width}px`,
+                  zIndex: GANTT_LAYER_TIMELINE + 3,
+                }}
+                title={`Baseline: ${periodPlanningDelta?.baselineStartDate} — ${periodPlanningDelta?.baselineEndDate}`}
+                data-period-planning-comparison-bar="baseline"
+                data-task-id={task.id}
+              />
+            )}
+            {periodPlanningCandidateBar && (
+              <div
+                className="pointer-events-none absolute bottom-1 h-2 bg-brand-yellow ring-1 ring-brand-black/35"
+                style={{
+                  left: `${periodPlanningCandidateBar.left}px`,
+                  width: `${periodPlanningCandidateBar.width}px`,
+                  zIndex: GANTT_LAYER_TIMELINE + 3,
+                }}
+                title={`Новый план: ${periodPlanningDelta?.candidateStartDate} — ${periodPlanningDelta?.candidateEndDate}`}
+                data-period-planning-comparison-bar="candidate"
+                data-task-id={task.id}
+              />
+            )}
             {taskSegments.map((segment, segmentIndex) => {
               const fillDays = Math.min(segment.days, remainingFillDays);
               remainingFillDays -= fillDays;
@@ -23996,11 +24253,7 @@ function ProjectApp() {
                     onClick: () => {
                       const today = new Date();
                       setTeamIntervalPresetNotice(null);
-                      if (teamDatePickerOpen === "start") {
-                        setTeamIntervalStart(today);
-                      } else {
-                        setTeamIntervalEnd(today);
-                      }
+                      applyTeamIntervalDateRangeBoundary(teamDatePickerOpen, today);
                       setCalendarDate(today);
                       setTeamDatePickerOpen(null);
                     },
@@ -24441,9 +24694,7 @@ function ProjectApp() {
                                       value={exception.startDate}
                                       onChange={(date) => {
                                         if (!date) return;
-                                        updateCalendarException(resource.id, exception.id, {
-                                          startDate: date,
-                                        });
+                                        updateCalendarExceptionDate(resource.id, exception.id, "start", date);
                                       }}
                                       ariaLabel="Дата начала исключения календаря"
                                       triggerClassName="justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
@@ -24455,9 +24706,7 @@ function ProjectApp() {
                                       value={exception.endDate}
                                       onChange={(date) => {
                                         if (!date) return;
-                                        updateCalendarException(resource.id, exception.id, {
-                                          endDate: date,
-                                        });
+                                        updateCalendarExceptionDate(resource.id, exception.id, "end", date);
                                       }}
                                       ariaLabel="Дата окончания исключения календаря"
                                       triggerClassName="justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
@@ -25485,7 +25734,7 @@ function ProjectApp() {
                       <span className="text-brand-black/55">С</span>
                       <InlineDatePicker
                         value={paymentReconciliationStartDate}
-                        onChange={setPaymentReconciliationStartDate}
+                        onChange={(date) => applyPaymentReconciliationDateRangeBoundary("start", date)}
                         placeholder="Дата начала"
                         ariaLabel="Дата начала сверки выплат"
                         showIcon
@@ -25498,7 +25747,7 @@ function ProjectApp() {
                       <span className="text-brand-black/55">По</span>
                       <InlineDatePicker
                         value={paymentReconciliationEndDate}
-                        onChange={setPaymentReconciliationEndDate}
+                        onChange={(date) => applyPaymentReconciliationDateRangeBoundary("end", date)}
                         placeholder="Дата конца"
                         ariaLabel="Дата конца сверки выплат"
                         showIcon
@@ -25777,19 +26026,26 @@ function ProjectApp() {
         </div>
       )}
 
-      {activeTab === "planning" && (
+      {(activeTab === "planning" || periodPlanningComparisonSession || periodPlanningPreviewParked) && (
         <div
-          className="order-35 flex-1 overflow-auto bg-white"
+          className={activeTab === "planning" ? "order-35 flex-1 overflow-auto bg-white" : "hidden"}
           data-testid="project-panel-planning"
           data-project-panel="planning"
         >
           <PeriodPlanningPanel
+            key={projectId ?? "period-planning-without-project"}
             projectId={projectId}
             snapshot={currentSnapshotForAnalytics}
+            reportingPeriods={canonicalReportingPeriods}
             onSnapshotApplied={applySnapshot}
             disabled={isProjectArchived}
             projectRevision={projectRevisionRef.current}
             workspaceSaveStatus={workspaceSaveStatus}
+            calculationStatus={projectCalculationState.status}
+            onGanttComparisonReady={handlePeriodPlanningGanttComparisonReady}
+            onOpenGanttComparison={handleOpenPeriodPlanningGanttComparison}
+            suspended={activeTab !== "planning"}
+            onComparisonSessionChange={handlePeriodPlanningComparisonSessionChange}
           />
           <div className="px-4 pb-4 xl:px-6 xl:pb-6">
             <TeamPlansPanel
@@ -25801,6 +26057,7 @@ function ProjectApp() {
           <PmPlanGovernancePanel
             projectId={projectId}
             snapshot={currentSnapshotForAnalytics}
+            reportingPeriods={canonicalReportingPeriods}
             disabled={isProjectArchived}
           />
         </div>
@@ -26899,11 +27156,7 @@ function ProjectApp() {
                     label: "Сегодня",
                     onClick: () => {
                       const today = new Date();
-                      if (analyticsDatePickerOpen === "start") {
-                        setAnalyticsIntervalStart(today);
-                      } else {
-                        setAnalyticsIntervalEnd(today);
-                      }
+                      applyAnalyticsIntervalDateRangeBoundary(analyticsDatePickerOpen, today);
                       setAnalyticsIntervalIsDefault(false);
                       setCalendarDate(today);
                       setAnalyticsDatePickerOpen(null);
@@ -29570,12 +29823,10 @@ function ProjectApp() {
               </div>
             </div>
 
-            <details open className="group rounded-md border border-brand-gray/80 bg-white" data-testid="gantt-more-menu">
-              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-brand-black">Ещё</summary>
-              <div
-                className="flex flex-wrap items-start justify-between gap-3 border-t border-brand-gray/60 p-2"
-                data-testid="gantt-toolbar-secondary-row"
-              >
+            <div
+              className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-brand-gray/80 bg-white p-2"
+              data-testid="gantt-toolbar-secondary-row"
+            >
               <div className="flex items-center gap-2 flex-wrap">
                 <div
                   className="inline-flex items-center rounded-md border border-brand-gray/80 bg-white p-1"
@@ -29672,9 +29923,72 @@ function ProjectApp() {
                   />
                   Зависимости
                 </label>
+                {periodPlanningGanttComparison && (
+                  <label
+                    className={`${segmentedButtonBaseClassName} cursor-pointer ${
+                      showPeriodPlanningComparison ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                    }`}
+                    data-testid="period-planning-gantt-comparison-toggle"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={showPeriodPlanningComparison}
+                      onChange={(event) => setShowPeriodPlanningComparison(event.target.checked)}
+                      className={segmentedCheckboxClassName}
+                    />
+                    Сравнить с Preview
+                  </label>
+                )}
               </div>
+            </div>
+            {periodPlanningComparisonSession && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 border border-brand-black/70 bg-brand-yellow/15 px-3 py-2 text-[11px] text-brand-black"
+                data-testid="period-planning-gantt-comparison-session"
+              >
+                <div className="min-w-0">
+                  <span className="font-semibold">Сравнение с Preview · {periodPlanningComparisonSession.rangeLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleReturnToPeriodPlanningPreview}
+                  className="inline-flex min-h-9 items-center gap-1 border border-brand-black bg-white px-3 font-semibold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+                  aria-label="Вернуться в Preview планирования периода с сохранённым черновиком"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Вернуться в Preview
+                </button>
               </div>
-            </details>
+            )}
+            {periodPlanningGanttComparison && showPeriodPlanningComparison && (
+              <div
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 border border-brand-gray/70 bg-surface-muted/25 px-3 py-2 text-[11px] text-brand-black/70"
+                data-testid="period-planning-gantt-comparison-legend"
+              >
+                <span className="font-semibold text-brand-black">Сравнение · {periodPlanningGanttComparison.rangeLabel}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-6 border border-brand-black/60 bg-white" aria-hidden="true" />
+                  Baseline: {periodPlanningGanttComparison.baselineLabel}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-6 bg-brand-yellow ring-1 ring-brand-black/35" aria-hidden="true" />
+                  Новый план: {periodPlanningGanttComparison.candidateLabel}
+                </span>
+                <span>
+                  Затронутые строки: {periodPlanningVisibleDeltaCount} из {periodPlanningGanttComparison.taskDeltas.length}
+                </span>
+                {periodPlanningVisibleDeltaCount < periodPlanningGanttComparison.taskDeltas.length && (
+                  <button
+                    type="button"
+                    onClick={revealPeriodPlanningComparisonRows}
+                    className="min-h-8 border border-brand-black bg-white px-2 font-semibold text-brand-black hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+                    data-testid="period-planning-gantt-reveal-rows"
+                  >
+                    Показать затронутые строки
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

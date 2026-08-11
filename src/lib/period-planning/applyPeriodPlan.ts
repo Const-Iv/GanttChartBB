@@ -1,4 +1,5 @@
 import type { PeriodPlanningProjectSlice } from "@/lib/period-planning/projectSliceAdapter";
+import { createProjectPlanningPolicyFromPeriodReplan } from "@/lib/projectPlanningPolicy";
 import {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -142,11 +143,13 @@ export const applyPeriodPlanScheduleToSnapshot = ({
   slice,
   schedule,
   freezeBoundary,
+  activeBlockLimitPerResource,
 }: {
   snapshot: ProjectSnapshot;
   slice: PeriodPlanningProjectSlice;
   schedule: ScenarioCalculatedSchedule;
   freezeBoundary: string;
+  activeBlockLimitPerResource?: number | null;
 }): ApplyPeriodPlanResult => {
   const slotsByLineId = getSlotByLineId(schedule);
   const changedTaskIds: string[] = [];
@@ -212,6 +215,9 @@ export const applyPeriodPlanScheduleToSnapshot = ({
       tasksData: nextTasks,
       assignments: nextAssignments,
       resourceCalendars: slice.catalog.resourceCalendars,
+      planningPolicy: activeBlockLimitPerResource == null
+        ? snapshot.planningPolicy
+        : createProjectPlanningPolicyFromPeriodReplan(activeBlockLimitPerResource),
     },
   };
 };

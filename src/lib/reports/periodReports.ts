@@ -1,12 +1,10 @@
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
-import {
-  formatProjectDateKey,
-  formatProjectLongDate,
-  formatProjectShortDateWithYear,
-  parseProjectDateKey,
-} from "@/lib/schedule/projectTimeZone";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
-import { resolveReportingPeriodByIdOrDate } from "@/lib/reportingCalendar";
+import {
+  findReportingEffectiveEntry,
+  formatReportingDateKey,
+  normalizeReportingDate,
+  resolveReportingPeriodByIdOrDate,
+} from "@/lib/reportingCalendar";
 import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment, WorkNorm } from "@/lib/types";
@@ -157,8 +155,11 @@ const roundHours = (value: number) => Math.round(value * 10000) / 10000;
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 
-const formatDateKey = formatProjectDateKey;
-const parseDateKey = parseProjectDateKey;
+const formatDateKey = formatReportingDateKey;
+
+const parseDateKey = (value: string) => normalizeReportingDate(value) ?? new Date(Number.NaN);
+
+const normalizePeriodDate = (value: Date) => normalizeReportingDate(value) ?? new Date(Number.NaN);
 
 export const parsePeriodReportDayValue = (value: string): Date | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -166,14 +167,21 @@ export const parsePeriodReportDayValue = (value: string): Date | null => {
   return isDateValid(parsed) ? parsed : null;
 };
 
-const formatShortDate = formatProjectShortDateWithYear;
-const formatFullDate = formatProjectLongDate;
+const formatShortDate = (date: Date) => {
+  const [year, month, day] = formatDateKey(date).split("-");
+  return `${day}.${month}.${year.slice(-2)}`;
+};
+
+const formatFullDate = (date: Date) => {
+  const [year, month, day] = formatDateKey(date).split("-");
+  return `${day}.${month}.${year}`;
+};
 
 const isDateValid = (date: Date) => !Number.isNaN(date.getTime());
 
 const normalizeRange = (range: PeriodReportRange): PeriodReportRange => {
-  const start = normalizeToLocalMidnight(range.startDate);
-  const end = normalizeToLocalMidnight(range.endDate);
+  const start = normalizePeriodDate(range.startDate);
+  const end = normalizePeriodDate(range.endDate);
   if (start.getTime() <= end.getTime()) {
     return {
       ...range,
@@ -189,9 +197,9 @@ const normalizeRange = (range: PeriodReportRange): PeriodReportRange => {
 };
 
 const isDateInRange = (date: Date, start: Date, end: Date) => {
-  const t = normalizeToLocalMidnight(date).getTime();
-  const a = normalizeToLocalMidnight(start).getTime();
-  const b = normalizeToLocalMidnight(end).getTime();
+  const t = normalizePeriodDate(date).getTime();
+  const a = normalizePeriodDate(start).getTime();
+  const b = normalizePeriodDate(end).getTime();
   return t >= a && t <= b;
 };
 
@@ -218,13 +226,13 @@ const getRangeSeries = (series: NumericSeries, start: Date, end: Date) =>
   sumSeries(series, date => isDateInRange(date, start, end));
 
 const getSeriesBeforeDate = (series: NumericSeries, boundaryDate: Date) => {
-  const boundary = normalizeToLocalMidnight(boundaryDate).getTime();
-  return sumSeries(series, date => normalizeToLocalMidnight(date).getTime() < boundary);
+  const boundary = normalizePeriodDate(boundaryDate).getTime();
+  return sumSeries(series, date => normalizePeriodDate(date).getTime() < boundary);
 };
 
 const getSeriesToDateInclusive = (series: NumericSeries, boundaryDate: Date) => {
-  const boundary = normalizeToLocalMidnight(boundaryDate).getTime();
-  return sumSeries(series, date => normalizeToLocalMidnight(date).getTime() <= boundary);
+  const boundary = normalizePeriodDate(boundaryDate).getTime();
+  return sumSeries(series, date => normalizePeriodDate(date).getTime() <= boundary);
 };
 
 const getResourceDisplayName = (snapshot: ProjectSnapshot, resourceId: string) => {
@@ -245,7 +253,7 @@ const getResourceTelegramTag = (snapshot: ProjectSnapshot, resourceId: string) =
 
 const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, date: Date) => {
   const entries = (snapshot.resourceRates || []).filter(entry => entry.resourceId === resourceId);
-  const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+  const matched = findReportingEffectiveEntry(entries, date, entry => entry.effectiveDate);
   if (matched && typeof matched.hourlyRate === "number") return matched.hourlyRate;
   const resource = snapshot.resources.find(item => item.id === resourceId);
   return resource?.hourlyRate ?? 0;
@@ -510,7 +518,7 @@ export const resolveReportRange = (params: {
 
   if (kind === "day") {
     if (!dayDate || !isDateValid(dayDate)) return null;
-    const normalizedDate = normalizeToLocalMidnight(dayDate);
+    const normalizedDate = normalizePeriodDate(dayDate);
     return {
       id: `day-${formatDateKey(normalizedDate)}`,
       kind,

@@ -3,10 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  findReportingEffectiveEntry,
   getReportingPeriodsForRange,
   getReportingPeriodsForYear,
   resolveReportingDateInfo,
   resolveReportingPeriodForDate,
+  toLocalReportingDate,
 } from "@/lib/reportingCalendar";
 import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
@@ -57,7 +59,7 @@ describe("reportingCalendar", () => {
 
     expect(info?.yearLabel).toBe("ОГ 25/26");
     expect(info?.weekCode).toBe("1.1.1");
-    expect(info?.weekStartDate).toEqual(parseProjectDateKey("2025-04-02"));
+    expect(info?.weekStartDate.toISOString()).toBe("2025-04-02T12:00:00.000Z");
   });
 
   it("numbers the fifth reporting week as the first week of the second cycle", () => {
@@ -107,5 +109,28 @@ describe("reportingCalendar", () => {
 
     expect(week?.id).toBe("reporting-week-2026-04-01");
     expect(cycle?.id).toBe("reporting-cycle-2026-04-29");
+  });
+
+  it("adapts a UTC+3 boundary to the same local calendar date for legacy UI math", () => {
+    const localDate = toLocalReportingDate("2026-08-18T21:00:00.000Z");
+
+    expect(localDate?.getFullYear()).toBe(2026);
+    expect(localDate?.getMonth()).toBe(7);
+    expect(localDate?.getDate()).toBe(19);
+  });
+
+  it("resolves effective entries by the UTC+3 reporting day", () => {
+    const entries = [
+      { id: "old", effectiveDate: new Date("2026-03-01T00:00:00.000Z") },
+      { id: "current", effectiveDate: new Date("2026-04-01T00:00:00.000Z") },
+    ];
+
+    const matched = findReportingEffectiveEntry(
+      entries,
+      new Date("2026-03-31T21:00:00.000Z"),
+      entry => entry.effectiveDate,
+    );
+
+    expect(matched?.id).toBe("current");
   });
 });

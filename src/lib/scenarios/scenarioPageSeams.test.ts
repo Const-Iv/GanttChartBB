@@ -6,7 +6,7 @@ import {
   migrateLegacyScenarioLines,
   normalizeScenarioLines,
 } from "@/lib/scenarios/scenarioPageSeams";
-import type { ScenarioCatalog, ScenarioLine } from "@/lib/types";
+import type { ReportingPeriod, ScenarioCatalog, ScenarioLine } from "@/lib/types";
 
 describe("scenarioPageSeams", () => {
   it("normalizes scenario lines with default FS dependency and zero lag", () => {
@@ -193,6 +193,145 @@ describe("scenarioPageSeams", () => {
           iteration.activeBlockLimitPerResource === 3,
       ),
     ).toBe(true);
+  });
+
+  it("keeps the final Tuesday in the canonical cycle during iterative scheduling", () => {
+    const catalog: ScenarioCatalog = {
+      roles: [],
+      taskTypes: [{
+        id: "task-type-1",
+        name: "Task Type",
+        preferredRoleIds: [],
+        defaultUnits: 1,
+      }],
+      workNorms: [{
+        id: "norm-1",
+        taskTypeId: "task-type-1",
+        unitCount: 1,
+        unitName: "шт",
+        minutesPerUnit: 480,
+      }],
+      resources: [{
+        id: "res-1",
+        firstName: "Иван",
+        lastName: "Иванов",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 40,
+        hourlyRate: 100,
+        isActive: true,
+      }],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [],
+      resourceCalendars: [],
+    };
+    const canonicalCycle: ReportingPeriod = {
+      id: "reporting-cycle-2026-04-01",
+      kind: "cycle",
+      label: "ОГ 26/27 · 1.1",
+      startDate: new Date("2026-03-31T21:00:00.000Z"),
+      endDate: new Date("2026-04-27T21:00:00.000Z"),
+      order: 1,
+    };
+
+    const result = calculateScenarioScheduleIteratively(
+      [{
+        id: "line-boundary",
+        taskTypeId: "task-type-1",
+        units: 1,
+        assignments: [{ resourceId: "res-1" }],
+      }],
+      new Date(2026, 3, 28),
+      catalog,
+      null,
+      {
+        planningConstraint: {
+          mode: "cycle_budget",
+          cycleBudget: 1000,
+          targetDeadline: null,
+          cycleSource: "project_reporting_periods",
+          includeServices: false,
+          activeBlockLimitPerResource: null,
+          interchangeableRoleIds: [],
+        },
+        reportingPeriods: [canonicalCycle],
+        serviceExpenses: [],
+      },
+    );
+
+    expect(result?.schedule.cycleBudgetDiagnostics?.[0].cycleId).toBe(canonicalCycle.id);
+  });
+
+  it("keeps explicit period budget boundaries during iterative scheduling", () => {
+    const catalog: ScenarioCatalog = {
+      roles: [],
+      taskTypes: [{
+        id: "task-type-1",
+        name: "Task Type",
+        preferredRoleIds: [],
+        defaultUnits: 1,
+      }],
+      workNorms: [{
+        id: "norm-1",
+        taskTypeId: "task-type-1",
+        unitCount: 1,
+        unitName: "шт",
+        minutesPerUnit: 1440,
+      }],
+      resources: [{
+        id: "res-1",
+        firstName: "Иван",
+        lastName: "Иванов",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 40,
+        hourlyRate: 100,
+        isActive: true,
+      }],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [],
+      resourceCalendars: [],
+    };
+
+    const result = calculateScenarioScheduleIteratively(
+      [{
+        id: "line-explicit-budget",
+        taskTypeId: "task-type-1",
+        units: 1,
+        customHoursPerUnit: 24,
+        assignments: [{ resourceId: "res-1" }],
+      }],
+      new Date(2026, 0, 5),
+      catalog,
+      null,
+      {
+        planningConstraint: {
+          mode: "cycle_budget",
+          cycleBudget: null,
+          budgetLimits: [{
+            id: "week-1",
+            label: "Week 1",
+            startDate: "2026-01-05",
+            endDate: "2026-01-05",
+            budget: 800,
+          }],
+          targetDeadline: null,
+          cycleSource: "project_reporting_periods",
+          includeServices: false,
+          activeBlockLimitPerResource: null,
+          interchangeableRoleIds: [],
+        },
+        reportingPeriods: [],
+        serviceExpenses: [],
+      },
+    );
+
+    expect(result?.schedule.forecastFinish).toBe("2026-01-07");
+    expect(result?.schedule.cycleBudgetDiagnostics?.map((cycle) => cycle.cycleId)).toEqual(["week-1"]);
   });
 
   it("keeps single pass diagnostics when no planning context is provided", () => {

@@ -125,7 +125,7 @@ test("PR smoke: selected interface polish keeps focus, layout and empty states u
     await expect(projectShell.locator(":scope > main")).toHaveCount(1);
     await expect(page.getByTestId("gantt-mini-map")).toBeVisible();
     await expect(page.getByTestId("gantt-mobile-inspector")).toBeVisible();
-    await expect(page.getByTestId("gantt-more-menu")).toBeVisible();
+    await expect(page.getByTestId("gantt-toolbar-secondary-row")).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
       .toBe(0);

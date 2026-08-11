@@ -7,6 +7,10 @@ import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw 
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import { fetchCrossProjectWorkload } from "@/lib/api";
+import {
+  alignDateRangeOnBoundaryChange,
+  type DateRangeBoundary,
+} from "@/lib/dateUtils";
 import type {
   CrossWorkloadResponse,
   CrossWorkloadEmployee,
@@ -420,6 +424,17 @@ export default function CrossProjectWorkload() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<CrossWorkloadResponse | null>(null);
 
+  const applyCrossWorkloadDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
+    if (!value) return;
+    const next = alignDateRangeOnBoundaryChange(
+      { start: parseDateInput(fromDate), end: parseDateInput(toDate) },
+      boundary,
+      value,
+    );
+    if (next.start) setFromDate(formatDateInput(next.start));
+    if (next.end) setToDate(formatDateInput(next.end));
+  };
+
   const loadData = useCallback(async (from: string, to: string) => {
     setLoading(true);
     setError(null);
@@ -483,10 +498,7 @@ export default function CrossProjectWorkload() {
             <span className="text-[11px] text-brand-black/60">С:</span>
             <InlineDatePicker
               value={parseDateInput(fromDate)}
-              onChange={(date) => {
-                if (!date) return;
-                setFromDate(formatDateInput(date));
-              }}
+              onChange={(date) => applyCrossWorkloadDateRangeBoundary("start", date)}
               ariaLabel="Дата начала диапазона"
               title="Дата начала диапазона"
               triggerClassName="h-7 min-w-[104px] justify-between rounded border border-brand-gray px-1.5 py-0.5 text-xs text-brand-black"
@@ -499,10 +511,7 @@ export default function CrossProjectWorkload() {
             <span className="text-[11px] text-brand-black/60">По:</span>
             <InlineDatePicker
               value={parseDateInput(toDate)}
-              onChange={(date) => {
-                if (!date) return;
-                setToDate(formatDateInput(date));
-              }}
+              onChange={(date) => applyCrossWorkloadDateRangeBoundary("end", date)}
               ariaLabel="Дата конца диапазона"
               title="Дата конца диапазона"
               triggerClassName="h-7 min-w-[104px] justify-between rounded border border-brand-gray px-1.5 py-0.5 text-xs text-brand-black"

@@ -1,0 +1,37 @@
+const DEFAULT_ACTIVE_BLOCK_LIMIT_PER_RESOURCE = 5;
+const MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE = 1;
+const MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE = 50;
+const SOURCES = new Set([
+  "project_default",
+  "legacy_default",
+  "scenario",
+  "period_replan",
+]);
+
+const normalizeActiveBlockLimit = (value) => {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_ACTIVE_BLOCK_LIMIT_PER_RESOURCE;
+  return Math.min(
+    MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE,
+    Math.max(MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE, Math.round(parsed))
+  );
+};
+
+const normalizeProjectPlanningPolicy = (value, missingSource = "legacy_default") => {
+  const record = value && typeof value === "object" ? value : null;
+  const source = typeof record?.source === "string" && SOURCES.has(record.source)
+    ? record.source
+    : missingSource;
+  const sourceScenarioId = source === "scenario" && typeof record?.sourceScenarioId === "string"
+    ? record.sourceScenarioId.trim() || null
+    : null;
+  return {
+    activeBlockLimitPerResource: normalizeActiveBlockLimit(record?.activeBlockLimitPerResource),
+    source,
+    sourceScenarioId,
+  };
+};
+
+module.exports = {
+  normalizeProjectPlanningPolicy,
+};
