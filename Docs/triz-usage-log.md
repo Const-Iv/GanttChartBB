@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-11 16:52:45 — TRIZ_TRIGGER
+- Task ID: 20260811-164539-7d34
+- Branch: codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti
+- Title: Private CI image artifact fallback для production deploy
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["private","image","artifact","fallback","production","deploy","workflows","backendimage","coderules","evalspecs","artifactonlydeploy","qaplaybook","agents","readme","202608111554artifactdeploysqlitecompaction","backendimageworkflowtest","deployagent","deployagenttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"fallback"}]}}
+
+## 2026-08-11 16:52:56 — TRIZ_APPLIED
+- Task ID: 20260811-164539-7d34
+- Branch: codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti
+- Title: Private CI image artifact fallback для production deploy
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён принцип 24 — посредник: private exact-SHA Actions artifact доставляет заранее собранный image из CI на production без registry credential; SHA-256, OCI revision и image ID проверяются до runtime switch.
+- Details: {"applied_at":"2026-08-11 16:52:56"}
+
 ## 2026-08-11 16:15:20 — TRIZ_TRIGGER
 - Task ID: 20260811-155326-5cd2
 - Branch: codex/20260811-155326-5cd2-artifact-only-deploy-i-bezopasnoe-uplotnenie-sql

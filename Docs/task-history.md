@@ -31801,6 +31801,25 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-11 16:38:02
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7b98f32acd4fbb88b2d227b115c492850b27ed68
+- autocommit_applied: true
+- autocommit_sha: 7b98f32acd4fbb88b2d227b115c492850b27ed68
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-11 16:38:22
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-11 16:38:22
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 010b659eead2bbc32fcfada69ea61ce5f1bed4d0
+- cleanup_status: kept
+
 <!-- /TASK:20260811-155326-5cd2 -->
 
 ## Task 20260811-162909-13d2 — Интеграция незакоммиченных изменений planbaseline
@@ -31830,3 +31849,91 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260811-162909-13d2 -->
+
+## Task 20260811-164539-7d34 — Private CI image artifact fallback для production deploy
+<!-- TASK:20260811-164539-7d34 -->
+- Task ID: `20260811-164539-7d34`
+- Title: Private CI image artifact fallback для production deploy
+- Branch: `codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260811-164539-7d34/gantt-bb-private-ci-image-artifact-fallback-dlya-producti`
+- Created At: 2026-08-11 16:45:39
+- Base Ref: `origin/main`
+- Start SHA: `7b98f32acd4fbb88b2d227b115c492850b27ed68`
+
+### START — 2026-08-11 16:45:39
+- task_id: 20260811-164539-7d34
+- title: Private CI image artifact fallback для production deploy
+- branch: codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260811-164539-7d34/gantt-bb-private-ci-image-artifact-fallback-dlya-producti
+- base_ref: origin/main
+- start_sha: 7b98f32acd4fbb88b2d227b115c492850b27ed68
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Private CI image artifact fallback для production deploy Задача пользователя: Устранить подтверждённый blo...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-11 16:52:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-11 16:52:45
+- status: required
+- reasons: historical_recurrence
+- changed_files: .github/workflows/backend-image.yml, .memory-bank/code-rules.md, .memory-bank/eval-specs/artifact-only-deploy.md, .memory-bank/qa-playbook.md, AGENTS.md, README.md, plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, scripts/backend-image-workflow.test.ts, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["private","image","artifact","fallback","production","deploy","workflows","backendimage","coderules","evalspecs","artifactonlydeploy","qaplaybook","agents","readme","202608111554artifactdeploysqlitecompaction","backendimageworkflowtest","deployagent","deployagenttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"fallback"}]}}
+
+### QA_CHECKPOINT — 2026-08-11 16:52:45
+- status: PASS
+- head_sha: 7b98f32acd4fbb88b2d227b115c492850b27ed68
+- qa_last_pass_at: 2026-08-11 16:52:45
+
+### PREVIEW_READY — 2026-08-11 16:52:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 44408
+- frontend_url: http://localhost:3233/gant
+- backend_url: http://localhost:4233/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti-dev-all.log
+- prepared_sha: 7b98f32acd4fbb88b2d227b115c492850b27ed68
+
+### TRIZ_APPLIED — 2026-08-11 16:52:56
+- status: applied
+- reasons: historical_recurrence
+- summary: Применён принцип 24 — посредник: private exact-SHA Actions artifact доставляет заранее собранный image из CI на production без registry credential; SHA-256, OCI revision и image ID проверяются до runtime switch.
+
+### QA_ATTEMPT #2 — 2026-08-11 16:53:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-11 16:53:48
+- qa_status: PASS
+- commit_sha: ed430baf78bac4a6dc16ee0e62e11fe6d84bbc9d
+- commit_message: Ver. 6.27 feat: private ci image artifact fallback production deploy | билд прошел
+- changed_files: .github/workflows/backend-image.yml, .memory-bank/code-rules.md, .memory-bank/eval-specs/artifact-only-deploy.md, .memory-bank/qa-playbook.md, AGENTS.md, README.md, plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, scripts/backend-image-workflow.test.ts, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-11 16:53:51
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti
+- merge_commit_sha: 2f33d4932f7b5f9851c781a84142b1b262a35fd9
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260811-164539-7d34 -->
