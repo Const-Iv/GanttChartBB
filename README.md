@@ -95,7 +95,7 @@ GanttBB является copied-baseline проектом относительн
 - при legacy dirty `Docs/task-history.md` автоматически архивирует локальную копию в `.git/codex-task-pipeline/history/legacy/` и восстанавливает файл из `HEAD` перед `pull`;
 - при ошибке останавливается и выводит команду повтора.
 
-`npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push. Backend заранее собирается workflow `Backend Image`, публикуется в GHCR под полным Git SHA и на production только загружается/запускается через `docker compose up -d --no-build`; Docker-сборки на production запрещены. Frontend собирается локально и передаётся готовым каталогом `out/`.
+`npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push. Backend заранее собирается workflow `Backend Image` под полным Git SHA; его private `docker save` artifact скачивается локально через авторизованный `gh`, проверяется по SHA-256, передаётся на production и загружается через `docker load`, после чего запускается `docker compose up -d --no-build`. Production registry credential и Docker-сборки на production не нужны и запрещены. Frontend собирается локально и передаётся готовым каталогом `out/`.
 
 ## BMAD Method в этом репозитории
 

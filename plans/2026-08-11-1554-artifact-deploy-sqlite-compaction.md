@@ -50,8 +50,8 @@
 
 ### Основной slice
 
-1. CI собирает backend-образ для точного SHA и публикует его в GHCR.
-2. `deploy:agent` проверяет SHA/digest, выполняет preflight и обновляет контейнер без build.
+1. CI собирает backend-образ для точного SHA, публикует его в GHCR и сохраняет private `docker save` artifact.
+2. `deploy:agent` скачивает exact-SHA artifact через локальный `gh`, проверяет SHA-256 и image ID/revision, выполняет preflight и обновляет контейнер без build.
 3. Production canary проверяет Save/Load/Download на QA-managed проекте.
 4. После стабильного окна `db:prod:compact` создаёт candidate через `VACUUM INTO`, проверяет manifest и переключает файл с rollback-копией.
 
@@ -74,19 +74,19 @@
 
 ## Допущения и неизвестные данные
 
-- GHCR package может быть private; production потребуется отдельный least-privilege `read:packages` credential, который не хранится и не выводится репозиторием.
+- GHCR package private, а production не имеет registry credential; доставка выполняется через private Actions artifact и локальную GitHub-авторизацию без передачи секрета на сервер.
 - AI Sale находится вне этого репозитория и должен получить отдельный managed task по собственным правилам; до этого его production-build должен быть заморожен.
 - `VACUUM INTO` выполняется только после успешного rollout и окна наблюдения; точный итоговый размер БД не является контрактом.
 
 ## Ожидаемый результат
 
 1. Ни один production-путь GanttBB не содержит `docker build`, `compose build` или `--build`.
-2. Backend image привязан к exact SHA и проверяется по digest/revision до и после обновления.
+2. Backend image привязан к exact SHA и проверяется по archive SHA-256, image ID и revision до и после обновления.
 3. SQLite candidate проходит integrity и manifest parity до атомарного swap; rollback-файл сохраняется.
 
 ## Критерии приёмки
 
-- **AC-1.** Backend deploy выполняет pull/run exact image без сборки на production.
+- **AC-1.** Backend deploy выполняет download/verify/transfer/load/run exact image без registry credential и сборки на production.
 - **AC-2.** DB status/backup/migrate/restore/compact работают через тот же exact image и не выполняют git pull/build.
 - **AC-3.** CI публикует `linux/amd64` image с OCI revision полного SHA.
 - **AC-4.** `space-status` достоверно сообщает page/freelist/размеры.
@@ -276,7 +276,7 @@ UI browser oracle:
 
 - **Situation:** production 504 совпал с shared-host CPU steal/OOM, а deployment/DB helpers выполняли remote Docker build.
 - **Task:** убрать сам класс production-build нагрузки и подготовить безопасное физическое уплотнение без изменения workspace.
-- **Action:** immutable full-SHA GHCR image, exact revision/digest guards, image-only compose, no-build DB helpers, write-locked backup, payload-free logical manifest, `VACUUM INTO` candidate и retained pre-swap rollback.
+- **Action:** immutable full-SHA image, private Actions archive с local/remote SHA-256 и exact revision/image-ID guards, image-only compose, no-build DB helpers, write-locked backup, payload-free logical manifest, `VACUUM INTO` candidate и retained pre-swap rollback.
 - **Result:** локальные deterministic/browser gates PASS; production mutation ещё не выполнялась.
 - **Profile:** общий seam затрагивает workflow/compose/deploy/DB CLI, поэтому выбран systemic fix; saved-state payload `13.57 MB`, локальная task SQLite reclaimable `5.12 MB`.
 - **Repo-RAG:** переиспользованы manual migration/backup/rollback, deploy source preflight и saved-state performance contracts; исправление не объявлено новым isolated symptom patch.

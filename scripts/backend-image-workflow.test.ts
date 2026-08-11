@@ -15,6 +15,12 @@ describe("backend immutable image delivery", () => {
     expect(workflow).toContain("org.opencontainers.image.revision=${GITHUB_SHA}");
     expect(workflow).toContain("docker push");
     expect(workflow).toContain("docker buildx imagetools inspect");
+    expect(workflow).toContain("docker save");
+    expect(workflow).toContain("gzip -9");
+    expect(workflow).toContain("actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a");
+    expect(workflow).toContain("gantt-bb-backend-image-${{ github.sha }}");
+    expect(workflow).toContain("retention-days: 7");
+    expect(workflow).toContain("compression-level: 0");
     expect(workflow).not.toContain(":latest");
     expect(workflow).not.toMatch(/^\s+paths:/m);
   });

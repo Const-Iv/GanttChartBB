@@ -338,7 +338,7 @@ Mandatory order for nightly pipeline:
   1. `npm run db:prod:status`
   2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
   3. `npm run deploy:agent`
-- Artifact-only deploy QA must prove the GHCR full-SHA image exists, OCI revision equals `origin/main`, a RepoDigest is present, the running container uses the same image/revision, and rendered remote commands contain no `docker build`, `docker compose build`, or `--build`.
+- Artifact-only deploy QA must prove an exact-SHA successful `Backend Image` run and private archive exist, local and remote archive SHA-256 match, OCI revision equals `origin/main`, a content-addressed image ID is present, the running container uses the same image ref/revision/image ID, temporary archives are cleaned on success/failure, and rendered remote commands contain no registry credential, `docker build`, `docker compose build`, or `--build`.
 
 ## Shared Starter Baseline Pointer
 

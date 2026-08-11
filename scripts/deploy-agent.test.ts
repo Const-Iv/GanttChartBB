@@ -49,6 +49,7 @@ type MockOptions = {
 const createMockRuntime = (options: MockOptions = {}) => {
   const calls: Call[] = [];
   const logs: string[] = [];
+  const removedTempDirs: string[] = [];
   const args = {
     fromStep: options.args?.fromStep ?? 1,
     toStep: options.args?.toStep ?? 2,
@@ -87,6 +88,16 @@ const createMockRuntime = (options: MockOptions = {}) => {
     }
     if (rendered === "git status --porcelain") {
       return { status: 0, stdout: "", stderr: "" };
+    }
+    if (rendered.startsWith("gh run list")) {
+      return {
+        status: 0,
+        stdout: `${JSON.stringify([{ databaseId: 123, headSha: "1".repeat(40), status: "completed", conclusion: "success" }])}\n`,
+        stderr: "",
+      };
+    }
+    if (rendered.startsWith("shasum -a 256")) {
+      return { status: 0, stdout: `${"a".repeat(64)}  artifact.tar.gz\n`, stderr: "" };
     }
 
     return { status: 0, stdout: "", stderr: "" };
@@ -133,10 +144,10 @@ const createMockRuntime = (options: MockOptions = {}) => {
         stderr: "",
       };
     }
-    if (remoteCommand.includes("RepoDigests")) {
+    if (remoteCommand.includes("{{.Id}}") || remoteCommand.includes("{{.Image}}")) {
       return {
         status: 0,
-        stdout: "ghcr.io/const-iv/ganttchartbb-backend@sha256:abc123\n",
+        stdout: `sha256:${"b".repeat(64)}\n`,
         stderr: "",
       };
     }
@@ -197,7 +208,11 @@ const createMockRuntime = (options: MockOptions = {}) => {
     return response;
   };
 
-  const existingPaths = new Set(options.existingPaths ?? ["/opt/homebrew/bin/rsync", "/repo/out", config.sshKey]);
+  const tempArtifactDir = "/tmp/gantt-backend-image-test";
+  const tempArtifactPath = `${tempArtifactDir}/gantt-bb-backend-${"1".repeat(40)}.tar.gz`;
+  const existingPaths = new Set(
+    options.existingPaths ?? ["/opt/homebrew/bin/rsync", "/repo/out", config.sshKey, tempArtifactPath],
+  );
 
   return {
     runtime: {
@@ -208,9 +223,12 @@ const createMockRuntime = (options: MockOptions = {}) => {
       runLocal,
       runRemote,
       fileExists: (value: string) => existingPaths.has(value),
+      makeTempDir: () => tempArtifactDir,
+      removeTempDir: (value: string) => removedTempDirs.push(value),
     },
     calls,
     logs,
+    removedTempDirs,
   };
 };
 
@@ -228,7 +246,10 @@ describe("deploy-agent", () => {
     });
 
     expect(history[0]).toContain("local:git branch --show-current");
-    expect(history.some((line) => line.includes("docker pull 'ghcr.io/const-iv/ganttchartbb-backend:"))).toBe(true);
+    expect(history.some((line) => line.includes("local:gh run list") && line.includes("--commit"))).toBe(true);
+    expect(history.some((line) => line.includes("local:gh run download"))).toBe(true);
+    expect(history.some((line) => line.includes("local:scp") && line.includes("gantt-bb-backend-"))).toBe(true);
+    expect(history.some((line) => line.includes("docker load --input"))).toBe(true);
     expect(history.some((line) => line.includes("docker compose -f 'docker-compose.prod.yml'"))).toBe(true);
     expect(history.some((line) => line.includes("/api/auth/session") && line.includes('= "401"'))).toBe(true);
     expect(history.some((line) => line.includes("/gant/api/auth/session") && line.includes('= "401"'))).toBe(true);
@@ -243,10 +264,12 @@ describe("deploy-agent", () => {
     expect(history.join("\n")).not.toMatch(/docker compose build|docker build|--build/);
     expect(history.join("\n")).not.toContain("docker compose down");
     expect(history.filter((line) => line.includes("org.opencontainers.image.revision")).length).toBeGreaterThanOrEqual(2);
-    const manifestPreflight = history.findIndex((line) => line.includes("docker manifest inspect"));
+    const artifactPreflight = history.findIndex((line) => line.includes("gh run list"));
     const serverGitPull = history.findIndex((line) => line.includes("git pull --ff-only origin main"));
-    expect(manifestPreflight).toBeGreaterThan(-1);
-    expect(serverGitPull).toBeGreaterThan(manifestPreflight);
+    expect(artifactPreflight).toBeGreaterThan(-1);
+    expect(serverGitPull).toBeGreaterThan(artifactPreflight);
+    expect(history.join("\n")).not.toContain("docker pull");
+    expect(history.join("\n")).not.toContain("docker manifest inspect");
     expect(history.some((line) => line.includes("git rev-parse HEAD"))).toBe(true);
 
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);
@@ -256,7 +279,7 @@ describe("deploy-agent", () => {
   });
 
   it("останавливается на ошибке шага 1 и не запускает шаг 2", () => {
-    const { runtime, calls, logs } = createMockRuntime({
+    const { runtime, calls, logs, removedTempDirs } = createMockRuntime({
       remoteResponses: {
         "git pull": {
           status: 1,
@@ -272,9 +295,38 @@ describe("deploy-agent", () => {
       (call) => call.kind === "local" && call.command === "npm" && call.args.join(" ") === "run build",
     );
     expect(executedBuild).toBe(false);
+    expect(removedTempDirs).toEqual(["/tmp/gantt-backend-image-test"]);
 
     const hasFailedStepLog = logs.some((line) => line.includes("FAILED_STEP=1"));
     expect(hasFailedStepLog).toBe(true);
+  });
+
+  it("останавливается до server mutation без успешного exact-SHA image artifact", () => {
+    const { runtime, calls } = createMockRuntime({
+      localResponses: {
+        "gh run list": { status: 0, stdout: "[]\n", stderr: "" },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrow(/не найден успешный Backend Image run/i);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("git pull"))).toBe(false);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load"))).toBe(false);
+  });
+
+  it("удаляет временные archives и не загружает image при remote hash mismatch", () => {
+    const { runtime, calls, removedTempDirs } = createMockRuntime({
+      remoteResponses: {
+        "task_actual_hash": { status: 1, stdout: "", stderr: "hash mismatch" },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrowError();
+    const hashGuard = calls.find(
+      (call) => call.kind === "remote" && call.command.includes("task_actual_hash"),
+    );
+    expect(hashGuard?.command).toContain("rm -f");
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load"))).toBe(false);
+    expect(removedTempDirs).toEqual(["/tmp/gantt-backend-image-test"]);
   });
 
   it("останавливается, если на сервере есть pending migrations", () => {
@@ -491,7 +543,8 @@ describe("deploy-agent", () => {
     });
 
     expect(() => runPipeline(runtime)).not.toThrow();
-    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker pull"))).toBe(true);
+    expect(calls.some((call) => call.kind === "local" && call.command === "gh")).toBe(true);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load --input"))).toBe(true);
     expect(calls.some((call) => call.kind === "remote" && call.command.includes("up -d --no-build"))).toBe(true);
   });
 
@@ -518,6 +571,6 @@ describe("deploy-agent", () => {
     });
 
     expect(() => runPipeline(runtime)).toThrow(/server checkout/i);
-    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker pull"))).toBe(false);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load --input"))).toBe(false);
   });
 });
