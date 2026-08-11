@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-10 17:35:14 — TRIZ_TRIGGER
+- Task ID: 20260810-151106-16f4
+- Branch: codex/20260810-151106-16f4-bagi
+- Title: баги
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["reportingcalendar","pmkpi","routes","pmplans","snapshots","contracts","pmkpitest","pmplanversionstest","responsecompressiontest","savedstateroutestest","package","packagescriptstest","qae2eisolated","qae2eisolatedtest","components","calendarpopover","inlinedatepicker","pmkpipanel","pagebudgetuitest","pageperformancetest","pagessotpresentationtest","analytics","keymetricsperformancetest","keymetricstest","keymetrics","apihttpmethodfallbacktest","apisavedstatestest","apisnapshotserializationtest","budget","paymentreconciliationtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+## 2026-08-10 18:11:47 — TRIZ_TRIGGER
+- Task ID: 20260810-151106-16f4
+- Branch: codex/20260810-151106-16f4-bagi
+- Title: баги
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","reportingcalendar","pmkpi","routes","pmplans","snapshots","contracts","pmkpitest","pmplanversionstest","responsecompressiontest","savedstateroutestest","package","packagescriptstest","qae2eisolated","qae2eisolatedtest","components","calendarpopover","inlinedatepicker","pmkpipanel","pagebudgetuitest","pageperformancetest","pagessotpresentationtest","analytics","keymetricsperformancetest","keymetricstest","keymetrics","apihttpmethodfallbacktest","apisavedstatestest","apisnapshotserializationtest","budget"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
 ## 2026-08-10 13:57:01 — TRIZ_TRIGGER
 - Task ID: 20260810-134620-358f
 - Branch: codex/20260810-134620-358f-bezopasnoe-udalenie-nenuzhnyh-worktree

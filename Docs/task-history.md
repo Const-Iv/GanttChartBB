@@ -25562,6 +25562,20 @@
 - head_sha: 27ff41f3d625c1aeed2369889ab2fd0a9ebb2397
 - qa_last_pass_at: 2026-07-27 18:06:46
 
+### ABANDON — 2026-08-10 13:58:21
+- status: passed
+- owner_confirmation: discard:20260727-175651-39a7
+- head_sha: 27ff41f3d625c1aeed2369889ab2fd0a9ebb2397
+- snapshot_digest: 1972c363b82b10abc2247732e32d428043463412e28cd0e30d4517cf61d21ab3
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260727-175651-39a7
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260727-175651-39a7-normalizatsiya-starter-rule-share
+- remote_ref_sha: -
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+
 <!-- /TASK:20260727-175651-39a7 -->
 
 ## Task 20260727-185812-0f08 — Replacement нормализации starter rule share
@@ -27958,6 +27972,15 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #20 — 2026-08-10 15:03:55
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
 <!-- /TASK:20260729-162501-1461 -->
 
 ## Task 20260729-175822-affe — save DB
@@ -29419,6 +29442,20 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### ABANDON — 2026-08-10 13:58:31
+- status: passed
+- owner_confirmation: discard:20260803-175641-e8b9
+- head_sha: 9a3b28b1160cff2df0b59d51194812b7868ebf20
+- snapshot_digest: 3c9f38dbe186674e9a912cb09aca24726146423524290d17d04adaaacdd3e49e
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260803-175641-e8b9
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260803-175641-e8b9-veb-skreyping
+- remote_ref_sha: -
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+
 <!-- /TASK:20260803-175641-e8b9 -->
 
 ## Task 20260804-100018-4f73 — Исправить QA Nightly selector создания проекта
@@ -29688,6 +29725,20 @@
 - reason: -
 - resume_command: -
 
+### ABANDON — 2026-08-10 13:58:37
+- status: passed
+- owner_confirmation: discard:20260804-152850-eb4d
+- head_sha: b7da11096260eb06ea4d3a760f3ea2580df9e68e
+- snapshot_digest: 29e74c8bf596f046384f1a0339137bd61b302d66fdb672d47a04a4d76b59ac31
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260804-152850-eb4d
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260804-152850-eb4d-bug-import
+- remote_ref_sha: b7da11096260eb06ea4d3a760f3ea2580df9e68e
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+
 <!-- /TASK:20260804-152850-eb4d -->
 
 ## Task 20260804-152832-fc42 — change stuff
@@ -29857,6 +29908,20 @@
 - autocommit_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
 - reason: -
 - resume_command: -
+
+### ABANDON — 2026-08-10 13:58:34
+- status: passed
+- owner_confirmation: discard:20260804-152832-fc42
+- head_sha: 6ffd2bf2eb9a5c796e49d339ab588dd9ef7b4aa3
+- snapshot_digest: b94f47a7535f3bc9ab3915f12607ed6e749c1ec83b150571825ec9d1c9a2c15f
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260804-152832-fc42
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260804-152832-fc42-change-stuff
+- remote_ref_sha: 6ffd2bf2eb9a5c796e49d339ab588dd9ef7b4aa3
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
 
 <!-- /TASK:20260804-152832-fc42 -->
 
@@ -30110,6 +30175,20 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### ABANDON — 2026-08-10 13:58:47
+- status: passed
+- owner_confirmation: discard:20260804-173354-1073
+- head_sha: 37f788221b2fa7274c746f63e95fd94beb68a00d
+- snapshot_digest: c6ef15438a2d4de5b36885811abb59a80f7c49c423b547b7244c67108925a400
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260804-173354-1073
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260804-173354-1073-blob-equivalence
+- remote_ref_sha: -
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+
 <!-- /TASK:20260804-173354-1073 -->
 
 ## Task 20260804-183350-ec97 — Поддержка composed merge cleanup proof
@@ -30191,6 +30270,20 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260804-183350-ec97-podderzhka-composed-merge-cleanup-proof-dev-all.log
 - prepared_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+
+### ABANDON — 2026-08-10 13:58:50
+- status: passed
+- owner_confirmation: discard:20260804-183350-ec97
+- head_sha: 3d96f67959cf3e2b593deda9d1155398248e48bb
+- snapshot_digest: 2f3800f366fd260966a52fe4ad1dea54917e78893475ea113e19f4568e0c67d0
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260804-183350-ec97
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260804-183350-ec97-podderzhka-composed-merge-cleanup-proof
+- remote_ref_sha: -
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
 
 <!-- /TASK:20260804-183350-ec97 -->
 
@@ -31328,4 +31421,208 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-10 13:57:51
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- autocommit_applied: true
+- autocommit_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-10 13:58:03
+- status: passed
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- local_only_fingerprint: 3fb0fb82b8766c4e6e9c244a1ce9fdcdc12e28c6099f7bc95fc81286b77d097e
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-10 13:58:03
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260810-134620-358f/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 3fb0fb82b8766c4e6e9c244a1ce9fdcdc12e28c6099f7bc95fc81286b77d097e
+
+### CLEANUP — 2026-08-10 13:58:06
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-10 13:58:06
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 5d0714e24a39d57d0dadcb5b80970179302cbb2a
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-10 13:58:09
+- status: passed
+- main_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- local_only_fingerprint: 3fb0fb82b8766c4e6e9c244a1ce9fdcdc12e28c6099f7bc95fc81286b77d097e
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260810-134620-358f -->
+
+## Task 20260810-151106-16f4 — баги
+<!-- TASK:20260810-151106-16f4 -->
+- Task ID: `20260810-151106-16f4`
+- Title: баги
+- Branch: `codex/20260810-151106-16f4-bagi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260810-151106-16f4/gantt-bb-bagi`
+- Created At: 2026-08-10 15:11:06
+- Base Ref: `origin/main`
+- Start SHA: `d234b1e34836673b6010638d8ddd23a76eb6db89`
+
+### START — 2026-08-10 15:11:06
+- task_id: 20260810-151106-16f4
+- title: баги
+- branch: codex/20260810-151106-16f4-bagi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260810-151106-16f4/gantt-bb-bagi
+- base_ref: origin/main
+- start_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) баги
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-10 15:13:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-08-10 15:13:56
+- status: PASS
+- head_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- qa_last_pass_at: 2026-08-10 15:13:56
+
+### PREVIEW_READY — 2026-08-10 15:13:57
+- source: qa_cycle
+- status: RUNNING
+- pid: 68182
+- frontend_url: http://localhost:3444/gant
+- backend_url: http://localhost:4444/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260810-151106-16f4-bagi-dev-all.log
+- prepared_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+
+### QA_ATTEMPT #2 — 2026-08-10 17:35:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-08-10 17:35:14
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/index.js, backend/src/lib/reportingCalendar.js, backend/src/pmKpi.js, backend/src/routes/pmPlans.js, backend/src/routes/snapshots.js, backend/tests/contracts/pm-kpi.test.mjs, backend/tests/contracts/pm-plan-versions.test.mjs, backend/tests/contracts/response-compression.test.mjs, backend/tests/contracts/saved-state-routes.test.mjs, package.json, scripts/package-scripts.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/app/_components/PmKpiPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/analytics/keyMetrics.performance.test.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.savedStates.test.ts, src/lib/api.snapshotSerialization.test.ts, src/lib/api.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/calendarDatePicker.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/metrics/registry.json, src/lib/period-planning/freezePolicy.ts, src/lib/reportingCalendar.test.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/schedule/projectTimeZone.ts, src/lib/types.ts, backend/src/lib/projectTimeZone.js, backend/tests/contracts/saved-state-performance.test.mjs, plans/2026-08-10-1554-saved-state-performance-recovery.md, plans/2026-08-10-1613-ssot-dates-versions-progress.md, scripts/audit-business-dates.mjs, scripts/audit-business-dates.test.ts, src/app/_components/PmKpiPanel.presentation.test.ts, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/StaleProjectDataBanner.test.ts, src/app/_components/StaleProjectDataBanner.tsx, src/app/design-review/data-consistency/, src/lib/calculation/projectDataFreshness.test.ts, src/lib/calculation/projectDataFreshness.ts, src/lib/design-review/dataConsistencyReview.test.ts, src/lib/design-review/dataConsistencyReview.ts, src/lib/perf/savedState.performance.test.ts, src/lib/progress/trustedProjectProgress.test.ts, src/lib/progress/trustedProjectProgress.ts, tests/e2e/saved-state-performance.spec.ts, tests/fixtures/saved-state-performance.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["reportingcalendar","pmkpi","routes","pmplans","snapshots","contracts","pmkpitest","pmplanversionstest","responsecompressiontest","savedstateroutestest","package","packagescriptstest","qae2eisolated","qae2eisolatedtest","components","calendarpopover","inlinedatepicker","pmkpipanel","pagebudgetuitest","pageperformancetest","pagessotpresentationtest","analytics","keymetricsperformancetest","keymetricstest","keymetrics","apihttpmethodfallbacktest","apisavedstatestest","apisnapshotserializationtest","budget","paymentreconciliationtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #3 — 2026-08-10 17:36:58
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #4 — 2026-08-10 18:05:01
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-10 18:11:47
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/index.js, backend/src/lib/reportingCalendar.js, backend/src/pmKpi.js, backend/src/routes/pmPlans.js, backend/src/routes/snapshots.js, backend/tests/contracts/pm-kpi.test.mjs, backend/tests/contracts/pm-plan-versions.test.mjs, backend/tests/contracts/response-compression.test.mjs, backend/tests/contracts/saved-state-routes.test.mjs, package.json, scripts/package-scripts.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/app/_components/PmKpiPanel.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/analytics/keyMetrics.performance.test.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.savedStates.test.ts, src/lib/api.snapshotSerialization.test.ts, src/lib/api.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/calendarDatePicker.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/metrics/registry.json, src/lib/period-planning/freezePolicy.ts, src/lib/reportingCalendar.test.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/schedule/projectTimeZone.ts, src/lib/types.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json, backend/src/lib/projectTimeZone.js, backend/tests/contracts/saved-state-performance.test.mjs, plans/2026-08-10-1554-saved-state-performance-recovery.md, plans/2026-08-10-1613-ssot-dates-versions-progress.md, scripts/audit-business-dates.mjs, scripts/audit-business-dates.test.ts, src/app/_components/PmKpiPanel.presentation.test.ts, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/StaleProjectDataBanner.test.ts, src/app/_components/StaleProjectDataBanner.tsx, src/app/design-review/data-consistency/, src/lib/calculation/projectDataFreshness.test.ts, src/lib/calculation/projectDataFreshness.ts, src/lib/design-review/dataConsistencyReview.test.ts, src/lib/design-review/dataConsistencyReview.ts, src/lib/perf/savedState.performance.test.ts, src/lib/progress/trustedProjectProgress.test.ts, src/lib/progress/trustedProjectProgress.ts, tests/e2e/saved-state-performance.spec.ts, tests/fixtures/saved-state-performance.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","reportingcalendar","pmkpi","routes","pmplans","snapshots","contracts","pmkpitest","pmplanversionstest","responsecompressiontest","savedstateroutestest","package","packagescriptstest","qae2eisolated","qae2eisolatedtest","components","calendarpopover","inlinedatepicker","pmkpipanel","pagebudgetuitest","pageperformancetest","pagessotpresentationtest","analytics","keymetricsperformancetest","keymetricstest","keymetrics","apihttpmethodfallbacktest","apisavedstatestest","apisnapshotserializationtest","budget"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #5 — 2026-08-10 18:40:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #6 — 2026-08-11 09:48:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #7 — 2026-08-11 10:37:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-11 10:47:46
+- status: PASS
+- head_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+- qa_last_pass_at: 2026-08-11 10:47:46
+
+### PREVIEW_READY — 2026-08-11 10:47:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 833
+- frontend_url: http://localhost:3444/gant
+- backend_url: http://localhost:4444/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260810-151106-16f4-bagi-dev-all.log
+- prepared_sha: d234b1e34836673b6010638d8ddd23a76eb6db89
+
+### QA_ATTEMPT #8 — 2026-08-11 10:51:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-11 10:52:00
+- qa_status: PASS
+- commit_sha: fea63a5a701aad802e5b61b5df2cddc9de5eb316
+- commit_message: Ver. 6.23 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/index.js, backend/src/lib/projectTimeZone.js, backend/src/lib/reportingCalendar.js, backend/src/lib/resourceCapacity.js, backend/src/periodPlans.js, backend/src/pmKpi.js, backend/src/routes/crossWorkload.js, backend/src/routes/periodPlans.js, backend/src/routes/pmPlans.js, backend/src/routes/snapshots.js, backend/src/routes/state.js, backend/tests/contracts/db-project-changes-noop.test.mjs, backend/tests/contracts/pm-kpi.test.mjs, backend/tests/contracts/pm-plan-versions.test.mjs, backend/tests/contracts/project-time-zone.test.mjs, backend/tests/contracts/response-compression.test.mjs, backend/tests/contracts/route-parity.test.mjs, backend/tests/contracts/saved-state-performance.test.mjs, backend/tests/contracts/saved-state-routes.test.mjs, package.json, plans/2026-08-10-1554-saved-state-performance-recovery.md, plans/2026-08-10-1613-ssot-dates-versions-progress.md, scripts/audit-business-dates.mjs, scripts/audit-business-dates.test.ts, scripts/package-scripts.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PmKpiPanel.presentation.test.ts, src/app/_components/PmKpiPanel.tsx, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/StaleProjectDataBanner.test.ts, src/app/_components/StaleProjectDataBanner.tsx, src/app/design-review/data-consistency/page.test.ts, src/app/design-review/data-consistency/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/analytics/bottleneck.ts, src/lib/analytics/keyMetrics.performance.test.ts, src/lib/analytics/keyMetrics.test.ts, src/lib/analytics/keyMetrics.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.savedStates.test.ts, src/lib/api.snapshotSerialization.test.ts, src/lib/api.ts, src/lib/budget/actualHours.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/calculation/projectDataFreshness.test.ts, src/lib/calculation/projectDataFreshness.ts, src/lib/calendarDatePicker.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/design-review/dataConsistencyReview.test.ts, src/lib/design-review/dataConsistencyReview.ts, src/lib/gantt/renderSegments.test.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/gantt/taskChainMove.test.ts, src/lib/initialState.ts, src/lib/metrics/actualWorkLedger.test.ts, src/lib/metrics/actualWorkLedger.ts, src/lib/metrics/registry.json, src/lib/perf/savedState.performance.test.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/availabilityDrafts.ts, src/lib/period-planning/budgetBreakdown.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/freezePolicy.ts, src/lib/period-planning/planVersionComparison.ts, src/lib/period-planning/projectSliceAdapter.ts, src/lib/period-planning/visualPreview.ts, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/progress/trustedProjectProgress.test.ts, src/lib/progress/trustedProjectProgress.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/reconciliation.ts, src/lib/reportingCalendar.test.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.ts, src/lib/resources/resourceCalendar.ts, src/lib/scenarios/transferUnits.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dates.test.ts, src/lib/schedule/dates.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/projectTimeZone.test.ts, src/lib/schedule/projectTimeZone.ts, src/lib/schedule/recalculateProject.test.ts, src/lib/types.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/saved-state-performance.spec.ts, tests/fixtures/saved-state-performance.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-11 10:52:05
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260810-151106-16f4-bagi
+- merge_commit_sha: 828b3a4cc8d11894db1b83ba1e249a4e439a8f8b
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260810-151106-16f4 -->
