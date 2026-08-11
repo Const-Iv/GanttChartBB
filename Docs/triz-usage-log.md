@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-11 16:59:32 — TRIZ_TRIGGER
+- Task ID: 20260811-162909-13d2
+- Branch: codex/20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase
+- Title: Интеграция незакоммиченных изменений planbaseline
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["интеграция","незакоммиченных","изменений","planbaseline","evalspecs","featurehandoffstandard","templates","ganttbbfeaturepmhandofftemplate","projectplanningpolicy","reportingcalendar","periodplans","pmkpi","routes","pmplans","contracts","periodplanstest","periodreplanstest","pmkpitest","pmplanversionstest","projectplanningpolicytest","reportingcalendartest","output","ganttbbperiodplanningpmhandoff","ganttbbwipcausalpreviewpmhandoff","obucheniepmkpiiversiiplanov","planplanirovanieperiodapreview20260731","planpmkpiineizmenyaemyeversii20260729","playwright","periodplanningcausaldetails390","periodplanningcausaldetailsdesktop"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"изменений"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"изменений"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"изменений"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"изменений"}]}}
+
+## 2026-08-11 17:31:24 — TRIZ_APPLIED
+- Task ID: 20260811-162909-13d2
+- Branch: codex/20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase
+- Title: Интеграция незакоммиченных изменений planbaseline
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Противоречия разрешены через SSOT и разделение слоёв: сохранён более новый прямой Gantt-toolbar без пустого «Ещё», устаревший E2E-oracle синхронизирован; модалки сохранений портализированы в body вместо повышения всего header; календарные даты сведены к projectTimeZone/canonical noon, а planningPolicy сохраняет fail-closed optimistic-lock контракты.
+- Details: {"applied_at":"2026-08-11 17:31:24"}
+
 ## 2026-08-11 16:52:45 — TRIZ_TRIGGER
 - Task ID: 20260811-164539-7d34
 - Branch: codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti

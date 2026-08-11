@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-08-04 21:11:32
+- Created At: 2026-08-11 17:04:20
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1712,6 +1712,13 @@
 - backup_path: /data/backups/deploy-20260804-resources-aliases-2026-08-04T18-10-23-899Z.sqlite
 - status: done
 - pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-08-11 17:04:20
+- label: artifact-deploy-20260811-8b5992c6
+- backup_path: /data/backups/artifact-deploy-20260811-8b5992c6-2026-08-11T14-01-32-323Z.sqlite
+- status: done
+- pending_before: 3
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -31848,6 +31855,75 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-08-11 16:52:30
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-11 16:59:32
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/eval-specs/feature-handoff-standard.md, .memory-bank/feature-handoff-standard.md, .memory-bank/index.md, .memory-bank/templates/ganttbb-feature-pm-handoff-template.md, backend/src/db.js, backend/src/lib/projectPlanningPolicy.js, backend/src/lib/reportingCalendar.js, backend/src/periodPlans.js, backend/src/pmKpi.js, backend/src/routes/pmPlans.js, backend/tests/contracts/period-plans.test.mjs, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/pm-kpi.test.mjs, backend/tests/contracts/pm-plan-versions.test.mjs, backend/tests/contracts/project-planning-policy.test.mjs, backend/tests/contracts/reporting-calendar.test.mjs, output/pdf/ganttbb-period-planning-pm-handoff.pdf, output/pdf/ganttbb-wip-causal-preview-pm-handoff.pdf, output/pdf/obuchenie-pm-kpi-i-versii-planov.pdf, output/pdf/plan-planirovanie-perioda-preview-2026-07-31.pdf, output/pdf/plan-pm-kpi-i-neizmenyaemye-versii-2026-07-29.pdf, output/playwright/period-planning-causal-details-390.png, output/playwright/period-planning-causal-details-desktop.png, output/playwright/period-planning-causal-summary-desktop.png, output/playwright/period-planning-wip-card-390.png, output/playwright/period-planning-wip-card-desktop.png, output/playwright/period-planning-wip-causal-review-current.png, output/playwright/planning-method-design-review-390.png, output/playwright/planning-method-design-review-desktop.png, output/presentations/obuchenie-pm-kpi-i-versii-planov.pptx, plans/2026-08-10-1426-auto-align-date-range-end.md, plans/2026-08-11-1044-edinaya-metodika-stsenariev-i-periodov.md, src/app/_components/CrossProjectWorkload.tsx, src/app/_components/PeriodPlanningDecisionCockpit.tsx, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PmPlanGovernancePanel.test.ts, src/app/_components/PmPlanGovernancePanel.tsx, src/app/_components/TimeDoctorConnectDialog.tsx, src/app/_components/WeeklyReportPanel.test.ts, src/app/_components/WeeklyReportPanel.tsx, src/app/dateRangeAlignmentConsumers.test.ts, src/app/design-review/date-range-auto-align/page.tsx, src/app/design-review/period-planning-preview-followup/page.test.ts, src/app/design-review/period-planning-preview-followup/page.tsx, src/app/design-review/period-planning-preview-return/page.tsx, src/app/design-review/period-planning-preview/page.tsx, src/app/design-review/planning-method/page.tsx, src/app/page.gantt-ui.test.ts, src/app/page.tsx, src/lib/analytics/bottleneck.test.ts, src/lib/analytics/bottleneck.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/dateRangeAlignment.test.ts, src/lib/dateUtils.ts, src/lib/design-review/dateRangeAutoAlignReview.test.ts, src/lib/design-review/dateRangeAutoAlignReview.ts, src/lib/design-review/periodPlanningPreviewFollowupReview.test.ts, src/lib/design-review/periodPlanningPreviewFollowupReview.ts, src/lib/design-review/periodPlanningPreviewReturnReview.test.ts, src/lib/design-review/periodPlanningPreviewReturnReview.ts, src/lib/design-review/periodPlanningPreviewReview.test.ts, src/lib/design-review/periodPlanningPreviewReview.ts, src/lib/design-review/planningMethodReview.test.ts, src/lib/design-review/planningMethodReview.ts, src/lib/initialState.test.ts, src/lib/initialState.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/budgetBreakdown.test.ts, src/lib/period-planning/budgetBreakdown.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/decisionCockpit.test.ts, src/lib/period-planning/decisionCockpit.ts, src/lib/period-planning/draftStorage.test.ts, src/lib/period-planning/draftStorage.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/projectSliceAdapter.ts, src/lib/period-planning/types.ts, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/projectPlanningPolicy.test.ts, src/lib/projectPlanningPolicy.ts, src/lib/reconciliation.test.ts, src/lib/reconciliation.ts, src/lib/reportingCalendar.test.ts, src/lib/reportingCalendar.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/types.ts, tsconfig.json
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["интеграция","незакоммиченных","изменений","planbaseline","evalspecs","featurehandoffstandard","templates","ganttbbfeaturepmhandofftemplate","projectplanningpolicy","reportingcalendar","periodplans","pmkpi","routes","pmplans","contracts","periodplanstest","periodreplanstest","pmkpitest","pmplanversionstest","projectplanningpolicytest","reportingcalendartest","output","ganttbbperiodplanningpmhandoff","ganttbbwipcausalpreviewpmhandoff","obucheniepmkpiiversiiplanov","planplanirovanieperiodapreview20260731","planpmkpiineizmenyaemyeversii20260729","playwright","periodplanningcausaldetails390","periodplanningcausaldetailsdesktop"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"изменений"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"изменений"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"изменений"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"изменений"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-11 17:13:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-11 17:22:36
+- status: PASS
+- head_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+- qa_last_pass_at: 2026-08-11 17:22:36
+
+### PREVIEW_READY — 2026-08-11 17:22:37
+- source: qa_cycle
+- status: RUNNING
+- pid: 21158
+- frontend_url: http://localhost:3203/gant
+- backend_url: http://localhost:4203/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase-dev-all.log
+- prepared_sha: 467455da7dc987772763edfff2b27e21b2ce3b00
+
+### TRIZ_APPLIED — 2026-08-11 17:31:24
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Противоречия разрешены через SSOT и разделение слоёв: сохранён более новый прямой Gantt-toolbar без пустого «Ещё», устаревший E2E-oracle синхронизирован; модалки сохранений портализированы в body вместо повышения всего header; календарные даты сведены к projectTimeZone/canonical noon, а planningPolicy сохраняет fail-closed optimistic-lock контракты.
+
+### QA_ATTEMPT #3 — 2026-08-11 17:32:14
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-11 17:32:19
+- qa_status: PASS
+- commit_sha: 15f2694f3ae223545570f6a6eac8a5fb2d0c9d66
+- commit_message: Ver. 6.25 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/eval-specs/feature-handoff-standard.md, .memory-bank/feature-handoff-standard.md, .memory-bank/index.md, .memory-bank/templates/ganttbb-feature-pm-handoff-template.md, backend/src/db.js, backend/src/lib/projectPlanningPolicy.js, backend/src/lib/reportingCalendar.js, backend/src/periodPlans.js, backend/src/pmKpi.js, backend/src/routes/pmPlans.js, backend/tests/contracts/period-plans.test.mjs, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/pm-kpi.test.mjs, backend/tests/contracts/pm-plan-versions.test.mjs, backend/tests/contracts/project-planning-policy.test.mjs, backend/tests/contracts/reporting-calendar.test.mjs, output/pdf/ganttbb-period-planning-pm-handoff.pdf, output/pdf/ganttbb-wip-causal-preview-pm-handoff.pdf, output/pdf/obuchenie-pm-kpi-i-versii-planov.pdf, output/pdf/plan-planirovanie-perioda-preview-2026-07-31.pdf, output/pdf/plan-pm-kpi-i-neizmenyaemye-versii-2026-07-29.pdf, output/playwright/period-planning-causal-details-390.png, output/playwright/period-planning-causal-details-desktop.png, output/playwright/period-planning-causal-summary-desktop.png, output/playwright/period-planning-wip-card-390.png, output/playwright/period-planning-wip-card-desktop.png, output/playwright/period-planning-wip-causal-review-current.png, output/playwright/planning-method-design-review-390.png, output/playwright/planning-method-design-review-desktop.png, output/presentations/obuchenie-pm-kpi-i-versii-planov.pptx, plans/2026-08-10-1426-auto-align-date-range-end.md, plans/2026-08-11-1044-edinaya-metodika-stsenariev-i-periodov.md, src/app/_components/CrossProjectWorkload.tsx, src/app/_components/PeriodPlanningDecisionCockpit.tsx, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PmPlanGovernancePanel.test.ts, src/app/_components/PmPlanGovernancePanel.tsx, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TimeDoctorConnectDialog.tsx, src/app/_components/WeeklyReportPanel.test.ts, src/app/_components/WeeklyReportPanel.tsx, src/app/dateRangeAlignmentConsumers.test.ts, src/app/design-review/date-range-auto-align/page.tsx, src/app/design-review/period-planning-preview-followup/page.test.ts, src/app/design-review/period-planning-preview-followup/page.tsx, src/app/design-review/period-planning-preview-return/page.tsx, src/app/design-review/period-planning-preview/page.tsx, src/app/design-review/planning-method/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.gantt-ui.test.ts, src/app/page.tsx, src/lib/analytics/bottleneck.test.ts, src/lib/analytics/bottleneck.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/dateRangeAlignment.test.ts, src/lib/dateUtils.ts, src/lib/design-review/dateRangeAutoAlignReview.test.ts, src/lib/design-review/dateRangeAutoAlignReview.ts, src/lib/design-review/periodPlanningPreviewFollowupReview.test.ts, src/lib/design-review/periodPlanningPreviewFollowupReview.ts, src/lib/design-review/periodPlanningPreviewReturnReview.test.ts, src/lib/design-review/periodPlanningPreviewReturnReview.ts, src/lib/design-review/periodPlanningPreviewReview.test.ts, src/lib/design-review/periodPlanningPreviewReview.ts, src/lib/design-review/planningMethodReview.test.ts, src/lib/design-review/planningMethodReview.ts, src/lib/initialState.test.ts, src/lib/initialState.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/budgetBreakdown.test.ts, src/lib/period-planning/budgetBreakdown.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/decisionCockpit.test.ts, src/lib/period-planning/decisionCockpit.ts, src/lib/period-planning/draftStorage.test.ts, src/lib/period-planning/draftStorage.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/projectSliceAdapter.ts, src/lib/period-planning/types.ts, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/projectPlanningPolicy.test.ts, src/lib/projectPlanningPolicy.ts, src/lib/reconciliation.test.ts, src/lib/reconciliation.ts, src/lib/reportingCalendar.test.ts, src/lib/reportingCalendar.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/types.ts, tests/e2e/design-polish.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-11 17:34:05
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase
+- merge_commit_sha: b793d3127d344fb6df486bdc37738622b0426f0f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260811-162909-13d2 -->
 
 ## Task 20260811-164539-7d34 — Private CI image artifact fallback для production deploy
@@ -31935,5 +32011,24 @@
 - merge_commit_sha: 2f33d4932f7b5f9851c781a84142b1b262a35fd9
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-11 16:54:38
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8b5992c6f5a0fc921abf24487a1408061190854e
+- autocommit_applied: true
+- autocommit_sha: 8b5992c6f5a0fc921abf24487a1408061190854e
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-11 16:54:48
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-11 16:54:48
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: ed430baf78bac4a6dc16ee0e62e11fe6d84bbc9d
+- cleanup_status: kept
 
 <!-- /TASK:20260811-164539-7d34 -->
