@@ -28013,6 +28013,20 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
+### ABANDON — 2026-08-12 15:10:31
+- status: passed
+- owner_confirmation: discard:20260729-162501-1461
+- head_sha: 21951353f72888e688a937161f72a3942df62f4c
+- snapshot_digest: b049840640b100554d4727e6f8dafe39fb933c0f7471e0e40c35642d11d57ce1
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260729-162501-1461
+- backup_reused: false
+- remote_ref: refs/remotes/origin/codex/20260729-162501-1461-planbaseline
+- remote_ref_sha: 21951353f72888e688a937161f72a3942df62f4c
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+
 <!-- /TASK:20260729-162501-1461 -->
 
 ## Task 20260729-175822-affe — save DB
@@ -31940,6 +31954,49 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-08-12 14:59:16
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 15f2694f3ae223545570f6a6eac8a5fb2d0c9d66
+- successor_commit: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- main_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- task_patch_id: 4ab22d901862335a77270121fb3bb7a38edef183
+- ancestry_digest: 013371d07959f252ce65e903da11486c828b5ea47ae4628a8462d2f5a08ff57a
+- proof_sha256: 93c0f70a8e5cf51a22593fbc6f781a52a2ded62ba22d39de8bc89b466f78a3b8
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260811-162909-13d2/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-12 14:59:16
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260811-162909-13d2/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 0e9ddcdb770e9e85254086b810c4f227d7e630f40f7194365bad7d95ffe9d31c
+
+### CLEANUP — 2026-08-12 14:59:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-12 14:59:19
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 15f2694f3ae223545570f6a6eac8a5fb2d0c9d66
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-12 14:59:22
+- status: passed
+- main_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 0e9ddcdb770e9e85254086b810c4f227d7e630f40f7194365bad7d95ffe9d31c
+
 <!-- /TASK:20260811-162909-13d2 -->
 
 ## Task 20260811-164539-7d34 — Private CI image artifact fallback для production deploy
@@ -32294,6 +32351,55 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260812-112151-eaac-bagi-dev-all.log
 - prepared_sha: a163559a5a0852fb391303d61867df22e8814968
 
+### QA_ATTEMPT #2 — 2026-08-12 16:18:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-12 16:27:30
+- status: PASS
+- head_sha: 9cee84b1015f233fa79438d63bf68829d3349235
+- qa_last_pass_at: 2026-08-12 16:27:30
+
+### PREVIEW_READY — 2026-08-12 16:27:30
+- source: qa_cycle
+- status: RUNNING
+- pid: 48594
+- frontend_url: http://localhost:3368/gant
+- backend_url: http://localhost:4368/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260812-112151-eaac-bagi-dev-all.log
+- prepared_sha: 9cee84b1015f233fa79438d63bf68829d3349235
+
+### QA_ATTEMPT #3 — 2026-08-12 17:25:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-12 17:25:33
+- qa_status: PASS
+- commit_sha: 2b52c263977caa9a530ef6f71fd16e413aaede60
+- commit_message: Ver. 6.29 fix: сохранить даты Time Doctor, восстановить метрики шапки и защитить датированный факт | билд прошел
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-time-doctor-receipts.test.mjs, src/app/_components/BudgetImportHistoryPanel.test.ts, src/app/_components/BudgetImportHistoryPanel.tsx, src/app/design-review/time-doctor-facts/page.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/assignments/assignmentFactSafety.test.ts, src/lib/assignments/assignmentFactSafety.ts, src/lib/design-review/timeDoctorFactsReview.test.ts, src/lib/design-review/timeDoctorFactsReview.ts, src/lib/import/projectImportHistory.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorImportReceipts.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-12 17:25:56
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260812-112151-eaac-bagi
+- merge_commit_sha: 17e57fc7b4efc05f5db448bb39abfe682a7610f8
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260812-112151-eaac -->
 
 ## Task 20260812-144400-1f4d — Исправить ENOBUFS successor cleanup для больших binary diff
@@ -32357,5 +32463,51 @@
 - merge_commit_sha: 942c46606917c8fe0ba8499bf3775a042dcad742
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-12 14:49:08
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- autocommit_applied: true
+- autocommit_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-12 15:05:29
+- status: passed
+- main_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- local_only_fingerprint: b2ea090b17cc44484bab3c0da7ea320e81de5bc47d17c7ea46625b4b0087c092
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-12 15:05:29
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260812-144400-1f4d/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: b2ea090b17cc44484bab3c0da7ea320e81de5bc47d17c7ea46625b4b0087c092
+
+### CLEANUP — 2026-08-12 15:05:32
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-12 15:05:32
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 663e96013dd69f97cbf24882fccbbcaeb322c986
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-12 15:05:35
+- status: passed
+- main_sha: 9949c1caef7c55bed73025909f3d2b5ae481d07f
+- local_only_fingerprint: b2ea090b17cc44484bab3c0da7ea320e81de5bc47d17c7ea46625b4b0087c092
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260812-144400-1f4d -->
