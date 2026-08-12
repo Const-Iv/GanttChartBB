@@ -1,6 +1,11 @@
 import { roundMoneyForDisplay } from "@/lib/budget/money";
 import { compareProjectImportHistoryEntriesDesc } from "@/lib/import/projectImportRollback";
-import type { ProjectImportHistoryEntry, ResourcePayment } from "@/lib/types";
+import type {
+  ProjectImportHistoryEntry,
+  ResourcePayment,
+  TimeDoctorImportRowReceipt,
+  TimeDoctorImportReceiptSummary,
+} from "@/lib/types";
 
 const roundValue = (value: number, digits: number) => {
   const scale = 10 ** digits;
@@ -16,6 +21,8 @@ export const createTimeDoctorImportHistoryEntry = (params: {
   actualHours: number;
   previewAccruedAmount: number;
   actualAccruedAmount: number;
+  rowReceipts?: TimeDoctorImportRowReceipt[];
+  receiptSummary?: TimeDoctorImportReceiptSummary;
 }): ProjectImportHistoryEntry => ({
   id: params.id,
   kind: "time-doctor",
@@ -30,6 +37,8 @@ export const createTimeDoctorImportHistoryEntry = (params: {
   actualPaidAmount: null,
   appliedRevision: null,
   rollbackAvailable: false,
+  rowReceipts: params.rowReceipts,
+  receiptSummary: params.receiptSummary,
 });
 
 export const createPaymentImportHistoryEntry = (params: {

@@ -1359,7 +1359,14 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
 });
 
 test("PR smoke: project header keeps controls visible and ordered while resizing", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
   await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTimelineHelicopterQaState(request, workspace);
     await page.setViewportSize({ width: 1807, height: 900 });
     await openQaWorkspaceRoute(page, workspace, "gantt");
 
@@ -1388,6 +1395,9 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       }
       await expect(recalculateButton).not.toContainText("Act");
       await expect(page.getByTestId("project-header-recalculate-ok-icon")).toBeVisible();
+      await expect(progressSummary.getByTestId("project-header-progress-value")).not.toHaveText("—");
+      await expect(progressSummary.getByTestId("project-header-progress-delta-value")).not.toHaveText("—");
+      await expect(progressSummary.getByTestId("project-header-progress-delta-value")).toContainText("п.п.");
       await expect(page.getByTestId("project-tab-gantt")).toBeVisible();
       await expect(page.getByTestId("project-tab-timeline")).toBeVisible();
       await expect(page.getByTestId("project-tab-dict")).toBeVisible();
@@ -1456,7 +1466,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
             box.bottom > headerBox.bottom + 1
           )
           .map((box) => box.label);
-        const overlaps: string[] = [];
+        const overlaps: Array<{ first: typeof boxes[number]; second: typeof boxes[number] }> = [];
         for (let index = 0; index < boxes.length; index += 1) {
           for (let nextIndex = index + 1; nextIndex < boxes.length; nextIndex += 1) {
             const first = boxes[index];
@@ -1464,7 +1474,7 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
             const overlapX = Math.min(first.right, second.right) - Math.max(first.x, second.x);
             const overlapY = Math.min(first.bottom, second.bottom) - Math.max(first.y, second.y);
             if (overlapX > 1 && overlapY > 1) {
-              overlaps.push(`${first.label} / ${second.label}`);
+              overlaps.push({ first, second });
             }
           }
         }
@@ -1580,8 +1590,32 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       expect(layout.overflowing).toEqual([]);
       expect(layout.overlaps).toEqual([]);
     }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+
+    const narrowProgressSummary = page.getByTestId("project-header-progress-summary");
+    await expect(narrowProgressSummary).toBeVisible();
+    await expect(narrowProgressSummary.getByTestId("project-header-progress-value")).not.toHaveText("—");
+    await expect(narrowProgressSummary.getByTestId("project-header-progress-delta-value")).toContainText("п.п.");
+    await expect(page.getByTestId("project-header-recalculate")).toBeVisible();
+    await expect(page.getByTestId("project-header-recalculate")).toBeEnabled();
+
+    const narrowLayout = await narrowProgressSummary.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        viewportWidth: document.documentElement.clientWidth,
+        pageScrollWidth: document.documentElement.scrollWidth,
+      };
+    });
+    expect(narrowLayout.left).toBeGreaterThanOrEqual(0);
+    expect(narrowLayout.right).toBeLessThanOrEqual(narrowLayout.viewportWidth + 1);
+    expect(narrowLayout.pageScrollWidth).toBeLessThanOrEqual(narrowLayout.viewportWidth + 1);
   });
 
+  expect(runtimeErrors).toEqual([]);
 });
 
 test("PR smoke: Budget planned load is exact on first open and stable across tabs", async ({ page, request }) => {

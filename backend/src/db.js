@@ -112,6 +112,8 @@ const normalizeImportHistoryForComparison = (entries) => (Array.isArray(entries)
     actualAccruedAmount: entry.actualAccruedAmount ?? null,
     previewPaidAmount: entry.previewPaidAmount ?? null,
     actualPaidAmount: entry.actualPaidAmount ?? null,
+    rowReceipts: Array.isArray(entry.rowReceipts) ? entry.rowReceipts : null,
+    receiptSummary: entry.receiptSummary ?? null,
   }))
   .sort((left, right) => left.id.localeCompare(right.id));
 
@@ -283,6 +285,163 @@ const assertAssignmentActualProvenanceUnique = (assignments) => {
       });
     });
   });
+};
+
+const sumActualDailyHours = (actualDaily) =>
+  Object.entries(isPlainObject(actualDaily) ? actualDaily : {}).reduce((total, [dateKey, value]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return total;
+    const hours = Number(value);
+    return Number.isFinite(hours) && hours > 0 ? total + hours : total;
+  }, 0);
+
+const assertAssignmentActualFactContract = (projectId, assignmentsPatch) => {
+  const upserts = Array.isArray(assignmentsPatch?.upsert) ? assignmentsPatch.upsert : [];
+  if (upserts.length === 0) return;
+  const existingRows = db.prepare(`
+    SELECT task_id, resource_id, actual_hours, actual_daily
+    FROM assignments
+    WHERE project_id = ?
+  `).all(projectId);
+  const existingByKey = new Map(existingRows.map((row) => [
+    `${row.task_id}::${row.resource_id}`,
+    row,
+  ]));
+
+  upserts.forEach((assignment) => {
+    if (!isPlainObject(assignment)) return;
+    const key = `${assignment.taskId}::${assignment.resourceId}`;
+    const existing = existingByKey.get(key);
+    const actualHours = Number(assignment.actualHours ?? 0);
+    const actualDaily = isPlainObject(assignment.actualDaily) ? assignment.actualDaily : null;
+    const existingDaily = existing?.actual_daily ? parseOptionalJsonField(existing.actual_daily, null, {
+      table: "assignments",
+      field: "actual_daily",
+      projectId,
+      rowId: key,
+    }) : null;
+    const existingHours = Number(existing?.actual_hours ?? 0);
+    const actualFieldsUnchanged = Boolean(existing) &&
+      Math.abs(existingHours - actualHours) < 0.000001 &&
+      stableStringify(existingDaily ?? null) === stableStringify(actualDaily ?? null);
+
+    if (!Number.isFinite(actualHours) || actualHours < 0) {
+      const error = createImportRollbackError(
+        "ACTUAL_FACT_INVALID",
+        `Invalid actual hours for assignment ${key}.`
+      );
+      throw error;
+    }
+
+    if (actualHours > 0 && !actualDaily) {
+      // Preserve pre-contract legacy facts only when the actual fields are untouched.
+      if (actualFieldsUnchanged && !existingDaily) return;
+      throw createImportRollbackError(
+        "ACTUAL_DAILY_REQUIRED",
+        `Positive actual hours require dated actualDaily for assignment ${key}.`
+      );
+    }
+
+    if (!actualDaily) return;
+    const derivedHours = sumActualDailyHours(actualDaily);
+    if (derivedHours <= 0 && actualHours > 0) {
+      throw createImportRollbackError(
+        "ACTUAL_DAILY_REQUIRED",
+        `Positive actual hours require at least one dated actualDaily entry for assignment ${key}.`
+      );
+    }
+    if (derivedHours > 0 && Math.abs(derivedHours - actualHours) > 0.02 && !actualFieldsUnchanged) {
+      throw createImportRollbackError(
+        "ACTUAL_FACT_DERIVATION_MISMATCH",
+        `actualHours must equal the sum of actualDaily for assignment ${key}.`
+      );
+    }
+  });
+};
+
+const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
+  const receipts = Array.isArray(entry?.rowReceipts) ? entry.rowReceipts : [];
+  if (receipts.length === 0) {
+    if (entry?.receiptSummary && Number(entry?.actualHours ?? 0) > 0) {
+      throw createImportRollbackError(
+        "IMPORT_RECEIPT_INVALID",
+        "Time Doctor import with positive actual hours must contain row receipts."
+      );
+    }
+    return;
+  }
+  const assignments = Array.isArray(afterState?.assignments) ? afterState.assignments : [];
+  const assignmentByKey = new Map(assignments.map((assignment) => [
+    `${assignment.taskId}::${assignment.resourceId}`,
+    assignment,
+  ]));
+  const seenSourceRowIds = new Set();
+  const counts = {
+    sourceRowCount: 0,
+    appliedRowCount: 0,
+    duplicateRowCount: 0,
+    excludedRowCount: 0,
+    blockedRowCount: 0,
+    conflictRowCount: 0,
+    sourceSeconds: 0,
+    appliedSeconds: 0,
+  };
+
+  receipts.forEach((receipt) => {
+    if (!isPlainObject(receipt)) {
+      throw createImportRollbackError("IMPORT_RECEIPT_INVALID", "Invalid Time Doctor row receipt.");
+    }
+    const sourceRowId = typeof receipt.sourceRowId === "string" ? receipt.sourceRowId.trim() : "";
+    const seconds = Number(receipt.seconds);
+    const status = receipt.status;
+    if (!sourceRowId || seenSourceRowIds.has(sourceRowId) || !Number.isInteger(seconds) || seconds <= 0) {
+      throw createImportRollbackError("IMPORT_RECEIPT_INVALID", "Time Doctor row receipt identity or seconds are invalid.");
+    }
+    if (!["applied", "duplicate", "excluded", "blocked", "conflict"].includes(status)) {
+      throw createImportRollbackError("IMPORT_RECEIPT_INVALID", "Time Doctor row receipt status is invalid.");
+    }
+    seenSourceRowIds.add(sourceRowId);
+    counts.sourceRowCount += 1;
+    counts.sourceSeconds += seconds;
+    if (status === "applied") {
+      counts.appliedRowCount += 1;
+      counts.appliedSeconds += seconds;
+    } else if (status === "duplicate") counts.duplicateRowCount += 1;
+    else if (status === "excluded") counts.excludedRowCount += 1;
+    else if (status === "blocked") counts.blockedRowCount += 1;
+    else counts.conflictRowCount += 1;
+
+    if (status !== "applied" && status !== "duplicate") return;
+    const taskId = typeof receipt.taskId === "string" ? receipt.taskId.trim() : "";
+    const resourceId = typeof receipt.resourceId === "string" ? receipt.resourceId.trim() : "";
+    const dateKey = typeof receipt.dateKey === "string" ? receipt.dateKey.trim() : "";
+    if (!taskId || !resourceId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      throw createImportRollbackError("IMPORT_RECEIPT_INVALID", `Dated receipt fields are missing for ${sourceRowId}.`);
+    }
+    const assignment = assignmentByKey.get(`${taskId}::${resourceId}`);
+    const refs = assignment?.actualProvenance?.[dateKey];
+    const matchingRef = Array.isArray(refs)
+      ? refs.find((ref) => ref?.sourceRowId === sourceRowId)
+      : null;
+    if (!matchingRef || Number(matchingRef.seconds) !== seconds) {
+      throw createImportRollbackError(
+        "IMPORT_RECEIPT_READBACK_MISMATCH",
+        `Time Doctor receipt ${sourceRowId} is not present in canonical actual provenance.`
+      );
+    }
+  });
+
+  if (entry.receiptSummary) {
+    const expected = entry.receiptSummary;
+    const keys = Object.keys(counts);
+    keys.forEach((key) => {
+      if (Number(expected[key]) !== counts[key]) {
+        throw createImportRollbackError("IMPORT_RECEIPT_INVALID", `Time Doctor receipt summary mismatch for ${key}.`);
+      }
+    });
+    if (expected.parity !== "verified") {
+      throw createImportRollbackError("IMPORT_RECEIPT_INVALID", "Time Doctor receipt summary is not verified.");
+    }
+  }
 };
 
 const hasEntityPatchOperations = (patch) =>
@@ -1740,6 +1899,16 @@ const applyProjectImportRollbackMigration = () => {
   `);
 };
 
+const applyProjectImportReceiptMigration = () => {
+  const historyColumns = db.prepare("PRAGMA table_info(project_import_history)").all();
+  if (!historyColumns.some((column) => column.name === "receipt_json")) {
+    db.prepare("ALTER TABLE project_import_history ADD COLUMN receipt_json TEXT").run();
+  }
+  if (!historyColumns.some((column) => column.name === "receipt_summary_json")) {
+    db.prepare("ALTER TABLE project_import_history ADD COLUMN receipt_summary_json TEXT").run();
+  }
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -1850,6 +2019,11 @@ const MIGRATIONS = [
     id: "20260731_project_import_rollbacks",
     description: "Persist atomic LIFO rollback manifests for project imports",
     apply: applyProjectImportRollbackMigration,
+  },
+  {
+    id: "20260812_project_import_receipts",
+    description: "Persist atomic Time Doctor row receipts and import parity summaries",
+    apply: applyProjectImportReceiptMigration,
   },
   {
     id: "20260804_resources_aliases",
@@ -3548,7 +3722,7 @@ const saveProjectState = (state, projectId, principal) => {
       const existingImportHistory = db.prepare(`
         SELECT id, kind, imported_at, source_hash, source_file_name,
                preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
-               preview_paid_amount, actual_paid_amount
+               preview_paid_amount, actual_paid_amount, receipt_json, receipt_summary_json
         FROM project_import_history
         WHERE project_id = ?
       `).all(resolvedProjectId).map((row) => ({
@@ -3563,6 +3737,18 @@ const saveProjectState = (state, projectId, principal) => {
         actualAccruedAmount: row.actual_accrued_amount,
         previewPaidAmount: row.preview_paid_amount,
         actualPaidAmount: row.actual_paid_amount,
+        ...(row.receipt_json ? { rowReceipts: parseCriticalJsonField(row.receipt_json, [], {
+          table: "project_import_history",
+          field: "receipt_json",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        }) } : {}),
+        ...(row.receipt_summary_json ? { receiptSummary: parseCriticalJsonField(row.receipt_summary_json, null, {
+          table: "project_import_history",
+          field: "receipt_summary_json",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        }) } : {}),
       }));
       if (
         stableStringify(normalizeImportHistoryForComparison(importHistory)) !==
@@ -3805,8 +3991,8 @@ const saveProjectState = (state, projectId, principal) => {
       INSERT INTO project_import_history (
         project_id, id, kind, imported_at, source_hash, source_file_name,
         preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
-        preview_paid_amount, actual_paid_amount, applied_revision
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        preview_paid_amount, actual_paid_amount, applied_revision, receipt_json, receipt_summary_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     importHistory.forEach((entry) => {
       const preservedRollback = preservedRollbackByImportId.get(entry.id);
@@ -3823,7 +4009,9 @@ const saveProjectState = (state, projectId, principal) => {
         entry.actualAccruedAmount ?? null,
         entry.previewPaidAmount ?? null,
         entry.actualPaidAmount ?? null,
-        preservedRollback?.applied_revision ?? null
+        preservedRollback?.applied_revision ?? null,
+        toJson(entry.rowReceipts ?? null, null),
+        toJson(entry.receiptSummary ?? null, null)
       );
     });
     const restoreImportRollback = db.prepare(`
@@ -4555,6 +4743,9 @@ const applyProjectChanges = (payload, projectId, principal) => {
       kind: importOperation.kind,
       importedAt: operationTimestamp,
       appliedRevision: currentProjectRevision + 1,
+      rowReceipts: Array.isArray(importOperation.rowReceipts)
+        ? importOperation.rowReceipts
+        : entry.rowReceipts,
     };
     changes = {
       ...requestedChanges,
@@ -4632,6 +4823,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
   } else if (importOperation) {
     throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Unsupported import operation.");
   }
+  assertAssignmentActualProvenanceUnique(changes.assignments?.upsert);
+  assertAssignmentActualFactContract(resolvedProjectId, changes.assignments || {});
   const reportingTimezone = normalizeProjectReportingTimezone(
     project.reportingTimezone ?? existingProjectRow?.reporting_timezone
   );
@@ -5106,8 +5299,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
       INSERT INTO project_import_history (
         project_id, id, kind, imported_at, source_hash, source_file_name,
         preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
-        preview_paid_amount, actual_paid_amount, applied_revision
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        preview_paid_amount, actual_paid_amount, applied_revision, receipt_json, receipt_summary_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         kind = excluded.kind,
         imported_at = excluded.imported_at,
@@ -5119,7 +5312,9 @@ const applyProjectChanges = (payload, projectId, principal) => {
         actual_accrued_amount = excluded.actual_accrued_amount,
         preview_paid_amount = excluded.preview_paid_amount,
         actual_paid_amount = excluded.actual_paid_amount,
-        applied_revision = excluded.applied_revision
+        applied_revision = excluded.applied_revision,
+        receipt_json = excluded.receipt_json,
+        receipt_summary_json = excluded.receipt_summary_json
     `);
     (Array.isArray(importHistoryPatch.delete) ? importHistoryPatch.delete : []).forEach((id) => {
       deleteImportHistory.run(resolvedProjectId, id);
@@ -5138,7 +5333,9 @@ const applyProjectChanges = (payload, projectId, principal) => {
         entry.actualAccruedAmount ?? null,
         entry.previewPaidAmount ?? null,
         entry.actualPaidAmount ?? null,
-        entry.appliedRevision ?? null
+        entry.appliedRevision ?? null,
+        toJson(entry.rowReceipts ?? null, null),
+        toJson(entry.receiptSummary ?? null, null)
       );
     });
 
@@ -5420,6 +5617,12 @@ const applyProjectChanges = (payload, projectId, principal) => {
 
     if (pendingImportApply) {
       const afterState = loadProjectState(resolvedProjectId);
+      if (pendingImportApply.kind === "time-doctor") {
+        validateTimeDoctorImportReceipts({
+          entry: pendingImportApply.entry,
+          afterState,
+        });
+      }
       const rollback = createImportRollbackManifest({
         kind: pendingImportApply.kind,
         beforeState: pendingImportApply.beforeState,
@@ -5674,6 +5877,18 @@ const loadProjectState = (projectId) => {
       actualPaidAmount: row.actual_paid_amount ?? null,
       appliedRevision: Number.isInteger(row.applied_revision) ? row.applied_revision : null,
       rollbackAvailable: row.rollback_available === 1,
+      ...(row.receipt_json ? { rowReceipts: parseCriticalJsonField(row.receipt_json, [], {
+        table: "project_import_history",
+        field: "receipt_json",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }) } : {}),
+      ...(row.receipt_summary_json ? { receiptSummary: parseCriticalJsonField(row.receipt_summary_json, null, {
+        table: "project_import_history",
+        field: "receipt_summary_json",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }) } : {}),
     }));
 
   const serviceExpenses = db

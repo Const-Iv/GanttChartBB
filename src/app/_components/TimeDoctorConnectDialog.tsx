@@ -12,6 +12,10 @@ import type {
   TimeDoctorProjectOption,
 } from "@/lib/timeDoctorCompanion";
 import type { TimeDoctorConnectionStatus } from "@/lib/timeDoctorConnection";
+import {
+  formatProjectDateKey,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 
 type Props = {
   connectionStatus: TimeDoctorConnectionStatus;
@@ -37,15 +41,13 @@ type Props = {
   onSubmit: () => void;
 };
 
-const parseIsoDate = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return year && month && day ? new Date(year, month - 1, day) : null;
+export const parseTimeDoctorDateKey = (value: string) => {
+  const parsed = parseProjectDateKey(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const formatIsoDate = (value: Date | null) =>
-  value
-    ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
-    : "";
+export const formatTimeDoctorDateKey = (value: Date | null) =>
+  value ? formatProjectDateKey(value) : "";
 
 export const TIME_DOCTOR_PROJECT_SEARCH_LIMIT = 8;
 
@@ -124,12 +126,12 @@ export default function TimeDoctorConnectDialog({
 
   const applyTimeDoctorDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
     const next = alignDateRangeOnBoundaryChange(
-      { start: parseIsoDate(from), end: parseIsoDate(to) },
+      { start: parseTimeDoctorDateKey(from), end: parseTimeDoctorDateKey(to) },
       boundary,
       value,
     );
-    const nextFrom = formatIsoDate(next.start);
-    const nextTo = formatIsoDate(next.end);
+    const nextFrom = formatTimeDoctorDateKey(next.start);
+    const nextTo = formatTimeDoctorDateKey(next.end);
     if (nextFrom !== from) onFromChange(nextFrom);
     if (nextTo !== to) onToChange(nextTo);
   };
@@ -472,7 +474,7 @@ export default function TimeDoctorConnectDialog({
               <div className="block text-xs font-medium text-brand-black">
                 Дата с
                 <InlineDatePicker
-                  value={parseIsoDate(from)}
+                  value={parseTimeDoctorDateKey(from)}
                   onChange={value => applyTimeDoctorDateRangeBoundary("start", value)}
                   disabled={busy}
                   clearable={false}
@@ -488,7 +490,7 @@ export default function TimeDoctorConnectDialog({
               <div className="block text-xs font-medium text-brand-black">
                 Дата по
                 <InlineDatePicker
-                  value={parseIsoDate(to)}
+                  value={parseTimeDoctorDateKey(to)}
                   onChange={value => applyTimeDoctorDateRangeBoundary("end", value)}
                   disabled={busy}
                   clearable={false}

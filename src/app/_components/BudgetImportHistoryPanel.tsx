@@ -8,6 +8,7 @@ import {
   getVisibleMoneyDiscrepancy,
   selectLatestImportHistoryEntries,
 } from "@/lib/import/projectImportHistory";
+import { getTimeDoctorImportReceiptHistorySummary } from "@/lib/import/timeDoctorImportReceipts";
 import { selectLatestImportHistoryEntry } from "@/lib/import/projectImportRollback";
 import { DEFAULT_PROJECT_REPORTING_TIMEZONE } from "@/lib/schedule/projectTimeZone";
 import type { ProjectImportHistoryEntry } from "@/lib/types";
@@ -39,6 +40,12 @@ const formatImportedAt = (value: Date) => new Intl.DateTimeFormat("ru-RU", {
 
 const sourceLabel = (entry: ProjectImportHistoryEntry) =>
   entry.kind === "time-doctor" ? "Time Doctor" : "Импорт выплат";
+
+const receiptLabel = (entry: ProjectImportHistoryEntry) => {
+  if (entry.kind !== "time-doctor") return null;
+  const summary = getTimeDoctorImportReceiptHistorySummary(entry);
+  return `Строки: ${summary.appliedRowCount} применено · ${summary.duplicateRowCount} дубликатов · ${summary.excludedRowCount} исключено · ${summary.conflictRowCount} конфликтов`;
+};
 
 const metricValues = (entry: ProjectImportHistoryEntry, metric: Metric) => {
   if (metric === "hours") return { preview: entry.previewHours, actual: entry.actualHours };
@@ -85,6 +92,13 @@ function HistoryColumn({
                   <div className="min-w-0">
                     <div className="text-[11px] text-brand-black/70">{formatImportedAt(entry.importedAt)}</div>
                     <div className="text-[10px] text-brand-black/50">{sourceLabel(entry)}</div>
+                    {metric === "hours" && entry.kind === "time-doctor" && (
+                      <div className="mt-1 text-[10px] leading-tight text-brand-black/45" data-testid="budget-import-history-receipt">
+                        <div>{receiptLabel(entry)}</div>
+                        <div>{entry.sourceFileName || "файл без имени"} · receipt {entry.receiptSummary?.parity === "verified" ? "проверен" : "legacy"}</div>
+                        {entry.sourceHash && <div className="truncate" title={entry.sourceHash}>hash {entry.sourceHash.slice(0, 12)}…</div>}
+                      </div>
+                    )}
                   </div>
                   <div className="shrink-0 text-sm font-semibold text-green-700">
                     {formatSigned(actual, formatter)}

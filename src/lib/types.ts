@@ -96,6 +96,39 @@ export interface ResourcePayment {
 
 export type ProjectImportHistoryKind = "time-doctor" | "payment-csv";
 
+export type TimeDoctorImportRowReceiptStatus =
+  | "applied"
+  | "duplicate"
+  | "excluded"
+  | "blocked"
+  | "conflict";
+
+export type TimeDoctorImportRowReceiptOperation = "append" | "sum" | "replace" | "skip";
+
+export interface TimeDoctorImportRowReceipt {
+  sourceRowId: string;
+  rowNumber: number;
+  taskId: string | null;
+  resourceId: string | null;
+  dateKey: string | null;
+  seconds: number;
+  status: TimeDoctorImportRowReceiptStatus;
+  operation: TimeDoctorImportRowReceiptOperation;
+  reason?: string | null;
+}
+
+export interface TimeDoctorImportReceiptSummary {
+  sourceRowCount: number;
+  appliedRowCount: number;
+  duplicateRowCount: number;
+  excludedRowCount: number;
+  blockedRowCount: number;
+  conflictRowCount: number;
+  sourceSeconds: number;
+  appliedSeconds: number;
+  parity: "verified" | "failed";
+}
+
 export interface ProjectImportHistoryEntry {
   id: string;
   kind: ProjectImportHistoryKind;
@@ -110,6 +143,8 @@ export interface ProjectImportHistoryEntry {
   actualPaidAmount: number | null;
   appliedRevision: number | null;
   rollbackAvailable: boolean;
+  rowReceipts?: TimeDoctorImportRowReceipt[];
+  receiptSummary?: TimeDoctorImportReceiptSummary;
 }
 
 export type ServiceExpenseKind = "plan" | "actual";

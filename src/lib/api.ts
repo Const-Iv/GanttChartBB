@@ -16,6 +16,7 @@ import type {
   ProjectSnapshot,
   ProjectImportHistoryEntry,
   ProjectImportHistoryKind,
+  TimeDoctorImportRowReceipt,
   ReportingPeriod,
   ResourceCalendar,
   ResourceLoadEntry,
@@ -333,6 +334,7 @@ export type ProjectImportOperation =
       type: "apply";
       kind: ProjectImportHistoryKind;
       entry: ProjectImportHistoryEntry;
+      rowReceipts?: TimeDoctorImportRowReceipt[];
     }
   | {
       type: "rollback";
