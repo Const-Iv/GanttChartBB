@@ -32190,4 +32190,172 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-12 10:04:58
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a163559a5a0852fb391303d61867df22e8814968
+- autocommit_applied: true
+- autocommit_sha: a163559a5a0852fb391303d61867df22e8814968
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-12 11:27:41
+- status: passed
+- main_sha: a163559a5a0852fb391303d61867df22e8814968
+- local_only_fingerprint: 76f2a9e0669b2d2670af1f728672504ed74994974bea9f8fef17d87ec9b48f01
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-12 11:27:41
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260812-095617-1ebf/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 76f2a9e0669b2d2670af1f728672504ed74994974bea9f8fef17d87ec9b48f01
+
+### CLEANUP — 2026-08-12 11:27:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-12 11:27:46
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 21759c4da296370ce108a43d9cf6de6442ac734d
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-12 11:27:48
+- status: passed
+- main_sha: a163559a5a0852fb391303d61867df22e8814968
+- local_only_fingerprint: 76f2a9e0669b2d2670af1f728672504ed74994974bea9f8fef17d87ec9b48f01
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260812-095617-1ebf -->
+
+## Task 20260812-112151-eaac — баги
+<!-- TASK:20260812-112151-eaac -->
+- Task ID: `20260812-112151-eaac`
+- Title: баги
+- Branch: `codex/20260812-112151-eaac-bagi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260812-112151-eaac/gantt-bb-bagi`
+- Created At: 2026-08-12 11:21:52
+- Base Ref: `origin/main`
+- Start SHA: `a163559a5a0852fb391303d61867df22e8814968`
+
+### START — 2026-08-12 11:21:52
+- task_id: 20260812-112151-eaac
+- title: баги
+- branch: codex/20260812-112151-eaac-bagi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260812-112151-eaac/gantt-bb-bagi
+- base_ref: origin/main
+- start_sha: a163559a5a0852fb391303d61867df22e8814968
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) баги
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-12 12:13:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-12 12:22:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/calculation/projectDataFreshness.test.ts, src/lib/calculation/projectDataFreshness.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["pagessotpresentationtest","calculation","projectdatafreshnesstest","projectdatafreshness","prsmokespec"],"matches":[{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"calculation"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"calculation"},{"source":"plans/2026-07-29-1604-budget-import-actual-history.md","token":"calculation"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"calculation"},{"source":"plans/2026-07-29-1627-key-metrics-manual-refresh-plan-fact.md","token":"calculation"}]}}
+
+### QA_CHECKPOINT — 2026-08-12 12:22:33
+- status: PASS
+- head_sha: a163559a5a0852fb391303d61867df22e8814968
+- qa_last_pass_at: 2026-08-12 12:22:33
+
+### PREVIEW_READY — 2026-08-12 12:22:34
+- source: qa_cycle
+- status: RUNNING
+- pid: 48594
+- frontend_url: http://localhost:3368/gant
+- backend_url: http://localhost:4368/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260812-112151-eaac-bagi-dev-all.log
+- prepared_sha: a163559a5a0852fb391303d61867df22e8814968
+
+<!-- /TASK:20260812-112151-eaac -->
+
+## Task 20260812-144400-1f4d — Исправить ENOBUFS successor cleanup для больших binary diff
+<!-- TASK:20260812-144400-1f4d -->
+- Task ID: `20260812-144400-1f4d`
+- Title: Исправить ENOBUFS successor cleanup для больших binary diff
+- Branch: `codex/20260812-144400-1f4d-ispravit-enobufs-successor-cleanup-dlya-bolshih`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260812-144400-1f4d/gantt-bb-ispravit-enobufs-successor-cleanup-dlya-bolshih`
+- Created At: 2026-08-12 14:44:01
+- Base Ref: `origin/main`
+- Start SHA: `a163559a5a0852fb391303d61867df22e8814968`
+
+### START — 2026-08-12 14:44:01
+- task_id: 20260812-144400-1f4d
+- title: Исправить ENOBUFS successor cleanup для больших binary diff
+- branch: codex/20260812-144400-1f4d-ispravit-enobufs-successor-cleanup-dlya-bolshih
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260812-144400-1f4d/gantt-bb-ispravit-enobufs-successor-cleanup-dlya-bolshih
+- base_ref: origin/main
+- start_sha: a163559a5a0852fb391303d61867df22e8814968
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить ENOBUFS successor cleanup для больших binary diff Задача пользователя: Исправить системный баг w...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-12 14:47:31
+- status: applied
+- reasons: -
+- summary: Противоречие между полным binary-proof и ограниченным spawnSync-буфером разрешено на общем successor-equivalence seam: явный 64 MiB Git buffer сохраняет строгую проверку без обхода, а детерминированный large-binary regression test предотвращает повторение.
+
+### TRIZ_TRIGGER — 2026-08-12 14:48:17
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, scripts/worktree-successor-equivalence.mjs, scripts/worktree-successor-equivalence.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","successor","cleanup","больших","binary","trizusagelog","worktreesuccessorequivalence","worktreesuccessorequivalencetest"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"больших"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-12 14:48:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-12 14:48:21
+- qa_status: PASS
+- commit_sha: 663e96013dd69f97cbf24882fccbbcaeb322c986
+- commit_message: Ver. 6.29 fix: enobufs successor cleanup binary diff | билд прошел
+- changed_files: scripts/worktree-successor-equivalence.mjs, scripts/worktree-successor-equivalence.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-12 14:48:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260812-144400-1f4d-ispravit-enobufs-successor-cleanup-dlya-bolshih
+- merge_commit_sha: 942c46606917c8fe0ba8499bf3775a042dcad742
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260812-144400-1f4d -->

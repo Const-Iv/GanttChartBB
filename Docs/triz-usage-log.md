@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-12 14:47:31 — TRIZ_APPLIED
+- Task ID: 20260812-144400-1f4d
+- Branch: codex/20260812-144400-1f4d-ispravit-enobufs-successor-cleanup-dlya-bolshih
+- Title: Исправить ENOBUFS successor cleanup для больших binary diff
+- Status: applied
+- Reasons: -
+- Summary: Противоречие между полным binary-proof и ограниченным spawnSync-буфером разрешено на общем successor-equivalence seam: явный 64 MiB Git buffer сохраняет строгую проверку без обхода, а детерминированный large-binary regression test предотвращает повторение.
+- Details: {"applied_at":"2026-08-12 14:47:31"}
+
+## 2026-08-12 14:48:17 — TRIZ_TRIGGER
+- Task ID: 20260812-144400-1f4d
+- Branch: codex/20260812-144400-1f4d-ispravit-enobufs-successor-cleanup-dlya-bolshih
+- Title: Исправить ENOBUFS successor cleanup для больших binary diff
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","successor","cleanup","больших","binary","trizusagelog","worktreesuccessorequivalence","worktreesuccessorequivalencetest"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"больших"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"}]}}
+
 ## 2026-08-12 10:02:06 — TRIZ_TRIGGER
 - Task ID: 20260812-095617-1ebf
 - Branch: codex/20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre
