@@ -7,13 +7,18 @@ const OPERATIONAL_PATHS = [
   "Docs/task-history.md",
   "Docs/triz-usage-log.md",
 ];
+const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
 const runGit = (repoRoot, args, { allowFailure = false, input = undefined } = {}) => {
   const result = spawnSync("git", args, {
     cwd: repoRoot,
     encoding: "utf8",
     input,
+    maxBuffer: GIT_MAX_BUFFER_BYTES,
   });
+  if (result.error) {
+    throw new Error(`git ${args.join(" ")} failed: ${result.error.message}`);
+  }
   if (!allowFailure && result.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${(result.stderr || result.stdout || "unknown error").trim()}`);
   }
@@ -184,4 +189,3 @@ export const proveSuccessorCleanupLineage = ({
     changedFiles: [...new Set(changes.flatMap((change) => change.paths))],
   };
 };
-
