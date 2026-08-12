@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { alignDateRangeOnBoundaryChange } from "@/lib/dateUtils";
+import { createProjectDate } from "@/lib/schedule/projectTimeZone";
+
+const projectDate = (day: number) => createProjectDate(2026, 7, day);
 
 describe("alignDateRangeOnBoundaryChange", () => {
   it("moves the end to a newly selected later start", () => {
-    const selected = new Date(2026, 7, 11);
+    const selected = projectDate(11);
 
     const result = alignDateRangeOnBoundaryChange(
-      { start: new Date(2026, 7, 9), end: new Date(2026, 7, 10) },
+      { start: projectDate(9), end: projectDate(10) },
       "start",
       selected,
     );
@@ -17,10 +20,10 @@ describe("alignDateRangeOnBoundaryChange", () => {
   });
 
   it("moves the start to a newly selected earlier end", () => {
-    const selected = new Date(2026, 7, 8);
+    const selected = projectDate(8);
 
     const result = alignDateRangeOnBoundaryChange(
-      { start: new Date(2026, 7, 9), end: new Date(2026, 7, 10) },
+      { start: projectDate(9), end: projectDate(10) },
       "end",
       selected,
     );
@@ -30,10 +33,10 @@ describe("alignDateRangeOnBoundaryChange", () => {
   });
 
   it("changes only the selected boundary while the range remains ordered", () => {
-    const originalStart = new Date(2026, 7, 9);
-    const originalEnd = new Date(2026, 7, 12);
-    const nextStart = new Date(2026, 7, 10);
-    const nextEnd = new Date(2026, 7, 11);
+    const originalStart = projectDate(9);
+    const originalEnd = projectDate(12);
+    const nextStart = projectDate(10);
+    const nextEnd = projectDate(11);
 
     expect(alignDateRangeOnBoundaryChange({ start: originalStart, end: originalEnd }, "start", nextStart)).toEqual({
       start: nextStart,
@@ -46,8 +49,8 @@ describe("alignDateRangeOnBoundaryChange", () => {
   });
 
   it("does not fill an empty opposite boundary", () => {
-    const selectedStart = new Date(2026, 7, 11);
-    const selectedEnd = new Date(2026, 7, 8);
+    const selectedStart = projectDate(11);
+    const selectedEnd = projectDate(8);
 
     expect(alignDateRangeOnBoundaryChange({ start: null, end: null }, "start", selectedStart)).toEqual({
       start: selectedStart,
@@ -59,12 +62,12 @@ describe("alignDateRangeOnBoundaryChange", () => {
     });
   });
 
-  it("compares by local calendar day instead of time of day", () => {
-    const originalEnd = new Date(2026, 7, 10, 8, 0);
-    const selectedStart = new Date(2026, 7, 10, 20, 0);
+  it("compares by project calendar day instead of time of day", () => {
+    const originalEnd = new Date(Date.UTC(2026, 7, 10, 2));
+    const selectedStart = new Date(Date.UTC(2026, 7, 10, 18));
 
     const result = alignDateRangeOnBoundaryChange(
-      { start: new Date(2026, 7, 9), end: originalEnd },
+      { start: projectDate(9), end: originalEnd },
       "start",
       selectedStart,
     );
@@ -73,8 +76,8 @@ describe("alignDateRangeOnBoundaryChange", () => {
   });
 
   it("clears only the selected boundary", () => {
-    const originalStart = new Date(2026, 7, 9);
-    const originalEnd = new Date(2026, 7, 10);
+    const originalStart = projectDate(9);
+    const originalEnd = projectDate(10);
 
     expect(alignDateRangeOnBoundaryChange({ start: originalStart, end: originalEnd }, "start", null)).toEqual({
       start: null,

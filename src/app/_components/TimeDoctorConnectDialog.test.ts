@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import TimeDoctorConnectDialog, {
   filterTimeDoctorProjects,
+  formatTimeDoctorDateKey,
+  parseTimeDoctorDateKey,
   TIME_DOCTOR_PROJECT_SEARCH_LIMIT,
 } from "./TimeDoctorConnectDialog";
 import type { TimeDoctorConnectionStatus } from "@/lib/timeDoctorConnection";
@@ -106,5 +108,30 @@ describe("filterTimeDoctorProjects", () => {
   it("returns no suggestions for an empty or unmatched query", () => {
     expect(filterTimeDoctorProjects(projects, "   ")).toEqual([]);
     expect(filterTimeDoctorProjects(projects, "нет совпадений")).toEqual([]);
+  });
+});
+
+describe("Time Doctor project date keys", () => {
+  it.each(["Pacific/Kiritimati", "America/Los_Angeles"])(
+    "keeps the selected calendar day in browser timezone %s",
+    browserTimeZone => {
+      const originalTimeZone = process.env.TZ;
+      process.env.TZ = browserTimeZone;
+      try {
+        const selected = parseTimeDoctorDateKey("2026-08-11");
+
+        expect(selected?.toISOString()).toBe("2026-08-11T12:00:00.000Z");
+        expect(formatTimeDoctorDateKey(selected)).toBe("2026-08-11");
+      } finally {
+        if (originalTimeZone === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTimeZone;
+      }
+    },
+  );
+
+  it("rejects empty and impossible calendar dates", () => {
+    expect(parseTimeDoctorDateKey("")).toBeNull();
+    expect(parseTimeDoctorDateKey("2026-02-31")).toBeNull();
+    expect(formatTimeDoctorDateKey(null)).toBe("");
   });
 });
