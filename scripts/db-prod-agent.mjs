@@ -312,6 +312,11 @@ const buildProductionComposeCommand = ({ runtime, action }) => {
   );
 };
 
+const buildBackendHealthCommand = ({ runtime }) =>
+  `curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 ${quoteShellValue(
+    runtime.config.backendHealthUrl,
+  )}`;
+
 const runStatus = ({ runtime }) => {
   const status = runRemoteDbCli({ runtime, command: "status" }) || {};
   console.log("[db-prod-agent] Статус прод-БД:");
@@ -514,7 +519,7 @@ const runCompact = ({
       }),
     });
     runtime.runRemote({
-      remoteCommand: `curl -fsS ${quoteShellValue(runtime.config.backendHealthUrl)}`,
+      remoteCommand: buildBackendHealthCommand({ runtime }),
     });
     serviceStopped = false;
 
@@ -576,6 +581,9 @@ const runCompact = ({
             runtime,
             action: "up -d --no-build gantt-bb-backend",
           }),
+        });
+        runtime.runRemote({
+          remoteCommand: buildBackendHealthCommand({ runtime }),
         });
       }
     } catch (caughtRollbackError) {

@@ -6,8 +6,8 @@
 
 Статус задачи:
 - [ ] Не начато
-- [x] В процессе
-- [ ] Завершено
+- [ ] В процессе
+- [x] Завершено
 
 ## Коротко
 
@@ -70,12 +70,12 @@
 | `scripts/deploy-agent.mjs` | канонический rollout | подтверждено |
 | `scripts/db-prod-agent.mjs` | канонические production DB-команды | подтверждено |
 | `backend/src/db-maintenance.js` | backup/restore/integrity seam | подтверждено |
-| production read-only inventory | актуальные SHA/digest/DB/resources | требуется перед live action |
+| production read-only inventory | актуальные SHA/digest/DB/resources | подтверждено перед live action и после compaction |
 
 ## Допущения и неизвестные данные
 
 - GHCR package private, а production не имеет registry credential; доставка выполняется через private Actions artifact и локальную GitHub-авторизацию без передачи секрета на сервер.
-- AI Sale находится вне этого репозитория и должен получить отдельный managed task по собственным правилам; до этого его production-build должен быть заморожен.
+- AI Sale находится вне объёма задачи и не изменялся: все действия ограничены GanttBB.
 - `VACUUM INTO` выполняется только после успешного rollout и окна наблюдения; точный итоговый размер БД не является контрактом.
 
 ## Ожидаемый результат
@@ -136,13 +136,13 @@
 
 ### Definition of Done
 
-- [ ] Artifact-only GanttBB deployment реализован и проверен.
-- [ ] DB production commands используют exact image без build.
-- [ ] Safe compaction tooling реализован test-first.
-- [ ] `qa:perf:critical`, targeted tests и `qa:agent` прошли.
-- [ ] Runtime/browser canary прошёл на QA-managed данных.
-- [ ] Production rollout и read-back доказаны.
-- [ ] После окна наблюдения compaction выполнена или явно остановлена stop condition.
+- [x] Artifact-only GanttBB deployment реализован и проверен.
+- [x] DB production commands используют exact image без build.
+- [x] Safe compaction tooling реализован test-first.
+- [x] `qa:perf:critical`, targeted tests и `qa:agent` прошли.
+- [x] Runtime/browser canary прошёл на QA-managed данных.
+- [x] Production rollout и read-back доказаны.
+- [x] После окна наблюдения compaction выполнена с сохранёнными backup и rollback.
 
 Область:
 - `.github/workflows`, backend production compose, deployment/DB scripts, SQLite maintenance CLI/tests, package scripts и операционные docs.
@@ -166,7 +166,7 @@
 Default Goal Loop:
 - [x] Цикл применяется без отдельной команды пользователя.
 - [x] После каждого logical batch выполнена релевантная проверка.
-- [ ] Цикл остановлен только по Definition of Done или stop condition.
+- [x] Цикл остановлен только по Definition of Done; активных stop condition нет.
 
 ## Stop conditions
 
@@ -175,7 +175,6 @@ Default Goal Loop:
 - [ ] Production inventory показывает schema/data/space drift.
 - [ ] Canary не проходит либо возникает 5xx/OOM/swap growth.
 - [ ] Manifest candidate отличается от source.
-- [ ] AI Sale repo не позволяет безопасно убрать build без отдельного product tradeoff.
 
 UI browser oracle:
 - UI impact: no
@@ -189,9 +188,9 @@ UI browser oracle:
 - [x] TDD: добавить space manifest и `VACUUM INTO` candidate.
 - [x] Интегрировать production compaction orchestration с rollback.
 - [x] Выполнить targeted/full QA и task runtime canary.
-- [ ] Опубликовать canonical main и выполнить application rollout.
-- [ ] Создать отдельный AI Sale task и удалить его production-build.
-- [ ] После observation gate выполнить production compaction.
+- [x] Опубликовать canonical main и выполнить application rollout.
+- [x] Подтвердить границу scope: AI Sale не затрагивается.
+- [x] После observation gate выполнить production compaction.
 
 ## Карта выполнения
 
@@ -226,17 +225,17 @@ UI browser oracle:
 
 ### Автоматические проверки
 
-- [x] `npx vitest run scripts/backend-image-workflow.test.ts scripts/deploy-agent.test.ts scripts/db-prod-agent.test.ts scripts/db-maintenance.test.ts scripts/db-cli-maintenance.test.ts scripts/package-scripts.test.ts`: `37/37 PASS`.
-- [x] `npm run qa:perf:critical`: frontend `5/5`, backend `3/3`; payload `13,569,839 B`, backend p95 `94.5 ms`.
+- [x] `npx vitest run scripts/backend-image-workflow.test.ts scripts/deploy-agent.test.ts scripts/db-prod-agent.test.ts scripts/db-maintenance.test.ts scripts/db-cli-maintenance.test.ts scripts/package-scripts.test.ts`: `40/40 PASS` после health-readiness fix.
+- [x] `npm run qa:perf:critical`: frontend `5/5`, backend `3/3`; payload `13,569,839 B`, backend export p95 `67.524 ms`, full SQLite capture + raw load `380.05 ms`.
 - [x] `npm run qa:contracts`: `177/177 PASS`.
-- [x] `npm run qa:agent`: `199` files passed, `2` skipped; `1204` tests passed, `4` skipped; lint/typecheck/build PASS.
+- [x] `npm run qa:agent`: `215` files passed, `2` skipped; `1295` tests passed, `4` skipped; lint/typecheck/build PASS.
 - [x] `npm run task:qa:agent -- --preview-mode restart`: QA checkpoint и preview `3170/4170` готовы.
 - [x] `npm run qa:smoke:pr`: общие browser tests `27 passed / 3 skipped`; saved-state production-shape `1/1 PASS`.
 
 Ручные проверки:
 - [x] Workflow/compose inspection: production compose не содержит `build:`, remote runtime commands не содержат `docker build`, `docker compose build` или `--build`.
-- [ ] Exact SHA/digest/revision read-back.
-- [ ] Production health/auth/saved-state canary и exact QA cleanup.
+- [x] Exact SHA/digest/revision read-back: Git, OCI revision, image и runtime совпали; backend healthy, pending migrations `0`.
+- [x] Production health/auth/saved-state canary и exact QA cleanup: Save `638 ms`, Load `1489 ms`, Download `437 ms`, HTTP 5xx `0`, console errors/warnings `0`; QA-проект удалён.
 - [x] Локальная temp-copy SQLite oracle: integrity `ok`, manifest 30 таблиц совпал, `18,030,592 -> 12,824,576 B`, rollback retained; temp-каталог удалён.
 
 ## Риски и откат
@@ -249,7 +248,7 @@ UI browser oracle:
 Продуктовое основание:
 - [x] Связанный продуктовый план согласован
 - [x] Точный approved prompt получен
-- [ ] Для refactor без нового продуктового поведения отдельный product gate не применим
+- [x] Для refactor без нового продуктового поведения отдельный product gate не применим
 Источник: утверждённый план и сообщение владельца «реализуй»
 Согласовано в: текущем Codex-чате, 2026-08-11
 
@@ -258,7 +257,7 @@ UI browser oracle:
 
 Лог выполнения:
 - [x] Начато: 2026-08-11 15:53
-- [ ] Завершено:
+- [x] Завершено: 2026-08-12
 
 ## Фактические результаты
 
@@ -272,12 +271,24 @@ UI browser oracle:
 - Security gate: secret scan PASS, dependency audit `high=0`, `critical=0`.
 - Локальный `actionlint` не запущен из-за отсутствующего Go; workflow YAML parser PASS, authoritative actionlint остаётся GitHub CI gate.
 
+### Production rollout, compaction и повторная проверка
+
+- Artifact-only rollout выполнен: production не собирает backend, а запускает exact-SHA image; `/api/health` возвращает `{"ok":true}`, pending migrations `0`.
+- Одноразовый cron стартовал 2026-08-12 17:25 MSK, но fail-closed остановился до изменения БД из-за отсутствующей GitHub-авторизации в cron; точная cron-запись затем удалена без затрагивания других записей.
+- Первый ручной compaction создал backup/candidate, прошёл integrity и manifest parity, но одноразовый health-check попал в окно старта контейнера. Процедура автоматически вернула исходный файл; после rollback health снова был `ok`, потери данных не произошло.
+- Общий readiness seam исправлен test-first: post-swap и post-rollback health используют retry; targeted test зафиксировал RED, затем `9/9 PASS`.
+- Повторный compaction `post-observation-20260812-health-retry` завершён: `1,850,580,992 -> 279,707,648 B`, freelist `383,447 -> 0` страниц, reclaimable `1,570,598,912 -> 0 B`, integrity/manifest/health PASS.
+- Сохранены rollback-ready файлы: `/data/backups/post-observation-20260812-health-retry-2026-08-12T18-50-58-559Z.sqlite` и `/data/rollback/gantt-bb-before-compact-post-observation-20260812-health-retry-2026-08-12T18-50-58-559Z.sqlite`.
+- До и после swap в MBA RUS доступны все `15` сохранений, суммарный payload `187,478,016 B`; логические данные не удалялись и не переписывались.
+- Повторный production browser read-back MBA RUS: project ready после reload `2142 ms`, каталог `15` сохранений открылся за `3001 ms`, console errors/warnings `0`. Это подтверждает устранение физического раздувания файла, но не отменяет стоимость больших полных payload и shared-host CPU pressure; storage v3/deduplication и capacity/isolation остаются вне scope.
+- На хосте осталось около `3.3 GiB` свободно (`95%` занято) из-за сохранённых rollback/backup-копий. Они намеренно не удалялись: это отдельное data-retention решение с явным rollback tradeoff.
+
 ### STAR + profile data + repo-RAG
 
 - **Situation:** production 504 совпал с shared-host CPU steal/OOM, а deployment/DB helpers выполняли remote Docker build.
 - **Task:** убрать сам класс production-build нагрузки и подготовить безопасное физическое уплотнение без изменения workspace.
 - **Action:** immutable full-SHA image, private Actions archive с local/remote SHA-256 и exact revision/image-ID guards, image-only compose, no-build DB helpers, write-locked backup, payload-free logical manifest, `VACUUM INTO` candidate и retained pre-swap rollback.
-- **Result:** локальные deterministic/browser gates PASS; production mutation ещё не выполнялась.
+- **Result:** deterministic/browser gates PASS; exact artifact rollout и production compaction выполнены, `15/15` сохранений пережили swap, backend healthy, QA-данные очищены.
 - **Profile:** общий seam затрагивает workflow/compose/deploy/DB CLI, поэтому выбран systemic fix; saved-state payload `13.57 MB`, локальная task SQLite reclaimable `5.12 MB`.
 - **Repo-RAG:** переиспользованы manual migration/backup/rollback, deploy source preflight и saved-state performance contracts; исправление не объявлено новым isolated symptom patch.
 

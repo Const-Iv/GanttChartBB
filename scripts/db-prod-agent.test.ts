@@ -123,6 +123,7 @@ describe("db-prod-agent helpers", () => {
       calls.findIndex((entry) => entry.includes("swap-compacted")),
     );
     expect(history).toContain("up -d --no-build gantt-bb-backend");
+    expect(history).toContain("curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 5");
     expect(history).not.toMatch(/git pull|docker build|docker compose build|--build(?!\s+gantt)/);
     expect(events.at(-1)?.eventName).toBe("DB_PROD_COMPACT");
   });
@@ -177,5 +178,6 @@ describe("db-prod-agent helpers", () => {
     const restoreCommand = calls.find((entry) => entry.includes("db-cli.js restore"));
     expect(restoreCommand).toContain("/data/rollback/gantt-bb-before-compact-rollback-");
     expect(restoreCommand).not.toContain("/data/backups/early.sqlite");
+    expect(calls.filter((entry) => entry.includes("curl -fsS --retry 20")).length).toBe(2);
   });
 });
