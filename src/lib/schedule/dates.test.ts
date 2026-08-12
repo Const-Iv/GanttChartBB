@@ -26,6 +26,14 @@ describe("project scheduling dates", () => {
     expect(isWorkingDay(createProjectDate(2026, 7, 10))).toBe(true);
   });
 
+  it("normalizes real instants once before project-calendar iteration", () => {
+    const projectSaturday = new Date("2026-08-07T21:30:00.000Z");
+
+    expect(formatDateKey(projectSaturday)).toBe("2026-08-08");
+    expect(isWorkingDay(projectSaturday)).toBe(false);
+    expect(shiftWorkingDays(projectSaturday, 1).toISOString()).toBe("2026-08-10T12:00:00.000Z");
+  });
+
   it("fails closed instead of moving invalid dates to the Unix epoch", () => {
     const invalidDate = new Date(Number.NaN);
 
