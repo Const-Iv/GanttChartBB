@@ -1,5 +1,40 @@
 # QA implementation log
 
+## 2026-08-12 — QA Nightly calculateSchedule perf regression
+
+### STAR + profile data + repo-RAG
+
+- Situation: scheduled run `31563953481` прошёл E2E, contracts, security и coverage, но дважды превысил `calculateSchedule` perf limit: `6.499/6.302 ms` при `allowed=6 ms`.
+- Task: вернуть критичный scheduler ниже существующего порога без ослабления gate и без отката фиксированной UTC+3/date-only семантики.
+- Action: project-date нормализация сохранена на публичной границе; внутренние циклы `dates.ts` переведены на прямую UTC-noon арифметику и weekday checks уже нормализованных дат.
+- Result: три одинаковых локальных замера улучшились с `1.718–1.765 ms` до `0.659–0.680 ms` (примерно `61%`), функциональные и полные QA gates прошли.
+- Profile data: изменены только `src/lib/schedule/dates.ts` и `src/lib/schedule/dates.test.ts`; complexity scanner не нашёл нового алгоритмического класса, defect был constant-factor regression в горячем календарном цикле.
+- Repo-RAG: подтверждена historical recurrence perf-baseline failures в `plans/*`, `Docs/qa-implementation-log.md` и `CODEX_MEMORY.md`; TRIZ pass выполнен до выбора fix path.
+
+### Class-level analysis
+
+- Defect class: повторная строковая нормализация и создание нескольких `Date` на каждой итерации scheduler calendar loops.
+- Broken invariant: корректная project-date нормализация должна выполняться на boundary, а уже нормализованное значение не должно повторно проходить полный conversion pipeline внутри hot loop.
+- Shared seam: `src/lib/schedule/dates.ts`.
+- Fix path: systemic separation by execution time — normalize once at entry, iterate with fixed UTC-noon arithmetic; thresholds, security gate и public semantics не менялись.
+
+### Deterministic evidence
+
+1. Remote reproduction: run `31563953481`, stage `Critical performance`, `calculateSchedule` attempts `6.499/6.302 ms`, `calculateScenarioMetrics` PASS.
+2. Baseline functional: schedule/date suite `23/23 PASS`.
+3. Post-fix functional: schedule/date suite `24/24 PASS`, включая real-instant boundary guard.
+4. Before/after perf: три серии `1.738/1.718/1.765 ms` -> `0.680/0.659/0.674 ms`.
+5. `npm run qa:perf:critical`: PASS, frontend и backend perf suites.
+6. `npm run qa:security`: PASS, secret scan и root dependency graph `high=0`, `critical=0`.
+7. `npm run qa:agent`: PASS — lint, typecheck, `1284 passed / 4 skipped`, production build.
+8. `git diff --check`: PASS.
+
+### Rollback and applicability
+
+- Rollback: revert `dates.ts` и связанный unit guard вместе; schema, SQLite и production data rollback не требуются.
+- `Docs/qa-baseline.md` и perf/security thresholds не менялись; новый baseline debt не добавлен.
+- Process/git/QA rules не менялись; Codex-primary governance и `.cursorrules` sync не требуется.
+
 ## 2026-08-10 — GHSA-2v37-7h3g-55p8: patched nanoid для QA Nightly
 
 ### Связь с charter и scope

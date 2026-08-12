@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-08-11 17:04:20
+- Created At: 2026-08-11 19:04:55
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1719,6 +1719,13 @@
 - backup_path: /data/backups/artifact-deploy-20260811-8b5992c6-2026-08-11T14-01-32-323Z.sqlite
 - status: done
 - pending_before: 3
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-08-11 19:04:55
+- label: planning-policy-20260811-5bc869a5
+- backup_path: /data/backups/planning-policy-20260811-5bc869a5-2026-08-11T16-01-57-788Z.sqlite
+- status: done
+- pending_before: 1
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -31924,6 +31931,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-11 17:34:55
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- autocommit_applied: true
+- autocommit_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260811-162909-13d2 -->
 
 ## Task 20260811-164539-7d34 — Private CI image artifact fallback для production deploy
@@ -32031,4 +32047,147 @@
 - commit_sha: ed430baf78bac4a6dc16ee0e62e11fe6d84bbc9d
 - cleanup_status: kept
 
+### MERGE_MAIN — 2026-08-11 18:38:54
+- mode: manual-publish
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260811-164539-7d34-private-ci-image-artifact-fallback-dlya-producti
+- source_ref: origin/main
+- merge_commit_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-11 18:38:54
+- status: SUCCESS_ALREADY
+- qa_status: PASS
+- commit_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- autocommit_applied: true
+- autocommit_sha: 8b5992c6f5a0fc921abf24487a1408061190854e
+- reason: origin/main already contains task commit
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-11 18:39:10
+- status: passed
+- main_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- local_only_fingerprint: 0d0cbc1be7b0b4cd43b0d7d282b37aaea60c57ebec83a99f5b6e983b067e9d8d
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-11 18:39:10
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260811-164539-7d34/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 0d0cbc1be7b0b4cd43b0d7d282b37aaea60c57ebec83a99f5b6e983b067e9d8d
+
+### CLEANUP — 2026-08-11 18:39:14
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-11 18:39:15
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: ed430baf78bac4a6dc16ee0e62e11fe6d84bbc9d
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-11 18:39:17
+- status: passed
+- main_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- local_only_fingerprint: 0d0cbc1be7b0b4cd43b0d7d282b37aaea60c57ebec83a99f5b6e983b067e9d8d
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260811-164539-7d34 -->
+
+## Task 20260812-095617-1ebf — Исправить QA Nightly calculateSchedule perf regression
+<!-- TASK:20260812-095617-1ebf -->
+- Task ID: `20260812-095617-1ebf`
+- Title: Исправить QA Nightly calculateSchedule perf regression
+- Branch: `codex/20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260812-095617-1ebf/gantt-bb-ispravit-qa-nightly-calculateschedule-perf-regre`
+- Created At: 2026-08-12 09:56:17
+- Base Ref: `origin/main`
+- Start SHA: `5bc869a5db6fd72494b0c2e78abdeaa02c8253c8`
+
+### START — 2026-08-12 09:56:17
+- task_id: 20260812-095617-1ebf
+- title: Исправить QA Nightly calculateSchedule perf regression
+- branch: codex/20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260812-095617-1ebf/gantt-bb-ispravit-qa-nightly-calculateschedule-perf-regre
+- base_ref: origin/main
+- start_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить QA Nightly calculateSchedule perf regression Задача пользователя: Исправить новый scheduled QA N...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-12 10:02:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-12 10:02:06
+- status: required
+- reasons: historical_recurrence
+- changed_files: Docs/qa-implementation-log.md, src/lib/schedule/dates.test.ts, src/lib/schedule/dates.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","calculateschedule","regression","qaimplementationlog","schedule","datestest","dates"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"calculateschedule"}]}}
+
+### QA_CHECKPOINT — 2026-08-12 10:02:06
+- status: PASS
+- head_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+- qa_last_pass_at: 2026-08-12 10:02:06
+
+### PREVIEW_READY — 2026-08-12 10:02:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 24054
+- frontend_url: http://localhost:3385/gant
+- backend_url: http://localhost:4385/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre-dev-all.log
+- prepared_sha: 5bc869a5db6fd72494b0c2e78abdeaa02c8253c8
+
+### TRIZ_APPLIED — 2026-08-12 10:03:04
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделение по времени выполнения: project-date нормализуется один раз на публичной границе, а внутренние scheduler loops используют уже нормализованную UTC-noon дату; сохранены date-only semantics и прежние perf/security thresholds.
+
+### QA_ATTEMPT #2 — 2026-08-12 10:03:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-12 10:03:58
+- qa_status: PASS
+- commit_sha: 21759c4da296370ce108a43d9cf6de6442ac734d
+- commit_message: Ver. 6.27 fix: optimize project-calendar iteration in scheduler hot path | билд прошел
+- changed_files: src/lib/schedule/dates.test.ts, src/lib/schedule/dates.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-12 10:04:01
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre
+- merge_commit_sha: e954b10deebb9c9d074ac5c328bef31a791e0aaa
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260812-095617-1ebf -->

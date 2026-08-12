@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-12 10:02:06 — TRIZ_TRIGGER
+- Task ID: 20260812-095617-1ebf
+- Branch: codex/20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre
+- Title: Исправить QA Nightly calculateSchedule perf regression
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","calculateschedule","regression","qaimplementationlog","schedule","datestest","dates"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"calculateschedule"}]}}
+
+## 2026-08-12 10:03:04 — TRIZ_APPLIED
+- Task ID: 20260812-095617-1ebf
+- Branch: codex/20260812-095617-1ebf-ispravit-qa-nightly-calculateschedule-perf-regre
+- Title: Исправить QA Nightly calculateSchedule perf regression
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделение по времени выполнения: project-date нормализуется один раз на публичной границе, а внутренние scheduler loops используют уже нормализованную UTC-noon дату; сохранены date-only semantics и прежние perf/security thresholds.
+- Details: {"applied_at":"2026-08-12 10:03:04"}
+
 ## 2026-08-11 16:59:32 — TRIZ_TRIGGER
 - Task ID: 20260811-162909-13d2
 - Branch: codex/20260811-162909-13d2-integratsiya-nezakommichennyh-izmeneniy-planbase
