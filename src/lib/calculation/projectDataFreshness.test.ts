@@ -8,7 +8,7 @@ describe("projectDataFreshness", () => {
       workspaceSaveStatus: "conflict",
       calculationStatus: "fresh",
       metricEnvelopeFresh: true,
-      trustedProgressAvailable: true,
+      progressAvailable: true,
     })).toEqual({
       status: "stale-server",
       serverRevisionFresh: false,
@@ -20,20 +20,26 @@ describe("projectDataFreshness", () => {
     });
   });
 
-  it("requires calculation envelope and trusted progress for fresh KPI", () => {
+  it("requires a fresh calculation envelope and available progress source", () => {
     expect(resolveProjectDataFreshness({
       workspaceSaveStatus: "saved",
       calculationStatus: "fresh",
       metricEnvelopeFresh: false,
-      trustedProgressAvailable: true,
+      progressAvailable: true,
     }).kpiFresh).toBe(false);
 
     expect(resolveProjectDataFreshness({
       workspaceSaveStatus: "saved",
       calculationStatus: "fresh",
       metricEnvelopeFresh: true,
-      trustedProgressAvailable: false,
-    })).toMatchObject({ status: "missing-source", kpiFresh: true, progressFresh: false });
+      progressAvailable: false,
+    })).toMatchObject({
+      status: "missing-source",
+      kpiFresh: true,
+      progressFresh: false,
+      canRecalculate: true,
+      label: "Нет плановых часов для расчёта выполнения",
+    });
   });
 
   it("fails closed when a KPI response belongs to another business revision", () => {
@@ -41,7 +47,7 @@ describe("projectDataFreshness", () => {
       workspaceSaveStatus: "saved",
       calculationStatus: "fresh",
       metricEnvelopeFresh: true,
-      trustedProgressAvailable: false,
+      progressAvailable: false,
       serverRevisionMatches: false,
     })).toMatchObject({
       status: "stale-server",
@@ -56,7 +62,7 @@ describe("projectDataFreshness", () => {
       workspaceSaveStatus: "dirty",
       calculationStatus: "fresh",
       metricEnvelopeFresh: true,
-      trustedProgressAvailable: true,
+      progressAvailable: true,
     })).toMatchObject({
       status: "fresh",
       serverRevisionFresh: true,

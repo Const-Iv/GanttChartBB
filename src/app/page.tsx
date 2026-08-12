@@ -235,10 +235,10 @@ import {
   buildEpicProgressRollup,
   buildGroupProgressRollup,
   buildProjectProgressDelta,
+  buildProjectProgressRollup,
   calculateCalendarElapsedPercent,
   type ProgressRollup,
 } from "@/lib/progress/projectProgress";
-import { resolveTrustedProjectProgress } from "@/lib/progress/trustedProjectProgress";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import {
   calculateScenarioScheduleIteratively,
@@ -15824,9 +15824,9 @@ function ProjectApp() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [isStateReady, projectId, workspaceSaveStatus]);
-  const trustedProjectProgress = resolveTrustedProjectProgress(
-    projectPmKpi,
-    projectRevisionRef.current
+  const projectWorkProgressRollup = useMemo(
+    () => buildProjectProgressRollup(currentSnapshotForAnalytics),
+    [currentSnapshotForAnalytics]
   );
   const projectPmKpiRevisionMatches =
     !projectPmKpi || projectPmKpi.revision.projectRevision === projectRevisionRef.current;
@@ -15839,8 +15839,8 @@ function ProjectApp() {
     [projectRollup.deadlineDate, projectStartDate]
   );
   const projectProgressDelta = useMemo(
-    () => buildProjectProgressDelta(trustedProjectProgress.progressPercent ?? 0, projectElapsedProgressPercent),
-    [projectElapsedProgressPercent, trustedProjectProgress.progressPercent]
+    () => buildProjectProgressDelta(projectWorkProgressRollup.progressPercent, projectElapsedProgressPercent),
+    [projectElapsedProgressPercent, projectWorkProgressRollup.progressPercent]
   );
   const projectHeaderMetricEnvelopeIsFresh = isProjectMetricEnvelopeFresh({
     rollup: projectRollup,
@@ -15850,7 +15850,7 @@ function ProjectApp() {
     workspaceSaveStatus,
     calculationStatus: projectCalculationState.status,
     metricEnvelopeFresh: projectHeaderMetricEnvelopeIsFresh,
-    trustedProgressAvailable: trustedProjectProgress.available,
+    progressAvailable: projectWorkProgressRollup.hasPlannedHours,
     serverRevisionMatches: projectPmKpiRevisionMatches,
   });
   const groupProgressById = useMemo(() => {
@@ -20736,7 +20736,7 @@ function ProjectApp() {
           </div>
           <div
             data-testid="project-header-progress-summary"
-            className={`grid h-[38px] w-full max-w-[208px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_84px] items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs lg:max-w-[260px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px] ${
+            className={`grid h-[38px] w-full max-w-[172px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_84px] items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs lg:max-w-[260px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px] ${
               !projectDataFreshness.progressFresh || projectProgressDelta.status === "unknown"
                 ? "bg-white text-brand-black"
                 : projectProgressDelta.status === "behind"
@@ -20748,12 +20748,15 @@ function ProjectApp() {
                 ? projectDataFreshness.label
                 : projectProgressDelta.elapsedPercent === null
                   ? "Календарный прогресс недоступен без дедлайна проекта"
-                  : "Выполнение считается по завершённому объёму утверждённого плана"
+                  : "Процент выполнения задач взвешивается по их плановым часам"
             }
           >
             <div className="min-w-0 px-2 leading-none">
               <div className="truncate text-[8px] leading-none text-brand-black/55">Выполнение проекта</div>
-              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
+              <div
+                className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black"
+                data-testid="project-header-progress-value"
+              >
                 {projectDataFreshness.progressFresh
                   ? formatProgressPercent(projectProgressDelta.workProgressPercent)
                   : "—"}

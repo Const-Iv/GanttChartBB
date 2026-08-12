@@ -4562,3 +4562,11 @@
 - Reasons
 - Summary
 - Details
+## 2026-08-12 12:22:33 — TRIZ_TRIGGER
+- Task ID: 20260812-112151-eaac
+- Branch: codex/20260812-112151-eaac-bagi
+- Title: баги
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["pagessotpresentationtest","calculation","projectdatafreshnesstest","projectdatafreshness","prsmokespec"],"matches":[{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"calculation"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"calculation"},{"source":"plans/2026-07-29-1604-budget-import-actual-history.md","token":"calculation"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"calculation"},{"source":"plans/2026-07-29-1627-key-metrics-manual-refresh-plan-fact.md","token":"calculation"}]}}

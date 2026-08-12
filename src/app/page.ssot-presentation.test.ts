@@ -64,8 +64,24 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(progressBlock).not.toContain(">Прогресс<");
     expect(progressBlock).not.toContain("projectRevision");
     expect(progressBlock).not.toContain("scheduleRevision");
-    expect(progressBlock).toContain("Выполнение считается по завершённому объёму утверждённого плана");
+    expect(progressBlock).toContain("Процент выполнения задач взвешивается по их плановым часам");
     expect(progressBlock).toContain("projectDataFreshness.progressFresh");
+    expect(progressBlock).toContain('data-testid="project-header-progress-value"');
+  });
+
+  it("derives current header progress and delta from the fresh calculation snapshot", () => {
+    const source = readSource("src/app/page.tsx");
+    const calculationBlock = sliceBetween(
+      source,
+      "const projectWorkProgressRollup = useMemo(",
+      "const groupProgressById = useMemo(",
+    );
+
+    expect(calculationBlock).toContain("buildProjectProgressRollup(currentSnapshotForAnalytics)");
+    expect(calculationBlock).toContain(
+      "buildProjectProgressDelta(projectWorkProgressRollup.progressPercent, projectElapsedProgressPercent)",
+    );
+    expect(calculationBlock).toContain("progressAvailable: projectWorkProgressRollup.hasPlannedHours");
   });
 
   it("fails closed on every dependent report surface while server data is stale", () => {

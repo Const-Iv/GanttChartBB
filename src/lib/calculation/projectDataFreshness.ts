@@ -15,13 +15,13 @@ export const resolveProjectDataFreshness = ({
   workspaceSaveStatus,
   calculationStatus,
   metricEnvelopeFresh,
-  trustedProgressAvailable,
+  progressAvailable,
   serverRevisionMatches = true,
 }: {
   workspaceSaveStatus: WorkspaceFreshnessStatus;
   calculationStatus: CalculationFreshnessStatus;
   metricEnvelopeFresh: boolean;
-  trustedProgressAvailable: boolean;
+  progressAvailable: boolean;
   serverRevisionMatches?: boolean;
 }): ProjectDataFreshness => {
   const serverRevisionFresh = workspaceSaveStatus !== "conflict" && serverRevisionMatches;
@@ -49,7 +49,7 @@ export const resolveProjectDataFreshness = ({
       label: "Расчёт нужно обновить",
     };
   }
-  if (!trustedProgressAvailable) {
+  if (!progressAvailable) {
     return {
       status: "missing-source",
       serverRevisionFresh,
@@ -57,7 +57,7 @@ export const resolveProjectDataFreshness = ({
       kpiFresh: true,
       progressFresh: false,
       canRecalculate: true,
-      label: "Корректный план не выбран",
+      label: "Нет плановых часов для расчёта выполнения",
     };
   }
   return {
