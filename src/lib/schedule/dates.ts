@@ -1,10 +1,11 @@
 import type { Task } from "@/lib/types";
 import {
-  addProjectCalendarDays,
   formatProjectDateKey,
   normalizeProjectDate,
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const formatDateKey = (date: Date) => formatProjectDateKey(date);
 
@@ -16,32 +17,34 @@ const requireProjectDate = (date: Date): Date => {
   return normalized;
 };
 
-const requireAddedProjectDate = (date: Date, days: number): Date => {
-  const result = addProjectCalendarDays(requireProjectDate(date), days);
-  if (!result) throw new RangeError("Invalid project date.");
-  return result;
+const addNormalizedProjectDays = (date: Date, days: number) =>
+  new Date(date.getTime() + days * DAY_MS);
+
+const isNormalizedWorkingDay = (date: Date) => {
+  const day = date.getUTCDay();
+  return day !== 0 && day !== 6;
 };
 
-export const isWorkingDay = (date: Date) => ![0, 6].includes(requireProjectDate(date).getUTCDay());
+export const isWorkingDay = (date: Date) => isNormalizedWorkingDay(requireProjectDate(date));
 
 export const alignToWorkingDayForward = (date: Date) => {
   let result = requireProjectDate(date);
-  while (!isWorkingDay(result)) {
-    result = requireAddedProjectDate(result, 1);
+  while (!isNormalizedWorkingDay(result)) {
+    result = addNormalizedProjectDays(result, 1);
   }
   return result;
 };
 
 export const alignToWorkingDayBackward = (date: Date) => {
   let result = requireProjectDate(date);
-  while (!isWorkingDay(result)) {
-    result = requireAddedProjectDate(result, -1);
+  while (!isNormalizedWorkingDay(result)) {
+    result = addNormalizedProjectDays(result, -1);
   }
   return result;
 };
 
 export const addCalendarDays = (date: Date, days: number) =>
-  requireAddedProjectDate(date, days);
+  addNormalizedProjectDays(requireProjectDate(date), days);
 
 export const shiftWorkingDays = (date: Date, days: number) => {
   let result = requireProjectDate(date);
@@ -49,8 +52,8 @@ export const shiftWorkingDays = (date: Date, days: number) => {
   const step = days > 0 ? 1 : -1;
   let remaining = Math.abs(days);
   while (remaining > 0) {
-    result = requireAddedProjectDate(result, step);
-    if (isWorkingDay(result)) {
+    result = addNormalizedProjectDays(result, step);
+    if (isNormalizedWorkingDay(result)) {
       remaining -= 1;
     }
   }
@@ -68,10 +71,10 @@ export const countWorkingDaysBetween = (start: Date, end: Date) => {
   let safety = 0;
   while (cursor < endDate && safety < 10000) {
     safety += 1;
-    if (isWorkingDay(cursor)) {
+    if (isNormalizedWorkingDay(cursor)) {
       count += 1;
     }
-    cursor = requireAddedProjectDate(cursor, 1);
+    cursor = addNormalizedProjectDays(cursor, 1);
   }
   return count;
 };
@@ -79,11 +82,18 @@ export const countWorkingDaysBetween = (start: Date, end: Date) => {
 export const getTaskBreakDateSet = (task: Task) => new Set(task.breakDates || []);
 export const getTaskManualWorkingDateSet = (task: Task) => new Set(task.manualWorkingDates || []);
 
-export const isTaskWorkingDate = (date: Date, breakSet: Set<string>, manualSet: Set<string>) => {
+const isNormalizedTaskWorkingDate = (
+  date: Date,
+  breakSet: Set<string>,
+  manualSet: Set<string>
+) => {
   const key = formatDateKey(date);
   if (breakSet.has(key)) return false;
-  return isWorkingDay(date) || manualSet.has(key);
+  return isNormalizedWorkingDay(date) || manualSet.has(key);
 };
+
+export const isTaskWorkingDate = (date: Date, breakSet: Set<string>, manualSet: Set<string>) =>
+  isNormalizedTaskWorkingDate(requireProjectDate(date), breakSet, manualSet);
 
 export const alignToTaskWorkingDayForward = (
   date: Date,
@@ -92,8 +102,8 @@ export const alignToTaskWorkingDayForward = (
 ) => {
   let result = requireProjectDate(date);
   let safety = 0;
-  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
-    result = requireAddedProjectDate(result, 1);
+  while (!isNormalizedTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
+    result = addNormalizedProjectDays(result, 1);
     safety += 1;
   }
   return result;
@@ -106,8 +116,8 @@ export const alignToTaskWorkingDayBackward = (
 ) => {
   let result = requireProjectDate(date);
   let safety = 0;
-  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
-    result = requireAddedProjectDate(result, -1);
+  while (!isNormalizedTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
+    result = addNormalizedProjectDays(result, -1);
     safety += 1;
   }
   return result;
@@ -126,8 +136,8 @@ export const shiftTaskWorkingDaysWithBreaks = (
   let safety = 0;
   while (remaining > 0 && safety < 10000) {
     safety += 1;
-    result = requireAddedProjectDate(result, step);
-    if (!isTaskWorkingDate(result, breakSet, manualSet)) continue;
+    result = addNormalizedProjectDays(result, step);
+    if (!isNormalizedTaskWorkingDate(result, breakSet, manualSet)) continue;
     remaining -= 1;
   }
   return result;
@@ -145,10 +155,10 @@ export const countTaskWorkingDaysBetween = (
   let safety = 0;
   while (cursor < endDate && safety < 10000) {
     safety += 1;
-    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
+    if (isNormalizedTaskWorkingDate(cursor, breakSet, manualSet)) {
       count += 1;
     }
-    cursor = requireAddedProjectDate(cursor, 1);
+    cursor = addNormalizedProjectDays(cursor, 1);
   }
   return count;
 };
@@ -161,10 +171,10 @@ export const getTaskWorkingDates = (task: Task): Date[] => {
   const startDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
   let cursor = new Date(startDate);
   while (dates.length < task.duration) {
-    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
+    if (isNormalizedTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));
     }
-    cursor = requireAddedProjectDate(cursor, 1);
+    cursor = addNormalizedProjectDays(cursor, 1);
   }
   return dates;
 };
