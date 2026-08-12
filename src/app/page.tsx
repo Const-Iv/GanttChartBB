@@ -143,6 +143,11 @@ import {
   getAssignmentActualHours as getAssignmentActualHoursModel,
 } from "@/lib/budget/actualHours";
 import { normalizeTaskAssignments } from "@/lib/assignments/normalizeAssignments";
+import {
+  canRemoveAssignment,
+  deriveActualHoursFromDaily,
+  normalizeActualDaily,
+} from "@/lib/assignments/assignmentFactSafety";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
 import {
   createPaymentImportHistoryEntry,
@@ -548,6 +553,10 @@ import {
 } from "@/lib/import/timeDoctorActualWindow";
 import { resolveTimeDoctorTaskEffect } from "@/lib/import/timeDoctorTaskEffect";
 import { buildSha256Hex } from "@/lib/import/sourceHash";
+import {
+  buildTimeDoctorImportRowReceipts,
+  summarizeTimeDoctorImportReceipts,
+} from "@/lib/import/timeDoctorImportReceipts";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
 import {
   buildCanonicalPaymentReconciliation,
@@ -1057,6 +1066,13 @@ const roundHoursValue = (value: number, precision = 2) => {
   return Math.round(value * factor) / factor;
 };
 const roundWorkHoursToMinute = (value: number) => Math.round(value * 60) / 60;
+
+const getAutomaticActualDateKey = (task: Task, assignment: TaskAssignment | null | undefined) => {
+  const datedKeys = Object.keys(assignment?.actualDaily ?? {}).filter((dateKey) => /^\d{4}-\d{2}-\d{2}$/u.test(dateKey));
+  if (datedKeys.length === 1) return datedKeys[0];
+  const workingDates = getTaskWorkingDates(task);
+  return workingDates.length === 1 ? formatDateKey(workingDates[0]) : null;
+};
 const TIME_DOCTOR_IMPORTED_HOURS_PRECISION = 8;
 const TIME_DOCTOR_CREATE_NEW_TARGET_VALUE = "__create_new_task__";
 const buildDependencyOverlayKey = (
@@ -2677,6 +2693,8 @@ function ProjectApp() {
 
   // State для назначения сотрудников
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState<string | null>(null);
+  const [assignmentSafetyNotice, setAssignmentSafetyNotice] = useState<{ taskId: string; message: string } | null>(null);
+  const [manualActualDateByAssignment, setManualActualDateByAssignment] = useState<Record<string, string>>({});
   const assigneeDropdownRef = useRef<HTMLDivElement>(null);
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -7621,6 +7639,19 @@ function ProjectApp() {
       resources: resourcesFinal,
       getHourlyRateForDate: buildRateResolver(resourcesFinal, resourceRatesNext),
     });
+    const rowReceipts = buildTimeDoctorImportRowReceipts({
+      preview,
+      assignmentsBefore: preview.assignmentsSnapshot,
+      assignmentsAfter: assignmentsNext,
+      resourceIdMap,
+    });
+    const receiptSummary = summarizeTimeDoctorImportReceipts(rowReceipts, "verified");
+    if (receiptSummary.conflictRowCount > 0) {
+      setProjectImportMutationError(
+        `Импорт остановлен: ${receiptSummary.conflictRowCount} включённых строк не нашли подтверждения в итоговой provenance.`
+      );
+      return;
+    }
     const previewSummary = buildTimeDoctorImportEffectSummary({ preview, resources, resourceRates });
     const historyEntry = createTimeDoctorImportHistoryEntry({
       id: importAttempt.entryId,
@@ -7631,6 +7662,8 @@ function ProjectApp() {
       actualHours: actualAfter.totalHours - actualBefore.totalHours,
       previewAccruedAmount: previewSummary.totalAmount,
       actualAccruedAmount: actualAfter.totalCost - actualBefore.totalCost,
+      rowReceipts,
+      receiptSummary,
     });
     const changes = buildTimeDoctorImportChanges({
       before: {
@@ -7654,11 +7687,20 @@ function ProjectApp() {
     });
     setProjectImportMutationError(null);
     try {
-      await commitProjectImportTransaction(changes, {
+      const reloaded = await commitProjectImportTransaction(changes, {
         type: "apply",
         kind: "time-doctor",
         entry: historyEntry,
+        rowReceipts,
       }, importAttempt.changeId);
+      const persistedEntry = reloaded.state?.importHistory?.find(entry => entry.id === historyEntry.id);
+      if (
+        !persistedEntry ||
+        persistedEntry.appliedRevision !== reloaded.revision.projectRevision ||
+        JSON.stringify(persistedEntry.rowReceipts ?? []) !== JSON.stringify(rowReceipts)
+      ) {
+        throw new Error("Импорт сохранён, но read-back receipt/revision не совпал с подтверждённой операцией.");
+      }
     } catch (error) {
       setProjectImportMutationError(describeProjectImportMutationError(error));
       return;
@@ -10557,10 +10599,18 @@ function ProjectApp() {
     if (!resource || resource.isActive === false) {
       return;
     }
+    if (existing && !canRemoveAssignment(existing)) {
+      setAssignmentSafetyNotice({
+        taskId,
+        message: "Назначение нельзя снять: в нём уже хранится факт часов или provenance. Сначала перенесите факт датированным действием.",
+      });
+      return;
+    }
+    setAssignmentSafetyNotice(null);
     const nextAssignments = existing
       ? assignments.filter(assignment => !(assignment.taskId === taskId && assignment.resourceId === resourceId))
       : [
-          ...assignments.filter(assignment => assignment.taskId !== taskId),
+          ...assignments,
           { taskId, resourceId, units: 100, actualHours: 0, actualDaily: undefined },
         ];
     setTaskAssignments(taskId, nextAssignments);
@@ -10576,12 +10626,32 @@ function ProjectApp() {
     setTaskAssignments(taskId, nextAssignments);
   };
 
-  const updateAssignmentActualHours = (taskId: string, resourceId: string, value: number) => {
+  const updateAssignmentActualHours = (taskId: string, resourceId: string, value: number, dateKey?: string) => {
     const actualHours = Math.max(0, roundWorkHoursToMinute(value));
+    const task = tasksData.find(item => item.id === taskId);
+    const assignment = assignments.find(item => item.taskId === taskId && item.resourceId === resourceId);
+    if (!task || !assignment) return;
+    const resolvedDateKey = dateKey || manualActualDateByAssignment[`${taskId}::${resourceId}`] || getAutomaticActualDateKey(task, assignment);
+    if (!resolvedDateKey) {
+      setAssignmentSafetyNotice({
+        taskId,
+        message: "Для многодневной задачи сначала выберите дату факта.",
+      });
+      return;
+    }
+    const nextDaily = normalizeActualDaily({
+      ...(assignment.actualDaily ?? {}),
+      ...(actualHours > 0 ? { [resolvedDateKey]: actualHours } : {}),
+    });
+    if (actualHours <= 0 && nextDaily) {
+      delete nextDaily[resolvedDateKey];
+    }
+    const actualDaily = normalizeActualDaily(nextDaily);
+    const derivedActualHours = deriveActualHoursFromDaily(actualDaily);
     setAssignments(prev => {
       const nextAssignments = prev.map(assignment =>
         assignment.taskId === taskId && assignment.resourceId === resourceId
-          ? { ...assignment, actualHours, actualDaily: undefined }
+          ? { ...assignment, actualHours: derivedActualHours, actualDaily }
           : assignment
       );
       setTasksData(prevTasks =>
@@ -10592,6 +10662,8 @@ function ProjectApp() {
       );
       return nextAssignments;
     });
+    setManualActualDateByAssignment(prev => ({ ...prev, [`${taskId}::${resourceId}`]: resolvedDateKey }));
+    setAssignmentSafetyNotice(null);
   };
   const updateAssignmentActualHoursRef = useRef(updateAssignmentActualHours);
   updateAssignmentActualHoursRef.current = updateAssignmentActualHours;
@@ -17113,32 +17185,54 @@ function ProjectApp() {
       filterVariant: "multi",
       getSortValue: row => row.actualHours,
       getFilterValue: row => formatHoursValue(row.actualHours),
-      render: row => (
-        <input
-          type="text"
-          inputMode="decimal"
-          defaultValue={formatWorkHoursInputValue(row.actualHours)}
-          key={`budget-actual-hours-${row.assignment.taskId}-${row.assignment.resourceId}-${row.actualHours}`}
-          onBlur={(event) => {
-            const parsed = parseWorkHoursInput(event.target.value);
-            if (parsed === null) {
-              event.target.value = formatWorkHoursInputValue(row.actualHours);
-              return;
-            }
-            updateAssignmentActualHoursRef.current(
-              row.assignment.taskId,
-              row.assignment.resourceId,
-              parsed
-            );
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              (event.target as HTMLInputElement).blur();
-            }
-          }}
-          className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-        />
-      ),
+      render: row => {
+        const assignmentKey = `${row.assignment.taskId}::${row.assignment.resourceId}`;
+        const dateKey = manualActualDateByAssignment[assignmentKey] || getAutomaticActualDateKey(row.task, row.assignment);
+        const dateHours = dateKey ? row.assignment.actualDaily?.[dateKey] ?? 0 : 0;
+        return (
+          <div className="flex min-w-[112px] flex-col items-end gap-1">
+            <span className="text-[10px] text-brand-black/50" title="Агрегат вычисляется из датированных фактов">
+              Итого {formatHoursValue(row.actualHours)}
+            </span>
+            <InlineDatePicker
+              value={dateKey ? parseProjectDateKey(dateKey) : null}
+              onChange={(date) => setManualActualDateByAssignment(prev => ({
+                ...prev,
+                [assignmentKey]: date ? formatProjectDateInput(date) : "",
+              }))}
+              placeholder="Дата"
+              ariaLabel={`Дата факта ${row.task.name} ${getResourceDisplayName(row.resource)}`}
+              title={dateKey ? "Дата факта" : "Выберите дату факта"}
+              format="iso"
+              clearable={!getAutomaticActualDateKey(row.task, row.assignment)}
+              dayKeyPrefix={`budget-fact-${assignmentKey}`}
+              className="w-[112px]"
+              triggerClassName="h-6 w-[112px] justify-center border-orange-300 bg-orange-50/50 px-1 text-[10px]"
+              textClassName="text-[10px]"
+            />
+            <input
+              type="text"
+              inputMode="decimal"
+              defaultValue={formatWorkHoursInputValue(dateHours)}
+              key={`budget-actual-hours-${row.assignment.taskId}-${row.assignment.resourceId}-${dateKey ?? "none"}-${dateHours}`}
+              onBlur={(event) => {
+                const parsed = parseWorkHoursInput(event.target.value);
+                if (parsed === null) {
+                  event.target.value = formatWorkHoursInputValue(dateHours);
+                  return;
+                }
+                updateAssignmentActualHoursRef.current(row.assignment.taskId, row.assignment.resourceId, parsed, dateKey ?? undefined);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              }}
+              disabled={!dateKey}
+              title={dateKey ? "Факт часов за выбранную дату" : "Выберите дату факта"}
+              className="h-6 w-20 rounded border border-orange-300 bg-orange-50/50 px-2 py-1 text-right text-[10px] text-brand-black disabled:cursor-not-allowed disabled:opacity-50"
+            />
+          </div>
+        );
+      },
     },
     {
       key: "plannedCost",
@@ -17184,6 +17278,7 @@ function ProjectApp() {
     formatMoney,
     formatWorkHoursInputValue,
     getResourceDisplayName,
+    manualActualDateByAssignment,
   ]);
 
   const budgetDetailFilterOptionsByColumn = useMemo<Record<string, string[]>>(() => {
@@ -17384,6 +17479,19 @@ function ProjectApp() {
       .filter(resource => !resource.roleId || !preferredRoleIds.has(resource.roleId))
       : [];
     const hasAssignments = taskAssignments.length > 0;
+    const primaryActualAssignment = taskAssignments[0] ?? null;
+    const primaryActualAssignmentKey = primaryActualAssignment
+      ? `${task.id}::${primaryActualAssignment.resourceId}`
+      : null;
+    const automaticActualDateKey = primaryActualAssignment
+      ? getAutomaticActualDateKey(task, primaryActualAssignment)
+      : null;
+    const selectedActualDateKey = primaryActualAssignmentKey
+      ? manualActualDateByAssignment[primaryActualAssignmentKey] || automaticActualDateKey
+      : null;
+    const selectedActualDateHours = selectedActualDateKey && primaryActualAssignment
+      ? primaryActualAssignment.actualDaily?.[selectedActualDateKey] ?? 0
+      : 0;
     const isAutoDuration = !task.isParent && taskWorkHours > 0 && hasAssignments;
     const canShowDrawerTaskAction = task.level === 0;
     const drawerTaskActionLabel = !canShowDrawerTaskAction
@@ -18307,38 +18415,66 @@ function ProjectApp() {
                             title="Плановые часы"
                           />
                         )}
-                        <div className="relative">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            defaultValue={formatWorkHoursInputValue(getTaskActualHours(task.id))}
-                            key={`actual-${task.id}-${getTaskActualHours(task.id)}`}
-                            onBlur={(e) => {
-                              const parsed = parseWorkHoursInput(e.target.value);
-                              const currentActual = getTaskActualHours(task.id);
-                              if (parsed === null) {
-                                e.target.value = formatWorkHoursInputValue(currentActual);
-                                return;
-                              }
-                              if (parsed === currentActual) return;
-                              const firstAssignment = taskAssignments[0];
-                              if (firstAssignment) {
-                                if (!window.confirm("Ручные правки фактических данных могут привести к ошибкам учёта. Продолжить?")) {
-                                  e.target.value = formatWorkHoursInputValue(currentActual);
-                                  return;
-                                }
-                                updateAssignmentActualHours(task.id, firstAssignment.resourceId, parsed);
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                            }}
-                            onMouseDown={stopMouseDown}
-                            className="h-6 w-full text-[10px] text-brand-black text-center border border-orange-300 rounded-md px-1 focus:outline-none focus:border-orange-500 bg-orange-50/50"
-                            title="Фактические часы (осторожно: ручные правки могут привести к ошибкам учёта)"
-                            disabled={taskAssignments.length === 0}
-                          />
+                        <div
+                          className="flex h-6 w-full items-center justify-center rounded-md border border-orange-300 bg-orange-50/50 px-1 text-[10px] text-brand-black"
+                          title="Агрегат actualHours вычисляется из датированных фактов"
+                        >
+                          {formatWorkHoursInputValue(getTaskActualHours(task.id))}
                         </div>
+
+                        <span className="text-brand-black/50">Дата факта</span>
+                        <div className="h-6" />
+                        <InlineDatePicker
+                          value={selectedActualDateKey ? parseProjectDateKey(selectedActualDateKey) : null}
+                          onChange={(date) => {
+                            if (!primaryActualAssignmentKey) return;
+                            setManualActualDateByAssignment(prev => ({
+                              ...prev,
+                              [primaryActualAssignmentKey]: date ? formatProjectDateInput(date) : "",
+                            }));
+                            setAssignmentSafetyNotice(null);
+                          }}
+                          placeholder="Выбрать дату"
+                          ariaLabel={`Дата факта для задачи ${task.name}`}
+                          title={automaticActualDateKey ? "Дата выбрана автоматически; её можно изменить" : "Для многодневной задачи выберите дату явно"}
+                          format="iso"
+                          clearable={!automaticActualDateKey}
+                          dayKeyPrefix={`task-fact-${task.id}`}
+                          className="w-full min-w-0"
+                          triggerClassName="h-6 w-full min-w-0 justify-center border-orange-300 bg-orange-50/50 px-1 text-[10px]"
+                          textClassName="text-[10px]"
+                          disabled={!primaryActualAssignment}
+                        />
+
+                        <span className="text-brand-black/50">Часы за дату</span>
+                        <div className="h-6" />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          defaultValue={formatWorkHoursInputValue(selectedActualDateHours)}
+                          key={`actual-daily-${task.id}-${primaryActualAssignment?.resourceId ?? "none"}-${selectedActualDateKey ?? "none"}-${selectedActualDateHours}`}
+                          onBlur={(event) => {
+                            const parsed = parseWorkHoursInput(event.target.value);
+                            if (parsed === null) {
+                              event.target.value = formatWorkHoursInputValue(selectedActualDateHours);
+                              return;
+                            }
+                            const firstAssignment = taskAssignments[0];
+                            if (!firstAssignment || !selectedActualDateKey) return;
+                            if (!window.confirm("Ручные правки фактических данных могут привести к ошибкам учёта. Продолжить?")) {
+                              event.target.value = formatWorkHoursInputValue(selectedActualDateHours);
+                              return;
+                            }
+                            updateAssignmentActualHours(task.id, firstAssignment.resourceId, parsed, selectedActualDateKey);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                          }}
+                          onMouseDown={stopMouseDown}
+                          className="h-6 w-full min-w-0 rounded-md border border-orange-300 bg-orange-50/50 px-1 text-center text-[10px] text-brand-black focus:outline-none focus:border-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          title="Фактические часы за выбранную дату"
+                          disabled={!primaryActualAssignment || !selectedActualDateKey}
+                        />
 
                         <span className="text-brand-black/50">Старт</span>
                         <span className="text-[10px] text-brand-black/70 text-center">{formatShortDate(task.startDate)}</span>
@@ -18541,6 +18677,11 @@ function ProjectApp() {
                           document.body
                         )}
                       </div>
+                      {assignmentSafetyNotice?.taskId === task.id && (
+                        <div role="alert" className="mt-1 text-[10px] leading-4 text-red-700">
+                          {assignmentSafetyNotice.message}
+                        </div>
+                      )}
                     </div>
 
                     {/* Dependencies */}

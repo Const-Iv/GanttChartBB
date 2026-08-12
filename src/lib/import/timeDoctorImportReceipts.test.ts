@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+
+import type { TaskAssignment } from "@/lib/types";
+import {
+  buildTimeDoctorImportRowReceipts,
+  summarizeTimeDoctorImportReceipts,
+} from "@/lib/import/timeDoctorImportReceipts";
+
+const assignment = (overrides: Partial<TaskAssignment> = {}): TaskAssignment => ({
+  taskId: overrides.taskId ?? "task-1",
+  resourceId: overrides.resourceId ?? "resource-1",
+  units: 100,
+  actualHours: overrides.actualHours ?? 1,
+  actualDaily: overrides.actualDaily ?? { "2026-08-01": 1 },
+  actualProvenance: overrides.actualProvenance,
+});
+
+describe("Time Doctor import receipts", () => {
+  it("links new and repeated source rows to canonical provenance", () => {
+    const preview = {
+      decisions: [
+        {
+          include: true,
+          resourceId: "resource-1",
+          collisionPolicy: null,
+          sourceRows: [
+            { sourceRowId: "hash:row-2", rowNumber: 2, dateKey: "2026-08-01", hours: 1 },
+            { sourceRowId: "hash:row-3", rowNumber: 3, dateKey: "2026-08-02", hours: 0.5 },
+          ],
+        },
+      ],
+    } as never;
+    const before = [assignment({
+      actualProvenance: {
+        "2026-08-01": [{
+          source: "time-doctor",
+          sourceFileName: "td.csv",
+          sourceHash: "hash",
+          batchId: "time-doctor:hash",
+          sourceRowId: "hash:row-2",
+          importedAt: "2026-08-01T00:00:00.000Z",
+          operation: "append",
+          seconds: 3600,
+        }],
+      },
+    })];
+    const after = [
+      before[0],
+      assignment({
+        actualDaily: { "2026-08-02": 0.5 },
+        actualHours: 0.5,
+        actualProvenance: {
+          "2026-08-02": [{
+            source: "time-doctor",
+            sourceFileName: "td.csv",
+            sourceHash: "hash",
+            batchId: "time-doctor:hash",
+            sourceRowId: "hash:row-3",
+            importedAt: "2026-08-02T00:00:00.000Z",
+            operation: "append",
+            seconds: 1800,
+          }],
+        },
+      }),
+    ];
+
+    const receipts = buildTimeDoctorImportRowReceipts({ preview, assignmentsBefore: before, assignmentsAfter: after });
+    expect(receipts.map((item) => item.status)).toEqual(["duplicate", "applied"]);
+    expect(receipts.map((item) => item.seconds)).toEqual([3600, 1800]);
+    expect(summarizeTimeDoctorImportReceipts(receipts)).toMatchObject({
+      sourceRowCount: 2,
+      appliedRowCount: 1,
+      duplicateRowCount: 1,
+      appliedSeconds: 1800,
+    });
+  });
+
+  it("records excluded rows without inventing a target task", () => {
+    const receipts = buildTimeDoctorImportRowReceipts({
+      preview: {
+        decisions: [{
+          include: false,
+          resourceId: "resource-1",
+          autoSkipReason: "Другой проект",
+          sourceRows: [{ sourceRowId: "hash:row-4", rowNumber: 4, dateKey: "2026-08-03", hours: 0.25 }],
+        }],
+      } as never,
+      assignmentsBefore: [],
+      assignmentsAfter: [],
+    });
+    expect(receipts[0]).toMatchObject({
+      status: "excluded",
+      taskId: null,
+      resourceId: "resource-1",
+      seconds: 900,
+      reason: "Другой проект",
+    });
+  });
+});

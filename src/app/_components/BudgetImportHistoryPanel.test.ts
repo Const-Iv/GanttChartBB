@@ -72,4 +72,30 @@ describe("BudgetImportHistoryPanel", () => {
   it("hides the entire panel without history", () => {
     expect(render([])).toBe("");
   });
+
+  it("shows Time Doctor receipt provenance without exposing raw CSV", () => {
+    const html = render([entry({
+      sourceFileName: "td-2026-08.csv",
+      sourceHash: "abcdef1234567890",
+      rowReceipts: [
+        { sourceRowId: "row-1", rowNumber: 1, taskId: "task-1", resourceId: "resource-1", dateKey: "2026-08-01", seconds: 3600, status: "applied", operation: "append" },
+        { sourceRowId: "row-2", rowNumber: 2, taskId: "task-1", resourceId: "resource-1", dateKey: "2026-08-01", seconds: 1800, status: "duplicate", operation: "skip" },
+      ],
+      receiptSummary: {
+        sourceRowCount: 2,
+        appliedRowCount: 1,
+        duplicateRowCount: 1,
+        excludedRowCount: 0,
+        blockedRowCount: 0,
+        conflictRowCount: 0,
+        sourceSeconds: 5400,
+        appliedSeconds: 3600,
+        parity: "verified",
+      },
+    })]);
+    expect(html).toContain("td-2026-08.csv");
+    expect(html).toContain("1 применено · 1 дубликатов");
+    expect(html).toContain("receipt проверен");
+    expect(html).not.toContain("row-1");
+  });
 });

@@ -1,0 +1,222 @@
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const dbPath = path.resolve(process.cwd(), "tmp", `qa-time-doctor-receipts-${Date.now()}.sqlite`);
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+process.env.DB_PATH = dbPath;
+
+const {
+  applyProjectChanges,
+  getProjectStateMetadata,
+  initDb,
+  loadProjectState,
+  saveProjectState,
+} = require("../../src/db");
+
+const baseState = {
+  projectName: "Time Doctor receipts",
+  projectStartDate: "2026-08-01T00:00:00.000Z",
+  tasksData: [{
+    id: "task-1",
+    name: "Task 1",
+    startDate: "2026-08-03T12:00:00.000Z",
+    duration: 1,
+    dependencies: [],
+    status: "todo",
+    groupId: "group-1",
+    parentId: null,
+    isParent: false,
+    isMilestone: false,
+    isCollapsed: false,
+    level: 0,
+    order: 0,
+    taskTypeId: null,
+    work: 2,
+    assignedResources: ["resource-1"],
+    constraintType: "ASAP",
+    constraintDate: null,
+    progress: 0,
+    actualStart: null,
+    actualFinish: null,
+    breakDates: [],
+    manualWorkingDates: [],
+    plannedDailyHours: { "2026-08-03": 2 },
+    segments: [{ id: "segment-1", startDate: "2026-08-03T12:00:00.000Z", duration: 1, status: "todo" }],
+    isCritical: false,
+  }],
+  groups: [{ id: "group-1", name: "Group 1", color: "#111111", isCollapsed: false, order: 0 }],
+  roles: [],
+  taskTypes: [],
+  workNorms: [],
+  epicTemplates: [],
+  resources: [{
+    id: "resource-1",
+    firstName: "Anna",
+    lastName: "Tester",
+    aliases: [],
+    roleId: null,
+    color: "#ffd200",
+    maxUnits: 40,
+    hourlyRate: 10,
+    isActive: true,
+  }],
+  resourceRates: [],
+  resourceLoads: [],
+  resourcePayments: [],
+  serviceExpenses: [],
+  assignments: [{ taskId: "task-1", resourceId: "resource-1", units: 100, actualHours: 0 }],
+  resourceCalendars: [],
+  reportingPeriods: [],
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
+  importHistory: [],
+};
+
+const receipt = (overrides = {}) => ({
+  sourceRowId: "td-row-1",
+  rowNumber: 1,
+  taskId: "task-1",
+  resourceId: "resource-1",
+  dateKey: "2026-08-03",
+  seconds: 7200,
+  status: "applied",
+  operation: "append",
+  ...overrides,
+});
+
+const receiptSummary = (overrides = {}) => ({
+  sourceRowCount: 1,
+  appliedRowCount: 1,
+  duplicateRowCount: 0,
+  excludedRowCount: 0,
+  blockedRowCount: 0,
+  conflictRowCount: 0,
+  sourceSeconds: 7200,
+  appliedSeconds: 7200,
+  parity: "verified",
+  ...overrides,
+});
+
+const timeDoctorEntry = (id, overrides = {}) => ({
+  id,
+  kind: "time-doctor",
+  importedAt: "2026-08-12T10:00:00.000Z",
+  sourceHash: "hash-1",
+  sourceFileName: "time-doctor.csv",
+  previewHours: 2,
+  actualHours: 2,
+  previewAccruedAmount: 20,
+  actualAccruedAmount: 20,
+  previewPaidAmount: null,
+  actualPaidAmount: null,
+  rowReceipts: [receipt()],
+  receiptSummary: receiptSummary(),
+  ...overrides,
+});
+
+const stripOptionalAssignmentFields = (assignment) => Object.fromEntries(
+  Object.entries(assignment).filter(([key]) => key !== "actualDaily" && key !== "actualProvenance")
+);
+
+const projectPayload = {
+  name: baseState.projectName,
+  startDate: baseState.projectStartDate,
+};
+
+before(() => initDb());
+after(() => {
+  if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
+});
+
+describe("Time Doctor receipt and dated-fact contracts", () => {
+  it("persists verified row receipts together with dated provenance", () => {
+    const projectId = "project-receipts";
+    saveProjectState(baseState, projectId);
+    const baseProjectRevision = getProjectStateMetadata(projectId).projectRevision;
+
+    const ack = applyProjectChanges({
+      write: { changeId: "apply-receipt", baseProjectRevision },
+      project: projectPayload,
+      changes: {
+        assignments: {
+          upsert: [{
+            ...baseState.assignments[0],
+            actualHours: 2,
+            actualDaily: { "2026-08-03": 2 },
+            actualProvenance: { "2026-08-03": [{ sourceRowId: "td-row-1", seconds: 7200 }] },
+          }],
+        },
+      },
+      importOperation: { type: "apply", kind: "time-doctor", entry: timeDoctorEntry("import-receipts") },
+    }, projectId);
+
+    const state = loadProjectState(projectId);
+    assert.equal(ack.projectRevision, baseProjectRevision + 1);
+    assert.deepEqual(state.assignments[0].actualDaily, { "2026-08-03": 2 });
+    assert.deepEqual(state.assignments[0].actualProvenance, {
+      "2026-08-03": [{ sourceRowId: "td-row-1", seconds: 7200 }],
+    });
+    assert.deepEqual(state.importHistory[0].rowReceipts, [receipt()]);
+    assert.deepEqual(state.importHistory[0].receiptSummary, receiptSummary());
+  });
+
+  it("rolls back the whole import when receipt read-back does not match provenance", () => {
+    const projectId = "project-receipt-mismatch";
+    saveProjectState(baseState, projectId);
+    const baseProjectRevision = getProjectStateMetadata(projectId).projectRevision;
+
+    assert.throws(
+      () => applyProjectChanges({
+        write: { changeId: "apply-bad-receipt", baseProjectRevision },
+        project: projectPayload,
+        changes: {
+          assignments: {
+            upsert: [{
+              ...baseState.assignments[0],
+              actualHours: 2,
+              actualDaily: { "2026-08-03": 2 },
+              actualProvenance: { "2026-08-03": [{ sourceRowId: "different-row", seconds: 7200 }] },
+            }],
+          },
+        },
+        importOperation: { type: "apply", kind: "time-doctor", entry: timeDoctorEntry("import-bad-receipt") },
+      }, projectId),
+      error => error?.code === "IMPORT_RECEIPT_READBACK_MISMATCH"
+    );
+
+    assert.equal(getProjectStateMetadata(projectId).projectRevision, baseProjectRevision);
+    assert.deepEqual(
+      loadProjectState(projectId).assignments.map(stripOptionalAssignmentFields),
+      baseState.assignments
+    );
+    assert.deepEqual(loadProjectState(projectId).importHistory, []);
+  });
+
+  it("rejects new positive actual hours without a dated actualDaily", () => {
+    const projectId = "project-undated-fact";
+    saveProjectState(baseState, projectId);
+    const baseProjectRevision = getProjectStateMetadata(projectId).projectRevision;
+
+    assert.throws(
+      () => applyProjectChanges({
+        write: { changeId: "undated-fact", baseProjectRevision },
+        project: projectPayload,
+        changes: {
+          assignments: {
+            upsert: [{ ...baseState.assignments[0], actualHours: 2 }],
+          },
+        },
+      }, projectId),
+      error => error?.code === "ACTUAL_DAILY_REQUIRED"
+    );
+    assert.deepEqual(
+      loadProjectState(projectId).assignments.map(stripOptionalAssignmentFields),
+      baseState.assignments
+    );
+  });
+});
