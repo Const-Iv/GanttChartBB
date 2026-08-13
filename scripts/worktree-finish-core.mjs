@@ -53,6 +53,13 @@ import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 import { proveSuccessorCleanupLineage } from "./worktree-successor-equivalence.mjs";
 import { proveRewrittenSuccessorLineage } from "./worktree-rewritten-successor-lineage.mjs";
 import {
+  compareDirectTaskBlobs,
+  proveComposedCleanMerge,
+  resolveComposedProofArtifactPath,
+  sha256Bytes,
+  validateSealedComposedProof,
+} from "./worktree-composed-clean-merge.mjs";
+import {
   appendSuccessorLineageProof,
   readApprovedIgnoredManifest,
   resolvePreviousSuccessorProof,
@@ -119,6 +126,7 @@ const parseArgs = (argv) => {
     taskId: null,
     successorCommit: null,
     successorLineage: null,
+    composedMerge: null,
     continuePublished: false,
     resolveConflicts: null,
     preserveLocalOnly: [],
@@ -159,6 +167,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--successor-lineage") {
       parsed.successorLineage = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--composed-merge") {
+      parsed.composedMerge = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -232,6 +245,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes --branch codex/<task-branch>");
   console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-commit <sha> --cleanup 1 --preserve-local-only <path>");
   console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-lineage <ignored-manifest.json> --cleanup 1 --preserve-local-only <path>");
+  console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --composed-merge <sha>");
   console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
@@ -360,6 +374,7 @@ const resolveMainResumeCandidates = ({ commonDir, mode }) => {
  *   requestedTaskId?: string | null,
  *   cleanupDecision?: string | null,
  *   publishMain?: string | null,
+ *   composedMerge?: string | null,
  * }} input
  */
 const resolveFinishTaskState = ({
@@ -369,8 +384,11 @@ const resolveFinishTaskState = ({
   requestedTaskId = null,
   cleanupDecision = null,
   publishMain = null,
+  composedMerge = null,
 }) => {
-  const resumeMode = cleanupDecision ? "cleanup" : (publishMain === "retry" ? "publish" : null);
+  const resumeMode = cleanupDecision
+    ? "cleanup"
+    : (publishMain === "retry" ? "publish" : (composedMerge ? "composed-proof" : null));
   const normalizedRequestedBranch = typeof requestedBranch === "string" ? requestedBranch.trim() : "";
   const normalizedRequestedTaskId = typeof requestedTaskId === "string" ? requestedTaskId.trim() : "";
 
@@ -463,6 +481,15 @@ const validateSuccessorCleanupArgs = (args) => {
   }
   if (args.successorCommit && args.successorLineage) {
     throw new Error("Use exactly one successor cleanup mode: --successor-commit or --successor-lineage.");
+  }
+  if (args.composedMerge && successorMode) {
+    throw new Error("--composed-merge cannot be combined with successor cleanup modes.");
+  }
+  if (args.composedMerge && cleanup) {
+    throw new Error("--composed-merge is proof-only; run cleanup as a separate owner-confirmed command.");
+  }
+  if (args.composedMerge && !args.taskId) {
+    throw new Error("Composed merge proof requires exact --task-id.");
   }
   if (args.successorCommit && cleanup !== "yes") {
     throw new Error("--successor-commit is cleanup-only and requires --cleanup 1 (or yes).");
@@ -682,6 +709,136 @@ const runExactAcceptance = ({ root, expectedSha, includeSmoke, label }) => {
     throw new Error(`${label} acceptance changed its exact clean SHA.`);
   }
   return commands;
+};
+
+const prepareComposedMergeProof = ({ repoRoot, commonDir, state, statePath, mergeCommit }) => {
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`Composed merge proof must run from canonical main: ${controlRoot}`);
+  }
+  if (!state.commitSha || state.mainPublishStatus !== "done" || !state.pendingCleanupDecision) {
+    throw new Error("Composed merge proof requires a published task with pending owner cleanup decision.");
+  }
+  if (!fs.existsSync(state.worktreePath)) {
+    throw new Error(`Composed merge proof requires the exact task worktree: ${state.worktreePath}`);
+  }
+  ensureWorkingTreeClean({ repoRoot: controlRoot, contextLabel: "Composed merge proof blocked by dirty canonical main." });
+  ensureWorkingTreeClean({ repoRoot: state.worktreePath, contextLabel: "Composed merge proof blocked by dirty task worktree." });
+  if (getHeadSha(state.worktreePath) !== state.commitSha || getCurrentBranch(state.worktreePath) !== state.branch) {
+    throw new Error("Composed merge proof task worktree does not match recorded branch and commitSha.");
+  }
+
+  stopPreviewServer(state);
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const mainSha = getHeadSha(controlRoot);
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
+  if (mainSha !== originMainSha) {
+    throw new Error(`Composed merge proof requires main == origin/main: ${mainSha} != ${originMainSha}`);
+  }
+  const proof = proveComposedCleanMerge({
+    repoRoot: controlRoot,
+    state,
+    mergeCommitish: mergeCommit,
+    currentMainCommitish: mainSha,
+  });
+  const acceptanceCommands = runExactAcceptance({
+    root: controlRoot,
+    expectedSha: mainSha,
+    includeSmoke: state.previewStatus === "prepared" || Boolean(state.previewFrontendUrl),
+    label: "Canonical main",
+  });
+  const { inventory, preservePaths, profilePath } = prepareFinishProfileInventory({ controlRoot, state });
+  const verification = runSuccessorFinishVerification({
+    controlRoot,
+    commonDir,
+    state,
+    phase: "preCleanup",
+    mainSha,
+    verificationMode: proof.proofMethod,
+  });
+
+  const artifactPath = resolveComposedProofArtifactPath(commonDir, state.taskId);
+  fs.mkdirSync(path.dirname(artifactPath), { recursive: true });
+  const artifactRaw = Buffer.from(`${JSON.stringify({
+    version: 1,
+    taskId: state.taskId,
+    branch: state.branch,
+    proof,
+    acceptanceCommands,
+    inventoryFingerprint: inventory.fingerprint,
+    runtimeSourcePaths: verification.runtimeSourcePaths,
+  }, null, 2)}\n`, "utf8");
+  if (fs.existsSync(artifactPath)) {
+    const existing = fs.readFileSync(artifactPath);
+    if (!existing.equals(artifactRaw)) {
+      throw new Error(`Refusing to overwrite a different composed proof artifact: ${artifactPath}`);
+    }
+  } else {
+    fs.writeFileSync(artifactPath, artifactRaw, { flag: "wx" });
+  }
+  const artifactSha256 = sha256Bytes(artifactRaw);
+  const inventoryPath = path.join(path.dirname(artifactPath), "composed-clean-merge-local-only-inventory.json");
+  fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`, "utf8");
+
+  const recordedAt = toIsoDateTime(new Date());
+  state.composedMergeProofStatus = "passed";
+  state.composedMergeProofPath = artifactPath;
+  state.composedMergeProofSha256 = artifactSha256;
+  state.composedMergeProofDigest = proof.proofDigest;
+  state.composedMergeProofMainSha = mainSha;
+  state.composedMergeProofMergeSha = proof.mergeCommitSha;
+  state.composedMergeProofAt = recordedAt;
+  state.mainVerificationStatus = "passed";
+  state.mainVerificationSha = mainSha;
+  state.mainVerificationAt = recordedAt;
+  state.localOnlyInventoryStatus = "passed";
+  state.localOnlyInventoryFingerprint = inventory.fingerprint;
+  state.localOnlyInventoryPath = inventoryPath;
+  state.localOnlyBackupRoot = inventory.backupRoot;
+  state.finishProfilePath = profilePath;
+  state.preCleanupVerificationStatus = "passed";
+  state.preCleanupVerificationAt = recordedAt;
+  saveState(statePath, state);
+
+  const historyBase = {
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventTimestamp: recordedAt,
+  };
+  appendTaskHistoryEvent({
+    ...historyBase,
+    eventName: "COMPOSED_MERGE_PROOF",
+    fields: {
+      status: "passed",
+      mode: proof.proofMethod,
+      merge_sha: proof.mergeCommitSha,
+      main_sha: mainSha,
+      proof_digest: proof.proofDigest,
+      artifact_sha256: artifactSha256,
+      artifact_path: artifactPath,
+      acceptance_commands: acceptanceCommands,
+      composed_paths: proof.composedPaths,
+      inventory_path: inventoryPath,
+      preserved_paths: preservePaths,
+    },
+  });
+  appendTaskHistoryEvent({
+    ...historyBase,
+    eventName: "MAIN_VERIFY",
+    fields: {
+      status: "passed",
+      mode: proof.proofMethod,
+      main_sha: mainSha,
+      runtime_source_paths: verification.runtimeSourcePaths,
+    },
+  });
+  return { proof, artifactPath, artifactSha256 };
 };
 
 const prepareRewrittenSuccessorCleanup = ({
@@ -954,8 +1111,23 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
   runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
   const mainSha = getHeadSha(controlRoot);
   const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
-  if (mainSha !== originMainSha || state.mainPublishCommitSha !== originMainSha) {
-    throw new Error("Cleanup requires proven local main == origin/main == recorded published main.");
+  if (mainSha !== originMainSha) {
+    throw new Error("Cleanup requires proven local main == origin/main.");
+  }
+  const directComparison = compareDirectTaskBlobs({
+    repoRoot: controlRoot,
+    state,
+    currentMainCommitish: mainSha,
+  });
+  let verificationMode = "standard_finish_profile_cleanup";
+  if (state.mainPublishCommitSha !== mainSha || directComparison.mismatchedPaths.length > 0) {
+    validateSealedComposedProof({
+      repoRoot: controlRoot,
+      commonDir,
+      state,
+      currentMainCommitish: mainSha,
+    });
+    verificationMode = "historical_composed_clean_merge";
   }
 
   const { inventory, preservePaths, profilePath } = prepareFinishProfileInventory({
@@ -972,7 +1144,7 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
     state,
     phase: "preCleanup",
     mainSha,
-    verificationMode: "standard_finish_profile_cleanup",
+    verificationMode,
   });
   state.cleanupStatus = "prepared";
   state.cleanupRemovalStatus = "pending";
@@ -1002,7 +1174,7 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
       runtime_source_paths: verification.runtimeSourcePaths,
     },
   });
-  return { controlRoot, mainSha, inventory };
+  return { controlRoot, mainSha, inventory, verificationMode };
 };
 
 const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
@@ -1043,7 +1215,7 @@ const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
       state,
       phase: "postCleanup",
       mainSha: evidence.mainSha,
-      verificationMode: "standard_finish_profile_cleanup",
+      verificationMode: evidence.verificationMode,
     });
     state.cleanupStatus = "passed";
     state.cleanupRemovalStatus = "passed";
@@ -3358,12 +3530,26 @@ const run = () => {
     requestedTaskId: args.taskId,
     cleanupDecision: args.cleanup,
     publishMain: args.publishMain,
+    composedMerge: args.composedMerge,
   });
   const { statePath } = resolvedTask;
   const state = args.successorLineage ? loadState(statePath) : resolvedTask.state;
   if (!state) {
     console.error(`[worktree-finish-core] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
+  }
+  if (args.composedMerge) {
+    ensureStateDefaults(state);
+    const evidence = prepareComposedMergeProof({
+      repoRoot,
+      commonDir,
+      state,
+      statePath,
+      mergeCommit: args.composedMerge,
+    });
+    console.log(`[worktree-finish-core] Composed merge proof sealed: ${evidence.artifactPath}`);
+    console.log(`[worktree-finish-core] Artifact SHA256: ${evidence.artifactSha256}`);
+    requestCleanupDecision(state, statePath);
   }
   if (args.successorLineage) {
     const successorEvidence = prepareRewrittenSuccessorCleanup({

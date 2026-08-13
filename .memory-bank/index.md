@@ -37,6 +37,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/worktree-finish-safety.md` checks snapshot-bound QA reuse, task-worktree conflict resolution, strict merge evidence, generated-artifact blocking, and finish-profile pre/post cleanup proof.
 `eval-specs/post-commit-conveyor-residue.md` checks that late operational residue is recovered after task commit without hiding ordinary changes or bypassing standard finish/publish gates.
 `eval-specs/successor-aware-worktree-cleanup.md` checks the explicit, fail-closed cleanup path for published tasks whose shared files were later changed by an accepted successor.
+`eval-specs/composed-clean-merge-cleanup.md` checks the proof-only recovery path for a recorded clean conveyor merge that composed concurrent pre-main edits without changing the task's calculation or product behavior.
 `subagent-workflow.md` is the canonical Adaptive Subagent Workflow; `eval-specs/adaptive-subagent-workflow.md` checks trusted delegation authorization, Triviality/Eligibility gates, isolated read-only context, pre/post Git/runtime fingerprint including task-relevant ignored state, provider-neutral roles, ownership and live-action boundaries.
 
 ## Retrieval Rules
@@ -66,6 +67,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
 | Conveyor finish/publish behavior | `qa-playbook.md`, `eval-specs/worktree-finish-safety.md`, `eval-specs/finish-generated-dependency-artifacts.md`, `eval-specs/post-commit-conveyor-residue.md` | `project-context.md` | Preserve snapshot-bound QA, resolve conflicts in task worktree, prove main parity/cleanup, recover late operational residue, and keep generated artifacts out of commits |
 | Successor-aware worktree cleanup | `qa-playbook.md`, `code-rules.md`, `eval-specs/successor-aware-worktree-cleanup.md` | `project-context.md` | Require explicit task/successor lineage, current-main acceptance, local-only preservation and pre/post cleanup proof |
+| Composed clean-merge cleanup proof | `qa-playbook.md`, `eval-specs/composed-clean-merge-cleanup.md`, `eval-specs/worktree-finish-safety.md` | `project-context.md` | Keep cleanup fail-closed while proving the exact Git-generated composed merge in a separate non-deleting step |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
 | Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
 
