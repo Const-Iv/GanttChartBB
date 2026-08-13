@@ -34,6 +34,32 @@ describe("scenarioPageSeams", () => {
     expect(normalized[1].roleId).toBe("role-methodist");
   });
 
+  it("preserves a saved finite dependency lag and normalizes only invalid legacy values", () => {
+    const lines = [
+      {
+        id: "line-1",
+        taskTypeId: "task-type-1",
+        units: 1,
+        dependencies: [{ predecessorLineId: "line-2", type: "SS", lag: 3 }],
+      },
+      {
+        id: "line-2",
+        taskTypeId: "task-type-2",
+        units: 1,
+        dependencies: [{ predecessorLineId: "line-1", type: "FS", lag: Number.NaN }],
+      },
+    ] as ScenarioLine[];
+
+    const normalized = normalizeScenarioLines(lines);
+
+    expect(normalized[0].dependencies).toEqual([
+      { predecessorLineId: "line-2", type: "SS", lag: 3 },
+    ]);
+    expect(normalized[1].dependencies).toEqual([
+      { predecessorLineId: "line-1", type: "FS", lag: 0 },
+    ]);
+  });
+
   it("migrates legacy hoursOverride and strips deprecated assignment fields", () => {
     const lines = [
       {

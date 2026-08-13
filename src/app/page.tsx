@@ -34,6 +34,7 @@ import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
+import ScenarioDependencyPicker from "@/app/_components/ScenarioDependencyPicker";
 import SavedStatesDialogController from "@/app/_components/SavedStatesDialogController";
 import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
@@ -4247,6 +4248,19 @@ function ProjectApp() {
     resourceLoads: scenarioResourceLoadsView,
   } = scenarioCatalogView;
 
+  const scenarioDependencyTaskTypeNameById = useMemo(
+    () => new Map(scenarioTaskTypesView.map(taskType => [taskType.id, taskType.name])),
+    [scenarioTaskTypesView]
+  );
+  const scenarioDependencyEpicNameById = useMemo(
+    () => new Map(scenarioEpics.map(epic => [epic.id, epic.name])),
+    [scenarioEpics]
+  );
+  const scenarioDependencyCourseNameById = useMemo(
+    () => new Map(scenarioEpicGroups.map(group => [group.id, group.name])),
+    [scenarioEpicGroups]
+  );
+
   const scenarioRoleResourceCounts = useMemo(() => {
     const counts = new Map<string, number>();
     scenarioResourcesView
@@ -4330,10 +4344,13 @@ function ProjectApp() {
         setScenarioError("Добавьте хотя бы одну строку с данными");
         return;
       }
-      // Scenario lag is not editable and must always be 0.
+      // Keep persisted dependency metadata even though lag is not editable in this table.
       const sanitizedLines: ScenarioLine[] = filteredLines.map(line => ({
         ...line,
-        dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
+        dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({
+          ...dep,
+          lag: Number.isFinite(dep.lag) ? dep.lag : 0,
+        })),
       }));
       const scheduleToSave = scenarioScheduleDirty ? null : scenarioCalculatedSchedule;
       // Каталог больше не сохраняется в сценарий - сценарии используют каталог проекта
@@ -28646,7 +28663,7 @@ function ProjectApp() {
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
                         const dependencyType = dependency?.type ?? "FS";
-                        const dependencyLag = 0;
+                        const dependencyLag = dependency?.lag ?? 0;
 
                         const dropPosition =
                           scenarioDropTarget?.lineId === line.id ? scenarioDropTarget.position : null;
@@ -28743,10 +28760,11 @@ function ProjectApp() {
                               />
                             </td>
                             <td className="py-2 px-2">
-                              <select
-                                value={predecessorLineId}
-                                onChange={(e) => {
-                                  const nextPred = e.target.value;
+                              <ScenarioDependencyPicker
+                                lines={scenarioLines}
+                                currentLineId={line.id}
+                                value={predecessorLineId || null}
+                                onChange={(nextPred) => {
                                   if (!nextPred) {
                                     updateScenarioLine(line.id, { dependencies: [] });
                                     return;
@@ -28755,23 +28773,10 @@ function ProjectApp() {
                                     dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
                                   });
                                 }}
-                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                title="Зависимость"
-                              >
-                                <option value="">Нет</option>
-                                {scenarioLines
-                                  .filter(other => other.id !== line.id)
-                                  .map((other, optionIndex) => {
-                                    const otherType = scenarioTaskTypesView.find(tt => tt.id === other.taskTypeId) ?? null;
-                                    const title = (other.title || "").trim();
-                                    const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
-                                    return (
-                                      <option key={other.id} value={other.id}>
-                                        {label}
-                                      </option>
-                                    );
-                                  })}
-                              </select>
+                                taskTypeNameById={scenarioDependencyTaskTypeNameById}
+                                epicNameById={scenarioDependencyEpicNameById}
+                                courseNameById={scenarioDependencyCourseNameById}
+                              />
                             </td>
                             <td className="py-2 px-2">
                               <select
@@ -29128,7 +29133,7 @@ function ProjectApp() {
                                       const dependency = line.dependencies?.[0] ?? null;
                                       const predecessorLineId = dependency?.predecessorLineId ?? "";
                                       const dependencyType = dependency?.type ?? "FS";
-                                      const dependencyLag = 0;
+                                      const dependencyLag = dependency?.lag ?? 0;
 
                                       // Check if this line has unfixable errors
                                       const lineErrors = scenarioUnfixableErrors.filter(e => e.lineId === line.id);
@@ -29213,10 +29218,11 @@ function ProjectApp() {
                                             />
                                           </td>
                                           <td className="py-2 px-2">
-                                            <select
-                                              value={predecessorLineId}
-                                              onChange={(e) => {
-                                                const nextPred = e.target.value;
+                                            <ScenarioDependencyPicker
+                                              lines={scenarioLines}
+                                              currentLineId={line.id}
+                                              value={predecessorLineId || null}
+                                              onChange={(nextPred) => {
                                                 if (!nextPred) {
                                                   updateScenarioLine(line.id, { dependencies: [] });
                                                   return;
@@ -29225,23 +29231,10 @@ function ProjectApp() {
                                                   dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
                                                 });
                                               }}
-                                              className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                              title="Зависимость"
-                                            >
-                                              <option value="">Нет</option>
-                                              {scenarioLines
-                                                .filter(other => other.id !== line.id)
-                                                .map((other, optionIndex) => {
-                                                  const otherType = scenarioTaskTypesView.find(tt => tt.id === other.taskTypeId) ?? null;
-                                                  const title = (other.title || "").trim();
-                                                  const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
-                                                  return (
-                                                    <option key={other.id} value={other.id}>
-                                                      {label}
-                                                    </option>
-                                                  );
-                                                })}
-                                            </select>
+                                              taskTypeNameById={scenarioDependencyTaskTypeNameById}
+                                              epicNameById={scenarioDependencyEpicNameById}
+                                              courseNameById={scenarioDependencyCourseNameById}
+                                            />
                                           </td>
                                           <td className="py-2 px-2">
                                             <select
