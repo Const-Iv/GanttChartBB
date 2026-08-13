@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-13 11:10:11 — TRIZ_APPLIED
+- Task ID: 20260813-092746-38b1
+- Branch: codex/20260813-092746-38b1-konflikt-versiy-bag
+- Title: конфликт версий баг
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Устранили противоречие между атомарным переносом сценария и строгой optimistic locking: сериализовали pending autosave до transfer, перенесли state + version + baseline в одну транзакцию и закрепили инвариант contract, parity и browser guards без ослабления 409 для реальных внешних конфликтов.
+- Details: {"applied_at":"2026-08-13 11:10:11"}
+
 ## 2026-08-12 12:22:33 — TRIZ_TRIGGER
 - Task ID: 20260812-112151-eaac
 - Branch: codex/20260812-112151-eaac-bagi
