@@ -32697,6 +32697,65 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260813-092458-e982-bagi-dev-all.log
 - prepared_sha: 054c71bbb74fd0b61ea22c91ca3312e3de36ede3
 
+### QA_ATTEMPT #4 — 2026-08-13 11:06:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-13 11:15:46
+- status: PASS
+- head_sha: 054c71bbb74fd0b61ea22c91ca3312e3de36ede3
+- qa_last_pass_at: 2026-08-13 11:15:46
+
+### PREVIEW_READY — 2026-08-13 11:15:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 95393
+- frontend_url: http://localhost:3306/gant
+- backend_url: http://localhost:4306/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260813-092458-e982-bagi-dev-all.log
+- prepared_sha: 054c71bbb74fd0b61ea22c91ca3312e3de36ede3
+
+### QA_ATTEMPT #5 — 2026-08-13 11:36:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: ff34042f4c033791
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### QA_ATTEMPT #6 — 2026-08-13 11:39:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-13 11:39:07
+- qa_status: PASS
+- commit_sha: 411b36e0ec17a291aecadaf375ed6cf79af400a4
+- commit_message: Ver. 6.31 docs: update task documentation and logs | билд прошел
+- changed_files: Docs/triz-usage-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-13 11:39:10
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260813-092458-e982-bagi
+- merge_commit_sha: a8115198c905d5dd3c14d79b1b1c33d097eae4fd
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260813-092458-e982 -->
 
 ## Task 20260813-092746-38b1 — конфликт версий баг
@@ -32808,6 +32867,52 @@
 - merge_commit_sha: 18147ceabd1c1d3a69b7aa8ba76ec2ed835e438c
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-13 11:12:35
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7ffc8555bd79faba15f07a854101371a8a0392eb
+- autocommit_applied: true
+- autocommit_sha: 7ffc8555bd79faba15f07a854101371a8a0392eb
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-13 11:20:18
+- status: passed
+- main_sha: 7ffc8555bd79faba15f07a854101371a8a0392eb
+- local_only_fingerprint: 10cc25eb676dcfb07563d17cd091c7a6381d068064b145c7eb8ea0f48138b1e5
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-13 11:20:18
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260813-092746-38b1/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 10cc25eb676dcfb07563d17cd091c7a6381d068064b145c7eb8ea0f48138b1e5
+
+### CLEANUP — 2026-08-13 11:20:23
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-13 11:20:23
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: e8d605376a2d72666e77ce1d1d38c41dc53b2ef4
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-13 11:20:26
+- status: passed
+- main_sha: 7ffc8555bd79faba15f07a854101371a8a0392eb
+- local_only_fingerprint: 10cc25eb676dcfb07563d17cd091c7a6381d068064b145c7eb8ea0f48138b1e5
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260813-092746-38b1 -->
 

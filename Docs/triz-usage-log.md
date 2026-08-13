@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-13 09:44:14 — TRIZ_TRIGGER
+- Task ID: 20260813-092458-e982
+- Branch: codex/20260813-092458-e982-bagi
+- Title: баги
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+## 2026-08-13 09:50:01 — TRIZ_APPLIED
+- Task ID: 20260813-092458-e982
+- Branch: codex/20260813-092458-e982-bagi
+- Title: баги
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Разделить выбор по контексту: текущий курс показывать первым, другие курсы раскрывать по запросу; не смешивать structural order с dependency order, сохранять ID-связи и проверять циклы.
+- Details: {"contradiction":"минимум шума vs межкурсовая гибкость","separation":"по контексту выбора","invariant":"structural order не является dependency order","validation":"stable ID + cycle guard"}
+
+## 2026-08-13 10:33:43 — TRIZ_TRIGGER
+- Task ID: 20260813-092458-e982
+- Branch: codex/20260813-092458-e982-bagi
+- Title: баги
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","components","scenariodependencypickertest","scenariodependencypicker","designreview","scenariodependencypickerreviewtest","scenariodependencypickerreview","scenarios"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
 ## 2026-08-13 11:10:11 — TRIZ_APPLIED
 - Task ID: 20260813-092746-38b1
 - Branch: codex/20260813-092746-38b1-konflikt-versiy-bag
