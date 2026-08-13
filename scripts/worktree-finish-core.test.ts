@@ -232,6 +232,7 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.branch).toBe("codex/20260224-010101-abcd-test");
     expect(parsed.taskId).toBe("20260224-010101-abcd");
     expect(parsed.successorCommit).toBe("abc123");
+    expect(parsed.composedMerge).toBeNull();
     expect(parsed.continuePublished).toBe(true);
     expect(parsed.resolveConflicts).toBe("resume");
     expect(parsed.successorLineage).toBeNull();
@@ -344,6 +345,20 @@ describe("worktree-finish-core helpers", () => {
     expect(validateSuccessorCleanupArgs(parsed)).toBe("yes");
     expect(() => validateSuccessorCleanupArgs({ ...parsed, cleanup: "no" })).toThrow(/cleanup-only/);
     expect(() => validateSuccessorCleanupArgs({ ...parsed, successorCommit: "a".repeat(40) })).toThrow(/exactly one/);
+  });
+
+  it("keeps composed merge proof separate from cleanup and successor modes", () => {
+    const parsed = parseArgs([
+      "--task-id",
+      "task-a",
+      "--composed-merge",
+      "a".repeat(40),
+    ]);
+    expect(parsed.composedMerge).toBe("a".repeat(40));
+    expect(validateSuccessorCleanupArgs(parsed)).toBeNull();
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, cleanup: "1" })).toThrow(/proof-only/);
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, taskId: null })).toThrow(/exact --task-id/);
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, successorCommit: "b".repeat(40) })).toThrow(/cannot be combined/);
   });
 
   it("resolves a single pending cleanup state from main", () => {
