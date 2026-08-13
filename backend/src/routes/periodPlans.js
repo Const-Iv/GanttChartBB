@@ -7,6 +7,7 @@ const {
   loadPeriodPlanVersion,
   publishPeriodPlanVersion,
   deletePeriodPlanVersion,
+  commitScenarioTransferPlan,
 } = require("../db");
 const { resolveReportRange, createAutoPlanBaselineName, buildPeriodPlanPayload } = require("../periodPlans");
 const {
@@ -24,6 +25,12 @@ const isPlainObject = (value) =>
 
 const isSnapshotLike = (value) =>
   isPlainObject(value) && Array.isArray(value.tasksData) && typeof value.projectName === "string";
+
+const isScenarioTransferSnapshot = (value) =>
+  isSnapshotLike(value) &&
+  Array.isArray(value.groups) &&
+  Array.isArray(value.assignments) &&
+  Object.prototype.hasOwnProperty.call(value, "planningPolicy");
 
 const normalizeSnapshotDate = (value) => {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -191,6 +198,92 @@ router.post("/snapshot", (req, res) => {
     const message = error?.message || "Failed to save period plan snapshot.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });
+  }
+});
+
+router.post("/scenario-transfer", (req, res) => {
+  try {
+    const projectId = req.query.projectId;
+    const {
+      kind,
+      rangeId,
+      label,
+      startDate,
+      endDate,
+      snapshot: snapshotInput,
+      source,
+      versionKind,
+      manifest,
+      baselineName,
+      write,
+    } = req.body || {};
+    if (
+      !isScenarioTransferSnapshot(snapshotInput) ||
+      typeof baselineName !== "string" ||
+      !baselineName.trim() ||
+      source !== "scenario_snapshot" ||
+      typeof write?.changeId !== "string" ||
+      !Number.isInteger(write?.baseProjectRevision) ||
+      write.baseProjectRevision < 0
+    ) {
+      res.status(400).json({
+        error: "Missing scenario transfer payload.",
+        code: "SCENARIO_TRANSFER_INVALID",
+      });
+      return;
+    }
+
+    const range = createSnapshotRange({
+      kind,
+      rangeId,
+      label,
+      startDate,
+      endDate,
+      snapshot: snapshotInput,
+      fallbackLabel: "Сценарий как план",
+      source: "scenario_snapshot",
+    });
+    const payload = {
+      ...buildPeriodPlanPayload({ snapshot: snapshotInput, range, generatedAt: new Date() }),
+      snapshot: snapshotInput,
+      versionKind: typeof versionKind === "string" && versionKind.trim() ? versionKind.trim() : "scenario",
+      baselineVersionId: null,
+      manifest: isPlainObject(manifest) ? manifest : null,
+    };
+    const result = commitScenarioTransferPlan(
+      {
+        snapshot: snapshotInput,
+        baselineName: baselineName.trim(),
+        write,
+        periodPlan: {
+          kind: payload.range.kind,
+          rangeId: payload.range.id,
+          label: payload.range.label,
+          status: "published",
+          baselineId: "scenario_snapshot",
+          source: "scenario_snapshot",
+          startDate: payload.range.startDate,
+          endDate: payload.range.endDate,
+          payload,
+          markdown: payload.markdown,
+        },
+      },
+      projectId,
+      req.auth?.username
+    );
+    res.status(201).json(result);
+  } catch (error) {
+    const message = error?.message || "Failed to transfer scenario to project.";
+    const status =
+      error?.code === "PROJECT_NOT_FOUND"
+        ? 404
+        : error?.code === "PROJECT_REVISION_CONFLICT" || message === "Project is archived."
+          ? 409
+          : 400;
+    res.status(status).json({
+      error: message,
+      code: error?.code || "SCENARIO_TRANSFER_FAILED",
+    });
   }
 });
 

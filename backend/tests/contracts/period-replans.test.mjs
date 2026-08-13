@@ -18,6 +18,8 @@ const {
   setProjectArchived,
   listPeriodPlanVersions,
   loadPeriodPlanVersion,
+  listPlanBaselines,
+  commitScenarioTransferPlan,
   listPmPlanVersions,
   createPmPlanDraft,
   approvePmPlanVersion,
@@ -557,6 +559,163 @@ describe("period replans API", () => {
     assert.equal(response.body.item.payload.manifest.scenarioId, "scenario-qa");
     assert.equal(response.body.item.payload.snapshot.tasksData[0].name, "Replanned task");
     assert.equal(loadProjectState(projectId).tasksData[0].name, "Original task");
+  });
+
+  it("atomically transfers a scenario snapshot with both plan artifacts and a final revision acknowledgment", async () => {
+    const transferProjectId = "qa-scenario-transfer";
+    saveProjectState({
+      ...baseState,
+      roles: [{ id: "role-preserved", name: "Preserved role", color: "#123456" }],
+      taskTypes: [{
+        id: "type-preserved",
+        name: "Preserved task type",
+        preferredRoleIds: ["role-preserved"],
+        defaultUnits: 1,
+      }],
+      resourceRates: [{
+        id: "rate-preserved",
+        resourceId: "res-1",
+        effectiveDate: "2026-05-01",
+        hourlyRate: 125,
+      }],
+      resourcePayments: [{
+        id: "payment-preserved",
+        resourceId: "res-1",
+        amount: 250,
+        date: "2026-05-18",
+      }],
+      serviceExpenses: [{
+        id: "expense-preserved",
+        name: "Preserved expense",
+        amount: 50,
+        date: "2026-05-18T00:00:00.000Z",
+      }],
+      importHistory: [{
+        id: "history-preserved",
+        kind: "payment-csv",
+        importedAt: "2026-05-18T12:00:00.000Z",
+        sourceHash: null,
+        sourceFileName: null,
+        previewHours: null,
+        actualHours: null,
+        previewAccruedAmount: null,
+        actualAccruedAmount: null,
+        previewPaidAmount: 250,
+        actualPaidAmount: 250,
+      }],
+    }, transferProjectId);
+    const before = getProjectStateMetadata(transferProjectId);
+
+    const response = await fetchJson(`/api/period-plans/scenario-transfer?projectId=${transferProjectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "custom",
+        rangeId: "scenario:qa:atomic",
+        label: "Scenario atomic plan",
+        source: "scenario_snapshot",
+        versionKind: "scenario",
+        snapshot: afterState,
+        baselineName: "Scenario atomic baseline",
+        manifest: { scenarioId: "scenario-atomic" },
+        write: {
+          changeId: "scenario-transfer-atomic",
+          baseProjectRevision: before.projectRevision,
+          baseViewRevision: before.viewRevision,
+        },
+      }),
+    });
+
+    assert.equal(response.status, 201, JSON.stringify(response.body));
+    assert.equal(response.body.acknowledgment.ok, true);
+    assert.equal(response.body.acknowledgment.changeId, "scenario-transfer-atomic");
+    assert.ok(response.body.acknowledgment.projectRevision > before.projectRevision);
+    assert.equal(response.body.item.source, "scenario_snapshot");
+    assert.equal(response.body.baseline.name, "Scenario atomic baseline");
+    const transferredState = loadProjectState(transferProjectId);
+    assert.equal(transferredState.tasksData[0].name, "Replanned task");
+    assert.equal(transferredState.roles[0].id, "role-preserved");
+    assert.equal(transferredState.taskTypes[0].id, "type-preserved");
+    assert.equal(transferredState.resourceRates[0].id, "rate-preserved");
+    assert.equal(transferredState.resourcePayments[0].id, "payment-preserved");
+    assert.equal(transferredState.serviceExpenses[0].id, "expense-preserved");
+    assert.equal(transferredState.importHistory[0].id, "history-preserved");
+    assert.equal(listPeriodPlanVersions(transferProjectId).length, 1);
+    assert.equal(listPlanBaselines(transferProjectId).length, 1);
+  });
+
+  it("rolls back the complete scenario transfer when its project revision is stale", async () => {
+    const transferProjectId = "qa-scenario-transfer-stale";
+    saveProjectState(baseState, transferProjectId);
+    const staleRevision = getProjectStateMetadata(transferProjectId).projectRevision;
+    saveProjectState(secondAfterState, transferProjectId);
+    const before = getProjectStateMetadata(transferProjectId);
+
+    const response = await fetchJson(`/api/period-plans/scenario-transfer?projectId=${transferProjectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "custom",
+        rangeId: "scenario:qa:stale",
+        label: "Stale scenario plan",
+        source: "scenario_snapshot",
+        versionKind: "scenario",
+        snapshot: afterState,
+        baselineName: "Stale scenario baseline",
+        manifest: { scenarioId: "scenario-stale" },
+        write: {
+          changeId: "scenario-transfer-stale",
+          baseProjectRevision: staleRevision,
+          baseViewRevision: before.viewRevision,
+        },
+      }),
+    });
+
+    assert.equal(response.status, 409, JSON.stringify(response.body));
+    assert.equal(response.body.code, "PROJECT_REVISION_CONFLICT");
+    assert.equal(loadProjectState(transferProjectId).tasksData[0].name, "Second replan");
+    assert.equal(listPeriodPlanVersions(transferProjectId).length, 0);
+    assert.equal(listPlanBaselines(transferProjectId).length, 0);
+    assert.equal(getProjectStateMetadata(transferProjectId).projectRevision, before.projectRevision);
+  });
+
+  it("rolls back project state when period plan creation fails after the state write", () => {
+    const transferProjectId = "qa-scenario-transfer-late-failure";
+    saveProjectState(baseState, transferProjectId);
+    const before = getProjectStateMetadata(transferProjectId);
+
+    assert.throws(
+      () => commitScenarioTransferPlan(
+        {
+          snapshot: afterState,
+          baselineName: "Late failure baseline",
+          write: {
+            changeId: "scenario-transfer-late-failure",
+            baseProjectRevision: before.projectRevision,
+            baseViewRevision: before.viewRevision,
+          },
+          periodPlan: {
+            kind: "custom",
+            rangeId: "scenario:qa:late-failure",
+            label: "Late failure plan",
+            status: "published",
+            baselineId: "scenario_snapshot",
+            source: "scenario_snapshot",
+            startDate: null,
+            endDate: null,
+            payload: { snapshot: afterState },
+            markdown: "",
+          },
+        },
+        transferProjectId
+      ),
+      /NOT NULL constraint failed/
+    );
+
+    assert.equal(loadProjectState(transferProjectId).tasksData[0].name, "Original task");
+    assert.equal(listPeriodPlanVersions(transferProjectId).length, 0);
+    assert.equal(listPlanBaselines(transferProjectId).length, 0);
+    assert.equal(getProjectStateMetadata(transferProjectId).projectRevision, before.projectRevision);
   });
 
   it("rejects apply when preview manifest contains exceeded hard budget", async () => {

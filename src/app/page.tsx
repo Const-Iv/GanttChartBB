@@ -94,7 +94,7 @@ import {
   createReportingPeriods,
 } from "@/lib/initialState";
 import {
-  createPlanBaseline,
+  commitScenarioTransferPlan,
   buildCurrentProjectWorkspaceDocument,
   listPlanBaselines,
   loadProjectRevision,
@@ -6480,7 +6480,7 @@ function ProjectApp() {
       projectName,
     };
 
-    if (options?.saveAsPlan) {
+    if (options?.saveAsPlan && options.saveOnly) {
       const savedVersion = await saveSnapshotAsPeriodPlanVersion({
         snapshot: scenarioSnapshot,
         label: `Сценарий: ${scenario.name}`,
@@ -6499,13 +6499,51 @@ function ProjectApp() {
       });
       if (!savedVersion) return false;
 
-      if (options.saveOnly) {
-        setScenarioPlanVersionNotice(`Сценарий «${scenario.name}» сохранен как версия плана.`);
-        return true;
-      }
+      setScenarioPlanVersionNotice(`Сценарий «${scenario.name}» сохранен как версия плана.`);
+      return true;
+    }
 
+    if (options?.saveAsPlan) {
       const baselineName = `Plan (Scenario) ${scenario.name} ${formatDateTimeStamp(new Date())}`;
-      await createPlanBaseline(baselineName, scenarioSnapshot, projectId);
+      const range = getSnapshotPlanVersionRange(scenarioSnapshot);
+      try {
+        await drainPendingProjectWrites();
+        const result = await commitScenarioTransferPlan(
+          {
+            kind: "custom",
+            rangeId: `scenario:${scenario.id}:${conversionSchedule.inputHash || Date.now()}`,
+            label: `Сценарий: ${scenario.name}`,
+            startDate: range.startDate,
+            endDate: range.endDate,
+            snapshot: scenarioSnapshot,
+            baselineName,
+            manifest: {
+              savedFrom: "scenario",
+              scenarioId: scenario.id,
+              scenarioName: scenario.name,
+              scheduleInputHash: conversionSchedule.inputHash,
+              forecastStart: conversionSchedule.forecastStart,
+              forecastFinish: conversionSchedule.forecastFinish,
+              planningMode: conversionSchedule.planningMode ?? "none",
+            },
+          },
+          {
+            baseProjectRevision: projectRevisionRef.current,
+            baseViewRevision: viewRevisionRef.current,
+          },
+          projectId,
+        );
+        projectRevisionRef.current = result.acknowledgment.projectRevision;
+        viewRevisionRef.current = result.acknowledgment.viewRevision;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Не удалось перенести сценарий в проект.";
+        setScenarioError(message);
+        if (error instanceof ProjectWriteError && error.code === "PROJECT_REVISION_CONFLICT") {
+          setWorkspaceSaveError(message);
+          setWorkspaceSaveStatus("conflict");
+        }
+        return false;
+      }
       await refreshPlanBaselines();
     }
 

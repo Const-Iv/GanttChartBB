@@ -7229,6 +7229,73 @@ const cloneScenario = (id, newName, projectId) => {
   );
 };
 
+const commitScenarioTransferPlan = (input, projectId, principal) => {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !input.snapshot ||
+    typeof input.snapshot !== "object" ||
+    !Array.isArray(input.snapshot.tasksData) ||
+    !Array.isArray(input.snapshot.groups) ||
+    !Array.isArray(input.snapshot.assignments) ||
+    !Object.prototype.hasOwnProperty.call(input.snapshot, "planningPolicy")
+  ) {
+    throw new Error("Missing scenario transfer payload.");
+  }
+  if (!input.periodPlan || typeof input.periodPlan !== "object" || !input.baselineName) {
+    throw new Error("Missing scenario transfer plan artifacts.");
+  }
+  const write = input.write;
+  if (
+    typeof write?.changeId !== "string" ||
+    !write.changeId.trim() ||
+    !Number.isInteger(write.baseProjectRevision) ||
+    write.baseProjectRevision < 0
+  ) {
+    throw new Error("Missing scenario transfer revision.");
+  }
+
+  const resolvedProjectId = resolveProjectId(projectId);
+  const transaction = db.transaction(() => {
+    const currentState = loadProjectState(resolvedProjectId);
+    if (!currentState) {
+      const error = new Error("Project not found.");
+      error.code = "PROJECT_NOT_FOUND";
+      throw error;
+    }
+
+    const transferState = {
+      ...currentState,
+      tasksData: input.snapshot.tasksData,
+      groups: input.snapshot.groups,
+      assignments: input.snapshot.assignments,
+      planningPolicy: input.snapshot.planningPolicy ?? null,
+      projectStartDate: input.snapshot.projectStartDate ?? currentState.projectStartDate,
+    };
+    saveProjectState({ state: transferState, write }, resolvedProjectId, principal);
+    const item = createPeriodPlanVersion(input.periodPlan, resolvedProjectId);
+    const baseline = createPlanBaseline(
+      String(input.baselineName),
+      input.snapshot,
+      resolvedProjectId
+    );
+    const metadata = getProjectStateMetadata(resolvedProjectId, principal);
+    return {
+      acknowledgment: {
+        ok: true,
+        applied: true,
+        changeId: write.changeId.trim(),
+        projectRevision: metadata.projectRevision,
+        viewRevision: metadata.viewRevision,
+      },
+      item,
+      baseline,
+    };
+  });
+
+  return transaction();
+};
+
 module.exports = {
   DB_PATH,
   initDb,
@@ -7263,6 +7330,7 @@ module.exports = {
   updateScenarioSchedule,
   deleteScenario,
   cloneScenario,
+  commitScenarioTransferPlan,
   // Project management
   listProjects,
   getProjectStateMetadata,
