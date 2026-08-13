@@ -75,4 +75,24 @@ describe("Gantt task name readability contracts", () => {
     expect(source).toContain("toReportingUiDate(period.endDate)");
     expect(source).not.toMatch(/getDayIndexFromDate\(new Date\(period\.(?:startDate|endDate)\)\)/);
   });
+
+  it("serializes scenario transfer behind pending writes and applies the final revision first", () => {
+    const source = pageSource();
+    const transferStart = source.indexOf("const convertScenarioToProject = async");
+    const transferEnd = source.indexOf("const requestScenarioToProjectConvert", transferStart);
+    const transferBlock = source.slice(transferStart, transferEnd);
+    const drainIndex = transferBlock.indexOf("await drainPendingProjectWrites()");
+    const commitIndex = transferBlock.indexOf("await commitScenarioTransferPlan(");
+    const revisionIndex = transferBlock.indexOf(
+      "projectRevisionRef.current = result.acknowledgment.projectRevision"
+    );
+    const localStateIndex = transferBlock.indexOf("setGroups(groupsNext)");
+
+    expect(transferStart).toBeGreaterThanOrEqual(0);
+    expect(transferEnd).toBeGreaterThan(transferStart);
+    expect(drainIndex).toBeGreaterThanOrEqual(0);
+    expect(commitIndex).toBeGreaterThan(drainIndex);
+    expect(revisionIndex).toBeGreaterThan(commitIndex);
+    expect(localStateIndex).toBeGreaterThan(revisionIndex);
+  });
 });

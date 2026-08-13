@@ -832,14 +832,24 @@ const parseProjectWriteAcknowledgment = async (
     const code = typeof payload?.code === "string" ? payload.code : "WRITE_FAILED";
     throw new ProjectWriteError(message, response.status, code);
   }
+  return validateProjectWriteAcknowledgment(payload, response.status, expectedChangeId);
+};
+
+const validateProjectWriteAcknowledgment = (
+  payload: Record<string, unknown> | null,
+  status: number,
+  expectedChangeId: string,
+): ProjectWriteAcknowledgment => {
   if (
     payload?.ok !== true ||
     payload.changeId !== expectedChangeId ||
     typeof payload.applied !== "boolean" ||
     !Number.isInteger(payload.projectRevision) ||
-    !Number.isInteger(payload.viewRevision)
+    Number(payload.projectRevision) < 0 ||
+    !Number.isInteger(payload.viewRevision) ||
+    Number(payload.viewRevision) < 0
   ) {
-    throw new ProjectWriteError("Invalid project write acknowledgment.", response.status, "INVALID_WRITE_ACK");
+    throw new ProjectWriteError("Invalid project write acknowledgment.", status, "INVALID_WRITE_ACK");
   }
   return payload as ProjectWriteAcknowledgment;
 };
@@ -2097,6 +2107,84 @@ export const createPeriodPlanSnapshotVersion = async (
     console.warn("Не удалось сохранить версию текущего плана.", error);
     return null;
   }
+};
+
+export type CommitScenarioTransferPlanResult = {
+  acknowledgment: ProjectWriteAcknowledgment;
+  item: PeriodPlanVersion;
+  baseline: PlanBaselineSummary;
+};
+
+export const commitScenarioTransferPlan = async (
+  input: {
+    kind: PeriodPlanKind;
+    rangeId: string;
+    label: string;
+    startDate: string;
+    endDate: string;
+    snapshot: ProjectSnapshot;
+    baselineName: string;
+    manifest?: Record<string, unknown> | null;
+  },
+  revisions: ProjectWriteBaseRevisions,
+  projectId?: string,
+): Promise<CommitScenarioTransferPlanResult> => {
+  const changeId = createProjectChangeId();
+  const response = await fetchWithSession(buildProjectUrl("/api/period-plans/scenario-transfer", projectId), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      ...input,
+      source: "scenario_snapshot",
+      versionKind: "scenario",
+      snapshot: serializeSnapshot(input.snapshot),
+      write: {
+        changeId,
+        baseProjectRevision: revisions.baseProjectRevision,
+        baseViewRevision: revisions.baseViewRevision,
+      },
+    }),
+  });
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) {
+    throw new ProjectWriteError(
+      typeof payload?.error === "string" ? payload.error : `Write failed with status ${response.status}.`,
+      response.status,
+      typeof payload?.code === "string" ? payload.code : "SCENARIO_TRANSFER_FAILED",
+    );
+  }
+  const acknowledgmentPayload = payload?.acknowledgment;
+  const itemPayload = payload?.item;
+  const baselinePayload = payload?.baseline;
+  if (
+    !acknowledgmentPayload ||
+    typeof acknowledgmentPayload !== "object" ||
+    !itemPayload ||
+    typeof itemPayload !== "object" ||
+    !baselinePayload ||
+    typeof baselinePayload !== "object"
+  ) {
+    throw new ProjectWriteError("Invalid scenario transfer response.", response.status, "INVALID_SCENARIO_TRANSFER_ACK");
+  }
+  const acknowledgment = validateProjectWriteAcknowledgment(
+    acknowledgmentPayload as Record<string, unknown>,
+    response.status,
+    changeId,
+  );
+  if (!acknowledgment.applied) {
+    throw new ProjectWriteError(
+      "Scenario transfer was not applied.",
+      response.status,
+      "INVALID_SCENARIO_TRANSFER_ACK",
+    );
+  }
+  return {
+    acknowledgment,
+    item: deserializePeriodPlanVersion(itemPayload as PeriodPlanVersionDto),
+    baseline: baselinePayload as PlanBaselineSummary,
+  };
 };
 
 export const generatePeriodPlanVersion = async (

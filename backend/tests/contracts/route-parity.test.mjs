@@ -136,6 +136,54 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
     });
   });
 
+  it("commits scenario transfers through both route mounts with the same revision contract", async () => {
+    const source = await fetchJson("/api/state?projectId=qa-contracts");
+    const apiProjectId = "qa-contracts-transfer-api";
+    const gantProjectId = "qa-contracts-transfer-gant";
+    saveProjectState(source.body.state, apiProjectId);
+    saveProjectState(source.body.state, gantProjectId);
+
+    const commit = async (prefix, targetProjectId, changeId) => {
+      const response = await fetch(`${baseUrl}/${prefix}/period-plans/scenario-transfer?projectId=${targetProjectId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "custom",
+          rangeId: "scenario:parity",
+          label: "Scenario parity",
+          source: "scenario_snapshot",
+          versionKind: "scenario",
+          snapshot: source.body.state,
+          baselineName: "Scenario parity baseline",
+          manifest: { scenarioId: "scenario-parity" },
+          write: {
+            changeId,
+            baseProjectRevision: 1,
+            baseViewRevision: 0,
+          },
+        }),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+
+    const apiResponse = await commit("api", apiProjectId, "parity-transfer-api");
+    const gantResponse = await commit("gant/api", gantProjectId, "parity-transfer-gant");
+
+    assert.equal(apiResponse.status, 201, JSON.stringify(apiResponse.body));
+    assert.equal(gantResponse.status, 201, JSON.stringify(gantResponse.body));
+    assert.equal(apiResponse.body.acknowledgment.projectRevision, gantResponse.body.acknowledgment.projectRevision);
+    assert.equal(apiResponse.body.acknowledgment.viewRevision, gantResponse.body.acknowledgment.viewRevision);
+    assert.equal(apiResponse.body.item.source, gantResponse.body.item.source);
+    assert.equal(apiResponse.body.item.payload.versionKind, gantResponse.body.item.payload.versionKind);
+    assert.equal(apiResponse.body.baseline.name, gantResponse.body.baseline.name);
+
+    const [apiState, gantState] = await Promise.all([
+      fetchJson(`/api/state?projectId=${apiProjectId}`),
+      fetchJson(`/gant/api/state?projectId=${gantProjectId}`),
+    ]);
+    assert.deepEqual(normalizeJson(apiState.body.state), normalizeJson(gantState.body.state));
+  });
+
   it("exports the same read-only workspace v3 through both state mounts", async () => {
     const before = await fetchJson("/api/state/revision?projectId=qa-contracts");
     const [apiResponse, gantResponse] = await Promise.all([
