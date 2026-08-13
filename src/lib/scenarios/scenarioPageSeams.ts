@@ -44,7 +44,7 @@ export const normalizeScenarioLines = (lines: ScenarioLine[]): ScenarioLine[] =>
       units: Number.isFinite(line.units) ? Math.max(0, Math.round(line.units)) : 0,
       dependencies: dependenciesRaw.map((dependency) => ({
         ...dependency,
-        lag: 0,
+        lag: Number.isFinite(dependency.lag) ? dependency.lag : 0,
       })),
     };
   });
