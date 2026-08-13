@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-08-12 22:03:41
+- Created At: 2026-08-13 12:52:31
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1750,6 +1750,11 @@
 - source_bytes: 1850580992
 - reclaimable_bytes: 1570598912
 - compacted_bytes: 279707648
+- status: done
+
+### DB_PROD_BACKUP — 2026-08-13 12:52:31
+- label: retention-stage1-20260813
+- backup_path: /data/backups/retention-stage1-20260813-2026-08-13T09-51-38-063Z.sqlite
 - status: done
 
 <!-- /TASK:prod-db-maintenance -->
@@ -32756,6 +32761,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-13 11:40:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+- autocommit_applied: true
+- autocommit_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260813-092458-e982 -->
 
 ## Task 20260813-092746-38b1 — конфликт версий баг
@@ -32943,3 +32957,67 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260813-110043-7430 -->
+
+## Task 20260813-122742-fd15 — Composed merge cleanup proof
+<!-- TASK:20260813-122742-fd15 -->
+- Task ID: `20260813-122742-fd15`
+- Title: Composed merge cleanup proof
+- Branch: `codex/20260813-122742-fd15-composed-merge-cleanup-proof`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260813-122742-fd15/gantt-bb-composed-merge-cleanup-proof`
+- Created At: 2026-08-13 12:27:42
+- Base Ref: `origin/main`
+- Start SHA: `24adea2756522d2a4d497186a96a7a5d7447f3cc`
+
+### START — 2026-08-13 12:27:42
+- task_id: 20260813-122742-fd15
+- title: Composed merge cleanup proof
+- branch: codex/20260813-122742-fd15-composed-merge-cleanup-proof
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260813-122742-fd15/gantt-bb-composed-merge-cleanup-proof
+- base_ref: origin/main
+- start_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+- seed_message_preview: Реализуй в GanttBB каноническое доказательство composed clean merge для безопасного cleanup task-worktree. Контекст: task 20260813-092458-e982 уже опубликован через merge a8115198,...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-13 13:14:02
+- status: applied
+- reasons: -
+- summary: Устранено противоречие между строгой direct-blob эквивалентностью и безопасным cleanup штатного composed merge: proof вынесен в отдельный non-deleting режим, запечатывает exact Git tree/path/QA/state/history evidence и повторно проверяется обычным cleanup.
+
+### TRIZ_TRIGGER — 2026-08-13 13:14:59
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, Docs/triz-usage-log.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, .memory-bank/eval-specs/composed-clean-merge-cleanup.md, scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["composed","merge","cleanup","proof","qaplaybook","agents","trizusagelog","worktreefinishcore","worktreefinishcoretest","evalspecs","composedcleanmergecleanup","worktreecomposedcleanmerge","worktreecomposedcleanmergetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-13 13:14:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-13 13:15:03
+- qa_status: PASS
+- commit_sha: a88f8970fe8b54c1da4ef39e6a2ac41645d7a8fe
+- commit_message: Ver. 6.33 feat: composed merge cleanup proof | билд прошел
+- changed_files: .memory-bank/eval-specs/composed-clean-merge-cleanup.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-13 13:15:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260813-122742-fd15-composed-merge-cleanup-proof
+- merge_commit_sha: b5054d1f3c7da8ab9e4b5283baa1589a162247e7
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260813-122742-fd15 -->

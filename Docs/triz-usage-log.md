@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-13 13:14:02 — TRIZ_APPLIED
+- Task ID: 20260813-122742-fd15
+- Branch: codex/20260813-122742-fd15-composed-merge-cleanup-proof
+- Title: Composed merge cleanup proof
+- Status: applied
+- Reasons: -
+- Summary: Устранено противоречие между строгой direct-blob эквивалентностью и безопасным cleanup штатного composed merge: proof вынесен в отдельный non-deleting режим, запечатывает exact Git tree/path/QA/state/history evidence и повторно проверяется обычным cleanup.
+- Details: {"applied_at":"2026-08-13 13:14:02"}
+
+## 2026-08-13 13:14:59 — TRIZ_TRIGGER
+- Task ID: 20260813-122742-fd15
+- Branch: codex/20260813-122742-fd15-composed-merge-cleanup-proof
+- Title: Composed merge cleanup proof
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["composed","merge","cleanup","proof","qaplaybook","agents","trizusagelog","worktreefinishcore","worktreefinishcoretest","evalspecs","composedcleanmergecleanup","worktreecomposedcleanmerge","worktreecomposedcleanmergetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-13 09:44:14 — TRIZ_TRIGGER
 - Task ID: 20260813-092458-e982
 - Branch: codex/20260813-092458-e982-bagi
