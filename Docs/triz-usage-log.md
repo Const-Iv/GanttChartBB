@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-17 12:04:49 — TRIZ_TRIGGER
+- Task ID: 20260817-104915-1288
+- Branch: codex/20260817-104915-1288-kpi-project-manager
+- Title: KPI project manager
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["project","manager","components","periodplanningpaneltest","apihttpmethodfallbacktest","periodplanning","calculateperiodplanpreviewtest","projectplanningpolicytest","projectplanningpolicy","schedule","projectmetricenvelopetest","recalculateproject","types"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"project"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"project"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"project"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"project"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"project"}]}}
+
 ## 2026-08-13 13:14:02 — TRIZ_APPLIED
 - Task ID: 20260813-122742-fd15
 - Branch: codex/20260813-122742-fd15-composed-merge-cleanup-proof

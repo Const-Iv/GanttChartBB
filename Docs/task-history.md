@@ -32770,6 +32770,62 @@
 - reason: -
 - resume_command: -
 
+### COMPOSED_MERGE_PROOF — 2026-08-13 13:29:13
+- status: passed
+- mode: historical_composed_clean_merge
+- merge_sha: a8115198c905d5dd3c14d79b1b1c33d097eae4fd
+- main_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- proof_digest: 269b5b17f6f11685fb487bdefd2bc1874473372c41c64801435d4ed75487f9f7
+- artifact_sha256: ba5a13921a10badbc01a8cc26bfa8db03891e462a2610b4dec49ecb9b6f0f8e9
+- artifact_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260813-092458-e982/composed-clean-merge-proof.json
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- composed_paths: src/app/page.tsx
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260813-092458-e982/composed-clean-merge-local-only-inventory.json
+- preserved_paths: backend/data/gantt-bb.sqlite
+
+### MAIN_VERIFY — 2026-08-13 13:29:13
+- status: passed
+- mode: historical_composed_clean_merge
+- main_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### PRE_CLEANUP_VERIFY — 2026-08-13 13:37:15
+- status: passed
+- main_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- local_only_fingerprint: 1bdce605e8ae2e4fa4c8be49303c98f37abdb3c13ca7ec9c595aa1e147764674
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-13 13:37:15
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260813-092458-e982/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 1bdce605e8ae2e4fa4c8be49303c98f37abdb3c13ca7ec9c595aa1e147764674
+
+### CLEANUP — 2026-08-13 13:37:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-13 13:37:19
+- qa_attempts: 6
+- qa_final_status: pass
+- commit_sha: 411b36e0ec17a291aecadaf375ed6cf79af400a4
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-13 13:37:22
+- status: passed
+- main_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- local_only_fingerprint: 1bdce605e8ae2e4fa4c8be49303c98f37abdb3c13ca7ec9c595aa1e147764674
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260813-092458-e982 -->
 
 ## Task 20260813-092746-38b1 — конфликт версий баг
@@ -33020,4 +33076,82 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-13 13:16:09
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- autocommit_applied: true
+- autocommit_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260813-122742-fd15 -->
+
+## Task 20260817-104915-1288 — KPI project manager
+<!-- TASK:20260817-104915-1288 -->
+- Task ID: `20260817-104915-1288`
+- Title: KPI project manager
+- Branch: `codex/20260817-104915-1288-kpi-project-manager`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260817-104915-1288/gantt-bb-kpi-project-manager`
+- Created At: 2026-08-17 10:49:16
+- Base Ref: `origin/main`
+- Start SHA: `2ac88ce45dc022345c846c826b891c1f18d38857`
+
+### START — 2026-08-17 10:49:16
+- task_id: 20260817-104915-1288
+- title: KPI project manager
+- branch: codex/20260817-104915-1288-kpi-project-manager
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260817-104915-1288/gantt-bb-kpi-project-manager
+- base_ref: origin/main
+- start_sha: 2ac88ce45dc022345c846c826b891c1f18d38857
+- seed_message_preview: [-create] KPI project manager
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-17 12:04:49
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/_components/PeriodPlanningPanel.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/projectPlanningPolicy.test.ts, src/lib/projectPlanningPolicy.ts, src/lib/schedule/projectMetricEnvelope.test.ts, src/lib/schedule/recalculateProject.ts, src/lib/types.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["project","manager","components","periodplanningpaneltest","apihttpmethodfallbacktest","periodplanning","calculateperiodplanpreviewtest","projectplanningpolicytest","projectplanningpolicy","schedule","projectmetricenvelopetest","recalculateproject","types"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"project"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"project"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"project"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"project"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"project"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-17 12:04:49
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- failure_class: task_regression
+- failure_fingerprint: fa4c6e16992c36b9
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### QA_ATTEMPT #2 — 2026-08-17 12:06:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-17 12:06:09
+- qa_status: PASS
+- commit_sha: 9c2675c054bc0e4227b3c393eef46b3a243eb333
+- commit_message: Ver. 6.35 feat: kpi project manager | билд прошел
+- changed_files: src/app/_components/PeriodPlanningPanel.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/projectPlanningPolicy.test.ts, src/lib/projectPlanningPolicy.ts, src/lib/schedule/projectMetricEnvelope.test.ts, src/lib/schedule/recalculateProject.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-17 12:06:12
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260817-104915-1288-kpi-project-manager
+- merge_commit_sha: d7b6141cfd44dd3d1e9b6a2a71e5805aa7931496
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260817-104915-1288 -->
