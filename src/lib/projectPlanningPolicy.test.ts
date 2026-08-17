@@ -17,6 +17,8 @@ describe("project planning policy", () => {
       activeBlockLimitPerResource: 5,
       source: "legacy_default",
       sourceScenarioId: null,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
   });
 
@@ -40,6 +42,8 @@ describe("project planning policy", () => {
       activeBlockLimitPerResource: 8,
       source: "scenario",
       sourceScenarioId: "scenario-1",
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
   });
 
@@ -61,6 +65,8 @@ describe("project planning policy", () => {
       activeBlockLimitPerResource: 6,
       source: "scenario",
       sourceScenarioId: "scenario-7",
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
   });
 
@@ -78,6 +84,8 @@ describe("project planning policy", () => {
       activeBlockLimitPerResource: 6,
       source: "period_replan",
       sourceScenarioId: null,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
   });
 });

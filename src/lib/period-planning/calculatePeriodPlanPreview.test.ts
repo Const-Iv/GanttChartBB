@@ -200,6 +200,8 @@ describe("period planning preview and apply adapter", () => {
         activeBlockLimitPerResource: 3,
         source: "scenario" as const,
         sourceScenarioId: "scenario-3",
+        deadlineBufferMode: "none" as const,
+        deadlineBufferValue: 0,
       },
     };
     const calculation = calculatePeriodPlanScenarioSchedule({
@@ -224,6 +226,8 @@ describe("period planning preview and apply adapter", () => {
         activeBlockLimitPerResource: 3,
         source: "scenario" as const,
         sourceScenarioId: "scenario-3",
+        deadlineBufferMode: "none" as const,
+        deadlineBufferValue: 0,
       },
     };
 
@@ -239,12 +243,16 @@ describe("period planning preview and apply adapter", () => {
       activeBlockLimitPerResource: 3,
       source: "scenario",
       sourceScenarioId: "scenario-3",
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
     expect(preview.applyAllowed).toBe(true);
     expect(preview.application?.afterProjectState.planningPolicy).toEqual({
       activeBlockLimitPerResource: 6,
       source: "period_replan",
       sourceScenarioId: null,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
   });
 

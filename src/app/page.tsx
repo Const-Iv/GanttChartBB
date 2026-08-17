@@ -62,6 +62,7 @@ import type {
   ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
+  ProjectPlanningPolicy,
   ReportingPeriod,
   ReportingPeriodKind,
   Role,
@@ -396,6 +397,7 @@ import {
   getProjectCalendarDayDiff,
   getProjectCalendarDayOfWeek,
   getProjectDateParts,
+  addProjectCalendarDays,
   isProjectWeekendDateKey,
   normalizeProjectDate,
   parseProjectDateKey,
@@ -1663,6 +1665,14 @@ function ProjectApp() {
     projectName,
     planningPolicy,
   } = workspaceStore.domain;
+  const normalizedPlanningPolicy = useMemo(
+    () => normalizeProjectPlanningPolicy(planningPolicy),
+    [planningPolicy]
+  );
+  const planningPolicySignature = useMemo(
+    () => JSON.stringify(normalizedPlanningPolicy),
+    [normalizedPlanningPolicy]
+  );
 
   const groupsRef = useRef(groups);
   const tasksDataRef = useRef(tasksData);
@@ -1841,6 +1851,7 @@ function ProjectApp() {
   }>>([]);
   const projectRevisionRef = useRef(0);
   const viewRevisionRef = useRef(0);
+  const autoRecalcDeadlinePolicySignatureRef = useRef<string | null>(null);
   const prevProjectMetaRef = useRef<{
     name: string;
     startDate: string | null;
@@ -2212,6 +2223,7 @@ function ProjectApp() {
   useEffect(() => {
     const nextState = createProjectCalculationState<ProjectCalculationSnapshot>();
     autoRecalcRevisionRef.current = null;
+    autoRecalcDeadlinePolicySignatureRef.current = null;
     projectCalculationStateRef.current = nextState;
     setProjectCalculationState(nextState);
   }, [workspaceLoadKey]);
@@ -2403,11 +2415,18 @@ function ProjectApp() {
   
   // Состояние для отображения календаря
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showDeadlinePolicyPicker, setShowDeadlinePolicyPicker] = useState(false);
+  const [deadlinePolicyDraftMode, setDeadlinePolicyDraftMode] = useState<ProjectPlanningPolicy["deadlineBufferMode"]>(
+    "none"
+  );
+  const [deadlinePolicyDraftValue, setDeadlinePolicyDraftValue] = useState("");
   const [scenarioShowDatePicker, setScenarioShowDatePicker] = useState(false);
   const [scenarioDeadlineDatePickerOpen, setScenarioDeadlineDatePickerOpen] = useState(false);
   const [taskDatePickerOpenId, setTaskDatePickerOpenId] = useState<string | null>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const datePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const deadlinePolicyPickerRef = useRef<HTMLDivElement>(null);
+  const deadlinePolicyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const scenarioDatePickerRef = useRef<HTMLDivElement>(null);
   const scenarioDatePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const scenarioDeadlineDatePickerRef = useRef<HTMLDivElement>(null);
@@ -3709,7 +3728,6 @@ function ProjectApp() {
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
     const startDate = projectStartDate.toISOString();
-    const planningPolicySignature = JSON.stringify(normalizeProjectPlanningPolicy(planningPolicy));
     const previous = prevProjectMetaRef.current;
     if (
       !previous ||
@@ -3722,10 +3740,10 @@ function ProjectApp() {
         startDate,
         planningPolicy: planningPolicySignature,
       };
-      if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
+    if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
-  }, [isStateReady, planningPolicy, projectName, projectStartDate, queueProjectMetaSave]);
+  }, [isStateReady, planningPolicySignature, projectName, projectStartDate, queueProjectMetaSave]);
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
@@ -8703,6 +8721,7 @@ function ProjectApp() {
     return {
       startDate: lastGood?.startDate ?? null,
       deadlineDate: lastGood?.deadlineDate ?? null,
+      baseDeadlineDate: lastGood?.baseDeadlineDate ?? null,
       taskCountLeaf: lastGood?.taskCountLeaf ?? 0,
       projectDaysCalendar: lastGood?.projectDaysCalendar ?? null,
       criticalCountLeaf: lastGood?.criticalCountLeaf ?? 0,
@@ -8751,6 +8770,7 @@ function ProjectApp() {
           const schedule = recalculateProject({
             tasksData,
             projectStartDate,
+            planningPolicy: normalizedPlanningPolicy,
             activeResources,
             groups,
             assignmentsByResourceIdMap,
@@ -8835,6 +8855,7 @@ function ProjectApp() {
     isResourceAvailableOnDate,
     projectName,
     projectStartDate,
+    normalizedPlanningPolicy,
     reportingPeriods,
     resourceById,
     resourceCalendars,
@@ -8870,6 +8891,7 @@ function ProjectApp() {
   }, [
     assignments,
     groups,
+    planningPolicySignature,
     isStateReady,
     projectStartDate,
     reportingPeriods,
@@ -8885,10 +8907,16 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!isStateReady) return;
-    if (autoRecalcRevisionRef.current === snapshotRevision) return;
+    if (
+      autoRecalcRevisionRef.current === snapshotRevision &&
+      autoRecalcDeadlinePolicySignatureRef.current === planningPolicySignature
+    ) {
+      return;
+    }
     autoRecalcRevisionRef.current = snapshotRevision;
+    autoRecalcDeadlinePolicySignatureRef.current = planningPolicySignature;
     void runProjectCalculation();
-  }, [isStateReady, runProjectCalculation, snapshotRevision]);
+  }, [isStateReady, planningPolicySignature, runProjectCalculation, snapshotRevision]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
@@ -13456,6 +13484,24 @@ function ProjectApp() {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
+      const trigger = deadlinePolicyTriggerRef.current;
+      if (trigger && trigger.contains(target)) return;
+      if (deadlinePolicyPickerRef.current && deadlinePolicyPickerRef.current.contains(target)) return;
+      setShowDeadlinePolicyPicker(false);
+    };
+
+    if (showDeadlinePolicyPicker) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showDeadlinePolicyPicker]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
       const trigger = scenarioDatePickerTriggerRef.current;
       if (trigger && trigger.contains(target)) return;
       if (scenarioDatePickerRef.current && scenarioDatePickerRef.current.contains(target)) return;
@@ -14136,6 +14182,102 @@ function ProjectApp() {
     setCalendarDate(normalizeProjectDate(projectStartDate) ?? createProjectDate(1970, 0, 1));
     setShowDatePicker(true);
   };
+  const openDeadlinePolicyPicker = () => {
+    if (isProjectArchived) return;
+    setDeadlinePolicyDraftMode(normalizedPlanningPolicy.deadlineBufferMode);
+    setDeadlinePolicyDraftValue(
+      normalizedPlanningPolicy.deadlineBufferValue > 0
+        ? String(normalizedPlanningPolicy.deadlineBufferValue)
+        : ""
+    );
+    setShowDeadlinePolicyPicker(true);
+  };
+
+  const deadlineBufferDraftNumericValue = Number(deadlinePolicyDraftValue);
+  const deadlineBufferDraftParsedValue =
+    Number.isFinite(deadlineBufferDraftNumericValue) && deadlineBufferDraftNumericValue > 0
+      ? deadlineBufferDraftNumericValue
+      : 0;
+
+  const deadlinePolicyMenuPosition = showDeadlinePolicyPicker
+    ? getCalendarPopoverPosition(deadlinePolicyTriggerRef.current, 6)
+    : null;
+
+  const resolveDeadlineBufferDaysForDraft = useCallback(
+    (
+      mode: ProjectPlanningPolicy["deadlineBufferMode"],
+      value: number
+    ) => {
+      if (mode === "none") return 0;
+      if (projectRollup.projectDaysCalendar == null) return 0;
+      if (mode === "percent") {
+        return Math.max(
+          0,
+          Math.round((Math.max(0, projectRollup.projectDaysCalendar) * Math.max(0, value)) / 100)
+        );
+      }
+      return Math.max(0, Math.round(Math.max(0, value)));
+    },
+    [projectRollup.projectDaysCalendar]
+  );
+
+  const deadlinePolicyDraftAdditionalDays = useMemo(
+    () => resolveDeadlineBufferDaysForDraft(deadlinePolicyDraftMode, deadlineBufferDraftParsedValue),
+    [deadlinePolicyDraftMode, deadlineBufferDraftParsedValue, resolveDeadlineBufferDaysForDraft]
+  );
+  const deadlinePolicyDraftDate = useMemo(
+    () =>
+      projectRollup.baseDeadlineDate
+        ? addProjectCalendarDays(projectRollup.baseDeadlineDate, deadlinePolicyDraftAdditionalDays)
+        : null,
+    [deadlinePolicyDraftAdditionalDays, projectRollup.baseDeadlineDate]
+  );
+
+  const deadlinePolicyModeText = normalizedPlanningPolicy.deadlineBufferMode === "percent"
+    ? `+${normalizedPlanningPolicy.deadlineBufferValue}% к длительности крит.цепи`
+    : normalizedPlanningPolicy.deadlineBufferMode === "days"
+      ? `+${normalizedPlanningPolicy.deadlineBufferValue} дней`
+      : "Без дополнительного буфера";
+  const deadlinePolicyDraftModeText = deadlinePolicyDraftMode === "percent"
+    ? "+ к длительности крит.цепи, в %"
+    : deadlinePolicyDraftMode === "days"
+      ? "+ дней вручную"
+      : "Без буфера";
+
+  const applyDeadlinePolicyDraft = () => {
+    const nextMode = deadlinePolicyDraftMode;
+    setPlanningPolicy((previous) => ({
+      ...previous,
+      deadlineBufferMode: nextMode === "none" ? "none" : nextMode,
+      deadlineBufferValue: nextMode === "none" ? 0 : deadlineBufferDraftParsedValue,
+    }));
+    setShowDeadlinePolicyPicker(false);
+  };
+
+  const clearDeadlinePolicyDraft = () => {
+    setPlanningPolicy(previous => ({
+      ...previous,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
+    }));
+    setShowDeadlinePolicyPicker(false);
+  };
+
+  useEffect(() => {
+    if (!showDeadlinePolicyPicker) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setShowDeadlinePolicyPicker(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showDeadlinePolicyPicker]);
 
   const requestProjectStartDateChange = useCallback(
     (nextDate: Date) => {
@@ -20915,19 +21057,166 @@ function ProjectApp() {
                 document.body
               )}
             </div>
-            <div
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded bg-red-50 px-2.5"
-              data-testid="project-header-deadline"
-            >
-              <Calendar className="w-3.5 h-3.5 text-red-600" />
-              <span className="text-xs font-medium text-red-600">
-                Дедлайн:
-              </span>
-              <span className="text-xs font-semibold text-red-700">
-                {projectDataFreshness.kpiFresh && projectRollup.deadlineDate
-                  ? formatLongDate(projectRollup.deadlineDate)
-                  : "—"}
-              </span>
+            <div className="relative shrink-0" data-testid="project-header-deadline">
+              <button
+                ref={deadlinePolicyTriggerRef}
+                onMouseDown={stopMouseDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (showDeadlinePolicyPicker) {
+                    setShowDeadlinePolicyPicker(false);
+                  } else {
+                    openDeadlinePolicyPicker();
+                  }
+                }}
+                disabled={isProjectArchived}
+                className="flex h-7 items-center gap-1.5 rounded bg-red-50 px-2.5 transition-colors hover:bg-red-100/80 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-red-50"
+                title="Нажмите, чтобы добавить буфер к дедлайну"
+                data-testid="project-header-deadline-trigger"
+              >
+                <Calendar className="w-3.5 h-3.5 text-red-600" />
+                <span className="text-xs font-medium text-red-600">
+                  Дедлайн:
+                </span>
+                <span className="text-xs font-semibold text-red-700">
+                  {projectDataFreshness.kpiFresh && projectRollup.deadlineDate
+                    ? formatLongDate(projectRollup.deadlineDate)
+                    : "—"}
+                </span>
+                {normalizedPlanningPolicy.deadlineBufferMode !== "none" && (
+                  <span className="rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-semibold text-red-700">
+                    {deadlinePolicyModeText}
+                  </span>
+                )}
+              </button>
+
+              {showDeadlinePolicyPicker && deadlinePolicyMenuPosition && createPortal(
+                <div
+                  ref={deadlinePolicyPickerRef}
+                  onMouseDown={stopMouseDown}
+                  className="fixed z-[2100] w-[min(20rem,calc(100vw-24px))] rounded-xl border border-brand-gray/80 bg-white p-3 shadow-[0_14px_38px_rgba(15,23,42,0.16)]"
+                  style={{ top: deadlinePolicyMenuPosition.top, left: deadlinePolicyMenuPosition.left }}
+                >
+                  <div className="mb-3 text-xs font-semibold text-brand-black">Настройка дедлайна</div>
+
+                  <div className="mb-3 grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDeadlinePolicyDraftMode("none")}
+                      className={`rounded-md border px-2 py-1.5 text-[10px] font-semibold transition-colors ${
+                        deadlinePolicyDraftMode === "none"
+                          ? "border-red-300 bg-red-100 text-red-700"
+                          : "border-brand-gray/80 bg-white text-brand-black/80 hover:border-brand-black"
+                      }`}
+                    >
+                      Без буфера
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeadlinePolicyDraftMode("percent")}
+                      className={`rounded-md border px-2 py-1.5 text-[10px] font-semibold transition-colors ${
+                        deadlinePolicyDraftMode === "percent"
+                          ? "border-red-300 bg-red-100 text-red-700"
+                          : "border-brand-gray/80 bg-white text-brand-black/80 hover:border-brand-black"
+                      }`}
+                    >
+                      % от крит.цепи
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeadlinePolicyDraftMode("days")}
+                      className={`rounded-md border px-2 py-1.5 text-[10px] font-semibold transition-colors ${
+                        deadlinePolicyDraftMode === "days"
+                          ? "border-red-300 bg-red-100 text-red-700"
+                          : "border-brand-gray/80 bg-white text-brand-black/80 hover:border-brand-black"
+                      }`}
+                    >
+                      + дней
+                    </button>
+                  </div>
+
+                  {deadlinePolicyDraftMode !== "none" && (
+                    <div className="mb-3">
+                      <label className="mb-1 block text-[10px] font-semibold text-brand-black/70">
+                        {deadlinePolicyDraftModeText}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step={deadlinePolicyDraftMode === "percent" ? "0.1" : "1"}
+                        value={deadlinePolicyDraftValue}
+                        onChange={(event) => setDeadlinePolicyDraftValue(event.target.value)}
+                        placeholder={deadlinePolicyDraftMode === "percent" ? "10" : "5"}
+                        className="w-full rounded border border-brand-gray/80 px-2 py-1.5 text-xs outline-none focus:border-brand-yellow"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            applyDeadlinePolicyDraft();
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="mb-3 rounded border border-brand-gray/30 bg-surface-muted/60 px-2 py-2 text-[11px] text-brand-black/70">
+                    {projectRollup.baseDeadlineDate ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Базовый дедлайн:</span>
+                          <span className="font-semibold text-brand-black">
+                            {projectDataFreshness.kpiFresh
+                              ? formatLongDate(projectRollup.baseDeadlineDate)
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span>Итоговый дедлайн:</span>
+                          <span className="font-semibold text-brand-black">
+                            {deadlinePolicyDraftMode === "none" || !deadlinePolicyDraftDate
+                              ? formatLongDate(projectRollup.baseDeadlineDate)
+                              : formatLongDate(deadlinePolicyDraftDate)}
+                          </span>
+                        </div>
+                        {deadlinePolicyDraftMode !== "none" && (
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <span>Дополнительно:</span>
+                            <span className="font-semibold text-brand-black">
+                              {deadlinePolicyDraftAdditionalDays} дн.
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <span>Сначала нужно пересчитать проект, чтобы видеть базовый дедлайн.</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowDeadlinePolicyPicker(false)}
+                      className="rounded border border-brand-gray/70 bg-white px-2.5 py-1 text-xs font-semibold text-brand-black/80 transition-colors hover:bg-surface-muted"
+                    >
+                      Отмена
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearDeadlinePolicyDraft}
+                      className="rounded border border-brand-gray/70 bg-white px-2.5 py-1 text-xs font-semibold text-brand-black/80 transition-colors hover:bg-surface-muted"
+                    >
+                      Очистить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={applyDeadlinePolicyDraft}
+                      className="rounded bg-black px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-brand-black/85"
+                    >
+                      Применить
+                    </button>
+                  </div>
+                </div>,
+                document.body
+              )}
             </div>
           </div>
           <div

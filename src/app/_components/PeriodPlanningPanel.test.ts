@@ -41,6 +41,8 @@ const buildSnapshot = (): ProjectSnapshot => ({
     activeBlockLimitPerResource: 5,
     source: "scenario",
     sourceScenarioId: "scenario-5",
+    deadlineBufferMode: "none",
+    deadlineBufferValue: 0,
   },
   tasksData: [],
 });

@@ -197,6 +197,8 @@ describe("api method fallback", () => {
       activeBlockLimitPerResource: 6,
       source: "period_replan",
       sourceScenarioId: null,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
     });
   });
 
