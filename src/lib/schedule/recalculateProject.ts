@@ -1,5 +1,6 @@
 import type {
   Group,
+  ProjectPlanningPolicy,
   ProjectRollup,
   Resource,
   ResourceCalendar,
@@ -8,6 +9,7 @@ import type {
 } from "@/lib/types";
 import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
+import { addProjectCalendarDays } from "@/lib/schedule/projectTimeZone";
 import {
   getTaskBreakDateSet,
   getTaskFinishDateByDuration,
@@ -25,10 +27,12 @@ import {
   hasTaskPlannedDailyProfile,
 } from "@/lib/schedule/segmentProfiles";
 import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
+import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
 
 export type RecalculateProjectParams = {
   tasksData: Task[];
   projectStartDate: Date;
+  planningPolicy?: ProjectPlanningPolicy;
   activeResources: Resource[];
   groups: Group[];
   assignmentsByResourceIdMap: Map<string, TaskAssignment[]>;
@@ -51,6 +55,39 @@ export type RecalculateProjectResult = {
 
 const toCanonicalTask = (task: Task) => syncTaskToCanonicalSchedule(task).task;
 
+const normalizeDeadlineBufferValue = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
+
+const resolveDeadlineBufferDays = (
+  planningPolicy: ProjectPlanningPolicy,
+  criticalPathDays: number | null
+) => {
+  if (planningPolicy.deadlineBufferMode === "none" || criticalPathDays == null) return 0;
+  if (planningPolicy.deadlineBufferMode === "percent") {
+    return Math.max(
+      0,
+      Math.round((Math.max(0, criticalPathDays) * planningPolicy.deadlineBufferValue) / 100)
+    );
+  }
+  return Math.max(0, Math.round(normalizeDeadlineBufferValue(planningPolicy.deadlineBufferValue)));
+};
+
+export const applyDeadlineBufferToRollup = (
+  projectRollup: ProjectRollup,
+  planningPolicy: ProjectPlanningPolicy
+) => {
+  const baseDeadlineDate = projectRollup.baseDeadlineDate;
+  const additionalCalendarDays = resolveDeadlineBufferDays(
+    planningPolicy,
+    projectRollup.projectDaysCalendar
+  );
+  if (baseDeadlineDate === null || additionalCalendarDays === 0) return projectRollup;
+
+  return {
+    ...projectRollup,
+    deadlineDate: addProjectCalendarDays(baseDeadlineDate, additionalCalendarDays) ?? projectRollup.deadlineDate,
+  };
+};
+
 const getTaskRollupDeadlineDate = (task: Task) => {
   const finishExclusive = task.earlyFinish ?? getTaskFinishDateByDuration(task);
   return shiftTaskWorkingDaysWithBreaks(
@@ -64,6 +101,7 @@ const getTaskRollupDeadlineDate = (task: Task) => {
 const buildEmptyProjectRollup = (): ProjectRollup => ({
   startDate: null,
   deadlineDate: null,
+  baseDeadlineDate: null,
   taskCountLeaf: 0,
   projectDaysCalendar: null,
   criticalCountLeaf: 0,
@@ -102,6 +140,7 @@ export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
   return {
     startDate,
     deadlineDate,
+    baseDeadlineDate: deadlineDate,
     taskCountLeaf,
     projectDaysCalendar,
     criticalCountLeaf,
@@ -116,6 +155,7 @@ export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
 export const recalculateProject = ({
   tasksData,
   projectStartDate,
+  planningPolicy,
   activeResources,
   groups,
   assignmentsByResourceIdMap,
@@ -129,6 +169,7 @@ export const recalculateProject = ({
   getResourceCalendar,
   isResourceAvailableOnDate,
 }: RecalculateProjectParams): RecalculateProjectResult => {
+  const normalizedPlanningPolicy = normalizeProjectPlanningPolicy(planningPolicy);
   const hasFixedDailyProfile = (task: Task) =>
     hasTaskPlannedDailyProfile(task) || hasExplicitSegmentLoadProfile(task);
 
@@ -214,7 +255,10 @@ export const recalculateProject = ({
   }
 
   const scheduledTasks = calculateSchedule(tasksForSchedule, projectStartDate).map(toCanonicalTask);
-  const projectRollup = buildProjectRollupFromTasks(scheduledTasks);
+  const projectRollup = applyDeadlineBufferToRollup(
+    buildProjectRollupFromTasks(scheduledTasks),
+    normalizedPlanningPolicy
+  );
 
   return {
     tasksForSchedule,

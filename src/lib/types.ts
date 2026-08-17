@@ -699,6 +699,8 @@ export interface ProjectPlanningPolicy {
   activeBlockLimitPerResource: number;
   source: ProjectPlanningPolicySource;
   sourceScenarioId: string | null;
+  deadlineBufferMode: "none" | "percent" | "days";
+  deadlineBufferValue: number;
 }
 
 export type ProjectSnapshot = {
@@ -729,6 +731,7 @@ export type ProjectSnapshot = {
 export interface ProjectRollup {
   startDate: Date | null;
   deadlineDate: Date | null;
+  baseDeadlineDate: Date | null;
   taskCountLeaf: number;
   projectDaysCalendar: number | null;
   criticalCountLeaf: number;
