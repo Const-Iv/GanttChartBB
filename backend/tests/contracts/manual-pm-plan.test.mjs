@@ -1,10 +1,12 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
+const Database = require("better-sqlite3");
 const dbPath = path.resolve(process.cwd(), "tmp", `qa-manual-pm-plan-${Date.now()}.sqlite`);
 process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
@@ -12,6 +14,7 @@ process.env.FRONTEND_ORIGIN = "*";
 const {
   approvePmPlanVersion,
   assignCorrectPmPlanVersion,
+  createPeriodPlanVersion,
   createPmPlanDraft,
   getProjectStateMetadata,
   initDb,
@@ -88,6 +91,27 @@ const createState = (taskName = "Task 1") => ({
   weeklyReportLineConfig: [],
   planningPolicy: { activeBlockLimitPerResource: 5, source: "manual", sourceScenarioId: null },
 });
+
+const createFoundationState = () => {
+  const state = createState();
+  return {
+    ...state,
+    assignments: [
+      ...state.assignments,
+      { taskId: "task-outside", resourceId: "res-2", units: 100, actualHours: 0, actualDaily: {} },
+    ],
+    tasksData: [
+      ...state.tasksData,
+      {
+        id: "task-outside", name: "Outside selected cycle", startDate: "2026-05-01T00:00:00.000Z", duration: 1,
+        dependencies: [], status: "todo", groupId: "group-1", parentId: null, isParent: false,
+        isMilestone: false, isCollapsed: false, level: 0, order: 4, taskTypeId: null,
+        workUnits: null, work: 2, assignedResources: ["res-2"], progress: 0, breakDates: [],
+        manualWorkingDates: [], plannedDailyHours: { "2026-05-01": 2 }, segments: [], isCritical: false,
+      },
+    ],
+  };
+};
 
 const createInput = (projectId, overrides = {}) => ({
   periodKind: "cycle",
@@ -209,9 +233,10 @@ const postJson = (route, body) => fetchJson(route, {
 
 before(() => {
   initDb();
-  ["preview", "blockers", "approval", "stale", "custom"].forEach((suffix) => {
+  ["preview", "blockers", "approval", "published-report", "atomic-rollback", "stale", "custom"].forEach((suffix) => {
     saveProjectState(createState(), `qa-manual-${suffix}`);
   });
+  saveProjectState(createFoundationState(), "qa-manual-foundation");
   saveProjectState(createLegacyCanonicalNamedState(), "qa-manual-legacy-canonical-periods");
   saveProjectState({ ...createState(), tasksData: [], assignments: [] }, "qa-manual-empty");
   server = createApp().listen(0);
@@ -298,8 +323,8 @@ describe("manual PM plan lifecycle", () => {
         endDate: range.endDate,
       });
       assert.equal(direct.body.item.sourceProjectRevision, sourceProjectRevision);
-      assert.equal(direct.body.item.ready, false);
-      assert.equal(direct.body.item.blockers[0].kind, "absence_input");
+      assert.equal(direct.body.item.ready, true);
+      assert.equal(direct.body.item.blockers.some((item) => item.kind === "absence_input"), false);
       assert.deepEqual(direct.body.item.summary, {
         completionTaskCount: 3,
         scheduledTaskCount: 3,
@@ -331,17 +356,18 @@ describe("manual PM plan lifecycle", () => {
         assert.equal(forgedApprove.body.code, "MANUAL_PM_PLAN_INVALID_REQUEST");
       }
       assert.equal(listPmPlanVersions(projectId, range.kind, range.id).length, 0);
+      assert.equal(listPmPlanVersions(projectId, "project", "project").length, 0);
     }
   });
 
-  it("blocks incomplete absence input, task/absence conflicts, and exceeded budget", async () => {
+  it("accepts an empty absence list and blocks real task/absence conflicts and exceeded budget", async () => {
     const projectId = "qa-manual-blockers";
-    const incomplete = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, createInput(projectId, {
+    const emptyAbsences = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, createInput(projectId, {
       absenceInputConfirmed: false,
     }));
-    assert.equal(incomplete.status, 200);
-    assert.equal(incomplete.body.item.ready, false);
-    assert.equal(incomplete.body.item.blockers[0].kind, "absence_input");
+    assert.equal(emptyAbsences.status, 200);
+    assert.equal(emptyAbsences.body.item.ready, true);
+    assert.equal(emptyAbsences.body.item.blockers.some((item) => item.kind === "absence_input"), false);
 
     const blockedInput = createInput(projectId, {
       availabilityDrafts: [{
@@ -366,6 +392,7 @@ describe("manual PM plan lifecycle", () => {
     assert.equal(rejected.status, 409, JSON.stringify(rejected.body));
     assert.equal(rejected.body.code, "MANUAL_PM_PLAN_BLOCKED");
     assert.equal(listPmPlanVersions(projectId, "cycle", "cycle-1").length, 0);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 0);
   });
 
   it("ignores absences outside the selected range and rejects unknown resources and duplicate ids", async () => {
@@ -378,9 +405,9 @@ describe("manual PM plan lifecycle", () => {
       }],
     }));
     assert.equal(outside.status, 200, JSON.stringify(outside.body));
-    assert.equal(outside.body.item.ready, false);
+    assert.equal(outside.body.item.ready, true);
     assert.equal(outside.body.item.constraints.availabilityDrafts.length, 0);
-    assert.equal(outside.body.item.blockers[0].kind, "absence_input");
+    assert.equal(outside.body.item.blockers.some((item) => item.kind === "absence_input"), false);
 
     const unknownResource = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, createInput(projectId, {
       availabilityDrafts: [{
@@ -403,7 +430,8 @@ describe("manual PM plan lifecycle", () => {
 
   it("atomically creates approved/correct versions, preserves history, and replays idempotently", async () => {
     const projectId = "qa-manual-approval";
-    createCorrectProjectPlan(projectId);
+    const existingProjectPlan = createCorrectProjectPlan(projectId);
+    const existingProjectCorrect = resolveCorrectPmPlanVersion(projectId, "project", "project");
     const input = createInput(projectId);
     const preview = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input);
     const firstPayload = {
@@ -420,6 +448,9 @@ describe("manual PM plan lifecycle", () => {
     assert.deepEqual(first.body.item.manifest.manualCapture.summary, preview.body.item.summary);
     assert.deepEqual(first.body.item.manifest.manualCapture.employees, preview.body.item.employees);
     assert.equal(loadPlanBaselineRecord(first.body.item.baselineId, projectId).metadata.immutable, true);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project").id, existingProjectCorrect.id);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project").baselineId, existingProjectPlan.baselineId);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 1);
 
     const kpi = await fetchJson(`/api/pm-plans/kpi?projectId=${projectId}&scopeKind=cycle&scopeKey=cycle-1&mode=restated`);
     assert.equal(kpi.status, 200, JSON.stringify(kpi.body));
@@ -454,6 +485,120 @@ describe("manual PM plan lifecycle", () => {
     assert.equal(replayAfterProjectChange.body.item.id, first.body.item.id);
     assert.deepEqual(replayAfterProjectChange.body.review.summary, preview.body.item.summary);
     assert.equal(resolveCorrectPmPlanVersion(projectId, "cycle", "cycle-1").id, second.body.item.id);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project").id, existingProjectCorrect.id);
+  });
+
+  it("creates a missing project KPI foundation from the same immutable saved baseline", async () => {
+    const projectId = "qa-manual-foundation";
+    const input = createInput(projectId);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project"), null);
+
+    const preview = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input);
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    const payload = {
+      ...input,
+      validationHash: preview.body.item.validationHash,
+      idempotencyKey: "manual-plan-foundation",
+    };
+    const approved = await postJson(`/gant/api/pm-plans/manual-approve?projectId=${projectId}`, payload);
+    assert.equal(approved.status, 201, JSON.stringify(approved.body));
+
+    const periodCorrect = resolveCorrectPmPlanVersion(projectId, "cycle", "cycle-1");
+    const projectCorrect = resolveCorrectPmPlanVersion(projectId, "project", "project");
+    assert.equal(periodCorrect.id, approved.body.item.id);
+    assert.equal(projectCorrect.status, "approved");
+    assert.equal(projectCorrect.isCorrect, true);
+    assert.equal(projectCorrect.baselineId, periodCorrect.baselineId);
+    assert.deepEqual(projectCorrect.manifest.manualCapture, {
+      sourceProjectRevision: input.expectedProjectRevision,
+    });
+    assert.equal(loadPlanBaselineRecord(projectCorrect.baselineId, projectId).metadata.immutable, true);
+
+    const [periodKpi, projectKpi] = await Promise.all([
+      fetchJson(`/api/pm-plans/kpi?projectId=${projectId}&scopeKind=cycle&scopeKey=cycle-1&mode=restated`),
+      fetchJson(`/gant/api/pm-plans/kpi?projectId=${projectId}&scopeKind=project&scopeKey=project&mode=restated`),
+    ]);
+    assert.equal(periodKpi.status, 200, JSON.stringify(periodKpi.body));
+    assert.equal(periodKpi.body.available, true);
+    assert.equal(periodKpi.body.metrics.tasks.plan, 3);
+    assert.equal(projectKpi.status, 200, JSON.stringify(projectKpi.body));
+    assert.equal(projectKpi.body.available, true);
+    assert.equal(projectKpi.body.metrics.tasks.plan, 4);
+    assert.equal(projectKpi.body.sources.taskPlan.id, projectCorrect.id);
+    assert.equal(projectKpi.body.sources.taskPlan.sourceProjectRevision, input.expectedProjectRevision);
+
+    const replay = await postJson(`/api/pm-plans/manual-approve?projectId=${projectId}`, payload);
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.equal(replay.body.replayed, true);
+    assert.equal(listPmPlanVersions(projectId, "cycle", "cycle-1").length, 1);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 1);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project").id, projectCorrect.id);
+  });
+
+  it("rolls back the period write when the missing project foundation insert fails", async () => {
+    const projectId = "qa-manual-atomic-rollback";
+    const idempotencyKey = "manual-plan-project-insert-failure";
+    const operationId = `manual-pm-plan-${createHash("sha256")
+      .update(JSON.stringify(`${projectId}:${idempotencyKey}`))
+      .digest("hex")
+      .slice(0, 24)}`;
+    const projectVersionId = `${operationId}-project-pm-plan`;
+    const periodVersionId = `${operationId}-pm-plan`;
+    const periodBaselineId = `${periodVersionId}-baseline`;
+    const collisionDb = new Database(dbPath);
+    collisionDb.prepare(`
+      INSERT INTO pm_plan_versions (
+        id, project_id, scope_kind, scope_key, name, status, baseline_id,
+        range_start, range_end, manifest_json, reason, effective_from,
+        formula_version, created_at, approved_at, archived_at
+      ) VALUES (?, ?, 'project', 'project', 'Collision fixture', 'draft', 'collision-baseline',
+        NULL, NULL, '{}', '', NULL, 'pm-kpi/v1', ?, NULL, NULL)
+    `).run(projectVersionId, projectId, new Date().toISOString());
+    collisionDb.close();
+
+    const input = createInput(projectId);
+    const preview = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input);
+    const rejected = await postJson(`/api/pm-plans/manual-approve?projectId=${projectId}`, {
+      ...input,
+      validationHash: preview.body.item.validationHash,
+      idempotencyKey,
+    });
+    assert.equal(rejected.status, 500, JSON.stringify(rejected.body));
+    assert.equal(listPmPlanVersions(projectId, "cycle", "cycle-1").length, 0);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 1);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "cycle", "cycle-1"), null);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project"), null);
+    assert.equal(loadPlanBaselineRecord(periodBaselineId, projectId), null);
+  });
+
+  it("does not treat a published team period plan as the project KPI foundation", async () => {
+    const projectId = "qa-manual-published-report";
+    createPeriodPlanVersion({
+      kind: "cycle",
+      rangeId: "cycle-1",
+      label: "Published team report",
+      status: "published",
+      baselineId: "published-team-report",
+      source: "generated",
+      startDate: "2026-04-01",
+      endDate: "2026-04-07",
+      payload: { reportOnly: true },
+      markdown: "Published report",
+    }, projectId);
+    assert.equal(resolveCorrectPmPlanVersion(projectId, "project", "project"), null);
+
+    const input = createInput(projectId);
+    const preview = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input);
+    const approved = await postJson(`/api/pm-plans/manual-approve?projectId=${projectId}`, {
+      ...input,
+      validationHash: preview.body.item.validationHash,
+      idempotencyKey: "manual-after-published-report",
+    });
+    assert.equal(approved.status, 201, JSON.stringify(approved.body));
+    const projectCorrect = resolveCorrectPmPlanVersion(projectId, "project", "project");
+    assert.ok(projectCorrect);
+    assert.equal(projectCorrect.baselineId, approved.body.item.baselineId);
+    assert.notEqual(projectCorrect.baselineId, "published-team-report");
   });
 
   it("blocks an empty completion promise before creating a KPI source", async () => {
@@ -471,6 +616,7 @@ describe("manual PM plan lifecycle", () => {
     });
     assert.equal(rejected.status, 409, JSON.stringify(rejected.body));
     assert.equal(listPmPlanVersions(projectId, "cycle", "cycle-1").length, 0);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 0);
   });
 
   it("rejects approval after the saved project revision changes", async () => {
@@ -487,6 +633,7 @@ describe("manual PM plan lifecycle", () => {
     assert.equal(stale.status, 409, JSON.stringify(stale.body));
     assert.equal(stale.body.code, "MANUAL_PM_PLAN_STALE_SOURCE");
     assert.equal(listPmPlanVersions(projectId, "cycle", "cycle-1").length, 0);
+    assert.equal(listPmPlanVersions(projectId, "project", "project").length, 0);
   });
 
   it("uses an exact stable scope key for custom dates", async () => {

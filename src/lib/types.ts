@@ -453,7 +453,6 @@ export interface ManualPmPlanAbsence {
 
 export interface ManualPmPlanConstraints {
   activeBlockLimitPerResource: number;
-  absenceInputConfirmed: boolean;
   availabilityDrafts: ManualPmPlanAbsence[];
   budgetRows: ManualPmPlanBudgetRow[];
   budgetChecks: ManualPmPlanBudgetCheck[];
@@ -462,7 +461,6 @@ export interface ManualPmPlanConstraints {
 export interface ManualPmPlanIssue {
   id: string;
   kind:
-    | "absence_input"
     | "absence_conflict"
     | "budget_exceeded"
     | "wip_exceeded"
@@ -495,7 +493,6 @@ export interface ManualPmPlanRequest {
   endDate: string;
   expectedProjectRevision: number;
   activeBlockLimitPerResource: number;
-  absenceInputConfirmed: boolean;
   availabilityDrafts: ManualPmPlanAbsence[];
   budgetRows: ManualPmPlanBudgetRow[];
 }

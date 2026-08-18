@@ -24,8 +24,6 @@ export type PeriodPlanningDraftInput = {
   budgetSource: PeriodPlanningBudgetSource;
   freezeMode: PeriodPlanningFreezeMode;
   availabilityDrafts: PeriodPlanningAvailabilityDraft[];
-  noAbsencesConfirmed: boolean;
-  noAbsencesConfirmedRangeKey: string;
   draftResourceId: string;
   draftStartDate: string | null;
   draftEndDate: string | null;
@@ -172,21 +170,15 @@ const normalizeInput = (value: unknown): PeriodPlanningDraftInput | null => {
     !isFreezeMode(value.freezeMode) ||
     !Array.isArray(value.availabilityDrafts) ||
     !value.availabilityDrafts.every(isAvailabilityDraft) ||
-    !(value.noAbsencesConfirmed === undefined || typeof value.noAbsencesConfirmed === "boolean") ||
-    !(value.noAbsencesConfirmedRangeKey === undefined || typeof value.noAbsencesConfirmedRangeKey === "string") ||
     typeof value.draftResourceId !== "string" ||
     !isDateKey(value.draftStartDate) ||
     !isDateKey(value.draftEndDate) ||
     !isAvailabilityType(value.draftType)
   ) return null;
-  return {
-    ...(value as PeriodPlanningDraftInput),
-    noAbsencesConfirmed: value.noAbsencesConfirmed === true,
-    noAbsencesConfirmedRangeKey:
-      value.noAbsencesConfirmed === true && typeof value.noAbsencesConfirmedRangeKey === "string"
-        ? value.noAbsencesConfirmedRangeKey
-        : "",
-  };
+  const input = { ...value };
+  delete input.noAbsencesConfirmed;
+  delete input.noAbsencesConfirmedRangeKey;
+  return input as unknown as PeriodPlanningDraftInput;
 };
 
 const normalizeUi = (value: unknown): PeriodPlanningDraftUi | null => {

@@ -58,8 +58,13 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
   const [result, setResult] = useState<PmKpiResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const refreshRequestRef = useRef(0);
+  const refreshProjectRef = useRef(onRefreshProject);
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const displayResult = scopeKind === "project" ? projectResult : result;
+
+  useEffect(() => {
+    refreshProjectRef.current = onRefreshProject;
+  }, [onRefreshProject]);
 
   useEffect(() => {
     if (scopeKind === "project") {
@@ -101,6 +106,11 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
     if (scopeKind === "project") return;
     void refresh();
   }, [refresh, scopeKind]);
+
+  useEffect(() => {
+    if (scopeKind !== "project" || stale) return;
+    void refreshProjectRef.current();
+  }, [projectId, scopeKind, stale]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

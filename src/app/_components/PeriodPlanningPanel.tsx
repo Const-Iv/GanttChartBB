@@ -196,9 +196,6 @@ export default function PeriodPlanningPanel({
   const [budgetSource, setBudgetSource] = useState<PeriodPlanningBudgetSource>(restoredInput?.budgetSource ?? "planned");
   const [freezeMode, setFreezeMode] = useState<PeriodPlanningFreezeMode>(restoredInput?.freezeMode ?? "boundary");
   const [availabilityDrafts, setAvailabilityDrafts] = useState<PeriodPlanningAvailabilityDraft[]>(restoredInput?.availabilityDrafts ?? []);
-  const [noAbsencesConfirmedRangeKey, setNoAbsencesConfirmedRangeKey] = useState(
-    restoredInput?.noAbsencesConfirmed ? restoredInput.noAbsencesConfirmedRangeKey : "",
-  );
   const [draftResourceId, setDraftResourceId] = useState(restoredInput?.draftResourceId ?? "");
   const [draftStartDate, setDraftStartDate] = useState<Date | null>(() =>
     parseRestoredDate(restoredInput?.draftStartDate, todayRef.current),
@@ -322,12 +319,6 @@ export default function PeriodPlanningPanel({
     if (!currentRange) return false;
     return parseDateKey(currentRange.endDate).getTime() >= parseDateKey(currentRange.startDate).getTime();
   }, [currentRange]);
-  const currentRangeKey = currentRange
-    ? `${currentRange.kind}:${currentRange.id}:${currentRange.startDate}:${currentRange.endDate}`
-    : "";
-  const noAbsencesConfirmed = Boolean(
-    currentRangeKey && noAbsencesConfirmedRangeKey === currentRangeKey,
-  );
   const relevantAvailabilityDrafts = useMemo(
     () => currentRange
       ? availabilityDrafts.filter(
@@ -421,7 +412,6 @@ export default function PeriodPlanningPanel({
       endDate: currentRange.endDate,
       expectedProjectRevision: projectRevision,
       activeBlockLimitPerResource: draftActiveBlockLimit,
-      absenceInputConfirmed: noAbsencesConfirmed || relevantAvailabilityDrafts.length > 0,
       availabilityDrafts: relevantAvailabilityDrafts,
       budgetRows,
     };
@@ -430,7 +420,6 @@ export default function PeriodPlanningPanel({
     currentRange,
     draftActiveBlockLimit,
     kind,
-    noAbsencesConfirmed,
     projectRevision,
     rangeIsValid,
     relevantAvailabilityDrafts,
@@ -620,8 +609,6 @@ export default function PeriodPlanningPanel({
         budgetSource,
         freezeMode,
         availabilityDrafts,
-        noAbsencesConfirmed,
-        noAbsencesConfirmedRangeKey,
         draftResourceId,
         draftStartDate: draftStartDate ? formatDateKey(draftStartDate) : null,
         draftEndDate: draftEndDate ? formatDateKey(draftEndDate) : null,
@@ -658,8 +645,6 @@ export default function PeriodPlanningPanel({
     draftType,
     freezeMode,
     kind,
-    noAbsencesConfirmed,
-    noAbsencesConfirmedRangeKey,
     preview,
     previewDialogOpen,
     previewFingerprint,
@@ -768,7 +753,6 @@ export default function PeriodPlanningPanel({
         description: `${typeLabel}: ${getResourceLabel(resource, draftResourceId)}`,
       },
     ]);
-    setNoAbsencesConfirmedRangeKey("");
     setErrorMessage(null);
     setNoticeMessage(null);
     setPreview(null);
@@ -1475,19 +1459,11 @@ export default function PeriodPlanningPanel({
               </tbody>
             </table>
           </div>
-          <label className="flex min-h-9 items-center gap-2 rounded border border-brand-gray/60 bg-surface-muted/40 px-3 text-[10px] text-brand-black/70">
-            <input
-              type="checkbox"
-              checked={noAbsencesConfirmed}
-              onChange={(event) => setNoAbsencesConfirmedRangeKey(event.target.checked ? currentRangeKey : "")}
-              disabled={relevantAvailabilityDrafts.length > 0 || disabled || !currentRangeKey}
-              className="h-4 w-4 accent-brand-yellow"
-              data-testid="period-planning-no-absences"
-            />
+          <div className="rounded border border-brand-gray/60 bg-surface-muted/40 px-3 py-2 text-[10px] text-brand-black/70">
             {relevantAvailabilityDrafts.length > 0
               ? `Указано отсутствий в выбранном периоде: ${relevantAvailabilityDrafts.length}`
-              : "Подтверждаю: в выбранном периоде отпусков и больничных нет"}
-          </label>
+              : "В выбранном периоде отсутствий нет."}
+          </div>
         </div>
       </div>
 

@@ -68,7 +68,7 @@
 ## Пользовательские возможности
 
 1. Выбрать неделю, цикл, квартал или произвольный диапазон, не меняя текущую модель отчётных периодов.
-2. В общей форме указать WIP, отпуска и больничные сотрудников, а при необходимости — лимит бюджета; для отсутствий явно заполнить данные или отметить, что их нет.
+2. В общей форме указать WIP, отпуска и больничные сотрудников, а при необходимости — лимит бюджета; пустой список отсутствий означает, что в выбранном периоде их нет.
 3. Запросить фиксацию последнего сохранённого состояния Gantt отдельным действием рядом с «Построить preview» внизу этой формы.
 4. Без повторного выбора или отдельного подтверждения периода и дат увидеть статус готовности, блокеры, число задач к завершению, число задач с работой в периоде, суммарные часы и раскладку по сотрудникам.
 5. Увидеть блокеры для задач в дни отсутствия и превышения заданного бюджета, а также предупреждения WIP, несохранённых изменений, пустого обещания, задач без исполнителя или без плановых часов.
@@ -80,7 +80,7 @@
 ### Основной сценарий
 
 1. PM вручную расставляет задачи, исполнителей и часы в Gantt и дожидается сохранения проекта.
-2. В «Планировании» PM выбирает отчётный период, задаёт WIP, вводит отпуска и больничные или явно отмечает их отсутствие, при необходимости задаёт бюджет.
+2. В «Планировании» PM выбирает отчётный период, задаёт WIP, вводит известные отпуска и больничные, при необходимости задаёт бюджет; отдельного подтверждения пустого списка нет.
 3. Внизу общей формы PM нажимает «Зафиксировать ручной план» рядом с «Построить preview».
 4. Продукт без повторного выбора периода читает точную серверную ревизию, проверяет задачи против ограничений и показывает readonly-результат: блокеры, предупреждения, обязательства по задачам, плановые часы и сотрудников.
 5. Если блокеры есть, фиксация недоступна: PM возвращается к Gantt или ограничениям, исправляет конфликт и повторяет проверку.
@@ -97,7 +97,7 @@
 | Есть часы без исполнителя или задачи без часов | Сводка показывает предупреждение и раскрываемые строки | PM осознанно исправляет данные либо подтверждает только допустимый согласованный случай |
 | Задача назначена на день отпуска или больничного исполнителя | Проверка показывает сотрудника, задачу и конфликтующий день как блокер | Фиксация недоступна до переноса задачи или изменения данных отсутствия |
 | Плановая стоимость превышает заданный PM бюджет | Проверка показывает превышение как блокер | Фиксация недоступна до изменения плана или бюджета; если лимит не задан, бюджетный блокер не применяется |
-| PM не заполнил раздел отсутствий и не отметил, что их нет | Проверка просит завершить ввод ограничений | Неполный план не фиксируется |
+| В выбранном периоде нет введённых отсутствий | Пустой список трактуется как отсутствие отпусков и больничных | Дополнительный checkbox или blocker не показывается |
 | Для периода уже есть основная версия | Подтверждение явно показывает, что основная версия будет заменена | Новая версия становится основной; старая остаётся в истории и доступна для аудита |
 | Повторный клик или сетевой retry | Операция использует idempotency key и точную revision/hash-проверку | Не возникает двух одинаковых версий |
 | Период произвольный | Ручная фиксация и KPI используют устойчивый ключ exact range | Автоматический планировщик не расширяется и не меняет своё поведение в этой версии |
@@ -124,7 +124,7 @@
 - Действие «Зафиксировать ручной план» внизу общей формы рядом с «Построить preview».
 - Повторный выбор или отдельное подтверждение периода/дат отсутствует; проверка использует уже выбранный scope формы.
 - Ручная проверка учитывает введённые PM WIP, отпуска, больничные и бюджет, когда лимит бюджета задан.
-- Конфликт задачи с отсутствием, незавершённый ввод отсутствий и превышение заданного бюджета блокируют запись; предупреждения WIP остаются видимыми.
+- Конфликт задачи с введённым отсутствием и превышение заданного бюджета блокируют запись; пустой список означает отсутствие отпусков/больничных, предупреждения WIP остаются видимыми.
 - Автоматическое имя вида `Ручной план · <период> · <даты>`; комментарий PM необязателен.
 - Единая неизменяемая сущность PM-плана и единый comparator для ручного и автоматического способов.
 - Неделя, цикл, квартал и произвольный диапазон для ручной фиксации и чтения KPI.
@@ -207,8 +207,8 @@
 - **Статус:** согласовано; реализация разрешена
 - **Источник решения:** точный implementation prompt владельца от 2026-08-18, сформированный из `/gant/design-review/manual-pm-plan/`
 - **Согласовано в:** текущем managed worktree `/Users/constantine.ivshin/.codex/worktrees/20260818-091745-2613/gantt-bb-plan-kpi`
-- **Зафиксированные решения владельца:** два действия внизу формы; blocker-first сводка и таблица сотрудников; период и даты не подтверждаются повторно; ручной план проверяется по WIP, введённым отпускам/больничным и заданному бюджету; блокеры запрещают запись; scope — week/cycle/quarter/custom, без года.
-- **Оставшийся продуктовый scope:** выбранные решения реализованы полностью. Существующая формула KPI периода по-прежнему требует ранее утверждённый корректный план всего проекта; автоматическое создание такого плана ручной кнопкой не входило в review и остаётся отдельной продуктовой развилкой.
+- **Зафиксированные решения владельца:** два действия внизу формы; blocker-first сводка и таблица сотрудников; период и даты не подтверждаются повторно; ручной план проверяется по WIP, введённым отпускам/больничным и заданному бюджету; пустой список отсутствий принимается без checkbox; блокеры запрещают запись; scope — week/cycle/quarter/custom, без года.
+- **Корректировка владельца по runtime от 2026-08-18:** первая успешная ручная фиксация должна сразу давать рабочий KPI. Если корректной project-основы ещё нет, действие атомарно создаёт её из того же immutable snapshot и baseline; существующую project correct assignment не заменяет. Опубликованный `period_plan_versions` остаётся отчётом команды и не подменяет PM KPI lifecycle.
 
 Согласование фиксирует проблему, JTBD, Job Stories, пользовательские возможности, сценарии, scope, критерии и метрики. После него агент сам готовит и оркестрирует технические задачи без отдельного согласования технических спецификаций. Повторное продуктовое согласование требуется только при material drift или новом продуктовом компромиссе.
 
@@ -224,7 +224,7 @@
 - [x] Релевантные deterministic checks прошли.
 - [x] Для UI выполнен реальный browser oracle на desktop и 390 px.
 - [x] Автоматический replan, история версий и KPI-контракты не получили регрессий.
-- [x] Отклонения от выбранного scope отсутствуют; существующий prerequisite project-plan и несвязанный PR-smoke baseline предъявлены как ограничения.
+- [x] Отклонения от выбранного scope отсутствуют; недостающая project-основа создаётся в том же lifecycle без изменения KPI-формулы, несвязанный PR-smoke baseline предъявлен отдельно.
 
 ### Декомпозиция
 
@@ -257,32 +257,34 @@
 ### Выполненные задачи
 
 - В существующей форме планирования добавлено отдельное действие «Зафиксировать ручной план» рядом с автоматическим Preview; оба пути используют один выбранный период и одни введённые WIP, отсутствия и бюджет.
-- Backend строит readonly-проверку только из сохранённой server revision. Блокеры отсутствий, незавершённого ввода отсутствий, превышения положительного бюджета и пустого task commitment запрещают запись; WIP остаётся предупреждением.
-- Валидное подтверждение атомарно и идемпотентно создаёт baseline, `approved` PM-версию и active correct assignment в существующем `pm_plan_versions` lifecycle. Предыдущая correct assignment сохраняется в истории.
+- Backend строит readonly-проверку только из сохранённой server revision. Блокеры реальных конфликтов с введёнными отсутствиями, превышения положительного бюджета и пустого task commitment запрещают запись; пустой список отсутствий принимается без дополнительного подтверждения, WIP остаётся предупреждением.
+- Валидное подтверждение атомарно и идемпотентно создаёт baseline, period `approved/correct` PM-версию и, только если её ещё нет, project `approved/correct` основу на том же baseline. Существующая project correct assignment не заменяется, предыдущая period assignment сохраняется в истории.
 - В manifest версии сохраняются exact range, source revision, validation hash, введённые ограничения, четыре показателя, строки сотрудников и предупреждения; отдельная сущность или формула KPI не добавлялась.
 - KPI получил те же scope, что настроены в планировании: week, cycle, quarter и custom exact dates. Год по решению владельца не добавлялся.
 - Диалог показывает blocker-first результат, четыре показателя и таблицу `сотрудник / задачи / часы`, не повторяет выбор периода, работает с клавиатуры и возвращает focus на точное исходное действие.
-- Автоматический replan, исторический fact ledger, формулы KPI, production и пользовательские проекты не менялись. Task-scoped QA-проект удалён после browser oracle.
+- KPI-панель при каждом открытии Analytics перечитывает project KPI с сервера, поэтому утверждённая вручную основа видна без отдельного нажатия «Обновить KPI» даже при фиксации из размонтированной вкладки.
+- Автоматический replan, исторический fact ledger, формулы KPI, production и пользовательские проекты не менялись. Три task-scoped QA-проекта удалены после browser oracle с read-back `404`.
 
 ### QA реализации
 
 | Проверка | Результат | Evidence |
 | --- | --- | --- |
-| Backend contract suite | PASS: 25/25 | `node --test backend/tests/contracts/manual-pm-plan.test.mjs backend/tests/contracts/pm-plan-versions.test.mjs backend/tests/contracts/period-replans.test.mjs` |
-| Frontend targeted + storage + KPI | PASS: 18/18 | `npm run task:test -- --run src/lib/period-planning/draftStorage.test.ts src/app/_components/ManualPmPlanDialog.test.tsx src/app/_components/PmKpiPanel.presentation.test.ts` |
+| Backend contract suite | PASS: 29/29, 3 suites | `node --test backend/tests/contracts/manual-pm-plan.test.mjs backend/tests/contracts/pm-plan-versions.test.mjs backend/tests/contracts/period-replans.test.mjs` |
+| Frontend targeted + storage + KPI | PASS: 17/17, 3 files | `npm run task:test -- --run src/lib/period-planning/draftStorage.test.ts src/app/_components/ManualPmPlanDialog.test.tsx src/app/_components/PmKpiPanel.presentation.test.ts` |
 | Typecheck + targeted lint | PASS, 0 ошибок и предупреждений | `npm run typecheck`; `npx eslint` по затронутым UI/API seam |
-| Full deterministic gate | PASS после adversarial review | `npm run qa:agent`: lint, typecheck, 223 test-файла + 2 skipped, 1343 passed + 4 skipped, production build; generatedAt `2026-08-18T08:56:29.883Z` |
-| Browser oracle desktop | PASS: period-specific absence declaration, blocker-first disabled state, ready state `2` задачи / `7` ч / `1` сотрудник, WIP warning, immutable success, KPI `2/—` и exact manual source | `http://localhost:3102/gant/p/codex-qa-manual-final-20260818-0902/?tab=planning`; QA-проект после проверки удалён |
-| Browser oracle 390 px | PASS: dialog `390px` внутри viewport, page overflow `0`; focus trap, Escape, initial/return focus, видимое focus ring; custom KPI date controls видимы, Analytics overflow `0`; console errors `0` | task preview, viewport `390×844` |
-| Authoritative API/SQLite read-back | PASS: project revision до/после фиксации `4`; версия `approved`, `isCorrect=true`, immutable; manifest source revision `4`, WIP `1`, budget rows/checks и summary сохранены; KPI task source — ручная версия, `tasks.plan=2`, `plannedHours=7` | task preview backend `http://localhost:4102/api`; forged named-range отклонён `400`, budget overflow вернул blocker; QA-проект удалён и `remains=false` |
+| Full deterministic gate | PASS после финального browser bugfix | `npm run qa:agent`: lint, typecheck, 223 test-файла + 2 skipped, 1342 passed + 4 skipped, production build с 23 маршрутами; generatedAt `2026-08-18T13:10:12.928Z` |
+| Browser oracle MBA RUS, desktop | PASS read-only: checkbox и range-alert отсутствуют; preview показывает `План готов к фиксации`, `118` задач к завершению, `120` в работе, `85,72` ч, `8` сотрудников; approve enabled; запись не выполнялась; overflow `0` | `http://localhost:3102/gant/p/project-1785321373650-1145a/`, viewport `1336×1226` |
+| Browser oracle QA lifecycle | PASS: до фиксации «Корректный план не выбран», после одной фиксации без ручного refresh — project KPI `100%`, задачи `1/—`, плановая стоимость 1% `$80.00`, exact manual source | task preview; temporary `codex-qa-project-manual-kpi-final-1787058389`, после проверки удалён |
+| Browser oracle 390 px | PASS: dialog занимает ровно `390px`, KPI-карточки читаемы, page overflow `0`, console errors `0` | task preview, viewport `390×844` |
+| Authoritative API read-back | PASS: project и period PM-версии `approved/correct` ссылаются на один baseline, project manifest хранит source revision; `/api/pm-plans/kpi` возвращает `available=true` и ручной project source | task preview backend `http://localhost:4102/api`; все три QA-проекта удалены и на GET возвращают `404` |
 | Codex applicability check | PASS: обязательные правила не менялись; нового требования только в `.cursorrules` нет, eval impact покрыт существующими product-feature/interface-review specs | `AGENTS.md`, `.memory-bank/eval-specs/product-feature-planning.md`, `.memory-bank/eval-specs/interface-skills-routing.md` |
-| Общий PR smoke | PARTIAL: 26 PASS, 3 skipped, 1 несвязанный baseline failure | `project header keeps controls visible and ordered while resizing` дважды сравнивает один DOM-элемент дедлайна с самим собой; тест без diff относительно `origin/main` |
+| Общий PR smoke | PARTIAL: 26 PASS, 3 skipped, 1 несвязанный с owner-коррекцией failure | `project header keeps controls visible and ordered while resizing` дважды сравнивает один DOM-элемент дедлайна с самим собой; test-файл не менялся относительно baseline текущей коррекции `714075652117` |
 
 ### QA blocker вне scope
 
 - **Class:** `baseline_debt` / дефект test oracle в `tests/e2e/pr-smoke.spec.ts`.
 - **Fingerprint:** `project-header-self-overlap-deadline` — `first` и `second` имеют полностью одинаковые координаты и label `Дедлайн:19.08.2026`.
-- **Подтверждение:** полный smoke и отдельный узкий rerun воспроизвели один fingerprint; `git diff origin/main -- tests/e2e/pr-smoke.spec.ts` пуст.
+- **Подтверждение:** полный smoke и отдельный узкий rerun воспроизвели один fingerprint; `git diff 714075652117 -- tests/e2e/pr-smoke.spec.ts` пуст. От свежего `origin/main` test-файл отличается более ранней историей этой task-ветки, поэтому main-parity не заявляется.
 - **Решение в этой задаче:** не исправлять несвязанный QA-код без отдельного scope. Он не блокирует targeted browser oracle ручного плана, но общий PR smoke нельзя честно назвать полностью зелёным.
 
 ### Проверка основного плана
@@ -296,7 +298,7 @@
 
 ### Оставшиеся ограничения
 
-- KPI выбранного периода использует ручную корректную period-версию, но для общей трудоёмкости по существующей формуле также требует ранее назначенный корректный project-plan. В browser oracle prerequisite был создан заранее; автоматическое создание второй версии либо новый blocker потребовали бы отдельного design-review.
+- KPI выбранного периода использует ручную корректную period-версию и project-основу. Если project correct plan отсутствует, первая ручная фиксация создаёт его атомарно из того же immutable baseline; уже существующая project-версия сохраняется.
 - `custom` читается KPI по exact date key, но существующая governance-панель не умеет сфокусировать custom-версию через «Открыть версию задач». Добавление нового selector/control не входило в выбранный review.
 - Общий PR smoke остаётся частичным из-за несвязанного baseline-дефекта ниже; targeted browser oracle и полный `qa:agent` зелёные.
 
@@ -310,10 +312,10 @@
 
 ### Проверка и остановка
 
-- Backend contracts: `26/26 PASS`, включая week/cycle/quarter legacy shift, `/api` + `/gant/api`, server-derived summary, `absence_input`, forged preview/approve и доказательство отсутствия созданной версии.
+- Backend contracts: `29/29 PASS` в объединённом lifecycle-наборе, включая week/cycle/quarter legacy shift, `/api` + `/gant/api`, server-derived summary, пустой список отсутствий без искусственного blocker, forged preview/approve и доказательство отсутствия созданной версии.
 - MBA API read-back: revision `9`, HTTP `200`, range `19–25.08.2026`, `118` задач к завершению, `120` задач в работе, `85,72` ч, `8` сотрудников; forged range сохранил `400 MANUAL_PM_PLAN_INVALID_REQUEST`.
 - Browser oracle `http://localhost:3102/gant/p/project-1785321373650-1145a/`: desktop и `390×844` PASS; прежний range-alert исчез, blocker-first dialog открыт, approve disabled, page overflow `0`, console errors `0`; запись версии не выполнялась.
-- `npm run qa:agent`: lint/typecheck PASS; один полный прогон дал `1343/1343` tests PASS, отдельный production build PASS. Единый итоговый `qa:agent=PASS` не получен: при full corpus несвязанные Git/performance fixtures периодически превышают жёсткие временные пороги, хотя каждый упавший файл проходит изолированно. Класс остановки — `retryable_flake` / baseline QA contention; безопасный следующий шаг — повторить полный gate на свободном хосте без изменения тестовых порогов.
+- Финальный `npm run qa:agent` полностью PASS: lint, typecheck, `1342` tests passed (`4` skipped), production build с `23` маршрутами; machine summary generatedAt `2026-08-18T13:10:12.928Z`.
 
 ### Изменённые файлы bugfix
 
@@ -321,25 +323,15 @@
 - `backend/tests/contracts/manual-pm-plan.test.mjs`
 - `plans/2026-08-18-0931-ruchnaya-fiksatsiya-plana-kpi.md`
 
-Изменённые файлы:
+Изменённые файлы текущей owner-коррекции:
 - `plans/2026-08-18-0931-ruchnaya-fiksatsiya-plana-kpi.md`
 - `backend/src/manualPmPlan.js`
 - `backend/src/db.js`
-- `backend/src/routes/pmPlans.js`
 - `backend/tests/contracts/manual-pm-plan.test.mjs`
-- `src/app/_components/ManualPmPlanDialog.tsx`
 - `src/app/_components/ManualPmPlanDialog.test.tsx`
 - `src/app/_components/PeriodPlanningPanel.tsx`
 - `src/app/_components/PmKpiPanel.tsx`
 - `src/app/_components/PmKpiPanel.presentation.test.ts`
-- `src/app/_components/PmPlanGovernancePanel.tsx`
-- `src/lib/api.ts`
 - `src/lib/types.ts`
 - `src/lib/period-planning/draftStorage.ts`
 - `src/lib/period-planning/draftStorage.test.ts`
-- `vitest.config.ts`
-- `src/lib/design-review/manualPmPlanReview.ts`
-- `src/lib/design-review/manualPmPlanReview.test.ts`
-- `src/app/design-review/manual-pm-plan/page.tsx`
-- `src/app/design-review/manual-pm-plan/page.test.ts`
-- `Docs/triz-usage-log.md` (автоматическая trigger/applied evidence; operational artifact)

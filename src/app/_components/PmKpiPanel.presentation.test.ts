@@ -20,6 +20,9 @@ describe("PmKpiPanel presentation", () => {
     expect(source).toContain("const requestId = ++refreshRequestRef.current");
     expect(source).toContain("if (requestId === refreshRequestRef.current) setResult(nextResult)");
     expect(source).toContain('if (scopeKind !== "project") setResult(null)');
+    expect(source).toContain("const refreshProjectRef = useRef(onRefreshProject)");
+    expect(source).toContain('if (scopeKind !== "project" || stale) return');
+    expect(source).toContain("void refreshProjectRef.current()");
     expect(source).not.toContain("UTC+3");
   });
 });

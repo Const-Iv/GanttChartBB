@@ -163,7 +163,6 @@ const normalizeManualPmPlanInput = (input, snapshot) => {
     expectedProjectRevision: Number(input?.expectedProjectRevision),
     range,
     activeBlockLimitPerResource,
-    absenceInputConfirmed: input?.absenceInputConfirmed === true,
     availabilityDrafts: normalizeAbsences(input?.availabilityDrafts, range, snapshot),
     budgetRows: normalizeBudgetRows(input?.budgetRows, range),
   };
@@ -191,14 +190,6 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision }) => 
   });
   const blockers = [];
   const warnings = [];
-
-  if (!normalized.absenceInputConfirmed && normalized.availabilityDrafts.length === 0) {
-    blockers.push(createBlocker(
-      "absence-input-incomplete",
-      "absence_input",
-      "Укажите отпуска и больничные для периода или подтвердите, что отсутствий нет."
-    ));
-  }
 
   const employeeByResourceId = new Map(
     periodPayload.employeeRows
@@ -304,7 +295,6 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision }) => 
     }));
   const constraints = {
     activeBlockLimitPerResource: normalized.activeBlockLimitPerResource,
-    absenceInputConfirmed: normalized.absenceInputConfirmed,
     availabilityDrafts: normalized.availabilityDrafts,
     budgetRows: normalized.budgetRows,
     budgetChecks,

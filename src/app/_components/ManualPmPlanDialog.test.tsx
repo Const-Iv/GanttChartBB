@@ -22,7 +22,6 @@ const createReview = (ready: boolean): ManualPmPlanReview => ({
   },
   constraints: {
     activeBlockLimitPerResource: 1,
-    absenceInputConfirmed: true,
     availabilityDrafts: [],
     budgetRows: [],
     budgetChecks: [],
@@ -138,15 +137,16 @@ describe("ManualPmPlanDialog", () => {
     expect(source).toContain("if (!dialog?.contains(activeElement))");
   });
 
-  it("binds the no-absence declaration and submitted drafts to the exact range", () => {
+  it("treats an empty range-specific absence list as complete without a checkbox", () => {
     const source = fs.readFileSync(
       path.join(process.cwd(), "src/app/_components/PeriodPlanningPanel.tsx"),
       "utf8",
     );
 
-    expect(source).toContain("noAbsencesConfirmedRangeKey === currentRangeKey");
     expect(source).toContain("draft.endDate >= currentRange.startDate && draft.startDate <= currentRange.endDate");
     expect(source).toContain("availabilityDrafts: relevantAvailabilityDrafts");
-    expect(source).toContain('setNoAbsencesConfirmedRangeKey(event.target.checked ? currentRangeKey : "")');
+    expect(source).not.toContain("absenceInputConfirmed");
+    expect(source).not.toContain('data-testid="period-planning-no-absences"');
   });
+
 });

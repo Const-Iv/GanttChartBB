@@ -2996,6 +2996,64 @@ const comparePeriodPlanCandidate = (input, projectId) => {
   };
 };
 
+const insertApprovedCorrectPmPlanVersion = ({
+  versionId,
+  projectId,
+  scopeKind,
+  scopeKey,
+  name,
+  baselineId,
+  rangeStart,
+  rangeEnd,
+  manifest,
+  reason,
+  createdAt,
+}) => {
+  const assignmentId = `${versionId}-correct`;
+  db.prepare(`
+    INSERT INTO pm_plan_versions (
+      id, project_id, scope_kind, scope_key, name, status, baseline_id,
+      range_start, range_end, manifest_json, reason, effective_from,
+      formula_version, created_at, approved_at, archived_at
+    ) VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, 'pm-kpi/v1', ?, ?, NULL)
+  `).run(
+    versionId,
+    projectId,
+    scopeKind,
+    scopeKey,
+    name,
+    baselineId,
+    normalizeDateString(rangeStart),
+    normalizeDateString(rangeEnd),
+    toJson(manifest, {}),
+    reason,
+    createdAt,
+    createdAt,
+    createdAt
+  );
+  db.prepare(`
+    UPDATE pm_plan_correct_assignments
+    SET replaced_at = ?
+    WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL
+  `).run(createdAt, projectId, scopeKind, scopeKey);
+  db.prepare(`
+    INSERT INTO pm_plan_correct_assignments (
+      id, project_id, scope_kind, scope_key, version_id, reason,
+      effective_from, selected_at, replaced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+  `).run(
+    assignmentId,
+    projectId,
+    scopeKind,
+    scopeKey,
+    versionId,
+    reason,
+    createdAt,
+    createdAt
+  );
+  return { versionId, baselineId, assignmentId, name, reason };
+};
+
 const insertApprovedCorrectPeriodPmPlan = ({
   id,
   projectId,
@@ -3014,7 +3072,6 @@ const insertApprovedCorrectPeriodPmPlan = ({
   if (!reason) throw new Error("Period plan approval reason is required.");
   const versionId = `${id}-pm-plan`;
   const baselineId = `${versionId}-baseline`;
-  const assignmentId = `${versionId}-correct`;
   const previousBaselineId = sourceBaselineId === undefined
     ? comparisonResult?.baseline?.baselineId || null
     : sourceBaselineId;
@@ -3046,48 +3103,20 @@ const insertApprovedCorrectPeriodPmPlan = ({
       state: snapshot,
     }, {})
   );
-  db.prepare(`
-    INSERT INTO pm_plan_versions (
-      id, project_id, scope_kind, scope_key, name, status, baseline_id,
-      range_start, range_end, manifest_json, reason, effective_from,
-      formula_version, created_at, approved_at, archived_at
-    ) VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, 'pm-kpi/v1', ?, ?, NULL)
-  `).run(
+
+  return insertApprovedCorrectPmPlanVersion({
     versionId,
     projectId,
-    scope.scopeKind,
-    scope.scopeKey,
+    scopeKind: scope.scopeKind,
+    scopeKey: scope.scopeKey,
     name,
     baselineId,
-    normalizeDateString(range.startDate),
-    normalizeDateString(range.endDate),
-    toJson(manifest, {}),
+    rangeStart: range.startDate,
+    rangeEnd: range.endDate,
+    manifest,
     reason,
     createdAt,
-    createdAt,
-    createdAt
-  );
-  db.prepare(`
-    UPDATE pm_plan_correct_assignments
-    SET replaced_at = ?
-    WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL
-  `).run(createdAt, projectId, scope.scopeKind, scope.scopeKey);
-  db.prepare(`
-    INSERT INTO pm_plan_correct_assignments (
-      id, project_id, scope_kind, scope_key, version_id, reason,
-      effective_from, selected_at, replaced_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
-  `).run(
-    assignmentId,
-    projectId,
-    scope.scopeKind,
-    scope.scopeKey,
-    versionId,
-    reason,
-    createdAt,
-    createdAt
-  );
-  return { versionId, baselineId, assignmentId, name, reason };
+  });
 };
 
 const createManualPmPlanError = (code, message) => {
@@ -3210,10 +3239,15 @@ const commitManualPmPlan = (input, projectId) => {
       review.range.kind,
       review.range.id
     );
+    const existingProjectCorrect = resolveCorrectPmPlanVersion(
+      resolvedProjectId,
+      "project",
+      "project"
+    );
     const createdAt = new Date().toISOString();
     const name = `Ручной план · ${review.range.label} · ${review.range.startDate}—${review.range.endDate}`;
     const reason = "Ручная фиксация сохранённого Gantt после проверки ограничений";
-    insertApprovedCorrectPeriodPmPlan({
+    const periodPlan = insertApprovedCorrectPeriodPmPlan({
       id: operationId,
       projectId: resolvedProjectId,
       snapshot,
@@ -3230,6 +3264,32 @@ const commitManualPmPlan = (input, projectId) => {
       manifestInput: review.manifest,
       sourceBaselineId: previousCorrect?.baselineId || null,
     });
+    if (!existingProjectCorrect) {
+      insertApprovedCorrectPmPlanVersion({
+        versionId: `${operationId}-project-pm-plan`,
+        projectId: resolvedProjectId,
+        scopeKind: "project",
+        scopeKey: "project",
+        name: `Ручная основа проекта · ${String(snapshot.projectName || "Проект").trim() || "Проект"}`,
+        baselineId: periodPlan.baselineId,
+        rangeStart: null,
+        rangeEnd: null,
+        manifest: {
+          ...buildPmPlanManifest({
+            snapshot,
+            scopeKind: "project",
+            scopeKey: "project",
+            rangeStart: null,
+            rangeEnd: null,
+          }),
+          manualCapture: {
+            sourceProjectRevision: review.sourceProjectRevision,
+          },
+        },
+        reason,
+        createdAt,
+      });
+    }
     return {
       item: loadPmPlanVersion(versionId, resolvedProjectId),
       review: toPublicManualPmPlanReview(review),

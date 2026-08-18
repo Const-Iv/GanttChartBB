@@ -194,8 +194,6 @@ const createDraft = () =>
           description: "Отпуск: Ekaterina Krugliak",
         } satisfies PeriodPlanningAvailabilityDraft,
       ],
-      noAbsencesConfirmed: false,
-      noAbsencesConfirmedRangeKey: "",
       draftResourceId: "res-1",
       draftStartDate: "2026-08-11",
       draftEndDate: "2026-08-12",
@@ -428,18 +426,7 @@ describe("period planning draft storage", () => {
     }, draft.projectId)).toBeNull();
   });
 
-  it("restores legacy drafts without an absence declaration as unconfirmed", () => {
-    const draft = createDraft();
-    const legacyInput = { ...draft.input };
-    Reflect.deleteProperty(legacyInput, "noAbsencesConfirmed");
-
-    expect(normalizePeriodPlanningDraft({
-      ...draft,
-      input: legacyInput,
-    }, draft.projectId)?.input.noAbsencesConfirmed).toBe(false);
-  });
-
-  it("keeps a no-absence declaration bound to its exact range", () => {
+  it("drops legacy no-absence declaration fields while preserving the draft", () => {
     const draft = createDraft();
     const normalized = normalizePeriodPlanningDraft({
       ...draft,
@@ -450,10 +437,9 @@ describe("period planning draft storage", () => {
       },
     }, draft.projectId);
 
-    expect(normalized?.input.noAbsencesConfirmed).toBe(true);
-    expect(normalized?.input.noAbsencesConfirmedRangeKey).toBe(
-      "cycle:cycle-1:2026-08-11:2026-08-17",
-    );
+    expect(normalized).not.toBeNull();
+    expect(normalized?.input).not.toHaveProperty("noAbsencesConfirmed");
+    expect(normalized?.input).not.toHaveProperty("noAbsencesConfirmedRangeKey");
   });
 
   it("accepts restored Preview only when revision and every canonical hash still match", () => {
