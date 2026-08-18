@@ -115,6 +115,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1194,6 +1195,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1202,6 +1204,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-18
+  - Task: Сделать preview и сохранение импорта Time Doctor наблюдаемыми и правдивыми для каждой исходной строки.
+  - Decision: Source-row decisions/receipts сохранены 1:1, effect summary показывает incoming/current/result/delta, progress forecast использует canonical rollup, а ставки нормализуются до одной записи сотрудника на календарный день до persistence; canonical-schedule diagnostics теперь проверяет только актуальный завершённый расчёт.
+  - Impact: Isolated browser apply/reload подтверждает 28/28 receipts и exact seconds parity, legacy rate roundtrip сохраняет одну дневную ставку, ложный `mismatchCount: 18` исчез без отключения диагностики реальных schedule defects.
+  - Follow-up: Реальный canonical mismatch должен оставаться dev-warning с reason/task samples; production/shared SQLite и пользовательские данные не затрагивались.
 
 - 2026-08-18
   - Task: Устранить `ENOBUFS` в merge forecast finish-конвейера на больших конфликтующих файлах.

@@ -33762,6 +33762,44 @@
 - changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/lib/projectPlanningPolicy.js, backend/src/lib/resourceRateNormalization.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-resource-rate-day-policy.test.mjs, backend/tests/contracts/project-planning-policy.test.mjs, backend/tests/contracts/resource-rate-normalization.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx, src/app/_components/TimeDoctorImportDecisionTable.test.ts, src/app/_components/TimeDoctorImportDecisionTable.tsx, src/app/_components/TimeDoctorProgressForecastPanel.test.ts, src/app/_components/TimeDoctorProgressForecastPanel.tsx, src/app/design-review/time-doctor-import-truthful-preview/page.test.ts, src/app/design-review/time-doctor-import-truthful-preview/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/design-review/timeDoctorImportTruthfulReview.test.ts, src/lib/design-review/timeDoctorImportTruthfulReview.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorProgressForecast.test.ts, src/lib/import/timeDoctorProgressForecast.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, src/lib/resourceRateNormalization.test.ts, src/lib/resourceRateNormalization.ts, src/lib/schedule/taskCanonical.test.ts, src/lib/schedule/taskCanonical.ts, tests/e2e/pr-smoke.spec.ts
 - push_status: ok
 
+### TASK_CONFLICT_PREPARED — 2026-08-18 18:52:36
+- main_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- task_sha: 0a712f330d1f2ec7b6f5fa242387c04e5876c736
+- conflict_files: backend/tests/contracts/project-planning-policy.test.mjs, src/app/page.tsx
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-08-18 18:52:36
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20260818-092343-7ea1-bagi-importa
+- merge_commit_sha: -
+- reason: Конфликты backend/tests/contracts/project-planning-policy.test.mjs, src/app/page.tsx подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #11 — 2026-08-18 18:56:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-08-18 18:56:15
+- original_task_sha: 0a712f330d1f2ec7b6f5fa242387c04e5876c736
+- resolved_task_sha: d407d5ab71c3098357ce7bd0e5963ec0c92d3da0
+- merged_main_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-08-18 18:56:21
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-092343-7ea1-bagi-importa
+- merge_commit_sha: aa972064311401535c169a6240bd9149028ddf10
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-092343-7ea1 -->
 
 ## Task 20260818-093225-37c2 — admin
@@ -34317,6 +34355,15 @@
 - status: SUCCESS
 - source_branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
 - merge_commit_sha: fff267b3c2a9c11760d154a562a0db0d51292c31
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-18 18:51:39
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- autocommit_applied: true
+- autocommit_sha: a424c150bdb7f3867d3c42c00273582708259a87
 - reason: -
 - resume_command: -
 
