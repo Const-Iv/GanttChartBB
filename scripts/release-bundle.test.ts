@@ -217,6 +217,25 @@ describe("release-bundle core", () => {
     expect(() => buildFrontendTreeManifest(root)).toThrow(/symlink/i);
   });
 
+  it("orders the full frontend path list exactly like the production global bytewise sort", () => {
+    const root = createTempRoot();
+    fs.mkdirSync(path.join(root, "404"));
+    fs.writeFileSync(path.join(root, "404.html"), "root");
+    fs.writeFileSync(path.join(root, "404", "index.html"), "nested");
+    fs.writeFileSync(path.join(root, "\uE000.html"), "high-bmp");
+    fs.writeFileSync(path.join(root, "\u{10000}.html"), "supplementary");
+
+    const manifest = buildFrontendTreeManifest(root);
+
+    expect(manifest.files.map((entry) => entry.path)).toEqual([
+      "404.html",
+      "404/index.html",
+      "\uE000.html",
+      "\u{10000}.html",
+    ]);
+    expect(manifest.treeSha256).toBe(sha256Value(manifest.files));
+  });
+
   it("stages frontend into an immutable versioned directory with tree parity", () => {
     const root = createTempRoot();
     const source = path.join(root, "out");

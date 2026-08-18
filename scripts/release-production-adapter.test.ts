@@ -581,8 +581,95 @@ describe("release production adapter command safety", () => {
     const snapshot = `/srv/gant/rollback/releases/${releaseId}/runtime/docker-compose.prod.yml`;
     expect(command).toContain(`test -f '${snapshot}'`);
     expect(command).toContain(`sha256sum '${snapshot}'`);
+    expect(command).toContain("--project-directory '/srv/gant/backend/backend'");
     expect(command).toContain(`-f '${snapshot}' stop gantt-bb-backend`);
     expect(command).not.toContain("-f 'docker-compose.prod.yml' stop");
+  });
+
+  it("keeps sealed compose project-directory semantics when activating rollback code", () => {
+    const { runtime, commands } = makeRuntime();
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+    const manifest = makeReleaseManifest();
+
+    adapter.activateBackend({
+      imageRef: manifest.previous.backendImageRef,
+      imageId: manifest.previous.backendImageId,
+      revision: manifest.previous.backendRevision,
+      runtime: manifest.runtime,
+      releaseId: manifest.releaseId,
+    });
+
+    const command = commands.at(-1)?.remoteCommand ?? "";
+    expect(command).toContain("--project-directory '/srv/gant/backend/backend'");
+    expect(command).toContain(`-f '/srv/gant/rollback/releases/${releaseId}/runtime/docker-compose.prod.yml' up -d --no-build`);
+  });
+
+  it("uses the sealed target tooling image for DB evidence after legacy code recovery", () => {
+    const { runtime, commands } = makeRuntime();
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: {
+        ...adapterConfig,
+        backendHealthUrl: "http://127.0.0.1:4000/api/health",
+        frontendHealthUrl: "http://127.0.0.1/gant/",
+      },
+    });
+    const manifest = makeReleaseManifest();
+
+    adapter.readBack({ manifest, preview: { previewSha256: "5".repeat(64) } });
+
+    const evidenceCommand = commands.find((entry) => entry.remoteCommand.includes("'evidence'"))?.remoteCommand ?? "";
+    const identityCommand = commands.find((entry) => (
+      entry.remoteCommand.includes("task_image=")
+      && entry.remoteCommand.includes("imageId")
+    ))?.remoteCommand ?? "";
+    expect(identityCommand).toContain(manifest.target.backendImageRef);
+    expect(identityCommand).toContain("org.opencontainers.image.revision");
+    expect(evidenceCommand).toContain(manifest.target.backendImageId);
+    expect(evidenceCommand).not.toContain(manifest.target.backendImageRef);
+    expect(evidenceCommand).not.toContain(manifest.previous.backendImageRef);
+    expect(evidenceCommand).toContain(`${manifest.runtime.dataVolume}:/data:rw`);
+  });
+
+  it("blocks DB evidence before execution when sealed target tooling identity drifts", () => {
+    const commands: string[] = [];
+    const runtime = {
+      runRemote: vi.fn(({ remoteCommand }: { remoteCommand: string }) => {
+        commands.push(remoteCommand);
+        if (remoteCommand.includes("RELEASE_RUNTIME_INVENTORY")) {
+          return { status: 0, stdout: runtimeInventoryOutput, stderr: "" };
+        }
+        if (remoteCommand.includes("sort -z")) {
+          return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+        }
+        if (remoteCommand.includes("task_image=") && remoteCommand.includes("imageId")) {
+          return {
+            status: 0,
+            stdout: `imageId\tsha256:${"f".repeat(64)}\nrevision\t${"f".repeat(40)}\n`,
+            stderr: "",
+          };
+        }
+        if (remoteCommand.includes("'evidence'")) {
+          return { status: 0, stdout: `${JSON.stringify(dbEvidence)}\n`, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: {
+        ...adapterConfig,
+        backendHealthUrl: "http://127.0.0.1:4000/api/health",
+        frontendHealthUrl: "http://127.0.0.1/gant/",
+      },
+    });
+    const manifest = makeReleaseManifest();
+
+    expect(() => adapter.readBack({
+      manifest,
+      preview: { previewSha256: "5".repeat(64) },
+    })).toThrow(/tooling image identity drifted/i);
+    expect(commands.some((command) => command.includes("'evidence'"))).toBe(false);
   });
 
   it("frontend digest rejects symlinks and hashes a sorted exact tree", () => {
@@ -591,6 +678,18 @@ describe("release production adapter command safety", () => {
     expect(command).toContain("sort -z");
     expect(command).toContain("sha256sum");
     expect(command).not.toContain("rm ");
+  });
+
+  it("accepts production UTF-8 bytewise order across BMP and supplementary paths", () => {
+    const output = [
+      `${"a".repeat(64)}\t8\t\uE000.html`,
+      `${"b".repeat(64)}\t12\t\u{10000}.html`,
+    ].join("\0") + "\0";
+
+    expect(parseFrontendDigestOutput(output).files.map((entry) => entry.path)).toEqual([
+      "\uE000.html",
+      "\u{10000}.html",
+    ]);
   });
 
   it("frontend switch uses a temporary symlink and atomic rename", () => {

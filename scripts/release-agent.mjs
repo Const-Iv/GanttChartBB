@@ -137,6 +137,8 @@ const prepareReleasePoint = ({
     const inventory = adapter.inspectRuntime({
       releaseId,
       maintenanceImageRef: target.backendImageRef,
+      maintenanceImageId: target.backendImageId,
+      maintenanceRevision: target.gitSha,
     });
     if (inventory.frontendLegacy === true) {
       throw new Error(

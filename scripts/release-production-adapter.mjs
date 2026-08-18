@@ -6,6 +6,7 @@ import {
   assertManagedRelativePath,
   assertSafeEvidence,
   canonicalJson,
+  compareUtf8Bytes,
   sha256Text,
   sha256Value,
   redactSensitiveText,
@@ -115,6 +116,13 @@ const assertImmutableImageRef = (imageRef) => {
   return imageRef;
 };
 
+const assertImmutableImageSelector = (imageSelector) => {
+  if (typeof imageSelector === "string" && /^sha256:[0-9a-f]{64}$/.test(imageSelector)) {
+    return imageSelector;
+  }
+  return assertImmutableImageRef(imageSelector);
+};
+
 const assertLock = (lock) => {
   if (!lock || typeof lock !== "object") throw new Error("Production lock metadata is required.");
   for (const field of ["operationId", "command", "startedAt"]) {
@@ -183,7 +191,7 @@ const buildRemoteDbCliCommand = ({
   dataReadOnly = false,
   dbPath = "/data/gantt-bb.sqlite",
 }) => {
-  const immutableImageRef = assertImmutableImageRef(imageRef);
+  const immutableImageSelector = assertImmutableImageSelector(imageRef);
   const exactVolume = dataVolume === null || dataVolume === undefined
     ? null
     : assertSafeDockerName(dataVolume, "dataVolume");
@@ -212,7 +220,7 @@ const buildRemoteDbCliCommand = ({
     "-e DB_AUTO_MIGRATE=0",
     "-e DB_STRICT_SCHEMA=1",
     ...volumeArgs,
-    quoteShellValue(immutableImageRef),
+    quoteShellValue(immutableImageSelector),
     "src/db-cli.js",
     quoteShellValue(command),
     ...commandArgs.map((entry) => quoteShellValue(entry)),
@@ -455,7 +463,7 @@ const parseFrontendDigestOutput = (output) => {
       };
     });
   for (let index = 1; index < files.length; index += 1) {
-    if (files[index - 1].path >= files[index].path) {
+    if (compareUtf8Bytes(files[index - 1].path, files[index].path) >= 0) {
       throw new Error("Frontend digest records must be unique and sorted by relative path.");
     }
   }
@@ -540,7 +548,12 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     lockByOperation.delete(lock.operationId);
   };
 
-  const inspectRuntime = ({ releaseId, maintenanceImageRef = null }) => {
+  const inspectRuntime = ({
+    releaseId,
+    maintenanceImageRef = null,
+    maintenanceImageId = null,
+    maintenanceRevision = null,
+  }) => {
     assertReleaseId(releaseId);
     const raw = parseKeyValueOutput(
       runRemote(buildRuntimeInventoryCommand(resolved), false).stdout,
@@ -572,9 +585,44 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
         ?? resolved.maintenanceImageRef
         ?? backendImageRef,
     );
+    if ((maintenanceImageId === null) !== (maintenanceRevision === null)) {
+      throw new Error("Production DB tooling identity requires both image ID and OCI revision.");
+    }
+    if (maintenanceImageId !== null && maintenanceRevision !== null) {
+      if (!/^sha256:[0-9a-f]{64}$/.test(maintenanceImageId) || !/^[0-9a-f]{40}$/.test(maintenanceRevision)) {
+        throw new Error("Production DB tooling identity must be content-addressed and revision-bound.");
+      }
+      const toolingIdentityResult = runRemote(
+        [
+          "set -eu",
+          `task_image=${quoteShellValue(toolingImageRef)}`,
+          "printf 'imageId\\t%s\\n' \"$(sudo docker image inspect --format '{{.Id}}' \"$task_image\")\"",
+          "printf 'revision\\t%s\\n' \"$(sudo docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' \"$task_image\")\"",
+        ].join("; "),
+        false,
+        { allowFailure: true },
+      );
+      if (toolingIdentityResult.status !== undefined && toolingIdentityResult.status !== 0) {
+        throw new Error("Production DB tooling image is unavailable for sealed identity verification.");
+      }
+      const toolingIdentity = parseKeyValueOutput(
+        toolingIdentityResult.stdout,
+        "production DB tooling identity",
+      );
+      if (
+        toolingIdentity.imageId !== maintenanceImageId
+        || toolingIdentity.revision !== maintenanceRevision
+      ) {
+        throw new Error("Production DB tooling image identity drifted from the sealed release target.");
+      }
+    }
     const databaseEvidence = parseJsonLine(
       runRemote(
-        buildRemoteDbCliCommand({ imageRef: toolingImageRef, dataVolume, command: "evidence" }),
+        buildRemoteDbCliCommand({
+          imageRef: maintenanceImageId ?? toolingImageRef,
+          dataVolume,
+          command: "evidence",
+        }),
         false,
       ).stdout,
       "production DB evidence",
@@ -1257,6 +1305,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
         `test "$(sha256sum ${quoteShellValue(composeFile)} | cut -d ' ' -f 1)" = ${quoteShellValue(composeFileSha256)}`,
         `cd ${quoteShellValue(resolved.backendServicePath)}`,
         `sudo env GANTT_BB_BACKEND_IMAGE=${quoteShellValue(imageRef)} docker compose ` +
+          `--project-directory ${quoteShellValue(resolved.backendServicePath)} ` +
           `-p ${quoteShellValue(project)} -f ${quoteShellValue(composeFile)} stop gantt-bb-backend`,
       ].join("; "),
       true,
@@ -1349,7 +1398,13 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     return result;
   };
 
-  const activateBackend = ({ imageRef, imageId, revision, runtime: manifestRuntime, releaseId = null }) => {
+  const activateBackend = ({
+    imageRef,
+    imageId,
+    revision,
+    runtime: manifestRuntime,
+    releaseId = /** @type {string | null} */ (null),
+  }) => {
     const immutableImageRef = assertImmutableImageRef(imageRef);
     if (!/^sha256:[0-9a-f]{64}$/.test(imageId) || !/^[0-9a-f]{40}$/.test(revision)) {
       throw new Error("Backend activation requires exact revision and content-addressed image ID.");
@@ -1369,6 +1424,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
         : []),
       `cd ${quoteShellValue(resolved.backendServicePath)}`,
       `sudo env GANTT_BB_BACKEND_IMAGE=${quoteShellValue(immutableImageRef)} docker compose ` +
+        `--project-directory ${quoteShellValue(resolved.backendServicePath)} ` +
         `-p ${quoteShellValue(project)} -f ${quoteShellValue(composeFile)} up -d --no-build gantt-bb-backend`,
       `test "$(sudo docker inspect --format '{{.Config.Image}}' ${quoteShellValue(resolved.backendContainer)})" = ${quoteShellValue(immutableImageRef)}`,
       `test "$(sudo docker inspect --format '{{.Image}}' ${quoteShellValue(resolved.backendContainer)})" = ${quoteShellValue(imageId)}`,
@@ -1487,7 +1543,12 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
   };
 
   const readBack = ({ manifest, preview }) => {
-    const inventory = inspectRuntime({ releaseId: manifest.releaseId });
+    const inventory = inspectRuntime({
+      releaseId: manifest.releaseId,
+      maintenanceImageRef: manifest.target.backendImageRef,
+      maintenanceImageId: manifest.target.backendImageId,
+      maintenanceRevision: manifest.target.gitSha,
+    });
     const healthCommand = [
       "set -eu",
       `curl -fsS --max-time 20 ${quoteShellValue(config.backendHealthUrl)}`,
