@@ -111,10 +111,10 @@ const resolveNamedRange = ({ scopeKind, rangeId, startDate, endDate, snapshot })
   const storedPeriod = (snapshot?.reportingPeriods || []).find(
     (period) => String(period?.id) === rangeId && period?.kind === scopeKind
   );
-  const canonicalPeriod = storedPeriod || resolveReportingPeriodByIdOrDate({
+  const canonicalPeriod = resolveReportingPeriodByIdOrDate({
     kind: scopeKind,
     periodId: rangeId,
-  });
+  }) || storedPeriod;
   if (!canonicalPeriod) {
     throw createInvalidRequestError("Manual PM plan reporting period was not found.");
   }

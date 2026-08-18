@@ -105,6 +105,74 @@ const createInput = (projectId, overrides = {}) => ({
   ...overrides,
 });
 
+const canonicalNamedRanges = [
+  {
+    id: "reporting-week-2026-08-19",
+    kind: "week",
+    label: "ОГ 26/27 · 2.2.1",
+    parentId: "reporting-cycle-2026-08-19",
+    startDate: "2026-08-19",
+    endDate: "2026-08-25",
+    storedStartDate: "2026-08-18T19:00:00.000Z",
+    storedEndDate: "2026-08-24T19:00:00.000Z",
+  },
+  {
+    id: "reporting-cycle-2026-08-19",
+    kind: "cycle",
+    label: "ОГ 26/27 · 2.2",
+    parentId: "reporting-quarter-2026-07-22",
+    startDate: "2026-08-19",
+    endDate: "2026-09-15",
+    storedStartDate: "2026-08-18T19:00:00.000Z",
+    storedEndDate: "2026-09-14T19:00:00.000Z",
+  },
+  {
+    id: "reporting-quarter-2026-07-22",
+    kind: "quarter",
+    label: "ОГ 26/27 · Q2",
+    parentId: "reporting-year-2026-04-01",
+    startDate: "2026-07-22",
+    endDate: "2026-10-13",
+    storedStartDate: "2026-07-21T19:00:00.000Z",
+    storedEndDate: "2026-10-12T19:00:00.000Z",
+  },
+];
+
+const createLegacyCanonicalNamedState = () => {
+  const state = createState();
+  const taskDates = ["2026-08-19", "2026-08-19", "2026-08-20"];
+  return {
+    ...state,
+    projectStartDate: "2026-07-22T00:00:00.000Z",
+    reportingPeriods: canonicalNamedRanges.map((range, index) => ({
+      id: range.id,
+      kind: range.kind,
+      label: range.label,
+      order: index + 1,
+      parentId: range.parentId,
+      startDate: range.storedStartDate,
+      endDate: range.storedEndDate,
+    })),
+    serviceExpenses: state.serviceExpenses.map((expense) => ({ ...expense, date: "2026-08-20" })),
+    tasksData: state.tasksData.map((task, index) => ({
+      ...task,
+      startDate: `${taskDates[index]}T00:00:00.000Z`,
+      plannedDailyHours: { [taskDates[index]]: task.work },
+    })),
+  };
+};
+
+const createCanonicalNamedInput = (projectId, range, overrides = {}) => createInput(projectId, {
+  periodKind: range.kind,
+  rangeId: range.id,
+  periodLabel: range.label,
+  startDate: range.startDate,
+  endDate: range.endDate,
+  absenceInputConfirmed: false,
+  budgetRows: [],
+  ...overrides,
+});
+
 const createCorrectProjectPlan = (projectId) => {
   const projectSnapshot = loadProjectState(projectId);
   const projectPlan = createPmPlanDraft({
@@ -144,6 +212,7 @@ before(() => {
   ["preview", "blockers", "approval", "stale", "custom"].forEach((suffix) => {
     saveProjectState(createState(), `qa-manual-${suffix}`);
   });
+  saveProjectState(createLegacyCanonicalNamedState(), "qa-manual-legacy-canonical-periods");
   saveProjectState({ ...createState(), tasksData: [], assignments: [] }, "qa-manual-empty");
   server = createApp().listen(0);
   const address = server.address();
@@ -198,6 +267,70 @@ describe("manual PM plan lifecycle", () => {
       }));
       assert.equal(forged.status, 400, JSON.stringify(forged.body));
       assert.equal(forged.body.code, "MANUAL_PM_PLAN_INVALID_REQUEST");
+    }
+
+    const missing = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, createInput(projectId, {
+      rangeId: "missing-project-cycle",
+    }));
+    assert.equal(missing.status, 400, JSON.stringify(missing.body));
+    assert.equal(missing.body.code, "MANUAL_PM_PLAN_INVALID_REQUEST");
+  });
+
+  it("uses canonical dates for shifted saved week, cycle, and quarter periods", async () => {
+    const projectId = "qa-manual-legacy-canonical-periods";
+    const sourceProjectRevision = getProjectStateMetadata(projectId).projectRevision;
+
+    for (const range of canonicalNamedRanges) {
+      const input = createCanonicalNamedInput(projectId, range);
+      const [direct, prefixed] = await Promise.all([
+        postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input),
+        postJson(`/gant/api/pm-plans/manual-preview?projectId=${projectId}`, input),
+      ]);
+
+      assert.equal(direct.status, 200, JSON.stringify(direct.body));
+      assert.equal(prefixed.status, 200, JSON.stringify(prefixed.body));
+      assert.deepEqual(prefixed.body, direct.body);
+      assert.deepEqual(direct.body.item.range, {
+        id: range.id,
+        kind: range.kind,
+        label: range.label,
+        startDate: range.startDate,
+        endDate: range.endDate,
+      });
+      assert.equal(direct.body.item.sourceProjectRevision, sourceProjectRevision);
+      assert.equal(direct.body.item.ready, false);
+      assert.equal(direct.body.item.blockers[0].kind, "absence_input");
+      assert.deepEqual(direct.body.item.summary, {
+        completionTaskCount: 3,
+        scheduledTaskCount: 3,
+        plannedHours: 12,
+        employeeCount: 2,
+        plannedCost: 175,
+      });
+
+      for (const routePrefix of ["/api", "/gant/api"]) {
+        const forgedInput = createCanonicalNamedInput(projectId, range, {
+          startDate: range.storedStartDate.slice(0, 10),
+        });
+        const forgedPreview = await postJson(
+          `${routePrefix}/pm-plans/manual-preview?projectId=${projectId}`,
+          forgedInput
+        );
+        assert.equal(forgedPreview.status, 400, JSON.stringify(forgedPreview.body));
+        assert.equal(forgedPreview.body.code, "MANUAL_PM_PLAN_INVALID_REQUEST");
+
+        const forgedApprove = await postJson(
+          `${routePrefix}/pm-plans/manual-approve?projectId=${projectId}`,
+          {
+            ...forgedInput,
+            validationHash: "forged-range",
+            idempotencyKey: `forged-${range.kind}-${routePrefix}`,
+          }
+        );
+        assert.equal(forgedApprove.status, 400, JSON.stringify(forgedApprove.body));
+        assert.equal(forgedApprove.body.code, "MANUAL_PM_PLAN_INVALID_REQUEST");
+      }
+      assert.equal(listPmPlanVersions(projectId, range.kind, range.id).length, 0);
     }
   });
 
