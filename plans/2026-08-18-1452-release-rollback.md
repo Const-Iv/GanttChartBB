@@ -8,7 +8,7 @@
 - [x] Согласовано
 - [x] Выполнено и проверено
 
-Implementation завершена и локально/изолированно проверена. Production activation, live inventory, merge, push/PR publication, bootstrap, deploy, rollback и retention apply не выполнялись и остаются отдельными owner gates.
+Implementation завершена и локально/изолированно проверена. Reviewable draft PR опубликован; production activation, live inventory, merge, bootstrap, deploy, rollback и retention apply не выполнялись и остаются отдельными owner gates.
 
 Источник согласования:
 - Полный план передан из Codex task `01a014ac-784a-7eb3-b08d-e8d11bf4543b`.
@@ -274,7 +274,7 @@ Risky/broad integration path: текущий managed `codex/*` worktree, determi
 - [x] Existing artifact-only deploy, manual migration и compaction contracts сохранены.
 - [x] Codex governance, operator docs и release-rollback eval обновлены.
 - [x] Targeted checks после каждого batch и full QA PASS.
-- [x] Reviewable task diff готов; external PR/push/merge не выполнялись.
+- [x] Reviewable draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) опубликован; merge не выполнялся.
 - [ ] Live bootstrap/deploy/rollback drill — отдельная owner-authorized стадия.
 
 ### Task decomposition
@@ -350,7 +350,7 @@ Runtime oracle: isolated old release + SQLite fixture -> prepare bundle -> deplo
 - [x] T7: реализованы status/hold/retention preview и exact confirmed apply с whole-plan preflight; current/previous/hold/unmanaged/failures/shared paths и images защищены.
 - [x] T8: синхронизированы Codex-primary rules, architecture/context/QA docs, operator runbook и eval `8/8` safety prompts.
 - [x] T9: targeted suite, SQLite/frontend rehearsal, compose-volume contract, contracts/security/full QA завершены PASS.
-- [x] T10 implementation part: task diff готов к review. External PR, push, merge и live rollout не выполнялись.
+- [x] T10 implementation part: draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) готов к review. Merge и live rollout не выполнялись.
 
 ### STAR + profile data + repo-RAG
 
@@ -422,7 +422,7 @@ Browser preview не требовался: пользовательский UI �
 - Fresh production inventory не выполнялся: exact compose project/volume, nginx symlink compatibility, frontend layout, image availability и disk free должны быть прочитаны перед activation.
 - RTO на production-size SQLite около `280 MB` не измерялся; receipt/preview instrumentation готова, фактический target подтверждается isolated production-copy drill.
 - Live bootstrap, deploy, code-only drill, full DB rollback, retention apply и cleanup не выполнялись.
-- External PR/push/merge не выполнялись; текущий task diff готов к review в managed worktree.
+- Draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) опубликован из текущей task-ветки; merge не выполнялся.
 - Off-host disaster recovery остаётся вне v1 scope.
 
 ### Изменённые файлы
