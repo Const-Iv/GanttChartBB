@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
+const projectCalculationSource = () =>
+  readFileSync(
+    path.resolve(process.cwd(), "src/lib/calculation/projectCalculation.ts"),
+    "utf8",
+  );
 const savedStatesDialogControllerSource = () =>
   readFileSync(
     path.resolve(process.cwd(), "src/app/_components/SavedStatesDialogController.tsx"),
@@ -364,10 +369,15 @@ describe("Budget tab UI contracts", () => {
 
   it("publishes planned load through the shared manual project calculation gate", () => {
     const source = pageSource();
+    const calculationSource = projectCalculationSource();
 
     expect(source).toContain("const runProjectCalculation = useCallback");
-    expect(source).toContain("calculatePlannedResourceAllocationFromSnapshot(");
-    expect(source).toContain("plannedResourceLoad,");
+    expect(source).toContain("processProjectCalculationRequest(request)");
+    expect(source).toContain("deserializeProjectCalculationResult(response, resources)");
+    expect(source).toContain("autoRecalcRevisionRef.current === projectCalculationState.inputRevision");
+    expect(source).not.toContain("autoRecalcRevisionRef.current === snapshotRevision");
+    expect(calculationSource).toContain("calculatePlannedResourceAllocationFromSnapshot({");
+    expect(calculationSource).toContain("return { schedule, plannedResourceLoad }");
     expect(source).not.toContain("shouldTabComputePlannedResourceLoad(activeTab)");
     expect(source).not.toContain('activeTab !== "gantt" && activeTab !== "timeline" && activeTab !== "analytics"');
   });

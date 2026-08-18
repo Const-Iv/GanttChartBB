@@ -699,6 +699,48 @@ describe("worktree-finish-core helpers", () => {
     expect(status.stdout.trim()).toBe("");
   });
 
+  it("forecasts a large blocking conflict without reading the conflicting blobs", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-large-preflight-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    fs.mkdirSync(path.join(repoRoot, "src", "app"), { recursive: true });
+    const largeBase = `${"const stable = true;\n".repeat(70_000)}export const value = 'base';\n`;
+    fs.writeFileSync(path.join(repoRoot, "src", "app", "page.tsx"), largeBase, "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    runCommand(repoRoot, "git", ["checkout", "-b", "codex/large-conflict"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "src", "app", "page.tsx"),
+      largeBase.replace("export const value = 'base';", "export const value = 'branch';"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "branch"]);
+
+    runCommand(repoRoot, "git", ["checkout", "main"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "src", "app", "page.tsx"),
+      largeBase.replace("export const value = 'base';", "export const value = 'main';"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "main"]);
+
+    const forecast = forecastMergeConflicts({
+      repoRoot,
+      targetRef: "main",
+      sourceRef: "codex/large-conflict",
+    });
+
+    expect(forecast.hasConflicts).toBe(true);
+    expect(forecast.blockingConflictFiles).toEqual(["src/app/page.tsx"]);
+    expect(forecast.autoResolvableConflictFiles).toEqual([]);
+  });
+
   it("marks docs-only merge conflicts as auto-resolvable in preflight", () => {
     const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-doc-preflight-"));
     tempRoots.push(repoRoot);

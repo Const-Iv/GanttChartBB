@@ -26,6 +26,8 @@ const SOURCE_DB_RELATIVE = path.join("backend", "data", "gantt-bb.sqlite");
 const SQLITE_SIDECAR_SUFFIXES = ["-wal", "-shm"];
 const ALLOWED_MODES = new Set(["smoke", "nightly", "prod"]);
 const DEFAULT_DB_BOOTSTRAP_STRATEGY = "copy-or-bootstrap";
+const SAVED_STATE_PERFORMANCE_SPEC = "tests/e2e/saved-state-performance.spec.ts";
+const PROJECT_OPEN_PERFORMANCE_SPEC = "tests/e2e/project-open-performance.spec.ts";
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -113,6 +115,7 @@ const resolveSpecFiles = (mode) => {
       "tests/e2e/design-polish.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
       "tests/e2e/saved-state-performance.spec.ts",
+      "tests/e2e/project-open-performance.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ];
   }
@@ -134,22 +137,17 @@ const resolveSpecFiles = (mode) => {
 
 const shouldUseIsolatedDb = (mode) => mode === "smoke" || mode === "nightly";
 
-const SAVED_STATE_PERFORMANCE_SPEC = "tests/e2e/saved-state-performance.spec.ts";
-
 const resolvePlaywrightRuns = ({ mode, specFiles }) => {
-  if (!new Set(["smoke", "prod"]).has(mode) || !specFiles.includes(SAVED_STATE_PERFORMANCE_SPEC)) {
+  const isolatedPerformanceSpecs = [SAVED_STATE_PERFORMANCE_SPEC, PROJECT_OPEN_PERFORMANCE_SPEC]
+    .filter((specFile) => specFiles.includes(specFile));
+  if (!new Set(["smoke", "prod"]).has(mode) || isolatedPerformanceSpecs.length === 0) {
     return [{ specFiles, workers: null }];
   }
 
+  const regularSpecs = specFiles.filter((specFile) => !isolatedPerformanceSpecs.includes(specFile));
   return [
-    {
-      specFiles: specFiles.filter((specFile) => specFile !== SAVED_STATE_PERFORMANCE_SPEC),
-      workers: null,
-    },
-    {
-      specFiles: [SAVED_STATE_PERFORMANCE_SPEC],
-      workers: 1,
-    },
+    ...(regularSpecs.length > 0 ? [{ specFiles: regularSpecs, workers: null }] : []),
+    ...isolatedPerformanceSpecs.map((specFile) => ({ specFiles: [specFile], workers: 1 })),
   ];
 };
 
@@ -188,7 +186,7 @@ const allocateLocalPort = () => {
 const resolveIsolatedLocalRuntime = async () => {
   const frontendPort = await allocateLocalPort();
   let backendPort = await allocateLocalPort();
-  while (backendPort === frontendPort) {
+  while (Math.abs(backendPort - frontendPort) < 10) {
     backendPort = await allocateLocalPort();
   }
 
@@ -211,13 +209,20 @@ const resolveRunOptions = ({ parsed }) => {
     throw new Error("Для --mode prod требуется --base-url.");
   }
 
+  const requestedPerformanceSpec = process.env.QA_E2E_PERFORMANCE_SPEC?.trim();
+  const specFiles = requestedPerformanceSpec === "project-open"
+    ? [PROJECT_OPEN_PERFORMANCE_SPEC]
+    : requestedPerformanceSpec === "saved-state"
+      ? [SAVED_STATE_PERFORMANCE_SPEC]
+      : resolveSpecFiles(mode);
+
   return {
     mode,
     baseUrl: baseUrl || LOCAL_DEFAULT_BASE_URL,
     reporter: parsed.reporter,
     project: parsed.project,
     passThroughArgs: parsed.passThroughArgs,
-    specFiles: resolveSpecFiles(mode),
+    specFiles,
     useIsolatedDb: shouldUseIsolatedDb(mode),
   };
 };
@@ -374,18 +379,17 @@ const restoreQaGeneratedTsconfig = ({ repoRoot, qaDistKey, baselineSource }) => 
     throw new Error("tsconfig.json изменился во время isolated QA и не прошёл безопасный JSON read-back; файл оставлен без изменений.");
   }
 
-  const generatedIncludes = new Set([
-    `${QA_NEXT_DIST_ROOT_RELATIVE}/${qaDistKey}/types/**/*.ts`,
-    `${QA_NEXT_DIST_ROOT_RELATIVE}/${qaDistKey}/dev/types/**/*.ts`,
-  ]);
+  const qaDistKeys = Array.isArray(qaDistKey) ? qaDistKey : [qaDistKey];
+  const generatedIncludes = new Set(
+    qaDistKeys.flatMap((key) => [
+      `${QA_NEXT_DIST_ROOT_RELATIVE}/${key}/types/**/*.ts`,
+      `${QA_NEXT_DIST_ROOT_RELATIVE}/${key}/dev/types/**/*.ts`,
+    ]),
+  );
   const currentIncludes = Array.isArray(currentConfig.include) ? currentConfig.include : [];
-  const removedIncludes = currentIncludes.filter((entry) => generatedIncludes.has(entry));
   currentConfig.include = currentIncludes.filter((entry) => !generatedIncludes.has(entry));
 
-  if (
-    removedIncludes.length !== generatedIncludes.size
-    || JSON.stringify(currentConfig) !== JSON.stringify(baselineConfig)
-  ) {
+  if (JSON.stringify(currentConfig) !== JSON.stringify(baselineConfig)) {
     throw new Error("tsconfig.json получил drift вне exact isolated QA include paths; файл оставлен без изменений.");
   }
 
@@ -513,8 +517,65 @@ const buildRunnerEnv = ({
   return env;
 };
 
+/**
+ * @param {{
+ *   options: { mode: string; baseUrl: string };
+ *   run: { specFiles: string[]; workers: number | null };
+ *   dbPath: string | null;
+ *   runtime: {
+ *     baseUrl: string;
+ *     backendOrigin: string;
+ *     frontendPort: number;
+ *     backendPort: number;
+ *   } | null;
+ *   qaDistKey?: string | null;
+ *   createdProjectsFile?: string | null;
+ *   parentEnv?: Record<string, string | undefined>;
+ * }} params
+ */
+const buildPlaywrightRunEnv = ({
+  options,
+  run,
+  dbPath,
+  runtime,
+  qaDistKey = null,
+  createdProjectsFile = null,
+  parentEnv = process.env,
+}) => {
+  const env = buildRunnerEnv({
+    mode: options.mode,
+    baseUrl: runtime?.baseUrl ?? options.baseUrl,
+    dbPath,
+    backendOrigin: runtime?.backendOrigin ?? LOCAL_DEFAULT_BACKEND_ORIGIN,
+    frontendPort: runtime?.frontendPort ?? null,
+    backendPort: runtime?.backendPort ?? null,
+    createdProjectsFile,
+    qaDistKey,
+    parentEnv,
+  });
+
+  if (
+    options.mode !== "prod"
+    && run.specFiles.some((specFile) => (
+      specFile === PROJECT_OPEN_PERFORMANCE_SPEC || specFile === SAVED_STATE_PERFORMANCE_SPEC
+    ))
+  ) {
+    env.QA_E2E_FRONTEND_MODE = "production";
+  }
+
+  return env;
+};
+
 const runPlaywright = ({ repoRoot, options, run, dbPath, runtime, qaDistKey = null, createdProjectsFile = null }) => {
-  const command = process.platform === "win32" ? "playwright.cmd" : "playwright";
+  const localCommand = path.join(
+    repoRoot,
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "playwright.cmd" : "playwright",
+  );
+  const command = fs.existsSync(localCommand)
+    ? localCommand
+    : process.platform === "win32" ? "playwright.cmd" : "playwright";
   const args = [
     "test",
     ...run.specFiles,
@@ -530,13 +591,11 @@ const runPlaywright = ({ repoRoot, options, run, dbPath, runtime, qaDistKey = nu
   const result = spawnSync(command, args, {
     cwd: repoRoot,
     stdio: "inherit",
-    env: buildRunnerEnv({
-      mode: options.mode,
-      baseUrl: runtime?.baseUrl ?? options.baseUrl,
+    env: buildPlaywrightRunEnv({
+      options,
+      run,
       dbPath,
-      backendOrigin: runtime?.backendOrigin ?? LOCAL_DEFAULT_BACKEND_ORIGIN,
-      frontendPort: runtime?.frontendPort ?? null,
-      backendPort: runtime?.backendPort ?? null,
+      runtime,
       createdProjectsFile,
       qaDistKey,
       parentEnv: process.env,
@@ -559,9 +618,9 @@ const run = async () => {
   const options = resolveRunOptions({ parsed });
   const repoRoot = resolveRepoRoot();
   let isolatedDbPath = null;
-  let runtime = null;
   let prodCreatedProjectsFile = null;
-  const qaDistKey = options.useIsolatedDb ? `${options.mode}-${Date.now()}-${process.pid}` : null;
+  const qaDistKeyBase = options.useIsolatedDb ? `${options.mode}-${Date.now()}-${process.pid}` : null;
+  const qaDistKeys = [];
   const qaTsconfigSnapshot = options.useIsolatedDb ? readQaTsconfigSnapshot({ repoRoot }) : null;
   let exitCode = 0;
 
@@ -572,9 +631,6 @@ const run = async () => {
     });
 
     if (options.useIsolatedDb) {
-      runtime = await resolveIsolatedLocalRuntime();
-      console.log(`[qa-e2e-isolated] Frontend URL: ${runtime.baseUrl}`);
-      console.log(`[qa-e2e-isolated] Backend origin: ${runtime.backendOrigin}`);
       const copyResult = prepareIsolatedDb({
         repoRoot,
         mode: options.mode,
@@ -590,7 +646,16 @@ const run = async () => {
       prodCreatedProjectsFile = createProdCreatedProjectsRegistryPath({ repoRoot });
     }
 
-    for (const playwrightRun of resolvePlaywrightRuns(options)) {
+    const playwrightRuns = resolvePlaywrightRuns(options);
+    for (let runIndex = 0; runIndex < playwrightRuns.length; runIndex += 1) {
+      const playwrightRun = playwrightRuns[runIndex];
+      const runtime = options.useIsolatedDb ? await resolveIsolatedLocalRuntime() : null;
+      const qaDistKey = qaDistKeyBase ? `${qaDistKeyBase}-${runIndex + 1}` : null;
+      if (qaDistKey) qaDistKeys.push(qaDistKey);
+      if (runtime) {
+        console.log(`[qa-e2e-isolated] Frontend URL: ${runtime.baseUrl}`);
+        console.log(`[qa-e2e-isolated] Backend origin: ${runtime.backendOrigin}`);
+      }
       exitCode = runPlaywright({
         repoRoot,
         options,
@@ -633,10 +698,9 @@ const run = async () => {
   }
 
   if (options.useIsolatedDb) {
-    const cleanupErrors = cleanupQaNextArtifacts({
-      repoRoot,
-      mode: qaDistKey,
-    });
+    const cleanupErrors = qaDistKeys.flatMap((qaDistKey) =>
+      cleanupQaNextArtifacts({ repoRoot, mode: qaDistKey })
+    );
     if (cleanupErrors.length > 0) {
       console.error("[qa-e2e-isolated] Failed to cleanup isolated Next artifacts:");
       cleanupErrors.forEach((entry) => console.error(`- ${entry}`));
@@ -646,7 +710,7 @@ const run = async () => {
     try {
       const tsconfigStatus = restoreQaGeneratedTsconfig({
         repoRoot,
-        qaDistKey,
+        qaDistKey: qaDistKeys,
         baselineSource: qaTsconfigSnapshot?.source ?? null,
       });
       if (tsconfigStatus === "restored") {
@@ -683,6 +747,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 export {
   allocateLocalPort,
   bootstrapFreshDb,
+  buildPlaywrightRunEnv,
   buildRunnerEnv,
   cleanupIsolatedDb,
   createIsolatedDbTargetPath,

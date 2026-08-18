@@ -353,6 +353,10 @@ export const splitAutoResolvableConflictFilesForRefs = ({
       autoResolvableFiles.push(filePath);
       continue;
     }
+    if (filePath !== LEGACY_PREVIEW_TSCONFIG_PATH) {
+      blockingFiles.push(filePath);
+      continue;
+    }
     const ours = readRefFile(repoRoot, targetRef, filePath);
     const theirs = readRefFile(repoRoot, sourceRef, filePath);
     if (isAutoResolvableConflictByContents({ filePath, ours, theirs })) {
@@ -378,6 +382,10 @@ export const splitAutoResolvableConflictFilesForMergeState = ({
   for (const filePath of filePaths) {
     if (AUTO_RESOLVABLE_DOC_PATHS.includes(filePath)) {
       autoResolvableFiles.push(filePath);
+      continue;
+    }
+    if (filePath !== LEGACY_PREVIEW_TSCONFIG_PATH) {
+      blockingFiles.push(filePath);
       continue;
     }
     const ours = readStageFile(repoRoot, 2, filePath);

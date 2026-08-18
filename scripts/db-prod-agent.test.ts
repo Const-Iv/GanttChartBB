@@ -5,8 +5,13 @@ import {
   buildCompactionPaths,
   buildRemoteDbCliCommand,
   parseArgs,
+  resolveBackendImageRef,
+  resolveMaintenanceImageRef,
   runCompact,
+  runMigrate,
+  runRestore,
   tryParseJsonLine,
+  withProductionLock,
 } from "./db-prod-agent.mjs";
 
 describe("db-prod-agent helpers", () => {
@@ -18,11 +23,14 @@ describe("db-prod-agent helpers", () => {
       "--image",
       `ghcr.io/const-iv/ganttchartbb-backend:${"a".repeat(40)}`,
       "--dry-run",
+      "--release-id",
+      `20260818T120000Z-${"a".repeat(12)}`,
     ]);
     expect(parsed.command).toBe("migrate");
     expect(parsed.label).toBe("release-2.0");
     expect(parsed.dryRun).toBe(true);
     expect(parsed.image).toBe(`ghcr.io/const-iv/ganttchartbb-backend:${"a".repeat(40)}`);
+    expect(parsed.releaseId).toBe(`20260818T120000Z-${"a".repeat(12)}`);
   });
 
   it("builds backup path with normalized label", () => {
@@ -41,16 +49,55 @@ describe("db-prod-agent helpers", () => {
 
   it("builds DB CLI command from an immutable image without production build or git pull", () => {
     const command = buildRemoteDbCliCommand({
-      backendServicePath: "/srv/gant/backend/backend",
-      composeFile: "docker-compose.prod.yml",
       imageRef: `ghcr.io/const-iv/ganttchartbb-backend:${"b".repeat(40)}`,
+      dataVolume: "gantt-bb_gantt-bb-backend-data",
       command: "status",
     });
 
-    expect(command).toContain("docker compose -f 'docker-compose.prod.yml' run --rm -T");
-    expect(command).toContain(`GANTT_BB_BACKEND_IMAGE='ghcr.io/const-iv/ganttchartbb-backend:${"b".repeat(40)}'`);
-    expect(command).toContain("node src/db-cli.js status --json");
+    expect(command).toContain("docker run --rm --user 0:0 --entrypoint node");
+    expect(command).toContain("'gantt-bb_gantt-bb-backend-data:/data:rw'");
+    expect(command).toContain(`'ghcr.io/const-iv/ganttchartbb-backend:${"b".repeat(40)}'`);
+    expect(command).toContain("src/db-cli.js status --json");
     expect(command).not.toMatch(/git pull|docker build|docker compose build|--build/);
+  });
+
+  it("uses synchronized main tooling without changing the active backend image", () => {
+    const head = "a".repeat(40);
+    const calls: string[] = [];
+    const runtime = {
+      args: { image: null },
+      config: { backendImageRepository: "ghcr.io/const-iv/ganttchartbb-backend" },
+      runLocal: ({ commandArgs }: { commandArgs: string[] }) => {
+        calls.push(commandArgs.join(" "));
+        if (commandArgs[0] === "status") return { stdout: "\n" };
+        return { stdout: `${head}\n` };
+      },
+      runRemote: () => ({
+        stdout: `ghcr.io/const-iv/ganttchartbb-backend:${"b".repeat(40)}\n`,
+      }),
+    };
+
+    expect(resolveMaintenanceImageRef({ runtime })).toBe(
+      `ghcr.io/const-iv/ganttchartbb-backend:${head}`,
+    );
+    expect(resolveBackendImageRef({ runtime })).toBe(
+      `ghcr.io/const-iv/ganttchartbb-backend:${"b".repeat(40)}`,
+    );
+    expect(calls).toEqual([
+      "status --porcelain --untracked-files=all",
+      "rev-parse HEAD",
+      "rev-parse origin/main",
+    ]);
+  });
+
+  it("rejects dirty or unsynchronized maintenance tooling", () => {
+    const runtime = {
+      args: { image: null },
+      config: { backendImageRepository: "ghcr.io/const-iv/ganttchartbb-backend" },
+      runLocal: () => ({ stdout: " M scripts/db-prod-agent.mjs\n" }),
+    };
+
+    expect(() => resolveMaintenanceImageRef({ runtime })).toThrow(/clean local main/i);
   });
 
   it("fails closed when a remote production command contains a build operation", () => {
@@ -78,6 +125,8 @@ describe("db-prod-agent helpers", () => {
     const imageRef = `ghcr.io/const-iv/ganttchartbb-backend:${"c".repeat(40)}`;
     const runtime = {
       args: { image: imageRef, dryRun: false },
+      dataVolume: "gantt-bb_gantt-bb-backend-data",
+      composeProject: "gantt-bb",
       repoRoot: "/repo",
       config: {
         backendRoot: "/srv/gant/backend",
@@ -140,11 +189,163 @@ describe("db-prod-agent helpers", () => {
     ).toThrow(/--confirm compact:release/);
   });
 
+  it("serializes a mutating DB operation with the exact shared lock", () => {
+    const events: string[] = [];
+    const result = withProductionLock({
+      releaseAdapter: {
+        acquireLock: () => {
+          events.push("lock:acquire");
+          return { operationId: "db-backup" };
+        },
+        releaseLock: () => events.push("lock:release"),
+      },
+      operation: "backup",
+      now: new Date("2026-08-18T12:00:00.000Z"),
+      execute: () => {
+        events.push("db:mutation");
+        return "done";
+      },
+    });
+    expect(result).toBe("done");
+    expect(events).toEqual(["lock:acquire", "db:mutation", "lock:release"]);
+  });
+
+  it("runs release-bound migration offline and never uses direct DB restore", () => {
+    const calls: string[] = [];
+    const transitions: Array<{ from: string; to: string }> = [];
+    let statusCalls = 0;
+    const releaseId = `20260818T120000Z-${"a".repeat(12)}`;
+    const imageRef = `ghcr.io/const-iv/ganttchartbb-backend:${"a".repeat(40)}`;
+    const runtime = {
+      args: { image: imageRef, dryRun: false },
+      repoRoot: "/repo",
+      dataVolume: "gantt-bb_gantt-bb-backend-data",
+      composeProject: "gantt-bb",
+      config: {
+        backendRoot: "/srv/gant/backend",
+        backendSubdir: "backend",
+        backendComposeFile: "docker-compose.prod.yml",
+        backendHealthUrl: "http://127.0.0.1:4000/api/health",
+      },
+      runRemote: ({ remoteCommand }: { remoteCommand: string }) => {
+        calls.push(remoteCommand);
+        if (remoteCommand.includes("src/db-cli.js status")) {
+          statusCalls += 1;
+          return {
+            stdout: statusCalls === 1
+              ? '{"pendingCount":1,"pending":["m1"]}\n'
+              : '{"pendingCount":0,"pending":[]}\n',
+          };
+        }
+        if (remoteCommand.includes("src/db-cli.js backup")) return { stdout: '{"outPath":"/data/backups/migrate.sqlite"}\n' };
+        if (remoteCommand.includes("src/db-cli.js integrity-check")) return { stdout: '{"status":"ok"}\n' };
+        return { stdout: "" };
+      },
+    };
+    const releaseAdapter = {
+      getManifest: () => ({
+        target: { backendImageRef: imageRef },
+        database: { pendingBefore: ["m1"] },
+      }),
+      getState: () => "migration_required",
+      transitionState: ({ expectedFrom, to }: { expectedFrom: string; to: string }) => {
+        transitions.push({ from: expectedFrom, to });
+      },
+    };
+
+    runMigrate({
+      runtime,
+      label: "release",
+      releaseId,
+      releaseAdapter,
+      appendEvent: () => {},
+      logger: () => {},
+      errorLogger: () => {},
+    });
+
+    const history = calls.join("\n");
+    expect(calls.findIndex((entry) => entry.includes(" stop gantt-bb-backend"))).toBeLessThan(
+      calls.findIndex((entry) => entry.includes("src/db-cli.js migrate")),
+    );
+    expect(history).not.toContain("src/db-cli.js restore");
+    expect(history).toContain("up -d --no-build gantt-bb-backend");
+    expect(transitions).toEqual([{ from: "migration_required", to: "migration_ready" }]);
+  });
+
+  it("stops backend again and proves no writer when post-migration health fails", () => {
+    const calls: string[] = [];
+    const transitions: Array<{ from: string; to: string }> = [];
+    let statusCalls = 0;
+    const releaseId = `20260818T120000Z-${"a".repeat(12)}`;
+    const imageRef = `ghcr.io/const-iv/ganttchartbb-backend:${"a".repeat(40)}`;
+    const runtime = {
+      args: { image: imageRef, dryRun: false },
+      repoRoot: "/repo",
+      dataVolume: "gantt-bb_gantt-bb-backend-data",
+      composeProject: "gantt-bb",
+      config: {
+        backendRoot: "/srv/gant/backend",
+        backendSubdir: "backend",
+        backendComposeFile: "docker-compose.prod.yml",
+        backendHealthUrl: "http://127.0.0.1:4000/api/health",
+      },
+      runRemote: ({ remoteCommand }: { remoteCommand: string }) => {
+        calls.push(remoteCommand);
+        if (remoteCommand.includes("src/db-cli.js status")) {
+          statusCalls += 1;
+          return {
+            stdout: statusCalls === 1
+              ? '{"pendingCount":1,"pending":["m1"]}\n'
+              : '{"pendingCount":0,"pending":[]}\n',
+          };
+        }
+        if (remoteCommand.includes("src/db-cli.js backup")) return { stdout: '{"outPath":"/data/backups/migrate.sqlite"}\n' };
+        if (remoteCommand.includes("src/db-cli.js integrity-check")) return { stdout: '{"status":"ok"}\n' };
+        if (remoteCommand.includes("curl -fsS")) throw new Error("health unavailable");
+        return { stdout: "" };
+      },
+    };
+    const releaseAdapter = {
+      getManifest: () => ({
+        target: { backendImageRef: imageRef },
+        database: { pendingBefore: ["m1"] },
+      }),
+      getState: () => "migration_required",
+      transitionState: ({ expectedFrom, to }: { expectedFrom: string; to: string }) => {
+        transitions.push({ from: expectedFrom, to });
+      },
+    };
+
+    expect(() =>
+      runMigrate({
+        runtime,
+        label: "release",
+        releaseId,
+        releaseAdapter,
+        appendEvent: () => {},
+        logger: () => {},
+        errorLogger: () => {},
+      }),
+    ).toThrow(/health unavailable/i);
+
+    expect(calls.filter((entry) => entry.includes(" stop gantt-bb-backend"))).toHaveLength(2);
+    expect(calls.at(-1)).toContain("docker ps --filter volume=");
+    expect(transitions.at(-1)).toEqual({ from: "migration_required", to: "changed_unverified" });
+  });
+
+  it("blocks direct production DB restore in favor of confirmed full release rollback", () => {
+    expect(() => runRestore({ runtime: {}, backupPath: "/data/backups/legacy.sqlite" })).toThrow(
+      /deploy:rollback.*full/i,
+    );
+  });
+
   it("restores the exact pre-swap rollback file when post-swap verification fails", () => {
     const calls: string[] = [];
     const imageRef = `ghcr.io/const-iv/ganttchartbb-backend:${"d".repeat(40)}`;
     const runtime = {
       args: { image: imageRef, dryRun: false },
+      dataVolume: "gantt-bb_gantt-bb-backend-data",
+      composeProject: "gantt-bb",
       repoRoot: "/repo",
       config: {
         backendRoot: "/srv/gant/backend",

@@ -36,7 +36,8 @@
 - Nightly UI E2E (isolated DB): `npm run qa:e2e:nightly`
 - Prod UI smoke (manual-only): `npm run qa:smoke:prod -- --base-url <url>`
 - QA orphan cleanup sweep: `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`
-- Deploy conveyor: `npm run deploy:agent` (steps `1 -> 2`, supports `--from-step/--to-step/--dry-run`)
+- Deploy conveyor: `npm run deploy:agent` seals a full previous-release rollback point, then activates exact-SHA backend and versioned frontend; resume requires exact `--release-id`.
+- Release operations: `deploy:prepare|status|bootstrap|rollback|retention|hold`; bootstrap/rollback/retention/hold mutations require exact digest-bound confirmation.
 - Legacy task-state reconciliation: `npm run task:reconcile:legacy -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
 - Successor proof refresh: `npm run task:refresh:successor -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
 - Time Doctor activation preview/apply/status: `npm run timedoctor:companion:install [-- --yes]` / `npm run timedoctor:companion:status`
@@ -48,7 +49,7 @@
 - Conveyor merge to main: `npm run task:merge:main [-- --task-id <id>|--branch <codex/*>]`
 - Conveyor operational-doc migration for legacy branches: `npm run task:operational-docs:migrate -- --task-id <id>|--branch <codex/*>`
 - Local DB promote (task worktree -> local main): `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`
-- Prod DB status/backup/migrate/restore: `npm run db:prod:status|backup|migrate|restore -- [args]`
+- Prod DB status/backup/migrate/space/compact: immutable-image commands under one production lock; direct `db:prod:restore` is blocked and full DB restore belongs to confirmed release rollback.
 - Conveyor history (runtime by default): `npm run task:history -- tail --lines 80 [--source runtime|docs]`
 - Conveyor history snapshot sync: `npm run task:history -- sync [--task-id <id>] [--dry-run]`
 - Change ledger rebuild: `npm run task:ledger -- rebuild --include-wip --write-docs`
@@ -79,7 +80,7 @@
 - Note: before any real publish-merge into local `main`, the conveyor now runs a non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight and stops early on code/`CODEX_MEMORY` conflicts; generated docs and legacy `tsconfig.json` preview-path conflicts that collapse to the shared `preview-*` wildcard can proceed into the auto-resolve path.
 - Note: `task:finish:core -- --publish-main retry` and `task:merge:main` are reentrant for already-started merges in local `main`: when `MERGE_HEAD` belongs to the current task and only auto-resolvable docs/legacy-preview-tsconfig or no unresolved paths remain, the conveyor finishes the merge with `git commit --no-edit` and continues instead of requiring manual merge completion.
 - Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> sync operational artifacts -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; generated docs and legacy preview-path `tsconfig.json` conflicts are auto-resolved on the shared seam, while governance/code conflicts stay blocking.
-- Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push and without DB auto-migrations.
+- Note: `deploy:agent` performs rollback-point prepare plus backend/frontend rollout, without git push or DB auto-migrations. SQLite hot backup lives outside the runtime volume under `/srv/gant/rollback`; this is deploy rollback, not off-host disaster recovery.
 - Note: outbound starter baseline sharing is handled by `starter-rule-share`; imports into GanttBB must use managed task worktrees, preserve product-specific charter/docs/rules and SQLite/runtime state, and finish with deterministic QA evidence.
 - Note: Linear orchestration v1 is a local polling control plane over the existing task conveyor. It may create `codex/*` worktrees and run Codex/`task:qa:agent`, but it must stop at review handoff and must not auto-create PRs, merge to `main`, deploy, or apply DB migrations.
 - Note: Linear orchestration uses `LINEAR_API_KEY` and optional ignored `.codex/linear-orchestrator.local.json`; real tokens/team ids are local secrets and must not be committed or printed.

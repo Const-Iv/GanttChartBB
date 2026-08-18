@@ -11,6 +11,9 @@ import {
   evaluateScopedHealthDelta,
   resolveOwnedCapabilities,
 } from "./scoped-health-delta.mjs";
+import { buildFrontendTreeManifest, redactSensitiveText } from "./release-bundle.mjs";
+import { createDeployReleaseController } from "./release-agent.mjs";
+import { createProductionReleaseAdapter } from "./release-production-adapter.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CANONICAL_SSH_KEY = path.resolve(SCRIPT_DIR, "..", "..", "bbai-vibe.pem");
@@ -35,6 +38,8 @@ const DEFAULT_CONFIG = {
   backendRoot: "/srv/gant/backend",
   backendSubdir: "backend",
   frontendRoot: "/srv/gant/frontend/",
+  frontendReleasesRoot: "/srv/gant/releases/frontend",
+  rollbackRoot: "/srv/gant/rollback",
   serverGitSshCommand: "ssh -i ~/.ssh/gant -o IdentitiesOnly=yes",
   backendImageRepository: "ghcr.io/const-iv/ganttchartbb-backend",
   backendComposeFile: "docker-compose.prod.yml",
@@ -100,6 +105,9 @@ const buildResumeCommand = (args, failedStep) => {
 
   if (args.dryRun) {
     parts.push("--dry-run");
+  }
+  if (args.releaseId) {
+    parts.push(`--release-id ${args.releaseId}`);
   }
 
   return parts.join(" ");
@@ -203,6 +211,62 @@ const prepareBackendImageArtifact = (runtime, releaseSha) => {
   }
 };
 
+const stageBackendImageArtifact = (runtime, releaseSha, imageArtifact) => {
+  const imageRef = buildBackendImageRef(runtime.config.backendImageRepository, releaseSha);
+  const remoteArtifactPath = `/tmp/${buildBackendImageArchiveName(releaseSha)}`;
+  try {
+    runtime.runLocal({
+      command: "scp",
+      commandArgs: [
+        "-i",
+        runtime.config.sshKey,
+        imageArtifact.archivePath,
+        `${runtime.config.sshUser}@${runtime.config.sshHost}:${remoteArtifactPath}`,
+      ],
+      mutating: true,
+    });
+    runtime.runRemote({
+      remoteCommand:
+        `task_artifact_path=${quoteShellValue(remoteArtifactPath)}; ` +
+        `task_actual_hash="$(sha256sum ${quoteShellValue(remoteArtifactPath)} | cut -d ' ' -f 1)"; ` +
+        `if [ "${"$"}{task_actual_hash}" != ${quoteShellValue(imageArtifact.archiveSha256)} ]; then ` +
+        `rm -f "${"$"}{task_artifact_path}"; exit 1; fi`,
+      mutating: true,
+    });
+    runtime.runRemote({
+      remoteCommand:
+        `sudo docker load --input ${quoteShellValue(remoteArtifactPath)}; ` +
+        "load_exit=$?; " +
+        `rm -f ${quoteShellValue(remoteArtifactPath)}; ` +
+        "exit ${load_exit}",
+      mutating: true,
+    });
+  } finally {
+    imageArtifact.cleanup();
+  }
+  const revision = runtime.runRemote({
+    remoteCommand:
+      "sudo docker image inspect --format " +
+      quoteShellValue('{{ index .Config.Labels "org.opencontainers.image.revision" }}') +
+      ` ${quoteShellValue(imageRef)}`,
+    mutating: false,
+  }).stdout.trim();
+  const imageId = runtime.runRemote({
+    remoteCommand:
+      "sudo docker image inspect --format " +
+      quoteShellValue("{{.Id}}") +
+      ` ${quoteShellValue(imageRef)}`,
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && revision !== releaseSha) {
+    throw new Error(`Staged backend image OCI revision drifted (${revision || "empty"} != ${releaseSha}).`);
+  }
+  if (!runtime.args.dryRun && !/^sha256:[0-9a-f]{64}$/.test(imageId)) {
+    throw new Error("Staged backend image lacks a content-addressed image ID.");
+  }
+  return { imageRef, imageId, revision, archiveSha256: imageArtifact.archiveSha256 };
+};
+
 const buildProductionComposePrefix = ({ imageRef, composeFile }) =>
   `sudo env GANTT_BB_BACKEND_IMAGE=${quoteShellValue(imageRef)} ` +
   `docker compose -f ${quoteShellValue(composeFile)}`;
@@ -224,6 +288,9 @@ const parseArgs = (argv) => {
     fromStep: 1,
     toStep: 2,
     dryRun: false,
+    releaseId: null,
+    prepareOnly: false,
+    label: null,
     help: false,
   };
 
@@ -244,6 +311,20 @@ const parseArgs = (argv) => {
       parsed.dryRun = true;
       continue;
     }
+    if (arg === "--release-id") {
+      parsed.releaseId = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--prepare-only") {
+      parsed.prepareOnly = true;
+      continue;
+    }
+    if (arg === "--label") {
+      parsed.label = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
     }
@@ -258,6 +339,12 @@ const parseArgs = (argv) => {
   if (parsed.fromStep > parsed.toStep) {
     throw new Error(`--from-step (${parsed.fromStep}) не может быть больше --to-step (${parsed.toStep}).`);
   }
+  if (parsed.fromStep > 1 && !parsed.releaseId) {
+    throw new Error("Resume after step 1 requires the exact --release-id from the prepared bundle.");
+  }
+  if (parsed.label && !/^[0-9A-Za-z._-]+$/.test(parsed.label)) {
+    throw new Error("--label accepts only safe slug characters.");
+  }
 
   return parsed;
 };
@@ -270,6 +357,9 @@ const resolveConfig = (env = process.env, fileExists = fs.existsSync) => {
     backendRoot: env.DEPLOY_BACKEND_ROOT || DEFAULT_CONFIG.backendRoot,
     backendSubdir: env.DEPLOY_BACKEND_SUBDIR || DEFAULT_CONFIG.backendSubdir,
     frontendRoot: env.DEPLOY_FRONTEND_ROOT || DEFAULT_CONFIG.frontendRoot,
+    frontendReleasesRoot:
+      env.DEPLOY_FRONTEND_RELEASES_ROOT || DEFAULT_CONFIG.frontendReleasesRoot,
+    rollbackRoot: env.DEPLOY_ROLLBACK_ROOT || DEFAULT_CONFIG.rollbackRoot,
     serverGitSshCommand:
       env.DEPLOY_SERVER_GIT_SSH_COMMAND || DEFAULT_CONFIG.serverGitSshCommand,
     backendImageRepository:
@@ -307,7 +397,7 @@ const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
     }
 
     if (!allowFailure && result.status !== 0) {
-      const stderr = (result.stderr || "").trim();
+      const stderr = redactSensitiveText((result.stderr || "").trim());
       throw new Error(
         `${formatCommand(command, commandArgs)} завершилась с кодом ${result.status}.${
           stderr ? ` stderr: ${stderr}` : ""
@@ -486,56 +576,25 @@ const runStep1 = (runtime) => {
     composeFile: runtime.config.backendComposeFile,
   });
 
-  const imageArtifact = prepareBackendImageArtifact(runtime, releaseSha);
-  const remoteArtifactPath = `/tmp/${buildBackendImageArchiveName(releaseSha)}`;
+  if (!runtime.args.dryRun && !/^sha256:[0-9a-f]{64}$/.test(runtime.preparedTargetImageId ?? "")) {
+    throw new Error("Шаг 1: verified staged backend image ID отсутствует в release context.");
+  }
+  runtime.runRemote({
+    remoteCommand:
+      `cd ${quoteShellValue(backendRoot)} && ` +
+      `GIT_SSH_COMMAND=${quoteShellValue(runtime.config.serverGitSshCommand)} ` +
+      "git pull --ff-only origin main",
+    mutating: true,
+  });
 
-  try {
-    runtime.runRemote({
-      remoteCommand:
-        `cd ${quoteShellValue(backendRoot)} && ` +
-        `GIT_SSH_COMMAND=${quoteShellValue(runtime.config.serverGitSshCommand)} ` +
-        "git pull --ff-only origin main",
-      mutating: true,
-    });
-
-    const serverHead = runtime.runRemote({
-      remoteCommand: `cd ${quoteShellValue(backendRoot)} && git rev-parse HEAD`,
-      mutating: false,
-    }).stdout.trim();
-    if (!runtime.args.dryRun && serverHead !== releaseSha) {
-      throw new Error(
-        `Шаг 1: server checkout не совпадает с release SHA (${serverHead || "empty"} != ${releaseSha}).`,
-      );
-    }
-
-    runtime.runLocal({
-      command: "scp",
-      commandArgs: [
-        "-i",
-        runtime.config.sshKey,
-        imageArtifact.archivePath,
-        `${runtime.config.sshUser}@${runtime.config.sshHost}:${remoteArtifactPath}`,
-      ],
-      mutating: true,
-    });
-    runtime.runRemote({
-      remoteCommand:
-        `task_artifact_path=${quoteShellValue(remoteArtifactPath)}; ` +
-        `task_actual_hash="$(sha256sum ${quoteShellValue(remoteArtifactPath)} | cut -d ' ' -f 1)"; ` +
-        `if [ "${"$"}{task_actual_hash}" != ${quoteShellValue(imageArtifact.archiveSha256)} ]; then ` +
-        `rm -f "${"$"}{task_artifact_path}"; exit 1; fi`,
-      mutating: true,
-    });
-    runtime.runRemote({
-      remoteCommand:
-        `sudo docker load --input ${quoteShellValue(remoteArtifactPath)}; ` +
-        "load_exit=$?; " +
-        `rm -f ${quoteShellValue(remoteArtifactPath)}; ` +
-        "exit ${load_exit}",
-      mutating: true,
-    });
-  } finally {
-    imageArtifact.cleanup();
+  const serverHead = runtime.runRemote({
+    remoteCommand: `cd ${quoteShellValue(backendRoot)} && git rev-parse HEAD`,
+    mutating: false,
+  }).stdout.trim();
+  if (!runtime.args.dryRun && serverHead !== releaseSha) {
+    throw new Error(
+      `Шаг 1: server checkout не совпадает с release SHA (${serverHead || "empty"} != ${releaseSha}).`,
+    );
   }
 
   const imageRevision = runtime.runRemote({
@@ -561,6 +620,9 @@ const runStep1 = (runtime) => {
   if (!runtime.args.dryRun && !/^sha256:[0-9a-f]{64}$/.test(imageId)) {
     throw new Error("Шаг 1: не удалось подтвердить content-addressed image ID backend-образа.");
   }
+  if (!runtime.args.dryRun && imageId !== runtime.preparedTargetImageId) {
+    throw new Error("Шаг 1: staged backend image ID drifted before container activation.");
+  }
 
   const migrationStatusResult = runtime.runRemote({
     remoteCommand:
@@ -582,7 +644,8 @@ const runStep1 = (runtime) => {
   if (!runtime.args.dryRun && migrationStatus?.pendingCount > 0) {
     throw new Error(
       "Шаг 1: обнаружены непримененные DB-миграции на проде. " +
-      "Сначала выполните ручную команду: npm run db:prod:migrate -- --label <release-tag>."
+      `Сначала выполните ручную команду: npm run db:prod:migrate -- --release-id ${runtime.releaseId} ` +
+      "--label <release-tag>."
     );
   }
 
@@ -661,6 +724,7 @@ const runStep1 = (runtime) => {
       mutating: false,
     });
   }
+  return { imageRef, imageId, revision: releaseSha };
 };
 
 const runStep2 = (runtime) => {
@@ -670,36 +734,15 @@ const runStep2 = (runtime) => {
     throw new Error(`Шаг 2: SSH-ключ не найден: ${runtime.config.sshKey}`);
   }
 
-  runtime.runLocal({
-    command: "npm",
-    commandArgs: ["run", "build"],
-    mutating: true,
-    cwd: runtime.repoRoot,
-  });
-
   const outPath = path.join(runtime.repoRoot, "out");
   if (!runtime.args.dryRun && !runtime.fileExists(outPath)) {
     throw new Error("Шаг 2: после npm run build не найдена папка out/.");
   }
 
-  const rsyncBinary = runtime.fileExists("/opt/homebrew/bin/rsync")
-    ? "/opt/homebrew/bin/rsync"
-    : "rsync";
-
-  const rsyncArgs = [
-    "-avz",
-    "--delete",
-    "-e",
-    `ssh -i ${quoteShellValue(runtime.config.sshKey)}`,
-    "out/",
-    `${runtime.config.sshUser}@${runtime.config.sshHost}:${runtime.config.frontendRoot}`,
-  ];
-
-  runtime.runLocal({
-    command: rsyncBinary,
-    commandArgs: rsyncArgs,
-    mutating: true,
-    cwd: runtime.repoRoot,
+  runtime.releaseController.stageTargetFrontend({
+    releaseId: runtime.releaseId,
+    sourcePath: outPath,
+    expectedTreeSha256: runtime.frontendManifest.treeSha256,
   });
 
   runtime.runLocal({
@@ -712,6 +755,86 @@ const runStep2 = (runtime) => {
 const STEP_RUNNERS = {
   1: runStep1,
   2: runStep2,
+};
+
+const prepareReleaseForPipeline = (runtime) => {
+  runtime.runLocal({
+    command: "npm",
+    commandArgs: ["run", "build"],
+    mutating: true,
+    cwd: runtime.repoRoot,
+  });
+  const outPath = path.join(runtime.repoRoot, "out");
+  if (!runtime.args.dryRun && !runtime.fileExists(outPath)) {
+    throw new Error("Prepare: после npm run build не найдена папка out/.");
+  }
+  runtime.frontendManifest = runtime.buildFrontendManifest
+    ? runtime.buildFrontendManifest(outPath)
+    : runtime.args.dryRun
+      ? { treeSha256: "0".repeat(64), files: [] }
+      : buildFrontendTreeManifest(outPath);
+
+  if (runtime.args.releaseId) {
+    let imageArtifact = null;
+    let resumed = null;
+    try {
+      if (runtime.args.fromStep === 1) {
+        imageArtifact = prepareBackendImageArtifact(runtime, runtime.releaseSha);
+      }
+      resumed = runtime.releaseController.resume({
+        releaseId: runtime.args.releaseId,
+        targetSha: runtime.releaseSha,
+        frontendTreeSha256: runtime.frontendManifest.treeSha256,
+      });
+      if (imageArtifact) {
+        if (
+          !runtime.args.dryRun
+          && imageArtifact.archiveSha256 !== resumed.target?.backendArchiveSha256
+        ) {
+          throw new Error("Resume backend artifact digest drifted from the sealed release manifest.");
+        }
+        const artifactToStage = imageArtifact;
+        imageArtifact = null;
+        const staged = stageBackendImageArtifact(runtime, runtime.releaseSha, artifactToStage);
+        runtime.preparedTargetImageId = staged.imageId;
+      }
+    } catch (error) {
+      if (imageArtifact) imageArtifact.cleanup();
+      if (resumed) runtime.releaseController.pause({ reason: "resume_artifact_failed" });
+      throw error;
+    }
+    runtime.releaseId = resumed.releaseId;
+    runtime.args.releaseId = resumed.releaseId;
+    return resumed;
+  }
+
+  const imageArtifact = prepareBackendImageArtifact(runtime, runtime.releaseSha);
+  try {
+    const staged = stageBackendImageArtifact(runtime, runtime.releaseSha, imageArtifact);
+    runtime.preparedTargetImageId = staged.imageId;
+    const prepared = runtime.releaseController.prepare({
+      target: {
+        gitSha: runtime.releaseSha,
+        backendImageRef: buildBackendImageRef(runtime.config.backendImageRepository, runtime.releaseSha),
+        backendArchiveSha256: staged.archiveSha256,
+        frontendTreeSha256: runtime.frontendManifest.treeSha256,
+        publicBuildEnvSha256: null,
+      },
+    });
+    runtime.releaseId = prepared.releaseId;
+    runtime.args.releaseId = prepared.releaseId;
+    if (prepared.status === "migration_required") {
+      runtime.releaseController.pause({ reason: "migration_required" });
+      throw new Error(
+        `Prepare: pending migrations требуют ручного шага для release ${prepared.releaseId}. ` +
+        `Выполните npm run db:prod:migrate -- --release-id ${prepared.releaseId}, затем ` +
+        `npm run deploy:agent -- --release-id ${prepared.releaseId}.`,
+      );
+    }
+    return prepared;
+  } catch (error) {
+    throw error;
+  }
 };
 
 const runPipeline = (runtime) => {
@@ -734,7 +857,7 @@ const runPipeline = (runtime) => {
   try {
     runtime.releaseSha = assertDeploySourcePreflight(runtime, preflightStep);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
     const resumeCommand = buildResumeCommand(runtime.args, preflightStep);
 
     runtime.logger(`\n[deploy-agent] FAILED_STEP=${preflightStep}`);
@@ -755,11 +878,31 @@ const runPipeline = (runtime) => {
     runtime.logger(`[deploy-agent] [DRY-RUN] Health baseline/delta; scope=${ownedCapabilities.join(",")}.`);
   }
 
+  try {
+    prepareReleaseForPipeline(runtime);
+    runtime.logger(`[deploy-agent] Rollback point sealed: releaseId=${runtime.releaseId}.`);
+  } catch (error) {
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
+    runtime.logger(`\n[deploy-agent] FAILED_STEP=prepare`);
+    runtime.logger(`[deploy-agent] Причина: ${message}`);
+    throw error;
+  }
+  if (runtime.args.prepareOnly) {
+    runtime.releaseController.pause({ reason: "prepare_only" });
+    if (runtime.preparedImageArtifact) {
+      runtime.preparedImageArtifact.cleanup();
+      runtime.preparedImageArtifact = null;
+    }
+    return [{ step: "prepare", result: { releaseId: runtime.releaseId, status: "prepared" } }];
+  }
+
   for (let step = runtime.args.fromStep; step <= runtime.args.toStep; step += 1) {
     runtime.logger(`\n[deploy-agent] Шаг ${step}: ${STEP_TITLES[step]}`);
 
     try {
       const stepResult = STEP_RUNNERS[step](runtime) || {};
+      if (step === 1) runtime.releaseController.backendActivated(stepResult);
+      if (step === 2) runtime.releaseController.frontendActivated();
       results.push({ step, result: stepResult });
       runtime.logger(`[deploy-agent] Шаг ${step} завершен успешно.`);
 
@@ -767,32 +910,84 @@ const runPipeline = (runtime) => {
         runtime.logger(`[deploy-agent] Ошибок нет. Переходим к шагу ${step + 1}.`);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
       const resumeCommand = buildResumeCommand(runtime.args, step);
 
       try {
         finalizeHealthDelta();
       } catch (healthError) {
-        runtime.logger(`[deploy-agent] Health delta evidence failed: ${healthError instanceof Error ? healthError.message : String(healthError)}`);
+        runtime.logger(
+          `[deploy-agent] Health delta evidence failed: ${redactSensitiveText(
+            healthError instanceof Error ? healthError.message : String(healthError),
+          )}`,
+        );
+      }
+
+      let recovery = null;
+      try {
+        recovery = runtime.releaseController.recoverAfterFailure({ step, error });
+      } catch (recoveryError) {
+        runtime.logger(
+          `[deploy-agent] Automatic code recovery not proven: ${
+            redactSensitiveText(recoveryError instanceof Error ? recoveryError.message : String(recoveryError))
+          }`,
+        );
       }
 
       runtime.logger(`\n[deploy-agent] FAILED_STEP=${step}`);
       runtime.logger(`[deploy-agent] Причина: ${message}`);
-      runtime.logger("[deploy-agent] Предложение: устраните ошибку и повторите с проблемного шага.");
-      runtime.logger(`[deploy-agent] Команда повтора: ${resumeCommand}`);
+      const nextCommand = recovery?.status === "failed_recovered"
+        ? "npm run deploy:status"
+        : resumeCommand;
+      runtime.logger(
+        recovery?.status === "failed_recovered"
+          ? "[deploy-agent] Previous code release восстановлен; проверьте status перед новым deploy."
+          : "[deploy-agent] Итоговое runtime состояние не доказано; сначала выполните status/recovery triage.",
+      );
+      runtime.logger(`[deploy-agent] Следующая безопасная команда: ${nextCommand}`);
 
       const failure = new Error(message);
       failure.step = step;
-      failure.resumeCommand = resumeCommand;
+      failure.resumeCommand = nextCommand;
       throw failure;
     }
   }
 
-  const finalizedHealth = finalizeHealthDelta();
-  if (finalizedHealth) {
-    const { delta, evidencePath } = finalizedHealth;
-    assertScopedHealthDelta(delta);
-    results.push({ step: "health-delta", result: { ...delta, evidencePath } });
+  try {
+    const finalizedHealth = finalizeHealthDelta();
+    if (finalizedHealth) {
+      const { delta, evidencePath } = finalizedHealth;
+      assertScopedHealthDelta(delta);
+      results.push({ step: "health-delta", result: { ...delta, evidencePath } });
+    }
+
+    if (runtime.args.toStep === 2) {
+      results.push({ step: "release-finalize", result: runtime.releaseController.finalize() });
+    } else {
+      runtime.releaseController.pause({ reason: `paused_after_step_${runtime.args.toStep}` });
+    }
+  } catch (error) {
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
+    let recovery = null;
+    try {
+      recovery = runtime.releaseController.recoverAfterFailure({ step: "finalize", error });
+    } catch (recoveryError) {
+      runtime.logger(
+        `[deploy-agent] Automatic code recovery not proven: ${
+          redactSensitiveText(recoveryError instanceof Error ? recoveryError.message : String(recoveryError))
+        }`,
+      );
+    }
+    const nextCommand = recovery?.status === "failed_recovered"
+      ? "npm run deploy:status"
+      : buildResumeCommand(runtime.args, runtime.args.toStep);
+    runtime.logger("\n[deploy-agent] FAILED_STEP=finalize");
+    runtime.logger(`[deploy-agent] Причина: ${message}`);
+    runtime.logger(`[deploy-agent] Следующая безопасная команда: ${nextCommand}`);
+    const failure = new Error(message);
+    failure.step = "finalize";
+    failure.resumeCommand = nextCommand;
+    throw failure;
   }
 
   return results;
@@ -803,6 +998,7 @@ const printUsage = () => {
   console.log("  npm run deploy:agent");
   console.log("  npm run deploy:agent -- --from-step 1 --to-step 2 --dry-run");
   console.log("  npm run deploy:agent -- --from-step 1 --to-step 2");
+  console.log("  npm run deploy:prepare -- --label <safe-label>");
 };
 
 const runCli = () => {
@@ -815,6 +1011,11 @@ const runCli = () => {
   const config = resolveConfig(process.env);
   const repoRoot = resolveRepoRoot();
   const runtime = createRuntime({ args, repoRoot, config, logger: console.log });
+  runtime.releaseController = createDeployReleaseController({
+    adapter: createProductionReleaseAdapter({ runtime, config }),
+    dryRun: args.dryRun,
+    logger: console.log,
+  });
 
   console.log("[deploy-agent] Запуск конвейера деплоя 1→2");
   console.log(
@@ -835,7 +1036,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     runCli();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
     console.error(`[deploy-agent] ${message}`);
     process.exit(1);
   }
@@ -849,9 +1050,11 @@ export {
   buildBackendImageArtifactName,
   buildBackendImageArchiveName,
   buildResumeCommand,
+  prepareReleaseForPipeline,
   createRuntime,
   parseArgs,
   parseChangedFilesFromPorcelain,
   resolveConfig,
+  resolveRepoRoot,
   runPipeline,
 };

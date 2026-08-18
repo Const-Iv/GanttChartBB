@@ -426,6 +426,22 @@ describe("period planning draft storage", () => {
     }, draft.projectId)).toBeNull();
   });
 
+  it("drops legacy no-absence declaration fields while preserving the draft", () => {
+    const draft = createDraft();
+    const normalized = normalizePeriodPlanningDraft({
+      ...draft,
+      input: {
+        ...draft.input,
+        noAbsencesConfirmed: true,
+        noAbsencesConfirmedRangeKey: "cycle:cycle-1:2026-08-11:2026-08-17",
+      },
+    }, draft.projectId);
+
+    expect(normalized).not.toBeNull();
+    expect(normalized?.input).not.toHaveProperty("noAbsencesConfirmed");
+    expect(normalized?.input).not.toHaveProperty("noAbsencesConfirmedRangeKey");
+  });
+
   it("accepts restored Preview only when revision and every canonical hash still match", () => {
     const session = createDraft().previewSession!;
     const preview = {

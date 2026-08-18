@@ -1,12 +1,18 @@
 "use client";
 
 import { ArrowRight, Calculator, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { loadPmKpi } from "@/lib/api";
+import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import PmCostBreakdownDialog from "@/app/_components/PmCostBreakdownDialog";
+import { alignDateRangeOnBoundaryChange } from "@/lib/dateUtils";
 import type { PmKpiResponse, PmPlanScopeKind, ReportingPeriod } from "@/lib/types";
-import { formatProjectLongDate } from "@/lib/schedule/projectTimeZone";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  formatProjectLongDate,
+} from "@/lib/schedule/projectTimeZone";
 
 type Props = {
   projectId?: string;
@@ -17,11 +23,12 @@ type Props = {
   stale?: boolean;
 };
 
-const SCOPE_OPTIONS: Array<{ value: Exclude<PmPlanScopeKind, "day" | "custom">; label: string }> = [
+const SCOPE_OPTIONS: Array<{ value: Exclude<PmPlanScopeKind, "day">; label: string }> = [
   { value: "project", label: "Весь проект" },
   { value: "week", label: "Неделя" },
   { value: "cycle", label: "Цикл" },
   { value: "quarter", label: "Квартал" },
+  { value: "custom", label: "Свои даты" },
 ];
 
 const formatMoney = (value: number | null) => value === null
@@ -32,52 +39,98 @@ const formatPercent = (value: number | null) => value === null ? "—" : `${valu
 const formatHours = (value: number | null) => value === null ? "—" : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ч`;
 const formatCount = (value: number | null) => value === null ? "—" : value.toLocaleString("ru-RU");
 
+export const formatPmKpiReportingPeriodLabel = (period: ReportingPeriod): string =>
+  `${period.label} · ${formatProjectLongDate(period.startDate)}–${formatProjectLongDate(period.endDate)}`;
+
 export default function PmKpiPanel({ projectId, projectResult, reportingPeriods, onRefreshProject, onOpenPlanning, stale = false }: Props) {
-  const [scopeKind, setScopeKind] = useState<Exclude<PmPlanScopeKind, "day" | "custom">>("project");
+  const [scopeKind, setScopeKind] = useState<Exclude<PmPlanScopeKind, "day">>("project");
+  const [customStartDate, setCustomStartDate] = useState<Date | null>(() => new Date());
+  const [customEndDate, setCustomEndDate] = useState<Date | null>(() => addProjectCalendarDays(new Date(), 6));
   const periods = useMemo(
-    () => scopeKind === "project" ? [] : reportingPeriods.filter((period) => period.kind === scopeKind),
+    () => scopeKind === "project" || scopeKind === "custom" ? [] : reportingPeriods.filter((period) => period.kind === scopeKind),
     [reportingPeriods, scopeKind]
   );
   const [scopeKey, setScopeKey] = useState("project");
+  const effectiveScopeKey = useMemo(() => {
+    if (scopeKind !== "custom") return scopeKey;
+    if (!customStartDate || !customEndDate) return "";
+    const startDate = formatProjectDateKey(customStartDate);
+    const endDate = formatProjectDateKey(customEndDate);
+    return endDate >= startDate ? `custom:${startDate}:${endDate}` : "";
+  }, [customEndDate, customStartDate, scopeKey, scopeKind]);
   const [result, setResult] = useState<PmKpiResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const refreshRequestRef = useRef(0);
+  const refreshProjectRef = useRef(onRefreshProject);
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const displayResult = scopeKind === "project" ? projectResult : result;
+
+  useEffect(() => {
+    refreshProjectRef.current = onRefreshProject;
+  }, [onRefreshProject]);
 
   useEffect(() => {
     if (scopeKind === "project") {
       setScopeKey("project");
       return;
     }
+    if (scopeKind === "custom") return;
     if (!periods.some((period) => period.id === scopeKey)) setScopeKey(periods[0]?.id || "");
   }, [periods, scopeKey, scopeKind]);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
+    const requestId = ++refreshRequestRef.current;
     if (stale) {
       setResult(null);
       return;
     }
-    if (!scopeKey) {
+    if (!effectiveScopeKey) {
       setResult(null);
       return;
     }
     setLoading(true);
+    if (scopeKind !== "project") setResult(null);
     try {
       if (scopeKind === "project") {
         await onRefreshProject();
       } else {
-        setResult(await loadPmKpi({ scopeKind, scopeKey, mode: "restated" }, projectId));
+        const nextResult = await loadPmKpi(
+          { scopeKind, scopeKey: effectiveScopeKey, mode: "restated" },
+          projectId,
+        );
+        if (requestId === refreshRequestRef.current) setResult(nextResult);
       }
     } finally {
-      setLoading(false);
+      if (requestId === refreshRequestRef.current) setLoading(false);
     }
-  };
+  }, [effectiveScopeKey, onRefreshProject, projectId, scopeKind, stale]);
 
   useEffect(() => {
     if (scopeKind === "project") return;
     void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, scopeKind, scopeKey, stale]);
+  }, [refresh, scopeKind]);
+
+  useEffect(() => {
+    if (scopeKind !== "project" || stale) return;
+    void refreshProjectRef.current();
+  }, [projectId, scopeKind, stale]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePlanUpdate = () => void refresh();
+    window.addEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
+    return () => window.removeEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
+  }, [refresh]);
+
+  const applyCustomDateBoundary = (boundary: "start" | "end", value: Date | null) => {
+    const next = alignDateRangeOnBoundaryChange(
+      { start: customStartDate, end: customEndDate },
+      boundary,
+      value,
+    );
+    setCustomStartDate(next.start);
+    setCustomEndDate(next.end);
+  };
 
   return (
     <section className="bb-panel" data-testid="pm-kpi-panel">
@@ -86,7 +139,36 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
         <select value={scopeKind} onChange={(event) => setScopeKind(event.target.value as typeof scopeKind)} className="rounded border border-brand-gray px-2 py-1 text-[10px]" aria-label="Контекст KPI">
           {SCOPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
-        {scopeKind !== "project" && <select value={scopeKey} onChange={(event) => setScopeKey(event.target.value)} className="min-w-48 rounded border border-brand-gray px-2 py-1 text-[10px]" aria-label="Период KPI">{periods.map((period) => <option key={period.id} value={period.id}>{period.label}</option>)}</select>}
+        {scopeKind !== "project" && scopeKind !== "custom" && (
+          <div className="min-w-0 basis-full sm:basis-auto">
+            <select value={scopeKey} onChange={(event) => setScopeKey(event.target.value)} className="w-full min-w-48 max-w-full rounded border border-brand-gray px-2 py-1 text-[10px]" aria-label="Период KPI">
+              {periods.map((period) => <option key={period.id} value={period.id}>{formatPmKpiReportingPeriodLabel(period)}</option>)}
+            </select>
+            <p className="mt-1 text-[9px] leading-4 text-brand-black/55" data-testid="pm-kpi-inclusive-range-hint">Даты «с» и «по» включены.</p>
+          </div>
+        )}
+        {scopeKind === "custom" && (
+          <div className="min-w-0 basis-full sm:basis-auto" data-testid="pm-kpi-custom-range">
+            <div className="flex flex-wrap items-center gap-1">
+              <InlineDatePicker
+                value={customStartDate}
+                onChange={(date) => applyCustomDateBoundary("start", date)}
+                ariaLabel="Начало периода KPI"
+                triggerClassName="h-8 min-w-[132px] justify-start text-[10px]"
+                dayKeyPrefix="pm-kpi-custom-start"
+              />
+              <span className="text-[10px] text-brand-black/45">—</span>
+              <InlineDatePicker
+                value={customEndDate}
+                onChange={(date) => applyCustomDateBoundary("end", date)}
+                ariaLabel="Окончание периода KPI"
+                triggerClassName="h-8 min-w-[132px] justify-start text-[10px]"
+                dayKeyPrefix="pm-kpi-custom-end"
+              />
+            </div>
+            <p className="mt-1 text-[9px] leading-4 text-brand-black/55" data-testid="pm-kpi-inclusive-range-hint">Даты «с» и «по» включены.</p>
+          </div>
+        )}
         <button type="button" onClick={() => void refresh()} disabled={loading || stale} className="rounded border border-brand-gray p-1.5 hover:bg-white disabled:opacity-50" aria-label="Обновить KPI"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /></button>
       </div>
 
@@ -108,7 +190,7 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
             <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-muted px-3 py-2">
               <h4 className="text-xs font-semibold text-brand-black">{scopeKind === "project" ? "Выполнение проекта" : "Выполнение периода"}</h4>
               <span className="text-[9px] text-brand-black/55">
-                Источник: baseline {displayResult.sources.projectPlan.name} · ревизия {displayResult.revision.projectRevision} · срез {formatProjectLongDate(new Date(displayResult.cutoff))}
+                Источник задач: {displayResult.sources.taskPlan.name} · ревизия фиксации {displayResult.sources.taskPlan.sourceProjectRevision ?? displayResult.revision.projectRevision} · срез {formatProjectLongDate(new Date(displayResult.cutoff))}
               </span>
             </div>
             <div className="grid grid-cols-3 divide-x divide-brand-gray/60 bg-white">
@@ -142,7 +224,7 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
       )}
       {displayResult?.available && showCostBreakdown && (
         <PmCostBreakdownDialog
-          title={`Стоимость 1% · ${scopeKind === "project" ? "весь проект" : periods.find((period) => period.id === scopeKey)?.label || scopeKey}`}
+          title={`Стоимость 1% · ${scopeKind === "project" ? "весь проект" : scopeKind === "custom" ? "свои даты" : periods.find((period) => period.id === scopeKey)?.label || scopeKey}`}
           subtitle={scopeKind === "project" ? "Проект: полные плановые и накопленные фактические затраты до даты сверки." : "Период: затраты внутри диапазона; выполнение подтверждается историей завершений и не выводится из часов."}
           columns={[{ label: "План", value: displayResult.metrics.costBreakdown.plan }, { label: "Факт", value: displayResult.metrics.costBreakdown.fact }]}
           onClose={() => setShowCostBreakdown(false)}

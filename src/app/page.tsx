@@ -31,11 +31,11 @@ import {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
 import ScenarioDependencyPicker from "@/app/_components/ScenarioDependencyPicker";
-import SavedStatesDialogController from "@/app/_components/SavedStatesDialogController";
 import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
@@ -104,6 +104,7 @@ import {
   listPlanBaselines,
   loadProjectRevision,
   loadProjectState,
+  loadProjectStateStaged,
   loadResourceSafetyPreflight,
   loadPlanBaseline,
   applyPreflightedProjectWorkspaceText,
@@ -127,6 +128,7 @@ import type {
   ProjectImportOperation,
   ProjectResourceOperation,
   ProjectSummary,
+  ProjectStateShell,
   ProjectWriteAcknowledgment,
   ResourceDeletePreflight,
   ResourceMergePreflight,
@@ -209,6 +211,11 @@ import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
 import {
+  buildGroupedGanttRowModel,
+  computeGanttVirtualWindow,
+  computeGroupedGanttVirtualGroups,
+} from "@/lib/gantt/rowVirtualization";
+import {
   buildTimelineBudgetModel,
   createEmptyTimelineBudgetModel,
   type TimelineBudgetPeriodTotal,
@@ -216,8 +223,6 @@ import {
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
   buildEmptyPlannedResourceAllocation,
-  calculatePlannedResourceAllocationFromSnapshot,
-  type PlannedResourceLoadSnapshot,
 } from "@/lib/schedule/plannedResourceLoadSnapshot";
 import {
   resolvePlannedResourceLoadPresentationState,
@@ -232,6 +237,13 @@ import {
   startProjectCalculation,
   type ProjectCalculationState,
 } from "@/lib/calculation/projectCalculationState";
+import {
+  deserializeProjectCalculationResult,
+  processProjectCalculationRequest,
+  shouldUseProjectCalculationWorker,
+  type ProjectCalculationInputSnapshot,
+  type ProjectCalculationWorkerResponse,
+} from "@/lib/calculation/projectCalculation";
 import { resolveProjectDataFreshness } from "@/lib/calculation/projectDataFreshness";
 import {
   buildTaskCanonicalScheduleDiagnostics,
@@ -269,21 +281,13 @@ import {
   normalizeProjectPlanningPolicy,
 } from "@/lib/projectPlanningPolicy";
 import ProjectsList from "@/app/_components/ProjectsList";
-import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
-import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
-import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
-import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import TimeDoctorImportDecisionTable, {
   type TimeDoctorImportDecisionTableRow,
 } from "@/app/_components/TimeDoctorImportDecisionTable";
 import TimeDoctorProgressForecastPanel from "@/app/_components/TimeDoctorProgressForecastPanel";
-import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
-import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
 import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
 import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
-import PmKpiPanel from "@/app/_components/PmKpiPanel";
-import PmPlanGovernancePanel from "@/app/_components/PmPlanGovernancePanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -421,10 +425,7 @@ import {
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
 import { formatWorkHours, parseWorkHoursInput } from "@/lib/workHoursFormat";
-import {
-  recalculateProject,
-  type RecalculateProjectResult,
-} from "@/lib/schedule/recalculateProject";
+import type { RecalculateProjectResult } from "@/lib/schedule/recalculateProject";
 import { isProjectMetricEnvelopeFresh } from "@/lib/schedule/projectMetricEnvelope";
 import {
   formatMetricPercent,
@@ -588,6 +589,66 @@ import {
   createYesterdayPaymentReconciliationDateRange,
   type PaymentReconciliationSummary,
 } from "@/lib/budget/paymentReconciliation";
+
+const SavedStatesDialogLoadingShell = ({ dialog }: { dialog: "save" | "load" }) => {
+  if (typeof document === "undefined") return null;
+  const isSave = dialog === "save";
+  return createPortal(
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+      <div
+        className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+        role="dialog"
+        aria-modal="true"
+        aria-busy="true"
+        aria-label={isSave ? "Сохранить состояние" : "Загрузить состояние"}
+        data-testid={isSave ? "save-state-dialog" : "load-state-dialog"}
+      >
+        <div className="text-sm font-semibold text-brand-black">
+          {isSave ? "Сохранить состояние" : "Загрузить состояние"}
+        </div>
+        <div className="mt-4 flex items-center gap-2 text-xs text-brand-black/60" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Загружаем сохранения…</span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+const SavedStatesDialogController = dynamic(
+  () => import("@/app/_components/SavedStatesDialogController"),
+  { loading: () => <SavedStatesDialogLoadingShell dialog="save" /> },
+);
+
+const LoadSavedStatesDialogController = dynamic(
+  () => import("@/app/_components/SavedStatesDialogController"),
+  { loading: () => <SavedStatesDialogLoadingShell dialog="load" /> },
+);
+const CrossProjectWorkload = dynamic(
+  () => import("@/app/_components/CrossProjectWorkload")
+);
+const ScenarioComparisonCharts = dynamic(
+  () => import("@/app/_components/ScenarioComparisonCharts")
+);
+const TeamPlansPanel = dynamic(
+  () => import("@/app/_components/TeamPlansPanel")
+);
+const WeeklyReportPanel = dynamic(
+  () => import("@/app/_components/WeeklyReportPanel")
+);
+const TimeDoctorConnectDialog = dynamic(
+  () => import("@/app/_components/TimeDoctorConnectDialog")
+);
+const PeriodPlanningPanel = dynamic(
+  () => import("@/app/_components/PeriodPlanningPanel")
+);
+const PmKpiPanel = dynamic(
+  () => import("@/app/_components/PmKpiPanel")
+);
+const PmPlanGovernancePanel = dynamic(
+  () => import("@/app/_components/PmPlanGovernancePanel")
+);
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -1040,12 +1101,7 @@ const getTimeDoctorYesterdayDate = (timeZone = Intl.DateTimeFormat().resolvedOpt
   return today.toISOString().slice(0, 10);
 };
 const BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE = 100;
-const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 180;
-const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 180;
-const GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT = GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT;
-const GANTT_GROUPED_ROW_RENDER_BATCH_SIZE = GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE;
-const GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT = 300;
-const GANTT_FLAT_ROW_RENDER_BATCH_SIZE = 300;
+const GANTT_ROW_OVERSCAN = 12;
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
 const GANTT_DEPENDENCY_STROKE = "#8B949E";
 const GANTT_DEPENDENCY_STROKE_VIOLATED = "#F39CA9";
@@ -1915,6 +1971,11 @@ function ProjectApp() {
   >(() => createProjectCalculationState<ProjectCalculationSnapshot>());
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
+  const [workspaceLoadRetryToken, setWorkspaceLoadRetryToken] = useState(0);
+  const [workspaceSectionLoad, setWorkspaceSectionLoad] = useState<{
+    shell: ProjectStateShell | null;
+    attempt: number;
+  }>({ shell: null, attempt: 1 });
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [workspaceSaveStatus, setWorkspaceSaveStatus] = useState<WorkspaceSaveStatus>("saved");
   const [workspaceSaveError, setWorkspaceSaveError] = useState<string | null>(null);
@@ -1946,7 +2007,6 @@ function ProjectApp() {
   }>>([]);
   const projectRevisionRef = useRef(0);
   const viewRevisionRef = useRef(0);
-  const autoRecalcDeadlinePolicySignatureRef = useRef<string | null>(null);
   const prevProjectMetaRef = useRef<{
     name: string;
     startDate: string | null;
@@ -1983,6 +2043,8 @@ function ProjectApp() {
   const canonicalScheduleWarningKeyRef = useRef<string | null>(null);
 
   const [newDialogOpen, setNewDialogOpen] = useState(false);
+  const [savedStatesEntryPoint, setSavedStatesEntryPoint] = useState<"save" | "load" | null>(null);
+  const closeSavedStatesEntryPoint = useCallback(() => setSavedStatesEntryPoint(null), []);
   const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   // Plan baselines (Plan-vs-Fact)
@@ -2299,6 +2361,11 @@ function ProjectApp() {
     []
   );
   const scenarioMetricsWorkerRef = useRef<Worker | null>(null);
+  const projectCalculationWorkerRef = useRef<Worker | null>(null);
+  const projectCalculationWorkerResolversRef = useRef(new Map<string, {
+    resolve: (response: ProjectCalculationWorkerResponse) => void;
+    reject: (error: Error) => void;
+  }>());
   const scenarioMetricsResolversRef = useRef(
     new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
   );
@@ -2321,7 +2388,6 @@ function ProjectApp() {
   useEffect(() => {
     const nextState = createProjectCalculationState<ProjectCalculationSnapshot>();
     autoRecalcRevisionRef.current = null;
-    autoRecalcDeadlinePolicySignatureRef.current = null;
     canonicalScheduleWarningKeyRef.current = null;
     projectCalculationStateRef.current = nextState;
     setProjectCalculationState(nextState);
@@ -2408,6 +2474,20 @@ function ProjectApp() {
   }, [isStateReady]);
 
   useEffect(() => {
+    if (isStateReady || !workspaceSectionLoad.shell || typeof performance === "undefined") return;
+    if (performance.getEntriesByName("ganttbb:shell-ready").length === 0) {
+      performance.mark("ganttbb:shell-ready");
+    }
+  }, [isStateReady, workspaceSectionLoad.shell]);
+
+  useEffect(() => {
+    if (projectCalculationState.status !== "fresh" || typeof performance === "undefined") return;
+    if (performance.getEntriesByName("ganttbb:calculation-fresh").length === 0) {
+      performance.mark("ganttbb:calculation-fresh");
+    }
+  }, [projectCalculationState.status]);
+
+  useEffect(() => {
     isProjectArchivedRef.current = isProjectArchived;
   }, [isProjectArchived]);
 
@@ -2460,10 +2540,8 @@ function ProjectApp() {
     null
   );
   const budgetTableFilterPopoverRef = useRef<HTMLDivElement>(null);
-  const [ganttGroupedRowRenderLimit, setGanttGroupedRowRenderLimit] = useState(
-    GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT
-  );
-  const [ganttFlatRowRenderLimit, setGanttFlatRowRenderLimit] = useState(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
+  const [ganttVerticalViewport, setGanttVerticalViewport] = useState({ scrollTop: 0, viewportHeight: 720 });
+  const [ganttEdgeStatusVisible, setGanttEdgeStatusVisible] = useState(false);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const timeDoctorCatalogRequestIdRef = useRef(0);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2702,6 +2780,8 @@ function ProjectApp() {
     rafId: number | null;
   } | null>(null);
   const visibleRangeRafRef = useRef<number | null>(null);
+  const ganttLastVerticalScrollRef = useRef({ scrollTop: 0, at: 0 });
+  const ganttEdgeStatusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isAltPressed, setIsAltPressed] = useState(false);
@@ -3756,27 +3836,35 @@ function ProjectApp() {
     let isMounted = true;
     resetWorkspacePersistenceSession();
     setWorkspaceLoadError(null);
+    setWorkspaceSectionLoad({ shell: null, attempt: 1 });
     const loadState = async () => {
-      const loaded = await loadProjectState(projectId);
+      const loaded = await loadProjectStateStaged(projectId, (shell, attempt) => {
+        if (isMounted) setWorkspaceSectionLoad({ shell, attempt });
+      });
       if (!isMounted) return;
       if (loaded?.state) {
+        const loadedState = loaded.state;
         projectRevisionRef.current = loaded.revision.projectRevision;
         viewRevisionRef.current = loaded.revision.viewRevision;
         hasLoadedRemoteStateRef.current = true;
         canPersistWorkspaceRef.current = true;
-        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
+        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loadedState, loaded.viewState);
         loadedProjectPayloadRef.current = loadedProjectSignature;
         savedProjectPayloadRef.current = loadedProjectSignature;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(loaded.state, loaded.viewState, { seedRemoteBaseline: true });
-        setIsStateReady(true);
+        startViewTransition(() => {
+          applyWorkspaceStateRef.current(loadedState, loaded.viewState, { seedRemoteBaseline: true });
+          setIsStateReady(true);
+        });
         return;
       }
       if (isNewProject) {
         canPersistWorkspaceRef.current = true;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
-        setIsStateReady(true);
+        startViewTransition(() => {
+          applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
+          setIsStateReady(true);
+        });
         return;
       }
       setWorkspaceLoadError(WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE);
@@ -3794,6 +3882,8 @@ function ProjectApp() {
     newProjectNameParam,
     projectId,
     resetWorkspacePersistenceSession,
+    startViewTransition,
+    workspaceLoadRetryToken,
     workspaceLoadKey,
   ]);
 
@@ -9023,17 +9113,6 @@ function ProjectApp() {
     return map;
   }, [assignments]);
 
-  const assignmentsByResourceIdMap = useMemo(() => {
-    const map = new Map<string, TaskAssignment[]>();
-    assignments.forEach(assignment => {
-      if (!map.has(assignment.resourceId)) {
-        map.set(assignment.resourceId, []);
-      }
-      map.get(assignment.resourceId)!.push(assignment);
-    });
-    return map;
-  }, [assignments]);
-
   const rawTaskById = useMemo(() => {
     return new Map(tasksData.map(task => [task.id, task]));
   }, [tasksData]);
@@ -9086,6 +9165,8 @@ function ProjectApp() {
 
   const isCalculationCurrent = isProjectCalculationCurrent(projectCalculationState);
   const calculationSnapshot = projectCalculationState.snapshot;
+  const hasLastGoodProjectCalculation = calculationSnapshot !== null;
+  const calculationBlocksScheduleActions = projectCalculationState.status !== "fresh";
   const applyLiveCollapseState = useCallback(
     (calculatedTasks: Task[]) =>
       calculatedTasks.map(task => {
@@ -9098,17 +9179,17 @@ function ProjectApp() {
   );
   const tasksForSchedule = useMemo(
     () =>
-      isCalculationCurrent
-        ? applyLiveCollapseState(calculationSnapshot?.schedule.tasksForSchedule ?? tasksData)
+      calculationSnapshot
+        ? applyLiveCollapseState(calculationSnapshot.schedule.tasksForSchedule)
         : tasksData,
-    [applyLiveCollapseState, calculationSnapshot, isCalculationCurrent, tasksData]
+    [applyLiveCollapseState, calculationSnapshot, tasksData]
   );
   const tasks = useMemo(
     () =>
-      isCalculationCurrent
-        ? applyLiveCollapseState(calculationSnapshot?.schedule.scheduledTasks ?? tasksData)
+      calculationSnapshot
+        ? applyLiveCollapseState(calculationSnapshot.schedule.scheduledTasks)
         : tasksData,
-    [applyLiveCollapseState, calculationSnapshot, isCalculationCurrent, tasksData]
+    [applyLiveCollapseState, calculationSnapshot, tasksData]
   );
   const scheduleInputRevision = projectCalculationState.inputRevision;
   const projectRollup = useMemo<ProjectRollup>(() => {
@@ -9138,133 +9219,157 @@ function ProjectApp() {
       allocation: calculationSnapshot?.plannedResourceLoad ?? null,
       error: projectCalculationState.error,
       requestId:
-        projectCalculationState.sourceRevision === null
-          ? null
-          : `project-calculation-${projectCalculationState.sourceRevision}`,
+        projectCalculationState.requestId,
       computedAt: calculationSnapshot?.calculatedAt ?? null,
       computeMs: calculationSnapshot?.computeMs ?? null,
     }),
     [calculationSnapshot, projectCalculationState]
   );
 
-  const runProjectCalculation = useCallback(() => {
+  const resetProjectCalculationWorker = useCallback((message = "Расчёт был заменён более новой ревизией.") => {
+    projectCalculationWorkerRef.current?.terminate();
+    projectCalculationWorkerRef.current = null;
+    const error = new Error(message);
+    projectCalculationWorkerResolversRef.current.forEach(({ reject }) => reject(error));
+    projectCalculationWorkerResolversRef.current.clear();
+  }, []);
+
+  const ensureProjectCalculationWorker = useCallback(() => {
+    if (projectCalculationWorkerRef.current) return projectCalculationWorkerRef.current;
+    if (typeof Worker === "undefined") return null;
+    const worker = new Worker(new URL("../workers/projectCalculation.worker.ts", import.meta.url));
+    projectCalculationWorkerRef.current = worker;
+    worker.onmessage = (event: MessageEvent<ProjectCalculationWorkerResponse>) => {
+      const resolver = projectCalculationWorkerResolversRef.current.get(event.data.requestId);
+      if (!resolver) return;
+      projectCalculationWorkerResolversRef.current.delete(event.data.requestId);
+      resolver.resolve(event.data);
+    };
+    worker.onerror = () => {
+      resetProjectCalculationWorker("Фоновый расчёт проекта завершился с ошибкой.");
+    };
+    return worker;
+  }, [resetProjectCalculationWorker]);
+
+  useEffect(() => () => {
+    resetProjectCalculationWorker("Экран проекта закрыт до завершения расчёта.");
+  }, [resetProjectCalculationWorker]);
+
+  const runProjectCalculation = useCallback(async () => {
     if (isProjectArchived) return Promise.resolve();
-    return runWithBusy(
-      "project-rollup-recalculate",
-      async () => {
-        const previous = projectCalculationStateRef.current;
-        const started = startProjectCalculation(previous);
-        if (started === previous || started.sourceRevision === null) return;
-        projectCalculationStateRef.current = started;
-        setProjectCalculationState(started);
-        const sourceRevision = started.sourceRevision;
-        const startedAt = performance.now();
+    const previous = projectCalculationStateRef.current;
+    const requestId = `project-calculation-${previous.inputRevision}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const started = startProjectCalculation(previous, requestId);
+    if (started === previous || started.sourceRevision === null || !started.requestId) return;
+    if (previous.requestId && previous.requestId !== started.requestId) {
+      resetProjectCalculationWorker();
+    }
+    projectCalculationStateRef.current = started;
+    setProjectCalculationState(started);
+    const sourceRevision = started.sourceRevision;
+    const calculationInput: ProjectCalculationInputSnapshot = {
+      tasksData,
+      projectStartDate,
+      planningPolicy: normalizedPlanningPolicy,
+      groups,
+      assignments,
+      resources,
+      resourceCalendars,
+      resourceLoads,
+      administrativeWorkloadNorms,
+      workNorms,
+      shouldUseLightweightResourceCalcs,
+      maxLevelingIterations: MAX_LEVELING_ITERATIONS,
+      maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+    };
 
-        try {
-          await waitForBrowserPaint();
-          const schedule = recalculateProject({
-            tasksData,
-            projectStartDate,
-            planningPolicy: normalizedPlanningPolicy,
-            activeResources,
-            groups,
-            assignmentsByResourceIdMap,
-            assignmentsByTaskIdMap,
-            resourceByIdMap: resourceById,
-            shouldUseLightweightResourceCalcs,
-            maxLevelingIterations: MAX_LEVELING_ITERATIONS,
-            maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-            getTaskWorkHours,
-            getTaskDailyCapacityHours,
-            getResourceCalendar,
-            isResourceAvailableOnDate,
-          });
-          const analyticsSnapshot: ProjectSnapshot = {
-            tasksData: schedule.scheduledTasks,
-            groups,
-            roles,
-            taskTypes,
-            workNorms,
-            epicTemplates,
-            resources,
-            resourceRates,
-            resourceLoads,
-            administrativeWorkloadNorms,
-            administrativeWorkloadFacts,
-            resourcePayments,
-            serviceExpenses,
-            assignments,
-            resourceCalendars,
-            reportingPeriods,
-            weeklyProfile,
-            weeklyReportHistory,
-            weeklyReportLineConfig,
-            projectStartDate,
-            projectName,
-          };
-          const plannedResourceLoadSnapshot: PlannedResourceLoadSnapshot = {
-            tasks: schedule.scheduledTasks,
-            groups,
-            assignments,
-            resources,
-            resourceCalendars,
-            resourceLoads,
-            administrativeWorkloadNorms,
-            workNorms,
-            maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-          };
-          const plannedResourceLoad = calculatePlannedResourceAllocationFromSnapshot(
-            plannedResourceLoadSnapshot
-          );
-          const calculatedAt = new Date();
-          const snapshot: ProjectCalculationSnapshot = {
-            schedule,
-            analyticsSnapshot,
-            plannedResourceLoad,
-            calculatedAt,
-            computeMs: performance.now() - startedAt,
-          };
-
-          await waitForBrowserPaint();
-          updateProjectCalculationState(current =>
-            completeProjectCalculation({ state: current, sourceRevision, snapshot }).state
-          );
-        } catch (error) {
-          const message =
-            error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
-          updateProjectCalculationState(current =>
-            failProjectCalculation({ state: current, sourceRevision, error: message })
-          );
+    try {
+      await waitForBrowserPaint();
+      const request = { requestId, sourceRevision, snapshot: calculationInput };
+      let response: ProjectCalculationWorkerResponse;
+      if (shouldUseProjectCalculationWorker(calculationInput)) {
+        const worker = ensureProjectCalculationWorker();
+        if (!worker) {
+          throw new Error("Фоновый расчёт недоступен. Повторите попытку после перезагрузки страницы.");
         }
-      },
-      { yieldBeforeRun: true }
-    );
+        response = await new Promise<ProjectCalculationWorkerResponse>((resolve, reject) => {
+          projectCalculationWorkerResolversRef.current.set(requestId, { resolve, reject });
+          worker.postMessage(request);
+        });
+      } else {
+        response = processProjectCalculationRequest(request);
+      }
+      if (response.requestId !== requestId || response.sourceRevision !== sourceRevision) {
+        throw new Error("Получен ответ расчёта для другой ревизии проекта.");
+      }
+      if (!response.ok) throw new Error(response.error);
+      const result = deserializeProjectCalculationResult(response, resources);
+      const analyticsSnapshot: ProjectSnapshot = {
+        tasksData: result.schedule.scheduledTasks,
+        groups,
+        roles,
+        taskTypes,
+        workNorms,
+        epicTemplates,
+        resources,
+        resourceRates,
+        resourceLoads,
+        administrativeWorkloadNorms,
+        administrativeWorkloadFacts,
+        resourcePayments,
+        serviceExpenses,
+        assignments,
+        resourceCalendars,
+        reportingPeriods,
+        weeklyProfile,
+        weeklyReportHistory,
+        weeklyReportLineConfig,
+        projectStartDate,
+        projectName,
+      };
+      const snapshot: ProjectCalculationSnapshot = {
+        schedule: result.schedule,
+        analyticsSnapshot,
+        plannedResourceLoad: result.plannedResourceLoad,
+        calculatedAt: new Date(),
+        computeMs: response.computeMs,
+      };
+
+      await waitForBrowserPaint();
+      updateProjectCalculationState(current =>
+        completeProjectCalculation({
+          state: current,
+          requestId,
+          sourceRevision,
+          snapshot,
+        }).state
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
+      updateProjectCalculationState(current =>
+        failProjectCalculation({ state: current, requestId, sourceRevision, error: message })
+      );
+    }
   }, [
-    activeResources,
     administrativeWorkloadFacts,
     administrativeWorkloadNorms,
     assignments,
-    assignmentsByResourceIdMap,
-    assignmentsByTaskIdMap,
+    ensureProjectCalculationWorker,
     epicTemplates,
-    getResourceCalendar,
-    getTaskDailyCapacityHours,
-    getTaskWorkHours,
     groups,
     isProjectArchived,
-    isResourceAvailableOnDate,
     projectName,
     projectStartDate,
     normalizedPlanningPolicy,
     reportingPeriods,
-    resourceById,
+    resetProjectCalculationWorker,
     resourceCalendars,
     resourceLoads,
     resourcePayments,
     resourceRates,
     resources,
     roles,
-    runWithBusy,
     serviceExpenses,
     shouldUseLightweightResourceCalcs,
     taskTypes,
@@ -9289,6 +9394,8 @@ function ProjectApp() {
     }
     updateProjectCalculationState(previous => invalidateProjectCalculation(previous));
   }, [
+    administrativeWorkloadFacts,
+    administrativeWorkloadNorms,
     assignments,
     groups,
     planningPolicySignature,
@@ -9307,16 +9414,10 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!isStateReady) return;
-    if (
-      autoRecalcRevisionRef.current === snapshotRevision &&
-      autoRecalcDeadlinePolicySignatureRef.current === planningPolicySignature
-    ) {
-      return;
-    }
-    autoRecalcRevisionRef.current = snapshotRevision;
-    autoRecalcDeadlinePolicySignatureRef.current = planningPolicySignature;
+    if (autoRecalcRevisionRef.current === projectCalculationState.inputRevision) return;
+    autoRecalcRevisionRef.current = projectCalculationState.inputRevision;
     void runProjectCalculation();
-  }, [isStateReady, planningPolicySignature, runProjectCalculation, snapshotRevision]);
+  }, [isStateReady, projectCalculationState.inputRevision, runProjectCalculation]);
 
   useEffect(() => {
     if (
@@ -9523,127 +9624,37 @@ function ProjectApp() {
     });
   }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
 
-  const ganttGroupedRowsSignature = useMemo(() => {
-    const parts: string[] = [];
-    ganttRenderableGroups.forEach(group => {
-      const collapseState = group.isCollapsed ? "collapsed" : "expanded";
-      parts.push(`${group.id}:${collapseState}`);
-    });
-    visibleTasks.forEach(task => {
-      const collapseState = task.isCollapsed ? "collapsed" : "expanded";
-      parts.push(`${task.id}:${collapseState}`);
-    });
-    return parts.join("|");
-  }, [ganttRenderableGroups, visibleTasks]);
-
-  const {
-    rootTasksByGroupId: renderedRootTasksByGroupId,
-    childrenByParentId: renderedChildrenByParentId,
-    renderedRowCount: ganttGroupedRenderedRowCount,
-    totalRowCount: ganttGroupedRowCount,
-    renderedRowCountByGroupId: ganttGroupedRenderedRowCountByGroupId,
-    totalRowCountByGroupId: ganttGroupedRowCountByGroupId,
-  } = useMemo(() => {
-    if (ganttPresentationMode !== "grouped") {
-      const visibleRowCount = visibleTasks.length;
-      return {
-        rootTasksByGroupId: visibleRootTasksByGroupId,
-        childrenByParentId: visibleChildrenByParentId,
-        renderedRowCount: visibleRowCount,
-        totalRowCount: visibleRowCount,
-        renderedRowCountByGroupId: new Map<string, number>(),
-        totalRowCountByGroupId: new Map<string, number>(),
-      };
-    }
-
-    const rootTasksByGroupId = new Map<string, Task[]>();
-    const childrenByParentId = new Map<string, Task[]>();
-    const renderedRowCountByGroupId = new Map<string, number>();
-    const totalRowCountByGroupId = new Map<string, number>();
-    let remainingRows = ganttGroupedRowRenderLimit;
-    let renderedRowCount = 0;
-    let totalRowCount = 0;
-
-    const countVisibleRows = (task: Task): number => {
-      if (task.isCollapsed) return 1;
-      const children = visibleChildrenByParentId.get(task.id) ?? [];
-      return children.reduce((sum, child) => sum + countVisibleRows(child), 1);
-    };
-
-    const appendTaskRows = (task: Task): number => {
-      if (remainingRows <= 0) return 0;
-      remainingRows -= 1;
-      let taskRenderedRows = 1;
-
-      if (task.isCollapsed) {
-        return taskRenderedRows;
-      }
-
-      const children = visibleChildrenByParentId.get(task.id) ?? [];
-      children.forEach(child => {
-        if (remainingRows <= 0) return;
-        const renderedChildren = childrenByParentId.get(task.id) ?? [];
-        renderedChildren.push(child);
-        childrenByParentId.set(task.id, renderedChildren);
-        taskRenderedRows += appendTaskRows(child);
-      });
-
-      return taskRenderedRows;
-    };
-
-    ganttRenderableGroups.forEach(group => {
-      if (group.isCollapsed) {
-        rootTasksByGroupId.set(group.id, []);
-        renderedRowCountByGroupId.set(group.id, 0);
-        totalRowCountByGroupId.set(group.id, 0);
-        return;
-      }
-
-      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
-      const groupTotalRowCount = rootTasks.reduce(
-        (sum, task) => sum + countVisibleRows(task),
-        0
-      );
-      const renderedRootTasks: Task[] = [];
-      let groupRenderedRowCount = 0;
-
-      rootTasks.forEach(task => {
-        if (remainingRows <= 0) return;
-        renderedRootTasks.push(task);
-        groupRenderedRowCount += appendTaskRows(task);
-      });
-
-      totalRowCount += groupTotalRowCount;
-      renderedRowCount += groupRenderedRowCount;
-      rootTasksByGroupId.set(group.id, renderedRootTasks);
-      renderedRowCountByGroupId.set(group.id, groupRenderedRowCount);
-      totalRowCountByGroupId.set(group.id, groupTotalRowCount);
-    });
-
-    return {
-      rootTasksByGroupId,
-      childrenByParentId,
-      renderedRowCount,
-      totalRowCount,
-      renderedRowCountByGroupId,
-      totalRowCountByGroupId,
-    };
-  }, [
-    ganttGroupedRowRenderLimit,
-    ganttPresentationMode,
-    ganttRenderableGroups,
-    visibleChildrenByParentId,
-    visibleRootTasksByGroupId,
-    visibleTasks,
-  ]);
-
-  const ganttGroupedHasMoreRows =
-    ganttPresentationMode === "grouped" && ganttGroupedRenderedRowCount < ganttGroupedRowCount;
-  const ganttGroupedRenderComplete = !ganttGroupedHasMoreRows;
-
-  useEffect(() => {
-    setGanttGroupedRowRenderLimit(GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT);
-  }, [activeTab, ganttGroupedRowsSignature, ganttPresentationMode]);
+  const ganttGroupedRowModel = useMemo(
+    () => buildGroupedGanttRowModel({
+      groups: ganttRenderableGroups,
+      rootTasksByGroupId: visibleRootTasksByGroupId,
+      childrenByParentId: visibleChildrenByParentId,
+      rowHeight: ROW_HEIGHT,
+      groupHeaderHeight: GROUP_HEADER_HEIGHT,
+      groupTailHeight: GANTT_INSERT_LINE_HEIGHT,
+    }),
+    [ganttRenderableGroups, visibleChildrenByParentId, visibleRootTasksByGroupId]
+  );
+  const ganttGroupedVirtualGroups = useMemo(
+    () => computeGroupedGanttVirtualGroups({
+      model: ganttGroupedRowModel,
+      rowHeight: ROW_HEIGHT,
+      scrollTop: ganttVerticalViewport.scrollTop,
+      viewportHeight: ganttVerticalViewport.viewportHeight,
+      overscanRows: GANTT_ROW_OVERSCAN,
+    }),
+    [ganttGroupedRowModel, ganttVerticalViewport]
+  );
+  const renderedRootTasksByGroupId = useMemo(
+    () => new Map(
+      ganttGroupedRowModel.groups.map((group) => [
+        group.groupId,
+        ganttGroupedVirtualGroups.get(group.groupId)?.rows ?? [],
+      ])
+    ),
+    [ganttGroupedRowModel.groups, ganttGroupedVirtualGroups]
+  );
+  const renderedChildrenByParentId = useMemo(() => new Map<string, Task[]>(), []);
 
   useEffect(() => {
     const currentSnapshot = createSnapshotRef.current();
@@ -9810,26 +9821,51 @@ function ProjectApp() {
     () => timelineTaskRows.map(row => row.task),
     [timelineTaskRows]
   );
-  const ganttFlatTasksSignature = useMemo(
-    () => timelineTasks.map(task => task.id).join("|"),
-    [timelineTasks]
+  const ganttFlatVirtualWindow = useMemo(
+    () => computeGanttVirtualWindow({
+      rowCount: timelineTasks.length,
+      rowHeight: ROW_HEIGHT,
+      scrollTop: ganttVerticalViewport.scrollTop,
+      viewportHeight: ganttVerticalViewport.viewportHeight,
+      overscanRows: GANTT_ROW_OVERSCAN,
+    }),
+    [ganttVerticalViewport, timelineTasks.length]
   );
   const renderedTimelineTasks = useMemo(
-    () => timelineTasks.slice(0, ganttFlatRowRenderLimit),
-    [ganttFlatRowRenderLimit, timelineTasks]
+    () => timelineTasks.slice(ganttFlatVirtualWindow.startIndex, ganttFlatVirtualWindow.endIndex),
+    [ganttFlatVirtualWindow, timelineTasks]
   );
   const renderedGanttTaskIds = useMemo(() => {
     if (ganttPresentationMode === "flat") {
       return new Set(renderedTimelineTasks.map((task) => task.id));
     }
     const ids = new Set<string>();
-    const appendTask = (task: Task) => {
-      ids.add(task.id);
-      (renderedChildrenByParentId.get(task.id) ?? []).forEach(appendTask);
-    };
-    renderedRootTasksByGroupId.forEach((rootTasks) => rootTasks.forEach(appendTask));
+    renderedRootTasksByGroupId.forEach((rows) => rows.forEach((task) => ids.add(task.id)));
     return ids;
-  }, [ganttPresentationMode, renderedChildrenByParentId, renderedRootTasksByGroupId, renderedTimelineTasks]);
+  }, [ganttPresentationMode, renderedRootTasksByGroupId, renderedTimelineTasks]);
+  const ganttRowIndexByTaskId = useMemo(() => {
+    if (ganttPresentationMode === "grouped") {
+      return ganttGroupedRowModel.rowIndexByTaskId;
+    }
+    return new Map(timelineTasks.map((task, index) => [task.id, index]));
+  }, [ganttGroupedRowModel.rowIndexByTaskId, ganttPresentationMode, timelineTasks]);
+  const ganttOffscreenDependencyDirections = useMemo(() => {
+    let above = 0;
+    let below = 0;
+    renderedGanttTaskIds.forEach((taskId) => {
+      const task = tasksById.get(taskId);
+      const taskIndex = ganttRowIndexByTaskId.get(taskId);
+      if (!task || taskIndex === undefined) return;
+      task.dependencies.forEach((dependency) => {
+        if (renderedGanttTaskIds.has(dependency.predecessorId)) return;
+        const predecessorIndex = ganttRowIndexByTaskId.get(dependency.predecessorId);
+        if (predecessorIndex === undefined) return;
+        if (predecessorIndex < taskIndex) above += 1;
+        if (predecessorIndex > taskIndex) below += 1;
+      });
+    });
+    return { above, below };
+  }, [ganttRowIndexByTaskId, renderedGanttTaskIds, tasksById]);
   const periodPlanningVisibleDeltaCount = useMemo(
     () => periodPlanningGanttComparison?.taskDeltas.reduce(
       (count, delta) => count + (renderedGanttTaskIds.has(delta.taskId) ? 1 : 0),
@@ -9837,11 +9873,6 @@ function ProjectApp() {
     ) ?? 0,
     [periodPlanningGanttComparison, renderedGanttTaskIds]
   );
-  const ganttFlatHasMoreRows = renderedTimelineTasks.length < timelineTasks.length;
-
-  useEffect(() => {
-    setGanttFlatRowRenderLimit(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
-  }, [activeTab, ganttFlatTasksSignature, ganttPresentationMode]);
   const timelineHelicopterRows = useMemo(
     () => {
       if (activeTab !== "timeline") return [];
@@ -13069,8 +13100,6 @@ function ProjectApp() {
     setCollapseLastWeek(false);
     setCollapseOlderPeriod(false);
     expandAllGroupsAndEpics();
-    setGanttGroupedRowRenderLimit(Number.MAX_SAFE_INTEGER);
-    setGanttFlatRowRenderLimit(Number.MAX_SAFE_INTEGER);
   };
 
   // Добавление новой группы
@@ -13360,7 +13389,8 @@ function ProjectApp() {
   const yesterdayDayIndexForPositions = Math.max(0, todayDayIndexForPositions - 1);
   const dayBeforeYesterdayIndexForPositions = Math.max(0, todayDayIndexForPositions - 2);
   const lastWeekStartDayIndexForPositions = Math.max(0, dayBeforeYesterdayIndexForPositions - 6);
-  const canEditTimelineDates = ganttTimelineScale === "day";
+  const canEditTimelineDates =
+    ganttTimelineScale === "day" && !calculationBlocksScheduleActions;
 
   const dayIndexToColumnIndexForPositions = useMemo(() => {
     if (ganttTimelineScale !== "day") {
@@ -13609,8 +13639,7 @@ function ProjectApp() {
     if (
       activeTab !== "gantt" ||
       !showDependencyArrows ||
-      ganttPresentationMode !== "grouped" ||
-      !ganttGroupedRenderComplete
+      ganttPresentationMode !== "grouped"
     ) {
       return [];
     }
@@ -13618,11 +13647,16 @@ function ProjectApp() {
     const items: Array<{ key: string; path: string; isViolated: boolean }> = [];
 
     visibleTasks.forEach(task => {
-      if (task.isParent) return;
+      if (task.isParent || !renderedGanttTaskIds.has(task.id)) return;
 
       task.dependencies.forEach(dep => {
         const predecessor = visibleTasksById.get(dep.predecessorId);
-        if (!predecessor || predecessor.isParent || predecessor.groupId !== task.groupId) return;
+        if (
+          !predecessor ||
+          predecessor.isParent ||
+          predecessor.groupId !== task.groupId ||
+          !renderedGanttTaskIds.has(predecessor.id)
+        ) return;
 
         const fromY = dependencyTaskYPositions.get(predecessor.id);
         const toY = dependencyTaskYPositions.get(task.id);
@@ -13674,13 +13708,13 @@ function ProjectApp() {
     return items;
   }, [
     activeTab,
-    ganttGroupedRenderComplete,
     ganttPresentationMode,
     showDependencyArrows,
     dependencyTaskYPositions,
     getTaskTimelineBounds,
     taskRenderSegmentsById,
     violatedDependencyKeys,
+    renderedGanttTaskIds,
     visibleTasks,
     visibleTasksById,
   ]);
@@ -17343,9 +17377,38 @@ function ProjectApp() {
     );
   }, [ganttTaskNameWidthPx, totalTimelineColumns]);
 
+  const updateGanttVerticalViewport = useCallback(() => {
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const scrollTop = container.scrollTop;
+    const viewportHeight = container.clientHeight;
+    setGanttVerticalViewport((previous) =>
+      previous.scrollTop === scrollTop && previous.viewportHeight === viewportHeight
+        ? previous
+        : { scrollTop, viewportHeight }
+    );
+
+    const now = Date.now();
+    const previousScroll = ganttLastVerticalScrollRef.current;
+    const isFastVerticalScroll =
+      now - previousScroll.at < 160 &&
+      Math.abs(scrollTop - previousScroll.scrollTop) > Math.max(ROW_HEIGHT * 8, viewportHeight * 0.8);
+    ganttLastVerticalScrollRef.current = { scrollTop, at: now };
+    if (!isFastVerticalScroll) return;
+    setGanttEdgeStatusVisible(true);
+    if (ganttEdgeStatusTimeoutRef.current) {
+      clearTimeout(ganttEdgeStatusTimeoutRef.current);
+    }
+    ganttEdgeStatusTimeoutRef.current = setTimeout(() => {
+      setGanttEdgeStatusVisible(false);
+      ganttEdgeStatusTimeoutRef.current = null;
+    }, 180);
+  }, []);
+
   useEffect(() => {
     if (activeTab !== "gantt" && activeTab !== "timeline") return;
     updateVisibleDayRange();
+    updateGanttVerticalViewport();
     const container = ganttScrollRef.current;
     if (!container) return;
     const handleUpdate = () => {
@@ -17353,6 +17416,7 @@ function ProjectApp() {
       visibleRangeRafRef.current = window.requestAnimationFrame(() => {
         visibleRangeRafRef.current = null;
         updateVisibleDayRange();
+        updateGanttVerticalViewport();
       });
     };
     container.addEventListener('scroll', handleUpdate);
@@ -17368,8 +17432,12 @@ function ProjectApp() {
         cancelAnimationFrame(visibleRangeRafRef.current);
       }
       visibleRangeRafRef.current = null;
+      if (ganttEdgeStatusTimeoutRef.current) {
+        clearTimeout(ganttEdgeStatusTimeoutRef.current);
+        ganttEdgeStatusTimeoutRef.current = null;
+      }
     };
-  }, [activeTab, updateVisibleDayRange]);
+  }, [activeTab, updateGanttVerticalViewport, updateVisibleDayRange]);
 
   const visibleTimelineColumns = useMemo(() => {
     const start = Math.max(0, visibleDayRange.start);
@@ -18182,7 +18250,8 @@ function ProjectApp() {
   const renderTask = (
     task: Task,
     insertAfterTaskId: string | null,
-    viewMode: "gantt" | "timeline" = "gantt"
+    viewMode: "gantt" | "timeline" = "gantt",
+    renderChildren = true,
   ): React.ReactNode => {
     const isTimelineView = viewMode === "timeline";
     const allowVerticalReorder = viewMode === "gantt";
@@ -18194,7 +18263,7 @@ function ProjectApp() {
     // Найти подзадачи, отсортированные по order
     const allChildren = allowVerticalReorder ? visibleChildrenByParentId.get(task.id) ?? [] : [];
     const children = allowVerticalReorder ? renderedChildrenByParentId.get(task.id) ?? [] : [];
-    const hasVisibleChildren = allowVerticalReorder && !task.isCollapsed && children.length > 0;
+    const hasVisibleChildren = renderChildren && allowVerticalReorder && !task.isCollapsed && children.length > 0;
     const hasDeferredChildren = allowVerticalReorder && !task.isCollapsed && children.length < allChildren.length;
 
     // Определяем тип задачи для визуальных стилей
@@ -21362,6 +21431,49 @@ function ProjectApp() {
   const epicAssigneeReplacementEpic = epicAssigneeReplacementEpicId
     ? tasksData.find((task) => task.id === epicAssigneeReplacementEpicId && task.isParent && task.parentId === null) ?? null
     : null;
+  const workspaceLoadingTabLabel =
+    mainTabs.find((tab) => tab.id === (requestedProjectTab ?? activeTab))?.label ?? "Проект";
+
+  if (workspaceLoadError && workspaceSectionLoad.shell) {
+    return (
+      <div className="flex h-screen flex-col bg-white" data-testid="project-section-load-error">
+        <header className="flex min-h-[54px] items-center gap-3 border-b border-brand-gray px-4 py-2">
+          <Image
+            src={withBasePath("/logo-bb.png")}
+            alt="Business Booster Logo"
+            width={96}
+            height={44}
+            className="object-contain"
+            priority
+          />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-brand-black">
+              {workspaceSectionLoad.shell.projectName}
+            </div>
+            <div className="text-[10px] text-brand-black/50">
+              Ревизия {workspaceSectionLoad.shell.projectRevision}
+            </div>
+          </div>
+        </header>
+        <main className="flex flex-1 items-center justify-center bg-surface-muted/40 px-4">
+          <div className="w-full max-w-lg rounded-xl border border-red-200 bg-white px-5 py-6 text-center shadow-sm">
+            <div className="text-sm font-semibold text-brand-black">{workspaceLoadingTabLabel}</div>
+            <div className="mt-1 text-xs text-red-700">Данные раздела не загрузились</div>
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceLoadError(null);
+                setWorkspaceLoadRetryToken((value) => value + 1);
+              }}
+              className="mt-4 rounded-md border border-brand-gray px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-surface-muted"
+            >
+              Повторить загрузку раздела
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (workspaceLoadError) {
     return (
@@ -21379,10 +21491,13 @@ function ProjectApp() {
           <div className="text-xs text-brand-black/60">{workspaceLoadError}</div>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              setWorkspaceLoadError(null);
+              setWorkspaceLoadRetryToken((value) => value + 1);
+            }}
             className="rounded-md border border-brand-gray px-3 py-1.5 text-xs text-brand-black hover:bg-surface-muted"
           >
-            Обновить
+            Повторить загрузку
           </button>
         </div>
       </div>
@@ -21391,15 +21506,41 @@ function ProjectApp() {
 
   if (!isStateReady) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white" data-testid="project-app-loading">
-        <Image
-          src={withBasePath("/logo-bb.png")}
-          alt="Business Booster Logo"
-          width={300}
-          height={136}
-          className="object-contain"
-          priority
-        />
+      <div className="flex h-screen flex-col bg-white" data-testid="project-app-loading">
+        <header className="flex min-h-[54px] items-center gap-3 border-b border-brand-gray px-4 py-2">
+          <Image
+            src={withBasePath("/logo-bb.png")}
+            alt="Business Booster Logo"
+            width={96}
+            height={44}
+            className="object-contain"
+            priority
+          />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-brand-black" data-testid="project-loading-name">
+              {workspaceSectionLoad.shell?.projectName ?? "Загружаем проект"}
+            </div>
+            <div className="text-[10px] text-brand-black/50">
+              {workspaceSectionLoad.shell
+                ? `Ревизия ${workspaceSectionLoad.shell.projectRevision}`
+                : "Подготавливаем оболочку…"}
+            </div>
+          </div>
+        </header>
+        <main className="flex flex-1 items-center justify-center bg-surface-muted/40 px-4">
+          <div
+            className="w-full max-w-lg rounded-xl border border-brand-gray bg-white px-5 py-6 text-center shadow-sm"
+            data-testid="project-section-loading"
+            role="status"
+          >
+            <div className="text-sm font-semibold text-brand-black">{workspaceLoadingTabLabel}</div>
+            <div className="mt-1 text-xs text-brand-black/55">
+              {workspaceSectionLoad.attempt > 1
+                ? "Обновляем данные до одной ревизии…"
+                : "Загружаем данные раздела…"}
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
@@ -21467,22 +21608,72 @@ function ProjectApp() {
             </div>
             <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 lg:h-[38px] lg:w-full" data-testid="project-header-control-group">
               <div className={`${segmentedShellClassName} lg:h-full lg:w-full`}>
-                <SavedStatesDialogController
-                  key={projectId}
-                  projectId={projectId}
-                  projectName={projectName}
-                  disabled={isProjectArchived}
-                  triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
-                  onTriggerMouseDown={stopMouseDown}
-                  getSnapshot={getSavedStateSnapshot}
-                  getViewState={getSavedStateViewState}
-                  getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
-                  getWeekCycleLabelByDate={getWeekCycleLabelByDate}
-                  onWriteAcknowledged={handleSavedStateWriteAcknowledged}
-                  hasProjectData={hasProjectData}
-                  onRestoreWorkspace={restoreWorkspacePayloadAndReload}
-                  onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
-                />
+                {savedStatesEntryPoint ? (
+                  savedStatesEntryPoint === "save" ? (
+                    <SavedStatesDialogController
+                      key={`${projectId}:${savedStatesEntryPoint}`}
+                      initialDialog={savedStatesEntryPoint}
+                      projectId={projectId}
+                      projectName={projectName}
+                      disabled={isProjectArchived}
+                      triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                      onTriggerMouseDown={stopMouseDown}
+                      getSnapshot={getSavedStateSnapshot}
+                      getViewState={getSavedStateViewState}
+                      getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                      getWeekCycleLabelByDate={getWeekCycleLabelByDate}
+                      onWriteAcknowledged={handleSavedStateWriteAcknowledged}
+                      hasProjectData={hasProjectData}
+                      onRestoreWorkspace={restoreWorkspacePayloadAndReload}
+                      onRestoreComplete={closeSavedStatesEntryPoint}
+                      onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
+                    />
+                  ) : (
+                    <LoadSavedStatesDialogController
+                      key={`${projectId}:${savedStatesEntryPoint}`}
+                      initialDialog={savedStatesEntryPoint}
+                      projectId={projectId}
+                      projectName={projectName}
+                      disabled={isProjectArchived}
+                      triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                      onTriggerMouseDown={stopMouseDown}
+                      getSnapshot={getSavedStateSnapshot}
+                      getViewState={getSavedStateViewState}
+                      getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                      getWeekCycleLabelByDate={getWeekCycleLabelByDate}
+                      onWriteAcknowledged={handleSavedStateWriteAcknowledged}
+                      hasProjectData={hasProjectData}
+                      onRestoreWorkspace={restoreWorkspacePayloadAndReload}
+                      onRestoreComplete={closeSavedStatesEntryPoint}
+                      onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
+                    />
+                  )
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onMouseDown={stopMouseDown}
+                      onClick={() => {
+                        setSavedStatesEntryPoint("save");
+                      }}
+                      disabled={isProjectArchived}
+                      className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    >
+                      Сохранить
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={stopMouseDown}
+                      onClick={() => {
+                        setSavedStatesEntryPoint("load");
+                      }}
+                      disabled={isProjectArchived}
+                      className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    >
+                      Загрузить
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onMouseDown={stopMouseDown}
@@ -21544,8 +21735,12 @@ function ProjectApp() {
             >
             <button
               onClick={recalculateProjectNow}
-              disabled={isProjectArchived || !projectDataFreshness.canRecalculate || isActionBusy("project-rollup-recalculate")}
-              aria-busy={isActionBusy("project-rollup-recalculate")}
+              disabled={
+                isProjectArchived ||
+                !projectDataFreshness.canRecalculate ||
+                projectCalculationState.status === "computing"
+              }
+              aria-busy={projectCalculationState.status === "computing"}
               aria-label={
                 projectDataFreshness.status === "stale-server"
                   ? "Данные устарели"
@@ -21567,7 +21762,7 @@ function ProjectApp() {
                   : projectCalculationState.status === "error"
                     ? "bg-red-100 text-red-700 hover:bg-red-200"
                     : "bg-brand-black text-white hover:bg-brand-black/85"
-              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
+              }${busyButtonClassName(projectCalculationState.status === "computing")}`}
               title={
                 projectDataFreshness.status === "stale-server"
                   ? "Сначала загрузите актуальную версию проекта"
@@ -21578,10 +21773,10 @@ function ProjectApp() {
                     : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
               }
             >
-              {isActionBusy("project-rollup-recalculate") ? (
+              {projectCalculationState.status === "computing" ? (
                 <>
                   {renderBusySpinner(true)}
-                  <span>Пересчитываю…</span>
+                  <span>{hasLastGoodProjectCalculation ? "Обновляем…" : "Рассчитываем…"}</span>
                 </>
               ) : projectDataFreshness.status === "stale-server" ? (
                 <span>Данные устарели</span>
@@ -21604,10 +21799,12 @@ function ProjectApp() {
                   e.stopPropagation();
                   openProjectDatePicker();
                 }}
-                disabled={isProjectArchived}
+                disabled={isProjectArchived || calculationBlocksScheduleActions}
                 title={
                   isProjectArchived
                     ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
+                    : calculationBlocksScheduleActions
+                      ? "Дождитесь актуального расчёта проекта"
                     : "Изменить старт проекта"
                 }
                 className="flex h-7 items-center gap-1.5 rounded px-2.5 transition-colors hover:bg-brand-yellow/15 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
@@ -21914,6 +22111,51 @@ function ProjectApp() {
         </div>
         </div>
       </header>
+      {projectCalculationState.status !== "fresh" && (
+        <div
+          className={`order-20 flex min-w-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
+            projectCalculationState.status === "error"
+              ? "border-red-200 bg-red-50 text-red-800"
+              : hasLastGoodProjectCalculation
+                ? "border-amber-200 bg-amber-50 text-amber-900"
+                : "border-brand-gray bg-surface-muted text-brand-black/70"
+          }`}
+          data-testid="project-calculation-status"
+          data-calculation-surface={hasLastGoodProjectCalculation ? "last-good" : "initial"}
+          role="status"
+        >
+          <div className="min-w-0">
+            <div className="truncate font-semibold">
+              {projectCalculationState.status === "error"
+                ? hasLastGoodProjectCalculation
+                  ? "Не удалось обновить расчёт · показан предыдущий результат"
+                  : "Не удалось рассчитать проект"
+                : hasLastGoodProjectCalculation
+                  ? "Обновляем расчёт · показан предыдущий результат"
+                  : "Рассчитываем проект…"}
+            </div>
+            {hasLastGoodProjectCalculation && calculationSnapshot && (
+              <div className="mt-0.5 text-[10px] opacity-75">
+                Ревизия {projectCalculationState.calculatedRevision ?? "—"} · {formatDateTimeStamp(calculationSnapshot.calculatedAt)}
+              </div>
+            )}
+            {projectCalculationState.status === "error" && projectCalculationState.error && (
+              <div className="mt-0.5 truncate text-[10px] opacity-80" title={projectCalculationState.error}>
+                {projectCalculationState.error}
+              </div>
+            )}
+          </div>
+          {projectCalculationState.status === "error" && (
+            <button
+              type="button"
+              className="shrink-0 rounded-md border border-current bg-white px-3 py-1.5 font-semibold hover:bg-white/70"
+              onClick={recalculateProjectNow}
+            >
+              Повторить расчёт
+            </button>
+          )}
+        </div>
+      )}
       <main
         key="project-main-content"
         className={`order-40 flex flex-col min-h-0 ${
@@ -31499,10 +31741,39 @@ function ProjectApp() {
         </div>
       )}
 
+      {(activeTab === "gantt" || activeTab === "timeline") &&
+        projectCalculationState.status === "error" &&
+        !hasLastGoodProjectCalculation && (
+          <div
+            className="order-24 mx-3 my-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            data-testid="gantt-initial-calculation-error"
+            role="alert"
+          >
+            <div className="font-semibold">Диаграмму пока нельзя рассчитать</div>
+            <div className="mt-1 text-xs">{projectCalculationState.error}</div>
+            <button
+              type="button"
+              className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-red-100"
+              onClick={recalculateProjectNow}
+            >
+              Повторить расчёт
+            </button>
+          </div>
+        )}
+
       {(activeTab === "gantt" || activeTab === "timeline") && (
         <div className="order-25 border-b border-brand-gray bg-surface-muted px-3 py-2" data-testid="gantt-mini-map">
           <div className="flex items-center gap-2">
             <span className="shrink-0 text-[10px] font-semibold text-brand-black/60">Карта проекта</span>
+            {ganttEdgeStatusVisible && (
+              <span
+                className="shrink-0 rounded-full bg-brand-yellow/30 px-2 py-1 text-[10px] font-medium text-brand-black/70"
+                data-testid="gantt-edge-status"
+                role="status"
+              >
+                Готовим строки…
+              </span>
+            )}
             <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-brand-gray" aria-label="Текущий viewport диаграммы">
               <div
                 className="absolute inset-y-0 rounded-full bg-brand-black"
@@ -31515,6 +31786,14 @@ function ProjectApp() {
             <button type="button" onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))} className="rounded-md border border-brand-gray bg-white px-2 py-1 text-[10px] font-semibold">Сегодня</button>
             <button type="button" onClick={() => scrollToDayIndex(deadlineDayIndex)} disabled={!projectRollup.deadlineDate} className="rounded-md border border-brand-gray bg-white px-2 py-1 text-[10px] font-semibold disabled:opacity-50">Дедлайн</button>
           </div>
+          {(ganttOffscreenDependencyDirections.above > 0 || ganttOffscreenDependencyDirections.below > 0) && (
+            <div
+              className="mt-1 text-[10px] text-brand-black/55"
+              data-testid="gantt-offscreen-dependency-directions"
+            >
+              Связи за экраном: ↑ {ganttOffscreenDependencyDirections.above} · ↓ {ganttOffscreenDependencyDirections.below}
+            </div>
+          )}
           <div className="mt-1 flex items-center justify-between text-[10px] text-brand-black/55 md:hidden" data-testid="gantt-mobile-inspector">
             <span>Видимые колонки: {Math.max(0, visibleDayRange.start + 1)}–{Math.max(0, visibleDayRange.end + 1)}</span>
             <span className="tabular-nums">Всего: {totalTimelineColumns}</span>
@@ -31525,7 +31804,8 @@ function ProjectApp() {
       {/* Main Gantt Container */}
       <div
         className={
-          activeTab === "gantt" || activeTab === "timeline"
+          (activeTab === "gantt" || activeTab === "timeline") &&
+          !(projectCalculationState.status === "error" && !hasLastGoodProjectCalculation)
             ? "order-30 flex-1 overflow-auto"
             : "order-30 hidden"
         }
@@ -31964,15 +32244,16 @@ function ProjectApp() {
 
                     {/* Tasks in Group */}
                     {!group.isCollapsed && (() => {
-                      const allRootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
-                      const rootTasks = renderedRootTasksByGroupId.get(group.id) ?? [];
-                      const renderedGroupRowCount = ganttGroupedRenderedRowCountByGroupId.get(group.id) ?? rootTasks.length;
-                      const totalGroupRowCount = ganttGroupedRowCountByGroupId.get(group.id) ?? allRootTasks.length;
-                      const hasDeferredRows = renderedGroupRowCount < totalGroupRowCount;
+                      const groupRowModel = ganttGroupedRowModel.groups.find(
+                        (candidate) => candidate.groupId === group.id
+                      );
+                      const allRows = groupRowModel?.rows ?? [];
+                      const virtualGroup = ganttGroupedVirtualGroups.get(group.id);
+                      const rows = virtualGroup?.rows ?? [];
                       
                       return (
                         <>
-                          {allRootTasks.length === 0 ? (
+                          {allRows.length === 0 ? (
                             <div className="relative h-2">
                             <InsertTaskLine
                               afterTaskId={null}
@@ -31985,53 +32266,37 @@ function ProjectApp() {
                             </div>
                           ) : (
                             <>
-                              {rootTasks.map((task, index) =>
-                                renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
+                              {Boolean(virtualGroup?.topSpacerHeight) && (
+                                <div
+                                  aria-hidden="true"
+                                  data-gantt-top-spacer="true"
+                                  style={{ height: `${virtualGroup?.topSpacerHeight ?? 0}px` }}
+                                />
                               )}
-                              {!hasDeferredRows && (
+                              {rows.map((task, index) =>
+                                renderTask(
+                                  task,
+                                  allRows[(virtualGroup?.startIndex ?? 0) + index - 1]?.id ?? null,
+                                  "gantt",
+                                  false
+                                )
+                              )}
+                              {Boolean(virtualGroup?.bottomSpacerHeight) && (
+                                <div
+                                  aria-hidden="true"
+                                  data-gantt-bottom-spacer="true"
+                                  style={{ height: `${virtualGroup?.bottomSpacerHeight ?? 0}px` }}
+                                />
+                              )}
+                              {(virtualGroup?.endIndex ?? 0) === allRows.length && (
                                 <div className="relative h-2">
                                 <InsertTaskLine
-                                  afterTaskId={rootTasks[rootTasks.length - 1].id}
+                                  afterTaskId={allRows[allRows.length - 1].id}
                                   groupId={group.id}
                                   parentId={null}
                                   level={0}
                                   source="group-end"
                                 />
-                                </div>
-                              )}
-                              {hasDeferredRows && (
-                                <div
-                                  className="flex h-8 items-center border-b border-brand-gray/60 bg-white text-[10px] text-brand-black/45"
-                                  data-gantt-deferred-rows="true"
-                                >
-                                  <div
-                                    className="sticky left-0 flex items-center gap-2 border-r border-brand-gray/60 bg-white px-4"
-                                    style={{
-                                      width: `${ganttTaskNameWidthPx}px`,
-                                      minWidth: `${ganttTaskNameWidthPx}px`,
-                                      zIndex: GANTT_LAYER_LEFT_STICKY,
-                                    }}
-                                  >
-                                    <button
-                                      type="button"
-                                      onMouseDown={stopMouseDown}
-                                      onPointerDown={(event) => {
-                                        event.stopPropagation();
-                                        setGanttGroupedRowRenderLimit(count => count + GANTT_GROUPED_ROW_RENDER_BATCH_SIZE);
-                                      }}
-                                      onClick={(event) => {
-                                        if (event.detail === 0) {
-                                          setGanttGroupedRowRenderLimit(count => count + GANTT_GROUPED_ROW_RENDER_BATCH_SIZE);
-                                        }
-                                      }}
-                                      className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
-                                    >
-                                      Показать ещё
-                                    </button>
-                                  </div>
-                                  <div className="px-4">
-                                    {renderedGroupRowCount} из {totalGroupRowCount}
-                                  </div>
                                 </div>
                               )}
                             </>
@@ -32196,29 +32461,27 @@ function ProjectApp() {
                   </div>
                 ) : (
                   <>
-                    {renderedTimelineTasks.map((task, index) =>
-                      renderTask(task, index === 0 ? null : renderedTimelineTasks[index - 1].id, "timeline")
+                    {ganttFlatVirtualWindow.topSpacerHeight > 0 && (
+                      <div
+                        aria-hidden="true"
+                        data-gantt-top-spacer="true"
+                        style={{ height: `${ganttFlatVirtualWindow.topSpacerHeight}px` }}
+                      />
                     )}
-                    {ganttFlatHasMoreRows && (
-                      <div className="flex items-center gap-3 px-4 py-3 text-[10px] text-brand-black/45">
-                        <button
-                          type="button"
-                          onMouseDown={stopMouseDown}
-                          onPointerDown={(event) => {
-                            event.stopPropagation();
-                            setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
-                          }}
-                          onClick={(event) => {
-                            if (event.detail === 0) {
-                              setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
-                            }
-                          }}
-                          className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
-                        >
-                          Показать ещё
-                        </button>
-                        <span>{renderedTimelineTasks.length} из {timelineTasks.length}</span>
-                      </div>
+                    {renderedTimelineTasks.map((task, index) =>
+                      renderTask(
+                        task,
+                        timelineTasks[ganttFlatVirtualWindow.startIndex + index - 1]?.id ?? null,
+                        "timeline",
+                        false
+                      )
+                    )}
+                    {ganttFlatVirtualWindow.bottomSpacerHeight > 0 && (
+                      <div
+                        aria-hidden="true"
+                        data-gantt-bottom-spacer="true"
+                        style={{ height: `${ganttFlatVirtualWindow.bottomSpacerHeight}px` }}
+                      />
                     )}
                   </>
                 )}

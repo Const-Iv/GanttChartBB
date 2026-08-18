@@ -128,9 +128,19 @@ describe("PM KPI canonical calculator", () => {
       rangeEnd: "2026-01-31T23:59:59.999Z",
       cutoff: "2026-01-31T23:59:59.999Z",
     });
+    const plannedKpi = buildPlannedCostBreakdown(planSnapshot, {
+      scopeKind: "cycle",
+      scopeKey: "cycle-jan",
+      rangeStart: "2026-01-01T00:00:00.000Z",
+      rangeEnd: "2026-01-31T23:59:59.999Z",
+      totalProjectPlannedHours: 1000,
+    });
 
+    assert.equal(result.progress.plan, plannedKpi.progressDelta);
     assert.equal(result.progress.plan, 10);
     assert.equal(result.progress.fact, 10);
+    assert.equal(result.costBreakdown.plan.totalCost, plannedKpi.totalCost);
+    assert.equal(result.costPerProgressPercent.plan, plannedKpi.costPerProgressPercent);
     assert.equal(result.costPerProgressPercent.plan, 100);
     assert.equal(result.costPerProgressPercent.fact, 4);
     assert.equal(result.costBreakdown.fact.laborHours, 4);

@@ -1,5 +1,36 @@
 # QA implementation log
 
+## 2026-08-18 — Большой code conflict больше не ломает finish merge forecast
+
+### STAR + profile data + repo-RAG
+
+- Situation: завершение Time Doctor task остановилось до merge на `git show main:src/app/page.tsx failed: spawnSync git ENOBUFS`; файл занимает около 1.5 MiB.
+- Task: восстановить fail-closed merge forecast без увеличения памяти, auto-merge кода или изменения product runtime.
+- Action: добавлен RED-тест с конфликтующим `page.tsx` >1 MiB; общий conflict classifier перестал читать blob обычных code conflicts и оставил content comparison только для явно поддержанного `tsconfig.json`.
+- Result: исходный тест воспроизвёл `ENOBUFS`, после исправления large-file forecast возвращает blocking conflict; targeted и полный QA прошли.
+- Profile data: изменены один ops helper и один regression test; UI, API, backend, SQLite и production не затронуты.
+- Repo-RAG: найден существующий preflight policy и соседние bounded-buffer seams; выбран более узкий invariant — не materialize данные, которые не участвуют в решении.
+
+### Class-level analysis
+
+- Defect class: неограниченное чтение нерелевантного blob в sync subprocess path.
+- Broken invariant: content-based classification должна читать содержимое только для policy paths, где результат зависит от содержимого.
+- Shared seam: `splitAutoResolvableConflictFilesForRefs` и `splitAutoResolvableConflictFilesForMergeState` в `scripts/worktree-doc-conflicts.mjs`.
+- Fix path: systemic fail-closed path classification; обычные code conflicts блокируются без чтения blob.
+
+### Deterministic evidence
+
+1. Baseline focused suite: `31/31 PASS`.
+2. RED: новый large-file test падает с `git show main:src/app/page.tsx failed: spawnSync git ENOBUFS`.
+3. GREEN: `npm run task:test -- scripts/worktree-doc-conflicts.test.ts scripts/worktree-finish-core.test.ts` — `38/38 PASS`.
+4. Closing `npm run qa:agent`: lint PASS, typecheck PASS, `237 passed / 3 skipped` test files (`1474 passed / 5 skipped` tests), production build PASS.
+5. Browser/preview: не применим — scripts-only conveyor bugfix без UI/API runtime behavior.
+
+### Rollback and applicability
+
+- Rollback: revert helper и regression test вместе; это вернёт воспроизводимый `ENOBUFS`, но не затронет product data/schema.
+- Новых process/git/QA правил нет; Codex-primary sources и `.cursorrules` синхронизации не требуют, eval spec не применим.
+
 ## 2026-08-12 — QA Nightly calculateSchedule perf regression
 
 ### STAR + profile data + repo-RAG

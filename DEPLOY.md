@@ -3,7 +3,10 @@
 Ниже — **минимально необходимое** для деплоя:
 
 - **backend**: Docker (порт `4000`, SQLite в volume)
-- **frontend**: статика (папка `out/` → rsync в `/srv/gant/frontend`)
+- **frontend**: versioned static releases; `/srv/gant/frontend` — атомарно переключаемый symlink
+- **rollback**: private managed bundles в `/srv/gant/rollback` вне Docker data volume
+
+Канонический production flow запускается только из clean synchronized `main` через `npm run deploy:agent`. Он не является off-host disaster recovery: потеря всего host/disk требует отдельного backup sink и drill.
 
 ## Требования на сервере
 
@@ -29,9 +32,7 @@ cd backend
 
 ## Backend: запуск (команды выполняются в `/srv/gant/backend/backend`)
 
-```bash
-docker compose up -d --build
-```
+Первичный запуск требует заранее опубликованный immutable image с full-SHA tag. Production `docker build`, `docker compose build`, `--build` и mutable tags запрещены.
 
 - Бэкенд слушает только loopback сервера на `http://127.0.0.1:4000`; внешний доступ идёт через nginx `/gant/api/`.
 - Server-local healthcheck: `http://127.0.0.1:4000/api/health`
@@ -46,10 +47,12 @@ docker compose up -d --build
 ```bash
 npm run db:prod:status
 npm run db:prod:backup -- --label <release-tag>
-npm run db:prod:migrate -- --label <release-tag>
-# при необходимости откат
-npm run db:prod:restore -- --backup <backup-file>
+npm run deploy:prepare -- --label <release-tag>
+npm run db:prod:migrate -- --release-id <release-id> --label <release-tag>
+npm run deploy:agent -- --release-id <release-id>
 ```
+
+`db:prod:migrate` использует тот же production lock, останавливает backend и доказывает отсутствие writer. `db:prod:restore` намеренно заблокирован: восстановление live SQLite выполняется только через full release rollback с preview, quarantine и exact confirmation.
 
 ## Backend: (опционально) `.env` в `/srv/gant/backend/backend`
 
@@ -69,7 +72,7 @@ TIME_DOCTOR_CREDENTIALS_KEY_BASE64='<base64-encoded-32-byte-key>'
 
 `TIME_DOCTOR_CREDENTIALS_KEY_BASE64` — отдельный стабильный секрет для персональных Time Doctor JWT: после base64-декодирования он должен содержать ровно 32 байта. Создайте и храните его в одобренном менеджере секретов; не передавайте значение в чат, git, логи или аргументы командной строки. Замена или потеря ключа делает существующие подключения недоступными и потребует переподключения пользователей.
 
-`deploy:agent` проверяет этот ключ каноническим `backend/src/timeDoctorCredentialCrypto.js` на сервере сразу после auth/migration preflight и до `docker compose down`. Если ключ отсутствует, malformed или имеет неверный размер, rollout останавливается до downtime, чтобы backend не перезапускался в неактивированное состояние.
+`deploy:agent` проверяет этот ключ каноническим `backend/src/timeDoctorCredentialCrypto.js` до backend activation. Если ключ отсутствует, malformed или имеет неверный размер, rollout останавливается и выполняет доказуемый code recovery.
 
 Перед включением персонального Time Doctor API отдельно выполните обычный backup/status/ручной migration gate для pending migration `20260729_time_doctor_connections`. `deploy:agent` миграцию не применяет. После миграции и безопасного добавления секрета перезапустите backend и проверьте только status/health без чтения значения секрета.
 
@@ -92,22 +95,33 @@ npm run auth:generate -- --users-file tmp/gantt-auth-users.txt --output tmp/gant
 Production backend запускается fail-closed: пустые пользователи, слабый session secret, повторяющийся логин или `AUTH_ENABLED=0` останавливают startup. `deploy:agent` проверяет auth-конфигурацию до остановки текущего контейнера.
 
 
-## Backend: обновление (команды выполняются в `/srv/gant/backend/backend`)
+## Обновление release
+
+Если `deploy:status` показывает legacy frontend directory, сначала получите отдельный read-only bootstrap preview. Без `--confirm` команда ничего не меняет:
 
 ```bash
-cd /srv/gant/backend
-git pull
-
-cd backend
-docker compose up -d
+npm run deploy:bootstrap
 ```
 
-`deploy:agent` останавливается, если на сервере есть pending migrations, и выводит команду ручного исправления `npm run db:prod:migrate -- --label <release-tag>`.
+После проверки exact paths, frontend digest и projected free-space выполните только напечатанную preview-команду с exact release id и digest:
+
+```bash
+npm run deploy:bootstrap -- --release-id <release-id> \
+  --confirm bootstrap:<release-id>:<preview-sha256>
+```
+
+Bootstrap копирует active tree в versioned staging, проверяет digest, сохраняет legacy directory и лишь затем атомарно активирует symlink. Ошибка nginx/read-back возвращает exact legacy directory. Это отдельная live-action gate; согласование implementation само по себе не разрешает её запуск.
+
+```bash
+npm run deploy:agent
+```
+
+Команда запускается локально только из clean synchronized `main`. Она сначала проверяет exact-SHA backend artifact и локальную frontend-сборку, затем создаёт sealed pre-migration rollback point до первой production mutation. При pending migrations conveyor останавливается и выводит release-bound команду `npm run db:prod:migrate -- --release-id <release-id> --label <release-tag>`. Ручные `git pull`, `docker compose up` и переключение production-компонентов вне conveyor не являются поддерживаемым release flow.
 
 
 
 
-## Frontend: деплой как статики (локально build → rsync `out/` в `/srv/gant/frontend/`)
+## Frontend: versioned staging и атомарное переключение
 
 ### 1) Локально: собрать static export
 
@@ -125,11 +139,9 @@ npm run build
 
 После сборки появится папка `out/` — это и есть готовая статика.
 
-### 2) Локально: rsync `out/` на сервер
+### 2) Загрузка и активация
 
-```bash
-rsync -avz --delete ./out/ user@server:/srv/gant/frontend/
-```
+Не запускайте rsync вручную. `deploy:agent` отправляет `out/` только в `/srv/gant/releases/frontend/<release-id>.staging`, проверяет server-side tree digest, переименовывает staging в immutable release directory и переключает `/srv/gant/frontend` через temporary symlink + atomic rename. Direct `rsync --delete` в active path запрещён.
 
 ### 3) Сервер: отдать статику
 
@@ -160,3 +172,35 @@ location /gant/ {
   try_files $uri $uri/ /gant/index.html;
 }
 ```
+
+## Rollback
+
+Read-only status и preview:
+
+```bash
+npm run deploy:status
+npm run deploy:rollback -- --release-id previous
+```
+
+Alias `previous` допустим только для preview. Execute использует exact release id и confirmation из свежего preview:
+
+```bash
+npm run deploy:rollback -- --release-id <release-id> --mode code-only \
+  --confirm code-rollback:<release-id>:<preview-sha256>
+
+npm run deploy:rollback -- --release-id <release-id> --mode full \
+  --confirm rollback:<release-id>:<preview-sha256>
+```
+
+`code-only` не меняет SQLite. `full` после остановки writer создаёт и проверяет pre-swap quarantine, выполняет candidate + same-filesystem rename и оставляет quarantine минимум на 72 часа. Любой image/frontend/DB/health drift блокирует success.
+
+## Retention и hold
+
+```bash
+npm run deploy:retention -- --dry-run
+npm run deploy:retention -- --apply --confirm prune:<plan-sha256>
+npm run deploy:hold -- --release-id <release-id> --confirm hold:<release-id>
+npm run deploy:hold -- --release-id <release-id> --release --confirm unhold:<release-id>
+```
+
+GC удаляет только exact manifest-owned paths неизменного плана. Current/immediate previous/manual hold/unresolved failures, legacy `/data/backups`, `/data/rollback`, unknown images/volumes и неизвестные файлы не удаляются. Default disk floor после capture — 2 GiB; обычных successful managed payload одновременно не более трёх.

@@ -17,6 +17,30 @@ const ensureDirectory = (filePath) => {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
 };
 
+const hashFileSha256 = (filePath) => {
+  const resolvedPath = path.resolve(filePath);
+  if (!fs.existsSync(resolvedPath)) {
+    throw new Error(`File not found for SHA-256: ${resolvedPath}`);
+  }
+  const stat = fs.lstatSync(resolvedPath);
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new Error(`SHA-256 source must be a regular non-symlink file: ${resolvedPath}`);
+  }
+  const handle = fs.openSync(resolvedPath, "r");
+  const hash = crypto.createHash("sha256");
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  try {
+    while (true) {
+      const bytesRead = fs.readSync(handle, buffer, 0, buffer.length, null);
+      if (bytesRead === 0) break;
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    fs.closeSync(handle);
+  }
+  return hash.digest("hex");
+};
+
 const copySidecars = ({ fromBasePath, toBasePath }) => {
   const copied = [];
   SQLITE_SIDECAR_SUFFIXES.forEach((suffix) => {
@@ -61,25 +85,45 @@ const runIntegrityCheckForPath = (dbPath) => {
   }
 };
 
-const backupDatabaseFile = ({ dbPath, outPath }) => {
+const backupDatabaseFile = ({ dbPath, outPath, checkpointBusyTimeoutMs = 5000 }) => {
   const sourcePath = resolveDbPath(dbPath);
   const targetPath = path.resolve(outPath);
   if (!fs.existsSync(sourcePath)) {
     throw new Error(`Source DB file not found: ${sourcePath}`);
   }
+  if (fs.existsSync(targetPath)) {
+    throw new Error(`Backup target already exists: ${targetPath}`);
+  }
   ensureDirectory(targetPath);
+  if (!Number.isSafeInteger(checkpointBusyTimeoutMs) || checkpointBusyTimeoutMs < 0) {
+    throw new Error("Checkpoint busy timeout must be a non-negative integer.");
+  }
 
   const sourceHandle = new Database(sourcePath, { fileMustExist: true });
-  let copiedSidecars = [];
+  let checkpoint = null;
   try {
-    sourceHandle.pragma("wal_checkpoint(FULL)");
     sourceHandle.exec("BEGIN IMMEDIATE");
     try {
+      const checkpointHandle = new Database(sourcePath, { fileMustExist: true });
+      try {
+        checkpointHandle.pragma(`busy_timeout = ${checkpointBusyTimeoutMs}`);
+        const checkpointRows = checkpointHandle.pragma("wal_checkpoint(FULL)");
+        checkpoint = checkpointRows[0] || null;
+        const logFrames = Number(checkpoint?.log);
+        const checkpointedFrames = Number(checkpoint?.checkpointed);
+        if (
+          Number.isFinite(logFrames)
+          && logFrames >= 0
+          && (!Number.isFinite(checkpointedFrames) || checkpointedFrames !== logFrames)
+        ) {
+          throw new Error(
+            `SQLite WAL checkpoint incomplete: ${checkpointedFrames}/${logFrames} frames.`,
+          );
+        }
+      } finally {
+        checkpointHandle.close();
+      }
       fs.copyFileSync(sourcePath, targetPath);
-      copiedSidecars = copySidecars({
-        fromBasePath: sourcePath,
-        toBasePath: targetPath,
-      });
       sourceHandle.exec("COMMIT");
     } catch (error) {
       if (sourceHandle.inTransaction) {
@@ -92,11 +136,19 @@ const backupDatabaseFile = ({ dbPath, outPath }) => {
   }
 
   runIntegrityCheckForPath(targetPath);
+  fs.chmodSync(targetPath, 0o600);
 
   return {
     sourcePath,
     outPath: targetPath,
-    copiedSidecars,
+    copiedSidecars: [],
+    checkpoint: checkpoint
+      ? {
+          busy: Number(checkpoint.busy),
+          logFrames: Number(checkpoint.log),
+          checkpointedFrames: Number(checkpoint.checkpointed),
+        }
+      : null,
   };
 };
 
@@ -260,6 +312,13 @@ const assertDatabaseManifestParity = (sourceManifest, candidateManifest) => {
   }
 };
 
+const hashDatabaseManifest = (manifest) => {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("Database manifest must be an object before hashing.");
+  }
+  return crypto.createHash("sha256").update(JSON.stringify(manifest), "utf8").digest("hex");
+};
+
 const resolveAvailableDiskBytes = (directoryPath) => {
   if (typeof fs.statfsSync !== "function") {
     return null;
@@ -343,6 +402,232 @@ const assertNoSqliteSidecars = (dbPath) => {
   }
 };
 
+const assertExpectedSha256 = (actual, expected, field) => {
+  if (typeof expected !== "string" || !/^[0-9a-f]{64}$/.test(expected)) {
+    throw new Error(`${field} must be a lowercase SHA-256 digest.`);
+  }
+  if (actual !== expected) {
+    throw new Error(`${field} mismatch: expected=${expected}, actual=${actual}.`);
+  }
+};
+
+const prepareRestoreCandidate = ({
+  backupPath,
+  candidatePath,
+  expectedSha256,
+  expectedManifestSha256,
+}) => {
+  const resolvedBackupPath = path.resolve(backupPath);
+  const resolvedCandidatePath = path.resolve(candidatePath);
+  if (resolvedBackupPath === resolvedCandidatePath) {
+    throw new Error("Restore candidate path must differ from backup path.");
+  }
+  if (!fs.existsSync(resolvedBackupPath)) {
+    throw new Error(`Release backup file not found: ${resolvedBackupPath}`);
+  }
+  if (fs.existsSync(resolvedCandidatePath)) {
+    throw new Error(`Restore candidate already exists: ${resolvedCandidatePath}`);
+  }
+  assertNoSqliteSidecars(resolvedBackupPath);
+  runIntegrityCheckForPath(resolvedBackupPath);
+  const backupSha256 = hashFileSha256(resolvedBackupPath);
+  assertExpectedSha256(backupSha256, expectedSha256, "Release backup SHA-256");
+  const backupManifestSha256 = hashDatabaseManifest(createDatabaseManifest(resolvedBackupPath));
+  assertExpectedSha256(
+    backupManifestSha256,
+    expectedManifestSha256,
+    "Release backup logical manifest SHA-256",
+  );
+
+  ensureDirectory(resolvedCandidatePath);
+  fs.copyFileSync(resolvedBackupPath, resolvedCandidatePath, fs.constants.COPYFILE_EXCL);
+  fs.chmodSync(resolvedCandidatePath, 0o600);
+  try {
+    runIntegrityCheckForPath(resolvedCandidatePath);
+    const candidateSha256 = hashFileSha256(resolvedCandidatePath);
+    assertExpectedSha256(candidateSha256, expectedSha256, "Restore candidate SHA-256");
+    const candidateManifestSha256 = hashDatabaseManifest(
+      createDatabaseManifest(resolvedCandidatePath),
+    );
+    assertExpectedSha256(
+      candidateManifestSha256,
+      expectedManifestSha256,
+      "Restore candidate logical manifest SHA-256",
+    );
+    return {
+      backupPath: resolvedBackupPath,
+      candidatePath: resolvedCandidatePath,
+      sha256: candidateSha256,
+      manifestSha256: candidateManifestSha256,
+      integrity: "ok",
+    };
+  } catch (error) {
+    fs.rmSync(resolvedCandidatePath, { force: true });
+    throw error;
+  }
+};
+
+const restoreReleaseDatabase = ({
+  dbPath,
+  candidatePath,
+  rollbackPath,
+  quarantinePath,
+  expectedSha256,
+  expectedManifestSha256,
+  expectedQuarantineSha256,
+  expectedQuarantineManifestSha256,
+  writerStopped,
+  renameFile = fs.renameSync,
+}) => {
+  if (writerStopped !== true) {
+    throw new Error("Release restore requires proof that the SQLite writer is stopped.");
+  }
+  const sourcePath = resolveDbPath(dbPath);
+  const resolvedCandidatePath = path.resolve(candidatePath);
+  const resolvedRollbackPath = path.resolve(rollbackPath);
+  const resolvedQuarantinePath = path.resolve(quarantinePath);
+  if (
+    new Set([
+      sourcePath,
+      resolvedCandidatePath,
+      resolvedRollbackPath,
+      resolvedQuarantinePath,
+    ]).size !== 4
+  ) {
+    throw new Error("Live, candidate, rollback and quarantine DB paths must be different.");
+  }
+  if (!fs.existsSync(sourcePath) || !fs.existsSync(resolvedCandidatePath)) {
+    throw new Error("Live database and verified restore candidate must both exist.");
+  }
+  if (fs.existsSync(resolvedRollbackPath)) {
+    throw new Error(`Pre-rollback DB path already exists: ${resolvedRollbackPath}`);
+  }
+  if (!fs.existsSync(resolvedQuarantinePath)) {
+    throw new Error(`Verified quarantine DB is required before restore: ${resolvedQuarantinePath}`);
+  }
+  assertNoSqliteSidecars(sourcePath);
+  assertNoSqliteSidecars(resolvedCandidatePath);
+  runIntegrityCheckForPath(sourcePath);
+  runIntegrityCheckForPath(resolvedCandidatePath);
+  assertExpectedSha256(
+    hashFileSha256(resolvedCandidatePath),
+    expectedSha256,
+    "Restore candidate SHA-256",
+  );
+  assertExpectedSha256(
+    hashDatabaseManifest(createDatabaseManifest(resolvedCandidatePath)),
+    expectedManifestSha256,
+    "Restore candidate logical manifest SHA-256",
+  );
+  assertNoSqliteSidecars(resolvedQuarantinePath);
+  runIntegrityCheckForPath(resolvedQuarantinePath);
+  const quarantineSha256 = hashFileSha256(resolvedQuarantinePath);
+  assertExpectedSha256(
+    quarantineSha256,
+    expectedQuarantineSha256,
+    "Pre-rollback quarantine SHA-256",
+  );
+  const quarantineManifestSha256 = hashDatabaseManifest(
+    createDatabaseManifest(resolvedQuarantinePath),
+  );
+  assertExpectedSha256(
+    quarantineManifestSha256,
+    expectedQuarantineManifestSha256,
+    "Pre-rollback quarantine logical manifest SHA-256",
+  );
+  assertExpectedSha256(
+    hashFileSha256(sourcePath),
+    expectedQuarantineSha256,
+    "Live pre-rollback DB SHA-256",
+  );
+  assertExpectedSha256(
+    hashDatabaseManifest(createDatabaseManifest(sourcePath)),
+    expectedQuarantineManifestSha256,
+    "Live pre-rollback DB logical manifest SHA-256",
+  );
+
+  const sourceStat = fs.statSync(sourcePath);
+  const candidateStat = fs.statSync(resolvedCandidatePath);
+  if (sourceStat.dev !== candidateStat.dev) {
+    throw new Error("Live database and restore candidate must be on the same filesystem.");
+  }
+
+  fs.chmodSync(resolvedCandidatePath, sourceStat.mode & 0o777);
+  ensureDirectory(resolvedRollbackPath);
+
+  renameFile(sourcePath, resolvedRollbackPath);
+  try {
+    renameFile(resolvedCandidatePath, sourcePath);
+  } catch (error) {
+    renameFile(resolvedRollbackPath, sourcePath);
+    throw error;
+  }
+
+  try {
+    runIntegrityCheckForPath(sourcePath);
+    assertExpectedSha256(hashFileSha256(sourcePath), expectedSha256, "Active restored DB SHA-256");
+    assertExpectedSha256(
+      hashDatabaseManifest(createDatabaseManifest(sourcePath)),
+      expectedManifestSha256,
+      "Active restored DB logical manifest SHA-256",
+    );
+  } catch (error) {
+    try {
+      renameFile(sourcePath, resolvedCandidatePath);
+      renameFile(resolvedRollbackPath, sourcePath);
+      runIntegrityCheckForPath(sourcePath);
+    } catch (recoveryError) {
+      throw new Error(
+        `Release restore verification failed and current DB recovery also failed: ${
+          recoveryError instanceof Error ? recoveryError.message : String(recoveryError)
+        }. Original verification error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    throw error;
+  }
+
+  return {
+    dbPath: sourcePath,
+    rollbackPath: resolvedRollbackPath,
+    quarantinePath: resolvedQuarantinePath,
+    quarantineSha256,
+    quarantineManifestSha256,
+    sha256: expectedSha256,
+    manifestSha256: expectedManifestSha256,
+    integrity: "ok",
+  };
+};
+
+const removeVerifiedMaintenanceFile = ({ dbPath, filePath, expectedSha256 }) => {
+  const dataRoot = path.dirname(resolveDbPath(dbPath));
+  const maintenanceRoot = path.join(dataRoot, "release-maintenance");
+  const resolvedPath = path.resolve(filePath);
+  if (!resolvedPath.startsWith(`${maintenanceRoot}${path.sep}`)) {
+    throw new Error("Maintenance cleanup path must stay inside the release-maintenance directory.");
+  }
+  const relativePath = path.relative(maintenanceRoot, resolvedPath);
+  if (!relativePath || relativePath.includes(path.sep) || !/^[0-9A-Za-z._-]+$/.test(relativePath)) {
+    throw new Error("Maintenance cleanup requires one exact safe file name.");
+  }
+  if (!fs.existsSync(resolvedPath)) {
+    throw new Error(`Maintenance cleanup file not found: ${resolvedPath}`);
+  }
+  const stat = fs.lstatSync(resolvedPath);
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new Error("Maintenance cleanup target must be a regular non-symlink file.");
+  }
+  assertExpectedSha256(
+    hashFileSha256(resolvedPath),
+    expectedSha256,
+    "Maintenance cleanup SHA-256",
+  );
+  fs.rmSync(resolvedPath);
+  if (fs.existsSync(resolvedPath)) {
+    throw new Error("Maintenance cleanup absence read-back failed.");
+  }
+  return { filePath: resolvedPath, sha256: expectedSha256, removed: true };
+};
+
 const swapCompactedDatabase = ({ dbPath, candidatePath, rollbackPath }) => {
   const sourcePath = resolveDbPath(dbPath);
   const resolvedCandidatePath = path.resolve(candidatePath);
@@ -398,6 +683,11 @@ module.exports = {
   inspectDatabaseSpace,
   createDatabaseManifest,
   assertDatabaseManifestParity,
+  hashDatabaseManifest,
+  hashFileSha256,
+  prepareRestoreCandidate,
+  removeVerifiedMaintenanceFile,
+  restoreReleaseDatabase,
   vacuumDatabaseInto,
   swapCompactedDatabase,
 };

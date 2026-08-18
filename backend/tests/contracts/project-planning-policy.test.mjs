@@ -41,8 +41,8 @@ const baseState = {
   weeklyReportLineConfig: [],
   planningPolicy: {
     activeBlockLimitPerResource: 3,
-    deadlineBufferMode: "percent",
-    deadlineBufferValue: 12.5,
+    deadlineBufferMode: "days",
+    deadlineBufferValue: 7,
     source: "scenario",
     sourceScenarioId: "scenario-3",
   },
@@ -69,8 +69,8 @@ describe("project planning policy persistence", () => {
     const before = getProjectStateMetadata(projectId);
     const nextPolicy = {
       activeBlockLimitPerResource: 6,
-      deadlineBufferMode: "days",
-      deadlineBufferValue: 4,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
       source: "period_replan",
       sourceScenarioId: null,
     };

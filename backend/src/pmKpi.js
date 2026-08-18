@@ -200,7 +200,10 @@ const buildCostBreakdown = ({ snapshot, detailRows, serviceRows, progressDelta, 
   };
 };
 
-const buildPlannedCostBreakdown = (snapshot, { scopeKind, scopeKey, rangeStart, rangeEnd }) => {
+const buildPlannedCostBreakdown = (
+  snapshot,
+  { scopeKind, scopeKey, rangeStart, rangeEnd, totalProjectPlannedHours = null }
+) => {
   const projectRange = resolveProjectPlanRange(snapshot);
   const startDate = scopeKind === "project" ? projectRange.startDate : toDateKey(rangeStart);
   const endDate = scopeKind === "project" ? projectRange.endDate : toDateKey(rangeEnd);
@@ -230,13 +233,26 @@ const buildPlannedCostBreakdown = (snapshot, { scopeKind, scopeKey, rangeStart, 
       note: String(expense.note || ""),
     }))
     .filter((expense) => expense.date && expense.date >= startDate && expense.date <= endDate);
-  return buildCostBreakdown({
+  const normalizedTotalProjectPlannedHours = Number(totalProjectPlannedHours);
+  const progressDelta = scopeKind === "project"
+    ? 100
+    : Number.isFinite(normalizedTotalProjectPlannedHours)
+      ? normalizedTotalProjectPlannedHours > 0
+        ? round((report.summary.plannedHours / normalizedTotalProjectPlannedHours) * 100)
+        : null
+      : report.summary.plannedProgressDelta;
+  const breakdown = buildCostBreakdown({
     snapshot,
     detailRows,
     serviceRows,
-    progressDelta: scopeKind === "project" ? 100 : report.summary.plannedProgressDelta,
+    progressDelta,
     attributionMethod: "approved_schedule",
   });
+  return {
+    ...breakdown,
+    progressDelta,
+    costPerProgressPercent: breakdown.costPerProgressPercent,
+  };
 };
 
 const buildActualCostBreakdown = (snapshot, { rangeStart = null, rangeEnd = null, cutoff = null } = {}) => {
@@ -384,6 +400,8 @@ const buildPmKpiFromSnapshots = ({
   });
   const effectiveScopeKind = scopeKind || "project";
   const effectiveScopeKey = scopeKey || (effectiveScopeKind === "project" ? "project" : "");
+  const totalProjectPlannedHours = (projectPlanManifest?.tasks || [])
+    .reduce((sum, task) => sum + normalizeNonNegative(task?.plannedHours), 0);
   const plannedBreakdown = buildPlannedCostBreakdown(
     effectiveScopeKind === "project" ? projectPlanSnapshot : taskPlanSnapshot,
     {
@@ -391,6 +409,7 @@ const buildPmKpiFromSnapshots = ({
       scopeKey: effectiveScopeKey,
       rangeStart,
       rangeEnd,
+      totalProjectPlannedHours,
     }
   );
   const actualBreakdown = buildActualCostBreakdown(currentSnapshot, {
@@ -403,11 +422,7 @@ const buildPmKpiFromSnapshots = ({
     completedTaskIds,
     historicalFactAvailable,
   });
-  const plannedProgressDelta = effectiveScopeKind === "project"
-    ? 100
-    : earnedProgress.totalProjectPlannedHours > 0
-      ? round((plannedBreakdown.laborHours / earnedProgress.totalProjectPlannedHours) * 100)
-      : null;
+  const plannedProgressDelta = plannedBreakdown.progressDelta;
   const result = buildPmKpi({
     plan: {
       tasks: (taskPlanManifest?.tasks || []).map((task) => {
@@ -426,13 +441,7 @@ const buildPmKpiFromSnapshots = ({
       progressPercent: earnedProgress.progressDelta,
     },
   });
-  const planCostBreakdown = {
-    ...plannedBreakdown,
-    progressDelta: plannedProgressDelta,
-    costPerProgressPercent: plannedProgressDelta && plannedProgressDelta > 0
-      ? round(plannedBreakdown.totalCost / plannedProgressDelta)
-      : null,
-  };
+  const planCostBreakdown = plannedBreakdown;
   const factCostBreakdown = {
     ...actualBreakdown,
     progressDelta: earnedProgress.progressDelta,

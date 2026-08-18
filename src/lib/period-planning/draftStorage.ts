@@ -175,7 +175,10 @@ const normalizeInput = (value: unknown): PeriodPlanningDraftInput | null => {
     !isDateKey(value.draftEndDate) ||
     !isAvailabilityType(value.draftType)
   ) return null;
-  return value as PeriodPlanningDraftInput;
+  const input = { ...value };
+  delete input.noAbsencesConfirmed;
+  delete input.noAbsencesConfirmedRangeKey;
+  return input as unknown as PeriodPlanningDraftInput;
 };
 
 const normalizeUi = (value: unknown): PeriodPlanningDraftUi | null => {

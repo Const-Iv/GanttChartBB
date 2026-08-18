@@ -14,6 +14,7 @@ describe("project calculation revision state", () => {
     const started = startProjectCalculation(createProjectCalculationState<string>());
     const fresh = completeProjectCalculation({
       state: started,
+      requestId: "project-calculation-0",
       sourceRevision: 0,
       snapshot: "revision-0",
     }).state;
@@ -39,6 +40,7 @@ describe("project calculation revision state", () => {
     const changedDuringRun = invalidateProjectCalculation(started);
     const completion = completeProjectCalculation({
       state: changedDuringRun,
+      requestId: "project-calculation-0",
       sourceRevision: 0,
       snapshot: "obsolete",
     });
@@ -47,8 +49,8 @@ describe("project calculation revision state", () => {
     expect(completion.state).toMatchObject({
       inputRevision: 1,
       calculatedRevision: null,
-      sourceRevision: null,
-      status: "stale",
+      sourceRevision: 0,
+      status: "computing",
       snapshot: null,
     });
   });
@@ -57,6 +59,7 @@ describe("project calculation revision state", () => {
     const initialRun = startProjectCalculation(createProjectCalculationState<string>());
     const fresh = completeProjectCalculation({
       state: initialRun,
+      requestId: "project-calculation-0",
       sourceRevision: 0,
       snapshot: "last-good",
     }).state;
@@ -64,6 +67,7 @@ describe("project calculation revision state", () => {
     const retry = startProjectCalculation(stale);
     const failed = failProjectCalculation({
       state: retry,
+      requestId: "project-calculation-1",
       sourceRevision: 1,
       error: "calculation failed",
     });
@@ -75,5 +79,30 @@ describe("project calculation revision state", () => {
       error: "calculation failed",
     });
     expect(isProjectCalculationCurrent(failed)).toBe(false);
+  });
+
+  it("starts the newest revision and ignores a superseded request", () => {
+    const first = startProjectCalculation(createProjectCalculationState<string>(), "request-0");
+    const invalidated = invalidateProjectCalculation(first);
+    const second = startProjectCalculation(invalidated, "request-1");
+
+    expect(second).toMatchObject({
+      inputRevision: 1,
+      sourceRevision: 1,
+      requestId: "request-1",
+      status: "computing",
+    });
+    expect(completeProjectCalculation({
+      state: second,
+      requestId: "request-0",
+      sourceRevision: 0,
+      snapshot: "obsolete",
+    })).toEqual({ accepted: false, state: second });
+    expect(failProjectCalculation({
+      state: second,
+      requestId: "request-0",
+      sourceRevision: 0,
+      error: "obsolete failure",
+    })).toBe(second);
   });
 });

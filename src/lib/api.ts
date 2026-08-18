@@ -3,6 +3,8 @@ import type {
   AdministrativeWorkloadNorm,
   EpicTemplate,
   Group,
+  ManualPmPlanRequest,
+  ManualPmPlanReview,
   PeriodPlanDateRow,
   PeriodPlanEmployeeRow,
   PeriodPlanGroupRow,
@@ -268,6 +270,28 @@ export type ProjectStateBundle = {
     updatedAt: string | null;
     viewUpdatedAt: string | null;
   };
+};
+
+export const PROJECT_STATE_SECTION_NAMES = [
+  "shell",
+  "schedule",
+  "catalog",
+  "budget",
+  "reporting",
+] as const;
+export type ProjectStateSectionName = (typeof PROJECT_STATE_SECTION_NAMES)[number];
+export type ProjectStateSectionsBundle = {
+  sections: Partial<Record<ProjectStateSectionName, {
+    state: Partial<ProjectSnapshotDto> | null;
+    viewState?: PersistedProjectViewStateDto | null;
+  }>>;
+  revision: ProjectStateBundle["revision"];
+};
+
+export type ProjectStateShell = {
+  projectName: string;
+  projectStartDate: string | null;
+  projectRevision: number;
 };
 
 export type ProjectWorkspacePlanBaseline = {
@@ -1370,6 +1394,140 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectState
   }
 };
 
+const parseProjectStateRevision = (value: unknown): ProjectStateBundle["revision"] | null => {
+  if (!value || typeof value !== "object") return null;
+  const revision = value as Record<string, unknown>;
+  if (!Number.isInteger(revision.projectRevision)) return null;
+  return {
+    projectRevision: Number(revision.projectRevision),
+    viewRevision: Number.isInteger(revision.viewRevision) ? Number(revision.viewRevision) : 0,
+    updatedAt: typeof revision.updatedAt === "string" ? revision.updatedAt : null,
+    viewUpdatedAt: typeof revision.viewUpdatedAt === "string" ? revision.viewUpdatedAt : null,
+  };
+};
+
+const projectStateSectionsInFlight = new Map<string, Promise<ProjectStateSectionsBundle | null>>();
+
+const fetchProjectStateSections = async (
+  projectId: string | undefined,
+  sections: ProjectStateSectionName[],
+): Promise<ProjectStateSectionsBundle | null> => {
+  const normalizedSections = [...new Set(sections)].sort();
+  if (normalizedSections.length === 0) return null;
+  const url = appendQueryParam(
+    buildProjectUrl("/api/state", projectId),
+    "sections",
+    normalizedSections.join(","),
+  );
+  try {
+    const response = await fetchWithSession(url);
+    if (!response.ok) return null;
+    const payload = await response.json() as Record<string, unknown>;
+    const revision = parseProjectStateRevision(payload.revision);
+    if (!revision || !payload.sections || typeof payload.sections !== "object") return null;
+    const rawSections = payload.sections as Record<string, unknown>;
+    const parsedSections: ProjectStateSectionsBundle["sections"] = {};
+    normalizedSections.forEach((sectionName) => {
+      const rawSection = rawSections[sectionName];
+      if (!rawSection || typeof rawSection !== "object") return;
+      const sectionRecord = rawSection as Record<string, unknown>;
+      parsedSections[sectionName] = {
+        state:
+          sectionRecord.state && typeof sectionRecord.state === "object"
+            ? sectionRecord.state as Partial<ProjectSnapshotDto>
+            : null,
+        viewState:
+          sectionRecord.viewState && typeof sectionRecord.viewState === "object"
+            ? sectionRecord.viewState as PersistedProjectViewStateDto
+            : null,
+      };
+    });
+    return { sections: parsedSections, revision };
+  } catch (error) {
+    console.warn("Не удалось загрузить секции состояния проекта.", error);
+    return null;
+  }
+};
+
+export const loadProjectStateSections = (
+  projectId: string | undefined,
+  sections: ProjectStateSectionName[],
+): Promise<ProjectStateSectionsBundle | null> => {
+  const normalizedSections = [...new Set(sections)].sort();
+  const requestKey = `${projectId?.trim() || "default"}:${normalizedSections.join(",")}`;
+  const existing = projectStateSectionsInFlight.get(requestKey);
+  if (existing) return existing;
+  const request = fetchProjectStateSections(projectId, normalizedSections).finally(() => {
+    if (projectStateSectionsInFlight.get(requestKey) === request) {
+      projectStateSectionsInFlight.delete(requestKey);
+    }
+  });
+  projectStateSectionsInFlight.set(requestKey, request);
+  return request;
+};
+
+export const getProjectStateShell = (
+  bundle: ProjectStateSectionsBundle | null,
+): ProjectStateShell | null => {
+  const state = bundle?.sections.shell?.state;
+  if (!state || typeof state.projectName !== "string") return null;
+  return {
+    projectName: state.projectName,
+    projectStartDate: typeof state.projectStartDate === "string" ? state.projectStartDate : null,
+    projectRevision: bundle.revision.projectRevision,
+  };
+};
+
+export const mergeProjectStateSectionBundles = (
+  bundles: ProjectStateSectionsBundle[],
+): ProjectStateBundle | null => {
+  const first = bundles[0];
+  if (!first) return null;
+  const hasRevisionMismatch = bundles.some((bundle) =>
+    bundle.revision.projectRevision !== first.revision.projectRevision ||
+    bundle.revision.viewRevision !== first.revision.viewRevision
+  );
+  if (hasRevisionMismatch) return null;
+
+  const sectionNames = new Set<ProjectStateSectionName>();
+  const mergedState: Partial<ProjectSnapshotDto> = {};
+  let viewState: PersistedProjectViewStateDto | null = null;
+  bundles.forEach((bundle) => {
+    PROJECT_STATE_SECTION_NAMES.forEach((sectionName) => {
+      const section = bundle.sections[sectionName];
+      if (!section?.state) return;
+      sectionNames.add(sectionName);
+      Object.assign(mergedState, section.state);
+      if (sectionName === "shell") viewState = section.viewState ?? null;
+    });
+  });
+  if (PROJECT_STATE_SECTION_NAMES.some((sectionName) => !sectionNames.has(sectionName))) return null;
+
+  return {
+    state: deserializeSnapshot(mergedState as ProjectSnapshotDto),
+    viewState,
+    revision: first.revision,
+  };
+};
+
+export const loadProjectStateStaged = async (
+  projectId?: string,
+  onShell?: (shell: ProjectStateShell, attempt: number) => void,
+): Promise<ProjectStateBundle | null> => {
+  const remainingSections: ProjectStateSectionName[] = ["schedule", "catalog", "budget", "reporting"];
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const shellBundle = await loadProjectStateSections(projectId, ["shell"]);
+    const shell = getProjectStateShell(shellBundle);
+    if (!shellBundle || !shell) return null;
+    onShell?.(shell, attempt);
+    const remainingBundle = await loadProjectStateSections(projectId, remainingSections);
+    if (!remainingBundle) return null;
+    const merged = mergeProjectStateSectionBundles([shellBundle, remainingBundle]);
+    if (merged) return merged;
+  }
+  return null;
+};
+
 export const loadProjectRevision = async (projectId?: string): Promise<ProjectStateBundle["revision"] | null> => {
   try {
     const response = await fetchWithSession(buildProjectUrl("/api/state/revision", projectId));
@@ -2362,6 +2520,41 @@ export const createPmPlanDraft = async (
   if (!response.ok) return { ok: false, error: await readPmPlanError(response, "Не удалось создать черновик.") };
   const payload = await response.json();
   return { ok: true, value: payload.item as PmPlanVersion };
+};
+
+export const previewManualPmPlan = async (
+  input: ManualPmPlanRequest,
+  projectId?: string,
+): Promise<ManualPmPlanReview> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/pm-plans/manual-preview", projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readPmPlanError(response, "Не удалось проверить ручной план."));
+  }
+  const payload = await response.json() as { item: ManualPmPlanReview };
+  return payload.item;
+};
+
+export const approveManualPmPlan = async (
+  input: ManualPmPlanRequest & { validationHash: string; idempotencyKey: string },
+  projectId?: string,
+): Promise<{ item: PmPlanVersion; review: ManualPmPlanReview; replayed: boolean }> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/pm-plans/manual-approve", projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readPmPlanError(response, "Не удалось зафиксировать ручной план."));
+  }
+  return response.json() as Promise<{
+    item: PmPlanVersion;
+    review: ManualPmPlanReview;
+    replayed: boolean;
+  }>;
 };
 
 const mutatePmPlanVersion = async (
