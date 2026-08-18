@@ -52,6 +52,9 @@ const PROJECT_WRITE_INVALID_CODES = new Set([
   "IMPORT_ROLLBACK_CORRUPT",
   "IMPORT_ROLLBACK_TOO_LARGE",
   "RESOURCE_OPERATION_INVALID",
+  "RESOURCE_RATE_DAY_CONFLICT",
+  "RESOURCE_RATE_INVALID",
+  "RESOURCE_RATE_TIMESTAMP_AMBIGUOUS",
 ]);
 
 const getProjectWriteErrorStatus = (error) => {
@@ -289,8 +292,8 @@ router.post("/restore-workspace", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    restoreProjectWorkspace(payload, projectId, req.auth?.username);
-    res.json({ ok: true });
+    const result = restoreProjectWorkspace(payload, projectId, req.auth?.username);
+    res.json(result);
   } catch (error) {
     const message = error?.message || "Failed to restore workspace.";
     const writeStatus = getProjectWriteErrorStatus(error);

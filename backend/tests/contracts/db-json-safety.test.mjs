@@ -512,6 +512,14 @@ describe("DB JSON safety", () => {
   it("restores full workspace document with view state and project artifacts", () => {
     const projectId = "qa-workspace-roundtrip";
     const initialState = createProjectState("Workspace Roundtrip");
+    const planningPolicy = {
+      activeBlockLimitPerResource: 5,
+      deadlineBufferMode: "days",
+      deadlineBufferValue: 3,
+      source: "project_default",
+      sourceScenarioId: null,
+    };
+    initialState.planningPolicy = planningPolicy;
     const viewState = createWorkspaceViewState();
     saveProjectState({ state: initialState, viewState }, projectId);
 
@@ -565,6 +573,7 @@ describe("DB JSON safety", () => {
       confirmationName: "Disposable workspace draft",
     }, projectId);
     const completedState = createProjectState("Workspace Roundtrip");
+    completedState.planningPolicy = planningPolicy;
     completedState.tasksData[0] = {
       ...completedState.tasksData[0],
       status: "done",
@@ -572,7 +581,7 @@ describe("DB JSON safety", () => {
       actualFinish: "2026-03-11T12:00:00.000Z",
     };
     saveProjectState({ state: completedState, viewState }, projectId);
-    const saved = saveNamedState("Workspace snapshot", undefined, projectId);
+    const saved = saveNamedState("Workspace snapshot", completedState, projectId);
     const workspacePayload = loadSavedState(saved.id, projectId);
     const invalidAssignmentScopePayload = structuredClone(workspacePayload);
     invalidAssignmentScopePayload.pmPlanCorrectAssignments[0].scopeKey = "wrong-scope";
@@ -603,6 +612,7 @@ describe("DB JSON safety", () => {
     assert.equal(workspacePayload.pmPlanDeletionBackups.length, 1);
     assert.equal(workspacePayload.taskCompletionEvents.length, 1);
     assert.equal(restoredState.projectName, "Workspace changed");
+    assert.deepEqual(restoredState.planningPolicy, planningPolicy);
     assert.equal(restoredViewState.showCriticalPathVisuals, false);
     assert.equal(restoredViewState.activeTab, "analytics");
     assert.deepEqual(getScenario(scenario.id, projectId).planningConstraint, {

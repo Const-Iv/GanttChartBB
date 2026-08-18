@@ -9,6 +9,10 @@ const { buildManualPmPlanReview } = require("./manualPmPlan");
 const { buildResourceOperationPlan } = require("./resourceSafety");
 const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
 const {
+  assertResourceRatesUniqueByCalendarDay,
+  normalizeResourceRatesByCalendarDay,
+} = require("./lib/resourceRateNormalization");
+const {
   addProjectCalendarDays,
   formatProjectDateKey,
   normalizeProjectDate,
@@ -81,6 +85,18 @@ const normalizeDateString = (value) => {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "string") return value;
   return null;
+};
+
+const buildResourceNameResolver = (resources) => {
+  const nameById = new Map((Array.isArray(resources) ? resources : []).map(resource => {
+    const resourceId = typeof resource?.id === "string" ? resource.id : "";
+    const fullName = `${typeof resource?.firstName === "string" ? resource.firstName : ""} ${
+      typeof resource?.lastName === "string" ? resource.lastName : ""
+    }`.trim();
+    const nickname = typeof resource?.nickname === "string" ? resource.nickname.trim() : "";
+    return [resourceId, fullName || nickname || resourceId];
+  }));
+  return (resourceId) => nameById.get(resourceId) || resourceId;
 };
 
 const areProjectStartDatesEquivalent = (left, right) => {
@@ -508,6 +524,34 @@ const applyEntityPatchToList = (currentItems, patch, getKey) => {
   });
 
   return Array.from(map.values());
+};
+
+const assertProjectResourceRatePatchInvariant = (projectId, patch) => {
+  if (!hasEntityPatchOperations(patch)) return;
+  const currentRates = db.prepare(`
+    SELECT id, resource_id, effective_date, hourly_rate
+    FROM resource_rates
+    WHERE project_id = ?
+  `).all(projectId).map(row => ({
+    id: row.id,
+    resourceId: row.resource_id,
+    effectiveDate: row.effective_date,
+    hourlyRate: row.hourly_rate,
+  }));
+  const prospectiveRates = applyEntityPatchToList(currentRates, patch, entry => entry.id);
+  const resources = db.prepare(`
+    SELECT id, first_name, last_name, nickname
+    FROM resources
+    WHERE project_id = ?
+  `).all(projectId).map(row => ({
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    nickname: row.nickname,
+  }));
+  assertResourceRatesUniqueByCalendarDay(prospectiveRates, {
+    getResourceName: buildResourceNameResolver(resources),
+  });
 };
 
 const parseUnitLabelFallback = (value) => {
@@ -3989,6 +4033,9 @@ const saveProjectState = (state, projectId, principal) => {
   const workNorms = Array.isArray(statePayload.workNorms) ? statePayload.workNorms : [];
   const resources = Array.isArray(statePayload.resources) ? statePayload.resources : [];
   const resourceRates = Array.isArray(statePayload.resourceRates) ? statePayload.resourceRates : [];
+  assertResourceRatesUniqueByCalendarDay(resourceRates, {
+    getResourceName: buildResourceNameResolver(resources),
+  });
   const resourceLoads = Array.isArray(statePayload.resourceLoads) ? statePayload.resourceLoads : [];
   const administrativeWorkloadNorms = Array.isArray(statePayload.administrativeWorkloadNorms)
     ? statePayload.administrativeWorkloadNorms
@@ -5165,6 +5212,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
   }
   assertAssignmentActualProvenanceUnique(changes.assignments?.upsert);
   assertAssignmentActualFactContract(resolvedProjectId, changes.assignments || {});
+  assertProjectResourceRatePatchInvariant(resolvedProjectId, changes.resourceRates);
   const reportingTimezone = normalizeProjectReportingTimezone(
     project.reportingTimezone ?? existingProjectRow?.reporting_timezone
   );
@@ -6608,7 +6656,7 @@ const reconcileWorkspaceViewReferences = (viewState, scenarios, planBaselines) =
   };
 };
 
-const normalizeWorkspaceRestorePayload = (payload) => {
+const normalizeWorkspaceRestorePayloadBase = (payload) => {
   if (!isPlainObject(payload)) {
     throw new Error("Invalid workspace payload.");
   }
@@ -6698,6 +6746,34 @@ const normalizeWorkspaceRestorePayload = (payload) => {
   }
 
   throw new Error("Invalid workspace payload.");
+};
+
+const getWorkspaceResourceName = (resources, resourceId) => {
+  const resource = (Array.isArray(resources) ? resources : []).find(item => item?.id === resourceId);
+  if (!resource) return resourceId;
+  const fullName = `${typeof resource.firstName === "string" ? resource.firstName : ""} ${
+    typeof resource.lastName === "string" ? resource.lastName : ""
+  }`.trim();
+  const nickname = typeof resource.nickname === "string" ? resource.nickname.trim() : "";
+  return fullName || nickname || resourceId;
+};
+
+const normalizeWorkspaceRestorePayload = (payload) => {
+  const normalized = normalizeWorkspaceRestorePayloadBase(payload);
+  const rateNormalization = normalizeResourceRatesByCalendarDay(normalized.state.resourceRates, {
+    getResourceName: resourceId => getWorkspaceResourceName(normalized.state.resources, resourceId),
+  });
+  return {
+    ...normalized,
+    state: {
+      ...normalized.state,
+      resourceRates: rateNormalization.entries,
+    },
+    rateNormalizations: rateNormalization.notices.map(notice => ({
+      ...notice,
+      resourceName: getWorkspaceResourceName(normalized.state.resources, notice.resourceId),
+    })),
+  };
 };
 
 const validateProjectWorkspacePayload = (payload) => {
@@ -6799,6 +6875,7 @@ const validateProjectWorkspacePayload = (payload) => {
     periodPlanVersionCount: normalized.periodPlanVersions?.length ?? 0,
     pmPlanVersionCount: normalized.pmPlanVersions?.length ?? 0,
     taskCompletionEventCount: normalized.taskCompletionEvents?.length ?? 0,
+    rateNormalizations: normalized.rateNormalizations,
   };
 };
 
@@ -7025,7 +7102,7 @@ const restoreProjectWorkspace = (payload, projectId, principal) => {
   });
 
   transaction();
-  return { ok: true };
+  return { ok: true, rateNormalizations: normalized.rateNormalizations };
 };
 
 const createSavedStatePolicyError = (code, message, details = {}) => {

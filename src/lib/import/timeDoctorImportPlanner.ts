@@ -105,6 +105,7 @@ export type TimeDoctorSourceRowRef = {
 
 export type TimeDoctorImportDecisionItem = {
   id: string;
+  targetIdentityKey?: string;
   sourceTaskName: string;
   effectiveTaskName: string;
   newTaskName?: string;
@@ -190,13 +191,44 @@ export type TimeDoctorImportEffectSummaryRow = {
   resourceName: string;
   hours: number;
   amount: number;
+  incomingHours: number;
+  incomingAmount: number;
+  existingHours: number;
+  existingAmount: number;
+  resultingHours: number;
+  resultingAmount: number;
+};
+
+export type TimeDoctorImportDecisionEffect = {
+  decisionId: string;
+  rowNumber: number;
+  dateKey: string;
+  resourceId: string;
+  resourceName: string;
+  incomingHours: number;
+  incomingAmount: number;
+  existingHours: number;
+  existingAmount: number;
+  resultingHours: number;
+  resultingAmount: number;
+  deltaHours: number;
+  deltaAmount: number;
+  assessment: TimeDoctorDecisionAssessment;
+  applied: boolean;
 };
 
 export type TimeDoctorImportEffectSummary = {
   totalHours: number;
   totalAmount: number;
+  incomingHours: number;
+  incomingAmount: number;
+  existingHours: number;
+  existingAmount: number;
+  resultingHours: number;
+  resultingAmount: number;
   employeeCount: number;
   rows: TimeDoctorImportEffectSummaryRow[];
+  decisionEffects: TimeDoctorImportDecisionEffect[];
 };
 
 export type TimeDoctorDecisionReviewBucket = "needs-review" | "matched-except-date" | "exact-match" | "skipped";
@@ -246,6 +278,7 @@ type BuildPreviewParams = {
 };
 
 type MutableGroupedRow = {
+  targetIdentityKey: string;
   sourceProjectName: string;
   isForeignProject: boolean;
   taskName: string;
@@ -1402,7 +1435,8 @@ const buildTargetEvaluation = (
   decision: TimeDoctorImportDecisionItem,
   tasksById: Map<string, Task>,
   groupsById: Map<string, Group>,
-  assignmentByKey: Map<string, TaskAssignment>
+  assignmentByKey: Map<string, TaskAssignment>,
+  options: { forceAppendSourceRows?: boolean } = {},
 ): RowTargetEvaluation => {
   const targetTask = decision.selectedTargetTaskId ? tasksById.get(decision.selectedTargetTaskId) || null : null;
   const targetAssignment = targetTask
@@ -1470,7 +1504,7 @@ const buildTargetEvaluation = (
     const incoming = incomingDaily[dateKey] || 0;
     if (Object.prototype.hasOwnProperty.call(existingDaily, dateKey)) {
       const existing = existingDaily[dateKey] || 0;
-      if (Math.abs(existing - incoming) < 0.01) {
+      if (!options.forceAppendSourceRows && Math.abs(existing - incoming) < 0.01) {
         duplicateDateKeys.push(dateKey);
       } else {
         conflictDateKeys.push(dateKey);
@@ -1578,7 +1612,8 @@ export const assessTimeDoctorDecision = (
   preview: Pick<
     TimeDoctorImportPreview,
     "tasksSnapshot" | "assignmentsSnapshot" | "administrativeWorkloadFactsSnapshot" | "groupsSnapshot"
-  >
+  >,
+  options: { batchContinuation?: boolean } = {},
 ): TimeDoctorDecisionAssessment => {
   const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
@@ -1586,11 +1621,14 @@ export const assessTimeDoctorDecision = (
 
   const base = decision.administrativeCategory
     ? buildAdministrativeEvaluation(decision, preview.administrativeWorkloadFactsSnapshot ?? [])
-    : buildTargetEvaluation(decision, tasksById, groupsById, assignmentByKey);
+    : buildTargetEvaluation(decision, tasksById, groupsById, assignmentByKey, {
+        forceAppendSourceRows: options.batchContinuation,
+      });
   const requiresCollisionPolicy =
     decision.include &&
     base.targetTask !== null &&
-    base.conflictDateKeys.length > 0;
+    base.conflictDateKeys.length > 0 &&
+    !options.batchContinuation;
 
   return {
     ...base,
@@ -1599,17 +1637,208 @@ export const assessTimeDoctorDecision = (
   };
 };
 
-export const buildTimeDoctorMaterializationPlan = (preview: TimeDoctorImportPreview) => {
-  const decisions = preview.decisions.filter(decision => {
-    if (!decision.include) return false;
-    const assessment = assessTimeDoctorDecision(decision, preview);
-    if (assessment.hasBlockingCollisionPolicy) return false;
-    const hasAppliedHours = Object.values(assessment.appliedDaily).some(hours => hours > 0);
-    if (!hasAppliedHours) return false;
-    if (decision.administrativeCategory) return true;
-    if (assessment.targetTask) return true;
-    return decision.createNewTaskConfirmed || Boolean(decision.selectedCatalogTaskTypeId);
+type SimulatedTimeDoctorDecision = {
+  decision: TimeDoctorImportDecisionItem;
+  effectiveDecision: TimeDoctorImportDecisionItem;
+  assessment: TimeDoctorDecisionAssessment;
+  effectiveResourceId: string;
+  targetKey: string;
+  dateKey: string;
+  rowNumber: number;
+  existingHours: number;
+  resultingHours: number;
+  applied: boolean;
+};
+
+type TimeDoctorAffectedMetric = {
+  resourceId: string;
+  existingHours: number;
+  existingAmount: number;
+  resultingHours: number;
+  resultingAmount: number;
+};
+
+export const getTimeDoctorEffectiveTargetIdentityKey = (
+  decision: TimeDoctorImportDecisionItem,
+  effectiveResourceId = decision.resourceId,
+) => {
+  if (decision.administrativeCategory) {
+    return `administrative:${effectiveResourceId}:${decision.administrativeCategory}`;
+  }
+  if (decision.selectedTargetTaskId) return `task:${decision.selectedTargetTaskId}`;
+
+  const sourceIdentity = [
+    normalizeTaskMatchKey(decision.sourceProjectName),
+    normalizeTaskMatchKey(decision.sourceTaskName),
+    effectiveResourceId,
+  ].join("|");
+  if (decision.selectedCatalogTaskTypeId) {
+    return `${sourceIdentity}|catalog:${decision.selectedCatalogTaskTypeId}`;
+  }
+
+  const newTaskName = (decision.newTaskName ?? decision.effectiveTaskName).trim();
+  return `${sourceIdentity}|new:${normalizeTaskMatchKey(newTaskName || decision.effectiveTaskName)}`;
+};
+
+export const getTimeDoctorDecisionBatchKey = (
+  decision: TimeDoctorImportDecisionItem,
+  effectiveResourceId = decision.resourceId,
+) => {
+  const dateKey = decision.sourceRows?.[0]?.dateKey ?? decision.dateKeys[0] ?? "";
+  return `${getTimeDoctorEffectiveTargetIdentityKey(decision, effectiveResourceId)}|date:${dateKey}`;
+};
+
+const createSimulatedTimeDoctorTask = ({
+  decision,
+  taskId,
+  groupId,
+}: {
+  decision: TimeDoctorImportDecisionItem;
+  taskId: string;
+  groupId: string;
+}): Task => {
+  const startDate = parseDateKey(decision.dateKeys[0] ?? "") ?? new Date(0);
+  return {
+    id: taskId,
+    name: (decision.newTaskName ?? decision.effectiveTaskName).trim() || decision.effectiveTaskName,
+    startDate,
+    duration: 1,
+    dependencies: [],
+    status: decision.completionAction === "mark-done" ? "done" : "todo",
+    groupId,
+    parentId: null,
+    isParent: false,
+    isCollapsed: false,
+    level: 0,
+    order: 0,
+    progress: decision.completionAction === "mark-done" ? 100 : 0,
+    assignedResources: [decision.resourceId],
+  };
+};
+
+const simulateTimeDoctorDecisions = ({
+  preview,
+  resolveResourceId,
+}: {
+  preview: TimeDoctorImportPreview;
+  resolveResourceId?: ResolveResourceId;
+}) => {
+  const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
+  const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
+  const assignmentByKey = buildAssignmentMap(preview.assignmentsSnapshot);
+  const createdTargetIdByIdentity = new Map<string, string>();
+  const appliedBatchDateKeys = new Set<string>();
+  const steps: SimulatedTimeDoctorDecision[] = [];
+
+  preview.decisions.forEach(decision => {
+    const effectiveResourceId = resolveResourceId ? resolveResourceId(decision.resourceId) : decision.resourceId;
+    const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision, effectiveResourceId);
+    const batchKey = getTimeDoctorDecisionBatchKey(decision, effectiveResourceId);
+    const isBatchContinuation = appliedBatchDateKeys.has(batchKey);
+    const simulatedTargetId = decision.selectedTargetTaskId
+      ? null
+      : createdTargetIdByIdentity.get(targetIdentityKey) ?? null;
+    const effectiveDecision: TimeDoctorImportDecisionItem = {
+      ...decision,
+      resourceId: effectiveResourceId,
+      selectedTargetTaskId: decision.selectedTargetTaskId ?? simulatedTargetId,
+      // A later source row from the same current file continues the already
+      // resolved daily batch. It must append to that batch, not collide with it.
+      collisionPolicy: isBatchContinuation ? "sum" : decision.collisionPolicy,
+    };
+    const base = effectiveDecision.administrativeCategory
+      ? buildAdministrativeEvaluation(
+          effectiveDecision,
+          preview.administrativeWorkloadFactsSnapshot ?? []
+        )
+      : buildTargetEvaluation(effectiveDecision, tasksById, groupsById, assignmentByKey, {
+          forceAppendSourceRows: isBatchContinuation,
+        });
+    const requiresCollisionPolicy =
+      effectiveDecision.include &&
+      base.targetTask !== null &&
+      base.conflictDateKeys.length > 0 &&
+      !isBatchContinuation;
+    const assessment: TimeDoctorDecisionAssessment = {
+      ...base,
+      requiresCollisionPolicy,
+      hasBlockingCollisionPolicy: requiresCollisionPolicy && !effectiveDecision.collisionPolicy,
+    };
+    const sourceRow = effectiveDecision.sourceRows?.[0];
+    const dateKey = sourceRow?.dateKey ?? effectiveDecision.dateKeys[0] ?? "";
+    const rowNumber = sourceRow?.rowNumber ?? Number.MAX_SAFE_INTEGER;
+    const targetAssignmentDateHours = dateKey
+      ? assessment.targetAssignment?.actualDaily?.[dateKey]
+      : undefined;
+    const existingHours = Number.isFinite(targetAssignmentDateHours)
+      ? targetAssignmentDateHours!
+      : assessment.legacyUndatedHours > 0 && dateKey && Object.prototype.hasOwnProperty.call(assessment.mergedDaily, dateKey)
+        ? assessment.legacyUndatedHours
+        : 0;
+    const resultingHours = dateKey && Object.prototype.hasOwnProperty.call(assessment.mergedDaily, dateKey)
+      ? assessment.mergedDaily[dateKey] ?? existingHours
+      : existingHours;
+    const hasAppliedHours = Object.values(assessment.appliedDaily).some(hours => Number.isFinite(hours) && hours >= 0);
+    const canMaterializeTarget =
+      effectiveDecision.administrativeCategory ||
+      assessment.targetTask ||
+      effectiveDecision.createNewTaskConfirmed ||
+      Boolean(effectiveDecision.selectedCatalogTaskTypeId);
+    const applied = Boolean(
+      effectiveDecision.include &&
+      !assessment.hasBlockingCollisionPolicy &&
+      hasAppliedHours &&
+      canMaterializeTarget
+    );
+
+    let targetKey = effectiveDecision.administrativeCategory
+      ? `admin:${effectiveResourceId}:${effectiveDecision.administrativeCategory}`
+      : assessment.targetTask?.id ?? `new:${targetIdentityKey}`;
+
+    if (applied && !effectiveDecision.administrativeCategory) {
+      let targetTask = assessment.targetTask;
+      if (!targetTask) {
+        const simulatedTaskId = `td-simulated-target-${createdTargetIdByIdentity.size + 1}`;
+        targetTask = createSimulatedTimeDoctorTask({
+          decision: effectiveDecision,
+          taskId: simulatedTaskId,
+          groupId: preview.groupsSnapshot[0]?.id ?? "td-simulated-group",
+        });
+        tasksById.set(targetTask.id, targetTask);
+        createdTargetIdByIdentity.set(targetIdentityKey, targetTask.id);
+        targetKey = targetTask.id;
+      }
+      assignmentByKey.set(`${targetTask.id}|${effectiveResourceId}`, {
+        taskId: targetTask.id,
+        resourceId: effectiveResourceId,
+        units: assessment.targetAssignment?.units ?? 100,
+        actualHours: assessment.mergedActualHours,
+        actualDaily: { ...assessment.mergedDaily },
+      });
+    }
+    if (applied) appliedBatchDateKeys.add(batchKey);
+
+    steps.push({
+      decision,
+      effectiveDecision,
+      assessment,
+      effectiveResourceId,
+      targetKey,
+      dateKey,
+      rowNumber,
+      existingHours,
+      resultingHours,
+      applied,
+    });
   });
+
+  return steps;
+};
+
+export const buildTimeDoctorMaterializationPlan = (preview: TimeDoctorImportPreview) => {
+  const steps = simulateTimeDoctorDecisions({ preview });
+  const appliedDecisionIds = new Set(steps.filter(step => step.applied).map(step => step.decision.id));
+  const decisions = preview.decisions.filter(decision => appliedDecisionIds.has(decision.id));
   const resourceIds = new Set(decisions.map(decision => decision.resourceId));
   return {
     decisions,
@@ -1617,6 +1846,44 @@ export const buildTimeDoctorMaterializationPlan = (preview: TimeDoctorImportPrev
     resourceIds,
     newResources: preview.newResources.filter(resource => resourceIds.has(resource.id)),
   };
+};
+
+export type TimeDoctorNewTargetAggregate = {
+  plannedHours: number;
+  dateKeys: string[];
+};
+
+export const buildTimeDoctorNewTargetAggregates = (preview: TimeDoctorImportPreview) => {
+  const aggregatesByTargetIdentity = new Map<string, TimeDoctorNewTargetAggregate>();
+  buildTimeDoctorMaterializationPlan(preview).decisions.forEach(decision => {
+    if (
+      decision.administrativeCategory ||
+      decision.selectedTargetTaskId ||
+      decision.selectedCatalogTaskTypeId ||
+      !decision.createNewTaskConfirmed
+    ) {
+      return;
+    }
+    const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision);
+    const current = aggregatesByTargetIdentity.get(targetIdentityKey) ?? { plannedHours: 0, dateKeys: [] };
+    aggregatesByTargetIdentity.set(targetIdentityKey, {
+      plannedHours: roundHoursValue(
+        current.plannedHours + decision.totalHours,
+        TIME_DOCTOR_IMPORTED_HOURS_PRECISION,
+      ),
+      dateKeys: Array.from(new Set([...current.dateKeys, ...decision.dateKeys])).sort(),
+    });
+  });
+  return aggregatesByTargetIdentity;
+};
+
+export const buildTimeDoctorNewTargetPlannedHours = (preview: TimeDoctorImportPreview) => {
+  return new Map(
+    Array.from(buildTimeDoctorNewTargetAggregates(preview)).map(([targetIdentityKey, aggregate]) => [
+      targetIdentityKey,
+      aggregate.plannedHours,
+    ])
+  );
 };
 
 const getResourceDisplayName = (resource: Resource) => {
@@ -1672,64 +1939,155 @@ export const buildTimeDoctorImportEffectSummary = ({
 }): TimeDoctorImportEffectSummary => {
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
   const newResourceById = new Map(preview.newResources.map((resource) => [resource.id, resource]));
-  const rowMap = new Map<string, TimeDoctorImportEffectSummaryRow>();
-  const materializationPlan = buildTimeDoctorMaterializationPlan(preview);
+  const resolveResourceId = (resourceId: string) =>
+    newResourceById.get(resourceId)?.matchedResourceId || resourceId;
+  const steps = simulateTimeDoctorDecisions({ preview, resolveResourceId });
+  const incomingByResource = new Map<string, { hours: number; amount: number }>();
+  const affectedByKey = new Map<string, TimeDoctorAffectedMetric>();
+  const administrativeCurrentHours = new Map<string, number>();
+  (preview.administrativeWorkloadFactsSnapshot ?? []).forEach(fact => {
+    const factDate = fact.date instanceof Date ? fact.date : new Date(fact.date);
+    if (Number.isNaN(factDate.getTime())) return;
+    const key = `${fact.resourceId}|${fact.category}|${formatDateKey(factDate)}`;
+    administrativeCurrentHours.set(key, roundHoursValue(
+      (administrativeCurrentHours.get(key) ?? 0) + Math.max(0, fact.hours),
+      TIME_DOCTOR_IMPORTED_HOURS_PRECISION,
+    ));
+  });
+  const decisionEffects: TimeDoctorImportDecisionEffect[] = [];
 
-  const ensureRow = (
-    resourceId: string,
-    resource: Resource | null,
-    newResource: TimeDoctorImportNewResource | null,
-    fallbackName: string
-  ) => {
-    const existing = rowMap.get(resourceId);
-    if (existing) return existing;
-    const created: TimeDoctorImportEffectSummaryRow = {
-      resourceId,
-      resourceName: getTimeDoctorResourceName(resourceId, resource, newResource, fallbackName),
-      hours: 0,
-      amount: 0,
-    };
-    rowMap.set(resourceId, created);
-    return created;
-  };
-
-  materializationPlan.decisions.forEach((decision) => {
+  steps.forEach(step => {
+    const date = parseDateKey(step.dateKey);
+    if (!date) return;
+    const decision = step.decision;
     const newResource = newResourceById.get(decision.resourceId) || null;
-    const effectiveResourceId = newResource?.matchedResourceId || decision.resourceId;
-    const resource = resourceById.get(effectiveResourceId) || null;
-    const effectiveDecision = {
-      ...decision,
-      resourceId: effectiveResourceId,
-    };
-    const assessment = assessTimeDoctorDecision(effectiveDecision, preview);
-    if (assessment.hasBlockingCollisionPolicy) return;
-
-    Object.entries(assessment.appliedDaily).forEach(([dateKey, hours]) => {
-      if (!Number.isFinite(hours) || hours <= 0) return;
-      const date = parseDateKey(dateKey);
-      if (!date) return;
-      const row = ensureRow(effectiveResourceId, resource, newResource, decision.resourceName);
-      const rate = getEffectiveTimeDoctorRate({
-        resourceId: effectiveResourceId,
-        resource,
-        newResource,
-        resourceRates,
-        date,
-      });
-      row.hours = roundHoursValue(row.hours + hours, 4);
-      row.amount = roundMoneyValue(row.amount + hours * rate);
+    const resource = resourceById.get(step.effectiveResourceId) || null;
+    const resourceName = getTimeDoctorResourceName(
+      step.effectiveResourceId,
+      resource,
+      newResource,
+      decision.resourceName,
+    );
+    const rate = getEffectiveTimeDoctorRate({
+      resourceId: step.effectiveResourceId,
+      resource,
+      newResource,
+      resourceRates,
+      date,
     });
+    const incomingHours = decision.incomingDaily[step.dateKey] ?? decision.totalHours;
+    let existingHours = step.existingHours;
+    let resultingHours = step.resultingHours;
+    if (decision.administrativeCategory) {
+      const adminKey = `${step.effectiveResourceId}|${decision.administrativeCategory}|${step.dateKey}`;
+      existingHours = administrativeCurrentHours.get(adminKey) ?? 0;
+      resultingHours = step.applied
+        ? roundHoursValue(existingHours + incomingHours, TIME_DOCTOR_IMPORTED_HOURS_PRECISION)
+        : existingHours;
+      if (step.applied) administrativeCurrentHours.set(adminKey, resultingHours);
+    } else if (!step.applied) {
+      resultingHours = existingHours;
+    }
+    const incomingAmount = roundMoneyValue(incomingHours * rate);
+    const existingAmount = roundMoneyValue(existingHours * rate);
+    const resultingAmount = roundMoneyValue(resultingHours * rate);
+    const deltaHours = roundHoursValue(resultingHours - existingHours, TIME_DOCTOR_IMPORTED_HOURS_PRECISION);
+    const deltaAmount = roundMoneyValue(resultingAmount - existingAmount);
+
+    decisionEffects.push({
+      decisionId: decision.id,
+      rowNumber: step.rowNumber,
+      dateKey: step.dateKey,
+      resourceId: step.effectiveResourceId,
+      resourceName,
+      incomingHours,
+      incomingAmount,
+      existingHours,
+      existingAmount,
+      resultingHours,
+      resultingAmount,
+      deltaHours,
+      deltaAmount,
+      assessment: step.assessment,
+      applied: step.applied,
+    });
+
+    const incoming = incomingByResource.get(step.effectiveResourceId) ?? { hours: 0, amount: 0 };
+    incoming.hours = roundHoursValue(incoming.hours + incomingHours, TIME_DOCTOR_IMPORTED_HOURS_PRECISION);
+    incoming.amount = roundMoneyValue(incoming.amount + incomingAmount);
+    incomingByResource.set(step.effectiveResourceId, incoming);
+
+    if (!step.applied) return;
+
+    const affectedKey = `${step.targetKey}|${step.effectiveResourceId}|${step.dateKey}`;
+    const existingAffected = affectedByKey.get(affectedKey);
+    if (existingAffected) {
+      existingAffected.resultingHours = resultingHours;
+      existingAffected.resultingAmount = resultingAmount;
+    } else {
+      affectedByKey.set(affectedKey, {
+        resourceId: step.effectiveResourceId,
+        existingHours,
+        existingAmount,
+        resultingHours,
+        resultingAmount,
+      });
+    }
   });
 
-  const rows = Array.from(rowMap.values())
-    .filter((row) => row.hours > 0 || row.amount > 0)
-    .sort((left, right) => right.amount - left.amount || right.hours - left.hours || left.resourceName.localeCompare(right.resourceName, "ru"));
+  const affectedByResource = new Map<string, TimeDoctorAffectedMetric[]>();
+  affectedByKey.forEach(value => {
+    const items = affectedByResource.get(value.resourceId) ?? [];
+    items.push(value);
+    affectedByResource.set(value.resourceId, items);
+  });
+  const resourceIds = new Set([...incomingByResource.keys(), ...affectedByResource.keys()]);
+  const rows = Array.from(resourceIds).map(resourceId => {
+    const newResource = Array.from(newResourceById.values()).find(item => (item.matchedResourceId || item.id) === resourceId) ?? null;
+    const resource = resourceById.get(resourceId) || null;
+    const incoming = incomingByResource.get(resourceId) ?? { hours: 0, amount: 0 };
+    const affected = affectedByResource.get(resourceId) ?? [];
+    const existingHours = roundHoursValue(affected.reduce((sum, item) => sum + item.existingHours, 0), 4);
+    const existingAmount = roundMoneyValue(affected.reduce((sum, item) => sum + item.existingAmount, 0));
+    const resultingHours = roundHoursValue(affected.reduce((sum, item) => sum + item.resultingHours, 0), 4);
+    const resultingAmount = roundMoneyValue(affected.reduce((sum, item) => sum + item.resultingAmount, 0));
+    return {
+      resourceId,
+      resourceName: getTimeDoctorResourceName(resourceId, resource, newResource, ""),
+      hours: roundHoursValue(resultingHours - existingHours, 4),
+      amount: roundMoneyValue(resultingAmount - existingAmount),
+      incomingHours: roundHoursValue(incoming.hours, 4),
+      incomingAmount: roundMoneyValue(incoming.amount),
+      existingHours,
+      existingAmount,
+      resultingHours,
+      resultingAmount,
+    };
+  }).sort((left, right) =>
+    Math.abs(right.amount) - Math.abs(left.amount) ||
+    Math.abs(right.hours) - Math.abs(left.hours) ||
+    left.resourceName.localeCompare(right.resourceName, "ru")
+  );
+
+  const incomingHours = roundHoursValue(rows.reduce((sum, row) => sum + row.incomingHours, 0), 4);
+  const incomingAmount = roundMoneyValue(rows.reduce((sum, row) => sum + row.incomingAmount, 0));
+  const existingHours = roundHoursValue(rows.reduce((sum, row) => sum + row.existingHours, 0), 4);
+  const existingAmount = roundMoneyValue(rows.reduce((sum, row) => sum + row.existingAmount, 0));
+  const resultingHours = roundHoursValue(rows.reduce((sum, row) => sum + row.resultingHours, 0), 4);
+  const resultingAmount = roundMoneyValue(rows.reduce((sum, row) => sum + row.resultingAmount, 0));
 
   return {
-    totalHours: roundHoursValue(rows.reduce((sum, row) => sum + row.hours, 0), 4),
-    totalAmount: roundMoneyValue(rows.reduce((sum, row) => sum + row.amount, 0)),
+    totalHours: roundHoursValue(resultingHours - existingHours, 4),
+    totalAmount: roundMoneyValue(resultingAmount - existingAmount),
+    incomingHours,
+    incomingAmount,
+    existingHours,
+    existingAmount,
+    resultingHours,
+    resultingAmount,
     employeeCount: rows.length,
     rows,
+    decisionEffects,
   };
 };
 
@@ -1822,54 +2180,10 @@ export const buildTimeDoctorDecisionAssessments = ({
   preview: TimeDoctorImportPreview;
   resolveResourceId?: ResolveResourceId;
 }): Map<string, TimeDoctorDecisionAssessment> => {
-  const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
-  const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
-  const assignmentByKey = buildAssignmentMap(preview.assignmentsSnapshot);
-  const map = new Map<string, TimeDoctorDecisionAssessment>();
-
-  preview.decisions.forEach(decision => {
-    const effectiveResourceId = resolveResourceId ? resolveResourceId(decision.resourceId) : decision.resourceId;
-    const effectiveDecision =
-      effectiveResourceId === decision.resourceId
-        ? decision
-        : {
-            ...decision,
-            resourceId: effectiveResourceId,
-          };
-    const base = effectiveDecision.administrativeCategory
-      ? buildAdministrativeEvaluation(
-          effectiveDecision,
-          preview.administrativeWorkloadFactsSnapshot ?? []
-        )
-      : buildTargetEvaluation(effectiveDecision, tasksById, groupsById, assignmentByKey);
-    const requiresCollisionPolicy =
-      effectiveDecision.include &&
-      base.targetTask !== null &&
-      base.conflictDateKeys.length > 0;
-    const assessment: TimeDoctorDecisionAssessment = {
-      ...base,
-      requiresCollisionPolicy,
-      hasBlockingCollisionPolicy: requiresCollisionPolicy && !effectiveDecision.collisionPolicy,
-    };
-
-    map.set(decision.id, assessment);
-
-    if (!effectiveDecision.include) return;
-    if (assessment.hasBlockingCollisionPolicy) return;
-    if (effectiveDecision.administrativeCategory) return;
-    if (!assessment.targetTask) return;
-    if (assessment.targetTask.status === "done") return;
-
-    assignmentByKey.set(`${assessment.targetTask.id}|${effectiveResourceId}`, {
-      taskId: assessment.targetTask.id,
-      resourceId: effectiveResourceId,
-      units: assessment.targetAssignment?.units ?? 100,
-      actualHours: assessment.mergedActualHours,
-      actualDaily: { ...assessment.mergedDaily },
-    });
-  });
-
-  return map;
+  return new Map(
+    simulateTimeDoctorDecisions({ preview, resolveResourceId })
+      .map(step => [step.decision.id, step.assessment])
+  );
 };
 
 export const deriveTimeDoctorDecisionHeuristic = (
@@ -2323,6 +2637,7 @@ export const buildTimeDoctorImportPreview = ({
     const grouped =
       groupedRows.get(groupedKey) ||
       {
+        targetIdentityKey: groupedKey,
         sourceProjectName,
         isForeignProject: sourceProjectKey !== selectedProjectKey,
         taskName,
@@ -2429,93 +2744,92 @@ export const buildTimeDoctorImportPreview = ({
           groups: groupsSnapshot,
           taskMatchIndex,
         });
-    const dateKeys = Array.from(grouped.daily.keys()).sort();
-    const incomingDaily: Record<string, number> = {};
-    dateKeys.forEach(dateKey => {
-      incomingDaily[dateKey] = grouped.daily.get(dateKey) || 0;
-    });
+    grouped.sourceRows
+      .slice()
+      .sort((left, right) => left.rowNumber - right.rowNumber)
+      .forEach(sourceRow => {
+        const dateKeys = [sourceRow.dateKey];
+        const incomingDaily = { [sourceRow.dateKey]: sourceRow.hours };
+        const autoTargetOptions = { tasksById, dateKeys };
+        const resourceAutoTargetTaskId = pickAutoTargetTaskId(candidates, autoTargetOptions);
+        const hasResourceLiteralCandidates = getLiteralExactCandidates(candidates).length > 0;
+        const projectWideCandidates = administrativeCategory || resourceAutoTargetTaskId || hasResourceLiteralCandidates
+          ? []
+          : buildProjectWideAutoTargetCandidates({
+              sourceTaskName: grouped.taskName,
+              effectiveTaskName,
+              sourceResourceName: grouped.resourceName,
+              excludeTaskIds: new Set(candidates.map(candidate => candidate.id)),
+              taskMatchIndex,
+            });
+        const rawSelectedTargetTaskId =
+          resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
+        const selectedTargetTaskId = administrativeCategory ? null : rawSelectedTargetTaskId;
+        const shouldCreateNewTaskByDefault =
+          !administrativeCategory &&
+          !selectedTargetTaskId &&
+          candidates.length === 0 &&
+          projectWideCandidates.length === 0;
 
-    const autoTargetOptions = { tasksById, dateKeys };
-    const resourceAutoTargetTaskId = pickAutoTargetTaskId(candidates, autoTargetOptions);
-    const hasResourceLiteralCandidates = getLiteralExactCandidates(candidates).length > 0;
-    const projectWideCandidates = administrativeCategory || resourceAutoTargetTaskId || hasResourceLiteralCandidates
-      ? []
-      : buildProjectWideAutoTargetCandidates({
+        decisionIndex += 1;
+        const mappedGroupName = getMappedGroupName(grouped.taskName);
+        const recurringGroupName = getRecurringTimeDoctorGroupName(grouped.taskName);
+        const initialGroupName = selectedTargetTaskId
+          ? groupsById.get((tasksById.get(selectedTargetTaskId)?.groupId || ""))?.name ||
+            taskRuleMatch?.canonicalGroupName ||
+            mappedGroupName ||
+            recurringGroupName ||
+            importGroupLabel
+          : taskRuleMatch?.canonicalGroupName || mappedGroupName || recurringGroupName || importGroupLabel;
+
+        const decisionBase: TimeDoctorImportDecisionItem = {
+          id: `td-decision-${decisionIndex}`,
+          targetIdentityKey: grouped.targetIdentityKey,
           sourceTaskName: grouped.taskName,
           effectiveTaskName,
-          sourceResourceName: grouped.resourceName,
-          excludeTaskIds: new Set(candidates.map(candidate => candidate.id)),
-          taskMatchIndex,
+          newTaskName: effectiveTaskName,
+          taskRuleMatch,
+          resourceId: grouped.resourceId,
+          resourceName: grouped.resourceName,
+          sourceProjectName: grouped.sourceProjectName,
+          isForeignProject: grouped.isForeignProject,
+          incomingDaily,
+          sourceRows: [{ ...sourceRow }],
+          dateKeys,
+          totalHours: sourceRow.hours,
+          administrativeCategory,
+          selectedTargetTaskId,
+          selectedCatalogTaskTypeId: null,
+          createNewTaskConfirmed: shouldCreateNewTaskByDefault,
+          targetCandidates: candidates,
+          include: !grouped.isForeignProject,
+          canOverride: true,
+          autoSkipKind: null,
+          autoSkipReason: null,
+          collisionPolicy: null,
+          groupNameHint: initialGroupName,
+          completionAction: "none",
+        };
+
+        const assessment = administrativeCategory
+          ? buildAdministrativeEvaluation(decisionBase, administrativeWorkloadFactsSnapshot)
+          : buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);
+        const heuristic = deriveTimeDoctorDecisionHeuristic(decisionBase, assessment);
+
+        decisions.push({
+          ...decisionBase,
+          include: heuristic.suggestedInclude,
+          canOverride: heuristic.canOverride,
+          autoSkipKind: heuristic.skipKind,
+          autoSkipReason: heuristic.skipReason,
         });
-    const rawSelectedTargetTaskId =
-      resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
-    const selectedTargetTaskId = administrativeCategory ? null : rawSelectedTargetTaskId;
-    const shouldCreateNewTaskByDefault =
-      !administrativeCategory &&
-      !selectedTargetTaskId &&
-      candidates.length === 0 &&
-      projectWideCandidates.length === 0;
-
-    decisionIndex += 1;
-    const mappedGroupName = getMappedGroupName(grouped.taskName);
-    const recurringGroupName = getRecurringTimeDoctorGroupName(grouped.taskName);
-    const initialGroupName = selectedTargetTaskId
-      ? groupsById.get((tasksById.get(selectedTargetTaskId)?.groupId || ""))?.name ||
-        taskRuleMatch?.canonicalGroupName ||
-        mappedGroupName ||
-        recurringGroupName ||
-        importGroupLabel
-      : taskRuleMatch?.canonicalGroupName || mappedGroupName || recurringGroupName || importGroupLabel;
-
-    const decisionBase: TimeDoctorImportDecisionItem = {
-      id: `td-decision-${decisionIndex}`,
-      sourceTaskName: grouped.taskName,
-      effectiveTaskName,
-      newTaskName: effectiveTaskName,
-      taskRuleMatch,
-      resourceId: grouped.resourceId,
-      resourceName: grouped.resourceName,
-      sourceProjectName: grouped.sourceProjectName,
-      isForeignProject: grouped.isForeignProject,
-      incomingDaily,
-      sourceRows: grouped.sourceRows.map(row => ({ ...row })),
-      dateKeys,
-      totalHours: roundHoursValue(
-        dateKeys.reduce((sum, dateKey) => sum + (incomingDaily[dateKey] || 0), 0),
-        TIME_DOCTOR_IMPORTED_HOURS_PRECISION
-      ),
-      administrativeCategory,
-      selectedTargetTaskId,
-      selectedCatalogTaskTypeId: null,
-      createNewTaskConfirmed: shouldCreateNewTaskByDefault,
-      targetCandidates: candidates,
-      include: !grouped.isForeignProject,
-      canOverride: true,
-      autoSkipKind: null,
-      autoSkipReason: null,
-      collisionPolicy: null,
-      groupNameHint: initialGroupName,
-      completionAction: "none",
-    };
-
-    const assessment = administrativeCategory
-      ? buildAdministrativeEvaluation(decisionBase, administrativeWorkloadFactsSnapshot)
-      : buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);
-    const heuristic = deriveTimeDoctorDecisionHeuristic(decisionBase, assessment);
-
-    decisions.push({
-      ...decisionBase,
-      include: heuristic.suggestedInclude,
-      canOverride: heuristic.canOverride,
-      autoSkipKind: heuristic.skipKind,
-      autoSkipReason: heuristic.skipReason,
+      });
     });
-  });
 
   decisions.sort((a, b) => {
-    const taskCmp = a.effectiveTaskName.localeCompare(b.effectiveTaskName, "ru");
-    if (taskCmp !== 0) return taskCmp;
-    return a.resourceName.localeCompare(b.resourceName, "ru");
+    const leftRow = a.sourceRows?.[0]?.rowNumber ?? Number.MAX_SAFE_INTEGER;
+    const rightRow = b.sourceRows?.[0]?.rowNumber ?? Number.MAX_SAFE_INTEGER;
+    return leftRow - rightRow || a.id.localeCompare(b.id);
   });
 
   return {

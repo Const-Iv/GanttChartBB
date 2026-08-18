@@ -136,15 +136,15 @@ describe("Budget tab UI contracts", () => {
   it("keeps Time Doctor blocking warnings inside the tasks-step footer next to its actions", () => {
     const source = pageSource();
     const modalIndex = source.indexOf('{timeDoctorImportStep === "tasks" && (');
-    const gridIndex = source.indexOf("Не будут добавлены", modalIndex);
-    const footerIndex = source.indexOf('data-testid="time-doctor-task-footer"', gridIndex);
+    const tableIndex = source.indexOf("<TimeDoctorImportDecisionTable", modalIndex);
+    const footerIndex = source.indexOf('data-testid="time-doctor-task-footer"', tableIndex);
     const collisionBannerIndex = source.indexOf('data-testid="time-doctor-collision-blocking-banner"', modalIndex);
     const reviewBannerIndex = source.indexOf('data-testid="time-doctor-review-blocking-banner"', modalIndex);
     const confirmIndex = source.indexOf("<span>Подтвердить задачи</span>", modalIndex);
 
     expect(modalIndex).toBeGreaterThanOrEqual(0);
-    expect(gridIndex).toBeGreaterThan(modalIndex);
-    expect(footerIndex).toBeGreaterThan(gridIndex);
+    expect(tableIndex).toBeGreaterThan(modalIndex);
+    expect(footerIndex).toBeGreaterThan(tableIndex);
     expect(collisionBannerIndex).toBeGreaterThan(footerIndex);
     expect(reviewBannerIndex).toBeGreaterThan(footerIndex);
     expect(confirmIndex).toBeGreaterThan(reviewBannerIndex);
@@ -250,13 +250,29 @@ describe("Budget tab UI contracts", () => {
     expect(conditionalIndex).toBeLessThan(modalIndex);
   });
 
-  it("groups full and date-only Time Doctor matches while prioritizing visible blockers", () => {
+  it("blocks a second resource rate day in both create and confirmed backdated paths", () => {
+    const source = pageSource();
+    const applyStart = source.indexOf("const applyRateDraft = (resourceId: string) => {");
+    const applyEnd = source.indexOf("const applyLoadDraft", applyStart);
+    const confirmStart = source.indexOf("const confirmCrewHistoryChange = () => {");
+    const confirmEnd = source.indexOf("const describeResourceOperationError", confirmStart);
+
+    expect(source.slice(applyStart, applyEnd)).toContain("findResourceRateDayConflict({");
+    expect(source.slice(applyStart, applyEnd)).toContain("уже есть ставка");
+    expect(source.slice(confirmStart, confirmEnd)).toContain("findResourceRateDayConflict({");
+    expect(source.slice(confirmStart, confirmEnd)).toContain("setCrewHistoryConfirm(null)");
+  });
+
+  it("keeps Time Doctor decisions in source-row order while preserving match statuses", () => {
     const source = pageSource();
 
-    expect(source).toContain('bucket === "exact-match" || bucket === "matched-except-date"');
-    expect(source).toContain('"Совпало всё, кроме даты"');
+    expect(source).toContain("const timeDoctorDecisionTableRows = useMemo<TimeDoctorImportDecisionTableRow[]>");
+    expect(source).toContain(".sort((left, right) => left.rowNumber - right.rowNumber)");
+    expect(source).toContain('bucket === "exact-match"');
+    expect(source).toContain('bucket === "matched-except-date"');
     expect(source).toContain('data-time-doctor-review-blocking={isBlockingReview ? "true" : "false"}');
-    expect(source).toContain("Number(timeDoctorBlockingReviewDecisionIdSet.has(right.id))");
+    expect(source).toContain("renderDetails={(decision) => {");
+    expect(source).toContain("assessment.conflictDateKeys.length > 0 ||");
   });
 
   it("shows a budget warning and repair action for facts outside budget rows", () => {
