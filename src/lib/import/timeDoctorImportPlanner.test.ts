@@ -1023,7 +1023,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(hasBlockingTimeDoctorReviewDecisions(preview.decisions, assessments)).toBe(false);
   });
 
-  it("оставляет повторяющийся Daily на существующей задаче доступным для ручного выбора", () => {
+  it("направляет Daily в административный контур без выбора или создания задачи", () => {
     const adminGroup: Group = {
       id: "g-admin",
       name: "Админка",
@@ -1061,10 +1061,37 @@ describe("timeDoctorImportPlanner", () => {
     });
 
     expect(preview.decisions).toHaveLength(1);
-    expect(preview.decisions[0].targetCandidates.map(candidate => candidate.id)).toContain(task.id);
+    expect(preview.decisions[0].targetCandidates).toEqual([]);
+    expect(preview.decisions[0].administrativeCategory).toBe("daily");
     expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
     expect(preview.decisions[0].createNewTaskConfirmed).toBe(false);
     expect(preview.decisions[0].completionAction).toBe("none");
+    expect(buildTimeDoctorMaterializationPlan(preview).decisions).toHaveLength(1);
+  });
+
+  it("направляет Weekly в отдельную административную категорию без Gantt-задачи", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Weekly", "Наталья Лаврик", "2026-04-29", "1:00"]]),
+      fileName: "td-weekly.csv",
+      sourceHash: "weekly-source",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 29.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0]).toMatchObject({
+      administrativeCategory: "weekly",
+      selectedTargetTaskId: null,
+      createNewTaskConfirmed: false,
+      groupNameHint: "Админка",
+      include: true,
+    });
+    expect(preview.decisions[0].targetCandidates).toEqual([]);
+    expect(buildTimeDoctorMaterializationPlan(preview).decisions).toHaveLength(1);
   });
 
   it("не выбирает project-wide задачу другого сотрудника при неоднозначных буквальных совпадениях", () => {
@@ -1388,7 +1415,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].groupNameHint).toBe("Админка");
   });
 
-  it("оставляет Daily дубликатом, если дата уже есть в закрытой задаче", () => {
+  it("считает Daily дубликатом по provenance административного факта, а не по закрытой задаче", () => {
     const tasks = [
       createTask({
         id: "t-daily-same-day",
@@ -1408,21 +1435,46 @@ describe("timeDoctorImportPlanner", () => {
       }),
     ];
 
-    const preview = buildTimeDoctorImportPreview({
+    const duplicateInput = {
       csvText: buildCsv([[PROJECT_NAME, "Daily", "Наталья Лаврик", "2026-04-24", "0:15"]]),
       fileName: "td.csv",
       tasks,
       assignments,
+      sourceHash: "daily-duplicate",
       groups: [baseGroup],
       resources,
       timeDoctorProjectName: PROJECT_NAME,
       importGroupLabel: "TD 24.04.2026",
       getMappedGroupName: () => null,
+    };
+    const firstPreview = buildTimeDoctorImportPreview(duplicateInput);
+    const sourceRowId = firstPreview.decisions[0].sourceRows?.[0]?.sourceRowId;
+    expect(sourceRowId).toBeTruthy();
+    const preview = buildTimeDoctorImportPreview({
+      ...duplicateInput,
+      administrativeWorkloadFacts: [{
+        id: "admin-daily-duplicate",
+        resourceId: "r-1",
+        date: new Date("2026-04-24T00:00:00.000Z"),
+        category: "daily",
+        hours: 0.25,
+        provenance: [{
+          source: "time-doctor",
+          sourceFileName: "td.csv",
+          sourceHash: "daily-duplicate",
+          batchId: "time-doctor:daily-duplicate",
+          sourceRowId: sourceRowId!,
+          importedAt: "2026-04-24T12:00:00.000Z",
+          operation: "append",
+          seconds: 900,
+        }],
+      }],
     });
 
-    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-daily-same-day");
+    expect(preview.decisions[0].selectedTargetTaskId).toBeNull();
     expect(preview.decisions[0].include).toBe(false);
     expect(preview.decisions[0].autoSkipKind).toBe("duplicate");
+    expect(buildTimeDoctorMaterializationPlan(preview).decisions).toEqual([]);
   });
 
   it("для включенного конфликта требует явную политику и применяет sum", () => {
@@ -1576,7 +1628,7 @@ describe("timeDoctorImportPlanner", () => {
       "needs-review"
     );
 
-    const duplicatePreview = buildTimeDoctorImportPreview({
+    const reviewDuplicateInput = {
       csvText: buildCsv([[PROJECT_NAME, "Daily", "Наталья Лаврик", "2026-04-24", "0:15"]]),
       fileName: "td-duplicate.csv",
       tasks: [
@@ -1597,11 +1649,35 @@ describe("timeDoctorImportPlanner", () => {
           actualDaily: { "2026-04-24": 0.25 },
         }),
       ],
+      sourceHash: "review-duplicate",
       groups: [baseGroup],
       resources: [createResource({ id: "r-1" })],
       timeDoctorProjectName: PROJECT_NAME,
       importGroupLabel: "TD 24.04.2026",
       getMappedGroupName: () => null,
+    };
+    const firstDuplicatePreview = buildTimeDoctorImportPreview(reviewDuplicateInput);
+    const duplicateSourceRowId = firstDuplicatePreview.decisions[0].sourceRows?.[0]?.sourceRowId;
+    expect(duplicateSourceRowId).toBeTruthy();
+    const duplicatePreview = buildTimeDoctorImportPreview({
+      ...reviewDuplicateInput,
+      administrativeWorkloadFacts: [{
+        id: "admin-review-duplicate",
+        resourceId: "r-1",
+        date: new Date("2026-04-24T00:00:00.000Z"),
+        category: "daily",
+        hours: 0.25,
+        provenance: [{
+          source: "time-doctor",
+          sourceFileName: "td-duplicate.csv",
+          sourceHash: "review-duplicate",
+          batchId: "time-doctor:review-duplicate",
+          sourceRowId: duplicateSourceRowId!,
+          importedAt: "2026-04-24T12:00:00.000Z",
+          operation: "append",
+          seconds: 900,
+        }],
+      }],
     });
     const duplicateAssessment = assessTimeDoctorDecision(duplicatePreview.decisions[0], duplicatePreview);
     expect(getTimeDoctorDecisionReviewBucket(duplicatePreview.decisions[0], duplicateAssessment)).toBe("skipped");

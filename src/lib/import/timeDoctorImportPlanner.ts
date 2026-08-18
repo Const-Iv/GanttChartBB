@@ -5,7 +5,16 @@ import {
   rankPersonIdentityMatches,
   resolveUniquePersonIdentity,
 } from "@/lib/nameMatch";
-import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment, TaskType } from "@/lib/types";
+import type {
+  AdministrativeWorkloadCategory,
+  AdministrativeWorkloadFact,
+  Group,
+  Resource,
+  ResourceRateEntry,
+  Task,
+  TaskAssignment,
+  TaskType,
+} from "@/lib/types";
 import { findEffectiveEntry } from "@/lib/dateUtils";
 import { getTaskWorkingDates } from "@/lib/schedule/dates";
 import {
@@ -108,6 +117,7 @@ export type TimeDoctorImportDecisionItem = {
   sourceRows?: TimeDoctorSourceRowRef[];
   dateKeys: string[];
   totalHours: number;
+  administrativeCategory?: AdministrativeWorkloadCategory | null;
   selectedTargetTaskId: string | null;
   selectedCatalogTaskTypeId: string | null;
   createNewTaskConfirmed?: boolean;
@@ -155,6 +165,7 @@ export type TimeDoctorImportPreview = {
   newResources: TimeDoctorImportNewResource[];
   tasksSnapshot: Task[];
   assignmentsSnapshot: TaskAssignment[];
+  administrativeWorkloadFactsSnapshot?: AdministrativeWorkloadFact[];
   groupsSnapshot: Group[];
 };
 
@@ -226,6 +237,7 @@ type BuildPreviewParams = {
   columnOverrides?: ImportColumnOverrides;
   tasks: Task[];
   assignments: TaskAssignment[];
+  administrativeWorkloadFacts?: AdministrativeWorkloadFact[];
   groups: Group[];
   resources: Resource[];
   timeDoctorProjectName: string;
@@ -474,18 +486,28 @@ const buildTimeDoctorTailMatchKeys = (taskName: string) => {
   return Array.from(keys);
 };
 
-const isRecurringTimeDoctorTaskName = (value: string) => {
+const getAdministrativeTimeDoctorCategory = (
+  value: string
+): AdministrativeWorkloadCategory | null => {
   const key = normalizeTaskMatchKey(value);
-  return key === "daily" || key === "дейли" || key === "дэйли";
+  if (key === "daily" || key === "дейли" || key === "дэйли") return "daily";
+  if (
+    key === "weekly" ||
+    key === "викли" ||
+    key === "еженедельная" ||
+    key === "еженедельный" ||
+    key === "еженедельное"
+  ) {
+    return "weekly";
+  }
+  return null;
 };
+
+const isRecurringTimeDoctorTaskName = (value: string) =>
+  getAdministrativeTimeDoctorCategory(value) !== null;
 
 const getRecurringTimeDoctorGroupName = (value: string) =>
   isRecurringTimeDoctorTaskName(value) ? "Админка" : null;
-
-const hasOverlappingActualDates = (assignment: TaskAssignment | undefined, dateKeys: string[]) => {
-  const actualDaily = assignment?.actualDaily || {};
-  return dateKeys.some(dateKey => Object.prototype.hasOwnProperty.call(actualDaily, dateKey));
-};
 
 const buildTimeDoctorSearchKeys = ({
   query,
@@ -837,6 +859,7 @@ const createEmptyPreview = ({
   columnOverrides,
   tasksSnapshot,
   assignmentsSnapshot,
+  administrativeWorkloadFactsSnapshot,
   groupsSnapshot,
 }: {
   fileName: string;
@@ -845,6 +868,7 @@ const createEmptyPreview = ({
   columnOverrides: ImportColumnOverrides;
   tasksSnapshot: Task[];
   assignmentsSnapshot: TaskAssignment[];
+  administrativeWorkloadFactsSnapshot: AdministrativeWorkloadFact[];
   groupsSnapshot: Group[];
 }): TimeDoctorImportPreview => ({
   fileName,
@@ -860,6 +884,7 @@ const createEmptyPreview = ({
   newResources: [],
   tasksSnapshot,
   assignmentsSnapshot,
+  administrativeWorkloadFactsSnapshot,
   groupsSnapshot,
 });
 
@@ -1504,15 +1529,64 @@ const buildTargetEvaluation = (
   };
 };
 
+const buildAdministrativeEvaluation = (
+  decision: TimeDoctorImportDecisionItem,
+  facts: readonly AdministrativeWorkloadFact[]
+): RowTargetEvaluation => {
+  const recordedSourceRowIds = new Set(
+    facts.flatMap(fact => (fact.provenance ?? []).map(source => source.sourceRowId))
+  );
+  const allSourceRows = decision.sourceRows ?? [];
+  const appliedSourceRows = allSourceRows.filter(row => !recordedSourceRowIds.has(row.sourceRowId));
+  const appliedDaily = appliedSourceRows.length > 0
+    ? appliedSourceRows.reduce<Record<string, number>>((daily, row) => {
+        daily[row.dateKey] = roundHoursValue(
+          (daily[row.dateKey] ?? 0) + row.hours,
+          TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+        );
+        return daily;
+      }, {})
+    : allSourceRows.length > 0
+      ? {}
+      : { ...decision.incomingDaily };
+  const appliedDateKeys = new Set(Object.keys(appliedDaily));
+  const duplicateDateKeys = Array.from(
+    new Set(allSourceRows.filter(row => !appliedDateKeys.has(row.dateKey)).map(row => row.dateKey))
+  ).sort();
+  const newDateKeys = Object.keys(appliedDaily).sort();
+  const mergedActualHours = roundHoursValue(
+    Object.values(appliedDaily).reduce((sum, hours) => sum + hours, 0),
+    TIME_DOCTOR_IMPORTED_HOURS_PRECISION
+  );
+  return {
+    targetTask: null,
+    targetAssignment: null,
+    targetGroupName: "Админка",
+    duplicateDateKeys,
+    conflictDateKeys: [],
+    newDateKeys,
+    legacyUndatedHours: 0,
+    mergedDaily: { ...appliedDaily },
+    mergedActualHours,
+    appliedDaily,
+    appliedSourceRows,
+  };
+};
+
 export const assessTimeDoctorDecision = (
   decision: TimeDoctorImportDecisionItem,
-  preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot">
+  preview: Pick<
+    TimeDoctorImportPreview,
+    "tasksSnapshot" | "assignmentsSnapshot" | "administrativeWorkloadFactsSnapshot" | "groupsSnapshot"
+  >
 ): TimeDoctorDecisionAssessment => {
   const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
   const assignmentByKey = buildAssignmentMap(preview.assignmentsSnapshot);
 
-  const base = buildTargetEvaluation(decision, tasksById, groupsById, assignmentByKey);
+  const base = decision.administrativeCategory
+    ? buildAdministrativeEvaluation(decision, preview.administrativeWorkloadFactsSnapshot ?? [])
+    : buildTargetEvaluation(decision, tasksById, groupsById, assignmentByKey);
   const requiresCollisionPolicy =
     decision.include &&
     base.targetTask !== null &&
@@ -1532,6 +1606,7 @@ export const buildTimeDoctorMaterializationPlan = (preview: TimeDoctorImportPrev
     if (assessment.hasBlockingCollisionPolicy) return false;
     const hasAppliedHours = Object.values(assessment.appliedDaily).some(hours => hours > 0);
     if (!hasAppliedHours) return false;
+    if (decision.administrativeCategory) return true;
     if (assessment.targetTask) return true;
     return decision.createNewTaskConfirmed || Boolean(decision.selectedCatalogTaskTypeId);
   });
@@ -1761,7 +1836,12 @@ export const buildTimeDoctorDecisionAssessments = ({
             ...decision,
             resourceId: effectiveResourceId,
           };
-    const base = buildTargetEvaluation(effectiveDecision, tasksById, groupsById, assignmentByKey);
+    const base = effectiveDecision.administrativeCategory
+      ? buildAdministrativeEvaluation(
+          effectiveDecision,
+          preview.administrativeWorkloadFactsSnapshot ?? []
+        )
+      : buildTargetEvaluation(effectiveDecision, tasksById, groupsById, assignmentByKey);
     const requiresCollisionPolicy =
       effectiveDecision.include &&
       base.targetTask !== null &&
@@ -1776,6 +1856,7 @@ export const buildTimeDoctorDecisionAssessments = ({
 
     if (!effectiveDecision.include) return;
     if (assessment.hasBlockingCollisionPolicy) return;
+    if (effectiveDecision.administrativeCategory) return;
     if (!assessment.targetTask) return;
     if (assessment.targetTask.status === "done") return;
 
@@ -1801,6 +1882,27 @@ export const deriveTimeDoctorDecisionHeuristic = (
       canOverride: true,
       skipKind: "other-project",
       skipReason: `Другой проект Time Doctor: ${decision.sourceProjectName}. Включите вручную, если хотите добавить в текущий проект.`,
+    };
+  }
+
+  if (decision.administrativeCategory) {
+    if (
+      assessment.newDateKeys.length === 0 &&
+      assessment.conflictDateKeys.length === 0 &&
+      assessment.duplicateDateKeys.length > 0
+    ) {
+      return {
+        suggestedInclude: false,
+        canOverride: false,
+        skipKind: "duplicate",
+        skipReason: "Дубликат: эти строки уже записаны в административный факт.",
+      };
+    }
+    return {
+      suggestedInclude: true,
+      canOverride: true,
+      skipKind: null,
+      skipReason: null,
     };
   }
 
@@ -1880,6 +1982,14 @@ const getTimeDoctorDecisionReviewDescriptor = (
     };
   }
 
+  if (decision.administrativeCategory) {
+    return {
+      bucket: "exact-match" as const,
+      reason: "Факт будет записан в административный контур без задачи Ганта.",
+      isBlocking: false,
+    };
+  }
+
   if (!decision.selectedTargetTaskId || !assessment.targetTask) {
     return {
       bucket: "needs-review" as const,
@@ -1938,6 +2048,7 @@ export const getBlockingTimeDoctorReviewDecisionIds = (
     if (!decision.include) return [];
     const assessment = assessments.get(decision.id);
     if (!assessment) return [decision.id];
+    if (decision.administrativeCategory) return [];
     if (getTimeDoctorNewTaskNameError(decision)) return [decision.id];
     if (decision.selectedCatalogTaskTypeId || decision.createNewTaskConfirmed) return [];
     return getTimeDoctorDecisionReviewDescriptor(decision, assessment).isBlocking ? [decision.id] : [];
@@ -2056,6 +2167,7 @@ export const buildTimeDoctorImportPreview = ({
   columnOverrides = {},
   tasks,
   assignments,
+  administrativeWorkloadFacts = [],
   groups,
   resources,
   timeDoctorProjectName,
@@ -2064,6 +2176,11 @@ export const buildTimeDoctorImportPreview = ({
 }: BuildPreviewParams): TimeDoctorImportPreview => {
   const tasksSnapshot = cloneTasks(tasks);
   const assignmentsSnapshot = cloneAssignments(assignments);
+  const administrativeWorkloadFactsSnapshot = administrativeWorkloadFacts.map(fact => ({
+    ...fact,
+    date: new Date(fact.date),
+    provenance: fact.provenance?.map(source => ({ ...source })),
+  }));
   const groupsSnapshot = groups.map(group => ({ ...group }));
   const preview = createEmptyPreview({
     fileName,
@@ -2072,6 +2189,7 @@ export const buildTimeDoctorImportPreview = ({
     columnOverrides,
     tasksSnapshot,
     assignmentsSnapshot,
+    administrativeWorkloadFactsSnapshot,
     groupsSnapshot,
   });
 
@@ -2298,16 +2416,19 @@ export const buildTimeDoctorImportPreview = ({
   groupedRows.forEach(grouped => {
     const taskRuleMatch = matchTimeDoctorTitleRule(grouped.taskName);
     const effectiveTaskName = taskRuleMatch?.canonicalTaskName || grouped.taskName;
-    const candidates = buildTaskMatchCandidatesForResource({
-      sourceTaskName: grouped.taskName,
-      effectiveTaskName,
-      sourceResourceName: grouped.resourceName,
-      resourceId: grouped.resourceId,
-      tasks: tasksSnapshot,
-      assignments: assignmentsSnapshot,
-      groups: groupsSnapshot,
-      taskMatchIndex,
-    });
+    const administrativeCategory = getAdministrativeTimeDoctorCategory(grouped.taskName);
+    const candidates = administrativeCategory
+      ? []
+      : buildTaskMatchCandidatesForResource({
+          sourceTaskName: grouped.taskName,
+          effectiveTaskName,
+          sourceResourceName: grouped.resourceName,
+          resourceId: grouped.resourceId,
+          tasks: tasksSnapshot,
+          assignments: assignmentsSnapshot,
+          groups: groupsSnapshot,
+          taskMatchIndex,
+        });
     const dateKeys = Array.from(grouped.daily.keys()).sort();
     const incomingDaily: Record<string, number> = {};
     dateKeys.forEach(dateKey => {
@@ -2317,7 +2438,7 @@ export const buildTimeDoctorImportPreview = ({
     const autoTargetOptions = { tasksById, dateKeys };
     const resourceAutoTargetTaskId = pickAutoTargetTaskId(candidates, autoTargetOptions);
     const hasResourceLiteralCandidates = getLiteralExactCandidates(candidates).length > 0;
-    const projectWideCandidates = resourceAutoTargetTaskId || hasResourceLiteralCandidates
+    const projectWideCandidates = administrativeCategory || resourceAutoTargetTaskId || hasResourceLiteralCandidates
       ? []
       : buildProjectWideAutoTargetCandidates({
           sourceTaskName: grouped.taskName,
@@ -2328,17 +2449,10 @@ export const buildTimeDoctorImportPreview = ({
         });
     const rawSelectedTargetTaskId =
       resourceAutoTargetTaskId ?? pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
-    const selectedTargetTask = rawSelectedTargetTaskId ? tasksById.get(rawSelectedTargetTaskId) || null : null;
-    const selectedTargetAssignment =
-      selectedTargetTask ? assignmentByKey.get(`${selectedTargetTask.id}|${grouped.resourceId}`) : undefined;
-    const shouldCreateRecurringInstance =
-      Boolean(selectedTargetTask) &&
-      isRecurringTimeDoctorTaskName(grouped.taskName) &&
-      !hasOverlappingActualDates(selectedTargetAssignment, dateKeys);
-    const selectedTargetTaskId = shouldCreateRecurringInstance ? null : rawSelectedTargetTaskId;
+    const selectedTargetTaskId = administrativeCategory ? null : rawSelectedTargetTaskId;
     const shouldCreateNewTaskByDefault =
+      !administrativeCategory &&
       !selectedTargetTaskId &&
-      !shouldCreateRecurringInstance &&
       candidates.length === 0 &&
       projectWideCandidates.length === 0;
 
@@ -2370,6 +2484,7 @@ export const buildTimeDoctorImportPreview = ({
         dateKeys.reduce((sum, dateKey) => sum + (incomingDaily[dateKey] || 0), 0),
         TIME_DOCTOR_IMPORTED_HOURS_PRECISION
       ),
+      administrativeCategory,
       selectedTargetTaskId,
       selectedCatalogTaskTypeId: null,
       createNewTaskConfirmed: shouldCreateNewTaskByDefault,
@@ -2383,7 +2498,9 @@ export const buildTimeDoctorImportPreview = ({
       completionAction: "none",
     };
 
-    const assessment = buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);
+    const assessment = administrativeCategory
+      ? buildAdministrativeEvaluation(decisionBase, administrativeWorkloadFactsSnapshot)
+      : buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);
     const heuristic = deriveTimeDoctorDecisionHeuristic(decisionBase, assessment);
 
     decisions.push({

@@ -86,6 +86,31 @@ export interface ResourceLoadEntry {
   maxUnits: number;
 }
 
+export type AdministrativeWorkloadMode = "percent" | "hours" | "detailed";
+
+export type AdministrativeWorkloadCategory = "daily" | "weekly" | "other";
+
+export interface AdministrativeWorkloadNorm {
+  id: string;
+  resourceId: string;
+  effectiveDate: Date;
+  mode: AdministrativeWorkloadMode;
+  capacityPercent: number;
+  fixedWeeklyHours: number;
+  dailyHoursPerWorkingDay: number;
+  weeklyCategoryHours: number;
+  otherWeeklyHours: number;
+}
+
+export interface AdministrativeWorkloadFact {
+  id: string;
+  resourceId: string;
+  date: Date;
+  category: AdministrativeWorkloadCategory;
+  hours: number;
+  provenance?: ActualWorkSourceRef[];
+}
+
 export interface ResourcePayment {
   id: string;
   resourceId: string;
@@ -713,6 +738,8 @@ export type ProjectSnapshot = {
   resources: Resource[];
   resourceRates: ResourceRateEntry[];
   resourceLoads: ResourceLoadEntry[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
+  administrativeWorkloadFacts?: AdministrativeWorkloadFact[];
   resourcePayments: ResourcePayment[];
   importHistory?: ProjectImportHistoryEntry[];
   serviceExpenses: ServiceExpense[];
@@ -751,6 +778,7 @@ export interface ScenarioCatalog {
   resources: Resource[];
   resourceRates: ResourceRateEntry[];
   resourceLoads: ResourceLoadEntry[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
   resourcePayments: ResourcePayment[];
   resourceCalendars: ResourceCalendar[];
 }

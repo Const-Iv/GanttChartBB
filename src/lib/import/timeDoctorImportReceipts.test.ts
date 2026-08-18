@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TaskAssignment } from "@/lib/types";
+import type { AdministrativeWorkloadFact, TaskAssignment } from "@/lib/types";
 import {
   buildTimeDoctorImportRowReceipts,
   summarizeTimeDoctorImportReceipts,
@@ -94,6 +94,54 @@ describe("Time Doctor import receipts", () => {
       resourceId: "resource-1",
       seconds: 900,
       reason: "Другой проект",
+    });
+  });
+
+  it("подтверждает административный факт provenance без target task", () => {
+    const fact: AdministrativeWorkloadFact = {
+      id: "admin-fact:resource-1:2026-08-04:daily",
+      resourceId: "resource-1",
+      date: new Date("2026-08-04T00:00:00.000Z"),
+      category: "daily",
+      hours: 0.5,
+      provenance: [{
+        source: "time-doctor",
+        sourceFileName: "td.csv",
+        sourceHash: "admin-hash",
+        batchId: "time-doctor:admin-hash",
+        sourceRowId: "admin-hash:row-2",
+        importedAt: "2026-08-04T12:00:00.000Z",
+        operation: "append",
+        seconds: 1800,
+      }],
+    };
+    const receipts = buildTimeDoctorImportRowReceipts({
+      preview: {
+        decisions: [{
+          include: true,
+          resourceId: "resource-1",
+          administrativeCategory: "daily",
+          collisionPolicy: null,
+          sourceRows: [{
+            sourceRowId: "admin-hash:row-2",
+            rowNumber: 2,
+            dateKey: "2026-08-04",
+            hours: 0.5,
+          }],
+        }],
+      } as never,
+      assignmentsBefore: [],
+      assignmentsAfter: [],
+      administrativeWorkloadFactsBefore: [],
+      administrativeWorkloadFactsAfter: [fact],
+    });
+
+    expect(receipts[0]).toMatchObject({
+      status: "applied",
+      taskId: null,
+      resourceId: "resource-1",
+      dateKey: "2026-08-04",
+      seconds: 1800,
     });
   });
 });

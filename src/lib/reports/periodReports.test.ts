@@ -368,6 +368,63 @@ describe("period report aggregation", () => {
     expect(emptyDayReport.summary.actualCostPer1Percent).toBeNull();
   });
 
+  it("учитывает админку в часах и бюджете, но не смешивает её с прогрессом задач", () => {
+    const dayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: parseProjectDateKey("2025-04-02"),
+    });
+    const administrativeNorm = {
+      id: "admin-norm-resource-1",
+      resourceId: "resource-1",
+      effectiveDate: parseProjectDateKey("2025-04-02"),
+      mode: "hours" as const,
+      capacityPercent: 0,
+      fixedWeeklyHours: 5,
+      dailyHoursPerWorkingDay: 0,
+      weeklyCategoryHours: 0,
+      otherWeeklyHours: 0,
+    };
+    const baselineWithAdministrative = {
+      ...baseline,
+      administrativeWorkloadNorms: [administrativeNorm],
+    };
+    const currentWithAdministrative = {
+      ...current,
+      administrativeWorkloadNorms: [administrativeNorm],
+      administrativeWorkloadFacts: [{
+        id: "admin-fact-resource-1",
+        resourceId: "resource-1",
+        date: parseProjectDateKey("2025-04-02"),
+        category: "daily" as const,
+        hours: 0.5,
+      }],
+    };
+
+    const plan = buildPeriodPlanReport({ baseline: baselineWithAdministrative, range: dayRange! });
+    const planFact = buildPeriodPlanFactReport({
+      baseline: baselineWithAdministrative,
+      current: currentWithAdministrative,
+      range: dayRange!,
+    });
+
+    expect(plan.summary.plannedHours).toBe(5);
+    expect(plan.summary.plannedLaborCost).toBe(500);
+    expect(plan.summary.plannedProgressDelta).toBe(44.44);
+    expect(plan.groupRows.find(row => row.groupLabel === "Админка")?.plannedHours).toBe(1);
+    expect(plan.resourceTaskRows.find(row => row.taskLabel === "Админка")?.plannedHours).toBe(1);
+
+    expect(planFact.summary.plannedHours).toBe(5);
+    expect(planFact.summary.actualHours).toBe(5.5);
+    expect(planFact.summary.plannedLaborCost).toBe(500);
+    expect(planFact.summary.actualLaborCost).toBe(550);
+    expect(planFact.summary.plannedProgressDelta).toBe(44.44);
+    expect(planFact.groupRows.find(row => row.groupLabel === "Админка")).toMatchObject({
+      plannedHours: 1,
+      actualHours: 0.5,
+    });
+  });
+
   it("keeps indexed summaries in parity with the canonical single-range report", () => {
     const ranges = reportingPeriods.map((period) => ({
       id: period.id,

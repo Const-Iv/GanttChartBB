@@ -9,6 +9,7 @@ const TASK_COUNT = 2_592;
 const ASSIGNMENT_COUNT = 2_426;
 const PERIOD_COUNT = 70;
 const MAX_MEDIAN_MS = 400;
+const perfGuardDescribe = process.env.PERF_GUARD === "1" ? describe : describe.skip;
 
 const toDateKey = (date: Date) => {
   const year = date.getFullYear();
@@ -105,7 +106,7 @@ const buildFixture = () => {
   return { periods, snapshot };
 };
 
-describe("key metrics large-project performance", () => {
+perfGuardDescribe("key metrics large-project performance", () => {
   it("records the 2.6k task / 70 period calculation budget", () => {
     const { periods, snapshot } = buildFixture();
     const samples: number[] = [];

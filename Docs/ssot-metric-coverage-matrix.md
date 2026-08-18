@@ -22,6 +22,7 @@ Registry покрывает все семантические семейства
 - Weekly project/configured-report/course readers и versioned history;
 - period planning, scenarios preview/comparison/optimizer/cash flow;
 - Time Doctor/payment import effects, rates, saved-state restore и persistence acknowledgement.
+- административная нагрузка: dated-нормы и факты, capacity, бюджет и Analytics без задач Ганта.
 
 Повторяющиеся строки таблиц не получают новый metric ID: они являются экземплярами одного контракта с другим `taskId`, `resourceId`, `periodId`, scope или range. Отличающийся business meaning получает отдельную metric ID.
 
@@ -78,6 +79,8 @@ Registry покрывает все семантические семейства
 | `pm.tasks.completion.period` | выполнение плана задач | Analytics KPI | факт / план; zero denominator = missing |
 | `pm.cost_per_progress_percent.project` | стоимость 1% прогресса проекта | Analytics KPI | project-wide труд + сервисы / weighted progress |
 | `pm.cost_per_progress_percent.period` | стоимость 1% прогресса периода | Analytics KPI + расшифровка | затраты периода / earned progress периода; actual hours не знаменатель |
+| `administrative.hours.period` | план/факт часов админки | Catalog, Analytics, Budget, reports, capacity | dated ledger без Task/Assignment/progress |
+| `administrative.cost.period` | план/факт бюджета админки | Analytics, Budget, reports | те же dated-часы × effective rate |
 | `metric.registry.coverage` | coverage самого registry | QA/owner review | неизвестный путь ломает gate |
 
 ## Writers, readers, fallback и saved copies
@@ -93,12 +96,12 @@ Registry покрывает все семантические семейства
 
 ## Gate результата
 
-- Зарегистрировано metric families: `49`.
+- Зарегистрировано metric families: `52`.
 - Покрыто рекомендаций: `35/35`.
 - Неизвестных recommendation ID: `0`.
 - Незарегистрированных обязательных полей: `0`.
 - Отсутствующих source markers: `0` после успешного `npm run qa:metric-registry`.
-- Проверенных source references: `91`.
+- Проверенных source references: `97`.
 - Серия `before`: `01, 03, 05, 07, 09, 11, 13, 15, 17` в [`implementation-comparison`](assets/ssot/implementation-comparison/).
 - Серия `after`: `02, 04, 06, 08, 10, 12, 14, 16, 18`; Weekly `10` снят на актуальном owner snapshot после решения от 2026-07-24.
 - Локальный итог: `task:qa:agent PASS`, `833` рабочих теста (`2` skipped), backend contracts `55/55`, metric registry `46/35/85`, perf-critical `2/2`, browser smoke `17` PASS (`5` skipped), console/page errors `0`.

@@ -45,6 +45,9 @@ describe("resource safety planner", () => {
       actualHours: 0,
       paymentCount: 0,
       paymentTotal: 0,
+      administrativeNormCount: 0,
+      administrativeFactCount: 0,
+      administrativeActualHours: 0,
     });
     assert.deepEqual(plan.cleanup, { rateCount: 1, loadCount: 1, calendarCount: 1 });
     assert.deepEqual(plan.changes.resources.delete, ["empty"]);
@@ -135,5 +138,37 @@ describe("resource safety planner", () => {
     assert.equal(plan.canApply, false);
     assert.equal(plan.code, "RESOURCE_MERGE_BLOCKED");
     assert.equal(plan.conflicts[0].kind, "assignment");
+  });
+
+  it("блокирует delete и merge, пока к сотруднику привязана админка", () => {
+    const state = createState();
+    state.administrativeWorkloadNorms = [{
+      id: "admin-norm-empty",
+      resourceId: "empty",
+      effectiveDate: "2026-08-01",
+      mode: "hours",
+      fixedWeeklyHours: 5,
+    }];
+    state.administrativeWorkloadFacts = [{
+      id: "admin-fact-empty",
+      resourceId: "empty",
+      date: "2026-08-04",
+      category: "daily",
+      hours: 0.5,
+    }];
+
+    const deletePlan = buildResourceOperationPlan(state, { type: "delete", resourceId: "empty" });
+    assert.equal(deletePlan.canApply, false);
+    assert.equal(deletePlan.usage.administrativeNormCount, 1);
+    assert.equal(deletePlan.usage.administrativeFactCount, 1);
+    assert.equal(deletePlan.usage.administrativeActualHours, 0.5);
+
+    const mergePlan = buildResourceOperationPlan(state, {
+      type: "merge",
+      sourceResourceId: "empty",
+      targetResourceId: "igor-ru",
+    });
+    assert.equal(mergePlan.canApply, false);
+    assert.ok(mergePlan.conflicts.some((conflict) => conflict.kind === "administrative-workload"));
   });
 });

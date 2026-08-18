@@ -131,6 +131,12 @@ describe("projectViewState", () => {
     expect(normalized.showDependencyArrows).toBe(false);
   });
 
+  it("keeps the administrative catalog tab", () => {
+    const normalized = normalizePersistedProjectViewState({ dictTab: "admin" });
+
+    expect(normalized.dictTab).toBe("admin");
+  });
+
   it("overlays personal group and top-level epic collapse without changing nested tasks", () => {
     const snapshot = {
       groups: [

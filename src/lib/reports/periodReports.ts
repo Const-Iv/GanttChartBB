@@ -1,4 +1,5 @@
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
+import { buildAdministrativeWorkloadAnalytics } from "@/lib/administrativeWorkload";
 import {
   findReportingEffectiveEntry,
   formatReportingDateKey,
@@ -133,6 +134,8 @@ export const AUTO_PLAN_BASELINE_PREFIX = "AUTO_PLAN";
 
 const SERVICE_ROW_ID = "__services__";
 const SERVICE_ROW_LABEL = "Сервисы";
+const ADMINISTRATIVE_ROW_ID = "__administrative_workload__";
+const ADMINISTRATIVE_ROW_LABEL = "Админка";
 
 type NumericSeries = Map<string, number>;
 
@@ -613,11 +616,25 @@ const buildPeriodPlanFactSummaryFromAggregation = ({
 }): PeriodPlanFactSummaryIndexRow => {
   const plannedHours = roundHours(getRangeSeries(aggregation.baselineHoursSeries, range.startDate, range.endDate));
   const actualHours = roundHours(getRangeSeries(aggregation.currentHoursSeries, range.startDate, range.endDate));
+  const administrativePlan = buildAdministrativeWorkloadAnalytics({
+    snapshot: baseline,
+    startDate: range.startDate,
+    endDate: range.endDate,
+  });
+  const administrativeActual = buildAdministrativeWorkloadAnalytics({
+    snapshot: current,
+    startDate: range.startDate,
+    endDate: range.endDate,
+  });
+  const totalPlannedHours = roundHours(plannedHours + administrativePlan.plannedHours);
+  const totalActualHours = roundHours(actualHours + administrativeActual.actualHours);
   const plannedLaborCost = roundMoney(
     getRangeSeries(aggregation.baselineCostSeries, range.startDate, range.endDate)
+      + administrativePlan.plannedCost
   );
   const actualLaborCost = roundMoney(
     getRangeSeries(aggregation.currentCostSeries, range.startDate, range.endDate)
+      + administrativeActual.actualCost
   );
   const plannedServiceCost = roundMoney(
     (baseline.serviceExpenses || [])
@@ -643,11 +660,11 @@ const buildPeriodPlanFactSummaryFromAggregation = ({
 
   return {
     range,
-    hasActualData: actualHours > 0 || actualServiceCost > 0,
+    hasActualData: totalActualHours > 0 || actualServiceCost > 0,
     summary: {
-      plannedHours,
-      actualHours,
-      deltaHours: roundHours(actualHours - plannedHours),
+      plannedHours: totalPlannedHours,
+      actualHours: totalActualHours,
+      deltaHours: roundHours(totalActualHours - totalPlannedHours),
       plannedLaborCost,
       actualLaborCost,
       deltaLaborCost: roundMoney(actualLaborCost - plannedLaborCost),
@@ -732,8 +749,17 @@ export const buildPeriodPlanReport = (params: {
     resourceTaskRows.set(rowKey, row);
   });
 
-  const plannedHours = roundHours(getRangeSeries(baselineHoursSeries, range.startDate, range.endDate));
-  const plannedLaborCost = roundMoney(getRangeSeries(baselineCostSeries, range.startDate, range.endDate));
+  const administrative = buildAdministrativeWorkloadAnalytics({
+    snapshot: params.baseline,
+    startDate: range.startDate,
+    endDate: range.endDate,
+  });
+  const plannedHours = roundHours(
+    getRangeSeries(baselineHoursSeries, range.startDate, range.endDate) + administrative.plannedHours
+  );
+  const plannedLaborCost = roundMoney(
+    getRangeSeries(baselineCostSeries, range.startDate, range.endDate) + administrative.plannedCost
+  );
   const plannedServiceCost = roundMoney(
     (params.baseline.serviceExpenses || [])
       .filter(expense => expense.kind === "plan")
@@ -793,6 +819,34 @@ export const buildPeriodPlanReport = (params: {
       plannedProgressEnd: null,
       plannedProgressDelta: null,
       plannedCostPer1Percent: null,
+    });
+  }
+
+  if (administrative.plannedHours > 0 || administrative.plannedCost > 0) {
+    groupRows.push({
+      groupId: ADMINISTRATIVE_ROW_ID,
+      groupLabel: ADMINISTRATIVE_ROW_LABEL,
+      isServiceRow: false,
+      plannedHours: administrative.plannedHours,
+      plannedCost: administrative.plannedCost,
+      plannedProgressStart: null,
+      plannedProgressEnd: null,
+      plannedProgressDelta: null,
+      plannedCostPer1Percent: null,
+    });
+    administrative.resources.forEach(resource => {
+      if (resource.plannedHours <= 0 && resource.plannedCost <= 0) return;
+      resourceTaskRows.set(`${resource.resourceId}::${ADMINISTRATIVE_ROW_ID}`, {
+        resourceId: resource.resourceId,
+        resourceLabel: resource.resourceName,
+        telegramTag: getResourceTelegramTag(params.baseline, resource.resourceId),
+        taskId: ADMINISTRATIVE_ROW_ID,
+        taskLabel: ADMINISTRATIVE_ROW_LABEL,
+        groupId: ADMINISTRATIVE_ROW_ID,
+        groupLabel: ADMINISTRATIVE_ROW_LABEL,
+        plannedHours: resource.plannedHours,
+        plannedCost: resource.plannedCost,
+      });
     });
   }
 
@@ -912,6 +966,44 @@ export const buildPeriodPlanFactReport = (params: {
       plannedCost: summary.plannedServiceCost,
       actualCost: summary.actualServiceCost,
       deltaCost: roundMoney(summary.actualServiceCost - summary.plannedServiceCost),
+      plannedProgressStart: null,
+      plannedProgressEnd: null,
+      plannedProgressDelta: null,
+      actualProgressStart: null,
+      actualProgressEnd: null,
+      actualProgressDelta: null,
+      plannedCostPer1Percent: null,
+      actualCostPer1Percent: null,
+      deltaCostPer1Percent: null,
+    });
+  }
+
+  const plannedAdministrative = buildAdministrativeWorkloadAnalytics({
+    snapshot: params.baseline,
+    startDate: range.startDate,
+    endDate: range.endDate,
+  });
+  const actualAdministrative = buildAdministrativeWorkloadAnalytics({
+    snapshot: params.current,
+    startDate: range.startDate,
+    endDate: range.endDate,
+  });
+  if (
+    plannedAdministrative.plannedHours > 0 ||
+    plannedAdministrative.plannedCost > 0 ||
+    actualAdministrative.actualHours > 0 ||
+    actualAdministrative.actualCost > 0
+  ) {
+    groupRows.push({
+      groupId: ADMINISTRATIVE_ROW_ID,
+      groupLabel: ADMINISTRATIVE_ROW_LABEL,
+      isServiceRow: false,
+      plannedHours: plannedAdministrative.plannedHours,
+      actualHours: actualAdministrative.actualHours,
+      deltaHours: roundHours(actualAdministrative.actualHours - plannedAdministrative.plannedHours),
+      plannedCost: plannedAdministrative.plannedCost,
+      actualCost: actualAdministrative.actualCost,
+      deltaCost: roundMoney(actualAdministrative.actualCost - plannedAdministrative.plannedCost),
       plannedProgressStart: null,
       plannedProgressEnd: null,
       plannedProgressDelta: null,

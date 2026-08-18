@@ -374,6 +374,28 @@ const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
     `${assignment.taskId}::${assignment.resourceId}`,
     assignment,
   ]));
+  const administrativeFacts = Array.isArray(afterState?.administrativeWorkloadFacts)
+    ? afterState.administrativeWorkloadFacts
+    : [];
+  const administrativeRefBySourceRowId = new Map();
+  administrativeFacts.forEach((fact) => {
+    const resourceId = typeof fact?.resourceId === "string" ? fact.resourceId.trim() : "";
+    const dateKey = fact?.date instanceof Date
+      ? fact.date.toISOString().slice(0, 10)
+      : typeof fact?.date === "string"
+        ? fact.date.slice(0, 10)
+        : "";
+    if (!resourceId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+    (Array.isArray(fact?.provenance) ? fact.provenance : []).forEach((ref) => {
+      const sourceRowId = typeof ref?.sourceRowId === "string" ? ref.sourceRowId.trim() : "";
+      if (!sourceRowId || administrativeRefBySourceRowId.has(sourceRowId)) return;
+      administrativeRefBySourceRowId.set(sourceRowId, {
+        resourceId,
+        dateKey,
+        seconds: Number(ref?.seconds),
+      });
+    });
+  });
   const seenSourceRowIds = new Set();
   const counts = {
     sourceRowCount: 0,
@@ -414,8 +436,23 @@ const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
     const taskId = typeof receipt.taskId === "string" ? receipt.taskId.trim() : "";
     const resourceId = typeof receipt.resourceId === "string" ? receipt.resourceId.trim() : "";
     const dateKey = typeof receipt.dateKey === "string" ? receipt.dateKey.trim() : "";
-    if (!taskId || !resourceId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    if (!resourceId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
       throw createImportRollbackError("IMPORT_RECEIPT_INVALID", `Dated receipt fields are missing for ${sourceRowId}.`);
+    }
+    if (!taskId) {
+      const administrativeRef = administrativeRefBySourceRowId.get(sourceRowId);
+      if (
+        !administrativeRef ||
+        administrativeRef.resourceId !== resourceId ||
+        administrativeRef.dateKey !== dateKey ||
+        administrativeRef.seconds !== seconds
+      ) {
+        throw createImportRollbackError(
+          "IMPORT_RECEIPT_READBACK_MISMATCH",
+          `Time Doctor receipt ${sourceRowId} is not present in canonical administrative provenance.`
+        );
+      }
+      return;
     }
     const assignment = assignmentByKey.get(`${taskId}::${resourceId}`);
     const refs = assignment?.actualProvenance?.[dateKey];
@@ -856,6 +893,8 @@ const applyLegacySchemaMigration = () => {
       weekly_profile TEXT NOT NULL DEFAULT 'null',
       weekly_report_history TEXT NOT NULL DEFAULT '[]',
       weekly_report_line_config TEXT NOT NULL DEFAULT '[]',
+      administrative_workload_norms TEXT NOT NULL DEFAULT '[]',
+      administrative_workload_facts TEXT NOT NULL DEFAULT '[]',
       reporting_timezone TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT_REPORTING_TIMEZONE}',
       saved_state_retention_enabled_at TEXT
     );
@@ -1577,6 +1616,26 @@ const applyProjectsPlanningPolicyMigration = () => {
   ).run();
 };
 
+const applyProjectsAdministrativeWorkloadMigration = () => {
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (!projectColumns.some((column) => column.name === "administrative_workload_norms")) {
+    db.prepare(
+      "ALTER TABLE projects ADD COLUMN administrative_workload_norms TEXT NOT NULL DEFAULT '[]'"
+    ).run();
+  }
+  if (!projectColumns.some((column) => column.name === "administrative_workload_facts")) {
+    db.prepare(
+      "ALTER TABLE projects ADD COLUMN administrative_workload_facts TEXT NOT NULL DEFAULT '[]'"
+    ).run();
+  }
+  db.prepare(
+    "UPDATE projects SET administrative_workload_norms = '[]' WHERE administrative_workload_norms IS NULL OR TRIM(administrative_workload_norms) = ''"
+  ).run();
+  db.prepare(
+    "UPDATE projects SET administrative_workload_facts = '[]' WHERE administrative_workload_facts IS NULL OR TRIM(administrative_workload_facts) = ''"
+  ).run();
+};
+
 const applyProjectWriteRevisionsMigration = () => {
   const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
   if (!projectColumns.some((column) => column.name === "business_revision")) {
@@ -2034,6 +2093,11 @@ const MIGRATIONS = [
     id: "20260811_projects_planning_policy",
     description: "Persist project WIP planning policy and provenance",
     apply: applyProjectsPlanningPolicyMigration,
+  },
+  {
+    id: "20260818_projects_administrative_workload",
+    description: "Persist project administrative workload norms and facts",
+    apply: applyProjectsAdministrativeWorkloadMigration,
   },
 ];
 
@@ -3663,6 +3727,12 @@ const saveProjectState = (state, projectId, principal) => {
   const resources = Array.isArray(statePayload.resources) ? statePayload.resources : [];
   const resourceRates = Array.isArray(statePayload.resourceRates) ? statePayload.resourceRates : [];
   const resourceLoads = Array.isArray(statePayload.resourceLoads) ? statePayload.resourceLoads : [];
+  const administrativeWorkloadNorms = Array.isArray(statePayload.administrativeWorkloadNorms)
+    ? statePayload.administrativeWorkloadNorms
+    : [];
+  const administrativeWorkloadFacts = Array.isArray(statePayload.administrativeWorkloadFacts)
+    ? statePayload.administrativeWorkloadFacts
+    : [];
   const resourcePayments = Array.isArray(statePayload.resourcePayments) ? statePayload.resourcePayments : [];
   const importHistory = Array.isArray(statePayload.importHistory) ? statePayload.importHistory : [];
   const serviceExpenses = Array.isArray(statePayload.serviceExpenses) ? statePayload.serviceExpenses : [];
@@ -3773,17 +3843,21 @@ const saveProjectState = (state, projectId, principal) => {
         weekly_profile,
         weekly_report_history,
         weekly_report_line_config,
+        administrative_workload_norms,
+        administrative_workload_facts,
         reporting_timezone,
         planning_policy,
         saved_state_retention_enabled_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config,
+        administrative_workload_norms = excluded.administrative_workload_norms,
+        administrative_workload_facts = excluded.administrative_workload_facts,
         reporting_timezone = excluded.reporting_timezone,
         planning_policy = excluded.planning_policy
     `).run(
@@ -3794,6 +3868,8 @@ const saveProjectState = (state, projectId, principal) => {
       toJson(weeklyProfile, null),
       toJson(weeklyReportHistory, []),
       toJson(weeklyReportLineConfig, []),
+      toJson(administrativeWorkloadNorms, []),
+      toJson(administrativeWorkloadFacts, []),
       reportingTimezone,
       toJson(planningPolicy, null),
       new Date().toISOString()
@@ -4626,7 +4702,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
   const existingProjectRow = db
     .prepare(
       `SELECT name, start_date, view_state, weekly_profile, weekly_report_history,
-              weekly_report_line_config, reporting_timezone, planning_policy, business_revision, view_revision
+              weekly_report_line_config, administrative_workload_norms, administrative_workload_facts,
+              reporting_timezone, planning_policy, business_revision, view_revision
        FROM projects WHERE id = ?`
     )
     .get(resolvedProjectId);
@@ -4877,6 +4954,22 @@ const applyProjectChanges = (payload, projectId, principal) => {
         rowId: resolvedProjectId,
       })
     : [];
+  const currentAdministrativeWorkloadNorms = existingProjectRow
+    ? parseCriticalJsonField(existingProjectRow.administrative_workload_norms, [], {
+        table: "projects",
+        field: "administrative_workload_norms",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    : [];
+  const currentAdministrativeWorkloadFacts = existingProjectRow
+    ? parseCriticalJsonField(existingProjectRow.administrative_workload_facts, [], {
+        table: "projects",
+        field: "administrative_workload_facts",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    : [];
 
   const weeklyProfilePatch = changes.weeklyProfile || {};
   let nextWeeklyProfile = currentWeeklyProfile;
@@ -4897,6 +4990,16 @@ const applyProjectChanges = (payload, projectId, principal) => {
   const nextWeeklyReportLineConfig = applyEntityPatchToList(
     currentWeeklyReportLineConfig,
     changes.weeklyReportLineConfig,
+    (item) => item.id
+  );
+  const nextAdministrativeWorkloadNorms = applyEntityPatchToList(
+    currentAdministrativeWorkloadNorms,
+    changes.administrativeWorkloadNorms,
+    (item) => item.id
+  );
+  const nextAdministrativeWorkloadFacts = applyEntityPatchToList(
+    currentAdministrativeWorkloadFacts,
+    changes.administrativeWorkloadFacts,
     (item) => item.id
   );
 
@@ -4937,6 +5040,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
     existingProjectRow.weekly_profile !== toJson(nextWeeklyProfile, null) ||
     existingProjectRow.weekly_report_history !== toJson(nextWeeklyReportHistory, []) ||
     existingProjectRow.weekly_report_line_config !== toJson(nextWeeklyReportLineConfig, []) ||
+    existingProjectRow.administrative_workload_norms !== toJson(nextAdministrativeWorkloadNorms, []) ||
+    existingProjectRow.administrative_workload_facts !== toJson(nextAdministrativeWorkloadFacts, []) ||
     existingProjectRow.reporting_timezone !== reportingTimezone ||
     currentPlanningPolicyJson !== planningPolicyJson;
   const hasBusinessChanges =
@@ -4967,6 +5072,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
     existingProjectRow.weekly_profile === toJson(nextWeeklyProfile, null) &&
     existingProjectRow.weekly_report_history === toJson(nextWeeklyReportHistory, []) &&
     existingProjectRow.weekly_report_line_config === toJson(nextWeeklyReportLineConfig, []) &&
+    existingProjectRow.administrative_workload_norms === toJson(nextAdministrativeWorkloadNorms, []) &&
+    existingProjectRow.administrative_workload_facts === toJson(nextAdministrativeWorkloadFacts, []) &&
     existingProjectRow.reporting_timezone === reportingTimezone &&
     currentPlanningPolicyJson === planningPolicyJson;
 
@@ -5010,17 +5117,21 @@ const applyProjectChanges = (payload, projectId, principal) => {
         weekly_profile,
         weekly_report_history,
         weekly_report_line_config,
+        administrative_workload_norms,
+        administrative_workload_facts,
         reporting_timezone,
         planning_policy,
         saved_state_retention_enabled_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config,
+        administrative_workload_norms = excluded.administrative_workload_norms,
+        administrative_workload_facts = excluded.administrative_workload_facts,
         reporting_timezone = excluded.reporting_timezone,
         planning_policy = excluded.planning_policy
     `).run(
@@ -5031,6 +5142,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
       toJson(nextWeeklyProfile, null),
       toJson(nextWeeklyReportHistory, []),
       toJson(nextWeeklyReportLineConfig, []),
+      toJson(nextAdministrativeWorkloadNorms, []),
+      toJson(nextAdministrativeWorkloadFacts, []),
       reportingTimezone,
       planningPolicyJson,
       writeTimestamp
@@ -5716,7 +5829,7 @@ const loadProjectViewState = (projectId, principal) => {
 const loadProjectState = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const project = db
-    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config, reporting_timezone, planning_policy FROM projects WHERE id = ?")
+    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config, administrative_workload_norms, administrative_workload_facts, reporting_timezone, planning_policy FROM projects WHERE id = ?")
     .get(resolvedProjectId);
 
   if (!project) {
@@ -5738,6 +5851,18 @@ const loadProjectState = (projectId) => {
   const weeklyReportLineConfig = parseCriticalJsonField(project.weekly_report_line_config, [], {
     table: "projects",
     field: "weekly_report_line_config",
+    projectId: resolvedProjectId,
+    rowId: resolvedProjectId,
+  });
+  const administrativeWorkloadNorms = parseCriticalJsonField(project.administrative_workload_norms, [], {
+    table: "projects",
+    field: "administrative_workload_norms",
+    projectId: resolvedProjectId,
+    rowId: resolvedProjectId,
+  });
+  const administrativeWorkloadFacts = parseCriticalJsonField(project.administrative_workload_facts, [], {
+    table: "projects",
+    field: "administrative_workload_facts",
     projectId: resolvedProjectId,
     rowId: resolvedProjectId,
   });
@@ -6091,6 +6216,8 @@ const loadProjectState = (projectId) => {
     resources,
     resourceRates,
     resourceLoads,
+    administrativeWorkloadNorms,
+    administrativeWorkloadFacts,
     resourcePayments,
     importHistory,
     serviceExpenses,

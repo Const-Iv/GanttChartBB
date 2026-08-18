@@ -1,6 +1,7 @@
 import type { AssignmentKey, EntityPatch, ProjectChangesInput } from "@/lib/api";
 import type {
   Group,
+  AdministrativeWorkloadFact,
   ProjectImportHistoryEntry,
   Resource,
   ResourceCalendar,
@@ -16,6 +17,7 @@ export type TimeDoctorImportDomainState = {
   resources: readonly Resource[];
   resourceRates: readonly ResourceRateEntry[];
   resourceLoads: readonly ResourceLoadEntry[];
+  administrativeWorkloadFacts: readonly AdministrativeWorkloadFact[];
   assignments: readonly TaskAssignment[];
   resourceCalendars: readonly ResourceCalendar[];
 };
@@ -72,6 +74,11 @@ export const buildTimeDoctorImportChanges = (params: {
   resourceLoads: buildImportEntityPatch(
     params.before.resourceLoads ?? [],
     params.after.resourceLoads ?? [],
+    item => item.id,
+  ),
+  administrativeWorkloadFacts: buildImportEntityPatch(
+    params.before.administrativeWorkloadFacts ?? [],
+    params.after.administrativeWorkloadFacts ?? [],
     item => item.id,
   ),
   assignments: buildImportEntityPatch(

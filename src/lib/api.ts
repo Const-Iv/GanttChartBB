@@ -1,4 +1,6 @@
 import type {
+  AdministrativeWorkloadFact,
+  AdministrativeWorkloadNorm,
   EpicTemplate,
   Group,
   PeriodPlanDateRow,
@@ -123,6 +125,14 @@ type ResourceLoadEntryDto = Omit<ResourceLoadEntry, "effectiveDate"> & {
   effectiveDate: string | null;
 };
 
+type AdministrativeWorkloadNormDto = Omit<AdministrativeWorkloadNorm, "effectiveDate"> & {
+  effectiveDate: string | null;
+};
+
+type AdministrativeWorkloadFactDto = Omit<AdministrativeWorkloadFact, "date"> & {
+  date: string | null;
+};
+
 type ScenarioCatalogDto = {
   roles: Role[];
   taskTypes: TaskType[];
@@ -219,6 +229,8 @@ type ProjectSnapshotDto = Omit<
   | "projectStartDate"
   | "resourceRates"
   | "resourceLoads"
+  | "administrativeWorkloadNorms"
+  | "administrativeWorkloadFacts"
   | "resourcePayments"
   | "importHistory"
   | "serviceExpenses"
@@ -232,6 +244,8 @@ type ProjectSnapshotDto = Omit<
   projectStartDate: string | null;
   resourceRates: ResourceRateEntryDto[];
   resourceLoads: ResourceLoadEntryDto[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNormDto[];
+  administrativeWorkloadFacts?: AdministrativeWorkloadFactDto[];
   resourcePayments: ResourcePaymentDto[];
   importHistory?: ProjectImportHistoryEntryDto[];
   serviceExpenses: ServiceExpenseDto[];
@@ -352,6 +366,9 @@ export type ResourceUsageSummary = {
   actualHours: number;
   paymentCount: number;
   paymentTotal: number;
+  administrativeNormCount: number;
+  administrativeFactCount: number;
+  administrativeActualHours: number;
 };
 
 export type ResourceDeletePreflight = {
@@ -364,7 +381,7 @@ export type ResourceDeletePreflight = {
 };
 
 export type ResourceMergeConflict = {
-  kind: "assignment" | "rate" | "load" | "calendar";
+  kind: "assignment" | "rate" | "load" | "calendar" | "administrative-workload";
   key: string;
   message: string;
 };
@@ -411,6 +428,8 @@ export type ProjectChangesInput = {
     resources?: EntityPatch<Resource>;
     resourceRates?: EntityPatch<ResourceRateEntry>;
     resourceLoads?: EntityPatch<ResourceLoadEntry>;
+    administrativeWorkloadNorms?: EntityPatch<AdministrativeWorkloadNorm>;
+    administrativeWorkloadFacts?: EntityPatch<AdministrativeWorkloadFact>;
     resourcePayments?: EntityPatch<ResourcePayment>;
     importHistory?: EntityPatch<ProjectImportHistoryEntry>;
     serviceExpenses?: EntityPatch<ServiceExpense>;
@@ -447,6 +466,8 @@ type ProjectChangesDto = {
     resources?: EntityPatch<Resource>;
     resourceRates?: EntityPatch<ResourceRateEntryDto>;
     resourceLoads?: EntityPatch<ResourceLoadEntryDto>;
+    administrativeWorkloadNorms?: EntityPatch<AdministrativeWorkloadNormDto>;
+    administrativeWorkloadFacts?: EntityPatch<AdministrativeWorkloadFactDto>;
     resourcePayments?: EntityPatch<ResourcePaymentDto>;
     importHistory?: EntityPatch<ProjectImportHistoryEntryDto>;
     serviceExpenses?: EntityPatch<ServiceExpenseDto>;
@@ -578,6 +599,15 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   resources: snapshot.resources,
   resourceRates: snapshot.resourceRates.map(serializeResourceRate),
   resourceLoads: (snapshot.resourceLoads || []).map(serializeResourceLoad),
+  administrativeWorkloadNorms: (snapshot.administrativeWorkloadNorms ?? []).map((norm) => ({
+    ...norm,
+    effectiveDate: toBusinessDateIso(norm.effectiveDate),
+  })),
+  administrativeWorkloadFacts: (snapshot.administrativeWorkloadFacts ?? []).map((fact) => ({
+    ...fact,
+    date: toBusinessDateIso(fact.date),
+    provenance: fact.provenance?.map((ref) => ({ ...ref })),
+  })),
   resourcePayments: snapshot.resourcePayments.map(serializeResourcePayment),
   importHistory: (snapshot.importHistory ?? []).map(serializeProjectImportHistoryEntry),
   serviceExpenses: (snapshot.serviceExpenses || []).map(serializeServiceExpense),
@@ -661,6 +691,15 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   resourceLoads: (snapshot.resourceLoads || []).map(entry => ({
     ...entry,
     effectiveDate: fromBusinessDateIsoRequired(entry.effectiveDate),
+  })),
+  administrativeWorkloadNorms: (snapshot.administrativeWorkloadNorms ?? []).map((norm) => ({
+    ...norm,
+    effectiveDate: fromBusinessDateIsoRequired(norm.effectiveDate),
+  })),
+  administrativeWorkloadFacts: (snapshot.administrativeWorkloadFacts ?? []).map((fact) => ({
+    ...fact,
+    date: fromBusinessDateIsoRequired(fact.date),
+    provenance: fact.provenance?.map((ref) => ({ ...ref })),
   })),
   resourcePayments: (snapshot.resourcePayments || []).map(payment => ({
     ...payment,
@@ -760,6 +799,18 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
     resources: serializeEntityPatch(input.changes.resources, resource => resource),
     resourceRates: serializeEntityPatch(input.changes.resourceRates, serializeResourceRate),
     resourceLoads: serializeEntityPatch(input.changes.resourceLoads, serializeResourceLoad),
+    administrativeWorkloadNorms: serializeEntityPatch(
+      input.changes.administrativeWorkloadNorms,
+      (norm) => ({ ...norm, effectiveDate: toBusinessDateIso(norm.effectiveDate) }),
+    ),
+    administrativeWorkloadFacts: serializeEntityPatch(
+      input.changes.administrativeWorkloadFacts,
+      (fact) => ({
+        ...fact,
+        date: toBusinessDateIso(fact.date),
+        provenance: fact.provenance?.map((ref) => ({ ...ref })),
+      }),
+    ),
     resourcePayments: serializeEntityPatch(input.changes.resourcePayments, serializeResourcePayment),
     importHistory: serializeEntityPatch(input.changes.importHistory, serializeProjectImportHistoryEntry),
     serviceExpenses: serializeEntityPatch(input.changes.serviceExpenses, serializeServiceExpense),

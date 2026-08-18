@@ -119,4 +119,26 @@ describe("resourceCalendar", () => {
       expect(resolveCapacity("res-1", new Date(`${dateKey}T00:00:00`))).toBe(expected);
     });
   });
+
+  it("subtracts date-effective administrative hours without going below zero", () => {
+    const resolveCapacity = createResourceDailyCapacityResolver({
+      resources: [{ id: "res-1", maxUnits: 40 }],
+      resourceLoads: [],
+      resourceCalendars: [],
+      administrativeWorkloadNorms: [{
+        id: "admin-1",
+        resourceId: "res-1",
+        effectiveDate: new Date("2026-03-16T00:00:00.000Z"),
+        mode: "hours",
+        capacityPercent: 0,
+        fixedWeeklyHours: 10,
+        dailyHoursPerWorkingDay: 0,
+        weeklyCategoryHours: 0,
+        otherWeeklyHours: 0,
+      }],
+    });
+
+    expect(resolveCapacity("res-1", new Date("2026-03-16T00:00:00.000Z"))).toBe(6);
+    expect(resolveCapacity("res-1", new Date("2026-03-15T00:00:00.000Z"))).toBe(0);
+  });
 });
