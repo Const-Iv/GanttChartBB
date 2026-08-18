@@ -33536,6 +33536,40 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #10 — 2026-08-18 17:47:12
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #11 — 2026-08-18 18:11:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 18:11:10
+- qa_status: PASS
+- commit_sha: 83691151b801288a041546e57fecd7c12fd82c7a
+- commit_message: Ver. 6.41 feat: implement task scope changes | билд прошел
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/manualPmPlan.js, backend/src/pmKpi.js, backend/tests/contracts/manual-pm-plan.test.mjs, backend/tests/contracts/pm-kpi.test.mjs, src/app/_components/ManualPmPlanDialog.test.tsx, src/app/_components/ManualPmPlanDialog.tsx, src/app/_components/PmKpiPanel.presentation.test.ts, src/app/_components/PmKpiPanel.tsx, src/app/design-review/manual-pm-plan-kpi-details/page.test.ts, src/app/design-review/manual-pm-plan-kpi-details/page.tsx, src/app/design-review/manual-pm-plan/page.test.ts, src/app/design-review/manual-pm-plan/page.tsx, src/lib/design-review/manualPmPlanKpiDetailsReview.test.ts, src/lib/design-review/manualPmPlanKpiDetailsReview.ts, src/lib/design-review/manualPmPlanReview.test.ts, src/lib/design-review/manualPmPlanReview.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 18:11:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-091745-2613-plan-kpi
+- merge_commit_sha: a1380c29638cd42a119763c943b8cb78eef09f78
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-091745-2613 -->
 
 ## Task 20260818-092343-7ea1 — баги импорта
@@ -33662,6 +33696,30 @@
 - ui_smoke_status: FAIL
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #9 — 2026-08-18 17:50:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-18 18:00:57
+- status: PASS
+- head_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- qa_last_pass_at: 2026-08-18 18:00:57
+
+### PREVIEW_READY — 2026-08-18 18:00:57
+- source: qa_cycle
+- status: RUNNING
+- pid: 5077
+- frontend_url: http://localhost:3407/gant
+- backend_url: http://localhost:4407/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260818-092343-7ea1-bagi-importa-dev-all.log
+- prepared_sha: be1ba2a528a58a4074277096ee51427772eff1c8
 
 <!-- /TASK:20260818-092343-7ea1 -->
 
@@ -33940,6 +33998,15 @@
 - status: SUCCESS
 - source_branch: codex/20260818-145015-b83c-deploy-seyv
 - merge_commit_sha: af60d3d6d8533f4de403e1fdc027e8f0181f92d1
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-18 17:54:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7e19d8ad27d605d16df00a94ba70b25e94bccbeb
+- autocommit_applied: true
+- autocommit_sha: 7e19d8ad27d605d16df00a94ba70b25e94bccbeb
 - reason: -
 - resume_command: -
 
