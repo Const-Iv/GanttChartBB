@@ -33570,6 +33570,25 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 18:12:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8d842fa41011029c92bced9a331bbf14d4243a5f
+- autocommit_applied: true
+- autocommit_sha: 8d842fa41011029c92bced9a331bbf14d4243a5f
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-18 18:12:33
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-18 18:12:33
+- qa_attempts: 11
+- qa_final_status: pass
+- commit_sha: 83691151b801288a041546e57fecd7c12fd82c7a
+- cleanup_status: kept
+
 <!-- /TASK:20260818-091745-2613 -->
 
 ## Task 20260818-092343-7ea1 — баги импорта
@@ -34120,3 +34139,62 @@
 - details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","связка","trizusagelog","202608181640timedoctortargetcandidates","designreview","timedoctortargetcandidates","timedoctortargetcandidatesreviewtest","timedoctortargetcandidatesreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
 
 <!-- /TASK:20260818-161432-a330 -->
+
+## Task 20260818-181254-f72d — Исправить period-replans contract для deadline buffer defaults
+<!-- TASK:20260818-181254-f72d -->
+- Task ID: `20260818-181254-f72d`
+- Title: Исправить period-replans contract для deadline buffer defaults
+- Branch: `codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-181254-f72d/gantt-bb-ispravit-period-replans-contract-dlya-deadline-b`
+- Created At: 2026-08-18 18:12:55
+- Base Ref: `origin/main`
+- Start SHA: `8d842fa41011029c92bced9a331bbf14d4243a5f`
+
+### START — 2026-08-18 18:12:55
+- task_id: 20260818-181254-f72d
+- title: Исправить period-replans contract для deadline buffer defaults
+- branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-181254-f72d/gantt-bb-ispravit-period-replans-contract-dlya-deadline-b
+- base_ref: origin/main
+- start_sha: 8d842fa41011029c92bced9a331bbf14d4243a5f
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить period-replans contract для deadline buffer defaults Задача пользователя: Исправь qa:contracts r...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-18 18:17:39
+- status: required
+- reasons: historical_recurrence
+- changed_files: backend/tests/contracts/period-replans.test.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","period","replans","contract","deadline","buffer","defaults","contracts","periodreplanstest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contract"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"defaults"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-18 18:17:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 18:17:43
+- qa_status: PASS
+- commit_sha: c2eeb0c438eb46dce665cba21cde2ba0613a765c
+- commit_message: Ver. 6.43 fix: align period replan policy contract | билд прошел
+- changed_files: backend/tests/contracts/period-replans.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 18:19:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b
+- merge_commit_sha: 4aad3b6705541f9d2f8b486326b2384796eccfc1
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260818-181254-f72d -->
