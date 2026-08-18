@@ -82,6 +82,32 @@ export type TimeDoctorTaskMatchCandidate = {
   score: number;
   scope: "resource" | "project" | "catalog";
   catalogTaskTypeId?: string;
+  passport?: TimeDoctorTargetPassport;
+};
+
+export type TimeDoctorTargetPassport = {
+  taskId: string;
+  taskName: string;
+  groupId: string;
+  groupName: string;
+  epicId: string | null;
+  epicName: string | null;
+  assigneeIds: string[];
+  assigneeNames: string[];
+  workingDateKeys: string[];
+  assignmentActualFingerprints: string[];
+  startDateKey: string | null;
+  endDateKey: string | null;
+  status: Task["status"];
+};
+
+export type TimeDoctorTargetDrift = {
+  decisionId: string;
+  targetTaskId: string;
+  kind: "missing" | "changed" | "invalid-snapshot";
+  changedFields: Array<keyof TimeDoctorTargetPassport>;
+  expectedPassport: TimeDoctorTargetPassport | null;
+  livePassport: TimeDoctorTargetPassport | null;
 };
 
 export type TimeDoctorImportBlockedItem = {
@@ -168,6 +194,8 @@ export type TimeDoctorImportPreview = {
   assignmentsSnapshot: TaskAssignment[];
   administrativeWorkloadFactsSnapshot?: AdministrativeWorkloadFact[];
   groupsSnapshot: Group[];
+  resourcesSnapshot: Resource[];
+  taskPassportsSnapshot: Record<string, TimeDoctorTargetPassport>;
 };
 
 export type TimeDoctorDecisionAssessment = {
@@ -304,6 +332,7 @@ type RowTargetEvaluation = {
 
 type TaskMatchIndexEntry = {
   task: Task;
+  getPassport: () => TimeDoctorTargetPassport;
   groupName: string;
   groupKey: string;
   literalTaskKeys: string[];
@@ -646,6 +675,7 @@ const buildTaskCandidateFromEntry = ({
       matchEvidence: isLiteralKeyMatch ? "literal" : isExactKeyMatch ? "canonical" : "course-rule",
       score: 1,
       scope,
+      passport: entry.getPassport(),
     };
   }
 
@@ -660,6 +690,7 @@ const buildTaskCandidateFromEntry = ({
       matchEvidence: "name",
       score: 1,
       scope,
+      passport: entry.getPassport(),
     };
   }
   if (match.score >= SIMILAR_MATCH_SCORE) {
@@ -672,6 +703,7 @@ const buildTaskCandidateFromEntry = ({
       matchEvidence: "similar",
       score: match.score,
       scope,
+      passport: entry.getPassport(),
     };
   }
 
@@ -684,6 +716,7 @@ const buildTaskCandidateFromEntry = ({
     matchEvidence: "manual",
     score: match.score,
     scope,
+    passport: entry.getPassport(),
   };
 };
 
@@ -717,6 +750,7 @@ const buildManualTaskCandidateFromEntry = ({
     matchEvidence: "manual",
     score: 0,
     scope,
+    passport: entry.getPassport(),
   };
 };
 
@@ -894,6 +928,8 @@ const createEmptyPreview = ({
   assignmentsSnapshot,
   administrativeWorkloadFactsSnapshot,
   groupsSnapshot,
+  resourcesSnapshot,
+  taskPassportsSnapshot,
 }: {
   fileName: string;
   sourceHash: string | null;
@@ -903,6 +939,8 @@ const createEmptyPreview = ({
   assignmentsSnapshot: TaskAssignment[];
   administrativeWorkloadFactsSnapshot: AdministrativeWorkloadFact[];
   groupsSnapshot: Group[];
+  resourcesSnapshot: Resource[];
+  taskPassportsSnapshot: Record<string, TimeDoctorTargetPassport>;
 }): TimeDoctorImportPreview => ({
   fileName,
   sourceHash,
@@ -919,6 +957,8 @@ const createEmptyPreview = ({
   assignmentsSnapshot,
   administrativeWorkloadFactsSnapshot,
   groupsSnapshot,
+  resourcesSnapshot,
+  taskPassportsSnapshot,
 });
 
 const buildAssignmentMap = (assignments: TaskAssignment[]) => {
@@ -986,22 +1026,171 @@ const buildResourceTaskMap = (tasks: Task[], assignments: TaskAssignment[]) => {
   return taskIdsByResource;
 };
 
+const buildTaskResourceMap = (tasks: Task[], assignments: TaskAssignment[]) => {
+  const resourceIdsByTask = new Map<string, Set<string>>();
+  const register = (taskId: string, resourceId: string) => {
+    const resourceIds = resourceIdsByTask.get(taskId) ?? new Set<string>();
+    resourceIds.add(resourceId);
+    resourceIdsByTask.set(taskId, resourceIds);
+  };
+
+  assignments.forEach(assignment => register(assignment.taskId, assignment.resourceId));
+  tasks.forEach(task => {
+    (task.assignedResources ?? []).forEach(resourceId => register(task.id, resourceId));
+  });
+
+  return resourceIdsByTask;
+};
+
+const buildAssignmentsByTaskMap = (assignments: TaskAssignment[]) => {
+  const assignmentsByTask = new Map<string, TaskAssignment[]>();
+  assignments.forEach(assignment => {
+    const taskAssignments = assignmentsByTask.get(assignment.taskId) ?? [];
+    taskAssignments.push(assignment);
+    assignmentsByTask.set(assignment.taskId, taskAssignments);
+  });
+  return assignmentsByTask;
+};
+
+const buildAssignmentActualFingerprints = (assignments: TaskAssignment[]) =>
+  assignments
+    .map(assignment => {
+    const actualDaily = Object.entries(assignment.actualDaily ?? {}).sort(([left], [right]) =>
+      left.localeCompare(right)
+    );
+    const actualProvenance = Object.entries(assignment.actualProvenance ?? {})
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([dateKey, refs]) => [
+        dateKey,
+        refs
+          .map(ref => JSON.stringify(ref))
+          .sort((left, right) => left.localeCompare(right)),
+      ]);
+    return JSON.stringify({
+      resourceId: assignment.resourceId,
+      actualHours: assignment.actualHours,
+      actualDaily,
+      actualProvenance,
+    });
+    })
+    .sort((left, right) => left.localeCompare(right));
+
+const getResourcePassportName = (resource: Resource | undefined, resourceId: string) => {
+  if (!resource) return resourceId;
+  return (
+    `${resource.firstName} ${resource.lastName}`.trim() ||
+    resource.nickname?.trim() ||
+    resourceId
+  );
+};
+
+const buildTimeDoctorTargetPassport = ({
+  task,
+  tasksById,
+  groupsById,
+  resourceIds,
+  resourcesById,
+  assignmentActualFingerprints,
+}: {
+  task: Task;
+  tasksById: Map<string, Task>;
+  groupsById: Map<string, Group>;
+  resourceIds: Iterable<string>;
+  resourcesById: Map<string, Resource>;
+  assignmentActualFingerprints: Iterable<string>;
+}): TimeDoctorTargetPassport => {
+  const workingDateKeys = getTaskWorkingDates(task).map(formatDateKey).sort();
+  const epic = task.parentId ? tasksById.get(task.parentId) ?? null : null;
+  const assigneeIds = Array.from(new Set(resourceIds)).sort((left, right) => left.localeCompare(right, "ru"));
+
+  return {
+    taskId: task.id,
+    taskName: task.name,
+    groupId: task.groupId,
+    groupName: groupsById.get(task.groupId)?.name || "—",
+    epicId: epic?.id ?? null,
+    epicName: epic?.name ?? null,
+    assigneeIds,
+    assigneeNames: assigneeIds.map(resourceId => getResourcePassportName(resourcesById.get(resourceId), resourceId)),
+    workingDateKeys,
+    assignmentActualFingerprints: Array.from(assignmentActualFingerprints),
+    startDateKey: workingDateKeys[0] ?? null,
+    endDateKey: workingDateKeys[workingDateKeys.length - 1] ?? null,
+    status: task.status,
+  };
+};
+
+const buildTimeDoctorTargetPassportMap = ({
+  targetTaskIds,
+  tasks,
+  assignments,
+  groups,
+  resources,
+}: {
+  targetTaskIds: ReadonlySet<string>;
+  tasks: Task[];
+  assignments: TaskAssignment[];
+  groups: Group[];
+  resources: Resource[];
+}) => {
+  const tasksById = new Map(tasks.map(task => [task.id, task]));
+  const groupsById = new Map(groups.map(group => [group.id, group]));
+  const resourcesById = new Map(resources.map(resource => [resource.id, resource]));
+  const resourceIdsByTask = buildTaskResourceMap(tasks, assignments);
+  const assignmentsByTask = buildAssignmentsByTaskMap(assignments);
+  const passportsByTaskId = new Map<string, TimeDoctorTargetPassport>();
+
+  targetTaskIds.forEach(taskId => {
+    const task = tasksById.get(taskId);
+    if (!task || task.isParent) return;
+    passportsByTaskId.set(
+      taskId,
+      buildTimeDoctorTargetPassport({
+        task,
+        tasksById,
+        groupsById,
+        resourceIds: resourceIdsByTask.get(task.id) ?? [],
+        resourcesById,
+        assignmentActualFingerprints: buildAssignmentActualFingerprints(assignmentsByTask.get(task.id) ?? []),
+      })
+    );
+  });
+
+  return passportsByTaskId;
+};
+
 const buildTimeDoctorTaskMatchIndex = (
   tasks: Task[],
   assignments: TaskAssignment[],
-  groups: Group[]
+  groups: Group[],
+  resources: Resource[] = []
 ): TimeDoctorTaskMatchIndex => {
   const tasksById = new Map(tasks.map(task => [task.id, task]));
   const groupsById = new Map(groups.map(group => [group.id, group]));
+  const resourcesById = new Map(resources.map(resource => [resource.id, resource]));
   const taskIdsByResource = buildResourceTaskMap(tasks, assignments);
+  const resourceIdsByTask = buildTaskResourceMap(tasks, assignments);
+  const assignmentsByTask = buildAssignmentsByTaskMap(assignments);
   const entriesByTaskId = new Map<string, TaskMatchIndexEntry>();
   const nonParentEntries: TaskMatchIndexEntry[] = [];
   const taskIdsByMatchKey = new Map<string, Set<string>>();
 
   tasks.forEach(task => {
     if (task.isParent) return;
+    let passport: TimeDoctorTargetPassport | null = null;
     const entry: TaskMatchIndexEntry = {
       task,
+      getPassport: () => {
+        passport ??= buildTimeDoctorTargetPassport({
+          task,
+          tasksById,
+          groupsById,
+          resourceIds: resourceIdsByTask.get(task.id) ?? [],
+          resourcesById,
+          assignmentActualFingerprints: buildAssignmentActualFingerprints(assignmentsByTask.get(task.id) ?? []),
+        });
+        return passport;
+      },
       groupName: groupsById.get(task.groupId)?.name || "—",
       groupKey: normalizeTaskMatchKey(groupsById.get(task.groupId)?.name || "—"),
       literalTaskKeys: buildLiteralTaskMatchKeys(task.name),
@@ -1029,18 +1218,36 @@ const buildTimeDoctorTaskMatchIndex = (
 };
 
 export const buildTimeDoctorTaskSearchIndex = (
-  preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "groupsSnapshot">
+  preview: Pick<
+    TimeDoctorImportPreview,
+    "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot" | "resourcesSnapshot" | "taskPassportsSnapshot"
+  >
 ): TimeDoctorTaskSearchIndex => {
   const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
+  const resourcesById = new Map(preview.resourcesSnapshot.map(resource => [resource.id, resource]));
+  const resourceIdsByTask = buildTaskResourceMap(preview.tasksSnapshot, preview.assignmentsSnapshot);
+  const assignmentsByTask = buildAssignmentsByTaskMap(preview.assignmentsSnapshot);
   const entriesByTaskId = new Map<string, TaskMatchIndexEntry>();
   const nonParentEntries: TaskMatchIndexEntry[] = [];
   const taskIdsByMatchKey = new Map<string, Set<string>>();
 
   preview.tasksSnapshot.forEach(task => {
     if (task.isParent) return;
+    let passport = preview.taskPassportsSnapshot[task.id] ?? null;
     const entry: TaskMatchIndexEntry = {
       task,
+      getPassport: () => {
+        passport ??= buildTimeDoctorTargetPassport({
+          task,
+          tasksById,
+          groupsById,
+          resourceIds: resourceIdsByTask.get(task.id) ?? [],
+          resourcesById,
+          assignmentActualFingerprints: buildAssignmentActualFingerprints(assignmentsByTask.get(task.id) ?? []),
+        });
+        return passport;
+      },
       groupName: groupsById.get(task.groupId)?.name || "—",
       groupKey: normalizeTaskMatchKey(groupsById.get(task.groupId)?.name || "—"),
       literalTaskKeys: buildLiteralTaskMatchKeys(task.name),
@@ -1066,6 +1273,22 @@ export const buildTimeDoctorTaskSearchIndex = (
   };
 };
 
+const collectTimeDoctorTaskPassports = (
+  decisions: TimeDoctorImportDecisionItem[],
+  taskMatchIndex: TimeDoctorTaskMatchIndex
+) => {
+  const passports: Record<string, TimeDoctorTargetPassport> = {};
+  decisions.forEach(decision => {
+    decision.targetCandidates.forEach(candidate => {
+      if (candidate.passport) passports[candidate.id] = candidate.passport;
+    });
+    if (!decision.selectedTargetTaskId) return;
+    const selectedEntry = taskMatchIndex.entriesByTaskId.get(decision.selectedTargetTaskId);
+    if (selectedEntry) passports[decision.selectedTargetTaskId] = selectedEntry.getPassport();
+  });
+  return passports;
+};
+
 const buildTaskMatchCandidatesForResource = ({
   sourceTaskName,
   effectiveTaskName,
@@ -1074,6 +1297,7 @@ const buildTaskMatchCandidatesForResource = ({
   tasks,
   assignments,
   groups,
+  resources = [],
   taskMatchIndex,
 }: {
   sourceTaskName: string;
@@ -1083,9 +1307,10 @@ const buildTaskMatchCandidatesForResource = ({
   tasks: Task[];
   assignments: TaskAssignment[];
   groups: Group[];
+  resources?: Resource[];
   taskMatchIndex?: TimeDoctorTaskMatchIndex;
 }): TimeDoctorTaskMatchCandidate[] => {
-  const index = taskMatchIndex || buildTimeDoctorTaskMatchIndex(tasks, assignments, groups);
+  const index = taskMatchIndex || buildTimeDoctorTaskMatchIndex(tasks, assignments, groups, resources);
   const context = createTaskCandidateContext({
     sourceTaskName,
     effectiveTaskName,
@@ -1234,7 +1459,10 @@ export const searchTimeDoctorTargetCandidates = ({
 }: {
   decision: TimeDoctorImportDecisionItem;
   query: string;
-  preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "groupsSnapshot">;
+  preview: Pick<
+    TimeDoctorImportPreview,
+    "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot" | "resourcesSnapshot" | "taskPassportsSnapshot"
+  >;
   searchIndex?: TimeDoctorTaskSearchIndex;
   catalogTaskTypes?: TaskType[];
 }): TimeDoctorTaskMatchCandidate[] => {
@@ -1327,6 +1555,184 @@ export const searchTimeDoctorTargetCandidates = ({
     projectMatches,
     catalogMatches,
   ]);
+};
+
+const TIME_DOCTOR_TARGET_PASSPORT_FIELDS = [
+  "taskId",
+  "taskName",
+  "groupId",
+  "groupName",
+  "epicId",
+  "epicName",
+  "assigneeIds",
+  "assigneeNames",
+  "workingDateKeys",
+  "assignmentActualFingerprints",
+  "startDateKey",
+  "endDateKey",
+  "status",
+] as const satisfies ReadonlyArray<keyof TimeDoctorTargetPassport>;
+
+const areTimeDoctorPassportValuesEqual = (
+  left: TimeDoctorTargetPassport[keyof TimeDoctorTargetPassport],
+  right: TimeDoctorTargetPassport[keyof TimeDoctorTargetPassport]
+) => {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => value === right[index])
+    );
+  }
+  return left === right;
+};
+
+export const buildTimeDoctorTargetDriftMap = ({
+  preview,
+  tasks,
+  assignments,
+  groups,
+  resources,
+}: {
+  preview: TimeDoctorImportPreview;
+  tasks: Task[];
+  assignments: TaskAssignment[];
+  groups: Group[];
+  resources: Resource[];
+}): Map<string, TimeDoctorTargetDrift> => {
+  const targetTaskIds = new Set(
+    preview.decisions.flatMap(decision =>
+      decision.selectedTargetTaskId ? [decision.selectedTargetTaskId] : []
+    )
+  );
+  const expectedPassports = new Map(
+    Array.from(targetTaskIds).flatMap(taskId => {
+      const passport = preview.taskPassportsSnapshot[taskId];
+      return passport ? [[taskId, passport] as const] : [];
+    })
+  );
+  const livePassports = buildTimeDoctorTargetPassportMap({
+    targetTaskIds,
+    tasks,
+    assignments,
+    groups,
+    resources,
+  });
+  const drifts = new Map<string, TimeDoctorTargetDrift>();
+
+  preview.decisions.forEach(decision => {
+    if (!decision.selectedTargetTaskId) return;
+    const expectedPassport = expectedPassports.get(decision.selectedTargetTaskId);
+    if (!expectedPassport) {
+      drifts.set(decision.id, {
+        decisionId: decision.id,
+        targetTaskId: decision.selectedTargetTaskId,
+        kind: "invalid-snapshot",
+        changedFields: [],
+        expectedPassport: null,
+        livePassport: null,
+      });
+      return;
+    }
+    const livePassport = livePassports.get(decision.selectedTargetTaskId) ?? null;
+    if (!livePassport) {
+      drifts.set(decision.id, {
+        decisionId: decision.id,
+        targetTaskId: decision.selectedTargetTaskId,
+        kind: "missing",
+        changedFields: [],
+        expectedPassport,
+        livePassport: null,
+      });
+      return;
+    }
+
+    const changedFields = TIME_DOCTOR_TARGET_PASSPORT_FIELDS.filter(
+      field => !areTimeDoctorPassportValuesEqual(expectedPassport[field], livePassport[field])
+    );
+    if (changedFields.length === 0) return;
+    drifts.set(decision.id, {
+      decisionId: decision.id,
+      targetTaskId: decision.selectedTargetTaskId,
+      kind: "changed",
+      changedFields,
+      expectedPassport,
+      livePassport,
+    });
+  });
+
+  return drifts;
+};
+
+export const refreshTimeDoctorTargetCandidates = ({
+  preview,
+  tasks,
+  assignments,
+  groups,
+  resources,
+  staleDecisionIds,
+}: {
+  preview: TimeDoctorImportPreview;
+  tasks: Task[];
+  assignments: TaskAssignment[];
+  groups: Group[];
+  resources: Resource[];
+  staleDecisionIds: ReadonlySet<string>;
+}): TimeDoctorImportPreview => {
+  const tasksSnapshot = cloneTasks(tasks);
+  const assignmentsSnapshot = cloneAssignments(assignments);
+  const groupsSnapshot = groups.map(group => ({ ...group }));
+  const resourcesSnapshot = resources.map(resource => ({
+    ...resource,
+    aliases: resource.aliases ? [...resource.aliases] : undefined,
+  }));
+  const taskMatchIndex = buildTimeDoctorTaskMatchIndex(
+    tasksSnapshot,
+    assignmentsSnapshot,
+    groupsSnapshot,
+    resourcesSnapshot
+  );
+  const mappedResourceById = new Map(
+    preview.newResources.map(resource => [resource.id, resource.matchedResourceId])
+  );
+  const decisions = preview.decisions.map(decision => {
+    const effectiveResourceId = mappedResourceById.get(decision.resourceId) || decision.resourceId;
+    const targetCandidates = decision.administrativeCategory
+      ? []
+      : buildTaskMatchCandidatesForResource({
+          sourceTaskName: decision.sourceTaskName,
+          effectiveTaskName: decision.effectiveTaskName,
+          sourceResourceName: decision.resourceName,
+          resourceId: effectiveResourceId,
+          tasks: tasksSnapshot,
+          assignments: assignmentsSnapshot,
+          groups: groupsSnapshot,
+          resources: resourcesSnapshot,
+          taskMatchIndex,
+        });
+    if (!staleDecisionIds.has(decision.id)) {
+      return { ...decision, targetCandidates };
+    }
+    return {
+      ...decision,
+      selectedTargetTaskId: null,
+      createNewTaskConfirmed: false,
+      collisionPolicy: null,
+      targetCandidates,
+    };
+  });
+  const taskPassportsSnapshot = collectTimeDoctorTaskPassports(decisions, taskMatchIndex);
+
+  return {
+    ...preview,
+    decisions,
+    tasksSnapshot,
+    assignmentsSnapshot,
+    groupsSnapshot,
+    resourcesSnapshot,
+    taskPassportsSnapshot,
+  };
 };
 
 const parseDateKeyTime = (dateKey: string) => {
@@ -2099,13 +2505,17 @@ export const recomputeTimeDoctorDecisionForResource = ({
 }: {
   decision: TimeDoctorImportDecisionItem;
   effectiveResourceId: string;
-  preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot">;
+  preview: Pick<
+    TimeDoctorImportPreview,
+    "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot" | "resourcesSnapshot" | "taskPassportsSnapshot"
+  >;
   preserveInclude?: boolean;
 }): TimeDoctorImportDecisionItem => {
   const taskMatchIndex = buildTimeDoctorTaskMatchIndex(
     preview.tasksSnapshot,
     preview.assignmentsSnapshot,
-    preview.groupsSnapshot
+    preview.groupsSnapshot,
+    preview.resourcesSnapshot
   );
   const targetCandidates = buildTaskMatchCandidatesForResource({
     sourceTaskName: decision.sourceTaskName,
@@ -2115,6 +2525,7 @@ export const recomputeTimeDoctorDecisionForResource = ({
     tasks: preview.tasksSnapshot,
     assignments: preview.assignmentsSnapshot,
     groups: preview.groupsSnapshot,
+    resources: preview.resourcesSnapshot,
     taskMatchIndex,
   });
   const selectedTargetExists =
@@ -2496,6 +2907,16 @@ export const buildTimeDoctorImportPreview = ({
     provenance: fact.provenance?.map(source => ({ ...source })),
   }));
   const groupsSnapshot = groups.map(group => ({ ...group }));
+  const resourcesSnapshot = resources.map(resource => ({
+    ...resource,
+    aliases: resource.aliases ? [...resource.aliases] : undefined,
+  }));
+  const taskMatchIndex = buildTimeDoctorTaskMatchIndex(
+    tasksSnapshot,
+    assignmentsSnapshot,
+    groupsSnapshot,
+    resourcesSnapshot
+  );
   const preview = createEmptyPreview({
     fileName,
     sourceHash,
@@ -2505,6 +2926,8 @@ export const buildTimeDoctorImportPreview = ({
     assignmentsSnapshot,
     administrativeWorkloadFactsSnapshot,
     groupsSnapshot,
+    resourcesSnapshot,
+    taskPassportsSnapshot: {},
   });
 
   const rows = parseCsvText(csvText);
@@ -2723,7 +3146,6 @@ export const buildTimeDoctorImportPreview = ({
 
   const tasksById = new Map(tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(groupsSnapshot.map(group => [group.id, group]));
-  const taskMatchIndex = buildTimeDoctorTaskMatchIndex(tasksSnapshot, assignmentsSnapshot, groupsSnapshot);
   const assignmentByKey = buildAssignmentMap(assignmentsSnapshot);
   const decisions: TimeDoctorImportDecisionItem[] = [];
   let decisionIndex = 0;
@@ -2742,6 +3164,7 @@ export const buildTimeDoctorImportPreview = ({
           tasks: tasksSnapshot,
           assignments: assignmentsSnapshot,
           groups: groupsSnapshot,
+          resources: resourcesSnapshot,
           taskMatchIndex,
         });
     grouped.sourceRows
@@ -2837,5 +3260,6 @@ export const buildTimeDoctorImportPreview = ({
     decisions,
     blocked,
     newResources: newResourcesWithMatches,
+    taskPassportsSnapshot: collectTimeDoctorTaskPassports(decisions, taskMatchIndex),
   };
 };

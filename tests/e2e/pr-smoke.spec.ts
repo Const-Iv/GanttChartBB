@@ -2671,7 +2671,9 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
 
     const unresolvedDetails = await expandTimeDoctorDecisionRow(page, "9.9.9 Новая проверка");
     const unresolvedCard = unresolvedDetails.locator('[data-time-doctor-review-blocking]').first();
-    await unresolvedCard.getByRole("combobox").first().selectOption("");
+    const unresolvedPicker = unresolvedCard.getByRole("combobox", { name: "Склеить с задачей" });
+    await unresolvedPicker.click();
+    await unresolvedCard.getByRole("option", { name: "Выберите действие", exact: true }).click();
     const blockingCard = page.locator('[data-time-doctor-review-blocking="true"]').first();
     const blockingBanner = page.getByTestId("time-doctor-review-blocking-banner");
     const summaryHeader = page.getByTestId("time-doctor-effect-summary-header");
@@ -2695,7 +2697,8 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     expect(cancelBox).not.toBeNull();
     expect((blockerBox?.x ?? 0) + (blockerBox?.width ?? 0)).toBeLessThanOrEqual(cancelBox?.x ?? 0);
 
-    await blockingCard.getByRole("combobox").first().selectOption("__create_new_task__");
+    await blockingCard.getByRole("combobox").first().click();
+    await blockingCard.getByRole("option", { name: "Создать новую задачу", exact: true }).click();
     await expect(blockingBanner).toBeHidden();
     await expect(confirmButton).toBeEnabled();
     await confirmButton.click();
@@ -2720,6 +2723,337 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     expect(persistedDateOnlyTask?.segments?.map(segment => formatPersistedDateKey(segment.startDate))).toEqual([
       "2026-07-28",
     ]);
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: time doctor target candidates show passports and fail-close stale targets", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+  await page.setViewportSize({ width: 1353, height: 1000 });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    if (!workspace.projectId) throw new Error("QA projectId is required for Time Doctor target candidate smoke.");
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor target candidate smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loaded = await request.get(stateUrl);
+    expect(loaded.ok()).toBe(true);
+    const payload = (await loaded.json()) as { state?: Record<string, unknown>; viewState?: unknown };
+    const groupId = "qa-td-passport-group";
+    const sourceResourceId = "qa-td-passport-source";
+    const otherResourceId = "qa-td-passport-other";
+    const targetTaskId = "qa-td-passport-target-a";
+    const makeTask = ({
+      id,
+      name,
+      startDate,
+      status,
+      parentId,
+      isParent,
+      level,
+      order,
+      assignedResources = [],
+    }: {
+      id: string;
+      name: string;
+      startDate: string;
+      status: "todo" | "in-progress" | "done";
+      parentId: string | null;
+      isParent: boolean;
+      level: number;
+      order: number;
+      assignedResources?: string[];
+    }) => ({
+      id,
+      name,
+      startDate,
+      duration: 1,
+      dependencies: [],
+      status,
+      groupId,
+      parentId,
+      isParent,
+      isMilestone: false,
+      isCollapsed: false,
+      level,
+      order,
+      taskTypeId: null,
+      work: 1,
+      assignedResources,
+      constraintType: "ASAP",
+      constraintDate: null,
+      progress: status === "done" ? 100 : status === "in-progress" ? 50 : 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+      manualWorkingDates: [],
+      segments: [{ id: `${id}-segment`, startDate, duration: 1, status }],
+    });
+    const tasksData = [
+      makeTask({
+        id: "qa-td-passport-epic-a",
+        name: "Epic A",
+        startDate: "2026-08-18T00:00:00.000Z",
+        status: "todo",
+        parentId: null,
+        isParent: true,
+        level: 0,
+        order: 0,
+      }),
+      makeTask({
+        id: targetTaskId,
+        name: "админ",
+        startDate: "2026-08-18T00:00:00.000Z",
+        status: "todo",
+        parentId: "qa-td-passport-epic-a",
+        isParent: false,
+        level: 1,
+        order: 1,
+        assignedResources: [sourceResourceId],
+      }),
+      makeTask({
+        id: "qa-td-passport-epic-b",
+        name: "Epic B",
+        startDate: "2026-08-24T00:00:00.000Z",
+        status: "in-progress",
+        parentId: null,
+        isParent: true,
+        level: 0,
+        order: 2,
+      }),
+      makeTask({
+        id: "qa-td-passport-target-b",
+        name: "админ",
+        startDate: "2026-08-24T00:00:00.000Z",
+        status: "done",
+        parentId: "qa-td-passport-epic-b",
+        isParent: false,
+        level: 1,
+        order: 3,
+        assignedResources: [sourceResourceId, otherResourceId],
+      }),
+      makeTask({
+        id: "qa-td-passport-epic-c",
+        name: "Epic C",
+        startDate: "2026-08-20T00:00:00.000Z",
+        status: "todo",
+        parentId: null,
+        isParent: true,
+        level: 0,
+        order: 4,
+      }),
+      makeTask({
+        id: "qa-td-passport-target-c",
+        name: "админ",
+        startDate: "2026-08-20T00:00:00.000Z",
+        status: "in-progress",
+        parentId: "qa-td-passport-epic-c",
+        isParent: false,
+        level: 1,
+        order: 5,
+        assignedResources: [otherResourceId],
+      }),
+    ];
+    const resources = [
+      {
+        id: sourceResourceId,
+        firstName: "Полина",
+        lastName: "Ефремова",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#FFD200",
+        maxUnits: 40,
+        hourlyRate: 10,
+        isActive: true,
+      },
+      {
+        id: otherResourceId,
+        firstName: "Ирина",
+        lastName: "Иванова",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#2563EB",
+        maxUnits: 40,
+        hourlyRate: 12,
+        isActive: true,
+      },
+    ];
+    const assignments = [
+      { taskId: targetTaskId, resourceId: sourceResourceId, units: 100, actualHours: 0, actualDaily: {} },
+      {
+        taskId: "qa-td-passport-target-b",
+        resourceId: sourceResourceId,
+        units: 50,
+        actualHours: 0,
+        actualDaily: {},
+      },
+      {
+        taskId: "qa-td-passport-target-b",
+        resourceId: otherResourceId,
+        units: 50,
+        actualHours: 0,
+        actualDaily: {},
+      },
+      {
+        taskId: "qa-td-passport-target-c",
+        resourceId: otherResourceId,
+        units: 100,
+        actualHours: 0,
+        actualDaily: {},
+      },
+    ];
+    const saved = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...(payload.state ?? {}),
+          projectStartDate: "2026-08-18T00:00:00.000Z",
+          groups: [{ id: groupId, name: "Админка", color: "#FFD200", isCollapsed: false, order: 0 }],
+          resources,
+          resourceLoads: resources.map(resource => ({
+            id: `qa-td-passport-load-${resource.id}`,
+            resourceId: resource.id,
+            effectiveDate: "2026-08-18T00:00:00.000Z",
+            maxUnits: 40,
+          })),
+          resourceCalendars: resources.map(resource => ({
+            resourceId: resource.id,
+            workingDays: [1, 2, 3, 4, 5],
+            workingHoursPerDay: 8,
+            exceptions: [],
+          })),
+          taskTypes: [{ id: "qa-td-passport-type", name: "админ", preferredRoleIds: [] }],
+          tasksData,
+          assignments,
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},админ,Полина Ефремова,2026-08-21,1:00`,
+      `${workspace.projectName},Новая работа,Полина Ефремова,2026-08-21,0:30`,
+      `${workspace.projectName},Задача нового сотрудника,Новый Сотрудник,2026-08-21,0:15`,
+    ].join("\n");
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-target-passports.csv", csvText);
+
+    const importHeading = page.getByRole("heading", { name: "Импорт Time Doctor" });
+    await expect(importHeading).toBeVisible();
+    const targetDetails = await expandTimeDoctorDecisionRow(page, "админ");
+    const targetCard = targetDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    const otherDetails = await expandTimeDoctorDecisionRow(page, "Новая работа");
+    const otherCard = otherDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    const picker = targetCard.getByRole("combobox", { name: "Склеить с задачей" });
+    await expect(picker).toBeVisible();
+    await picker.focus();
+    await picker.press("Enter");
+    const listbox = targetCard.getByRole("listbox", { name: "Кандидаты для склейки" });
+    await expect(listbox).toBeVisible();
+    await expect(listbox.getByText("В текущем контексте", { exact: true })).toBeVisible();
+    await expect(listbox.getByText("Другие задачи проекта", { exact: true })).toBeVisible();
+    await expect(listbox.getByText("Из каталога", { exact: true })).toBeVisible();
+    await expect(listbox.getByRole("option").filter({ hasText: "Админка → Epic A" })).toContainText(
+      "Полина Ефремова"
+    );
+    await expect(listbox.getByRole("option").filter({ hasText: "Админка → Epic B" })).toContainText(
+      "Завершена"
+    );
+    await expect(listbox.getByRole("option").filter({ hasText: "Админка → Epic C" })).toContainText(
+      "Ирина Иванова"
+    );
+    await expect(listbox.getByRole("option").filter({ hasText: "админ" }).last()).toContainText("Ручной поиск");
+    await picker.press("Escape");
+    await expect(listbox).toBeHidden();
+    await expect(picker).toBeFocused();
+
+    await picker.press("Enter");
+    await picker.press("Home");
+    await picker.press("Enter");
+    await expect(picker).toHaveText(/Выберите действие/);
+    await picker.press("Enter");
+    const epicAOptionLabels = await listbox.getByRole("option").allTextContents();
+    const epicAOptionIndex = epicAOptionLabels.findIndex(label => label.includes("Админка → Epic A"));
+    expect(epicAOptionIndex).toBeGreaterThan(0);
+    await picker.press("Home");
+    for (let optionIndex = 0; optionIndex < epicAOptionIndex; optionIndex += 1) {
+      await picker.press("ArrowDown");
+    }
+    await picker.press("Enter");
+    await expect(picker).toBeFocused();
+    const selectedSummary = targetCard.locator('[data-testid^="time-doctor-selected-target-"]');
+    await expect(selectedSummary).toContainText("Выбрано: админ");
+    await expect(selectedSummary).toContainText("Админка → Epic A");
+    await expect(selectedSummary).toContainText("Полина Ефремова · 18.08.2026 · К выполнению");
+    await expect(selectedSummary).toContainText("Точное название");
+    const taskSearch = targetCard.getByLabel("Поиск или название задачи");
+    await taskSearch.fill("Epic");
+    await expect(selectedSummary).toContainText("Выбрано: админ");
+    await expect(picker).toHaveText(/админ/);
+    await taskSearch.fill("админ");
+    await expect(selectedSummary).toContainText("Выбрано: админ");
+
+    await picker.press("Enter");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(listbox).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(await listbox.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await picker.press("Tab");
+    await expect(listbox).toBeHidden();
+    await page.setViewportSize({ width: 1353, height: 1000 });
+
+    await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+    await expect(page.getByText(/Сверка сотрудников \(1\)/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Гант", exact: true }).evaluate(element =>
+      (element as HTMLButtonElement).click()
+    );
+    const targetRow = page.locator(`[data-task-row-id='${targetTaskId}']`);
+    const taskNameTrigger = targetRow.locator('[data-gantt-task-name-trigger="true"]');
+    await expect(taskNameTrigger).toBeVisible();
+    await taskNameTrigger.evaluate(element => (element as HTMLButtonElement).click());
+    const taskNameEditor = targetRow.locator('[data-gantt-task-name-editor="true"]');
+    await expect(taskNameEditor).toBeVisible();
+    await taskNameEditor.fill("админ изменен", { force: true });
+    await taskNameEditor.evaluate(element => (element as HTMLInputElement).blur());
+
+    const staffRecovery = page.getByTestId("time-doctor-target-drift-recovery");
+    await expect(staffRecovery).toContainText("Задача была изменена или удалена");
+    await expect(staffRecovery.getByRole("button", { name: "Обновить кандидатов" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Подтвердить сотрудников" })).toBeDisabled();
+    await page.getByRole("button", { name: "Назад" }).click();
+
+    const staleTargetDetails = await expandTimeDoctorDecisionRow(page, "админ");
+    const staleTargetCard = staleTargetDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    const driftAlert = staleTargetCard.locator('[data-testid^="time-doctor-target-drift-"]');
+    await expect(driftAlert).toContainText("Задача была изменена или удалена");
+    const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
+    await expect(confirmButton).toBeDisabled();
+    await expect(page.getByTestId("time-doctor-target-drift-blocking-banner")).toBeVisible();
+    await driftAlert.getByRole("button", { name: "Обновить кандидатов" }).click();
+
+    await expect(driftAlert).toBeHidden();
+    await expect(picker).toHaveText("Выберите действие");
+    await expect(selectedSummary).toBeHidden();
+    await expect(staleTargetCard.getByLabel("Поиск или название задачи")).toHaveValue("админ");
+    const refreshedOtherDetails = await expandTimeDoctorDecisionRow(page, "Новая работа");
+    const refreshedOtherCard = refreshedOtherDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    await expect(refreshedOtherCard.getByLabel("Поиск или название задачи")).toHaveValue("Новая работа");
+    await expect(refreshedOtherCard.getByRole("combobox", { name: "Склеить с задачей" })).toHaveText(
+      "Создать новую задачу"
+    );
+    await expect(page.getByTestId("time-doctor-import-file-name")).toHaveText("Файл: td-target-passports.csv");
+    await expect(confirmButton).toBeDisabled();
+    await page.getByRole("button", { name: "Отменить" }).click();
+    await expect(importHeading).toBeHidden();
   });
 
   expect(runtimeErrors).toEqual([]);
@@ -3170,9 +3504,16 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
     const daryaDetails = await expandTimeDoctorDecisionRow(page, "Админ ручной");
     const daryaCard = daryaDetails.locator('[data-time-doctor-review-blocking]').first();
     await daryaCard.getByLabel("Поиск или название задачи").fill("Админ");
-    const targetSelect = daryaCard.getByRole("combobox").first();
-    await targetSelect.selectOption("qa-admin-task");
-    await expect(targetSelect).toHaveValue("qa-admin-task");
+    const targetPicker = daryaCard.getByRole("combobox", { name: "Склеить с задачей" });
+    await targetPicker.click();
+    const targetOption = daryaCard
+      .getByRole("listbox", { name: "Кандидаты для склейки" })
+      .getByRole("option")
+      .filter({ hasText: "Админ" })
+      .first();
+    await expect(targetOption).toBeVisible();
+    await targetOption.click();
+    await expect(targetPicker).toHaveText(/Админ/);
     const completeTaskCheckbox = daryaCard.getByLabel("Завершить задачу");
     await completeTaskCheckbox.check();
     await expect(completeTaskCheckbox).toBeChecked();
@@ -3444,13 +3785,16 @@ test("PR smoke: time doctor can create a task from catalog search", async ({ pag
     await expect(unifiedTaskInput).toHaveCount(1);
     await expect(unifiedTaskInput).toHaveValue("External catalog work");
     await unifiedTaskInput.fill("1 минуты");
-    await expect(page.getByRole("combobox").filter({ has: page.locator('option[value="__create_new_task__"]') })).toHaveValue(
-      "__create_new_task__"
-    );
-    await page.getByRole("button", { name: "Монтаж 1 минуты видео" }).click();
-    await expect(page.getByRole("combobox").filter({ has: page.locator('option[value="__create_new_task__"]') })).toHaveValue(
-      "catalog-task-type:qa-type-video-edit"
-    );
+    const targetPicker = page.getByRole("combobox", { name: "Склеить с задачей" });
+    await expect(targetPicker).toHaveText(/Создать новую задачу/);
+    await targetPicker.click();
+    const catalogOption = page
+      .getByRole("listbox", { name: "Кандидаты для склейки" })
+      .getByRole("option")
+      .filter({ hasText: "Монтаж 1 минуты видео" });
+    await expect(catalogOption).toBeVisible();
+    await catalogOption.click();
+    await expect(targetPicker).toHaveText(/Монтаж 1 минуты видео/);
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
@@ -3694,7 +4038,9 @@ test("PR smoke: personal Time Doctor token connects and loads a valid create-new
     const cancelButton = footer.getByRole("button", { name: "Отменить" });
     await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
     const tokenImportDetails = await expandTimeDoctorDecisionRow(page, "3.3 Проверка видео");
-    await expect(tokenImportDetails.getByRole("combobox", { name: "Склеить с задачей" })).toHaveValue("__create_new_task__");
+    await expect(tokenImportDetails.getByRole("combobox", { name: "Склеить с задачей" })).toHaveText(
+      "Создать новую задачу"
+    );
     await expect(footerWarning).not.toContainText(
       "Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку."
     );

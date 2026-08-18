@@ -5,6 +5,7 @@ import {
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorTargetDriftMap,
   buildTimeDoctorMaterializationPlan,
   buildTimeDoctorNewTargetAggregates,
   buildTimeDoctorTaskSearchIndex,
@@ -16,6 +17,7 @@ import {
   getNextTimeDoctorImportStep,
   hasBlockingTimeDoctorReviewDecisions,
   recomputeTimeDoctorDecisionForResource,
+  refreshTimeDoctorTargetCandidates,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
 } from "@/lib/import/timeDoctorImportPlanner";
@@ -2142,6 +2144,8 @@ describe("timeDoctorImportPlanner", () => {
       tasksSnapshot: [task],
       assignmentsSnapshot: [createAssignment({ taskId: "t-seq", resourceId: "r-1", actualHours: 0, actualDaily: {} })],
       groupsSnapshot: [baseGroup],
+      resourcesSnapshot: [createResource({ id: "r-1" })],
+      taskPassportsSnapshot: {},
     };
 
     const assessments = buildTimeDoctorDecisionAssessments({ preview });
@@ -2318,6 +2322,8 @@ describe("timeDoctorImportPlanner", () => {
         }),
       ],
       groupsSnapshot: [baseGroup],
+      resourcesSnapshot: [createResource({ id: "r-1" })],
+      taskPassportsSnapshot: {},
     };
 
     const completed = deriveTimeDoctorCompletedConflicts(
@@ -2405,6 +2411,260 @@ describe("timeDoctorImportPlanner", () => {
       preview,
     });
     expect(persistedSelectionResults.map(candidate => candidate.id)).toContain("t-bb6");
+  });
+
+  it("добавляет к одинаковым кандидатам паспорт с group, epic, assignee, dates, status и причиной совпадения", () => {
+    const epicA = createTask({
+      id: "epic-a",
+      name: "Epic A",
+      isParent: true,
+      assignedResources: [],
+    });
+    const epicB = createTask({
+      id: "epic-b",
+      name: "Epic B",
+      isParent: true,
+      order: 1,
+      assignedResources: [],
+    });
+    const first = createTask({
+      id: "same-a",
+      name: "Админ",
+      parentId: epicA.id,
+      assignedResources: ["r-1"],
+      startDate: new Date("2026-03-02T00:00:00.000Z"),
+      duration: 2,
+    });
+    const second = createTask({
+      id: "same-b",
+      name: "Админ",
+      parentId: epicB.id,
+      assignedResources: ["r-2"],
+      startDate: new Date("2026-03-09T00:00:00.000Z"),
+      duration: 1,
+      status: "in-progress",
+    });
+    const resources = [
+      createResource({ id: "r-1", firstName: "Наталья", lastName: "Лаврик" }),
+      createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Админ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-passport.csv",
+      tasks: [epicA, epicB, first, second],
+      assignments: [
+        createAssignment({ taskId: first.id, resourceId: "r-1" }),
+        createAssignment({ taskId: second.id, resourceId: "r-2" }),
+      ],
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const candidates = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "Админ",
+      preview,
+    });
+
+    expect(candidates.find(candidate => candidate.id === first.id)).toMatchObject({
+      scope: "resource",
+      matchEvidence: "literal",
+      passport: {
+        taskId: first.id,
+        taskName: "Админ",
+        groupName: "Курс 1",
+        epicId: epicA.id,
+        epicName: "Epic A",
+        assigneeIds: ["r-1"],
+        assigneeNames: ["Наталья Лаврик"],
+        startDateKey: "2026-03-02",
+        endDateKey: "2026-03-03",
+        status: "todo",
+      },
+    });
+    expect(candidates.find(candidate => candidate.id === second.id)).toMatchObject({
+      scope: "project",
+      matchEvidence: "literal",
+      passport: {
+        epicId: epicB.id,
+        epicName: "Epic B",
+        assigneeIds: ["r-2"],
+        assigneeNames: ["Ирина Иванова"],
+        startDateKey: "2026-03-09",
+        endDateKey: "2026-03-09",
+        status: "in-progress",
+      },
+    });
+  });
+
+  it("определяет changed и missing live target по snapshot-паспорту", () => {
+    const epic = createTask({ id: "epic-live", name: "Epic Live", isParent: true, assignedResources: [] });
+    const target = createTask({
+      id: "target-live",
+      name: "Админ",
+      parentId: epic.id,
+      startDate: new Date("2026-03-06T00:00:00.000Z"),
+      duration: 3,
+    });
+    const resource = createResource({ id: "r-1" });
+    const assignments = [createAssignment({ taskId: target.id, resourceId: resource.id })];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Админ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-live-drift.csv",
+      tasks: [epic, target],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview,
+        tasks: [epic, target],
+        assignments,
+        groups: [baseGroup],
+        resources: [resource],
+      }).size
+    ).toBe(0);
+
+    const changed = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: [epic, { ...target, status: "done" }],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+    }).get(preview.decisions[0].id);
+    expect(changed).toMatchObject({ kind: "changed", targetTaskId: target.id });
+    expect(changed?.changedFields).toContain("status");
+
+    const changedWorkingDates = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: [
+        epic,
+        {
+          ...target,
+          breakDates: ["2026-03-09"],
+          manualWorkingDates: ["2026-03-07"],
+        },
+      ],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+    }).get(preview.decisions[0].id);
+    expect(changedWorkingDates?.changedFields).toContain("workingDateKeys");
+
+    const changedActual = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: [epic, target],
+      assignments: [{ ...assignments[0], actualHours: 2, actualDaily: { "2026-03-02": 2 } }],
+      groups: [baseGroup],
+      resources: [resource],
+    }).get(preview.decisions[0].id);
+    expect(changedActual?.changedFields).toContain("assignmentActualFingerprints");
+
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview,
+        tasks: [epic],
+        assignments: [],
+        groups: [baseGroup],
+        resources: [resource],
+      }).get(preview.decisions[0].id)
+    ).toMatchObject({ kind: "missing", targetTaskId: target.id });
+
+    const invalidSnapshot = {
+      ...preview,
+      taskPassportsSnapshot: {},
+    };
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview: invalidSnapshot,
+        tasks: [epic, target],
+        assignments,
+        groups: [baseGroup],
+        resources: [resource],
+      }).get(preview.decisions[0].id)
+    ).toMatchObject({ kind: "invalid-snapshot", expectedPassport: null });
+  });
+
+  it("refresh сбрасывает только stale target и сохраняет CSV и остальные ручные решения", () => {
+    const firstTarget = createTask({ id: "target-first", name: "Первая", assignedResources: ["r-1"] });
+    const secondTarget = createTask({ id: "target-second", name: "Вторая", assignedResources: ["r-1"], order: 1 });
+    const resource = createResource({ id: "r-1" });
+    const assignments = [
+      createAssignment({ taskId: firstTarget.id, resourceId: resource.id }),
+      createAssignment({ taskId: secondTarget.id, resourceId: resource.id }),
+    ];
+    const built = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Первая", "Наталья Лаврик", "2026-03-02", "1:00"],
+        [PROJECT_NAME, "Вторая", "Наталья Лаврик", "2026-03-03", "2:00"],
+      ]),
+      fileName: "td-refresh.csv",
+      tasks: [firstTarget, secondTarget],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const firstDecision = built.decisions.find(decision => decision.selectedTargetTaskId === firstTarget.id)!;
+    const secondDecision = built.decisions.find(decision => decision.selectedTargetTaskId === secondTarget.id)!;
+    const preview = {
+      ...built,
+      decisions: built.decisions.map(decision =>
+        decision.id === firstDecision.id
+          ? { ...decision, include: false, newTaskName: "Сохранённое имя", completionAction: "mark-done" as const }
+          : decision.id === secondDecision.id
+            ? { ...decision, collisionPolicy: "sum" as const }
+            : decision
+      ),
+    };
+    const liveTasks = [{ ...firstTarget, status: "done" as const }, secondTarget];
+    const staleDecisionIds = new Set(
+      buildTimeDoctorTargetDriftMap({
+        preview,
+        tasks: liveTasks,
+        assignments,
+        groups: [baseGroup],
+        resources: [resource],
+      }).keys()
+    );
+
+    const refreshed = refreshTimeDoctorTargetCandidates({
+      preview,
+      tasks: liveTasks,
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+      staleDecisionIds,
+    });
+    const refreshedFirst = refreshed.decisions.find(decision => decision.id === firstDecision.id)!;
+    const refreshedSecond = refreshed.decisions.find(decision => decision.id === secondDecision.id)!;
+
+    expect(refreshed.rawCsvText).toBe(preview.rawCsvText);
+    expect(refreshed.fileName).toBe(preview.fileName);
+    expect(refreshed.administrativeWorkloadFactsSnapshot).toBe(preview.administrativeWorkloadFactsSnapshot);
+    expect(refreshedFirst).toMatchObject({
+      include: false,
+      newTaskName: "Сохранённое имя",
+      completionAction: "mark-done",
+      selectedTargetTaskId: null,
+      createNewTaskConfirmed: false,
+      collisionPolicy: null,
+    });
+    expect(refreshedFirst.targetCandidates.map(candidate => candidate.id)).toContain(firstTarget.id);
+    expect(refreshedSecond).toMatchObject({
+      selectedTargetTaskId: secondTarget.id,
+      collisionPolicy: "sum",
+    });
   });
 
   it("показывает project-wide точный target после временного выбора создания новой задачи", () => {

@@ -70,6 +70,8 @@ const createPreview = (decisions: TimeDoctorImportDecisionItem[]): TimeDoctorImp
   tasksSnapshot: [],
   assignmentsSnapshot: [],
   groupsSnapshot: [{ id: "group-1", name: "Импорт", color: "#000", isCollapsed: false, order: 0 }],
+  resourcesSnapshot: [],
+  taskPassportsSnapshot: {},
 });
 
 describe("buildTimeDoctorProgressForecast", () => {
