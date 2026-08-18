@@ -47,6 +47,7 @@ const makeManifest = () => ({
   target: {
     gitSha: "a".repeat(40),
     backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+    backendImageId: `sha256:${"9".repeat(64)}`,
     backendArchiveSha256: "b".repeat(64),
     frontendTreeSha256: "c".repeat(64),
   },
@@ -79,17 +80,47 @@ const makeManifest = () => ({
   retention: { class: "prepared", protectedUntil: null, manualHold: false },
 });
 
+const makeTargetInventory = (
+  manifest = makeManifest(),
+  overrides: Record<string, unknown> = {},
+) => makeInventory({
+  currentReleaseId: manifest.releaseId,
+  gitSha: manifest.target.gitSha,
+  backendImageRef: manifest.target.backendImageRef,
+  backendImageId: manifest.target.backendImageId,
+  backendRevision: manifest.target.gitSha,
+  frontendPath: `frontend/${manifest.releaseId}`,
+  frontendTreeSha256: manifest.target.frontendTreeSha256,
+  ...overrides,
+});
+
+const makeReturnEvidence = (
+  manifest = makeManifest(),
+  current = makeInventory(),
+) => ({
+  schemaVersion: "gantt-bb-code-return-evidence/v1",
+  releaseId: manifest.releaseId,
+  direction: "to-previous",
+  mode: "code-only",
+  result: "rolled_back",
+  receiptSha256: "6".repeat(64),
+  databaseSha256: current.databaseSha256,
+  databaseManifestSha256: current.databaseManifestSha256,
+  appliedMigrationsSha256: current.appliedMigrationsSha256,
+});
+
 const createAdapter = (options: {
   inventory?: ReturnType<typeof makeInventory>;
   readBack?: ReturnType<typeof makeInventory>;
   failReadBack?: boolean;
   recoveryVerified?: boolean;
   stoppedInventory?: ReturnType<typeof makeInventory>;
+  initialState?: string;
 } = {}) => {
   const events: string[] = [];
   const receipts: unknown[] = [];
   let inventory = options.inventory ?? makeInventory();
-  let state = "prepared";
+  let state = options.initialState ?? "prepared";
   const manifest = makeManifest();
   let inspectCount = 0;
   const adapter = {
@@ -359,6 +390,7 @@ describe("release-agent orchestration", () => {
       target: {
         gitSha: "a".repeat(40),
         backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"9".repeat(64)}`,
         backendArchiveSha256: "b".repeat(64),
         frontendTreeSha256: "c".repeat(64),
         publicBuildEnvSha256: null,
@@ -385,6 +417,7 @@ describe("release-agent orchestration", () => {
         target: {
           gitSha: "a".repeat(40),
           backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+          backendImageId: `sha256:${"9".repeat(64)}`,
           backendArchiveSha256: "b".repeat(64),
           frontendTreeSha256: "c".repeat(64),
           publicBuildEnvSha256: null,
@@ -403,6 +436,7 @@ describe("release-agent orchestration", () => {
         target: {
           gitSha: "a".repeat(40),
           backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+          backendImageId: `sha256:${"9".repeat(64)}`,
           backendArchiveSha256: "b".repeat(64),
           frontendTreeSha256: "c".repeat(64),
           publicBuildEnvSha256: null,
@@ -433,6 +467,7 @@ describe("release-agent orchestration", () => {
         target: {
           gitSha: "a".repeat(40),
           backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+          backendImageId: `sha256:${"9".repeat(64)}`,
           backendArchiveSha256: "b".repeat(64),
           frontendTreeSha256: "c".repeat(64),
           publicBuildEnvSha256: null,
@@ -446,7 +481,8 @@ describe("release-agent orchestration", () => {
     const manifest = makeManifest();
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory({ databaseSha256: "9".repeat(64) }),
+      current: makeTargetInventory(manifest, { databaseSha256: "9".repeat(64) }),
+      state: "stable",
       mode: "full",
       now: new Date("2026-08-18T12:10:01.000Z"),
     });
@@ -462,7 +498,8 @@ describe("release-agent orchestration", () => {
     );
     const laterPreview = createReleasePreview({
       manifest,
-      current: makeInventory({ databaseSha256: "9".repeat(64) }),
+      current: makeTargetInventory(manifest, { databaseSha256: "9".repeat(64) }),
+      state: "stable",
       mode: "full",
       now: new Date("2026-08-18T12:20:01.000Z"),
     });
@@ -471,11 +508,12 @@ describe("release-agent orchestration", () => {
   });
 
   it("executes code-only rollback without DB mutation and proves DB invariance", () => {
-    const adapter = createAdapter();
     const manifest = makeManifest();
+    const adapter = createAdapter({ inventory: makeTargetInventory(manifest), initialState: "stable" });
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory(),
+      current: makeTargetInventory(manifest),
+      state: "stable",
       mode: "code-only",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -507,12 +545,235 @@ describe("release-agent orchestration", () => {
     expect(adapter.events.some((event) => event.startsWith("db:"))).toBe(false);
   });
 
-  it("requires exact full confirmation and performs quarantine before DB swap", () => {
-    const adapter = createAdapter({ inventory: makeInventory({ databaseSha256: "9".repeat(64) }) });
+  it("round-trips stable target to previous and back to stable target without DB mutation", () => {
     const manifest = makeManifest();
+    manifest.target.backendImageId = `sha256:${"9".repeat(64)}`;
+    const unchangedDatabase = {
+      databaseSha256: "8".repeat(64),
+      databaseManifestSha256: "7".repeat(64),
+      appliedMigrationsSha256: manifest.database.appliedMigrationsSha256,
+    };
+    const targetRuntime = makeInventory({
+      ...unchangedDatabase,
+      currentReleaseId: manifest.releaseId,
+      gitSha: manifest.target.gitSha,
+      backendImageRef: manifest.target.backendImageRef,
+      backendImageId: manifest.target.backendImageId,
+      backendRevision: manifest.target.gitSha,
+      frontendPath: `frontend/${manifest.releaseId}`,
+      frontendTreeSha256: manifest.target.frontendTreeSha256,
+    });
+    let current = targetRuntime;
+    let state = "stable";
+    const events: string[] = [];
+    const adapter = {
+      acquireLock: () => ({ operationId: "round-trip" }),
+      releaseLock: () => events.push("lock:release"),
+      inspectRuntime: () => current,
+      getState: () => state,
+      transitionState: ({ to }: { to: string }) => {
+        state = to;
+        events.push(`state:${to}`);
+      },
+      ensureRollbackTarget: () => ({ verified: true }),
+      enableMaintenance: () => events.push("maintenance:on"),
+      stopBackend: () => events.push("backend:stop"),
+      activateBackend: ({ imageRef, imageId, revision }: {
+        imageRef: string;
+        imageId: string;
+        revision: string;
+      }) => {
+        current = { ...current, gitSha: revision, backendImageRef: imageRef, backendImageId: imageId, backendRevision: revision };
+      },
+      switchFrontend: ({ releaseId: nextReleaseId, frontendPath, frontendTreeSha256 }: {
+        releaseId: string;
+        frontendPath: string;
+        frontendTreeSha256: string;
+      }) => {
+        current = { ...current, currentReleaseId: nextReleaseId, frontendPath, frontendTreeSha256 };
+      },
+      readBack: () => ({ ...current, healthStatus: "ok" }),
+      disableMaintenance: () => events.push("maintenance:off"),
+      writeReceipt: () => events.push("receipt:write"),
+      recoverCurrent: () => ({ verified: true }),
+    };
+
+    const rollbackPreview = createReleasePreview({
+      manifest,
+      current,
+      state,
+      mode: "code-only",
+      now: new Date("2026-08-18T12:05:00.000Z"),
+    });
+    expect(rollbackPreview.direction).toBe("to-previous");
+    expect(executeRollback({ adapter, manifest, preview: rollbackPreview, confirm: rollbackPreview.confirmation }).status)
+      .toBe("rolled_back");
+    expect(state).toBe("rolled_back");
+
+    const returnPreview = createReleasePreview({
+      manifest,
+      current,
+      state,
+      mode: "code-only",
+      returnEvidence: makeReturnEvidence(manifest, current),
+      now: new Date("2026-08-18T12:06:00.000Z"),
+    });
+    expect(returnPreview.direction).toBe("to-target");
+    expect(returnPreview.confirmation).toBe(
+      `code-return:${manifest.releaseId}:${returnPreview.previewSha256}`,
+    );
+    expect(executeRollback({ adapter, manifest, preview: returnPreview, confirm: returnPreview.confirmation }).status)
+      .toBe("stable");
+    expect(state).toBe("stable");
+    expect(current).toMatchObject(targetRuntime);
+    expect(current).toMatchObject(unchangedDatabase);
+    expect(events.some((event) => event.startsWith("db:"))).toBe(false);
+  });
+
+  it("blocks return before mutation for legacy manifests, invalid state/runtime pairs, and full mode", () => {
+    const manifest = makeManifest();
+    const previousRuntime = makeInventory();
+    const { backendImageId: removedTargetImageId, ...legacyTarget } = makeManifest().target;
+    const legacyManifest = { ...makeManifest(), target: legacyTarget };
+    expect(removedTargetImageId).toMatch(/^sha256:/);
+
+    expect(() => createReleasePreview({
+      manifest: legacyManifest,
+      current: previousRuntime,
+      state: "rolled_back",
+      mode: "code-only",
+    })).toThrow(/sealed target backend image ID is absent/i);
+    expect(() => createReleasePreview({
+      manifest,
+      current: previousRuntime,
+      state: "rolled_back",
+      mode: "code-only",
+    })).toThrow(/lacks exact prior code-only rollback evidence/i);
+    expect(() => createReleasePreview({
+      manifest,
+      current: previousRuntime,
+      state: "stable",
+      mode: "code-only",
+    })).toThrow(/state\/runtime mismatch/i);
+    expect(() => createReleasePreview({
+      manifest,
+      current: previousRuntime,
+      state: "rolled_back",
+      mode: "full",
+      returnEvidence: makeReturnEvidence(manifest, previousRuntime),
+    })).toThrow(/code-only mode only/i);
+    expect(() => createReleasePreview({
+      manifest: {
+        ...manifest,
+        database: { ...manifest.database, pendingBefore: ["20260818_target_migration"] },
+      },
+      current: previousRuntime,
+      state: "rolled_back",
+      mode: "code-only",
+    })).toThrow(/target-compatible migrations are not proven/i);
+    expect(() => createReleasePreview({
+      manifest,
+      current: { ...previousRuntime, dataVolume: "another-volume" },
+      state: "rolled_back",
+      mode: "code-only",
+      returnEvidence: makeReturnEvidence(manifest, { ...previousRuntime, dataVolume: "another-volume" }),
+    })).toThrow(/state\/runtime mismatch.*dataVolume/i);
+  });
+
+  it("binds return confirmation and execution to the fresh to-target direction and rolled-back state", () => {
+    const manifest = makeManifest();
+    const current = makeInventory();
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory({ databaseSha256: "9".repeat(64) }),
+      current,
+      state: "rolled_back",
+      mode: "code-only",
+      returnEvidence: makeReturnEvidence(manifest, current),
+      now: new Date("2026-08-18T12:06:00.000Z"),
+    });
+    const wrongDirectionConfirmation = createRollbackConfirmation(
+      "code-only",
+      manifest.releaseId,
+      preview.previewSha256,
+      "to-previous",
+    );
+    const adapter = createAdapter({ inventory: current, initialState: "rolled_back" });
+
+    expect(() => executeRollback({
+      adapter,
+      manifest,
+      preview,
+      confirm: wrongDirectionConfirmation,
+    })).toThrow(/confirmation mismatch/i);
+    expect(adapter.events).toEqual([]);
+
+    const driftedPreviewAdapter = createAdapter({ inventory: current, initialState: "rolled_back" });
+    const driftedPreview = {
+      ...preview,
+      target: {
+        ...preview.target,
+        backendImageRef: `ghcr.io/example/backend:${"f".repeat(40)}`,
+      },
+    };
+    expect(() => executeRollback({
+      adapter: driftedPreviewAdapter,
+      manifest,
+      preview: driftedPreview,
+      confirm: preview.confirmation,
+    })).toThrow(/target drifted from the sealed manifest/i);
+    expect(driftedPreviewAdapter.events).toEqual([]);
+
+    const driftedStateAdapter = createAdapter({ inventory: current, initialState: "stable" });
+    expect(() => executeRollback({
+      adapter: driftedStateAdapter,
+      manifest,
+      preview,
+      confirm: preview.confirmation,
+    })).toThrow(/state drift/i);
+    expect(driftedStateAdapter.events).toEqual(["lock:acquire", "runtime:inspect", "lock:release"]);
+  });
+
+  it("never marks a failed target return stable and releases maintenance only after verified recovery", () => {
+    const manifest = makeManifest();
+    const current = makeInventory();
+    const adapter = createAdapter({
+      inventory: current,
+      initialState: "rolled_back",
+      failReadBack: true,
+      recoveryVerified: true,
+    });
+    const preview = createReleasePreview({
+      manifest,
+      current,
+      state: "rolled_back",
+      mode: "code-only",
+      returnEvidence: makeReturnEvidence(manifest, current),
+      now: new Date("2026-08-18T12:06:00.000Z"),
+    });
+
+    expect(() => executeRollback({ adapter, manifest, preview, confirm: preview.confirmation })).toThrow(
+      /health unavailable/i,
+    );
+    expect(adapter.events).toContain("runtime:recover-current");
+    expect(adapter.events).toContain("maintenance:off");
+    expect(adapter.events).toContain("state:rollback_failed");
+    expect(adapter.events).not.toContain("state:stable");
+    expect(adapter.receipts.at(-1)).toMatchObject({
+      direction: "to-target",
+      result: "rollback_failed",
+      recovery: { verified: true },
+      maintenanceHeld: false,
+    });
+  });
+
+  it("requires exact full confirmation and performs quarantine before DB swap", () => {
+    const manifest = makeManifest();
+    const current = makeTargetInventory(manifest, { databaseSha256: "9".repeat(64) });
+    const adapter = createAdapter({ inventory: current, initialState: "stable" });
+    const preview = createReleasePreview({
+      manifest,
+      current,
+      state: "stable",
       mode: "full",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -534,11 +795,13 @@ describe("release-agent orchestration", () => {
   });
 
   it("never reports success when runtime read-back fails", () => {
-    const adapter = createAdapter({ failReadBack: true });
     const manifest = makeManifest();
+    const current = makeTargetInventory(manifest);
+    const adapter = createAdapter({ inventory: current, initialState: "stable", failReadBack: true });
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory(),
+      current,
+      state: "stable",
       mode: "code-only",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -552,13 +815,16 @@ describe("release-agent orchestration", () => {
   });
 
   it("stops on preview drift before rollback state or recovery mutation", () => {
-    const adapter = createAdapter({
-      inventory: makeInventory({ backendImageId: `sha256:${"9".repeat(64)}` }),
-    });
     const manifest = makeManifest();
+    const current = makeTargetInventory(manifest);
+    const adapter = createAdapter({
+      inventory: makeTargetInventory(manifest, { backendImageId: `sha256:${"8".repeat(64)}` }),
+      initialState: "stable",
+    });
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory(),
+      current,
+      state: "stable",
       mode: "code-only",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -570,11 +836,18 @@ describe("release-agent orchestration", () => {
   });
 
   it("keeps maintenance enabled when current-state recovery is unverified", () => {
-    const adapter = createAdapter({ failReadBack: true, recoveryVerified: false });
     const manifest = makeManifest();
+    const current = makeTargetInventory(manifest);
+    const adapter = createAdapter({
+      inventory: current,
+      initialState: "stable",
+      failReadBack: true,
+      recoveryVerified: false,
+    });
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory(),
+      current,
+      state: "stable",
       mode: "code-only",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -591,13 +864,17 @@ describe("release-agent orchestration", () => {
   });
 
   it("aborts when DB drifts between confirmation and stopped-writer evidence", () => {
-    const adapter = createAdapter({
-      stoppedInventory: makeInventory({ databaseSha256: "8".repeat(64) }),
-    });
     const manifest = makeManifest();
+    const current = makeTargetInventory(manifest);
+    const adapter = createAdapter({
+      inventory: current,
+      stoppedInventory: makeTargetInventory(manifest, { databaseSha256: "8".repeat(64) }),
+      initialState: "stable",
+    });
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory(),
+      current,
+      state: "stable",
       mode: "full",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -612,7 +889,9 @@ describe("release-agent orchestration", () => {
   });
 
   it("does not mutate current runtime when full restore candidate preparation fails", () => {
-    const adapter = createAdapter();
+    const manifest = makeManifest();
+    const current = makeTargetInventory(manifest);
+    const adapter = createAdapter({ inventory: current, initialState: "stable" });
     const failingAdapter = {
       ...adapter,
       prepareRestoreCandidate: () => {
@@ -620,10 +899,10 @@ describe("release-agent orchestration", () => {
         throw new Error("candidate drift");
       },
     };
-    const manifest = makeManifest();
     const preview = createReleasePreview({
       manifest,
-      current: makeInventory(),
+      current,
+      state: "stable",
       mode: "full",
       now: new Date("2026-08-18T12:05:00.000Z"),
     });
@@ -708,6 +987,7 @@ describe("release-agent orchestration", () => {
       target: {
         gitSha: "a".repeat(40),
         backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"9".repeat(64)}`,
         backendArchiveSha256: "b".repeat(64),
         frontendTreeSha256: "c".repeat(64),
         publicBuildEnvSha256: null,
@@ -750,6 +1030,7 @@ describe("release-agent orchestration", () => {
       target: {
         gitSha: "a".repeat(40),
         backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"9".repeat(64)}`,
         backendArchiveSha256: "b".repeat(64),
         frontendTreeSha256: "c".repeat(64),
         publicBuildEnvSha256: null,
@@ -781,5 +1062,51 @@ describe("release-agent orchestration", () => {
       "state:failed_recovered",
     ]));
     expect(adapter.events.at(-1)).toBe("lock:release");
+  });
+
+  it("blocks automatic deploy code recovery when manual migrations changed the DB contract", () => {
+    const adapter = createAdapter();
+    const controller = createDeployReleaseController({
+      adapter,
+      now: () => new Date("2026-08-18T12:00:00.000Z"),
+    });
+    controller.prepare({
+      target: {
+        gitSha: "a".repeat(40),
+        backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"9".repeat(64)}`,
+        backendArchiveSha256: "b".repeat(64),
+        frontendTreeSha256: "c".repeat(64),
+        publicBuildEnvSha256: null,
+      },
+    });
+    controller.backendActivated({ imageId: `sha256:${"9".repeat(64)}` });
+    adapter.setInventory(makeTargetInventory(makeManifest(), {
+      appliedMigrationsSha256: "8".repeat(64),
+    }));
+
+    expect(() => controller.recoverAfterFailure({ error: new Error("frontend upload failed") })).toThrow(
+      /DB migrations are incompatible with previous code/i,
+    );
+    expect(adapter.events).not.toContain("backend:stop");
+    expect(adapter.events).not.toContain("backend:activate-target");
+    expect(adapter.events).toContain("state:changed_unverified");
+    expect(adapter.events.at(-1)).toBe("lock:release");
+  });
+
+  it("blocks backend-active resume when runtime image ID differs from the sealed manifest", () => {
+    const manifest = makeManifest();
+    const adapter = createAdapter({
+      inventory: makeTargetInventory(manifest, { backendImageId: `sha256:${"8".repeat(64)}` }),
+      initialState: "backend_active",
+    });
+    const controller = createDeployReleaseController({ adapter });
+
+    expect(() => controller.resume({
+      releaseId: manifest.releaseId,
+      targetSha: manifest.target.gitSha,
+      frontendTreeSha256: manifest.target.frontendTreeSha256,
+    })).toThrow(/backend runtime drifted from the sealed target release/i);
+    expect(adapter.events).toEqual(["lock:acquire", "runtime:inspect", "lock:release"]);
   });
 });

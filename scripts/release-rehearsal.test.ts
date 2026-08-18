@@ -4,10 +4,12 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  RELEASE_SCHEMA_VERSION,
   buildFrontendTreeManifest,
   stageFrontendRelease,
   switchFrontendCurrent,
 } from "./release-bundle.mjs";
+import { createReleasePreview, executeRollback } from "./release-agent.mjs";
 import { buildRemoteDbCliCommand } from "./release-production-adapter.mjs";
 
 const requireFromBackend = createRequire(path.resolve(process.cwd(), "backend/package.json"));
@@ -56,6 +58,184 @@ afterEach(() => {
 });
 
 describe("isolated release rollback rehearsal", () => {
+  it("round-trips versioned frontend through the controller while preserving file-backed SQLite", () => {
+    const root = createTempRoot();
+    const frontendSourceRoot = path.join(root, "frontend-sources");
+    const frontendReleasesRoot = path.join(root, "frontend-releases");
+    const currentFrontend = path.join(root, "frontend");
+    const oldFrontendSource = path.join(frontendSourceRoot, "old");
+    const targetFrontendSource = path.join(frontendSourceRoot, "target");
+    const oldReleaseId = "20260817T120000Z-dddddddddddd";
+    const targetReleaseId = "20260818T120000Z-aaaaaaaaaaaa";
+    const oldGitSha = "d".repeat(40);
+    const targetGitSha = "a".repeat(40);
+    const oldImageId = `sha256:${"e".repeat(64)}`;
+    const targetImageId = `sha256:${"9".repeat(64)}`;
+    fs.mkdirSync(oldFrontendSource, { recursive: true });
+    fs.mkdirSync(targetFrontendSource, { recursive: true });
+    fs.writeFileSync(path.join(oldFrontendSource, "index.html"), "old-release");
+    fs.writeFileSync(path.join(targetFrontendSource, "index.html"), "target-release");
+
+    const oldFrontend = stageFrontendRelease({
+      sourcePath: oldFrontendSource,
+      releasesRoot: frontendReleasesRoot,
+      releaseId: oldReleaseId,
+      expectedTreeSha256: buildFrontendTreeManifest(oldFrontendSource).treeSha256,
+    });
+    const targetFrontend = stageFrontendRelease({
+      sourcePath: targetFrontendSource,
+      releasesRoot: frontendReleasesRoot,
+      releaseId: targetReleaseId,
+      expectedTreeSha256: buildFrontendTreeManifest(targetFrontendSource).treeSha256,
+    });
+    fs.symlinkSync(targetFrontend.releasePath, currentFrontend, "dir");
+
+    const liveDb = path.join(root, "data", "gantt-bb.sqlite");
+    fs.mkdirSync(path.dirname(liveDb), { recursive: true });
+    createDb(liveDb, "post-deploy-write");
+    const databaseSha256 = hashFileSha256(liveDb);
+    const databaseManifestSha256 = hashDatabaseManifest(createDatabaseManifest(liveDb));
+    const appliedMigrationsSha256 = "3".repeat(64);
+    const manifest = {
+      schemaVersion: RELEASE_SCHEMA_VERSION,
+      managedBy: RELEASE_SCHEMA_VERSION,
+      releaseId: targetReleaseId,
+      createdAt: "2026-08-18T12:00:00.000Z",
+      capturedAt: "2026-08-18T12:00:01.000Z",
+      target: {
+        gitSha: targetGitSha,
+        backendImageRef: `ghcr.io/example/backend:${targetGitSha}`,
+        backendImageId: targetImageId,
+        backendArchiveSha256: "b".repeat(64),
+        frontendTreeSha256: targetFrontend.treeSha256,
+      },
+      previous: {
+        releaseId: oldReleaseId,
+        gitSha: oldGitSha,
+        backendImageRef: `ghcr.io/example/backend:${oldGitSha}`,
+        backendImageId: oldImageId,
+        backendRevision: oldGitSha,
+        frontendPath: `frontend/${oldReleaseId}`,
+        frontendTreeSha256: oldFrontend.treeSha256,
+      },
+      database: {
+        backupPath: "db/gantt-bb.sqlite",
+        sizeBytes: fs.statSync(liveDb).size,
+        sha256: databaseSha256,
+        integrity: "ok",
+        logicalManifestSha256: databaseManifestSha256,
+        appliedMigrationsSha256,
+        pendingBefore: [],
+        sidecars: [],
+      },
+      runtime: {
+        composeProject: "gantt-bb",
+        dataVolume: "gantt-bb_gantt-bb-backend-data",
+        composeFileSha256: "4".repeat(64),
+        publicBuildEnvSha256: null,
+        healthBaselineSha256: "5".repeat(64),
+      },
+      retention: { class: "successful", protectedUntil: null, manualHold: false },
+    };
+    let state = "stable";
+    let backendImageRef = manifest.target.backendImageRef;
+    let backendImageId = manifest.target.backendImageId;
+    let backendRevision = manifest.target.gitSha;
+    const events: string[] = [];
+    const inspectRuntime = () => {
+      const activePath = fs.realpathSync(currentFrontend);
+      const currentReleaseId = path.basename(activePath);
+      if (![oldReleaseId, targetReleaseId].includes(currentReleaseId)) {
+        throw new Error(`unexpected active frontend release: ${currentReleaseId}`);
+      }
+      const frontendPath = `frontend/${currentReleaseId}`;
+      return {
+        currentReleaseId,
+        backendImageRef,
+        backendImageId,
+        backendRevision,
+        frontendPath,
+        frontendTreeSha256: buildFrontendTreeManifest(activePath).treeSha256,
+        composeProject: manifest.runtime.composeProject,
+        dataVolume: manifest.runtime.dataVolume,
+        composeFileSha256: manifest.runtime.composeFileSha256,
+        databaseSha256: hashFileSha256(liveDb),
+        databaseManifestSha256: hashDatabaseManifest(createDatabaseManifest(liveDb)),
+        appliedMigrationsSha256,
+        healthStatus: "ok",
+      };
+    };
+    const adapter = {
+      acquireLock: () => ({ operationId: "isolated-round-trip" }),
+      releaseLock: () => events.push("lock:release"),
+      getState: () => state,
+      inspectRuntime,
+      transitionState: ({ expectedFrom, to }: { expectedFrom: string; to: string }) => {
+        if (state !== expectedFrom) throw new Error(`state drift: expected ${expectedFrom}, actual ${state}`);
+        state = to;
+        events.push(`state:${to}`);
+      },
+      ensureRollbackTarget: () => ({ verified: true }),
+      enableMaintenance: () => events.push("maintenance:on"),
+      stopBackend: () => events.push("backend:stop"),
+      activateBackend: ({ imageRef, imageId, revision }: {
+        imageRef: string;
+        imageId: string;
+        revision: string;
+      }) => {
+        backendImageRef = imageRef;
+        backendImageId = imageId;
+        backendRevision = revision;
+      },
+      switchFrontend: ({ releaseId }: { releaseId: string }) => {
+        const targetPath = releaseId === targetReleaseId ? targetFrontend.releasePath : oldFrontend.releasePath;
+        switchFrontendCurrent({ currentPath: currentFrontend, targetPath });
+      },
+      readBack: inspectRuntime,
+      disableMaintenance: () => events.push("maintenance:off"),
+      writeReceipt: () => events.push("receipt:write"),
+      recoverCurrent: () => ({ verified: false }),
+    };
+
+    const rollbackPreview = createReleasePreview({
+      manifest,
+      current: inspectRuntime(),
+      state,
+      mode: "code-only",
+      now: new Date("2026-08-18T12:05:00.000Z"),
+    });
+    executeRollback({ adapter, manifest, preview: rollbackPreview, confirm: rollbackPreview.confirmation });
+    expect(state).toBe("rolled_back");
+    expect(fs.readFileSync(path.join(fs.realpathSync(currentFrontend), "index.html"), "utf8")).toBe("old-release");
+
+    const returnPreview = createReleasePreview({
+      manifest,
+      current: inspectRuntime(),
+      state,
+      mode: "code-only",
+      returnEvidence: {
+        schemaVersion: "gantt-bb-code-return-evidence/v1",
+        releaseId: manifest.releaseId,
+        direction: "to-previous",
+        mode: "code-only",
+        result: "rolled_back",
+        receiptSha256: "6".repeat(64),
+        databaseSha256,
+        databaseManifestSha256,
+        appliedMigrationsSha256,
+      },
+      now: new Date("2026-08-18T12:06:00.000Z"),
+    });
+    executeRollback({ adapter, manifest, preview: returnPreview, confirm: returnPreview.confirmation });
+
+    expect(state).toBe("stable");
+    expect(fs.readFileSync(path.join(fs.realpathSync(currentFrontend), "index.html"), "utf8")).toBe("target-release");
+    expect(hashFileSha256(liveDb)).toBe(databaseSha256);
+    expect(hashDatabaseManifest(createDatabaseManifest(liveDb))).toBe(databaseManifestSha256);
+    expect(readProbe(liveDb)).toBe("post-deploy-write");
+    expect(events.some((event) => event.startsWith("db:"))).toBe(false);
+  });
+
   it("preserves DB on code-only rollback and restores exact DB with quarantine on full rollback", () => {
     const startedAt = Date.now();
     const root = createTempRoot();

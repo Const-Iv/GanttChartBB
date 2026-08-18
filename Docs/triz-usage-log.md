@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 18:17:39 — TRIZ_TRIGGER
+- Task ID: 20260818-181254-f72d
+- Branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b
+- Title: Исправить period-replans contract для deadline buffer defaults
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","period","replans","contract","deadline","buffer","defaults","contracts","periodreplanstest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contract"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"defaults"}]}}
+
+## 2026-08-18 17:51:59 — TRIZ_TRIGGER
+- Task ID: 20260818-145015-b83c
+- Branch: codex/20260818-145015-b83c-deploy-seyv
+- Title: деплой сейв
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["деплой","202608181452releaserollback"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"деплой"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"деплой"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"деплой"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"деплой"},{"source":"plans/2026-08-05-1517-business-only-version-conflicts.md","token":"деплой"}]}}
+
 ## 2026-08-18 16:55:31 — TRIZ_TRIGGER
 - Task ID: 20260818-161432-a330
 - Branch: codex/20260818-161432-a330-import-svyazka

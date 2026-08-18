@@ -194,6 +194,17 @@ npm run deploy:rollback -- --release-id <release-id> --mode full \
 
 `code-only` не меняет SQLite. `full` после остановки writer создаёт и проверяет pre-swap quarantine, выполняет candidate + same-filesystem rename и оставляет quarantine минимум на 72 часа. Любой image/frontend/DB/health drift блокирует success.
 
+После успешного `code-only` rollback вернуться к target можно только по exact id исходного нового release. Сначала получите новый read-only preview; alias `previous` здесь не используется:
+
+```bash
+npm run deploy:rollback -- --release-id <original-target-release-id>
+
+npm run deploy:rollback -- --release-id <original-target-release-id> --mode code-only \
+  --confirm code-return:<original-target-release-id>:<preview-sha256>
+```
+
+Preview возврата требует immutable receipt последнего успешного `code-only` rollback, состояние `rolled_back`, exact current runtime/compose/volume/SQLite evidence и sealed target image ID. При отсутствии target image допускается только rehydrate exact successful workflow artifact с совпадающими archive SHA-256, image ID и OCI revision до остановки backend. Возврат после `full` rollback, при `pendingBefore` migrations, stale receipt, runtime/DB drift или через confirmation `code-rollback` блокируется без mutation. В таком случае нужен отдельный migration/deploy triage, а не ручное переключение компонентов.
+
 ## Retention и hold
 
 ```bash

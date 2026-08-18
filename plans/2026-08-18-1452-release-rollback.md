@@ -233,6 +233,7 @@ npm run deploy:bootstrap
 npm run deploy:bootstrap -- --release-id <id> --confirm bootstrap:<id>:<preview-sha256>
 npm run deploy:rollback -- --release-id previous
 npm run deploy:rollback -- --release-id <id> --mode code-only --confirm code-rollback:<id>:<preview-sha256>
+npm run deploy:rollback -- --release-id <original-target-id> --mode code-only --confirm code-return:<original-target-id>:<preview-sha256>
 npm run deploy:rollback -- --release-id <id> --mode full --confirm rollback:<id>:<preview-sha256>
 npm run deploy:retention -- --dry-run
 npm run deploy:retention -- --apply --confirm prune:<plan-sha256>
@@ -240,7 +241,7 @@ npm run deploy:hold -- --release-id <id> --confirm hold:<id>
 npm run deploy:hold -- --release-id <id> --release --confirm unhold:<id>
 ```
 
-Без execute flags rollback/retention всегда read-only. `previous` резолвится только в preview; execute принимает exact id. Resume после mutation связан с тем же release id.
+Без execute flags rollback/retention всегда read-only. `previous` резолвится только в preview; execute принимает exact id. Resume после mutation связан с тем же release id. `code-return` доступен только после доказанного successful `code-only` rollback по тому же immutable bundle: fresh preview требует matching receipt, состояние `rolled_back`, exact current runtime/SQLite и sealed target image ID. После `full` rollback, при pending migrations или evidence drift возврат target блокируется.
 
 ## Retention policy
 
@@ -447,3 +448,42 @@ Browser preview для release-rollback не требовался: пользо�
 - Product evidence: этот plan.
 
 Codex applicability check: mandatory release/rollback rules находятся в `AGENTS.md` и `.memory-bank/*`; `.cursorrules` не использовался как единственный source. Single-writer operational logs `CODEX_MEMORY.md` и `Docs/qa-implementation-log.md` намеренно не менялись в task branch и должны быть дополнены только conveyor stage на локальном `main`.
+
+## Дополнение 2026-08-18: первое production-внедрение и обязательный round-trip
+
+### Фактическая остановка live rollout
+
+- [x] Rollout начат из clean synchronized canonical `main` на exact SHA `deeb7f73591f3f094016d10246824e2cc041f68f`.
+- [x] Exact backend artifact был staged и проверен до production mutation.
+- [x] Fresh `deploy:status` воспроизвёл синтаксическую ошибку generated nested Bash: `for ...; do;`.
+- [x] Дополнительный recon доказал, что controller поддерживал только `target -> previous`, но не безопасный `previous -> target` для обязательного code-only drill.
+- [x] Сработал stop condition до frontend bootstrap, deploy, migration и любого изменения SQLite. Live retention apply, cleanup и infra changes не выполнялись.
+
+### Source hardening в managed task worktree
+
+- [x] Baseline worktree синхронизирован с `origin/main` на `a424c150bdb7f3867d3c42c00273582708259a87`; pre-change targeted matrix `5 файлов / 75 тестов PASS`.
+- [x] Inventory builder переведён на исполнимый newline control flow с `pipefail`; empty и populated nested Bash fixtures выполняют exact generated command.
+- [x] Manifest запечатывает `target.backendImageId`; capture, resume, activation и final verification требуют exact content ID.
+- [x] Один immutable bundle поддерживает direction-bound `to-previous` и `to-target`; confirmation разделены на `code-rollback` и `code-return`.
+- [x] `code-return` требует immutable matching receipt предыдущего successful code-only rollback, exact state/runtime/compose/volume/DB parity и target-compatible migrations; после full rollback возврат блокируется.
+- [x] Target rehydrate доказывает exact successful workflow SHA, sealed archive digest, image ID, OCI revision и frontend tree до backend stop; remote archive получает exact EXIT cleanup trap.
+- [x] File-backed rehearsal проходит controller path `stable target -> rolled_back previous -> stable target` с неизменными SQLite byte hash, logical manifest и migration digest.
+- [x] `rolled_back` bundle защищён retention reason `pending_code_return` до завершения обратного переключения.
+- [x] Targeted matrix после review fixes: `5 файлов / 91 тест PASS`; `git diff --check` PASS.
+- [x] `qa:contracts`: `209/209 PASS`.
+- [x] `qa:security`: secret scan PASS; dependency audit PASS, `high=0`, `critical=0`.
+- [x] Полный `qa:agent`: PASS — lint, typecheck, `237 passed / 3 skipped` test files, `1490 passed / 5 skipped` tests и production build.
+- [x] Codex applicability check: правила release/rollback остаются в `AGENTS.md` и `.memory-bank/*`; обязательные правила не оставлены только в `.cursorrules`; single-writer operational logs отложены до conveyor stage.
+- [x] Handoff drift check: после QA `origin/main` продвинулся на 9 коммитов до `45099251`; пересечений с 12 task-файлами нет, task branch остаётся на `a424c150` и требует реального reconciliation в conveyor.
+- [x] Non-mutating reconciliation precheck: task diff чисто применился к throwaway clone exact `45099251`; targeted `91/91`, contracts `218/218`, security PASS, полный `qa:agent` PASS — `247 passed / 3 skipped` test files, `1536 passed / 5 skipped` tests и production build.
+- [ ] Task finish, merge/push/publish исправления — только по отдельной команде владельца.
+- [ ] Новый production preflight/bootstrap/deploy/round-trip/retention dry-run — только после публикации нового exact immutable SHA и нового owner gate.
+
+Live success по этому дополнению не заявлен: active production runtime и SQLite после stop condition не менялись.
+
+### STAR по остановленному rollout и исправлению класса дефектов
+
+- **Situation:** первый production rollout безопасно остановился на неисполняемом generated Bash и отсутствии обратного code-only перехода.
+- **Task:** устранить класс дефектов без production mutation, DB-команд, cleanup или ослабления release guards.
+- **Action:** исправлен общий inventory builder, добавлен manifest-bound двунаправленный controller path, exact evidence/rehydrate, retention hold и системные regression tests.
+- **Result:** все локальные deterministic gates PASS; source task готов к отдельному conveyor approval, production остаётся без изменений.
