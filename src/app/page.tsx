@@ -58,6 +58,9 @@ import type {
   ProjectSnapshot,
   ProjectImportHistoryEntry,
   Resource,
+  AdministrativeWorkloadFact,
+  AdministrativeWorkloadMode,
+  AdministrativeWorkloadNorm,
   ResourceCalendar,
   ResourceLoadEntry,
   ResourcePayment,
@@ -443,6 +446,15 @@ import {
   toggleTableMultiFilterValue,
 } from "@/lib/tableFilters";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import {
+  ADMINISTRATIVE_WORKLOAD_CATEGORY_LABELS,
+  buildAdministrativeFactId,
+  buildAdministrativeWorkloadAnalytics,
+  mergeAdministrativeWorkloadFact,
+  normalizeAdministrativeWeeklyHours,
+  resolveAdministrativeWorkloadNorm,
+  resolveEffectiveWeeklyCapacity,
+} from "@/lib/administrativeWorkload";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
 import { buildTaskRenderSegments as buildTaskRenderSegmentsModel } from "@/lib/gantt/renderSegments";
 import {
@@ -656,6 +668,7 @@ const createScenarioCalcContextFingerprint = (context: {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  administrativeWorkloadNorms: AdministrativeWorkloadNorm[];
 }): string => {
   const canonical = {
     v: 2,
@@ -725,6 +738,17 @@ const createScenarioCalcContextFingerprint = (context: {
           }),
       }))
       .sort((a, b) => a.resourceId.localeCompare(b.resourceId)),
+    administrativeWorkloadNorms: [...context.administrativeWorkloadNorms]
+      .map(norm => ({
+        ...norm,
+        effectiveDateMs: safeDateToMs(norm.effectiveDate),
+      }))
+      .sort((a, b) => {
+        const byResource = a.resourceId.localeCompare(b.resourceId);
+        if (byResource) return byResource;
+        if (a.effectiveDateMs !== b.effectiveDateMs) return a.effectiveDateMs - b.effectiveDateMs;
+        return a.id.localeCompare(b.id);
+      }),
   };
 
   return `scenario-context|${hashStringFNV1a32(JSON.stringify(canonical))}`;
@@ -760,7 +784,20 @@ const createProjectImportApplyAttempt = (entryPrefix: string): ProjectImportAppl
 
 const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget", "planning", "analytics"]);
 
-type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
+type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services" | "admin";
+
+type AdministrativeWorkloadDraft = {
+  effectiveDate: string;
+  mode: AdministrativeWorkloadMode;
+  capacityPercent: string;
+  fixedWeeklyHours: string;
+  dailyHoursPerWorkingDay: string;
+  weeklyCategoryHours: string;
+  otherWeeklyHours: string;
+};
+
+const EMPTY_ADMINISTRATIVE_WORKLOAD_NORMS: AdministrativeWorkloadNorm[] = [];
+const EMPTY_ADMINISTRATIVE_WORKLOAD_FACTS: AdministrativeWorkloadFact[] = [];
 
 type CrewHistoryConfirm = {
   kind: CrewHistoryKind;
@@ -1165,6 +1202,23 @@ const cloneResourceLoads = (entries: ResourceLoadEntry[]) =>
     effectiveDate: new Date(entry.effectiveDate),
   }));
 
+const cloneAdministrativeWorkloadNorms = (
+  entries: AdministrativeWorkloadNorm[]
+): AdministrativeWorkloadNorm[] =>
+  entries.map(entry => ({
+    ...entry,
+    effectiveDate: new Date(entry.effectiveDate),
+  }));
+
+const cloneAdministrativeWorkloadFacts = (
+  entries: AdministrativeWorkloadFact[]
+): AdministrativeWorkloadFact[] =>
+  entries.map(entry => ({
+    ...entry,
+    date: new Date(entry.date),
+    provenance: entry.provenance?.map(source => ({ ...source })),
+  }));
+
 const cloneResourcePayments = (payments: ResourcePayment[]) =>
   payments.map(payment => ({
     ...payment,
@@ -1428,6 +1482,25 @@ const roundTo = (value: number, decimals: number) => {
   return Math.round(value * factor) / factor;
 };
 
+const formatAdministrativeDecimalInput = (
+  value: number | null | undefined,
+  decimals: number
+) => {
+  if (value === null || value === undefined || Number.isNaN(value)) return "";
+  const rounded = roundTo(value, decimals);
+  const fixed = rounded.toFixed(decimals);
+  const trimmed = fixed.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
+  return trimmed.replace(".", ",");
+};
+
+const formatAdministrativeHoursValue = (value: number) =>
+  formatAdministrativeDecimalInput(Number.isFinite(value) ? value : 0, 2) || "0";
+
+const formatAdministrativeDeltaHoursValue = (value: number) => {
+  const formatted = formatAdministrativeHoursValue(value);
+  return value > 0 ? `+${formatted}` : formatted;
+};
+
 const distributeSegmentMetricByDuration = (
   segments: TaskSegment[],
   totalValue: number | undefined,
@@ -1651,6 +1724,8 @@ function ProjectApp() {
     resources,
     resourceRates,
     resourceLoads,
+    administrativeWorkloadNorms = EMPTY_ADMINISTRATIVE_WORKLOAD_NORMS,
+    administrativeWorkloadFacts = EMPTY_ADMINISTRATIVE_WORKLOAD_FACTS,
     resourcePayments,
     importHistory = [],
     serviceExpenses,
@@ -1722,6 +1797,18 @@ function ProjectApp() {
   const setResourceLoads = useCallback((value: React.SetStateAction<ResourceLoadEntry[]>) => {
     updateWorkspaceDomainField("resourceLoads", value);
   }, [updateWorkspaceDomainField]);
+  const setAdministrativeWorkloadNorms = useCallback(
+    (value: React.SetStateAction<AdministrativeWorkloadNorm[]>) => {
+      updateWorkspaceDomain(previous => ({
+        ...previous,
+        administrativeWorkloadNorms: resolveStateAction(
+          value,
+          previous.administrativeWorkloadNorms ?? []
+        ),
+      }));
+    },
+    [resolveStateAction, updateWorkspaceDomain]
+  );
   const setResourcePayments = useCallback((value: React.SetStateAction<ResourcePayment[]>) => {
     updateWorkspaceDomainField("resourcePayments", value);
   }, [updateWorkspaceDomainField]);
@@ -1867,6 +1954,8 @@ function ProjectApp() {
     resources: new Map<string, string>(),
     resourceRates: new Map<string, string>(),
     resourceLoads: new Map<string, string>(),
+    administrativeWorkloadNorms: new Map<string, string>(),
+    administrativeWorkloadFacts: new Map<string, string>(),
     resourcePayments: new Map<string, string>(),
     importHistory: new Map<string, string>(),
     serviceExpenses: new Map<string, string>(),
@@ -2447,6 +2536,21 @@ function ProjectApp() {
   const [rateDrafts, setRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
   const [loadDrafts, setLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>({});
+  const [administrativeWorkloadDrafts, setAdministrativeWorkloadDrafts] = useState<
+    Record<string, AdministrativeWorkloadDraft>
+  >({});
+  const [administrativeWorkloadMessages, setAdministrativeWorkloadMessages] = useState<
+    Record<string, { tone: "success" | "error"; text: string }>
+  >({});
+  const [expandedAdministrativeAnalyticsRows, setExpandedAdministrativeAnalyticsRows] = useState<
+    Record<string, boolean>
+  >({});
+
+  useEffect(() => {
+    setAdministrativeWorkloadDrafts({});
+    setAdministrativeWorkloadMessages({});
+    setExpandedAdministrativeAnalyticsRows({});
+  }, [projectId]);
 
   // State для popup удаления
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
@@ -2837,6 +2941,8 @@ function ProjectApp() {
     resources: resources.map(resource => ({ ...resource })),
     resourceRates: cloneResourceRates(resourceRates),
     resourceLoads: cloneResourceLoads(resourceLoads),
+    administrativeWorkloadNorms: cloneAdministrativeWorkloadNorms(administrativeWorkloadNorms),
+    administrativeWorkloadFacts: cloneAdministrativeWorkloadFacts(administrativeWorkloadFacts),
     resourcePayments: cloneResourcePayments(resourcePayments),
     importHistory: importHistory.map(entry => ({ ...entry, importedAt: new Date(entry.importedAt) })),
     serviceExpenses: cloneServiceExpenses(serviceExpenses),
@@ -2863,6 +2969,8 @@ function ProjectApp() {
     resources,
     resourceRates,
     resourceLoads,
+    administrativeWorkloadNorms,
+    administrativeWorkloadFacts,
     resourcePayments,
     importHistory,
     serviceExpenses,
@@ -3187,6 +3295,8 @@ function ProjectApp() {
     previous.resources.clear();
     previous.resourceRates.clear();
     previous.resourceLoads.clear();
+    previous.administrativeWorkloadNorms.clear();
+    previous.administrativeWorkloadFacts.clear();
     previous.resourcePayments.clear();
     previous.importHistory.clear();
     previous.serviceExpenses.clear();
@@ -3222,6 +3332,14 @@ function ProjectApp() {
       snapshot.resourceRates.forEach(entry => previous.resourceRates.set(entry.id, serializeForDiff(entry)));
       previous.resourceLoads.clear();
       snapshot.resourceLoads.forEach(entry => previous.resourceLoads.set(entry.id, serializeForDiff(entry)));
+      previous.administrativeWorkloadNorms.clear();
+      (snapshot.administrativeWorkloadNorms ?? []).forEach(entry =>
+        previous.administrativeWorkloadNorms.set(entry.id, serializeForDiff(entry))
+      );
+      previous.administrativeWorkloadFacts.clear();
+      (snapshot.administrativeWorkloadFacts ?? []).forEach(entry =>
+        previous.administrativeWorkloadFacts.set(entry.id, serializeForDiff(entry))
+      );
       previous.resourcePayments.clear();
       snapshot.resourcePayments.forEach(payment => previous.resourcePayments.set(payment.id, serializeForDiff(payment)));
       previous.importHistory.clear();
@@ -3352,6 +3470,12 @@ function ProjectApp() {
       resourceLoads: cloneResourceLoads(
         normalizedSnapshot.resourceLoads?.length ? normalizedSnapshot.resourceLoads : fallbackLoadEntries
       ),
+      administrativeWorkloadNorms: cloneAdministrativeWorkloadNorms(
+        normalizedSnapshot.administrativeWorkloadNorms ?? []
+      ),
+      administrativeWorkloadFacts: cloneAdministrativeWorkloadFacts(
+        normalizedSnapshot.administrativeWorkloadFacts ?? []
+      ),
       resourcePayments: cloneResourcePayments(normalizedSnapshot.resourcePayments || []),
       importHistory: (normalizedSnapshot.importHistory ?? []).map(entry => ({
         ...entry,
@@ -3458,6 +3582,8 @@ function ProjectApp() {
         resources: [],
         resourceRates: [],
         resourceLoads: [],
+        administrativeWorkloadNorms: [],
+        administrativeWorkloadFacts: [],
         resourcePayments: [],
         importHistory: [],
         serviceExpenses: [],
@@ -3847,6 +3973,22 @@ function ProjectApp() {
         ),
       () =>
         enqueueAutosaveEntityDiff(
+          "administrativeWorkloadNorms",
+          administrativeWorkloadNorms,
+          previousEntitiesRef.current.administrativeWorkloadNorms,
+          entry => entry.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "administrativeWorkloadFacts",
+          administrativeWorkloadFacts,
+          previousEntitiesRef.current.administrativeWorkloadFacts,
+          entry => entry.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
           "resourcePayments",
           resourcePayments,
           previousEntitiesRef.current.resourcePayments,
@@ -3929,6 +4071,8 @@ function ProjectApp() {
 
     registry.forEach((runDiff) => runDiff());
   }, [
+    administrativeWorkloadFacts,
+    administrativeWorkloadNorms,
     assignments,
     buildAssignmentKey,
     enqueueAutosaveEntityDiff,
@@ -4209,6 +4353,9 @@ function ProjectApp() {
         ...load,
         effectiveDate: new Date(load.effectiveDate),
       })),
+      administrativeWorkloadNorms: cloneAdministrativeWorkloadNorms(
+        catalog.administrativeWorkloadNorms ?? []
+      ),
       resourcePayments: (catalog.resourcePayments || []).map(payment => ({
         ...payment,
         date: new Date(payment.date),
@@ -4238,6 +4385,7 @@ function ProjectApp() {
       resources: resources.map(resource => ({ ...resource })),
       resourceRates: resourceRates.map(rate => ({ ...rate })),
       resourceLoads: (resourceLoads || []).map(load => ({ ...load })),
+      administrativeWorkloadNorms: cloneAdministrativeWorkloadNorms(administrativeWorkloadNorms),
       resourcePayments: (resourcePayments || []).map(payment => ({ ...payment })),
       resourceCalendars: resourceCalendars.map(calendar => ({
         ...calendar,
@@ -4249,7 +4397,7 @@ function ProjectApp() {
         })),
       })),
     };
-  }, [resourceCalendars, resourceLoads, resourcePayments, resourceRates, resources, roles, taskTypes, workNorms]);
+  }, [administrativeWorkloadNorms, resourceCalendars, resourceLoads, resourcePayments, resourceRates, resources, roles, taskTypes, workNorms]);
 
   // Мемоизированное представление каталога проекта.
   // Обновляется автоматически при изменении любых данных каталога.
@@ -4529,6 +4677,7 @@ function ProjectApp() {
             resources: projectCatalog.resources,
             resourceLoads: projectCatalog.resourceLoads,
             resourceCalendars: projectCatalog.resourceCalendars,
+            administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms ?? [],
           });
           setScenarioCalculatedSchedule(computed.schedule);
           setScenarioDraftMetrics(computedMetrics);
@@ -5354,6 +5503,7 @@ function ProjectApp() {
         resources: catalog.resources,
         resourceLoads: catalog.resourceLoads,
         resourceCalendars: catalog.resourceCalendars,
+        administrativeWorkloadNorms: catalog.administrativeWorkloadNorms ?? [],
       };
     },
     [buildScenarioCatalogSnapshot, cloneScenarioCatalog, groups]
@@ -6120,6 +6270,7 @@ function ProjectApp() {
         resourceCalendars: projectCatalog.resourceCalendars,
         resources: projectCatalog.resources,
         resourceLoads: projectCatalog.resourceLoads,
+        administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms ?? [],
         defaultHoursPerDay: HOURS_PER_DAY,
       });
     const baseId = Date.now();
@@ -6502,6 +6653,10 @@ function ProjectApp() {
       resources: projectCatalog.resources,
       resourceRates: projectCatalog.resourceRates,
       resourceLoads: projectCatalog.resourceLoads,
+      administrativeWorkloadNorms: cloneAdministrativeWorkloadNorms(
+        projectCatalog.administrativeWorkloadNorms ?? []
+      ),
+      administrativeWorkloadFacts: cloneAdministrativeWorkloadFacts(administrativeWorkloadFacts),
       resourcePayments: projectCatalog.resourcePayments,
       serviceExpenses,
       assignments: assignmentsNext,
@@ -7252,12 +7407,34 @@ function ProjectApp() {
         return matched?.hourlyRate ?? resourceById.get(resourceId)?.hourlyRate ?? 0;
       };
     };
+    const buildAdministrativeActualSummary = (
+      facts: AdministrativeWorkloadFact[],
+      resourcesInput: Resource[],
+      rateEntriesInput: ResourceRateEntry[],
+    ) => {
+      const resolveRate = buildRateResolver(resourcesInput, rateEntriesInput);
+      return facts.reduce(
+        (summary, fact) => {
+          const hours = Number.isFinite(fact.hours) ? Math.max(0, fact.hours) : 0;
+          const date = fact.date instanceof Date ? fact.date : new Date(fact.date);
+          summary.totalHours += hours;
+          summary.totalCost += Number.isNaN(date.getTime()) ? 0 : hours * resolveRate(fact.resourceId, date);
+          return summary;
+        },
+        { totalHours: 0, totalCost: 0 }
+      );
+    };
     const actualBefore = buildCanonicalBudgetActualSummary({
       tasks: tasksData,
       assignments,
       resources,
       getHourlyRateForDate: buildRateResolver(resources, resourceRates),
     });
+    const administrativeActualBefore = buildAdministrativeActualSummary(
+      administrativeWorkloadFacts,
+      resources,
+      resourceRates,
+    );
     const appendActualProvenance = (
       assignment: TaskAssignment | undefined,
       sourceRows: TimeDoctorImportDecisionItem["sourceRows"],
@@ -7286,6 +7463,9 @@ function ProjectApp() {
       });
       return Object.keys(next).length > 0 ? next : undefined;
     };
+    let administrativeWorkloadFactsNext = cloneAdministrativeWorkloadFacts(
+      administrativeWorkloadFacts
+    );
     const resourcesNext = resources.map(resource => ({ ...resource }));
     const resourceByIdNext = new Map(resourcesNext.map(resource => [resource.id, resource]));
     const resourceRatesNext = [...resourceRates];
@@ -7464,11 +7644,34 @@ function ProjectApp() {
           {
             tasksSnapshot: Array.from(tasksByIdNext.values()),
             assignmentsSnapshot: Array.from(assignmentByKey.values()),
+            administrativeWorkloadFactsSnapshot: administrativeWorkloadFactsNext,
             groupsSnapshot: groupsNext,
           }
         );
 
         if (assessment.hasBlockingCollisionPolicy) return;
+
+        if (decision.administrativeCategory) {
+          assessment.appliedSourceRows.forEach(row => {
+            const provenance = appendActualProvenance(undefined, [row], null)?.[row.dateKey];
+            administrativeWorkloadFactsNext = mergeAdministrativeWorkloadFact(
+              administrativeWorkloadFactsNext,
+              {
+                id: buildAdministrativeFactId(
+                  resolvedResourceId,
+                  row.dateKey,
+                  decision.administrativeCategory!
+                ),
+                resourceId: resolvedResourceId,
+                date: parseProjectDateKey(row.dateKey),
+                category: decision.administrativeCategory!,
+                hours: row.hours,
+                provenance,
+              }
+            );
+          });
+          return;
+        }
 
         if (!assessment.targetTask) {
           if (!decision.createNewTaskConfirmed && !decision.selectedCatalogTaskTypeId) return;
@@ -7712,10 +7915,17 @@ function ProjectApp() {
       resources: resourcesFinal,
       getHourlyRateForDate: buildRateResolver(resourcesFinal, resourceRatesNext),
     });
+    const administrativeActualAfter = buildAdministrativeActualSummary(
+      administrativeWorkloadFactsNext,
+      resourcesFinal,
+      resourceRatesNext,
+    );
     const rowReceipts = buildTimeDoctorImportRowReceipts({
       preview,
       assignmentsBefore: preview.assignmentsSnapshot,
       assignmentsAfter: assignmentsNext,
+      administrativeWorkloadFactsBefore: preview.administrativeWorkloadFactsSnapshot ?? [],
+      administrativeWorkloadFactsAfter: administrativeWorkloadFactsNext,
       resourceIdMap,
     });
     const receiptSummary = summarizeTimeDoctorImportReceipts(rowReceipts, "verified");
@@ -7732,9 +7942,13 @@ function ProjectApp() {
       sourceHash: preview.sourceHash ?? null,
       sourceFileName: preview.fileName ?? null,
       previewHours: previewSummary.totalHours,
-      actualHours: actualAfter.totalHours - actualBefore.totalHours,
+      actualHours:
+        actualAfter.totalHours + administrativeActualAfter.totalHours
+        - actualBefore.totalHours - administrativeActualBefore.totalHours,
       previewAccruedAmount: previewSummary.totalAmount,
-      actualAccruedAmount: actualAfter.totalCost - actualBefore.totalCost,
+      actualAccruedAmount:
+        actualAfter.totalCost + administrativeActualAfter.totalCost
+        - actualBefore.totalCost - administrativeActualBefore.totalCost,
       rowReceipts,
       receiptSummary,
     });
@@ -7745,6 +7959,7 @@ function ProjectApp() {
         resources,
         resourceRates,
         resourceLoads,
+        administrativeWorkloadFacts,
         assignments,
         resourceCalendars,
       },
@@ -7754,6 +7969,7 @@ function ProjectApp() {
         resources: resourcesFinal,
         resourceRates: resourceRatesNext,
         resourceLoads: resourceLoadsNext,
+        administrativeWorkloadFacts: administrativeWorkloadFactsNext,
         assignments: assignmentsNext,
         resourceCalendars: resourceCalendarsNext,
       },
@@ -8099,9 +8315,10 @@ function ProjectApp() {
         resourceCalendars,
         resources,
         resourceLoads,
+        administrativeWorkloadNorms,
         defaultHoursPerDay: HOURS_PER_DAY,
       }),
-    [resourceCalendars, resourceLoads, resources]
+    [administrativeWorkloadNorms, resourceCalendars, resourceLoads, resources]
   );
 
 
@@ -8264,6 +8481,7 @@ function ProjectApp() {
         columnOverrides,
         tasks: tasksData,
         assignments,
+        administrativeWorkloadFacts,
         groups,
         resources,
         timeDoctorProjectName:
@@ -8272,6 +8490,7 @@ function ProjectApp() {
         getMappedGroupName,
       }),
     [
+      administrativeWorkloadFacts,
       assignments,
       formatTimeDoctorGroupLabel,
       groups,
@@ -8351,6 +8570,171 @@ function ProjectApp() {
     const trimmed = fixed.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
     return trimmed.replace(".", ",");
   };
+
+  const getAdministrativeDefaultEffectiveDate = useCallback(() => {
+    if (isNewProject) return formatDateInput(projectStartDate);
+    const today = normalizeDate(new Date());
+    const start = normalizeDate(projectStartDate);
+    return formatDateInput(today < start ? start : today);
+  }, [isNewProject, projectStartDate]);
+
+  const buildAdministrativeWorkloadDraft = useCallback(
+    (resourceId: string): AdministrativeWorkloadDraft => {
+      const effectiveDate = getAdministrativeDefaultEffectiveDate();
+      const sourceNorm = resolveAdministrativeWorkloadNorm(
+        administrativeWorkloadNorms,
+        resourceId,
+        parseProjectDateKey(effectiveDate)
+      );
+      return {
+        effectiveDate,
+        mode: sourceNorm?.mode ?? "percent",
+        capacityPercent: formatAdministrativeDecimalInput(sourceNorm?.capacityPercent ?? 0, 2),
+        fixedWeeklyHours: formatAdministrativeDecimalInput(sourceNorm?.fixedWeeklyHours ?? 0, 2),
+        dailyHoursPerWorkingDay: formatAdministrativeDecimalInput(
+          sourceNorm?.dailyHoursPerWorkingDay ?? 0,
+          2
+        ),
+        weeklyCategoryHours: formatAdministrativeDecimalInput(sourceNorm?.weeklyCategoryHours ?? 0, 2),
+        otherWeeklyHours: formatAdministrativeDecimalInput(sourceNorm?.otherWeeklyHours ?? 0, 2),
+      };
+    },
+    [administrativeWorkloadNorms, getAdministrativeDefaultEffectiveDate]
+  );
+
+  const getAdministrativeWorkloadDraft = useCallback(
+    (resourceId: string) =>
+      administrativeWorkloadDrafts[resourceId] ?? buildAdministrativeWorkloadDraft(resourceId),
+    [administrativeWorkloadDrafts, buildAdministrativeWorkloadDraft]
+  );
+
+  const updateAdministrativeWorkloadDraft = useCallback(
+    (resourceId: string, patch: Partial<AdministrativeWorkloadDraft>) => {
+      setAdministrativeWorkloadDrafts(previous => ({
+        ...previous,
+        [resourceId]: {
+          ...(previous[resourceId] ?? buildAdministrativeWorkloadDraft(resourceId)),
+          ...patch,
+        },
+      }));
+      setAdministrativeWorkloadMessages(previous => {
+        if (!previous[resourceId]) return previous;
+        const next = { ...previous };
+        delete next[resourceId];
+        return next;
+      });
+    },
+    [buildAdministrativeWorkloadDraft]
+  );
+
+  const saveAdministrativeWorkloadNorm = useCallback(
+    (resource: Resource) => {
+      const draft = getAdministrativeWorkloadDraft(resource.id);
+      const effectiveDate = parseProjectDateKey(draft.effectiveDate);
+      const projectStart = normalizeDate(projectStartDate);
+      const resourceNorms = administrativeWorkloadNorms.filter(norm => norm.resourceId === resource.id);
+      const setError = (text: string) => {
+        setAdministrativeWorkloadMessages(previous => ({
+          ...previous,
+          [resource.id]: { tone: "error", text },
+        }));
+      };
+      if (Number.isNaN(effectiveDate.getTime())) {
+        setError("Укажите корректную дату начала действия.");
+        return;
+      }
+      if (normalizeDate(effectiveDate) < projectStart) {
+        setError("Дата действия не может быть раньше начала проекта.");
+        return;
+      }
+      if (
+        isNewProject &&
+        resourceNorms.length === 0 &&
+        normalizeDate(effectiveDate).getTime() !== projectStart.getTime()
+      ) {
+        setError("Первая норма нового проекта должна действовать с даты начала проекта.");
+        return;
+      }
+
+      const parseField = (value: string, label: string, maximum?: number) => {
+        const parsed = parseLocaleNumber(value);
+        if (parsed === null || parsed < 0 || (maximum !== undefined && parsed > maximum)) {
+          setError(
+            maximum === undefined
+              ? `${label}: укажите число не меньше нуля.`
+              : `${label}: укажите число от 0 до ${maximum}.`
+          );
+          return null;
+        }
+        return roundTo(parsed, 4);
+      };
+      const capacityPercent = parseField(draft.capacityPercent, "Процент", 100);
+      const fixedWeeklyHours = parseField(draft.fixedWeeklyHours, "Часы в неделю");
+      const dailyHoursPerWorkingDay = parseField(draft.dailyHoursPerWorkingDay, "Daily");
+      const weeklyCategoryHours = parseField(draft.weeklyCategoryHours, "Weekly");
+      const otherWeeklyHours = parseField(draft.otherWeeklyHours, "Прочая админка");
+      if (
+        capacityPercent === null ||
+        fixedWeeklyHours === null ||
+        dailyHoursPerWorkingDay === null ||
+        weeklyCategoryHours === null ||
+        otherWeeklyHours === null
+      ) return;
+
+      const dateKey = formatDateInput(effectiveDate);
+      const nextNorm: AdministrativeWorkloadNorm = {
+        id: `admin-norm:${resource.id}:${dateKey}`,
+        resourceId: resource.id,
+        effectiveDate,
+        mode: draft.mode,
+        capacityPercent,
+        fixedWeeklyHours,
+        dailyHoursPerWorkingDay,
+        weeklyCategoryHours,
+        otherWeeklyHours,
+      };
+      setAdministrativeWorkloadNorms(previous =>
+        [...previous.filter(norm => norm.id !== nextNorm.id), nextNorm].sort((left, right) => {
+          const byResource = left.resourceId.localeCompare(right.resourceId);
+          if (byResource !== 0) return byResource;
+          return left.effectiveDate.getTime() - right.effectiveDate.getTime();
+        })
+      );
+      const workingDayCount =
+        resourceCalendars.find(calendar => calendar.resourceId === resource.id)?.workingDays.length ?? 5;
+      const effectiveWeeklyCapacity = resolveEffectiveWeeklyCapacity({
+        resource,
+        resourceLoads,
+        date: effectiveDate,
+      });
+      const normalized = normalizeAdministrativeWeeklyHours(
+        nextNorm,
+        effectiveWeeklyCapacity,
+        workingDayCount
+      );
+      const totalWeeklyHours = normalized.daily + normalized.weekly + normalized.other;
+      setAdministrativeWorkloadDrafts(previous => ({
+        ...previous,
+        [resource.id]: { ...draft, effectiveDate: dateKey },
+      }));
+      setAdministrativeWorkloadMessages(previous => ({
+        ...previous,
+        [resource.id]: {
+          tone: "success",
+          text: `Норма с ${formatShortDateWithYear(effectiveDate)} сохранена: ${formatAdministrativeHoursValue(totalWeeklyHours)} ч/нед.`,
+        },
+      }));
+    },
+    [
+      administrativeWorkloadNorms,
+      getAdministrativeWorkloadDraft,
+      isNewProject,
+      projectStartDate,
+      resourceCalendars,
+      resourceLoads,
+      setAdministrativeWorkloadNorms,
+    ]
+  );
 
   const hydrateSegmentMetricsFromTask = useCallback((task: Task, segments: TaskSegment[]) => {
     const taskLoadModel = resolveTaskLoadModelModel(task, {
@@ -8794,6 +9178,8 @@ function ProjectApp() {
             resources,
             resourceRates,
             resourceLoads,
+            administrativeWorkloadNorms,
+            administrativeWorkloadFacts,
             resourcePayments,
             serviceExpenses,
             assignments,
@@ -8812,6 +9198,7 @@ function ProjectApp() {
             resources,
             resourceCalendars,
             resourceLoads,
+            administrativeWorkloadNorms,
             workNorms,
             maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
           };
@@ -8843,6 +9230,8 @@ function ProjectApp() {
     );
   }, [
     activeResources,
+    administrativeWorkloadFacts,
+    administrativeWorkloadNorms,
     assignments,
     assignmentsByResourceIdMap,
     assignmentsByTaskIdMap,
@@ -15927,6 +16316,7 @@ function ProjectApp() {
       resources,
       resourceCalendars,
       resourceLoads,
+      administrativeWorkloadNorms,
       projectStartDate,
       projectDeadline,
       resourceLoadMap,
@@ -15950,6 +16340,7 @@ function ProjectApp() {
     resourceCalendars,
     resourceLoadMap,
     resourceLoads,
+    administrativeWorkloadNorms,
     resources,
     taskResourceLoadMap,
     tasks,
@@ -15967,6 +16358,8 @@ function ProjectApp() {
       resources,
       resourceRates,
       resourceLoads,
+      administrativeWorkloadNorms,
+      administrativeWorkloadFacts,
       resourcePayments,
       serviceExpenses,
       assignments,
@@ -15987,6 +16380,8 @@ function ProjectApp() {
     canonicalReportingPeriods,
     resourceCalendars,
     resourceLoads,
+    administrativeWorkloadFacts,
+    administrativeWorkloadNorms,
     resourcePayments,
     resourceRates,
     resources,
@@ -16001,6 +16396,33 @@ function ProjectApp() {
   ]);
 
   const currentSnapshotForAnalytics = calculationSnapshot?.analyticsSnapshot ?? liveSnapshotForAnalytics;
+
+  const administrativeAnalytics = useMemo(
+    () =>
+      isAnalyticsTabActive
+        ? buildAdministrativeWorkloadAnalytics({
+            snapshot: currentSnapshotForAnalytics,
+            startDate: analyticsIntervalStart ?? projectStartDate,
+            endDate: analyticsIntervalEnd ?? projectDeadline,
+          })
+        : {
+            plannedHours: 0,
+            actualHours: 0,
+            varianceHours: 0,
+            plannedCost: 0,
+            actualCost: 0,
+            varianceCost: 0,
+            resources: [],
+          },
+    [
+      analyticsIntervalEnd,
+      analyticsIntervalStart,
+      currentSnapshotForAnalytics,
+      isAnalyticsTabActive,
+      projectDeadline,
+      projectStartDate,
+    ]
+  );
 
   const keyMetricsSnapshot = selectedPlanBaseline ?? currentSnapshotForAnalytics;
   const keyMetricsReportingRange = useMemo(
@@ -17163,7 +17585,7 @@ function ProjectApp() {
     let totalPlan = 0;
     let totalActual = canonicalActuals.totalCost;
     let totalPlanHours = 0;
-    const totalActualHours = canonicalActuals.totalHours;
+    let totalActualHours = canonicalActuals.totalHours;
 
     budgetRows.forEach(row => {
       const plannedHoursToDate = getPlannedHoursToDate(row);
@@ -17199,6 +17621,26 @@ function ProjectApp() {
     }
     totalActual += serviceActualToDate;
 
+    const projectEndDate = addCalendarDays(projectStartDate, Math.max(0, totalProjectDays - 1));
+    const administrativeProject = buildAdministrativeWorkloadAnalytics({
+      snapshot: currentSnapshotForAnalytics,
+      startDate: projectStartDate,
+      endDate: projectEndDate,
+    });
+    const administrativeToDate = buildAdministrativeWorkloadAnalytics({
+      snapshot: currentSnapshotForAnalytics,
+      startDate: projectStartDate,
+      endDate: budgetComparisonCutoffDate,
+    });
+    totalProjectPlan += administrativeProject.plannedCost;
+    totalProjectPlanHours += administrativeProject.plannedHours;
+    if (canUseExactPlannedLoad) {
+      totalPlan += administrativeToDate.plannedCost;
+      totalPlanHours += administrativeToDate.plannedHours;
+    }
+    totalActual += administrativeToDate.actualCost;
+    totalActualHours += administrativeToDate.actualHours;
+
     const groupRows = groups
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -17233,6 +17675,29 @@ function ProjectApp() {
       });
     }
 
+    if (
+      administrativeToDate.actualHours > 0 ||
+      administrativeToDate.actualCost > 0 ||
+      (canUseExactPlannedLoad &&
+        (administrativeToDate.plannedHours > 0 || administrativeToDate.plannedCost > 0))
+    ) {
+      const maxOrder = groupRows.reduce((max, row) => Math.max(max, row.group.order), 0);
+      groupRows.push({
+        group: {
+          id: "group-administrative-workload-summary",
+          name: "Админка",
+          color: "#7C3AED",
+          isCollapsed: false,
+          order: maxOrder + 1,
+        },
+        plan: canUseExactPlannedLoad ? administrativeToDate.plannedCost : 0,
+        actual: administrativeToDate.actualCost,
+        planHours: canUseExactPlannedLoad ? administrativeToDate.plannedHours : 0,
+        actualHours: administrativeToDate.actualHours,
+        variance: administrativeToDate.actualCost - administrativeToDate.plannedCost,
+      });
+    }
+
     return {
       totalProjectPlan,
       totalProjectPlanHours,
@@ -17248,13 +17713,16 @@ function ProjectApp() {
     budgetComparisonCutoffDate,
     budgetHasExactPlannedLoad,
     budgetRows,
+    currentSnapshotForAnalytics,
     groups,
     getResourceRateForDate,
     isBudgetTabActive,
+    projectStartDate,
     resources,
     serviceExpenses,
     taskResourceLoadMap,
     tasksData,
+    totalProjectDays,
   ]);
 
   const budgetSummaryHoursDelta = budgetSummary.totalActualHours - budgetSummary.totalPlanHours;
@@ -20550,7 +21018,11 @@ function ProjectApp() {
                   reviewBucket === "matched-except-date" ? "text-yellow-700" : "text-green-700"
                 }`}
               >
-                {reviewBucket === "matched-except-date" ? "Совпало всё, кроме даты" : "Полное совпадение"}
+                {decision.administrativeCategory
+                  ? "Админка · без задачи Ганта"
+                  : reviewBucket === "matched-except-date"
+                  ? "Совпало всё, кроме даты"
+                  : "Полное совпадение"}
               </span>
             )}
             {isBlockingReview && (
@@ -24239,6 +24711,7 @@ function ProjectApp() {
               {[
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
+                { id: "admin", label: "Админка" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "epicTypes", label: "Типы эпиков" },
                 { id: "services", label: "Сервисы" },
@@ -24587,6 +25060,257 @@ function ProjectApp() {
               </div>
             )}
 
+            {dictTab === "admin" && (
+              <section className="space-y-3" data-testid="administrative-workload-catalog">
+                <div className="bb-panel px-3 py-2">
+                  <div className="text-xs font-semibold text-brand-black">Административная нагрузка</div>
+                  <p className="mt-1 text-[10px] leading-4 text-brand-black/60">
+                    Норма уменьшает будущую мощность курсов и входит в бюджет и аналитику. Она не создаёт задачи
+                    или назначения на Ганте и не меняет прогресс курсов.
+                  </p>
+                </div>
+
+                {resources
+                  .slice()
+                  .sort(compareResourcesByLastName)
+                  .map(resource => {
+                    const draft = getAdministrativeWorkloadDraft(resource.id);
+                    const resourceNorms = administrativeWorkloadNorms
+                      .filter(norm => norm.resourceId === resource.id)
+                      .slice()
+                      .sort((left, right) => right.effectiveDate.getTime() - left.effectiveDate.getTime());
+                    const firstNewProjectNorm = isNewProject && resourceNorms.length === 0;
+                    const message = administrativeWorkloadMessages[resource.id];
+                    return (
+                      <article
+                        key={resource.id}
+                        className="bb-panel p-3"
+                        data-testid={`administrative-workload-resource-${resource.id}`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-brand-black">
+                              {getResourceDisplayName(resource)}
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-brand-black/50">
+                              {getRoleName(resource.roleId ?? null)}
+                            </div>
+                          </div>
+                          <div className="flex min-w-[10rem] flex-col gap-1 text-[10px] text-brand-black/60">
+                            <span>Действует с</span>
+                            <InlineDatePicker
+                              value={parseProjectDateKey(draft.effectiveDate)}
+                              disabled={firstNewProjectNorm || isProjectArchived}
+                              onChange={date =>
+                                date &&
+                                updateAdministrativeWorkloadDraft(resource.id, {
+                                  effectiveDate: formatDateInput(date),
+                                })
+                              }
+                              ariaLabel={`Дата начала административной нормы ${getResourceDisplayName(resource)}`}
+                              title="Действует с"
+                              format="iso"
+                              dayKeyPrefix={`administrative-norm-${resource.id}`}
+                              triggerClassName="h-8 w-full justify-between rounded border border-brand-gray bg-white px-2 text-xs text-brand-black disabled:bg-surface-muted"
+                              textClassName="text-xs"
+                              getRowLabel={getWeekCycleLabelByDate}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(11rem,0.8fr)_minmax(0,2.2fr)_auto] lg:items-end">
+                          <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+                            <span>Режим</span>
+                            <select
+                              value={draft.mode}
+                              disabled={isProjectArchived}
+                              onChange={event =>
+                                updateAdministrativeWorkloadDraft(resource.id, {
+                                  mode: event.target.value as AdministrativeWorkloadMode,
+                                })
+                              }
+                              aria-label={`Режим административной нормы ${getResourceDisplayName(resource)}`}
+                              className="h-8 w-full rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
+                            >
+                              <option value="percent">% от effective weekly capacity</option>
+                              <option value="hours">Часы в неделю</option>
+                              <option value="detailed">Подробно</option>
+                            </select>
+                          </label>
+
+                          <div className="min-w-0">
+                            {draft.mode === "percent" && (
+                              <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
+                                <span>Процент эффективной недельной нагрузки</span>
+                                <div className="flex items-center gap-2">
+                                  <ResponsiveInput
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={draft.capacityPercent}
+                                    disabled={isProjectArchived}
+                                    onChange={event =>
+                                      updateAdministrativeWorkloadDraft(resource.id, {
+                                        capacityPercent: event.target.value,
+                                      })
+                                    }
+                                    aria-label={`Процент административной нормы ${getResourceDisplayName(resource)}`}
+                                    className="h-8 min-w-0 flex-1 rounded border border-brand-gray px-2 text-xs"
+                                  />
+                                  <span className="text-xs text-brand-black/50">%</span>
+                                </div>
+                              </label>
+                            )}
+                            {draft.mode === "hours" && (
+                              <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
+                                <span>Фиксированные часы в неделю</span>
+                                <ResponsiveInput
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={draft.fixedWeeklyHours}
+                                  disabled={isProjectArchived}
+                                  onChange={event =>
+                                    updateAdministrativeWorkloadDraft(resource.id, {
+                                      fixedWeeklyHours: event.target.value,
+                                    })
+                                  }
+                                  aria-label={`Административные часы в неделю ${getResourceDisplayName(resource)}`}
+                                  className="h-8 w-full rounded border border-brand-gray px-2 text-xs"
+                                />
+                              </label>
+                            )}
+                            {draft.mode === "detailed" && (
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+                                  <span>Daily, ч/раб. день</span>
+                                  <ResponsiveInput
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={draft.dailyHoursPerWorkingDay}
+                                    disabled={isProjectArchived}
+                                    onChange={event =>
+                                      updateAdministrativeWorkloadDraft(resource.id, {
+                                        dailyHoursPerWorkingDay: event.target.value,
+                                      })
+                                    }
+                                    aria-label={`Daily ${getResourceDisplayName(resource)}`}
+                                    className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
+                                  />
+                                </label>
+                                <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+                                  <span>Weekly, ч/нед.</span>
+                                  <ResponsiveInput
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={draft.weeklyCategoryHours}
+                                    disabled={isProjectArchived}
+                                    onChange={event =>
+                                      updateAdministrativeWorkloadDraft(resource.id, {
+                                        weeklyCategoryHours: event.target.value,
+                                      })
+                                    }
+                                    aria-label={`Weekly ${getResourceDisplayName(resource)}`}
+                                    className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
+                                  />
+                                </label>
+                                <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
+                                  <span>Прочая, ч/нед.</span>
+                                  <ResponsiveInput
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={draft.otherWeeklyHours}
+                                    disabled={isProjectArchived}
+                                    onChange={event =>
+                                      updateAdministrativeWorkloadDraft(resource.id, {
+                                        otherWeeklyHours: event.target.value,
+                                      })
+                                    }
+                                    aria-label={`Прочая админка ${getResourceDisplayName(resource)}`}
+                                    className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
+                                  />
+                                </label>
+                              </div>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => saveAdministrativeWorkloadNorm(resource)}
+                            disabled={isProjectArchived}
+                            className="h-8 rounded bg-brand-black px-3 text-xs font-semibold text-white hover:bg-brand-black/90 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Сохранить норму
+                          </button>
+                        </div>
+
+                        {message && (
+                          <div
+                            role={message.tone === "error" ? "alert" : "status"}
+                            className={`mt-2 text-[10px] ${
+                              message.tone === "error" ? "text-red-700" : "text-green-700"
+                            }`}
+                          >
+                            {message.text}
+                          </div>
+                        )}
+
+                        <details className="mt-3 border-t border-brand-gray/60 pt-2">
+                          <summary className="cursor-pointer text-[10px] font-semibold text-brand-black/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-yellow">
+                            История норм ({resourceNorms.length})
+                          </summary>
+                          <div className="mt-2 space-y-1">
+                            {resourceNorms.map(norm => {
+                              const effectiveWeeklyCapacity = resolveEffectiveWeeklyCapacity({
+                                resource,
+                                resourceLoads,
+                                date: norm.effectiveDate,
+                              });
+                              const workingDayCount =
+                                resourceCalendars.find(calendar => calendar.resourceId === resource.id)?.workingDays
+                                  .length ?? 5;
+                              const weekly = normalizeAdministrativeWeeklyHours(
+                                norm,
+                                effectiveWeeklyCapacity,
+                                workingDayCount
+                              );
+                              const total = weekly.daily + weekly.weekly + weekly.other;
+                              const modeLabel =
+                                norm.mode === "percent"
+                                  ? `${formatDecimalInput(norm.capacityPercent, 2)}% capacity`
+                                  : norm.mode === "hours"
+                                  ? `${formatAdministrativeHoursValue(norm.fixedWeeklyHours)} ч/нед.`
+                                  : `Daily ${formatAdministrativeHoursValue(weekly.daily)} · Weekly ${formatAdministrativeHoursValue(weekly.weekly)} · прочая ${formatAdministrativeHoursValue(weekly.other)}`;
+                              return (
+                                <div
+                                  key={norm.id}
+                                  className="grid grid-cols-1 gap-0.5 rounded bg-surface-muted px-2 py-1 text-[10px] sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:gap-2"
+                                >
+                                  <span className="font-medium text-brand-black">
+                                    с {formatShortDateWithYear(norm.effectiveDate)}
+                                  </span>
+                                  <span className="min-w-0 text-brand-black/60">{modeLabel}</span>
+                                  <span className="font-medium tabular-nums text-brand-black">
+                                    {formatAdministrativeHoursValue(total)} ч/нед.
+                                  </span>
+                                </div>
+                              );
+                            })}
+                            {resourceNorms.length === 0 && (
+                              <div className="text-[10px] text-brand-black/40">Нормы ещё не заданы.</div>
+                            )}
+                          </div>
+                        </details>
+                      </article>
+                    );
+                  })}
+
+                {resources.length === 0 && (
+                  <div className="bb-panel px-3 py-4 text-center text-xs text-brand-black/50">
+                    Сначала добавьте сотрудников в «Каталог → Команда».
+                  </div>
+                )}
+              </section>
+            )}
+
           </div>
         </div>
       )}
@@ -24602,6 +25326,7 @@ function ProjectApp() {
               {[
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
+                { id: "admin", label: "Админка" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "epicTypes", label: "Типы эпиков" },
                 { id: "services", label: "Сервисы" },
@@ -25590,6 +26315,7 @@ function ProjectApp() {
               {[
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
+                { id: "admin", label: "Админка" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "epicTypes", label: "Типы эпиков" },
                 { id: "services", label: "Сервисы" },
@@ -26604,6 +27330,160 @@ function ProjectApp() {
                 setActiveTab("planning");
               }}
             />
+
+            <section
+              className="bb-panel"
+              aria-labelledby="administrative-analytics-title"
+              data-testid="administrative-workload-analytics"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-muted px-4 py-2">
+                <div>
+                  <h4 id="administrative-analytics-title" className="text-xs font-semibold text-brand-black">
+                    Админка
+                  </h4>
+                  <div className="mt-0.5 text-[10px] text-brand-black/55">
+                    Выбранный период · отдельно от прогресса и задач курсов
+                  </div>
+                </div>
+                <div className="text-[10px] tabular-nums text-brand-black/55">
+                  {formatShortDateWithYear(analyticsIntervalStart ?? projectStartDate)} —{" "}
+                  {formatShortDateWithYear(analyticsIntervalEnd ?? projectDeadline)}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 p-3 lg:grid-cols-2">
+                <div>
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-brand-black/50">
+                    Часы
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bb-kpi-card min-w-0 px-2 py-2">
+                      <div className="bb-kpi-label">План</div>
+                      <div className="mt-1 truncate text-sm font-semibold tabular-nums text-brand-black">
+                        {formatAdministrativeHoursValue(administrativeAnalytics.plannedHours)} ч
+                      </div>
+                    </div>
+                    <div className="bb-kpi-card min-w-0 px-2 py-2">
+                      <div className="bb-kpi-label">Факт</div>
+                      <div className="mt-1 truncate text-sm font-semibold tabular-nums text-brand-black">
+                        {formatAdministrativeHoursValue(administrativeAnalytics.actualHours)} ч
+                      </div>
+                    </div>
+                    <div className="bb-kpi-card min-w-0 px-2 py-2">
+                      <div className="bb-kpi-label">Отклонение</div>
+                      <div className="mt-1 truncate text-sm font-semibold tabular-nums text-brand-black">
+                        {formatAdministrativeDeltaHoursValue(administrativeAnalytics.varianceHours)} ч
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-brand-black/50">
+                    Бюджет
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bb-kpi-card min-w-0 px-2 py-2">
+                      <div className="bb-kpi-label">План</div>
+                      <div className="mt-1 truncate text-sm font-semibold tabular-nums text-brand-black">
+                        {formatMoney(administrativeAnalytics.plannedCost)}
+                      </div>
+                    </div>
+                    <div className="bb-kpi-card min-w-0 px-2 py-2">
+                      <div className="bb-kpi-label">Факт</div>
+                      <div className="mt-1 truncate text-sm font-semibold tabular-nums text-brand-black">
+                        {formatMoney(administrativeAnalytics.actualCost)}
+                      </div>
+                    </div>
+                    <div className="bb-kpi-card min-w-0 px-2 py-2">
+                      <div className="bb-kpi-label">Отклонение</div>
+                      <div className="mt-1 truncate text-sm font-semibold tabular-nums text-brand-black">
+                        {formatMoney(administrativeAnalytics.varianceCost)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-brand-gray/60">
+                {administrativeAnalytics.resources.map(row => {
+                  const expanded = expandedAdministrativeAnalyticsRows[row.resourceId] === true;
+                  return (
+                    <div
+                      key={row.resourceId}
+                      className="border-b border-brand-gray/60 last:border-b-0"
+                      data-testid={`administrative-analytics-resource-${row.resourceId}`}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={`administrative-analytics-detail-${row.resourceId}`}
+                        onClick={() =>
+                          setExpandedAdministrativeAnalyticsRows(previous => ({
+                            ...previous,
+                            [row.resourceId]: !expanded,
+                          }))
+                        }
+                        className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-3 py-2 text-left hover:bg-surface-muted/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-yellow sm:grid-cols-[auto_minmax(8rem,1fr)_repeat(3,minmax(5rem,auto))]"
+                      >
+                        {expanded ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-brand-black/60" aria-hidden="true" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-brand-black/60" aria-hidden="true" />
+                        )}
+                        <span className="min-w-0 truncate text-xs font-semibold text-brand-black">
+                          {row.resourceName}
+                        </span>
+                        <span className="col-start-2 text-[10px] tabular-nums text-brand-black/60 sm:col-start-auto sm:text-right">
+                          План {formatAdministrativeHoursValue(row.plannedHours)} ч · {formatMoney(row.plannedCost)}
+                        </span>
+                        <span className="col-start-2 text-[10px] tabular-nums text-brand-black/60 sm:col-start-auto sm:text-right">
+                          Факт {formatAdministrativeHoursValue(row.actualHours)} ч · {formatMoney(row.actualCost)}
+                        </span>
+                        <span className="col-start-2 text-[10px] tabular-nums text-brand-black/60 sm:col-start-auto sm:text-right">
+                          Δ {formatAdministrativeDeltaHoursValue(row.varianceHours)} ч · {formatMoney(row.varianceCost)}
+                        </span>
+                      </button>
+                      {expanded && (
+                        <div
+                          id={`administrative-analytics-detail-${row.resourceId}`}
+                          className="grid grid-cols-1 gap-2 bg-surface-muted/35 px-3 py-2 sm:grid-cols-3"
+                        >
+                          {(["daily", "weekly", "other"] as const).map(category => {
+                            const totals = row.categories[category];
+                            return (
+                              <div key={category} className="rounded border border-brand-gray/60 bg-white px-2 py-2">
+                                <div className="text-[10px] font-semibold text-brand-black">
+                                  {ADMINISTRATIVE_WORKLOAD_CATEGORY_LABELS[category]}
+                                </div>
+                                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px] tabular-nums">
+                                  <dt className="text-brand-black/50">План</dt>
+                                  <dd className="text-right text-brand-black">
+                                    {formatAdministrativeHoursValue(totals.plannedHours)} ч · {formatMoney(totals.plannedCost)}
+                                  </dd>
+                                  <dt className="text-brand-black/50">Факт</dt>
+                                  <dd className="text-right text-brand-black">
+                                    {formatAdministrativeHoursValue(totals.actualHours)} ч · {formatMoney(totals.actualCost)}
+                                  </dd>
+                                  <dt className="text-brand-black/50">Δ</dt>
+                                  <dd className="text-right text-brand-black">
+                                    {formatAdministrativeDeltaHoursValue(totals.varianceHours)} ч · {formatMoney(totals.varianceCost)}
+                                  </dd>
+                                </dl>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {administrativeAnalytics.resources.length === 0 && (
+                  <div className="px-3 py-4 text-center text-xs text-brand-black/45">
+                    В выбранном периоде нет плана или факта административной нагрузки.
+                  </div>
+                )}
+              </div>
+            </section>
 
             <section
               className="grid grid-cols-2 gap-2 lg:grid-cols-4"

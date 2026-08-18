@@ -1,6 +1,7 @@
 import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
 import { toLocalReportingDate } from "@/lib/reportingCalendar";
-import { getEffectiveLoadForDate, getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
+import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
+import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
 import { getScenarioLineUnits } from "@/lib/scenarios/lineMath";
 import { normalizeScenarioPlanningConstraint, type ScenarioPlanningContext } from "@/lib/scenarios/planningConstraints";
@@ -132,14 +133,16 @@ const getResourceCalendarForDate = (
     };
   }
 
-  const calendar = catalog.resourceCalendars.find((item) => item.resourceId === resourceId);
-  const weeklyHours = getEffectiveLoadForDate(resourceId, date, catalog.resourceLoads, catalog.resources);
-  const workingDays = calendar?.workingDays?.length ? calendar.workingDays : DEFAULT_WORKING_DAYS;
-
+  const calendar = resolveResourceCalendarForDate(resourceId, date, {
+    resourceCalendars: catalog.resourceCalendars,
+    resources: catalog.resources,
+    resourceLoads: catalog.resourceLoads,
+    administrativeWorkloadNorms: catalog.administrativeWorkloadNorms ?? [],
+  });
   return {
-    workingDays,
-    workingHoursPerDay: workingDays.length > 0 ? weeklyHours / workingDays.length : 0,
-    exceptions: (calendar?.exceptions ?? []).map((exception) => ({
+    workingDays: calendar.workingDays,
+    workingHoursPerDay: calendar.workingHoursPerDay,
+    exceptions: calendar.exceptions.map((exception) => ({
       startDate: normalizeDate(exception.startDate),
       endDate: normalizeDate(exception.endDate),
     })),

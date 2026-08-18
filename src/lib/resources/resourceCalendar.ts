@@ -1,9 +1,15 @@
 import { findEffectiveEntry } from "@/lib/dateUtils";
+import { resolveAdministrativeHoursForDate } from "@/lib/administrativeWorkload";
 import {
   getProjectCalendarDayOfWeek,
   normalizeProjectDate,
 } from "@/lib/schedule/projectTimeZone";
-import type { Resource, ResourceCalendar, ResourceLoadEntry } from "@/lib/types";
+import type {
+  AdministrativeWorkloadNorm,
+  Resource,
+  ResourceCalendar,
+  ResourceLoadEntry,
+} from "@/lib/types";
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 
@@ -11,6 +17,7 @@ type ResourceCalendarContext = {
   resourceCalendars: ResourceCalendar[];
   resources: Pick<Resource, "id" | "maxUnits">[];
   resourceLoads: ResourceLoadEntry[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
   defaultHoursPerDay?: number;
 };
 
@@ -41,10 +48,17 @@ export const resolveResourceCalendarForDate = (
     weeklyHours = matchedLoad.maxUnits;
   }
 
+  const baseDailyHours = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
+  const administrativeHours = resolveAdministrativeHoursForDate(resourceId, date, {
+    resources,
+    resourceLoads,
+    resourceCalendars,
+    administrativeWorkloadNorms: context.administrativeWorkloadNorms ?? [],
+  });
   return {
     resourceId,
     workingDays,
-    workingHoursPerDay: workingDays.length > 0 ? weeklyHours / workingDays.length : 0,
+    workingHoursPerDay: Math.max(0, baseDailyHours - administrativeHours),
     exceptions: existing?.exceptions || [],
   };
 };
@@ -79,7 +93,14 @@ export const createResourceDailyCapacityResolver = (context: ResourceCalendarCon
       typeof matchedLoad?.maxUnits === "number"
         ? matchedLoad.maxUnits
         : resource?.maxUnits ?? defaultHoursPerDay * workingDays.length;
-    return workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
+    const baseDailyHours = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
+    const administrativeHours = resolveAdministrativeHoursForDate(resourceId, date, {
+      resources: context.resources,
+      resourceLoads: context.resourceLoads,
+      resourceCalendars: context.resourceCalendars,
+      administrativeWorkloadNorms: context.administrativeWorkloadNorms ?? [],
+    });
+    return Math.max(0, baseDailyHours - administrativeHours);
   };
 };
 

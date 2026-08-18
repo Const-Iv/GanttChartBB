@@ -64,6 +64,10 @@ const buildResourceUsageSummary = (state, resourceId) => {
   const tasksById = new Map((state.tasksData || []).map((task) => [task.id, task]));
   const assignedTasks = Array.from(assignedTaskIds).map((taskId) => tasksById.get(taskId) || null);
   const payments = (state.resourcePayments || []).filter((payment) => payment.resourceId === resourceId);
+  const administrativeNorms = (state.administrativeWorkloadNorms || [])
+    .filter((norm) => norm.resourceId === resourceId);
+  const administrativeFacts = (state.administrativeWorkloadFacts || [])
+    .filter((fact) => fact.resourceId === resourceId);
   return {
     assignedTaskCount: assignedTaskIds.size,
     assignedTaskNames: Array.from(assignedTaskIds).map((taskId) => tasksById.get(taskId)?.name || taskId),
@@ -71,6 +75,12 @@ const buildResourceUsageSummary = (state, resourceId) => {
     actualHours: assignments.reduce((sum, assignment) => sum + sumActualHours(assignment), 0),
     paymentCount: payments.length,
     paymentTotal: payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0),
+    administrativeNormCount: administrativeNorms.length,
+    administrativeFactCount: administrativeFacts.length,
+    administrativeActualHours: administrativeFacts.reduce(
+      (sum, fact) => sum + (Number(fact.hours) || 0),
+      0
+    ),
   };
 };
 
@@ -89,14 +99,17 @@ const buildDeletePlan = (state, resourceId) => {
     usage.assignedTaskCount === 0 &&
     usage.actualHours === 0 &&
     usage.paymentCount === 0;
+  const administrativeDataCount = usage.administrativeNormCount + usage.administrativeFactCount;
+  const canDeleteAdministrativeData = administrativeDataCount === 0;
+  const canApplyWithAdministrativeData = canApply && canDeleteAdministrativeData;
   return {
     kind: "delete",
-    canApply,
-    code: canApply ? null : "RESOURCE_DELETE_BLOCKED",
+    canApply: canApplyWithAdministrativeData,
+    code: canApplyWithAdministrativeData ? null : "RESOURCE_DELETE_BLOCKED",
     resource: { id: resource.id, name: getResourceName(resource), isActive: resource.isActive !== false },
     usage,
     cleanup,
-    changes: canApply
+    changes: canApplyWithAdministrativeData
       ? {
           resources: { delete: [resourceId] },
           resourceRates: {
@@ -131,6 +144,17 @@ const buildMergePlan = (state, sourceResourceId, targetResourceId) => {
       conflicts.push({ kind: "assignment", key: assignment.taskId, message: "Оба сотрудника назначены на одну задачу." });
     }
   });
+  const sourceAdministrativeNorms = (state.administrativeWorkloadNorms || [])
+    .filter((norm) => norm.resourceId === sourceResourceId);
+  const sourceAdministrativeFacts = (state.administrativeWorkloadFacts || [])
+    .filter((fact) => fact.resourceId === sourceResourceId);
+  if (sourceAdministrativeNorms.length > 0 || sourceAdministrativeFacts.length > 0) {
+    conflicts.push({
+      kind: "administrative-workload",
+      key: sourceResourceId,
+      message: "У сотрудника есть нормы или факты админки; сначала перенесите их вручную.",
+    });
+  }
 
   const buildHistoryTransfer = ({ entries, valueKey, kind }) => {
     const sourceEntries = entries.filter((entry) => entry.resourceId === sourceResourceId);

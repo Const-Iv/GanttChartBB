@@ -8,7 +8,7 @@ import type { TopMetric } from "@/lib/scenarios/comparisonAnalysis";
 
 export type GanttPresentationMode = "grouped" | "flat";
 export type GanttTimelineScale = "day" | "week" | "cycle" | "quarter";
-export type ProjectViewDictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
+export type ProjectViewDictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services" | "admin";
 export type ProjectViewTableSortDirection = "asc" | "desc";
 export type ProjectViewTableSortState = {
   key: string;
@@ -116,7 +116,14 @@ const VALID_HISTORY_TABS = new Set<HistoryTab>([
   "scenarios",
 ]);
 
-const VALID_DICT_TABS = new Set<ProjectViewDictTab>(["roles", "team", "taskTypes", "epicTypes", "services"]);
+const VALID_DICT_TABS = new Set<ProjectViewDictTab>([
+  "roles",
+  "team",
+  "taskTypes",
+  "epicTypes",
+  "services",
+  "admin",
+]);
 const VALID_GANTT_PRESENTATION_MODES = new Set<GanttPresentationMode>(["grouped", "flat"]);
 const VALID_GANTT_TIMELINE_SCALES = new Set<GanttTimelineScale>(["day", "week", "cycle", "quarter"]);
 const VALID_TIMELINE_SORT_MODES = new Set<TimelineSortMode>([

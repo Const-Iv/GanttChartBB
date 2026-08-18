@@ -1,8 +1,5 @@
-import {
-  findEffectiveEntry,
-  getCalendarDaySpanInclusive,
-  normalizeToLocalMidnight,
-} from "@/lib/dateUtils";
+import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { formatReportingDateKey, normalizeReportingDate } from "@/lib/reportingCalendar";
 import { createScheduleInputHash } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
@@ -23,6 +20,7 @@ import {
 import { formatWorkHours } from "@/lib/workHoursFormat";
 import type {
   DependencyType,
+  AdministrativeWorkloadNorm,
   ReportingPeriod,
   Resource,
   ResourceCalendar,
@@ -62,6 +60,7 @@ type ScheduleContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
 };
 
 type BudgetCycle = {
@@ -227,11 +226,6 @@ const parseDateKey = (dateKey: string): Date => {
 const addDays = (date: Date, days: number): Date =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
-const normalizeEffectiveDate = (value: Date | string): Date => {
-  const parsed = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(parsed.getTime()) ? new Date(0) : normalizeDate(parsed);
-};
-
 export const normalizeScenarioPlanningConstraint = (
   value?: ScenarioPlanningConstraint | null
 ): ScenarioPlanningConstraint => {
@@ -344,12 +338,13 @@ const buildScheduleContext = (startDate: Date, catalog: ScenarioCatalog): Schedu
   resources: catalog.resources,
   resourceLoads: catalog.resourceLoads,
   resourceCalendars: catalog.resourceCalendars,
+  administrativeWorkloadNorms: catalog.administrativeWorkloadNorms ?? [],
 });
 
 const getResourceCalendarForDate = (
   resourceId: string | null,
   date: Date,
-  context: Pick<ScheduleContext, "resourceCalendars" | "resources" | "resourceLoads">
+  context: Pick<ScheduleContext, "resourceCalendars" | "resources" | "resourceLoads" | "administrativeWorkloadNorms">
 ) => {
   if (!resourceId) {
     return {
@@ -360,24 +355,17 @@ const getResourceCalendarForDate = (
     };
   }
 
-  const existing = context.resourceCalendars.find((calendar) => calendar.resourceId === resourceId);
-  const resource = context.resources.find((item) => item.id === resourceId);
-  const workingDays = existing?.workingDays?.length ? existing.workingDays : DEFAULT_WORKING_DAYS;
-  const loadsForResource = context.resourceLoads.filter((entry) => entry.resourceId === resourceId);
-  const matchedLoad = findEffectiveEntry(loadsForResource, date, (entry) =>
-    normalizeEffectiveDate(entry.effectiveDate)
-  );
-  const weeklyHours = isFinitePositive(matchedLoad?.maxUnits)
-    ? matchedLoad.maxUnits
-    : isFinitePositive(resource?.maxUnits)
-      ? resource.maxUnits
-      : DEFAULT_WEEKLY_HOURS;
-
+  const calendar = resolveResourceCalendarForDate(resourceId, date, {
+    resourceCalendars: context.resourceCalendars,
+    resources: context.resources,
+    resourceLoads: context.resourceLoads,
+    administrativeWorkloadNorms: context.administrativeWorkloadNorms ?? [],
+  });
   return {
-    workingDays,
-    workingHoursPerDay: workingDays.length > 0 ? weeklyHours / workingDays.length : 0,
-    weeklyHours,
-    exceptions: (existing?.exceptions ?? []).map((exception) => ({
+    workingDays: calendar.workingDays,
+    workingHoursPerDay: calendar.workingHoursPerDay,
+    weeklyHours: calendar.workingHoursPerDay * calendar.workingDays.length,
+    exceptions: calendar.exceptions.map((exception) => ({
       startDate: normalizeDate(exception.startDate),
       endDate: normalizeDate(exception.endDate),
     })),

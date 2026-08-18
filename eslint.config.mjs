@@ -25,8 +25,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Isolated local QA artifacts.
-    "tmp/qa-next-runs/**",
+    // Isolated local QA and design-review preview artifacts.
+    "tmp/**",
     // Sealed local-only cleanup backups must remain outside repository lint scope.
     "runtime/preserved-worktree-artifacts/**",
     // Worktree-local BMAD specs and visual prototypes are generated scratch artifacts.

@@ -9,6 +9,7 @@ import {
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import type {
+  AdministrativeWorkloadNorm,
   ReportingPeriod,
   Resource,
   ResourceCalendar,
@@ -113,6 +114,7 @@ export type BuildBottleneckAnalysisParams = {
   resources: Resource[];
   resourceCalendars: ResourceCalendar[];
   resourceLoads: ResourceLoadEntry[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
   projectStartDate: Date;
   projectDeadline: Date;
   resourceLoadMap: DailyHoursMap;
@@ -502,6 +504,7 @@ export const buildBottleneckAnalysis = (
     resources,
     resourceCalendars,
     resourceLoads,
+    administrativeWorkloadNorms = [],
     projectStartDate,
     projectDeadline,
     resourceLoadMap,
@@ -544,6 +547,7 @@ export const buildBottleneckAnalysis = (
     resources,
     resourceLoads,
     resourceCalendars,
+    administrativeWorkloadNorms,
   });
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
 

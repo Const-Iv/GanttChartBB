@@ -69,6 +69,7 @@ type QaStateTask = {
 
 type QaStateAssignment = {
   taskId: string;
+  resourceId?: string | null;
   actualDaily?: Record<string, number> | null;
 };
 
@@ -79,9 +80,25 @@ type QaStateGroup = {
 
 type QaStatePayload = {
   state?: {
+    projectStartDate?: string;
     tasksData?: QaStateTask[];
     groups?: QaStateGroup[];
     assignments?: QaStateAssignment[];
+    administrativeWorkloadNorms?: Array<{
+      id?: string;
+      resourceId?: string;
+      effectiveDate?: string;
+      mode?: string;
+      dailyHoursPerWorkingDay?: number;
+      weeklyCategoryHours?: number;
+      otherWeeklyHours?: number;
+    }>;
+    administrativeWorkloadFacts?: Array<{
+      resourceId?: string;
+      date?: string;
+      category?: string;
+      hours?: number;
+    }>;
     resourcePayments?: Array<{ id: string; amount?: number | null }>;
     importHistory?: Array<{
       id: string;
@@ -1448,11 +1465,11 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
         const projectNameControl = projectIdentity?.querySelector("button, input");
         const statusGroup = headerElement.querySelector("[data-testid='project-header-status-group']");
         const dateGroup = headerElement.querySelector("[data-testid='project-header-date-group']");
-        const candidates = [
+        const candidates = [...new Set([
           ...headerElement.querySelectorAll("button"),
           ...headerElement.querySelectorAll("a[data-testid='project-header-projects-link']"),
           ...headerElement.querySelectorAll("[data-testid='project-header-progress-summary'], [data-testid='project-header-deadline']"),
-        ].filter((element) => {
+        ])].filter((element) => {
           const style = window.getComputedStyle(element);
           const box = element.getBoundingClientRect();
           return style.display !== "none" && style.visibility !== "hidden" && box.width > 0 && box.height > 0;
@@ -1469,6 +1486,10 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
         const overlaps: Array<{ first: typeof boxes[number]; second: typeof boxes[number] }> = [];
         for (let index = 0; index < boxes.length; index += 1) {
           for (let nextIndex = index + 1; nextIndex < boxes.length; nextIndex += 1) {
+            if (
+              candidates[index].contains(candidates[nextIndex]) ||
+              candidates[nextIndex].contains(candidates[index])
+            ) continue;
             const first = boxes[index];
             const second = boxes[nextIndex];
             const overlapX = Math.min(first.right, second.right) - Math.max(first.x, second.x);
@@ -1616,6 +1637,124 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
   });
 
   expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: administrative workload persists without Gantt tasks and stays usable at 390px", async ({
+  page,
+  request,
+}) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspaceViaApi(page, request, async workspace => {
+    await seedTimelineHelicopterQaState(request, workspace);
+    const seededPayload = await loadQaProjectState(page, workspace.projectId);
+    const startDate = seededPayload.state?.projectStartDate?.slice(0, 10);
+    if (!workspace.projectId || !seededPayload.state || !startDate) {
+      throw new Error("Administrative workload QA seed is incomplete.");
+    }
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for administrative workload smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const factSeedResponse = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...seededPayload.state,
+          administrativeWorkloadFacts: [
+            {
+              id: `admin-fact:qa-resource-1:${startDate}:daily`,
+              resourceId: "qa-resource-1",
+              date: startDate,
+              category: "daily",
+              hours: 2,
+            },
+          ],
+        },
+        viewState: seededPayload.viewState ?? null,
+      },
+    });
+    expect(factSeedResponse.ok()).toBe(true);
+
+    const taskCountBefore = seededPayload.state.tasksData?.length ?? 0;
+    const assignmentCountBefore = seededPayload.state.assignments?.length ?? 0;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await page.getByTestId("project-tab-dict").click();
+    await page.getByRole("button", { name: "Админка", exact: true }).click();
+
+    const catalog = page.getByTestId("administrative-workload-catalog");
+    const resourceCard = page.getByTestId("administrative-workload-resource-qa-resource-1");
+    await expect(catalog).toBeVisible();
+    await expect(resourceCard).toBeVisible();
+    await resourceCard.getByLabel("Режим административной нормы QA R.").selectOption("detailed");
+    await resourceCard.getByLabel("Daily QA R.").fill("1");
+    await resourceCard.getByLabel("Weekly QA R.").fill("2");
+    await resourceCard.getByLabel("Прочая админка QA R.").fill("3");
+    await resourceCard.getByRole("button", { name: "Сохранить норму", exact: true }).click();
+    await expect(resourceCard.getByRole("status")).toContainText("сохранена: 10 ч/нед.");
+
+    await expect.poll(async () => {
+      const payload = await loadQaProjectState(page, workspace.projectId);
+      const norm = payload.state?.administrativeWorkloadNorms?.find(item => item.resourceId === "qa-resource-1");
+      return {
+        taskCount: payload.state?.tasksData?.length ?? 0,
+        assignmentCount: payload.state?.assignments?.length ?? 0,
+        mode: norm?.mode ?? null,
+        daily: norm?.dailyHoursPerWorkingDay ?? null,
+        weekly: norm?.weeklyCategoryHours ?? null,
+        other: norm?.otherWeeklyHours ?? null,
+      };
+    }, { timeout: 30_000 }).toEqual({
+      taskCount: taskCountBefore,
+      assignmentCount: assignmentCountBefore,
+      mode: "detailed",
+      daily: 1,
+      weekly: 2,
+      other: 3,
+    });
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId("project-tab-dict").click();
+    await page.getByRole("button", { name: "Админка", exact: true }).click();
+    const reloadedCard = page.getByTestId("administrative-workload-resource-qa-resource-1");
+    await expect(reloadedCard.getByLabel("Режим административной нормы QA R.")).toHaveValue("detailed");
+    await expect(reloadedCard.getByLabel("Daily QA R.")).toHaveValue("1");
+    await expect(reloadedCard.getByText("История норм (1)")).toBeVisible();
+
+    await page.getByTestId("project-tab-analytics").click();
+    const analytics = page.getByTestId("administrative-workload-analytics");
+    const resourceRow = page.getByTestId("administrative-analytics-resource-qa-resource-1");
+    await expect(analytics).toBeVisible();
+    await expect(analytics).toContainText("План");
+    await expect(analytics).toContainText("Факт");
+    await expect(analytics).toContainText("Отклонение");
+    const disclosure = resourceRow.getByRole("button");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(resourceRow.getByText("Daily", { exact: true })).toBeVisible();
+    await expect(resourceRow.getByText("Weekly", { exact: true })).toBeVisible();
+    await expect(resourceRow.getByText("Прочая админка", { exact: true })).toBeVisible();
+    await expect(resourceRow).toContainText("2 ч");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await disclosure.scrollIntoViewIfNeeded();
+    await disclosure.focus();
+    await page.keyboard.press("Enter");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Enter");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(async () => page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }))).toEqual({ viewport: 390, content: 390 });
+    await expect(resourceRow.getByText("Daily", { exact: true })).toBeVisible();
+    expect(runtimeErrors).toEqual([]);
+  });
 });
 
 test("PR smoke: Budget planned load is exact on first open and stable across tabs", async ({ page, request }) => {
@@ -2299,7 +2438,7 @@ test("PR smoke: time doctor import accepts any non-empty name and searches candi
   expect(runtimeErrors).toEqual([]);
 });
 
-test("PR smoke: time doctor daily import follows the date-only match without manual retargeting", async ({ page }) => {
+test("PR smoke: time doctor daily import writes an administrative fact without a Gantt task", async ({ page }) => {
   const runtimeErrors: string[] = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
@@ -2456,15 +2595,43 @@ test("PR smoke: time doctor daily import follows the date-only match without man
       .getByText("Daily — Наталья Лаврик")
       .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
     await expect(dailyCard).toBeVisible();
+    await expect(dailyCard).toContainText("Админка · без задачи Ганта");
+    await expect(dailyCard.getByRole("combobox")).toHaveCount(0);
 
-    await dailyCard.getByRole("combobox").first().selectOption("qa-daily-previous");
-    const matchedDailyCard = page
-      .getByText("Daily — Наталья Лаврик")
-      .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
-    await expect(matchedDailyCard).toContainText("Совпало всё, кроме даты");
-    await expect(matchedDailyCard.getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
-    await page.getByRole("button", { name: "Отменить" }).click();
+    const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
+    await expect(confirmButton).toBeEnabled();
+    await confirmButton.click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
+
+    const reloaded = await loadQaProjectState(page, workspace.projectId);
+    const facts = (reloaded.state?.administrativeWorkloadFacts ?? []) as Array<{
+      resourceId?: string;
+      date?: string;
+      category?: string;
+      hours?: number;
+    }>;
+    expect(facts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          resourceId: nataliaId,
+          category: "daily",
+          hours: 0.25,
+        }),
+      ])
+    );
+    expect(
+      facts.some(fact =>
+        fact.resourceId === nataliaId &&
+        fact.category === "daily" &&
+        typeof fact.date === "string" &&
+        fact.date.startsWith("2026-04-29")
+      )
+    ).toBe(true);
+    expect(reloaded.state?.tasksData?.filter(task => task.name === "Daily")).toHaveLength(1);
+    const originalAssignment = reloaded.state?.assignments?.find(
+      assignment => assignment.taskId === "qa-daily-previous" && assignment.resourceId === nataliaId
+    );
+    expect(originalAssignment?.actualDaily).toEqual({ "2026-04-28": 0.25 });
   });
 
   expect(runtimeErrors).toEqual([]);

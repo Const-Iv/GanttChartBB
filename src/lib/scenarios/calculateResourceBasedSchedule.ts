@@ -1,5 +1,6 @@
 import type {
   Resource,
+  AdministrativeWorkloadNorm,
   ResourceCalendar,
   ResourceLoadEntry,
   ScenarioLine,
@@ -14,10 +15,8 @@ import {
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
-import {
-  findEffectiveEntry,
-  normalizeToLocalMidnight,
-} from "@/lib/dateUtils";
+import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import {
   buildScenarioUnitOrderPlan,
   getScenarioUnitKey,
@@ -33,6 +32,7 @@ export type ResourceBasedScheduleContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
   schedulingPolicy?: ScenarioSchedulingPolicy | null;
 };
 
@@ -81,26 +81,19 @@ const addDays = (date: Date, days: number): Date => {
 const getResourceCalendarForDate = (
   resourceId: string,
   date: Date,
-  context: Pick<ResourceBasedScheduleContext, "resourceCalendars" | "resources" | "resourceLoads">
+  context: Pick<ResourceBasedScheduleContext, "resourceCalendars" | "resources" | "resourceLoads" | "administrativeWorkloadNorms">
 ): { workingDays: number[]; workingHoursPerDay: number; weeklyHours: number; exceptions: Array<{ startDate: Date; endDate: Date }> } => {
-  const { resourceCalendars, resources, resourceLoads } = context;
-  const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
-  const resource = resources.find(item => item.id === resourceId);
-  const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  let weeklyHours = resource?.maxUnits ?? 8 * workingDays.length;
-  const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
-  const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
-  if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
-    weeklyHours = matchedLoad.maxUnits;
-  }
-  
-  const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
-  
+  const calendar = resolveResourceCalendarForDate(resourceId, date, {
+    resourceCalendars: context.resourceCalendars,
+    resources: context.resources,
+    resourceLoads: context.resourceLoads,
+    administrativeWorkloadNorms: context.administrativeWorkloadNorms ?? [],
+  });
   return {
-    workingDays,
-    workingHoursPerDay,
-    weeklyHours,
-    exceptions: existing?.exceptions || [],
+    workingDays: calendar.workingDays,
+    workingHoursPerDay: calendar.workingHoursPerDay,
+    weeklyHours: calendar.workingHoursPerDay * calendar.workingDays.length,
+    exceptions: calendar.exceptions,
   };
 };
 
@@ -152,7 +145,7 @@ const getNextWorkingDay = (
 export const createScheduleInputHash = (
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "schedulingPolicy">,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "administrativeWorkloadNorms" | "schedulingPolicy">,
   extra?: unknown
 ): string => {
   const linesData = lines.map(line => ({
@@ -195,6 +188,10 @@ export const createScheduleInputHash = (
     resourceCalendars: context.resourceCalendars.map(rc => ({
       resourceId: rc.resourceId,
       workingDays: rc.workingDays,
+    })),
+    administrativeWorkloadNorms: (context.administrativeWorkloadNorms ?? []).map(norm => ({
+      ...norm,
+      effectiveDate: norm.effectiveDate instanceof Date ? norm.effectiveDate.toISOString() : norm.effectiveDate,
     })),
     schedulingPolicy: context.schedulingPolicy ? {
       activeBlockLimitPerResource: normalizeScenarioActiveBlockLimit(
@@ -743,7 +740,7 @@ export const isScheduleOutdated = (
   schedule: ScenarioCalculatedSchedule | null | undefined,
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "schedulingPolicy">,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "administrativeWorkloadNorms" | "schedulingPolicy">,
   extra?: unknown
 ): boolean => {
   if (!schedule) return true;

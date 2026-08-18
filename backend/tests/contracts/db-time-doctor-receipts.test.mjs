@@ -197,6 +197,49 @@ describe("Time Doctor receipt and dated-fact contracts", () => {
     assert.deepEqual(loadProjectState(projectId).importHistory, []);
   });
 
+  it("persists an administrative receipt without inventing a task target", () => {
+    const projectId = "project-administrative-receipt";
+    saveProjectState(baseState, projectId);
+    const baseProjectRevision = getProjectStateMetadata(projectId).projectRevision;
+    const administrativeReceipt = receipt({
+      sourceRowId: "td-admin-row-1",
+      taskId: null,
+      dateKey: "2026-08-04",
+      seconds: 900,
+    });
+    const entry = timeDoctorEntry("import-administrative-receipt", {
+      previewHours: 0.25,
+      actualHours: 0.25,
+      previewAccruedAmount: 2.5,
+      actualAccruedAmount: 2.5,
+      rowReceipts: [administrativeReceipt],
+      receiptSummary: receiptSummary({ sourceSeconds: 900, appliedSeconds: 900 }),
+    });
+
+    const ack = applyProjectChanges({
+      write: { changeId: "apply-administrative-receipt", baseProjectRevision },
+      project: projectPayload,
+      changes: {
+        administrativeWorkloadFacts: {
+          upsert: [{
+            id: "admin-fact:resource-1:2026-08-04:daily",
+            resourceId: "resource-1",
+            date: "2026-08-04T12:00:00.000Z",
+            category: "daily",
+            hours: 0.25,
+            provenance: [{ sourceRowId: "td-admin-row-1", seconds: 900 }],
+          }],
+        },
+      },
+      importOperation: { type: "apply", kind: "time-doctor", entry },
+    }, projectId);
+
+    const state = loadProjectState(projectId);
+    assert.equal(ack.projectRevision, baseProjectRevision + 1);
+    assert.equal(state.administrativeWorkloadFacts.length, 1);
+    assert.deepEqual(state.importHistory[0].rowReceipts, [administrativeReceipt]);
+  });
+
   it("rejects new positive actual hours without a dated actualDaily", () => {
     const projectId = "project-undated-fact";
     saveProjectState(baseState, projectId);

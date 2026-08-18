@@ -29,6 +29,16 @@ const SECTION_CONFIG = {
     getKey: (item) => item?.id,
     toDelete: (item) => item?.id,
   },
+  administrativeWorkloadNorms: {
+    stateKey: "administrativeWorkloadNorms",
+    getKey: (item) => item?.id,
+    toDelete: (item) => item?.id,
+  },
+  administrativeWorkloadFacts: {
+    stateKey: "administrativeWorkloadFacts",
+    getKey: (item) => item?.id,
+    toDelete: (item) => item?.id,
+  },
   resourcePayments: {
     stateKey: "resourcePayments",
     getKey: (item) => item?.id,
@@ -53,6 +63,7 @@ const ALLOWED_SECTIONS_BY_KIND = {
     "resources",
     "resourceRates",
     "resourceLoads",
+    "administrativeWorkloadFacts",
     "assignments",
     "resourceCalendars",
   ]),
@@ -260,6 +271,14 @@ const buildImportRollbackChanges = ({ currentState, manifest }) => {
     if (!touched("resourceCalendars", calendar.resourceId) && created("resources", calendar.resourceId)) {
       conflict();
     }
+  });
+  [
+    ["administrativeWorkloadNorms", "administrativeWorkloadNorms"],
+    ["administrativeWorkloadFacts", "administrativeWorkloadFacts"],
+  ].forEach(([section, stateKey]) => {
+    (Array.isArray(currentState?.[stateKey]) ? currentState[stateKey] : []).forEach((record) => {
+      if (!touched(section, record.id) && created("resources", record.resourceId)) conflict();
+    });
   });
 
   const changes = {};

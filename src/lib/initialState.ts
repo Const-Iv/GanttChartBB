@@ -1053,6 +1053,8 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     resources,
     resourceRates,
     resourceLoads,
+    administrativeWorkloadNorms: [],
+    administrativeWorkloadFacts: [],
     resourcePayments,
     importHistory: [],
     serviceExpenses,

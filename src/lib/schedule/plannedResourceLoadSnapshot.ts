@@ -11,6 +11,7 @@ import {
 } from "@/lib/schedule/projectTimeZone";
 import type {
   Group,
+  AdministrativeWorkloadNorm,
   Resource,
   ResourceCalendar,
   ResourceLoadEntry,
@@ -28,6 +29,7 @@ export type PlannedResourceLoadSnapshot = {
   resources: Resource[];
   resourceCalendars: ResourceCalendar[];
   resourceLoads: ResourceLoadEntry[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
   workNorms: WorkNorm[];
   maxAllocationDays: number;
   defaultHoursPerDay?: number;
@@ -77,6 +79,7 @@ const getResourceCalendarForSnapshot = (
     resourceCalendars: snapshot.resourceCalendars,
     resources: snapshot.resources,
     resourceLoads: snapshot.resourceLoads,
+    administrativeWorkloadNorms: snapshot.administrativeWorkloadNorms ?? [],
     defaultHoursPerDay: snapshot.defaultHoursPerDay ?? DEFAULT_HOURS_PER_DAY,
   });
 

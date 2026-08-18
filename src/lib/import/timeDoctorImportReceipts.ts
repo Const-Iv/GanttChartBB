@@ -1,5 +1,6 @@
 import type {
   ProjectImportHistoryEntry,
+  AdministrativeWorkloadFact,
   TaskAssignment,
   TimeDoctorImportRowReceipt,
   TimeDoctorImportRowReceiptStatus,
@@ -11,7 +12,7 @@ import type {
 } from "@/lib/import/timeDoctorImportPlanner";
 
 type ReceiptRef = {
-  taskId: string;
+  taskId: string | null;
   resourceId: string;
   dateKey: string;
   seconds: number;
@@ -29,6 +30,27 @@ const indexProvenance = (assignments: readonly TaskAssignment[]) => {
           dateKey,
           seconds: Math.max(0, Math.round(ref.seconds)),
         });
+      });
+    });
+  });
+  return index;
+};
+
+const indexAdministrativeProvenance = (
+  facts: readonly AdministrativeWorkloadFact[],
+  index: Map<string, ReceiptRef>,
+) => {
+  facts.forEach((fact) => {
+    const dateKey = fact.date instanceof Date
+      ? `${fact.date.getFullYear()}-${String(fact.date.getMonth() + 1).padStart(2, "0")}-${String(fact.date.getDate()).padStart(2, "0")}`
+      : String(fact.date).slice(0, 10);
+    (fact.provenance ?? []).forEach((ref) => {
+      if (!ref.sourceRowId || index.has(ref.sourceRowId)) return;
+      index.set(ref.sourceRowId, {
+        taskId: null,
+        resourceId: fact.resourceId,
+        dateKey,
+        seconds: Math.max(0, Math.round(ref.seconds)),
       });
     });
   });
@@ -54,15 +76,25 @@ export const buildTimeDoctorImportRowReceipts = ({
   preview,
   assignmentsBefore,
   assignmentsAfter,
+  administrativeWorkloadFactsBefore = [],
+  administrativeWorkloadFactsAfter = [],
   resourceIdMap,
 }: {
   preview: Pick<TimeDoctorImportPreview, "decisions">;
   assignmentsBefore: readonly TaskAssignment[];
   assignmentsAfter: readonly TaskAssignment[];
+  administrativeWorkloadFactsBefore?: readonly AdministrativeWorkloadFact[];
+  administrativeWorkloadFactsAfter?: readonly AdministrativeWorkloadFact[];
   resourceIdMap?: ReadonlyMap<string, string>;
 }): TimeDoctorImportRowReceipt[] => {
-  const before = indexProvenance(assignmentsBefore);
-  const after = indexProvenance(assignmentsAfter);
+  const before = indexAdministrativeProvenance(
+    administrativeWorkloadFactsBefore,
+    indexProvenance(assignmentsBefore),
+  );
+  const after = indexAdministrativeProvenance(
+    administrativeWorkloadFactsAfter,
+    indexProvenance(assignmentsAfter),
+  );
   const receipts: TimeDoctorImportRowReceipt[] = [];
 
   preview.decisions.forEach((decision) => {

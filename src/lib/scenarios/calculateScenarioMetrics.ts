@@ -1,5 +1,6 @@
 import type {
   DependencyType,
+  AdministrativeWorkloadNorm,
   Resource,
   ResourceCalendar,
   ResourceLoadEntry,
@@ -13,7 +14,8 @@ import {
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
 import { alignToWorkingDayForward, countWorkingDaysBetween, shiftWorkingDays } from "@/lib/schedule/dates";
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 
 export type ScenarioMetrics = {
   totalHours: number;
@@ -34,6 +36,7 @@ export type ScenarioCalcContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
 };
 
 type ScenarioPreviewAssignment = {
@@ -168,25 +171,14 @@ const buildScenarioCalcIndexes = (context: ScenarioCalcContext): ScenarioCalcInd
 const getResourceCalendarForCalc = (
   resourceId: string,
   date: Date,
-  indexes: Pick<ScenarioCalcIndexes, "calendarByResourceId" | "resourceById" | "loadsByResourceId">
-): ResourceCalendar => {
-  const existing = indexes.calendarByResourceId.get(resourceId);
-  const resource = indexes.resourceById.get(resourceId);
-  const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY_DEFAULT * workingDays.length;
-  const loadsForResource = indexes.loadsByResourceId.get(resourceId) ?? [];
-  const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
-  if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
-    weeklyHours = matchedLoad.maxUnits;
-  }
-  const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
-  return {
-    resourceId,
-    workingDays,
-    workingHoursPerDay,
-    exceptions: existing?.exceptions || [],
-  };
-};
+  context: Pick<ScenarioCalcContext, "resourceCalendars" | "resources" | "resourceLoads" | "administrativeWorkloadNorms">
+): ResourceCalendar => resolveResourceCalendarForDate(resourceId, date, {
+  resourceCalendars: context.resourceCalendars,
+  resources: context.resources,
+  resourceLoads: context.resourceLoads,
+  administrativeWorkloadNorms: context.administrativeWorkloadNorms ?? [],
+  defaultHoursPerDay: HOURS_PER_DAY_DEFAULT,
+});
 
 const buildScenarioPreview = (
   lines: ScenarioLine[],
@@ -234,7 +226,7 @@ const buildScenarioPreview = (
 
     let resolvedLoadHoursPerWeek = DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
     if (resolvedResourceId) {
-      const calendar = getResourceCalendarForCalc(resolvedResourceId, projectStartDate, indexes);
+      const calendar = getResourceCalendarForCalc(resolvedResourceId, projectStartDate, context);
       const weeklyCapacity = Math.max(0, calendar.workingHoursPerDay) * (calendar.workingDays?.length ?? 0);
 
       // Загрузка берется из каталога (resourceLoads), а не из assignment
@@ -374,7 +366,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     const total = taskAssignments.reduce((sum, assignment) => {
       const resource = indexes.resourceById.get(assignment.resourceId);
       if (!resource || resource.isActive === false) return sum;
-      const calendar = getResourceCalendarForCalc(resource.id, date, indexes);
+      const calendar = getResourceCalendarForCalc(resource.id, date, context);
       const days = calendar.workingDays?.length ?? 0;
       if (days <= 0) return sum;
       const perDay = assignment.loadHoursPerWeek / days;

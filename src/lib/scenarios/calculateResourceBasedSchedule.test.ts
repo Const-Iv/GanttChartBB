@@ -55,6 +55,51 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
     expect(slot.hoursPerDay["2026-01-06"]).toBeCloseTo(4, 6);
   });
 
+  it("вычитает админку из мощности сценария, не создавая отдельный slot", () => {
+    const projectStartDate = new Date(2026, 0, 5);
+    const schedule = calculateResourceBasedSchedule(
+      [{
+        id: "l-admin-capacity",
+        taskTypeId: "tt-1",
+        units: 1,
+        customHoursPerUnit: 12,
+        assignments: [{ resourceId: "res-1" }],
+        dependencies: [],
+      }],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [baseResource],
+        resourceLoads: [],
+        resourceCalendars: [{
+          resourceId: "res-1",
+          workingDays: [1, 2, 3, 4, 5],
+          workingHoursPerDay: 8,
+          exceptions: [],
+        }],
+        administrativeWorkloadNorms: [{
+          id: "admin-norm-1",
+          resourceId: "res-1",
+          effectiveDate: projectStartDate,
+          mode: "hours",
+          capacityPercent: 0,
+          fixedWeeklyHours: 10,
+          dailyHoursPerWorkingDay: 0,
+          weeklyCategoryHours: 0,
+          otherWeeklyHours: 0,
+        }],
+      }
+    );
+
+    expect(schedule.slots).toHaveLength(1);
+    expect(schedule.slots[0].hoursPerDay).toEqual({
+      "2026-01-05": 6,
+      "2026-01-06": 6,
+    });
+    expect(schedule.slots[0].endDate).toBe("2026-01-06");
+  });
+
   it("пропускает исключения календаря (vacation) и переносит работу на следующий рабочий день", () => {
     const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
     const resourceLoads: ResourceLoadEntry[] = [

@@ -1139,6 +1139,54 @@
     "recommendations": ["P1-3", "P1-13", "P1-22", "P2-1", "P2-2"]
   },
   {
+    "metricId": "administrative.hours.period",
+    "definition": "Плановые и фактические часы административной нагрузки за явный период, отдельно от часов и прогресса задач курсов.",
+    "nature": "actual",
+    "unit": "hours",
+    "writers": ["effective-dated administrative norm command", "Time Doctor Daily/Weekly import batch"],
+    "readers": ["Catalog Admin", "Analytics Admin", "Budget", "period reports", "resource capacity"],
+    "facts": ["AdministrativeWorkloadNorm", "AdministrativeWorkloadFact", "ResourceLoadEntry", "ResourceCalendar"],
+    "formulaVersion": "administrative-workload/v1",
+    "baseline": "effective norm version for each resource and project date",
+    "scope": "current project by resource and administrative category",
+    "range": "explicit selected period",
+    "fallbacks": ["zero when no effective norm or fact exists; five working days when no resource calendar exists"],
+    "persistence": ["project administrative workload norms and facts"],
+    "viewDependencies": ["Analytics interval changes only the explicit range"],
+    "completeness": "plan is complete for dated norms and calendars; fact is complete for imported or recorded administrative facts",
+    "regressionGuard": "administrative hours reduce course capacity and enter budget/reports without creating Task or Assignment or changing course progress",
+    "evidence": ["administrative workload contract tests", "desktop and narrow Analytics browser oracle"],
+    "sourceRefs": [
+      { "file": "src/lib/administrativeWorkload.ts", "pattern": "buildAdministrativeWorkloadAnalytics" },
+      { "file": "src/lib/resources/resourceCalendar.ts", "pattern": "resolveAdministrativeHoursForDate" }
+    ],
+    "recommendations": ["P1-4", "P1-5", "P1-10", "P2-1", "P2-7"]
+  },
+  {
+    "metricId": "administrative.cost.period",
+    "definition": "Плановый и фактический бюджет административной нагрузки за явный период: нормализованные часы умножаются на действующую ставку сотрудника.",
+    "nature": "labor_cost",
+    "unit": "currency",
+    "writers": ["effective-dated administrative norm command", "Time Doctor Daily/Weekly import batch", "effective-dated rate command"],
+    "readers": ["Analytics Admin", "Budget", "period reports"],
+    "facts": ["AdministrativeWorkloadNorm", "AdministrativeWorkloadFact", "RateFact"],
+    "formulaVersion": "administrative-workload-cost/v1",
+    "baseline": "effective administrative norm and effective resource rate for each project date",
+    "scope": "current project by resource and administrative category",
+    "range": "explicit selected period",
+    "fallbacks": ["resource hourlyRate when no dated rate exists; zero rate when neither exists"],
+    "persistence": ["project administrative workload norms and facts; resource rate history"],
+    "viewDependencies": ["Analytics interval and Budget cutoff are explicit ranges"],
+    "completeness": "complete when every administrative hour has an effective rate; zero-rate rows remain visible in hours",
+    "regressionGuard": "hours and cost use the same dated administrative ledger and effective rate resolver in Analytics, Budget and reports",
+    "evidence": ["administrative workload analytics tests", "Budget and Analytics browser oracle"],
+    "sourceRefs": [
+      { "file": "src/lib/administrativeWorkload.ts", "pattern": "createRateResolver" },
+      { "file": "src/lib/reports/periodReports.ts", "pattern": "administrativeWorkload" }
+    ],
+    "recommendations": ["P1-5", "P1-13", "P1-22", "P2-1", "P2-2"]
+  },
+  {
     "metricId": "metric.registry.coverage",
     "definition": "Coverage contract для всех отображаемых metric families, readers, writers, fallbacks и saved copies.",
     "nature": "actual",

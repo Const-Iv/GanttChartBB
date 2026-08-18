@@ -23,6 +23,7 @@ const ASSIGNMENTS_ACTUAL_PROVENANCE_MIGRATION_ID = "20260723_assignments_actual_
 const FACT_NATURAL_KEY_GUARDS_MIGRATION_ID = "20260723_fact_natural_key_guards";
 const TIME_DOCTOR_CONNECTIONS_MIGRATION_ID = "20260729_time_doctor_connections";
 const SAVED_STATE_RETENTION_MIGRATION_ID = "20260730_saved_state_retention_20_10";
+const PROJECTS_ADMINISTRATIVE_WORKLOAD_MIGRATION_ID = "20260818_projects_administrative_workload";
 const PRE_RETENTION_MIGRATION_IDS = [
   LEGACY_MIGRATION_ID,
   PLANNED_DAILY_HOURS_MIGRATION_ID,
@@ -252,11 +253,34 @@ describe("DB migrations", () => {
       const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
       const hasViewState = projectColumns.some((column) => column.name === "view_state");
       const hasReportingTimezone = projectColumns.some((column) => column.name === "reporting_timezone");
+      const hasAdministrativeWorkloadNorms = projectColumns.some(
+        (column) => column.name === "administrative_workload_norms"
+      );
+      const hasAdministrativeWorkloadFacts = projectColumns.some(
+        (column) => column.name === "administrative_workload_facts"
+      );
       assert.equal(hasWeeklyProfile, true, "projects.weekly_profile column should exist after initDb");
       assert.equal(hasWeeklyHistory, true, "projects.weekly_report_history column should exist after initDb");
       assert.equal(hasWeeklyLineConfig, true, "projects.weekly_report_line_config column should exist after initDb");
       assert.equal(hasViewState, true, "projects.view_state column should exist after initDb");
       assert.equal(hasReportingTimezone, true, "projects.reporting_timezone column should exist after initDb");
+      assert.equal(
+        hasAdministrativeWorkloadNorms,
+        true,
+        "projects.administrative_workload_norms column should exist after initDb"
+      );
+      assert.equal(
+        hasAdministrativeWorkloadFacts,
+        true,
+        "projects.administrative_workload_facts column should exist after initDb"
+      );
+      const administrativeWorkloadMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECTS_ADMINISTRATIVE_WORKLOAD_MIGRATION_ID);
+      assert.ok(
+        administrativeWorkloadMigrationRow,
+        "projects administrative workload migration should be marked as applied"
+      );
 
       const migrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
