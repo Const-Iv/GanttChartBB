@@ -1,18 +1,21 @@
 "use client";
 
-import { Loader2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FileLock2, Loader2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
+import ManualPmPlanDialog from "@/app/_components/ManualPmPlanDialog";
 import PeriodPlanningPreviewDialog, {
   type PeriodPlanningPreviewUiState,
 } from "@/app/_components/PeriodPlanningPreviewDialog";
 import { StateBlock } from "@/app/_components/ui";
 import {
   applyPeriodReplan,
+  approveManualPmPlan,
   comparePeriodPlanPreview,
   deserializeSnapshot,
   listPeriodReplans,
+  previewManualPmPlan,
   serializeSnapshot,
   type PeriodPlanApprovalPreview,
   type PeriodReplanSummary,
@@ -55,7 +58,12 @@ import type {
 } from "@/lib/period-planning/types";
 import { formatReportingDateKey } from "@/lib/reportingCalendar";
 import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
-import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
+import type {
+  ManualPmPlanRequest,
+  ManualPmPlanReview,
+  ProjectSnapshot,
+  ReportingPeriod,
+} from "@/lib/types";
 import {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -188,6 +196,9 @@ export default function PeriodPlanningPanel({
   const [budgetSource, setBudgetSource] = useState<PeriodPlanningBudgetSource>(restoredInput?.budgetSource ?? "planned");
   const [freezeMode, setFreezeMode] = useState<PeriodPlanningFreezeMode>(restoredInput?.freezeMode ?? "boundary");
   const [availabilityDrafts, setAvailabilityDrafts] = useState<PeriodPlanningAvailabilityDraft[]>(restoredInput?.availabilityDrafts ?? []);
+  const [noAbsencesConfirmedRangeKey, setNoAbsencesConfirmedRangeKey] = useState(
+    restoredInput?.noAbsencesConfirmed ? restoredInput.noAbsencesConfirmedRangeKey : "",
+  );
   const [draftResourceId, setDraftResourceId] = useState(restoredInput?.draftResourceId ?? "");
   const [draftStartDate, setDraftStartDate] = useState<Date | null>(() =>
     parseRestoredDate(restoredInput?.draftStartDate, todayRef.current),
@@ -222,8 +233,16 @@ export default function PeriodPlanningPanel({
   const [history, setHistory] = useState<PeriodReplanSummary[]>([]);
   const [isPreviewBusy, setIsPreviewBusy] = useState(false);
   const [isApplyBusy, setIsApplyBusy] = useState(false);
+  const [manualReview, setManualReview] = useState<ManualPmPlanReview | null>(null);
+  const [manualReviewFingerprint, setManualReviewFingerprint] = useState("");
+  const [manualApprovalIdempotencyKey, setManualApprovalIdempotencyKey] = useState("");
+  const [manualDialogOpen, setManualDialogOpen] = useState(false);
+  const [isManualCheckBusy, setIsManualCheckBusy] = useState(false);
+  const [isManualApproveBusy, setIsManualApproveBusy] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const manualApproveButtonRef = useRef<HTMLButtonElement>(null);
   const previousApprovedActiveBlockLimitRef = useRef(approvedActiveBlockLimit);
 
   useEffect(() => {
@@ -303,6 +322,20 @@ export default function PeriodPlanningPanel({
     if (!currentRange) return false;
     return parseDateKey(currentRange.endDate).getTime() >= parseDateKey(currentRange.startDate).getTime();
   }, [currentRange]);
+  const currentRangeKey = currentRange
+    ? `${currentRange.kind}:${currentRange.id}:${currentRange.startDate}:${currentRange.endDate}`
+    : "";
+  const noAbsencesConfirmed = Boolean(
+    currentRangeKey && noAbsencesConfirmedRangeKey === currentRangeKey,
+  );
+  const relevantAvailabilityDrafts = useMemo(
+    () => currentRange
+      ? availabilityDrafts.filter(
+          (draft) => draft.endDate >= currentRange.startDate && draft.startDate <= currentRange.endDate,
+        )
+      : [],
+    [availabilityDrafts, currentRange],
+  );
 
   const buildBudgetRows = useCallback(
     (totalBudget: number, source: PeriodPlanningBudgetSource) =>
@@ -377,6 +410,38 @@ export default function PeriodPlanningPanel({
       availabilityDrafts,
     };
   }, [availabilityDrafts, budgetRows, currentRange, draftActiveBlockLimit, freezeMode, kind, rangeIsValid]);
+
+  const manualRequest = useMemo<ManualPmPlanRequest | null>(() => {
+    if (!currentRange || !rangeIsValid) return null;
+    return {
+      periodKind: kind,
+      rangeId: currentRange.id,
+      periodLabel: currentRange.label,
+      startDate: currentRange.startDate,
+      endDate: currentRange.endDate,
+      expectedProjectRevision: projectRevision,
+      activeBlockLimitPerResource: draftActiveBlockLimit,
+      absenceInputConfirmed: noAbsencesConfirmed || relevantAvailabilityDrafts.length > 0,
+      availabilityDrafts: relevantAvailabilityDrafts,
+      budgetRows,
+    };
+  }, [
+    budgetRows,
+    currentRange,
+    draftActiveBlockLimit,
+    kind,
+    noAbsencesConfirmed,
+    projectRevision,
+    rangeIsValid,
+    relevantAvailabilityDrafts,
+  ]);
+  const manualRequestFingerprint = useMemo(
+    () => (manualRequest ? JSON.stringify(manualRequest) : ""),
+    [manualRequest],
+  );
+  const manualReviewIsStale = Boolean(manualReview && (
+    manualReviewFingerprint !== manualRequestFingerprint || workspaceSaveStatus !== "saved"
+  ));
 
   const requestFingerprint = useMemo(
     () => (currentRequest ? JSON.stringify({ request: currentRequest, projectRevision }) : ""),
@@ -555,6 +620,8 @@ export default function PeriodPlanningPanel({
         budgetSource,
         freezeMode,
         availabilityDrafts,
+        noAbsencesConfirmed,
+        noAbsencesConfirmedRangeKey,
         draftResourceId,
         draftStartDate: draftStartDate ? formatDateKey(draftStartDate) : null,
         draftEndDate: draftEndDate ? formatDateKey(draftEndDate) : null,
@@ -591,6 +658,8 @@ export default function PeriodPlanningPanel({
     draftType,
     freezeMode,
     kind,
+    noAbsencesConfirmed,
+    noAbsencesConfirmedRangeKey,
     preview,
     previewDialogOpen,
     previewFingerprint,
@@ -699,12 +768,78 @@ export default function PeriodPlanningPanel({
         description: `${typeLabel}: ${getResourceLabel(resource, draftResourceId)}`,
       },
     ]);
+    setNoAbsencesConfirmedRangeKey("");
     setErrorMessage(null);
     setNoticeMessage(null);
     setPreview(null);
     setApprovalPreview(null);
     setApprovalIdempotencyKey("");
     setPreviewFingerprint("");
+  };
+
+  const handleBuildManualReview = async () => {
+    if (workspaceSaveStatus !== "saved") {
+      setErrorMessage("Дождитесь сохранения проекта перед проверкой ручного плана.");
+      return;
+    }
+    if (!manualRequest) {
+      setErrorMessage(rangeIsValid ? "Выберите период для ручного плана." : "Дата окончания периода должна быть не раньше даты начала.");
+      return;
+    }
+    setIsManualCheckBusy(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setManualError(null);
+    try {
+      const review = await previewManualPmPlan(manualRequest, projectId);
+      setManualReview(review);
+      setManualReviewFingerprint(manualRequestFingerprint);
+      setManualApprovalIdempotencyKey(createApprovalIdempotencyKey());
+      setManualDialogOpen(true);
+    } catch (error) {
+      setManualReview(null);
+      setManualReviewFingerprint("");
+      setManualApprovalIdempotencyKey("");
+      setErrorMessage(error instanceof Error ? error.message : "Не удалось проверить ручной план.");
+    } finally {
+      setIsManualCheckBusy(false);
+    }
+  };
+
+  const handleApproveManualPlan = async () => {
+    if (!manualRequest || !manualReview || !manualApprovalIdempotencyKey) {
+      setManualError("Сначала заново проверьте ручной план.");
+      return;
+    }
+    if (manualReviewIsStale) {
+      setManualError("Проект или ограничения изменились. Закройте окно и повторите проверку.");
+      return;
+    }
+    setIsManualApproveBusy(true);
+    setManualError(null);
+    try {
+      const result = await approveManualPmPlan({
+        ...manualRequest,
+        validationHash: manualReview.validationHash,
+        idempotencyKey: manualApprovalIdempotencyKey,
+      }, projectId);
+      setManualReview(result.review);
+      setManualDialogOpen(false);
+      setNoticeMessage(
+        result.replayed
+          ? `Ручной план «${result.item.name}» уже был зафиксирован.`
+          : `Ручной план «${result.item.name}» зафиксирован как корректная неизменяемая версия.`,
+      );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("gantt-bb:pm-plan-updated", {
+          detail: { versionId: result.item.id, scopeKind: result.item.scopeKind, scopeKey: result.item.scopeKey },
+        }));
+      }
+    } catch (error) {
+      setManualError(error instanceof Error ? error.message : "Не удалось зафиксировать ручной план.");
+    } finally {
+      setIsManualApproveBusy(false);
+    }
   };
 
   const handleBuildPreview = async () => {
@@ -900,6 +1035,21 @@ export default function PeriodPlanningPanel({
           onUiStateChange={handlePreviewUiStateChange}
         />
       )}
+      <ManualPmPlanDialog
+        key={manualApprovalIdempotencyKey}
+        open={manualDialogOpen}
+        review={manualReview}
+        approving={isManualApproveBusy}
+        approvalDisabled={manualReviewIsStale}
+        error={manualError}
+        returnFocusRef={manualApproveButtonRef}
+        onClose={() => {
+          if (isManualApproveBusy) return;
+          setManualDialogOpen(false);
+          setManualError(null);
+        }}
+        onApprove={() => void handleApproveManualPlan()}
+      />
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -1325,6 +1475,19 @@ export default function PeriodPlanningPanel({
               </tbody>
             </table>
           </div>
+          <label className="flex min-h-9 items-center gap-2 rounded border border-brand-gray/60 bg-surface-muted/40 px-3 text-[10px] text-brand-black/70">
+            <input
+              type="checkbox"
+              checked={noAbsencesConfirmed}
+              onChange={(event) => setNoAbsencesConfirmedRangeKey(event.target.checked ? currentRangeKey : "")}
+              disabled={relevantAvailabilityDrafts.length > 0 || disabled || !currentRangeKey}
+              className="h-4 w-4 accent-brand-yellow"
+              data-testid="period-planning-no-absences"
+            />
+            {relevantAvailabilityDrafts.length > 0
+              ? `Указано отсутствий в выбранном периоде: ${relevantAvailabilityDrafts.length}`
+              : "Подтверждаю: в выбранном периоде отпусков и больничных нет"}
+          </label>
         </div>
       </div>
 
@@ -1352,6 +1515,22 @@ export default function PeriodPlanningPanel({
                 Открыть проверку
               </button>
             )}
+            <button
+              ref={manualApproveButtonRef}
+              type="button"
+              onClick={() => void handleBuildManualReview()}
+              disabled={!manualRequest || isManualCheckBusy || isManualApproveBusy || disabled || workspaceSaveStatus !== "saved"}
+              aria-busy={isManualCheckBusy}
+              className="inline-flex items-center gap-1 rounded border border-brand-black bg-white px-3 py-1.5 text-xs font-medium text-brand-black hover:bg-brand-black/10 disabled:cursor-not-allowed disabled:opacity-50"
+              data-testid="period-planning-manual-approve"
+            >
+              {isManualCheckBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileLock2 className="h-3.5 w-3.5" />
+              )}
+              {isManualCheckBusy ? "Проверяю…" : "Зафиксировать ручной план"}
+            </button>
             <button
               type="button"
               onClick={() => void handleBuildPreview()}

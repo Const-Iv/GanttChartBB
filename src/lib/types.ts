@@ -421,6 +421,109 @@ export interface PmPlanManifestTask {
   provenance: "approved_plan";
 }
 
+export interface ManualPmPlanRange {
+  id: string;
+  kind: Exclude<PmPlanScopeKind, "project" | "day">;
+  label: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface ManualPmPlanBudgetRow {
+  id: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  budget: number;
+}
+
+export interface ManualPmPlanBudgetCheck extends ManualPmPlanBudgetRow {
+  plannedCost: number;
+  remainingBudget: number;
+}
+
+export interface ManualPmPlanAbsence {
+  id: string;
+  resourceId: string;
+  startDate: string;
+  endDate: string;
+  type: "vacation" | "sick" | "dayoff";
+  description?: string;
+}
+
+export interface ManualPmPlanConstraints {
+  activeBlockLimitPerResource: number;
+  absenceInputConfirmed: boolean;
+  availabilityDrafts: ManualPmPlanAbsence[];
+  budgetRows: ManualPmPlanBudgetRow[];
+  budgetChecks: ManualPmPlanBudgetCheck[];
+}
+
+export interface ManualPmPlanIssue {
+  id: string;
+  kind:
+    | "absence_input"
+    | "absence_conflict"
+    | "budget_exceeded"
+    | "wip_exceeded"
+    | "unassigned_tasks"
+    | "empty_promise";
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export interface ManualPmPlanSummary {
+  completionTaskCount: number;
+  scheduledTaskCount: number;
+  plannedHours: number;
+  employeeCount: number;
+  plannedCost: number;
+}
+
+export interface ManualPmPlanEmployeeSummary {
+  resourceId: string;
+  resourceLabel: string;
+  taskCount: number;
+  plannedHours: number;
+}
+
+export interface ManualPmPlanRequest {
+  periodKind: ManualPmPlanRange["kind"];
+  rangeId: string;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  expectedProjectRevision: number;
+  activeBlockLimitPerResource: number;
+  absenceInputConfirmed: boolean;
+  availabilityDrafts: ManualPmPlanAbsence[];
+  budgetRows: ManualPmPlanBudgetRow[];
+}
+
+export interface ManualPmPlanReview {
+  formulaVersion: "manual-pm-plan/v1";
+  sourceProjectRevision: number;
+  validationHash: string;
+  ready: boolean;
+  range: ManualPmPlanRange;
+  constraints: ManualPmPlanConstraints;
+  summary: ManualPmPlanSummary;
+  employees: ManualPmPlanEmployeeSummary[];
+  blockers: ManualPmPlanIssue[];
+  warnings: ManualPmPlanIssue[];
+}
+
+export interface ManualPmPlanCapture {
+  formulaVersion: "manual-pm-plan/v1";
+  sourceProjectRevision: number;
+  validationHash: string;
+  range: ManualPmPlanRange;
+  constraints: ManualPmPlanConstraints;
+  summary: ManualPmPlanSummary;
+  employees: ManualPmPlanEmployeeSummary[];
+  warnings: ManualPmPlanIssue[];
+}
+
 export interface PmPlanManifest {
   schemaVersion: "pm-plan-manifest/v1";
   scopeKind: PmPlanScopeKind;
@@ -432,6 +535,7 @@ export interface PmPlanManifest {
   plannedLaborCost: number;
   plannedServiceCost: number;
   scopeHash: string | null;
+  manualCapture?: ManualPmPlanCapture;
 }
 
 export interface PmPlanVersion {
@@ -573,6 +677,7 @@ export interface PmKpiSource {
   effectiveFrom: string | null;
   scopeHash: string | null;
   formulaVersion: "pm-kpi/v1";
+  sourceProjectRevision: number | null;
 }
 
 export interface PmKpiRevision {

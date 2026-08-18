@@ -4724,3 +4724,28 @@
 - Reasons
 - Summary
 - Details
+## 2026-08-18 09:45:17 — TRIZ_TRIGGER
+- Task ID: 20260818-091745-2613
+- Branch: codex/20260818-091745-2613-plan-kpi
+- Title: plan KPI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["output","playwright","manualplancurrentplanningbottomdesktop","manualplancurrentplanningdesktop","202608180931ruchnayafiksatsiyaplanakpi","designreview","manualpmplan","manualpmplanreviewtest","manualpmplanreview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"playwright"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"playwright"}]}}
+
+## 2026-08-18 09:53:50 — TRIZ_APPLIED
+- Task ID: 20260818-091745-2613
+- Branch: codex/20260818-091745-2613-plan-kpi
+- Title: plan KPI
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Battle-route: разделили простой PM confirm и внутренний governance; readonly summary плюс одна атомарная запись переиспользуют immutable pm_plan_versions, отдельная manual KPI сущность отклонена.
+- Details: {"route":"battle","contradiction":"PM needs one simple confirmation while governance needs validated immutable and auditable state transitions.","principles":["separation by structure and time","preliminary action","intermediary","trimming and existing resources"],"verification":"contract read-back, revision and idempotency guards, KPI source check, deterministic QA, browser oracle","fallback":"automatic replan remains unchanged; material year scope drift returns to owner"}
+## 2026-08-18 11:25:07 — TRIZ_TRIGGER
+- Task ID: 20260818-091745-2613
+- Branch: codex/20260818-091745-2613-plan-kpi
+- Title: plan KPI
+- Status: applied
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","routes","pmplans","components","periodplanningpanel","pmkpipanelpresentationtest","pmkpipanel","pmplangovernancepanel","periodplanning","draftstoragetest","draftstorage","types","vitestconfig","manualpmplan","contracts","manualpmplantest","202608180931ruchnayafiksatsiyaplanakpi","manualpmplandialogtest","manualpmplandialog","designreview","manualpmplanreviewtest","manualpmplanreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}

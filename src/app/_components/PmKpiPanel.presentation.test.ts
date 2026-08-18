@@ -11,9 +11,15 @@ describe("PmKpiPanel presentation", () => {
     expect(source).toContain("Факт выполнения");
     expect(source).toContain("Затрачено часов");
     expect(source).toContain('const displayResult = scopeKind === "project" ? projectResult : result');
-    expect(source).toContain("displayResult.revision.projectRevision");
+    expect(source).toContain("displayResult.sources.taskPlan.sourceProjectRevision ?? displayResult.revision.projectRevision");
     expect(source).toContain("displayResult.cutoff");
     expect(source).toContain("недостаточно исторических данных");
+    expect(source).toContain('{ value: "custom", label: "Свои даты" }');
+    expect(source).toContain('`custom:${startDate}:${endDate}`');
+    expect(source).toContain('data-testid="pm-kpi-custom-range"');
+    expect(source).toContain("const requestId = ++refreshRequestRef.current");
+    expect(source).toContain("if (requestId === refreshRequestRef.current) setResult(nextResult)");
+    expect(source).toContain('if (scopeKind !== "project") setResult(null)');
     expect(source).not.toContain("UTC+3");
   });
 });

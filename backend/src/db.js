@@ -5,6 +5,7 @@ const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require("./periodPlans");
 const { buildPmPlanManifest } = require("./pmKpi");
+const { buildManualPmPlanReview } = require("./manualPmPlan");
 const { buildResourceOperationPlan } = require("./resourceSafety");
 const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
 const {
@@ -3002,6 +3003,8 @@ const insertApprovedCorrectPeriodPmPlan = ({
   input,
   comparisonResult,
   createdAt,
+  manifestInput = null,
+  sourceBaselineId = undefined,
 }) => {
   const approval = input.approval;
   const { scope, range } = normalizePeriodApprovalInput(input);
@@ -3012,14 +3015,16 @@ const insertApprovedCorrectPeriodPmPlan = ({
   const versionId = `${id}-pm-plan`;
   const baselineId = `${versionId}-baseline`;
   const assignmentId = `${versionId}-correct`;
-  const previousBaselineId = comparisonResult.baseline.baselineId || null;
+  const previousBaselineId = sourceBaselineId === undefined
+    ? comparisonResult?.baseline?.baselineId || null
+    : sourceBaselineId;
   const baselineMetadata = normalizePlanBaselineMetadata(snapshot, createdAt, {
     reportingMode: "as-reported",
     effectiveFrom: createdAt,
     reason,
     sourceBaselineId: previousBaselineId,
   });
-  const manifest = buildPmPlanManifest({
+  const manifest = manifestInput || buildPmPlanManifest({
     snapshot,
     scopeKind: scope.scopeKind,
     scopeKey: scope.scopeKey,
@@ -3083,6 +3088,156 @@ const insertApprovedCorrectPeriodPmPlan = ({
     createdAt
   );
   return { versionId, baselineId, assignmentId, name, reason };
+};
+
+const createManualPmPlanError = (code, message) => {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+};
+
+const toPublicManualPmPlanReview = (review) => {
+  const publicReview = { ...review };
+  delete publicReview.manifest;
+  return publicReview;
+};
+
+const buildStoredManualPmPlanReview = (version) => {
+  const capture = version?.manifest?.manualCapture;
+  if (!capture?.validationHash || !capture?.range || !capture?.constraints) return null;
+  return {
+    formulaVersion: capture.formulaVersion,
+    sourceProjectRevision: capture.sourceProjectRevision,
+    validationHash: capture.validationHash,
+    ready: true,
+    range: capture.range,
+    constraints: capture.constraints,
+    summary: capture.summary,
+    employees: capture.employees,
+    blockers: [],
+    warnings: capture.warnings || [],
+  };
+};
+
+const previewManualPmPlan = (input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const metadata = getProjectStateMetadata(resolvedProjectId);
+  const expectedProjectRevision = Number(input?.expectedProjectRevision);
+  if (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0) {
+    throw createManualPmPlanError(
+      "MANUAL_PM_PLAN_INVALID_REVISION",
+      "Manual PM plan requires a project revision."
+    );
+  }
+  if (!metadata.exists) {
+    throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
+  }
+  if (metadata.projectRevision !== expectedProjectRevision) {
+    throw createManualPmPlanError(
+      "MANUAL_PM_PLAN_STALE_SOURCE",
+      "Manual PM plan source is stale. Save or reload the project and check the plan again."
+    );
+  }
+  const snapshot = loadProjectState(resolvedProjectId);
+  if (!isProjectSnapshotPayload(snapshot)) {
+    throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
+  }
+  return toPublicManualPmPlanReview(buildManualPmPlanReview({
+    snapshot,
+    input,
+    sourceProjectRevision: metadata.projectRevision,
+  }));
+};
+
+const commitManualPmPlan = (input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const idempotencyKey = String(input?.idempotencyKey || "").trim();
+  if (!idempotencyKey || idempotencyKey.length > 160) {
+    throw createManualPmPlanError(
+      "MANUAL_PM_PLAN_INVALID_IDEMPOTENCY_KEY",
+      "Manual PM plan approval requires a valid idempotency key."
+    );
+  }
+  const operationId = `manual-pm-plan-${buildCanonicalHash(`${resolvedProjectId}:${idempotencyKey}`).slice(0, 24)}`;
+  const versionId = `${operationId}-pm-plan`;
+  const transaction = db.transaction(() => {
+    const existing = loadPmPlanVersion(versionId, resolvedProjectId);
+    if (existing) {
+      const storedReview = buildStoredManualPmPlanReview(existing);
+      if (!input?.validationHash || storedReview?.validationHash !== String(input.validationHash)) {
+        throw createManualPmPlanError(
+          "MANUAL_PM_PLAN_IDEMPOTENCY_CONFLICT",
+          "Manual PM plan idempotency key is already used by another check."
+        );
+      }
+      return { item: existing, review: storedReview, replayed: true };
+    }
+
+    const metadata = getProjectStateMetadata(resolvedProjectId);
+    const expectedProjectRevision = Number(input?.expectedProjectRevision);
+    if (!Number.isInteger(expectedProjectRevision) || metadata.projectRevision !== expectedProjectRevision) {
+      throw createManualPmPlanError(
+        "MANUAL_PM_PLAN_STALE_SOURCE",
+        "Manual PM plan source is stale. Save or reload the project and check the plan again."
+      );
+    }
+    const snapshot = loadProjectState(resolvedProjectId);
+    if (!isProjectSnapshotPayload(snapshot)) {
+      throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
+    }
+    const review = buildManualPmPlanReview({
+      snapshot,
+      input,
+      sourceProjectRevision: metadata.projectRevision,
+    });
+    if (!input?.validationHash || String(input.validationHash) !== review.validationHash) {
+      throw createManualPmPlanError(
+        "MANUAL_PM_PLAN_STALE_REVIEW",
+        "Manual PM plan check is stale. Check the plan again before approval."
+      );
+    }
+    if (!review.ready) {
+      throw createManualPmPlanError(
+        "MANUAL_PM_PLAN_BLOCKED",
+        "Manual PM plan has blockers and cannot be approved."
+      );
+    }
+
+    const previousCorrect = resolveCorrectPmPlanVersion(
+      resolvedProjectId,
+      review.range.kind,
+      review.range.id
+    );
+    const createdAt = new Date().toISOString();
+    const name = `Ручной план · ${review.range.label} · ${review.range.startDate}—${review.range.endDate}`;
+    const reason = "Ручная фиксация сохранённого Gantt после проверки ограничений";
+    insertApprovedCorrectPeriodPmPlan({
+      id: operationId,
+      projectId: resolvedProjectId,
+      snapshot,
+      input: {
+        periodKind: review.range.kind,
+        rangeId: review.range.id,
+        periodLabel: review.range.label,
+        startDate: review.range.startDate,
+        endDate: review.range.endDate,
+        approval: { name, reason },
+      },
+      comparisonResult: null,
+      createdAt,
+      manifestInput: review.manifest,
+      sourceBaselineId: previousCorrect?.baselineId || null,
+    });
+    return {
+      item: loadPmPlanVersion(versionId, resolvedProjectId),
+      review: toPublicManualPmPlanReview(review),
+      replayed: false,
+    };
+  });
+
+  return transaction();
 };
 
 const deleteOrArchivePmPlanVersion = (id, input, projectId) => {
@@ -7519,6 +7674,8 @@ module.exports = {
   approvePmPlanVersion,
   assignCorrectPmPlanVersion,
   resolveCorrectPmPlanVersion,
+  previewManualPmPlan,
+  commitManualPmPlan,
   deleteOrArchivePmPlanVersion,
   listTaskCompletionEvents,
   // Period plan versions
