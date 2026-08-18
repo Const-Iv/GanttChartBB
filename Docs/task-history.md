@@ -34285,6 +34285,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 19:43:09
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4509925100f7ddfba89cd9b7516dd6fda8514b80
+- autocommit_applied: true
+- autocommit_sha: 4509925100f7ddfba89cd9b7516dd6fda8514b80
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-161432-a330 -->
 
 ## Task 20260818-181254-f72d — Исправить period-replans contract для deadline buffer defaults
@@ -34506,5 +34515,66 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-18 20:01:01
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/eval-specs/release-rollback.md, DEPLOY.md, plans/2026-08-18-1452-release-rollback.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/release-agent.mjs, scripts/release-agent.test.ts, scripts/release-bundle.mjs, scripts/release-bundle.test.ts, scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts, scripts/release-rehearsal.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","release","inventory","возврат","rollback","drill","evalspecs","releaserollback","deploy","202608181452releaserollback","deployagent","deployagenttest","releaseagent","releaseagenttest","releasebundle","releasebundletest","releaseproductionadapter","releaseproductionadaptertest","releaserehearsaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rollback"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rollback"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"rollback"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-18 20:01:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 20:01:07
+- qa_status: PASS
+- commit_sha: fbaefcb4e3353c32225eed46e82c14f586b527fd
+- commit_message: Ver. 6.47 fix: release inventory rollback drill | билд прошел
+- changed_files: .memory-bank/eval-specs/release-rollback.md, CODEX_MEMORY.md, DEPLOY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, plans/2026-08-18-1452-release-rollback.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/release-agent.mjs, scripts/release-agent.test.ts, scripts/release-bundle.mjs, scripts/release-bundle.test.ts, scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts, scripts/release-rehearsal.test.ts
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-08-18 20:01:11
+- main_sha: 4509925100f7ddfba89cd9b7516dd6fda8514b80
+- task_sha: fbaefcb4e3353c32225eed46e82c14f586b527fd
+- conflict_files: CODEX_MEMORY.md
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-08-18 20:01:12
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr
+- merge_commit_sha: -
+- reason: Конфликты CODEX_MEMORY.md подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #2 — 2026-08-18 20:03:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-08-18 20:03:25
+- original_task_sha: fbaefcb4e3353c32225eed46e82c14f586b527fd
+- resolved_task_sha: d58df0418d9307f35bddb050458ba35806798f21
+- merged_main_sha: 4509925100f7ddfba89cd9b7516dd6fda8514b80
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-08-18 20:03:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr
+- merge_commit_sha: 34ab7bb5a559ff44c42e325a4707a48f529fd31e
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260818-184602-a28b -->

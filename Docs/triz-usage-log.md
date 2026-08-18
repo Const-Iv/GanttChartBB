@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 18:47:06 — TRIZ_TRIGGER
+- Task ID: 20260818-184032-d13c
+- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- Title: Исправить ENOBUFS merge forecast большого файла
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","merge","forecast","большого","файла","codexmemory","qaimplementationlog","worktreedocconflicts","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"файла"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"файла"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"merge"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"файла"}]}}
+
+## 2026-08-18 18:48:18 — TRIZ_APPLIED
+- Task ID: 20260818-184032-d13c
+- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- Title: Исправить ENOBUFS merge forecast большого файла
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены предварительное действие и отсечение лишнего: обычные code conflicts классифицируются fail-closed по allowlist до чтения blob; content comparison сохранён только для explicit tsconfig policy path.
+- Details: {"applied_at":"2026-08-18 18:48:18"}
+
+## 2026-08-18 20:01:01 — TRIZ_TRIGGER
+- Task ID: 20260818-184602-a28b
+- Branch: codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr
+- Title: Исправить release inventory и возврат rollback drill
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","release","inventory","возврат","rollback","drill","evalspecs","releaserollback","deploy","202608181452releaserollback","deployagent","deployagenttest","releaseagent","releaseagenttest","releasebundle","releasebundletest","releaseproductionadapter","releaseproductionadaptertest","releaserehearsaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rollback"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rollback"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"rollback"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"}]}}
+
 ## 2026-08-18 18:17:39 — TRIZ_TRIGGER
 - Task ID: 20260818-181254-f72d
 - Branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b
@@ -118,42 +145,6 @@
 - Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
 - Summary: Разделены source-row identity, дневная persistence-нормализация и lifecycle canonical schedule: входные действия остаются наблюдаемыми, запись агрегируется безопасно, временный snapshot не считается результатом расчёта.
 - Details: {"applied_at":"2026-08-18 18:35:15"}
-
-## 2026-08-18 18:47:06 — TRIZ_TRIGGER
-- Task ID: 20260818-184032-d13c
-- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
-- Title: Исправить ENOBUFS merge forecast большого файла
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","merge","forecast","большого","файла","codexmemory","qaimplementationlog","worktreedocconflicts","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"файла"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"файла"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"merge"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"файла"}]}}
-
-## 2026-08-18 18:48:18 — TRIZ_APPLIED
-- Task ID: 20260818-184032-d13c
-- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
-- Title: Исправить ENOBUFS merge forecast большого файла
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены предварительное действие и отсечение лишнего: обычные code conflicts классифицируются fail-closed по allowlist до чтения blob; content comparison сохранён только для explicit tsconfig policy path.
-- Details: {"applied_at":"2026-08-18 18:48:18"}
-
-## 2026-08-18 18:17:39 — TRIZ_TRIGGER
-- Task ID: 20260818-181254-f72d
-- Branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b
-- Title: Исправить period-replans contract для deadline buffer defaults
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","period","replans","contract","deadline","buffer","defaults","contracts","periodreplanstest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contract"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"defaults"}]}}
-
-## 2026-08-18 17:51:59 — TRIZ_TRIGGER
-- Task ID: 20260818-145015-b83c
-- Branch: codex/20260818-145015-b83c-deploy-seyv
-- Title: деплой сейв
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["деплой","202608181452releaserollback"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"деплой"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"деплой"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"деплой"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"деплой"},{"source":"plans/2026-08-05-1517-business-only-version-conflicts.md","token":"деплой"}]}}
 
 ## 2026-08-18 12:25:55 — TRIZ_TRIGGER
 - Task ID: 20260813-110043-7430
