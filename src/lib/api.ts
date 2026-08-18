@@ -3,6 +3,8 @@ import type {
   AdministrativeWorkloadNorm,
   EpicTemplate,
   Group,
+  ManualPmPlanRequest,
+  ManualPmPlanReview,
   PeriodPlanDateRow,
   PeriodPlanEmployeeRow,
   PeriodPlanGroupRow,
@@ -2507,6 +2509,41 @@ export const createPmPlanDraft = async (
   if (!response.ok) return { ok: false, error: await readPmPlanError(response, "Не удалось создать черновик.") };
   const payload = await response.json();
   return { ok: true, value: payload.item as PmPlanVersion };
+};
+
+export const previewManualPmPlan = async (
+  input: ManualPmPlanRequest,
+  projectId?: string,
+): Promise<ManualPmPlanReview> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/pm-plans/manual-preview", projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readPmPlanError(response, "Не удалось проверить ручной план."));
+  }
+  const payload = await response.json() as { item: ManualPmPlanReview };
+  return payload.item;
+};
+
+export const approveManualPmPlan = async (
+  input: ManualPmPlanRequest & { validationHash: string; idempotencyKey: string },
+  projectId?: string,
+): Promise<{ item: PmPlanVersion; review: ManualPmPlanReview; replayed: boolean }> => {
+  const response = await fetchWithSession(buildProjectUrl("/api/pm-plans/manual-approve", projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readPmPlanError(response, "Не удалось зафиксировать ручной план."));
+  }
+  return response.json() as Promise<{
+    item: PmPlanVersion;
+    review: ManualPmPlanReview;
+    replayed: boolean;
+  }>;
 };
 
 const mutatePmPlanVersion = async (

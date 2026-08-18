@@ -135,6 +135,13 @@ export default function PmPlanGovernancePanel({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const handlePlanUpdate = () => void refresh();
+    window.addEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
+    return () => window.removeEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
     const targetId = window.sessionStorage.getItem("gantt-bb:pm-plan-focus");
     if (!targetId) return;
     const timer = window.setTimeout(() => {
