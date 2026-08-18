@@ -33012,6 +33012,21 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-08-18 12:17:41
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-18 12:25:55
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, src/app/page.performance.test.ts, src/app/page.tsx, plans/2026-08-18-1151-large-project-open-performance.md, src/app/design-review/project-open-performance/, src/lib/design-review/projectOpenPerformanceReview.test.ts, src/lib/design-review/projectOpenPerformanceReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["sqlite","202608111554artifactdeploysqlitecompaction","pageperformancetest","202608181151largeprojectopenperformance","designreview","projectopenperformance","projectopenperformancereviewtest","projectopenperformancereview"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"sqlite"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"sqlite"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"sqlite"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"sqlite"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"sqlite"}]}}
+
 <!-- /TASK:20260813-110043-7430 -->
 
 ## Task 20260813-122742-fd15 — Composed merge cleanup proof
@@ -33382,6 +33397,31 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #4 — 2026-08-18 14:39:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 14:40:00
+- qa_status: PASS
+- commit_sha: f8dd2d7f6bdbcd2fe1b42043b1ed052d2b8339c3
+- commit_message: Ver. 6.37 feat: implement task scope changes | билд прошел
+- changed_files: Docs/ssot-metric-coverage-matrix.md, backend/src/db.js, backend/src/importRollback.js, backend/src/resourceSafety.js, backend/tests/contracts/db-administrative-workload.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-time-doctor-receipts.test.mjs, backend/tests/contracts/resource-safety.test.mjs, eslint.config.mjs, src/app/design-review/admin-workload/page.test.ts, src/app/design-review/admin-workload/page.tsx, src/app/page.tsx, src/lib/administrativeWorkload.test.ts, src/lib/administrativeWorkload.ts, src/lib/analytics/bottleneck.ts, src/lib/analytics/keyMetrics.performance.test.ts, src/lib/api.ts, src/lib/design-review/adminWorkloadReview.test.ts, src/lib/design-review/adminWorkloadReview.ts, src/lib/import/projectImportRollback.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorImportReceipts.ts, src/lib/initialState.ts, src/lib/metrics/registry.json, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/scenarios/calculateResourceBasedSchedule.test.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/calculateScenarioMetrics.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/types.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 14:40:19
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-093225-37c2-admin
+- merge_commit_sha: b2821f851085ff02b08951973e6b94a206e01da0
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-093225-37c2 -->
 
 ## Task 20260818-103342-2ce5 — локальный браузер
@@ -33455,5 +33495,51 @@
 - merge_commit_sha: 52982bba62453bf583db70333d200434c2f42ee2
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-18 12:12:43
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8230a309cebde039e04d74ac1b6000a4e64c9415
+- autocommit_applied: true
+- autocommit_sha: 8230a309cebde039e04d74ac1b6000a4e64c9415
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-18 14:36:54
+- status: passed
+- main_sha: 8230a309cebde039e04d74ac1b6000a4e64c9415
+- local_only_fingerprint: 92ff734757929604a8d98f60a2bc85eb545fbc310f7f4ce3d7128569f73b9af0
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-18 14:36:54
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260818-103342-2ce5/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 92ff734757929604a8d98f60a2bc85eb545fbc310f7f4ce3d7128569f73b9af0
+
+### CLEANUP — 2026-08-18 14:36:59
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-18 14:36:59
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 42ab43c56613404ef148a381866cfc912fc304ce
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-18 14:37:03
+- status: passed
+- main_sha: 8230a309cebde039e04d74ac1b6000a4e64c9415
+- local_only_fingerprint: 92ff734757929604a8d98f60a2bc85eb545fbc310f7f4ce3d7128569f73b9af0
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260818-103342-2ce5 -->
