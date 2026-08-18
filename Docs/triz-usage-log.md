@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 23:01:57 — TRIZ_APPLIED
+- Task ID: 20260818-224256-a878
+- Branch: codex/20260818-224256-a878-ispravit-canonical-frontend-digest-i-production
+- Title: Исправить canonical frontend digest и production recovery
+- Status: applied
+- Reasons: -
+- Summary: Applied: canonicalized frontend paths with one UTF-8 byte comparator; separated sealed compose location from canonical project directory; separated DB proof from legacy runtime and bound tooling to the sealed content-addressed image ID. Result: local/remote digest parity, env-safe recovery, retag-safe DB evidence.
+- Details: {"applied_at":"2026-08-18 23:01:57"}
+
+## 2026-08-18 23:02:42 — TRIZ_TRIGGER
+- Task ID: 20260818-224256-a878
+- Branch: codex/20260818-224256-a878-ispravit-canonical-frontend-digest-i-production
+- Title: Исправить canonical frontend digest и production recovery
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","canonical","digest","production","recovery","trizusagelog","releaseagent","releasebundle","releasebundletest","releaseproductionadapter","releaseproductionadaptertest"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"recovery"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"production"},{"source":"plans/2026-03-13-1225-security-governance.md","token":"canonical"}]}}
+
 ## 2026-08-18 22:11:59 — TRIZ_APPLIED
 - Task ID: 20260818-214550-793a
 - Branch: codex/20260818-214550-793a-ispravit-deterministic-frontend-build-digest-dly

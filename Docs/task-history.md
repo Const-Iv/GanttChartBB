@@ -34806,4 +34806,87 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 22:13:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1eccdce68a7b04d5abc96c78334feb8d1ce4b330
+- autocommit_applied: true
+- autocommit_sha: 1eccdce68a7b04d5abc96c78334feb8d1ce4b330
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-18 22:13:52
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-18 22:13:52
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 5f94ac014c4b378f1d599c433faac6d41235c0cb
+- cleanup_status: kept
+
 <!-- /TASK:20260818-214550-793a -->
+
+## Task 20260818-224256-a878 — Исправить canonical frontend digest и production recovery
+<!-- TASK:20260818-224256-a878 -->
+- Task ID: `20260818-224256-a878`
+- Title: Исправить canonical frontend digest и production recovery
+- Branch: `codex/20260818-224256-a878-ispravit-canonical-frontend-digest-i-production`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-224256-a878/gantt-bb-ispravit-canonical-frontend-digest-i-production`
+- Created At: 2026-08-18 22:42:57
+- Base Ref: `origin/main`
+- Start SHA: `1eccdce68a7b04d5abc96c78334feb8d1ce4b330`
+
+### START — 2026-08-18 22:42:57
+- task_id: 20260818-224256-a878
+- title: Исправить canonical frontend digest и production recovery
+- branch: codex/20260818-224256-a878-ispravit-canonical-frontend-digest-i-production
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-224256-a878/gantt-bb-ispravit-canonical-frontend-digest-i-production
+- base_ref: origin/main
+- start_sha: 1eccdce68a7b04d5abc96c78334feb8d1ce4b330
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить canonical frontend digest и production recovery Задача пользователя: Продолжить первый productio...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-18 23:01:57
+- status: applied
+- reasons: -
+- summary: Applied: canonicalized frontend paths with one UTF-8 byte comparator; separated sealed compose location from canonical project directory; separated DB proof from legacy runtime and bound tooling to the sealed content-addressed image ID. Result: local/remote digest parity, env-safe recovery, retag-safe DB evidence.
+
+### TRIZ_TRIGGER — 2026-08-18 23:02:42
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, scripts/release-agent.mjs, scripts/release-bundle.mjs, scripts/release-bundle.test.ts, scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","canonical","digest","production","recovery","trizusagelog","releaseagent","releasebundle","releasebundletest","releaseproductionadapter","releaseproductionadaptertest"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"recovery"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"production"},{"source":"plans/2026-03-13-1225-security-governance.md","token":"canonical"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-18 23:02:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 23:02:46
+- qa_status: PASS
+- commit_sha: c43ded802eef6a69c90ef9d9dcb0c2fc7ca265e2
+- commit_message: Ver. 6.54 fix: canonical frontend digest production recovery | билд прошел
+- changed_files: scripts/release-agent.mjs, scripts/release-bundle.mjs, scripts/release-bundle.test.ts, scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 23:02:50
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-224256-a878-ispravit-canonical-frontend-digest-i-production
+- merge_commit_sha: 64a0910452c316577667cc7ecb1b08201ed2ee04
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260818-224256-a878 -->
