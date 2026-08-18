@@ -2,7 +2,7 @@
 
 const { createHash } = require("crypto");
 const { buildPeriodPlanPayload } = require("./periodPlans");
-const { buildPmPlanManifest } = require("./pmKpi");
+const { buildPlannedCostBreakdown, buildPmPlanManifest } = require("./pmKpi");
 const {
   formatDateKey,
   normalizeDate,
@@ -171,7 +171,7 @@ const normalizeManualPmPlanInput = (input, snapshot) => {
 const createBlocker = (id, kind, message, details = {}) => ({ id, kind, message, details });
 const createWarning = (id, kind, message, details = {}) => ({ id, kind, message, details });
 
-const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision }) => {
+const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision, projectPlanManifest = null }) => {
   if (!snapshot || !Array.isArray(snapshot.tasksData)) {
     throw createInvalidRequestError("Manual PM plan source snapshot is invalid.");
   }
@@ -187,6 +187,22 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision }) => 
     scopeKey: normalized.range.id,
     rangeStart: normalized.range.startDate,
     rangeEnd: normalized.range.endDate,
+  });
+  const effectiveProjectPlanManifest = projectPlanManifest || buildPmPlanManifest({
+    snapshot,
+    scopeKind: "project",
+    scopeKey: "project",
+    rangeStart: null,
+    rangeEnd: null,
+  });
+  const totalProjectPlannedHours = (effectiveProjectPlanManifest.tasks || [])
+    .reduce((sum, task) => sum + Math.max(0, Number(task?.plannedHours) || 0), 0);
+  const plannedKpi = buildPlannedCostBreakdown(snapshot, {
+    scopeKind: normalized.range.kind,
+    scopeKey: normalized.range.id,
+    rangeStart: normalized.range.startDate,
+    rangeEnd: normalized.range.endDate,
+    totalProjectPlannedHours,
   });
   const blockers = [];
   const warnings = [];
@@ -304,7 +320,9 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision }) => 
     scheduledTaskCount: scheduledTaskIds.size,
     plannedHours: roundHours(periodPayload.summary.plannedHours),
     employeeCount: employees.length,
-    plannedCost: roundMoney(periodPayload.summary.plannedCost),
+    plannedCost: roundMoney(plannedKpi.totalCost),
+    plannedProgressPercent: plannedKpi.progressDelta,
+    plannedCostPerProgressPercent: plannedKpi.costPerProgressPercent,
   };
   const validationHash = buildHash({
     formulaVersion: MANUAL_PM_PLAN_FORMULA_VERSION,

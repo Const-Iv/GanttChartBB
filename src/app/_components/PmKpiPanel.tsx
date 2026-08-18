@@ -39,6 +39,9 @@ const formatPercent = (value: number | null) => value === null ? "—" : `${valu
 const formatHours = (value: number | null) => value === null ? "—" : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ч`;
 const formatCount = (value: number | null) => value === null ? "—" : value.toLocaleString("ru-RU");
 
+export const formatPmKpiReportingPeriodLabel = (period: ReportingPeriod): string =>
+  `${period.label} · ${formatProjectLongDate(period.startDate)}–${formatProjectLongDate(period.endDate)}`;
+
 export default function PmKpiPanel({ projectId, projectResult, reportingPeriods, onRefreshProject, onOpenPlanning, stale = false }: Props) {
   const [scopeKind, setScopeKind] = useState<Exclude<PmPlanScopeKind, "day">>("project");
   const [customStartDate, setCustomStartDate] = useState<Date | null>(() => new Date());
@@ -136,24 +139,34 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
         <select value={scopeKind} onChange={(event) => setScopeKind(event.target.value as typeof scopeKind)} className="rounded border border-brand-gray px-2 py-1 text-[10px]" aria-label="Контекст KPI">
           {SCOPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
-        {scopeKind !== "project" && scopeKind !== "custom" && <select value={scopeKey} onChange={(event) => setScopeKey(event.target.value)} className="min-w-48 rounded border border-brand-gray px-2 py-1 text-[10px]" aria-label="Период KPI">{periods.map((period) => <option key={period.id} value={period.id}>{period.label}</option>)}</select>}
+        {scopeKind !== "project" && scopeKind !== "custom" && (
+          <div className="min-w-0 basis-full sm:basis-auto">
+            <select value={scopeKey} onChange={(event) => setScopeKey(event.target.value)} className="w-full min-w-48 max-w-full rounded border border-brand-gray px-2 py-1 text-[10px]" aria-label="Период KPI">
+              {periods.map((period) => <option key={period.id} value={period.id}>{formatPmKpiReportingPeriodLabel(period)}</option>)}
+            </select>
+            <p className="mt-1 text-[9px] leading-4 text-brand-black/55" data-testid="pm-kpi-inclusive-range-hint">Даты «с» и «по» включены.</p>
+          </div>
+        )}
         {scopeKind === "custom" && (
-          <div className="flex flex-wrap items-center gap-1" data-testid="pm-kpi-custom-range">
-            <InlineDatePicker
-              value={customStartDate}
-              onChange={(date) => applyCustomDateBoundary("start", date)}
-              ariaLabel="Начало периода KPI"
-              triggerClassName="h-8 min-w-[132px] justify-start text-[10px]"
-              dayKeyPrefix="pm-kpi-custom-start"
-            />
-            <span className="text-[10px] text-brand-black/45">—</span>
-            <InlineDatePicker
-              value={customEndDate}
-              onChange={(date) => applyCustomDateBoundary("end", date)}
-              ariaLabel="Окончание периода KPI"
-              triggerClassName="h-8 min-w-[132px] justify-start text-[10px]"
-              dayKeyPrefix="pm-kpi-custom-end"
-            />
+          <div className="min-w-0 basis-full sm:basis-auto" data-testid="pm-kpi-custom-range">
+            <div className="flex flex-wrap items-center gap-1">
+              <InlineDatePicker
+                value={customStartDate}
+                onChange={(date) => applyCustomDateBoundary("start", date)}
+                ariaLabel="Начало периода KPI"
+                triggerClassName="h-8 min-w-[132px] justify-start text-[10px]"
+                dayKeyPrefix="pm-kpi-custom-start"
+              />
+              <span className="text-[10px] text-brand-black/45">—</span>
+              <InlineDatePicker
+                value={customEndDate}
+                onChange={(date) => applyCustomDateBoundary("end", date)}
+                ariaLabel="Окончание периода KPI"
+                triggerClassName="h-8 min-w-[132px] justify-start text-[10px]"
+                dayKeyPrefix="pm-kpi-custom-end"
+              />
+            </div>
+            <p className="mt-1 text-[9px] leading-4 text-brand-black/55" data-testid="pm-kpi-inclusive-range-hint">Даты «с» и «по» включены.</p>
           </div>
         )}
         <button type="button" onClick={() => void refresh()} disabled={loading || stale} className="rounded border border-brand-gray p-1.5 hover:bg-white disabled:opacity-50" aria-label="Обновить KPI"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /></button>

@@ -476,6 +476,8 @@ export interface ManualPmPlanSummary {
   plannedHours: number;
   employeeCount: number;
   plannedCost: number;
+  plannedProgressPercent: number | null;
+  plannedCostPerProgressPercent: number | null;
 }
 
 export interface ManualPmPlanEmployeeSummary {

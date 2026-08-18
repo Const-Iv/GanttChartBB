@@ -3172,10 +3172,16 @@ const previewManualPmPlan = (input, projectId) => {
   if (!isProjectSnapshotPayload(snapshot)) {
     throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
   }
+  const existingProjectCorrect = resolveCorrectPmPlanVersion(
+    resolvedProjectId,
+    "project",
+    "project"
+  );
   return toPublicManualPmPlanReview(buildManualPmPlanReview({
     snapshot,
     input,
     sourceProjectRevision: metadata.projectRevision,
+    projectPlanManifest: existingProjectCorrect?.manifest || null,
   }));
 };
 
@@ -3216,10 +3222,16 @@ const commitManualPmPlan = (input, projectId) => {
     if (!isProjectSnapshotPayload(snapshot)) {
       throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
     }
+    const existingProjectCorrect = resolveCorrectPmPlanVersion(
+      resolvedProjectId,
+      "project",
+      "project"
+    );
     const review = buildManualPmPlanReview({
       snapshot,
       input,
       sourceProjectRevision: metadata.projectRevision,
+      projectPlanManifest: existingProjectCorrect?.manifest || null,
     });
     if (!input?.validationHash || String(input.validationHash) !== review.validationHash) {
       throw createManualPmPlanError(
@@ -3238,11 +3250,6 @@ const commitManualPmPlan = (input, projectId) => {
       resolvedProjectId,
       review.range.kind,
       review.range.id
-    );
-    const existingProjectCorrect = resolveCorrectPmPlanVersion(
-      resolvedProjectId,
-      "project",
-      "project"
     );
     const createdAt = new Date().toISOString();
     const name = `Ручной план · ${review.range.label} · ${review.range.startDate}—${review.range.endDate}`;

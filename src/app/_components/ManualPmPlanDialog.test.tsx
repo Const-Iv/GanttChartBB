@@ -32,6 +32,8 @@ const createReview = (ready: boolean): ManualPmPlanReview => ({
     plannedHours: 155.6,
     employeeCount: 9,
     plannedCost: 1200,
+    plannedProgressPercent: 3.91,
+    plannedCostPerProgressPercent: 306.91,
   },
   employees: [
     { resourceId: "res-1", resourceLabel: "Илья Чернышев", taskCount: 61, plannedHours: 51.2 },
@@ -71,7 +73,7 @@ describe("ManualPmPlanDialog", () => {
     expect(approveButton).toContain('disabled=""');
   });
 
-  it("shows the four approved metrics and one enabled confirmation", () => {
+  it("shows four operational metrics and three canonical plan KPIs", () => {
     const markup = renderToStaticMarkup(
       <ManualPmPlanDialog
         open
@@ -87,6 +89,14 @@ describe("ManualPmPlanDialog", () => {
     expect(markup).toContain("174");
     expect(markup).toContain("155,6");
     expect(markup).toContain("Илья Чернышев");
+    expect(markup).toContain("Плановый прогресс проекта");
+    expect(markup).toContain("3,91%");
+    expect(markup).toContain("Плановый бюджет");
+    expect(markup).toContain("$1,200");
+    expect(markup).toContain("Стоимость 1% проекта");
+    expect(markup).toContain("$306.91");
+    expect(markup).toContain("Тот же расчёт, что в Аналитике");
+    expect(markup.indexOf("К завершению")).toBeLessThan(markup.indexOf("Плановый прогресс проекта"));
     const approveButton = markup.match(/<button[^>]*data-testid="manual-pm-plan-approve"[^>]*>/)?.[0];
     expect(approveButton).toBeTruthy();
     expect(approveButton).not.toContain('disabled=""');

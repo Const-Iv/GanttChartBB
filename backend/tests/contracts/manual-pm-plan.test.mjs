@@ -233,7 +233,7 @@ const postJson = (route, body) => fetchJson(route, {
 
 before(() => {
   initDb();
-  ["preview", "blockers", "approval", "published-report", "atomic-rollback", "stale", "custom"].forEach((suffix) => {
+  ["preview", "blockers", "approval", "published-report", "atomic-rollback", "stale", "custom", "kpi-parity"].forEach((suffix) => {
     saveProjectState(createState(), `qa-manual-${suffix}`);
   });
   saveProjectState(createFoundationState(), "qa-manual-foundation");
@@ -270,6 +270,8 @@ describe("manual PM plan lifecycle", () => {
       plannedHours: 12,
       employeeCount: 2,
       plannedCost: 175,
+      plannedProgressPercent: 100,
+      plannedCostPerProgressPercent: 1.75,
     });
     assert.deepEqual(
       direct.body.item.employees.map((employee) => [employee.resourceLabel, employee.taskCount, employee.plannedHours]),
@@ -299,6 +301,41 @@ describe("manual PM plan lifecycle", () => {
     }));
     assert.equal(missing.status, 400, JSON.stringify(missing.body));
     assert.equal(missing.body.code, "MANUAL_PM_PLAN_INVALID_REQUEST");
+  });
+
+  it("keeps manual preview KPI values equal to Analytics when the project foundation is older", async () => {
+    const projectId = "qa-manual-kpi-parity";
+    createCorrectProjectPlan(projectId);
+    saveProjectState(createFoundationState(), projectId);
+
+    const input = createInput(projectId);
+    const preview = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input);
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body.item.summary.plannedProgressPercent, 100);
+    assert.equal(preview.body.item.summary.plannedCost, 175);
+    assert.equal(preview.body.item.summary.plannedCostPerProgressPercent, 1.75);
+
+    const approved = await postJson(`/api/pm-plans/manual-approve?projectId=${projectId}`, {
+      ...input,
+      validationHash: preview.body.item.validationHash,
+      idempotencyKey: "manual-kpi-parity",
+    });
+    assert.equal(approved.status, 201, JSON.stringify(approved.body));
+
+    const analytics = await fetchJson(
+      `/api/pm-plans/kpi?projectId=${projectId}&scopeKind=cycle&scopeKey=cycle-1`
+    );
+    assert.equal(analytics.status, 200, JSON.stringify(analytics.body));
+    assert.equal(analytics.body.available, true);
+    assert.equal(analytics.body.metrics.progress.plan, preview.body.item.summary.plannedProgressPercent);
+    assert.equal(
+      analytics.body.metrics.costBreakdown.plan.totalCost,
+      preview.body.item.summary.plannedCost
+    );
+    assert.equal(
+      analytics.body.metrics.costPerProgressPercent.plan,
+      preview.body.item.summary.plannedCostPerProgressPercent
+    );
   });
 
   it("uses canonical dates for shifted saved week, cycle, and quarter periods", async () => {
@@ -331,6 +368,8 @@ describe("manual PM plan lifecycle", () => {
         plannedHours: 12,
         employeeCount: 2,
         plannedCost: 175,
+        plannedProgressPercent: 100,
+        plannedCostPerProgressPercent: 1.75,
       });
 
       for (const routePrefix of ["/api", "/gant/api"]) {

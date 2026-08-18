@@ -5,9 +5,11 @@ import {
   CheckCircle2,
   Clock3,
   FileLock2,
+  Gauge,
   ListChecks,
   Loader2,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -34,6 +36,18 @@ export const restoreManualPmPlanDialogFocus = (element: HTMLElement | null) => {
 
 const formatHours = (value: number) =>
   value.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+
+const formatPercent = (value: number | null) => value === null
+  ? "—"
+  : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
+
+const formatMoney = (value: number | null) => value === null
+  ? "—"
+  : new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 2,
+    }).format(value);
 
 const Metric = ({
   icon,
@@ -188,6 +202,18 @@ export default function ManualPmPlanDialog({
             <Metric icon={<FileLock2 className="h-3 w-3" />} label="В работе" value={review.summary.scheduledTaskCount.toLocaleString("ru-RU")} />
             <Metric icon={<Clock3 className="h-3 w-3" />} label="Плановые часы" value={formatHours(review.summary.plannedHours)} />
             <Metric icon={<Users className="h-3 w-3" />} label="Сотрудники" value={review.summary.employeeCount.toLocaleString("ru-RU")} />
+          </div>
+
+          <div className="border-t border-brand-yellow bg-brand-yellow/10 p-4" data-testid="manual-pm-plan-kpi-metrics">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-[9px] font-semibold text-brand-black/65">
+              <span>Плановые KPI выбранного периода</span>
+              <span>Тот же расчёт, что в Аналитике</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Metric icon={<Gauge className="h-3 w-3" />} label="Плановый прогресс проекта" value={formatPercent(review.summary.plannedProgressPercent)} />
+              <Metric icon={<WalletCards className="h-3 w-3" />} label="Плановый бюджет" value={formatMoney(review.summary.plannedCost)} />
+              <Metric icon={<Gauge className="h-3 w-3" />} label="Стоимость 1% проекта" value={formatMoney(review.summary.plannedCostPerProgressPercent)} />
+            </div>
           </div>
 
           <div className="border-t border-brand-gray/70" data-testid="manual-pm-plan-employees">
