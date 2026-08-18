@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 20:06:36 — TRIZ_APPLIED
+- Task ID: 20260818-184602-a28b
+- Branch: codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr
+- Title: Исправить release inventory и возврат rollback drill
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Противоречие «rollback должен быть обратимым, но SQLite и immutable target evidence нельзя менять» разделено по направлению и времени: один sealed manifest, отдельные to-previous/to-target preview и confirmations, предварительно запечатанные image ID/receipt и feedback через повторный runtime/DB read-back; full return запрещён.
+- Details: {"applied_at":"2026-08-18 20:06:36"}
+
 ## 2026-08-18 18:47:06 — TRIZ_TRIGGER
 - Task ID: 20260818-184032-d13c
 - Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla

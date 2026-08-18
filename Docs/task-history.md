@@ -34577,4 +34577,18 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 20:04:42
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e93c1828865abefdbafca2419a798444bfcfc389
+- autocommit_applied: true
+- autocommit_sha: e93c1828865abefdbafca2419a798444bfcfc389
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-08-18 20:06:36
+- status: applied
+- reasons: historical_recurrence
+- summary: Противоречие «rollback должен быть обратимым, но SQLite и immutable target evidence нельзя менять» разделено по направлению и времени: один sealed manifest, отдельные to-previous/to-target preview и confirmations, предварительно запечатанные image ID/receipt и feedback через повторный runtime/DB read-back; full return запрещён.
+
 <!-- /TASK:20260818-184602-a28b -->
