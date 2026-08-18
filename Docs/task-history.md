@@ -33027,6 +33027,177 @@
 - changed_files: plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, src/app/page.performance.test.ts, src/app/page.tsx, plans/2026-08-18-1151-large-project-open-performance.md, src/app/design-review/project-open-performance/, src/lib/design-review/projectOpenPerformanceReview.test.ts, src/lib/design-review/projectOpenPerformanceReview.ts
 - details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["sqlite","202608111554artifactdeploysqlitecompaction","pageperformancetest","202608181151largeprojectopenperformance","designreview","projectopenperformance","projectopenperformancereviewtest","projectopenperformancereview"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"sqlite"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"sqlite"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"sqlite"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"sqlite"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"sqlite"}]}}
 
+### QA_ATTEMPT #2 — 2026-08-18 15:30:11
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-18 15:30:12
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, backend/src/routes/state.js, next.config.ts, plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, scripts/qa-dev-server.mjs, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/SavedStatesDialogController.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.tsx, src/lib/api.ts, src/lib/calculation/projectCalculationState.test.ts, src/lib/calculation/projectCalculationState.ts, tsconfig.json, backend/tests/contracts/state-sections.test.mjs, plans/2026-08-18-1151-large-project-open-performance.md, src/app/design-review/project-open-performance/, src/lib/api.projectStateSections.test.ts, src/lib/calculation/projectCalculation.test.ts, src/lib/calculation/projectCalculation.ts, src/lib/design-review/projectOpenPerformanceReview.test.ts, src/lib/design-review/projectOpenPerformanceReview.ts, src/lib/gantt/rowVirtualization.test.ts, src/lib/gantt/rowVirtualization.ts, src/lib/perf/largeProjectFixture.test.ts, src/lib/perf/largeProjectFixture.ts, src/workers/projectCalculation.worker.ts, tests/e2e/project-open-performance.spec.ts, tests/fixtures/project-open-performance.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["sqlite","trizusagelog","routes","state","nextconfig","202608111554artifactdeploysqlitecompaction","qadevserver","qae2eisolated","qae2eisolatedtest","components","savedstatesdialogcontroller","pagebudgetuitest","pageperformancetest","calculation","projectcalculationstatetest","projectcalculationstate","tsconfig","contracts","statesectionstest","202608181151largeprojectopenperformance","designreview","projectopenperformance","apiprojectstatesectionstest","projectcalculationtest","projectcalculation","projectopenperformancereviewtest","projectopenperformancereview","gantt","rowvirtualizationtest","rowvirtualization"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"sqlite"}]}}
+
+### QA_ATTEMPT #3 — 2026-08-18 15:40:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #4 — 2026-08-18 16:04:02
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-08-18 16:17:21
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-18 16:24:10
+- status: PASS
+- head_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+- qa_last_pass_at: 2026-08-18 16:24:10
+
+### PREVIEW_READY — 2026-08-18 16:24:11
+- source: qa_cycle
+- status: RUNNING
+- pid: 99631
+- frontend_url: http://localhost:3434/gant
+- backend_url: http://localhost:4434/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260813-110043-7430-sqlite-dev-all.log
+- prepared_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+
+### QA_ATTEMPT #6 — 2026-08-18 16:27:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-18 16:34:01
+- status: PASS
+- head_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+- qa_last_pass_at: 2026-08-18 16:34:01
+
+### PREVIEW_READY — 2026-08-18 16:34:01
+- source: qa_cycle
+- status: RUNNING
+- pid: 99631
+- frontend_url: http://localhost:3434/gant
+- backend_url: http://localhost:4434/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260813-110043-7430-sqlite-dev-all.log
+- prepared_sha: 24adea2756522d2a4d497186a96a7a5d7447f3cc
+
+### QA_ATTEMPT #7 — 2026-08-18 16:58:41
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #8 — 2026-08-18 17:07:16
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #9 — 2026-08-18 17:23:29
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: build
+- failed_stages: build
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #10 — 2026-08-18 17:25:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-18 17:32:31
+- status: PASS
+- head_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- qa_last_pass_at: 2026-08-18 17:32:31
+
+### PREVIEW_READY — 2026-08-18 17:32:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 99631
+- frontend_url: http://localhost:3434/gant
+- backend_url: http://localhost:4434/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260813-110043-7430-sqlite-dev-all.log
+- prepared_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+
+### TRIZ_APPLIED — 2026-08-18 17:32:52
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Вынесение и разделение во времени: тяжёлый schedule/allocation перенесён в worker, shell, sections и viewport готовятся поэтапно, а revision-aware controller принимает только актуальный snapshot при единой канонической математике; state-section и planning-policy контракты выровнены после синхронизации.
+
+### QA_ATTEMPT #11 — 2026-08-18 17:33:47
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 17:33:50
+- qa_status: PASS
+- commit_sha: ad01dd0f2dd08a9f6cb227578c8d62ece2ba46f4
+- commit_message: Ver. 6.39 feat: implement task scope changes | билд прошел
+- changed_files: Docs/triz-usage-log.md, backend/src/lib/projectPlanningPolicy.js, backend/src/routes/state.js, backend/tests/contracts/project-planning-policy.test.mjs, backend/tests/contracts/state-sections.test.mjs, next.config.ts, plans/2026-08-11-1554-artifact-deploy-sqlite-compaction.md, plans/2026-08-18-1151-large-project-open-performance.md, playwright.config.ts, scripts/qa-dev-server.mjs, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/SavedStatesDialogController.tsx, src/app/design-review/project-open-performance/page.test.ts, src/app/design-review/project-open-performance/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.tsx, src/lib/api.projectStateSections.test.ts, src/lib/api.ts, src/lib/calculation/projectCalculation.test.ts, src/lib/calculation/projectCalculation.ts, src/lib/calculation/projectCalculationState.test.ts, src/lib/calculation/projectCalculationState.ts, src/lib/design-review/projectOpenPerformanceReview.test.ts, src/lib/design-review/projectOpenPerformanceReview.ts, src/lib/gantt/rowVirtualization.test.ts, src/lib/gantt/rowVirtualization.ts, src/lib/perf/largeProjectFixture.test.ts, src/lib/perf/largeProjectFixture.ts, src/workers/projectCalculation.worker.ts, tests/e2e/project-open-performance.spec.ts, tests/fixtures/project-open-performance.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 17:33:54
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260813-110043-7430-sqlite
+- merge_commit_sha: 9a5801cf1fa86979d2759e4da7b7cc71273acea3
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-18 17:34:41
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260813-110043-7430 -->
 
 ## Task 20260813-122742-fd15 — Composed merge cleanup proof
@@ -33302,6 +33473,51 @@
 - changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/routes/pmPlans.js, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PmKpiPanel.presentation.test.ts, src/app/_components/PmKpiPanel.tsx, src/app/_components/PmPlanGovernancePanel.tsx, src/lib/api.ts, src/lib/period-planning/draftStorage.test.ts, src/lib/period-planning/draftStorage.ts, src/lib/types.ts, vitest.config.ts, backend/src/manualPmPlan.js, backend/tests/contracts/manual-pm-plan.test.mjs, plans/2026-08-18-0931-ruchnaya-fiksatsiya-plana-kpi.md, src/app/_components/ManualPmPlanDialog.test.tsx, src/app/_components/ManualPmPlanDialog.tsx, src/app/design-review/manual-pm-plan/, src/lib/design-review/manualPmPlanReview.test.ts, src/lib/design-review/manualPmPlanReview.ts
 - details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","routes","pmplans","components","periodplanningpanel","pmkpipanelpresentationtest","pmkpipanel","pmplangovernancepanel","periodplanning","draftstoragetest","draftstorage","types","vitestconfig","manualpmplan","contracts","manualpmplantest","202608180931ruchnayafiksatsiyaplanakpi","manualpmplandialogtest","manualpmplandialog","designreview","manualpmplanreviewtest","manualpmplanreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
 
+### QA_ATTEMPT #4 — 2026-08-18 15:50:49
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-08-18 16:56:35
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #6 — 2026-08-18 17:06:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #7 — 2026-08-18 17:33:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #8 — 2026-08-18 17:34:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
 <!-- /TASK:20260818-091745-2613 -->
 
 ## Task 20260818-092343-7ea1 — баги импорта
@@ -33329,6 +33545,105 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-18 14:48:04
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-18 14:53:54
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md, src/app/design-review/time-doctor-import-truthful-preview/, src/lib/design-review/timeDoctorImportTruthfulReview.test.ts, src/lib/design-review/timeDoctorImportTruthfulReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","202608181218timedoctorimporttruthfulpreviewsafesave","designreview","timedoctorimporttruthfulpreview","timedoctorimporttruthfulreviewtest","timedoctorimporttruthfulreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"импорта"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-18 14:57:48
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #3 — 2026-08-18 14:59:00
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-08-18 14:59:00
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md, src/app/design-review/time-doctor-import-truthful-preview/, src/lib/design-review/timeDoctorImportTruthfulReview.test.ts, src/lib/design-review/timeDoctorImportTruthfulReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","trizusagelog","202608181218timedoctorimporttruthfulpreviewsafesave","designreview","timedoctorimporttruthfulpreview","timedoctorimporttruthfulreviewtest","timedoctorimporttruthfulreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"импорта"}]}}
+
+### QA_ATTEMPT #4 — 2026-08-18 15:08:22
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #5 — 2026-08-18 15:10:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #6 — 2026-08-18 15:19:29
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #7 — 2026-08-18 15:43:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-18 15:53:26
+- status: PASS
+- head_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- qa_last_pass_at: 2026-08-18 15:53:26
+
+### PREVIEW_READY — 2026-08-18 15:53:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 5077
+- frontend_url: http://localhost:3407/gant
+- backend_url: http://localhost:4407/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260818-092343-7ea1-bagi-importa-dev-all.log
+- prepared_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+
+### QA_ATTEMPT #8 — 2026-08-18 16:57:27
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
 
 <!-- /TASK:20260818-092343-7ea1 -->
 
@@ -33419,6 +33734,15 @@
 - status: SUCCESS
 - source_branch: codex/20260818-093225-37c2-admin
 - merge_commit_sha: b2821f851085ff02b08951973e6b94a206e01da0
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-18 14:41:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- autocommit_applied: true
+- autocommit_sha: be1ba2a528a58a4074277096ee51427772eff1c8
 - reason: -
 - resume_command: -
 
@@ -33543,3 +33867,140 @@
 - runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260818-103342-2ce5 -->
+
+## Task 20260818-145015-b83c — деплой сейв
+<!-- TASK:20260818-145015-b83c -->
+- Task ID: `20260818-145015-b83c`
+- Title: деплой сейв
+- Branch: `codex/20260818-145015-b83c-deploy-seyv`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-145015-b83c/gantt-bb-deploy-seyv`
+- Created At: 2026-08-18 14:50:15
+- Base Ref: `origin/main`
+- Start SHA: `be1ba2a528a58a4074277096ee51427772eff1c8`
+
+### START — 2026-08-18 14:50:15
+- task_id: 20260818-145015-b83c
+- title: деплой сейв
+- branch: codex/20260818-145015-b83c-deploy-seyv
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-145015-b83c/gantt-bb-deploy-seyv
+- base_ref: origin/main
+- start_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- seed_message_preview: [$worktree-create] деплой сейв
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260818-145015-b83c -->
+
+## Task 20260818-150803-f477 — финиш скилл
+<!-- TASK:20260818-150803-f477 -->
+- Task ID: `20260818-150803-f477`
+- Title: финиш скилл
+- Branch: `codex/20260818-150803-f477-finish-skill`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-150803-f477/gantt-bb-finish-skill`
+- Created At: 2026-08-18 15:08:03
+- Base Ref: `origin/main`
+- Start SHA: `be1ba2a528a58a4074277096ee51427772eff1c8`
+
+### START — 2026-08-18 15:08:03
+- task_id: 20260818-150803-f477
+- title: финиш скилл
+- branch: codex/20260818-150803-f477-finish-skill
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-150803-f477/gantt-bb-finish-skill
+- base_ref: origin/main
+- start_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) финиш скилл
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### ABANDON — 2026-08-18 16:21:26
+- status: passed
+- owner_confirmation: discard:20260818-150803-f477
+- head_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- snapshot_digest: cefa5702b8e84d2562c9952b6281f5804a368e223f8a411e1fbc3028c1628f68
+- backup_root: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/abandoned/20260818-150803-f477
+- backup_reused: true
+- remote_ref: refs/remotes/origin/codex/20260818-150803-f477-finish-skill
+- remote_ref_sha: -
+- worktree_removed: true
+- local_branch_removed: true
+- task_container_removed: true
+- main_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+
+<!-- /TASK:20260818-150803-f477 -->
+
+## Task 20260818-161432-a330 — импорт связка
+<!-- TASK:20260818-161432-a330 -->
+- Task ID: `20260818-161432-a330`
+- Title: импорт связка
+- Branch: `codex/20260818-161432-a330-import-svyazka`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-161432-a330/gantt-bb-import-svyazka`
+- Created At: 2026-08-18 16:14:32
+- Base Ref: `origin/main`
+- Start SHA: `be1ba2a528a58a4074277096ee51427772eff1c8`
+
+### START — 2026-08-18 16:14:32
+- task_id: 20260818-161432-a330
+- title: импорт связка
+- branch: codex/20260818-161432-a330-import-svyazka
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-161432-a330/gantt-bb-import-svyazka
+- base_ref: origin/main
+- start_sha: be1ba2a528a58a4074277096ee51427772eff1c8
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) импорт связка
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-18 16:55:31
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-08-18 16:55:31
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-08-18-1640-time-doctor-target-candidates.md, src/app/design-review/time-doctor-target-candidates/, src/lib/design-review/timeDoctorTargetCandidatesReview.test.ts, src/lib/design-review/timeDoctorTargetCandidatesReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","связка","202608181640timedoctortargetcandidates","designreview","timedoctortargetcandidates","timedoctortargetcandidatesreviewtest","timedoctortargetcandidatesreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-18 16:57:02
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #3 — 2026-08-18 17:08:12
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-18 17:15:23
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, plans/2026-08-18-1640-time-doctor-target-candidates.md, src/app/design-review/time-doctor-target-candidates/, src/lib/design-review/timeDoctorTargetCandidatesReview.test.ts, src/lib/design-review/timeDoctorTargetCandidatesReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","связка","trizusagelog","202608181640timedoctortargetcandidates","designreview","timedoctortargetcandidates","timedoctortargetcandidatesreviewtest","timedoctortargetcandidatesreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+<!-- /TASK:20260818-161432-a330 -->
