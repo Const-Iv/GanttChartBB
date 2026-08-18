@@ -16,6 +16,53 @@ const assignment = (overrides: Partial<TaskAssignment> = {}): TaskAssignment => 
 });
 
 describe("Time Doctor import receipts", () => {
+  it("keeps 28 row decisions as 28 ordered provenance receipts", () => {
+    const sourceRows = Array.from({ length: 28 }, (_, index) => ({
+      sourceRowId: `hash:row-${index + 2}`,
+      rowNumber: index + 2,
+      dateKey: `2026-08-${String(index + 1).padStart(2, "0")}`,
+      hours: 0.5,
+    }));
+    const preview = {
+      decisions: sourceRows.map(row => ({
+        include: true,
+        resourceId: "resource-1",
+        collisionPolicy: null,
+        sourceRows: [row],
+      })),
+    } as never;
+    const actualDaily = Object.fromEntries(sourceRows.map(row => [row.dateKey, row.hours]));
+    const actualProvenance = Object.fromEntries(sourceRows.map(row => [
+      row.dateKey,
+      [{
+        source: "time-doctor" as const,
+        sourceFileName: "td-28.csv",
+        sourceHash: "hash",
+        batchId: "time-doctor:hash",
+        sourceRowId: row.sourceRowId,
+        importedAt: "2026-08-29T00:00:00.000Z",
+        operation: "append" as const,
+        seconds: 1800,
+      }],
+    ]));
+
+    const receipts = buildTimeDoctorImportRowReceipts({
+      preview,
+      assignmentsBefore: [],
+      assignmentsAfter: [assignment({ actualHours: 14, actualDaily, actualProvenance })],
+    });
+
+    expect(receipts).toHaveLength(28);
+    expect(receipts.map(receipt => receipt.rowNumber)).toEqual(sourceRows.map(row => row.rowNumber));
+    expect(summarizeTimeDoctorImportReceipts(receipts)).toMatchObject({
+      sourceRowCount: 28,
+      appliedRowCount: 28,
+      conflictRowCount: 0,
+      sourceSeconds: 50_400,
+      appliedSeconds: 50_400,
+    });
+  });
+
   it("links new and repeated source rows to canonical provenance", () => {
     const preview = {
       decisions: [

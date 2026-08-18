@@ -48,6 +48,7 @@ import {
   normalizeProjectDate,
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
+import type { ResourceRateNormalizationNotice } from "@/lib/resourceRateNormalization";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
@@ -61,7 +62,7 @@ const API_URL =
     : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || BASE_PATH);
 
 export type RestoreProjectWorkspaceResult =
-  | { ok: true }
+  | { ok: true; rateNormalizations: ResourceRateNormalizationNotice[] }
   | { ok: false; error: string };
 
 export type WorkspaceImportManifest = {
@@ -74,6 +75,7 @@ export type WorkspaceImportManifest = {
   scenarioCount: number;
   planBaselineCount: number;
   periodPlanVersionCount: number;
+  rateNormalizations: ResourceRateNormalizationNotice[];
 };
 
 export type WorkspaceImportPreflightResult =
@@ -1952,7 +1954,11 @@ export const restoreProjectWorkspace = async (
         error: await readApiErrorMessage(response, fallbackMessage),
       };
     }
-    return { ok: true };
+    const result = await response.json();
+    return {
+      ok: true,
+      rateNormalizations: Array.isArray(result?.rateNormalizations) ? result.rateNormalizations : [],
+    };
   } catch (error) {
      
     console.warn("Не удалось восстановить workspace проекта.", error);
@@ -2005,7 +2011,12 @@ const requestProjectWorkspaceImport = async ({
       ok: true,
       sourceHash: payload.sourceHash,
       sizeBytes: payload.sizeBytes,
-      manifest: payload.manifest as WorkspaceImportManifest,
+      manifest: {
+        ...(payload.manifest as WorkspaceImportManifest),
+        rateNormalizations: Array.isArray(payload.manifest.rateNormalizations)
+          ? payload.manifest.rateNormalizations
+          : [],
+      },
     };
   } catch (error) {
     console.warn("Не удалось выполнить workspace import.", error);

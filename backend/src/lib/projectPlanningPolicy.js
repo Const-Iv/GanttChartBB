@@ -7,6 +7,7 @@ const SOURCES = new Set([
   "scenario",
   "period_replan",
 ]);
+const DEADLINE_BUFFER_MODES = new Set(["none", "percent", "days"]);
 
 const normalizeActiveBlockLimit = (value) => {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -17,16 +18,29 @@ const normalizeActiveBlockLimit = (value) => {
   );
 };
 
+const normalizeDeadlineBufferMode = (value) =>
+  typeof value === "string" && DEADLINE_BUFFER_MODES.has(value) ? value : "none";
+
+const normalizeDeadlineBufferValue = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
 const normalizeProjectPlanningPolicy = (value, missingSource = "legacy_default") => {
   const record = value && typeof value === "object" ? value : null;
   const source = typeof record?.source === "string" && SOURCES.has(record.source)
     ? record.source
     : missingSource;
+  const deadlineBufferMode = normalizeDeadlineBufferMode(record?.deadlineBufferMode);
   const sourceScenarioId = source === "scenario" && typeof record?.sourceScenarioId === "string"
     ? record.sourceScenarioId.trim() || null
     : null;
   return {
     activeBlockLimitPerResource: normalizeActiveBlockLimit(record?.activeBlockLimitPerResource),
+    deadlineBufferMode,
+    deadlineBufferValue: normalizeDeadlineBufferValue(
+      deadlineBufferMode === "none" ? 0 : record?.deadlineBufferValue
+    ),
     source,
     sourceScenarioId,
   };

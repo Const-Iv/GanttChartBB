@@ -2,42 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-08-18 10:28:31 — TRIZ_TRIGGER
-- Task ID: 20260818-093225-37c2
-- Branch: codex/20260818-093225-37c2-admin
-- Title: admin
-- Status: required
-- Reasons: cross_module_conflict
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
-
-## 2026-08-18 11:57:20 — TRIZ_TRIGGER
-- Task ID: 20260818-093225-37c2
-- Branch: codex/20260818-093225-37c2-admin
-- Title: admin
-- Status: required
-- Reasons: qa_repeat_stage, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["admin","ssotmetriccoveragematrix","trizusagelog","importrollback","resourcesafety","contracts","dbmigrationstest","resourcesafetytest","eslintconfig","analytics","bottleneck","keymetricsperformancetest","import","projectimportrollback","timedoctorimportplannertest","timedoctorimportplanner","timedoctorimportreceiptstest","timedoctorimportreceipts","metrics","registry","projectviewstatetest","projectviewstate","reports","periodreportstest","periodreports","resources","resourcecalendartest","resourcecalendar","scenarios","calculateresourcebasedscheduletest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"resources"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
-
-## 2026-08-18 12:09:03 — TRIZ_APPLIED
-- Task ID: 20260818-103342-2ce5
-- Branch: codex/20260818-103342-2ce5-lokalnyy-brauzer
-- Title: локальный браузер
-- Status: applied
-- Reasons: -
-- Summary: Разделены qaBrowser и deliveryBrowser; owner-visible success сделан fail-closed по authoritative read-back, а local in-app failure больше не вызывает silent Chrome fallback.
-- Details: {"applied_at":"2026-08-18 12:09:03"}
-
-## 2026-08-18 12:09:48 — TRIZ_TRIGGER
-- Task ID: 20260818-103342-2ce5
-- Branch: codex/20260818-103342-2ce5-lokalnyy-brauzer
-- Title: локальный браузер
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","браузер","codexoperatingplaybook","connectionaccesspolicy","qaplaybook","agents","trizusagelog","evalspecs","browsersurfacerouting","202608181056marshrutizatsiyabrauzeracodex","browsersurfaceroutingtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"браузер"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
 ## 2026-08-17 12:04:49 — TRIZ_TRIGGER
 - Task ID: 20260817-104915-1288
 - Branch: codex/20260817-104915-1288-kpi-project-manager

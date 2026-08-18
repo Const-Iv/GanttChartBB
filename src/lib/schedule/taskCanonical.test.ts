@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { syncTaskToCanonicalSchedule, isTaskCanonicalScheduleConsistent } from "@/lib/schedule/taskCanonical";
+import {
+  buildTaskCanonicalScheduleDiagnostics,
+  isTaskCanonicalScheduleConsistent,
+  syncTaskToCanonicalSchedule,
+} from "@/lib/schedule/taskCanonical";
 import type { Task, TaskSegment } from "@/lib/types";
 
 const createSegment = (
@@ -99,5 +103,27 @@ describe("taskCanonical", () => {
     expect(dateKey(result.task.segments?.[1].startDate ?? new Date())).toBe("2026-02-27");
     expect(isTaskCanonicalScheduleConsistent(result.task)).toBe(true);
   });
-});
 
+  it("summarizes only leaf mismatches with stable reasons and samples", () => {
+    const diagnostics = buildTaskCanonicalScheduleDiagnostics([
+      createTask({ id: "parent", isParent: true }),
+      createTask({ id: "consistent", segments: [createSegment("seg-consistent", "2026-02-25", 1)] }),
+      createTask({ id: "missing-segments" }),
+      createTask({
+        id: "window-mismatch",
+        duration: 2,
+        segments: [createSegment("seg-window", "2026-02-25", 1)],
+      }),
+    ]);
+
+    expect(diagnostics).toEqual({
+      mismatchCount: 2,
+      reasonCounts: {
+        missing_segments: 1,
+        window_mismatch: 1,
+        working_dates_mismatch: 0,
+      },
+      sampleTaskIds: ["missing-segments", "window-mismatch"],
+    });
+  });
+});

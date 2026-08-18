@@ -217,3 +217,37 @@ export const syncTaskToCanonicalSchedule = (taskInput: Task): TaskCanonicalSyncR
   };
 };
 
+type TaskCanonicalMismatch = Exclude<TaskCanonicalMismatchReason, null>;
+
+export type TaskCanonicalScheduleDiagnostics = {
+  mismatchCount: number;
+  reasonCounts: Record<TaskCanonicalMismatch, number>;
+  sampleTaskIds: string[];
+};
+
+export const buildTaskCanonicalScheduleDiagnostics = (
+  tasks: Task[]
+): TaskCanonicalScheduleDiagnostics => {
+  const reasonCounts: Record<TaskCanonicalMismatch, number> = {
+    missing_segments: 0,
+    window_mismatch: 0,
+    working_dates_mismatch: 0,
+  };
+  const sampleTaskIds: string[] = [];
+  let mismatchCount = 0;
+
+  tasks.forEach(task => {
+    if (task.isParent || isTaskCanonicalScheduleConsistent(task)) return;
+
+    mismatchCount += 1;
+    const reason = syncTaskToCanonicalSchedule(task).reason;
+    if (reason) {
+      reasonCounts[reason] += 1;
+    }
+    if (sampleTaskIds.length < 5) {
+      sampleTaskIds.push(task.id);
+    }
+  });
+
+  return { mismatchCount, reasonCounts, sampleTaskIds };
+};
