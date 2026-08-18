@@ -36,9 +36,9 @@ describe("calendarDatePicker", () => {
   });
 
   it("compares dates by local calendar day", () => {
-    const left = new Date(2026, 2, 16, 8, 15);
-    const right = new Date(2026, 2, 16, 23, 45);
-    const other = new Date(2026, 2, 17, 0, 5);
+    const left = new Date("2026-03-16T08:15:00+03:00");
+    const right = new Date("2026-03-16T23:45:00+03:00");
+    const other = new Date("2026-03-17T00:05:00+03:00");
 
     expect(isSameCalendarDay(left, right)).toBe(true);
     expect(isSameCalendarDay(left, other)).toBe(false);

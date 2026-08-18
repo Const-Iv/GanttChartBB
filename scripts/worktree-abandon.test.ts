@@ -15,7 +15,7 @@ const createFixture = () => {
   const taskContainer = path.join(root, ".codex", "worktrees", "20260810-120000-abcd");
   const managedWorktreesRoot = path.dirname(taskContainer);
   const task = path.join(taskContainer, "gantt-bb-discard");
-  execFileSync("git", ["init", "--bare", origin]);
+  execFileSync("git", ["init", "--bare", "--initial-branch=main", origin]);
   execFileSync("git", ["init", "-b", "main", seed]);
   git(seed, ["config", "user.email", "test@example.com"]);
   git(seed, ["config", "user.name", "Test"]);
