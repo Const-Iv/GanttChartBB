@@ -42,4 +42,15 @@ describe("package QA scripts", () => {
     expect(scripts["db:prod:space"]).toBe("node scripts/db-prod-agent.mjs space");
     expect(scripts["db:prod:compact"]).toBe("node scripts/db-prod-agent.mjs compact");
   });
+
+  it("exposes the canonical prepare, rollback, retention, and hold release commands", () => {
+    const scripts = readPackageScripts();
+
+    expect(scripts["deploy:prepare"]).toBe("node scripts/deploy-agent.mjs --prepare-only");
+    expect(scripts["deploy:status"]).toBe("node scripts/release-agent.mjs status");
+    expect(scripts["deploy:bootstrap"]).toBe("node scripts/release-agent.mjs bootstrap");
+    expect(scripts["deploy:rollback"]).toBe("node scripts/release-agent.mjs rollback");
+    expect(scripts["deploy:retention"]).toBe("node scripts/release-agent.mjs retention");
+    expect(scripts["deploy:hold"]).toBe("node scripts/release-agent.mjs hold");
+  });
 });
