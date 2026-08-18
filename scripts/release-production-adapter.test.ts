@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildAtomicFrontendSwitchCommand,
@@ -65,6 +69,7 @@ const makeReleaseManifest = () => ({
   target: {
     gitSha: "a".repeat(40),
     backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+    backendImageId: `sha256:${"b".repeat(64)}`,
     backendArchiveSha256: "b".repeat(64),
     frontendTreeSha256: "c".repeat(64),
   },
@@ -131,6 +136,84 @@ const makeRuntime = () => {
 };
 
 describe("release production adapter command safety", () => {
+  it("executes generated nested Bash inventory and returns deterministic records", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-release-inventory-"));
+    try {
+      const absentRoot = path.join(root, "absent");
+
+      const execution = spawnSync("bash", ["-c", buildBundleInventoryCommand(absentRoot)], {
+        encoding: "utf8",
+      });
+
+      expect(execution.status, execution.stderr).toBe(0);
+      expect(execution.stderr).toBe("");
+      expect(parseBundleInventoryOutput(execution.stdout)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("executes populated nested Bash inventory and parses managed records deterministically", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-release-inventory-populated-"));
+    try {
+      const bin = path.join(root, "bin");
+      const releaseDir = path.join(root, "inventory", "releases", releaseId);
+      const quarantineDir = path.join(root, "inventory", "quarantine", "operation-1");
+      fs.mkdirSync(bin, { recursive: true });
+      fs.mkdirSync(releaseDir, { recursive: true });
+      fs.mkdirSync(quarantineDir, { recursive: true });
+      const writeShim = (name: string, body: string) => {
+        const shimPath = path.join(bin, name);
+        fs.writeFileSync(shimPath, `#!/bin/sh\n${body}\n`);
+        fs.chmodSync(shimPath, 0o755);
+      };
+      writeShim("du", "printf '42\\t%s\\n' \"$3\"");
+      writeShim("base64", "test \"$1\" = '-w0'; /usr/bin/base64 < \"$2\" | tr -d '\\n'");
+      writeShim("sort", "test \"$1\" = '-z'; /bin/cat");
+      const manifest = { releaseId, managedBy: RELEASE_SCHEMA_VERSION };
+      const state = { releaseId, status: "stable" };
+      const preparing = { operationId: "operation-1", status: "quarantine" };
+      fs.writeFileSync(path.join(releaseDir, "manifest.json"), `${JSON.stringify(manifest)}\n`);
+      fs.writeFileSync(path.join(releaseDir, "state.json"), `${JSON.stringify(state)}\n`);
+      fs.writeFileSync(path.join(releaseDir, "manifest.sha256"), `${"a".repeat(64)}\n`);
+      fs.writeFileSync(path.join(quarantineDir, "preparing.json"), `${JSON.stringify(preparing)}\n`);
+
+      const execution = spawnSync(
+        "bash",
+        ["-c", buildBundleInventoryCommand(path.join(root, "inventory"))],
+        {
+          encoding: "utf8",
+          env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+        },
+      );
+
+      expect(execution.status, execution.stderr).toBe(0);
+      expect(execution.stderr).toBe("");
+      expect(parseBundleInventoryOutput(execution.stdout)).toEqual([
+        {
+          kind: "releases",
+          name: releaseId,
+          sizeBytes: 42,
+          manifestDigest: "a".repeat(64),
+          manifest,
+          state,
+          preparing: null,
+        },
+        {
+          kind: "quarantine",
+          name: "operation-1",
+          sizeBytes: 42,
+          manifestDigest: null,
+          manifest: null,
+          state: null,
+          preparing,
+        },
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("acquires and releases one exact production lock without broad cleanup", () => {
     const lock = {
       operationId: "prepare-20260818T120000Z-aaaaaaaaaaaa",
@@ -191,6 +274,7 @@ describe("release production adapter command safety", () => {
       target: {
         gitSha: "a".repeat(40),
         backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"b".repeat(64)}`,
       },
     });
     const frontend = adapter.captureFrontend({ releaseId, inventory });
@@ -203,6 +287,7 @@ describe("release production adapter command safety", () => {
       target: {
         gitSha: "a".repeat(40),
         backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"b".repeat(64)}`,
         backendArchiveSha256: "b".repeat(64),
         frontendTreeSha256: "c".repeat(64),
       },
@@ -254,6 +339,95 @@ describe("release production adapter command safety", () => {
     expect(rendered).toContain("sha256sum");
     expect(rendered).toContain(`mv '/srv/gant/rollback/releases/${releaseId}.preparing' '/srv/gant/rollback/releases/${releaseId}'`);
     expect(rendered).not.toMatch(/docker\s+(?:compose\s+)?build|--build|:latest/i);
+  });
+
+  it("blocks database capture when the staged target image ID drifted before sealing", () => {
+    const { runtime } = makeRuntime();
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+    const inventory = adapter.inspectRuntime({ releaseId });
+
+    expect(() => adapter.captureDatabase({
+      releaseId,
+      inventory,
+      target: {
+        gitSha: "a".repeat(40),
+        backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"c".repeat(64)}`,
+      },
+    })).toThrow(/maintenance image ID or OCI revision drifted/i);
+  });
+
+  it("blocks deployment verification when resume evidence differs from the sealed target image ID", () => {
+    const runtime = { runRemote: vi.fn() };
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+    const manifest = makeReleaseManifest();
+
+    expect(() => adapter.verifyDeployment({
+      manifest,
+      targetImageId: `sha256:${"c".repeat(64)}`,
+    })).toThrow(/target image ID drifted from the sealed release manifest/i);
+    expect(runtime.runRemote).not.toHaveBeenCalled();
+  });
+
+  it("derives code-return eligibility only from an immutable matching code-only rollback receipt", () => {
+    const manifest = makeReleaseManifest();
+    const current = {
+      currentReleaseId: manifest.previous.releaseId,
+      backendImageRef: manifest.previous.backendImageRef,
+      backendImageId: manifest.previous.backendImageId,
+      backendRevision: manifest.previous.backendRevision,
+      frontendPath: manifest.previous.frontendPath,
+      frontendTreeSha256: manifest.previous.frontendTreeSha256,
+      databaseSha256: dbEvidence.sha256,
+      databaseManifestSha256: dbEvidence.logicalManifestSha256,
+      appliedMigrationsSha256: dbEvidence.appliedMigrationsSha256,
+    };
+    const receipt = {
+      schemaVersion: "gantt-bb-rollback-receipt/v1",
+      releaseId: manifest.releaseId,
+      direction: "to-previous",
+      mode: "code-only",
+      previewSha256: "5".repeat(64),
+      before: {},
+      after: current,
+      result: "rolled_back",
+      startedAt: "2026-08-18T12:05:00.000Z",
+      completedAt: "2026-08-18T12:05:30.000Z",
+      durationMs: 30_000,
+      dataLossWindowMs: 0,
+    };
+    const storedReceipt = { ...receipt, receiptSha256: sha256Value(receipt) };
+    const runtime = {
+      runRemote: vi.fn((_input: { remoteCommand: string }) => ({
+        status: 0,
+        stdout: `${JSON.stringify(storedReceipt)}\n`,
+        stderr: "",
+      })),
+    };
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+
+    expect(adapter.getReturnEvidence({ manifest, current })).toEqual({
+      schemaVersion: "gantt-bb-code-return-evidence/v1",
+      releaseId: manifest.releaseId,
+      direction: "to-previous",
+      mode: "code-only",
+      result: "rolled_back",
+      receiptSha256: storedReceipt.receiptSha256,
+      databaseSha256: current.databaseSha256,
+      databaseManifestSha256: current.databaseManifestSha256,
+      appliedMigrationsSha256: current.appliedMigrationsSha256,
+    });
+    expect(runtime.runRemote.mock.calls[0][0].remoteCommand).toContain("*-rolled_back-*.json");
+
+    const fullReceipt = { ...receipt, mode: "full" };
+    const storedFullReceipt = { ...fullReceipt, receiptSha256: sha256Value(fullReceipt) };
+    const fullRuntime = {
+      runRemote: vi.fn(() => ({ status: 0, stdout: `${JSON.stringify(storedFullReceipt)}\n`, stderr: "" })),
+    };
+    const fullAdapter = createProductionReleaseAdapter({ runtime: fullRuntime, config: adapterConfig });
+    expect(() => fullAdapter.getReturnEvidence({ manifest, current })).toThrow(
+      /exact successful prior code-only rollback receipt/i,
+    );
   });
 
   it("uploads frontend only to staging, verifies it, and atomically switches current", () => {
@@ -682,5 +856,198 @@ describe("release production adapter command safety", () => {
     const rendered = remoteCommands.join("\n");
     expect(rendered).toContain("docker load --input");
     expect(rendered).not.toMatch(/docker compose .*\b(?:stop|up)\b/);
+  });
+
+  it("rehydrates the exact sealed target for code return without any DB command", () => {
+    const manifest = makeReleaseManifest();
+    manifest.target.frontendTreeSha256 = parseBundleSafeFrontendDigest();
+    const preview = {
+      direction: "to-target",
+      mode: "code-only",
+      target: {
+        releaseId: manifest.releaseId,
+        backendImageRef: manifest.target.backendImageRef,
+        backendImageId: manifest.target.backendImageId,
+        backendRevision: manifest.target.gitSha,
+        frontendPath: `frontend/${manifest.releaseId}`,
+        frontendTreeSha256: manifest.target.frontendTreeSha256,
+      },
+    };
+    const remoteCommands: string[] = [];
+    const localCommands: string[] = [];
+    const archivePath = `/tmp/return/gantt-bb-backend-${manifest.target.gitSha}.tar.gz`;
+    const runtime = {
+      runRemote: vi.fn(({ remoteCommand }: { remoteCommand: string }) => {
+        remoteCommands.push(remoteCommand);
+        if (remoteCommand.includes("docker image inspect") && remoteCommand.includes(">/dev/null")) {
+          return { status: 1, stdout: "", stderr: "missing" };
+        }
+        if (remoteCommand.includes("printf 'backendImageId")) {
+          return {
+            status: 0,
+            stdout: `backendImageId\t${manifest.target.backendImageId}\nbackendRevision\t${manifest.target.gitSha}\n`,
+            stderr: "",
+          };
+        }
+        if (remoteCommand.includes("sort -z")) {
+          return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+      runLocal: vi.fn(({ command, commandArgs }: { command: string; commandArgs: string[] }) => {
+        localCommands.push(`${command} ${commandArgs.join(" ")}`);
+        if (command === "gh" && commandArgs[1] === "list") {
+          return {
+            status: 0,
+            stdout: `${JSON.stringify([{ databaseId: 43, headSha: manifest.target.gitSha, conclusion: "success" }])}\n`,
+            stderr: "",
+          };
+        }
+        if (command === "shasum") {
+          return { status: 0, stdout: `${manifest.target.backendArchiveSha256}  archive\n`, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+      makeTempDir: () => "/tmp/return",
+      removeTempDir: vi.fn(),
+      fileExists: (value: string) => value === archivePath,
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+
+    const evidence = adapter.ensureRollbackTarget({ manifest, preview });
+
+    expect(evidence).toMatchObject({
+      backend: {
+        available: true,
+        imageRef: manifest.target.backendImageRef,
+        imageId: manifest.target.backendImageId,
+        revision: manifest.target.gitSha,
+      },
+      frontend: {
+        path: `frontend/${manifest.releaseId}`,
+        treeSha256: manifest.target.frontendTreeSha256,
+      },
+      database: null,
+    });
+    expect(localCommands.some((entry) => entry.startsWith("gh run download"))).toBe(true);
+    expect(localCommands.some((entry) => entry.startsWith("scp "))).toBe(true);
+    expect(localCommands).toContain(
+      `gh run list --workflow Backend Image --commit ${manifest.target.gitSha} --status success --limit 1 --json databaseId,headSha,status,conclusion`,
+    );
+    expect(localCommands).toContain(
+      `gh run download 43 --name gantt-bb-backend-image-${manifest.target.gitSha} --dir /tmp/return`,
+    );
+    const rendered = remoteCommands.join("\n");
+    expect(rendered).toContain("docker load --input");
+    expect(rendered).toContain("trap 'rm -f -- \"$task_archive\"' EXIT");
+    expect(rendered).not.toContain("'evidence'");
+    expect(rendered).not.toMatch(/docker compose .*\b(?:stop|up)\b/);
+  });
+
+  it("proves sealed target image ID, revision, and frontend digest on the return fast path", () => {
+    const manifest = makeReleaseManifest();
+    manifest.target.frontendTreeSha256 = parseBundleSafeFrontendDigest();
+    const preview = {
+      direction: "to-target",
+      mode: "code-only",
+      target: {
+        releaseId: manifest.releaseId,
+        backendImageRef: manifest.target.backendImageRef,
+        backendImageId: manifest.target.backendImageId,
+        backendRevision: manifest.target.gitSha,
+        frontendPath: `frontend/${manifest.releaseId}`,
+        frontendTreeSha256: manifest.target.frontendTreeSha256,
+      },
+    };
+    const remoteCommands: string[] = [];
+    const runtime = {
+      runRemote: vi.fn(({ remoteCommand }: { remoteCommand: string }) => {
+        remoteCommands.push(remoteCommand);
+        if (remoteCommand.includes("docker image inspect") && remoteCommand.includes(">/dev/null")) {
+          return { status: 0, stdout: "", stderr: "" };
+        }
+        if (remoteCommand.includes("printf 'backendImageId")) {
+          return {
+            status: 0,
+            stdout: `backendImageId\t${manifest.target.backendImageId}\nbackendRevision\t${manifest.target.gitSha}\n`,
+            stderr: "",
+          };
+        }
+        if (remoteCommand.includes("sort -z")) {
+          return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+
+    expect(adapter.ensureRollbackTarget({ manifest, preview })).toMatchObject({
+      backend: {
+        available: true,
+        imageId: manifest.target.backendImageId,
+        revision: manifest.target.gitSha,
+      },
+      frontend: {
+        path: `frontend/${manifest.releaseId}`,
+        treeSha256: manifest.target.frontendTreeSha256,
+      },
+      database: null,
+    });
+    expect(remoteCommands.join("\n")).not.toContain("docker load --input");
+    expect(remoteCommands.join("\n")).not.toContain("'evidence'");
+  });
+
+  it("blocks target return rehydration on sealed archive drift before upload or image load", () => {
+    const manifest = makeReleaseManifest();
+    manifest.target.frontendTreeSha256 = parseBundleSafeFrontendDigest();
+    const preview = {
+      direction: "to-target",
+      mode: "code-only",
+      target: {
+        releaseId: manifest.releaseId,
+        backendImageRef: manifest.target.backendImageRef,
+        backendImageId: manifest.target.backendImageId,
+        backendRevision: manifest.target.gitSha,
+        frontendPath: `frontend/${manifest.releaseId}`,
+        frontendTreeSha256: manifest.target.frontendTreeSha256,
+      },
+    };
+    const remoteCommands: string[] = [];
+    const localCommands: string[] = [];
+    const archivePath = `/tmp/return-drift/gantt-bb-backend-${manifest.target.gitSha}.tar.gz`;
+    const runtime = {
+      runRemote: vi.fn(({ remoteCommand }: { remoteCommand: string }) => {
+        remoteCommands.push(remoteCommand);
+        return remoteCommand.includes("docker image inspect") && remoteCommand.includes(">/dev/null")
+          ? { status: 1, stdout: "", stderr: "missing" }
+          : { status: 0, stdout: "", stderr: "" };
+      }),
+      runLocal: vi.fn(({ command, commandArgs }: { command: string; commandArgs: string[] }) => {
+        localCommands.push(`${command} ${commandArgs.join(" ")}`);
+        if (command === "gh" && commandArgs[1] === "list") {
+          return {
+            status: 0,
+            stdout: `${JSON.stringify([{ databaseId: 44, headSha: manifest.target.gitSha, conclusion: "success" }])}\n`,
+            stderr: "",
+          };
+        }
+        if (command === "shasum") return { status: 0, stdout: `${"f".repeat(64)}  archive\n`, stderr: "" };
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+      makeTempDir: () => "/tmp/return-drift",
+      removeTempDir: vi.fn(),
+      fileExists: (value: string) => value === archivePath,
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+
+    expect(() => adapter.ensureRollbackTarget({ manifest, preview })).toThrow(/archive digest drifted/i);
+    expect(localCommands.some((entry) => entry.startsWith("scp "))).toBe(false);
+    expect(remoteCommands.join("\n")).not.toContain("docker load --input");
   });
 });

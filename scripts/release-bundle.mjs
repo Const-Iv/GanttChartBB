@@ -28,7 +28,7 @@ const ALLOWED_TRANSITIONS = new Map([
   ["failed_recovered", new Set(["rollback_previewed", "pruned"])],
   ["changed_unverified", new Set(["rollback_previewed"])],
   ["rollback_previewed", new Set(["rollback_in_progress", "changed_unverified"])],
-  ["rollback_in_progress", new Set(["rolled_back", "rollback_failed"])],
+  ["rollback_in_progress", new Set(["stable", "rolled_back", "rollback_failed"])],
   ["rolled_back", new Set(["stable", "rollback_previewed", "pruned"])],
   ["rollback_failed", new Set(["rollback_previewed"])],
 ]);
@@ -200,6 +200,12 @@ const validateReleaseManifest = (manifest) => {
     throw new Error("target.backendImageRef must use the exact full target Git SHA tag.");
   }
   assertSha256(manifest.target.backendArchiveSha256, "target.backendArchiveSha256");
+  if (
+    manifest.target.backendImageId !== undefined
+    && (typeof manifest.target.backendImageId !== "string" || !IMAGE_ID_PATTERN.test(manifest.target.backendImageId))
+  ) {
+    throw new Error("target.backendImageId must be a content-addressed image ID when present.");
+  }
   assertSha256(manifest.target.frontendTreeSha256, "target.frontendTreeSha256");
 
   if (!isPlainObject(manifest.previous)) throw new Error("previous must be an object.");
@@ -691,6 +697,11 @@ const buildRetentionPlan = ({ now = new Date(), currentReleaseId, previousReleas
       protect(bundle, "unresolved_failure");
       continue;
     }
+    if (bundle.status === "rolled_back") {
+      protectedSuccessfulIds.add(bundle.releaseId);
+      protect(bundle, "pending_code_return");
+      continue;
+    }
     if (["preparing", "backend_active", "frontend_active", "active_observing", "rollback_in_progress"].includes(bundle.status)) {
       protect(bundle, "active_operation");
       continue;
@@ -772,9 +783,14 @@ const buildRetentionPlan = ({ now = new Date(), currentReleaseId, previousReleas
   return { ...planBody, planSha256: sha256Value(planIdentity) };
 };
 
-const createRollbackConfirmation = (mode, releaseId, previewSha256) => {
+const createRollbackConfirmation = (mode, releaseId, previewSha256, direction = "to-previous") => {
   assertReleaseId(releaseId);
   assertSha256(previewSha256, "previewSha256");
+  if (direction === "to-target") {
+    if (mode !== "code-only") throw new Error("Return to target supports code-only mode only.");
+    return `code-return:${releaseId}:${previewSha256}`;
+  }
+  if (direction !== "to-previous") throw new Error("Rollback direction must be to-previous or to-target.");
   if (mode === "code-only") return `code-rollback:${releaseId}:${previewSha256}`;
   if (mode === "full") return `rollback:${releaseId}:${previewSha256}`;
   throw new Error("Rollback mode must be code-only or full.");

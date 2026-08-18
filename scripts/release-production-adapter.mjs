@@ -380,7 +380,7 @@ const buildRuntimeInventoryCommand = ({
 const buildBundleInventoryCommand = (rollbackRoot) => {
   const root = assertAbsoluteManagedRoot(rollbackRoot, "rollbackRoot");
   const script = [
-    "set -eu",
+    "set -euo pipefail",
     "export LC_ALL=C",
     ": RELEASE_BUNDLE_INVENTORY",
     `task_root=${quoteShellValue(root)}`,
@@ -402,7 +402,7 @@ const buildBundleInventoryCommand = (rollbackRoot) => {
     "printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$task_class\" \"$task_name\" \"$task_size\" \"$task_digest\" \"$task_manifest\" \"$task_state\" \"$task_preparing\"",
     "done",
     "done",
-  ].join("; ");
+  ].join("\n");
   return `bash -c ${quoteShellValue(script)}`;
 };
 
@@ -630,7 +630,12 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     if (inventoryByRelease.get(releaseId) !== inventory) {
       throw new Error("Database capture requires the exact inspected runtime inventory.");
     }
-    if (!target || typeof target.backendImageRef !== "string" || !/^[0-9a-f]{40}$/.test(target.gitSha ?? "")) {
+    if (
+      !target
+      || typeof target.backendImageRef !== "string"
+      || !/^[0-9a-f]{40}$/.test(target.gitSha ?? "")
+      || !/^sha256:[0-9a-f]{64}$/.test(target.backendImageId ?? "")
+    ) {
       throw new Error("Database capture requires exact target maintenance image evidence.");
     }
     const maintenanceImageRef = assertImmutableImageRef(target.backendImageRef);
@@ -647,7 +652,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
       ).stdout,
       "release maintenance image",
     );
-    if (!/^sha256:[0-9a-f]{64}$/.test(imageEvidence.imageId ?? "") || imageEvidence.revision !== targetRevision) {
+    if (imageEvidence.imageId !== target.backendImageId || imageEvidence.revision !== targetRevision) {
       throw new Error("Release maintenance image ID or OCI revision drifted.");
     }
     maintenanceImageByRelease.set(releaseId, maintenanceImageRef);
@@ -961,6 +966,61 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
       throw new Error("Release state read-back does not match the requested release.");
     }
     return state.status;
+  };
+
+  const getReturnEvidence = ({ manifest, current }) => {
+    validateReleaseManifest(manifest);
+    const receiptsRoot = path.posix.join(bundlePath(manifest.releaseId), "receipts");
+    const command = [
+      "set -euo pipefail",
+      `task_receipts=${quoteShellValue(receiptsRoot)}`,
+      "test -d \"$task_receipts\"",
+      "task_receipt=$(find \"$task_receipts\" -mindepth 1 -maxdepth 1 -type f -name '*-rolled_back-*.json' " +
+        "-printf '%T@ %p\\n' | sort -nr | sed -n '1s/^[^ ]* //p')",
+      "test -n \"$task_receipt\"",
+      "test ! -L \"$task_receipt\"",
+      "cat \"$task_receipt\"",
+    ].join("; ");
+    const storedReceipt = parseJsonLine(runRemote(command, false).stdout, "code return receipt");
+    const { receiptSha256, ...receipt } = storedReceipt;
+    if (!/^[0-9a-f]{64}$/.test(receiptSha256 ?? "") || sha256Value(receipt) !== receiptSha256) {
+      throw new Error("Code return receipt digest drifted.");
+    }
+    if (
+      receipt.schemaVersion !== "gantt-bb-rollback-receipt/v1"
+      || receipt.releaseId !== manifest.releaseId
+      || receipt.direction !== "to-previous"
+      || receipt.mode !== "code-only"
+      || receipt.result !== "rolled_back"
+    ) {
+      throw new Error("Code return requires an exact successful prior code-only rollback receipt.");
+    }
+    const fields = [
+      ["currentReleaseId", "currentReleaseId"],
+      ["backendImageRef", "backendImageRef"],
+      ["backendImageId", "backendImageId"],
+      ["backendRevision", "backendRevision"],
+      ["frontendPath", "frontendPath"],
+      ["frontendTreeSha256", "frontendTreeSha256"],
+      ["databaseSha256", "databaseSha256"],
+      ["databaseManifestSha256", "databaseManifestSha256"],
+      ["appliedMigrationsSha256", "appliedMigrationsSha256"],
+    ];
+    const drifted = fields.filter(([receiptField, currentField]) => receipt.after?.[receiptField] !== current[currentField]);
+    if (drifted.length > 0) {
+      throw new Error(`Code return receipt/runtime drift detected: ${drifted.map(([field]) => field).join(", ")}.`);
+    }
+    return {
+      schemaVersion: "gantt-bb-code-return-evidence/v1",
+      releaseId: manifest.releaseId,
+      direction: receipt.direction,
+      mode: receipt.mode,
+      result: receipt.result,
+      receiptSha256,
+      databaseSha256: receipt.after.databaseSha256,
+      databaseManifestSha256: receipt.after.databaseManifestSha256,
+      appliedMigrationsSha256: receipt.after.appliedMigrationsSha256,
+    };
   };
 
   const transitionState = ({ releaseId, expectedFrom, to, evidence = {} }) => {
@@ -1437,12 +1497,61 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     return { ...inventory, healthStatus: "ok", previewSha256: preview.previewSha256 };
   };
 
-  const inspectRollbackTarget = ({ manifest }) => {
+  const resolveCodeSwitchTarget = ({ manifest, preview }) => {
     validateReleaseManifest(manifest);
+    const direction = preview?.direction ?? "to-previous";
+    const mode = preview?.mode ?? "full";
+    if (!new Set(["to-previous", "to-target"]).has(direction)) {
+      throw new Error("Rollback target direction is invalid.");
+    }
+    if (direction === "to-target" && mode !== "code-only") {
+      throw new Error("Return to target supports code-only mode only.");
+    }
+    const target = direction === "to-target"
+      ? {
+          releaseId: manifest.releaseId,
+          backendImageRef: manifest.target.backendImageRef,
+          backendImageId: manifest.target.backendImageId,
+          backendRevision: manifest.target.gitSha,
+          backendArchiveSha256: manifest.target.backendArchiveSha256,
+          frontendPath: `frontend/${manifest.releaseId}`,
+          frontendTreeSha256: manifest.target.frontendTreeSha256,
+        }
+      : {
+          releaseId: manifest.previous.releaseId,
+          backendImageRef: manifest.previous.backendImageRef,
+          backendImageId: manifest.previous.backendImageId,
+          backendRevision: manifest.previous.backendRevision,
+          backendArchiveSha256: null,
+          frontendPath: manifest.previous.frontendPath,
+          frontendTreeSha256: manifest.previous.frontendTreeSha256,
+        };
+    if (!/^sha256:[0-9a-f]{64}$/.test(target.backendImageId ?? "")) {
+      throw new Error(`Rollback ${direction} requires a sealed content-addressed backend image ID.`);
+    }
+    if (preview?.target) {
+      const fields = [
+        "releaseId",
+        "backendImageRef",
+        "backendImageId",
+        "backendRevision",
+        "frontendPath",
+        "frontendTreeSha256",
+      ];
+      const drifted = fields.filter((field) => preview.target[field] !== target[field]);
+      if (drifted.length > 0) {
+        throw new Error(`Rollback preview target drifted from sealed manifest: ${drifted.join(", ")}.`);
+      }
+    }
+    return { direction, mode, target };
+  };
+
+  const inspectRollbackTarget = ({ manifest, preview } = {}) => {
+    const { mode, target } = resolveCodeSwitchTarget({ manifest, preview });
     const imageResult = runRemote(
       [
         "set -eu",
-        `task_image=${quoteShellValue(manifest.previous.backendImageRef)}`,
+        `task_image=${quoteShellValue(target.backendImageRef)}`,
         "printf 'backendImageId\\t%s\\n' \"$(sudo docker image inspect --format '{{.Id}}' \"$task_image\")\"",
         "printf 'backendRevision\\t%s\\n' \"$(sudo docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' \"$task_image\")\"",
       ].join("; "),
@@ -1453,82 +1562,86 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     if (imageResult.status === 0) {
       image = parseKeyValueOutput(imageResult.stdout, "rollback target image");
       if (
-        image.backendImageId !== manifest.previous.backendImageId
-        || image.backendRevision !== manifest.previous.backendRevision
+        image.backendImageId !== target.backendImageId
+        || image.backendRevision !== target.backendRevision
       ) {
         throw new Error("Rollback target backend image ID or OCI revision drifted.");
       }
     }
     const frontendPath = resolveInsideRoot({
       root: resolved.frontendManagedRoot,
-      relativePath: manifest.previous.frontendPath,
+      relativePath: target.frontendPath,
     });
     const frontend = parseFrontendDigestOutput(
       runRemote(buildRemoteFrontendDigestCommand(frontendPath), false).stdout,
     );
-    if (frontend.treeSha256 !== manifest.previous.frontendTreeSha256) {
+    if (frontend.treeSha256 !== target.frontendTreeSha256) {
       throw new Error("Rollback target frontend tree digest drifted.");
     }
-    const backupContainerPath = `/bundle/${manifest.database.backupPath}`;
-    const verifierImageRef = assertImmutableImageRef(manifest.target.backendImageRef);
-    const database = parseJsonLine(
-      runRemote(
-        buildRemoteDbCliCommand({
-          imageRef: verifierImageRef,
-          dataVolume: null,
-          dbPath: backupContainerPath,
-          command: "evidence",
-          commandArgs: ["--db-path", backupContainerPath],
-          binds: [{
-            hostPath: bundlePath(manifest.releaseId),
-            containerPath: "/bundle",
-            readOnly: true,
-          }],
-        }),
-        false,
-      ).stdout,
-      "rollback target DB",
-    );
-    const mismatches = [];
-    if (database.integrity !== "ok") mismatches.push("integrity");
-    if (database.sha256 !== manifest.database.sha256) mismatches.push("sha256");
-    if (database.logicalManifestSha256 !== manifest.database.logicalManifestSha256) {
-      mismatches.push("logicalManifestSha256");
-    }
-    if (database.appliedMigrationsSha256 !== manifest.database.appliedMigrationsSha256) {
-      mismatches.push("appliedMigrationsSha256");
-    }
-    if (mismatches.length > 0) {
-      throw new Error(`Rollback target DB evidence drifted: ${mismatches.join(", ")}.`);
+    let database = null;
+    if (mode === "full") {
+      const backupContainerPath = `/bundle/${manifest.database.backupPath}`;
+      const verifierImageRef = assertImmutableImageRef(manifest.target.backendImageRef);
+      database = parseJsonLine(
+        runRemote(
+          buildRemoteDbCliCommand({
+            imageRef: verifierImageRef,
+            dataVolume: null,
+            dbPath: backupContainerPath,
+            command: "evidence",
+            commandArgs: ["--db-path", backupContainerPath],
+            binds: [{
+              hostPath: bundlePath(manifest.releaseId),
+              containerPath: "/bundle",
+              readOnly: true,
+            }],
+          }),
+          false,
+        ).stdout,
+        "rollback target DB",
+      );
+      const mismatches = [];
+      if (database.integrity !== "ok") mismatches.push("integrity");
+      if (database.sha256 !== manifest.database.sha256) mismatches.push("sha256");
+      if (database.logicalManifestSha256 !== manifest.database.logicalManifestSha256) {
+        mismatches.push("logicalManifestSha256");
+      }
+      if (database.appliedMigrationsSha256 !== manifest.database.appliedMigrationsSha256) {
+        mismatches.push("appliedMigrationsSha256");
+      }
+      if (mismatches.length > 0) {
+        throw new Error(`Rollback target DB evidence drifted: ${mismatches.join(", ")}.`);
+      }
     }
     return {
       backend: {
-        imageRef: manifest.previous.backendImageRef,
-        imageId: image?.backendImageId ?? manifest.previous.backendImageId,
-        revision: image?.backendRevision ?? manifest.previous.backendRevision,
+        imageRef: target.backendImageRef,
+        imageId: image?.backendImageId ?? target.backendImageId,
+        revision: image?.backendRevision ?? target.backendRevision,
         available: image !== null,
         rehydrateRequired: image === null,
       },
       frontend: {
-        path: manifest.previous.frontendPath,
+        path: target.frontendPath,
         treeSha256: frontend.treeSha256,
       },
-      database: {
+      database: database ? {
         sha256: database.sha256,
         logicalManifestSha256: database.logicalManifestSha256,
         appliedMigrationsSha256: database.appliedMigrationsSha256,
         integrity: database.integrity,
-      },
+      } : null,
     };
   };
 
-  const ensureRollbackTarget = ({ manifest }) => {
+  const ensureRollbackTarget = ({ manifest, preview } = {}) => {
+    const { target } = resolveCodeSwitchTarget({ manifest, preview });
     const existing = runRemote(
-      `sudo docker image inspect ${quoteShellValue(manifest.previous.backendImageRef)} >/dev/null`,
+      `sudo docker image inspect ${quoteShellValue(target.backendImageRef)} >/dev/null`,
       false,
       { allowFailure: true },
     );
-    if (existing.status === 0) return inspectRollbackTarget({ manifest });
+    if (existing.status === 0) return inspectRollbackTarget({ manifest, preview });
     if (
       typeof runtime.runLocal !== "function"
       || typeof runtime.makeTempDir !== "function"
@@ -1537,7 +1650,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     ) {
       throw new Error("Rollback image is absent and the authenticated local artifact runtime is unavailable.");
     }
-    const sha = manifest.previous.backendRevision;
+    const sha = target.backendRevision;
     const artifactName = `gantt-bb-backend-image-${sha}`;
     const archiveName = `gantt-bb-backend-${sha}.tar.gz`;
     const runsResult = runtime.runLocal({
@@ -1590,6 +1703,9 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
         mutating: false,
       }).stdout.trim().split(/\s+/)[0];
       assertSha256(archiveSha256, "rollbackImage.archiveSha256");
+      if (target.backendArchiveSha256 && archiveSha256 !== target.backendArchiveSha256) {
+        throw new Error("Return target backend archive digest drifted from the sealed release manifest.");
+      }
       runtime.runLocal({
         command: "scp",
         commandArgs: [
@@ -1601,15 +1717,19 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
         mutating: true,
       });
       runRemote(
-        `set -eu; test "$(sha256sum ${quoteShellValue(remoteArchivePath)} | cut -d ' ' -f 1)" = ` +
-          `${quoteShellValue(archiveSha256)}; sudo docker load --input ${quoteShellValue(remoteArchivePath)}; ` +
-          `rm -f -- ${quoteShellValue(remoteArchivePath)}`,
+        [
+          "set -euo pipefail",
+          `task_archive=${quoteShellValue(remoteArchivePath)}`,
+          "trap 'rm -f -- \"$task_archive\"' EXIT",
+          `test "$(sha256sum \"$task_archive\" | cut -d ' ' -f 1)" = ${quoteShellValue(archiveSha256)}`,
+          "sudo docker load --input \"$task_archive\"",
+        ].join("; "),
         true,
       );
     } finally {
       runtime.removeTempDir(artifactDir);
     }
-    const evidence = inspectRollbackTarget({ manifest });
+    const evidence = inspectRollbackTarget({ manifest, preview });
     if (evidence.backend.available !== true) {
       throw new Error("Rollback image rehydration completed without authoritative image availability proof.");
     }
@@ -1620,6 +1740,9 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     validateReleaseManifest(manifest);
     if (!/^sha256:[0-9a-f]{64}$/.test(targetImageId ?? "")) {
       throw new Error("Deploy verification requires the exact target image ID.");
+    }
+    if (targetImageId !== manifest.target.backendImageId) {
+      throw new Error("Deploy verification target image ID drifted from the sealed release manifest.");
     }
     const inventory = inspectRuntime({ releaseId: manifest.releaseId });
     const mismatches = [];
@@ -1792,9 +1915,11 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     });
     const after = inspectRuntime({ releaseId: manifest.releaseId });
     const verified = [
+      "currentReleaseId",
       "backendImageRef",
       "backendImageId",
       "backendRevision",
+      "frontendPath",
       "frontendTreeSha256",
       "databaseSha256",
       "databaseManifestSha256",
@@ -2234,6 +2359,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     enableMaintenance,
     getManifest,
     getFrontendBootstrapPlan,
+    getReturnEvidence,
     getStatus,
     getState,
     inspectRuntime,

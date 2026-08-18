@@ -53,6 +53,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
   const timeline: string[] = [];
   const logs: string[] = [];
   const removedTempDirs: string[] = [];
+  const preparedTargets: Array<Record<string, unknown>> = [];
   const args = {
     fromStep: options.args?.fromStep ?? 1,
     toStep: options.args?.toStep ?? 2,
@@ -223,7 +224,8 @@ const createMockRuntime = (options: MockOptions = {}) => {
 
   const releaseId = options.args?.releaseId ?? `20260818T120000Z-${"1".repeat(12)}`;
   const releaseController = {
-    prepare: ({ target }: { target: { frontendTreeSha256: string } }) => {
+    prepare: ({ target }: { target: Record<string, unknown> & { frontendTreeSha256: string } }) => {
+      preparedTargets.push(target);
       timeline.push("release:prepared");
       return { releaseId, status: "prepared", target };
     },
@@ -288,13 +290,14 @@ const createMockRuntime = (options: MockOptions = {}) => {
     calls,
     logs,
     removedTempDirs,
+    preparedTargets,
     timeline,
   };
 };
 
 describe("deploy-agent", () => {
   it("выполняет шаги 1->2 по порядку", () => {
-    const { runtime, calls, logs, timeline } = createMockRuntime();
+    const { runtime, calls, logs, preparedTargets, timeline } = createMockRuntime();
 
     runPipeline(runtime);
 
@@ -331,6 +334,9 @@ describe("deploy-agent", () => {
     expect(history.join("\n")).not.toContain("docker pull");
     expect(history.join("\n")).not.toContain("docker manifest inspect");
     expect(history.some((line) => line.includes("git rev-parse HEAD"))).toBe(true);
+    expect(preparedTargets[0]).toMatchObject({
+      backendImageId: `sha256:${"b".repeat(64)}`,
+    });
 
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);
     expect(logs.some((line) => line.includes(`Шаг 2: ${STEP_TITLES[2]}`))).toBe(true);

@@ -114,7 +114,6 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
-
 Template:
 - Date:
 - Context:
@@ -123,12 +122,6 @@ Template:
 - Verification check:
 
 Entries:
-
-- 2026-08-18
-  - Context: `task:finish:core` падал с `spawnSync git ENOBUFS` при merge forecast конфликтующего `src/app/page.tsx` размером больше стандартного subprocess buffer.
-  - Root cause pattern: Классификатор auto-resolvable конфликтов читал оба blob для каждого обычного code conflict, хотя content comparison применим только к специальному `tsconfig.json`.
-  - Prevention rule: В merge conflict classification читать blob contents только для явно разрешённых content-based policy paths; обычные code conflicts классифицировать fail-closed по пути без materialization больших файлов.
-  - Verification check: `scripts/worktree-finish-core.test.ts` воспроизводит конфликт файла >1 MiB и подтверждает blocking forecast без `ENOBUFS`; `npm run qa:agent` проходит.
 
 - 2026-08-07
   - Context: Scheduled `QA Nightly` стал красным после публикации нового high advisory для единственного транзитивного `js-yaml@4.3.0` в root dev/tooling graph.
@@ -1193,7 +1186,6 @@ Entries:
 
 
 
-
 Template:
 - Date:
 - Task:
@@ -1202,12 +1194,6 @@ Template:
 - Follow-up:
 
 Entries:
-
-- 2026-08-18
-  - Task: Устранить `ENOBUFS` в merge forecast finish-конвейера на больших конфликтующих файлах.
-  - Decision: `worktree-doc-conflicts` теперь читает содержимое только для content-based `tsconfig.json`; прочие code conflicts остаются блокирующими без `git show` blob.
-  - Impact: Finish preflight сохраняет fail-closed семантику и больше не зависит от размера обычного конфликтующего файла.
-  - Follow-up: Если появится новый auto-resolvable content policy, добавлять его только явным allowlist-путём с отдельным size-aware regression guard.
 
 - 2026-08-07
   - Task: Restore QA Nightly after `GHSA-5p4m-2wfm-xmqj` flagged transitive `js-yaml@4.3.0`.

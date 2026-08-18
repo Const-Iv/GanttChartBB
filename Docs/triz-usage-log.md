@@ -2,24 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-08-18 18:47:06 — TRIZ_TRIGGER
-- Task ID: 20260818-184032-d13c
-- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
-- Title: Исправить ENOBUFS merge forecast большого файла
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","merge","forecast","большого","файла","codexmemory","qaimplementationlog","worktreedocconflicts","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"файла"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"файла"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"merge"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"файла"}]}}
-
-## 2026-08-18 18:48:18 — TRIZ_APPLIED
-- Task ID: 20260818-184032-d13c
-- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
-- Title: Исправить ENOBUFS merge forecast большого файла
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены предварительное действие и отсечение лишнего: обычные code conflicts классифицируются fail-closed по allowlist до чтения blob; content comparison сохранён только для explicit tsconfig policy path.
-- Details: {"applied_at":"2026-08-18 18:48:18"}
-
 ## 2026-08-18 18:17:39 — TRIZ_TRIGGER
 - Task ID: 20260818-181254-f72d
 - Branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b

@@ -100,6 +100,9 @@ const assertTargetInput = (target) => {
       throw new Error(`Release target ${field} must be a lowercase SHA-256 digest.`);
     }
   }
+  if (!/^sha256:[0-9a-f]{64}$/.test(target.backendImageId ?? "")) {
+    throw new Error("Release target backendImageId must be a content-addressed image ID.");
+  }
   if (target.publicBuildEnvSha256 !== null && !/^[0-9a-f]{64}$/.test(target.publicBuildEnvSha256)) {
     throw new Error("Release target publicBuildEnvSha256 must be null or SHA-256.");
   }
@@ -167,6 +170,7 @@ const prepareReleasePoint = ({
       target: {
         gitSha: target.gitSha,
         backendImageRef: target.backendImageRef,
+        backendImageId: target.backendImageId,
         backendArchiveSha256: target.backendArchiveSha256,
         frontendTreeSha256: target.frontendTreeSha256,
       },
@@ -427,15 +431,89 @@ const executeFrontendBootstrap = ({ adapter, preview, confirm }) => {
   }
 };
 
+const buildCodeSwitchTarget = (manifest, direction) => {
+  if (direction === "to-previous") {
+    return {
+      releaseId: manifest.previous.releaseId,
+      backendImageRef: manifest.previous.backendImageRef,
+      backendImageId: manifest.previous.backendImageId,
+      backendRevision: manifest.previous.backendRevision,
+      frontendPath: manifest.previous.frontendPath,
+      frontendTreeSha256: manifest.previous.frontendTreeSha256,
+    };
+  }
+  if (direction === "to-target") {
+    return {
+      releaseId: manifest.releaseId,
+      backendImageRef: manifest.target.backendImageRef,
+      backendImageId: manifest.target.backendImageId,
+      backendRevision: manifest.target.gitSha,
+      frontendPath: `frontend/${manifest.releaseId}`,
+      frontendTreeSha256: manifest.target.frontendTreeSha256,
+    };
+  }
+  throw new Error("Rollback direction must be to-previous or to-target.");
+};
+
+const buildRollbackPreviewIdentity = (preview) => ({
+  schemaVersion: preview.schemaVersion,
+  releaseId: preview.releaseId,
+  direction: preview.direction,
+  mode: preview.mode,
+  current: preview.current,
+  target: preview.target,
+  capturedAt: preview.capturedAt,
+  databaseBytesEqual: preview.databaseBytesEqual,
+  databaseManifestEqual: preview.databaseManifestEqual,
+  schemaCompatible: preview.schemaCompatible,
+  postDeployWritesDetected: preview.postDeployWritesDetected,
+  quarantineRequired: preview.quarantineRequired,
+  snapshotSizeBytes: preview.snapshotSizeBytes,
+  estimatedDurationMs: preview.estimatedDurationMs,
+  targetEvidence: preview.targetEvidence,
+  returnEvidence: preview.returnEvidence,
+});
+
 const createReleasePreview = ({
   manifest,
   current,
+  state,
   mode = /** @type {string | null} */ (null),
   targetEvidence = /** @type {unknown} */ (null),
+  returnEvidence = /** @type {unknown} */ (null),
   now = new Date(),
 }) => {
   validateReleaseManifest(manifest);
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error("Rollback preview now must be a valid Date.");
+  const direction = ["stable", "active_observing"].includes(state)
+    ? "to-previous"
+    : state === "rolled_back"
+      ? "to-target"
+      : null;
+  if (!direction) {
+    throw new Error(`Release state ${state ?? "missing"} is not eligible for a code switch preview.`);
+  }
+  if (direction === "to-target" && !/^sha256:[0-9a-f]{64}$/.test(manifest.target.backendImageId ?? "")) {
+    throw new Error("Return to target is blocked because the sealed target backend image ID is absent.");
+  }
+  if (direction === "to-target" && manifest.database.pendingBefore.length > 0) {
+    throw new Error("Return to target is blocked because target-compatible migrations are not proven.");
+  }
+  if (direction === "to-target") {
+    const returnEvidenceDrift = [];
+    if (returnEvidence?.schemaVersion !== "gantt-bb-code-return-evidence/v1") returnEvidenceDrift.push("schemaVersion");
+    if (returnEvidence?.releaseId !== manifest.releaseId) returnEvidenceDrift.push("releaseId");
+    if (returnEvidence?.direction !== "to-previous") returnEvidenceDrift.push("direction");
+    if (returnEvidence?.mode !== "code-only") returnEvidenceDrift.push("mode");
+    if (returnEvidence?.result !== "rolled_back") returnEvidenceDrift.push("result");
+    if (!/^[0-9a-f]{64}$/.test(returnEvidence?.receiptSha256 ?? "")) returnEvidenceDrift.push("receiptSha256");
+    for (const field of ["databaseSha256", "databaseManifestSha256", "appliedMigrationsSha256"]) {
+      if (returnEvidence?.[field] !== current[field]) returnEvidenceDrift.push(field);
+    }
+    if (returnEvidenceDrift.length > 0) {
+      throw new Error(`Return to target lacks exact prior code-only rollback evidence: ${returnEvidenceDrift.join(", ")}.`);
+    }
+  }
   const schemaCompatible = current.appliedMigrationsSha256 === manifest.database.appliedMigrationsSha256;
   const selectedMode = mode ?? (schemaCompatible ? "code-only" : "full");
   if (!new Set(["code-only", "full"]).has(selectedMode)) {
@@ -444,6 +522,50 @@ const createReleasePreview = ({
   if (selectedMode === "code-only" && !schemaCompatible) {
     throw new Error("Code-only rollback is blocked because current DB migration digest is incompatible.");
   }
+  if (direction === "to-target" && selectedMode !== "code-only") {
+    throw new Error("Return to target supports code-only mode only.");
+  }
+  const expectedCurrent = {
+    ...(direction === "to-previous"
+    ? {
+        releaseId: manifest.releaseId,
+        backendImageRef: manifest.target.backendImageRef,
+        backendImageId: manifest.target.backendImageId,
+        backendRevision: manifest.target.gitSha,
+        frontendPath: `frontend/${manifest.releaseId}`,
+        frontendTreeSha256: manifest.target.frontendTreeSha256,
+      }
+    : {
+        releaseId: manifest.previous.releaseId,
+        backendImageRef: manifest.previous.backendImageRef,
+        backendImageId: manifest.previous.backendImageId,
+        backendRevision: manifest.previous.backendRevision,
+        frontendPath: manifest.previous.frontendPath,
+        frontendTreeSha256: manifest.previous.frontendTreeSha256,
+      }),
+    composeProject: manifest.runtime.composeProject,
+    dataVolume: manifest.runtime.dataVolume,
+    composeFileSha256: manifest.runtime.composeFileSha256,
+  };
+  const currentRuntime = {
+    releaseId: current.currentReleaseId,
+    backendImageRef: current.backendImageRef,
+    backendImageId: current.backendImageId,
+    backendRevision: current.backendRevision,
+    frontendPath: current.frontendPath,
+    frontendTreeSha256: current.frontendTreeSha256,
+    composeProject: current.composeProject,
+    dataVolume: current.dataVolume,
+    composeFileSha256: current.composeFileSha256,
+  };
+  const runtimeDrift = Object.entries(expectedCurrent)
+    .filter(([, expected]) => expected !== undefined)
+    .filter(([field, expected]) => currentRuntime[field] !== expected)
+    .map(([field]) => field);
+  if (runtimeDrift.length > 0) {
+    throw new Error(`Release state/runtime mismatch for ${direction}: ${runtimeDrift.join(", ")}.`);
+  }
+  const codeTarget = buildCodeSwitchTarget(manifest, direction);
   const databaseBytesEqual = current.databaseSha256 === manifest.database.sha256;
   const databaseManifestEqual =
     current.databaseManifestSha256 === manifest.database.logicalManifestSha256;
@@ -451,27 +573,31 @@ const createReleasePreview = ({
     schemaVersion: "gantt-bb-rollback-preview/v1",
     generatedAt: now.toISOString(),
     releaseId: manifest.releaseId,
+    direction,
     mode: selectedMode,
     current: {
       releaseId: current.currentReleaseId,
       backendImageRef: current.backendImageRef,
       backendImageId: current.backendImageId,
       backendRevision: current.backendRevision,
+      frontendPath: current.frontendPath,
       frontendTreeSha256: current.frontendTreeSha256,
+      composeProject: current.composeProject,
+      dataVolume: current.dataVolume,
+      composeFileSha256: current.composeFileSha256,
       databaseSha256: current.databaseSha256,
       databaseManifestSha256: current.databaseManifestSha256,
       appliedMigrationsSha256: current.appliedMigrationsSha256,
     },
     target: {
-      releaseId: manifest.previous.releaseId,
-      backendImageRef: manifest.previous.backendImageRef,
-      backendImageId: manifest.previous.backendImageId,
-      backendRevision: manifest.previous.backendRevision,
-      frontendPath: manifest.previous.frontendPath,
-      frontendTreeSha256: manifest.previous.frontendTreeSha256,
-      databaseSha256: manifest.database.sha256,
-      databaseManifestSha256: manifest.database.logicalManifestSha256,
-      appliedMigrationsSha256: manifest.database.appliedMigrationsSha256,
+      ...codeTarget,
+      databaseSha256: selectedMode === "full" ? manifest.database.sha256 : current.databaseSha256,
+      databaseManifestSha256: selectedMode === "full"
+        ? manifest.database.logicalManifestSha256
+        : current.databaseManifestSha256,
+      appliedMigrationsSha256: selectedMode === "full"
+        ? manifest.database.appliedMigrationsSha256
+        : current.appliedMigrationsSha256,
     },
     capturedAt: manifest.capturedAt,
     dataLossWindowMs: Math.max(0, now.getTime() - Date.parse(manifest.capturedAt)),
@@ -485,28 +611,13 @@ const createReleasePreview = ({
       ? Math.max(60_000, Math.ceil(manifest.database.sizeBytes / (20 * 1024 ** 2)) * 1000 + 60_000)
       : 60_000,
     targetEvidence,
+    returnEvidence,
   };
-  const previewIdentity = {
-    schemaVersion: previewBody.schemaVersion,
-    releaseId: previewBody.releaseId,
-    mode: previewBody.mode,
-    current: previewBody.current,
-    target: previewBody.target,
-    capturedAt: previewBody.capturedAt,
-    databaseBytesEqual: previewBody.databaseBytesEqual,
-    databaseManifestEqual: previewBody.databaseManifestEqual,
-    schemaCompatible: previewBody.schemaCompatible,
-    postDeployWritesDetected: previewBody.postDeployWritesDetected,
-    quarantineRequired: previewBody.quarantineRequired,
-    snapshotSizeBytes: previewBody.snapshotSizeBytes,
-    estimatedDurationMs: previewBody.estimatedDurationMs,
-    targetEvidence: previewBody.targetEvidence,
-  };
-  const previewSha256 = sha256Value(previewIdentity);
+  const previewSha256 = sha256Value(buildRollbackPreviewIdentity(previewBody));
   return {
     ...previewBody,
     previewSha256,
-    confirmation: createRollbackConfirmation(selectedMode, manifest.releaseId, previewSha256),
+    confirmation: createRollbackConfirmation(selectedMode, manifest.releaseId, previewSha256, direction),
   };
 };
 
@@ -517,7 +628,11 @@ const assertCurrentMatchesPreview = (preview, current) => {
     ["backendImageRef", "backendImageRef"],
     ["backendImageId", "backendImageId"],
     ["backendRevision", "backendRevision"],
+    ["frontendPath", "frontendPath"],
     ["frontendTreeSha256", "frontendTreeSha256"],
+    ["composeProject", "composeProject"],
+    ["dataVolume", "dataVolume"],
+    ["composeFileSha256", "composeFileSha256"],
     ["databaseSha256", "databaseSha256"],
     ["databaseManifestSha256", "databaseManifestSha256"],
     ["appliedMigrationsSha256", "appliedMigrationsSha256"],
@@ -536,7 +651,11 @@ const assertRollbackReadBack = ({ preview, before, after }) => {
     ["backendImageRef", target.backendImageRef],
     ["backendImageId", target.backendImageId],
     ["backendRevision", target.backendRevision],
+    ["frontendPath", target.frontendPath],
     ["frontendTreeSha256", target.frontendTreeSha256],
+    ["composeProject", preview.current.composeProject],
+    ["dataVolume", preview.current.dataVolume],
+    ["composeFileSha256", preview.current.composeFileSha256],
   ];
   for (const [field, expected] of expectedRuntime) {
     if (after[field] !== expected) mismatches.push(field);
@@ -561,15 +680,102 @@ const assertRollbackReadBack = ({ preview, before, after }) => {
   }
 };
 
+const createDeployRecoveryPreview = ({ manifest, current, now }) => {
+  validateReleaseManifest(manifest);
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new Error("Deploy recovery preview now must be a valid Date.");
+  }
+  const runtimeDrift = ["composeProject", "dataVolume", "composeFileSha256"]
+    .filter((field) => current[field] !== manifest.runtime[field]);
+  if (runtimeDrift.length > 0) {
+    throw new Error(`Deploy recovery runtime drift detected: ${runtimeDrift.join(", ")}.`);
+  }
+  if (current.appliedMigrationsSha256 !== manifest.database.appliedMigrationsSha256) {
+    throw new Error("Deploy code recovery is blocked because current DB migrations are incompatible with previous code.");
+  }
+  const currentIdentity = {
+    releaseId: current.currentReleaseId,
+    backendImageRef: current.backendImageRef,
+    backendImageId: current.backendImageId,
+    backendRevision: current.backendRevision,
+    frontendPath: current.frontendPath,
+    frontendTreeSha256: current.frontendTreeSha256,
+    composeProject: current.composeProject,
+    dataVolume: current.dataVolume,
+    composeFileSha256: current.composeFileSha256,
+    databaseSha256: current.databaseSha256,
+    databaseManifestSha256: current.databaseManifestSha256,
+    appliedMigrationsSha256: current.appliedMigrationsSha256,
+  };
+  const target = {
+    releaseId: manifest.previous.releaseId,
+    backendImageRef: manifest.previous.backendImageRef,
+    backendImageId: manifest.previous.backendImageId,
+    backendRevision: manifest.previous.backendRevision,
+    frontendPath: manifest.previous.frontendPath,
+    frontendTreeSha256: manifest.previous.frontendTreeSha256,
+    databaseSha256: current.databaseSha256,
+    databaseManifestSha256: current.databaseManifestSha256,
+    appliedMigrationsSha256: current.appliedMigrationsSha256,
+  };
+  const identity = {
+    schemaVersion: "gantt-bb-deploy-recovery-preview/v1",
+    releaseId: manifest.releaseId,
+    direction: "to-previous",
+    mode: "code-only",
+    current: currentIdentity,
+    target,
+  };
+  const previewSha256 = sha256Value(identity);
+  return {
+    ...identity,
+    generatedAt: now.toISOString(),
+    previewSha256,
+    confirmation: createRollbackConfirmation("code-only", manifest.releaseId, previewSha256, "to-previous"),
+    dataLossWindowMs: Math.max(0, now.getTime() - Date.parse(manifest.capturedAt)),
+  };
+};
+
 const executeRollback = ({ adapter, manifest, preview, confirm }) => {
   const rollbackStartedAtMs = Date.now();
   const rollbackStartedAt = new Date(rollbackStartedAtMs).toISOString();
   validateReleaseManifest(manifest);
   if (preview.releaseId !== manifest.releaseId) throw new Error("Rollback preview release id mismatch.");
+  if (!new Set(["to-previous", "to-target"]).has(preview.direction)) {
+    throw new Error("Rollback preview direction is invalid.");
+  }
+  if (preview.direction === "to-target" && preview.mode !== "code-only") {
+    throw new Error("Return to target supports code-only mode only.");
+  }
+  if (preview.direction === "to-target" && manifest.database.pendingBefore.length > 0) {
+    throw new Error("Return to target is blocked because target-compatible migrations are not proven.");
+  }
+  const expectedCodeTarget = buildCodeSwitchTarget(manifest, preview.direction);
+  const expectedDatabaseTarget = preview.mode === "full"
+    ? {
+        databaseSha256: manifest.database.sha256,
+        databaseManifestSha256: manifest.database.logicalManifestSha256,
+        appliedMigrationsSha256: manifest.database.appliedMigrationsSha256,
+      }
+    : {
+        databaseSha256: preview.current.databaseSha256,
+        databaseManifestSha256: preview.current.databaseManifestSha256,
+        appliedMigrationsSha256: preview.current.appliedMigrationsSha256,
+      };
+  const targetDrift = Object.entries({ ...expectedCodeTarget, ...expectedDatabaseTarget })
+    .filter(([field, expected]) => preview.target?.[field] !== expected)
+    .map(([field]) => field);
+  if (targetDrift.length > 0) {
+    throw new Error(`Rollback preview target drifted from the sealed manifest: ${targetDrift.join(", ")}.`);
+  }
+  if (sha256Value(buildRollbackPreviewIdentity(preview)) !== preview.previewSha256) {
+    throw new Error("Rollback preview body drifted from its immutable digest.");
+  }
   const expectedConfirmation = createRollbackConfirmation(
     preview.mode,
     preview.releaseId,
     preview.previewSha256,
+    preview.direction,
   );
   if (confirm !== expectedConfirmation || confirm !== preview.confirmation) {
     throw new Error(`Rollback confirmation mismatch. Expected exact: ${expectedConfirmation}`);
@@ -577,6 +783,7 @@ const executeRollback = ({ adapter, manifest, preview, confirm }) => {
   for (const method of [
     "acquireLock",
     "releaseLock",
+    "getState",
     "inspectRuntime",
     "transitionState",
     "enableMaintenance",
@@ -615,18 +822,26 @@ const executeRollback = ({ adapter, manifest, preview, confirm }) => {
   try {
     before = adapter.inspectRuntime({ releaseId: manifest.releaseId });
     assertCurrentMatchesPreview(preview, before);
+    const currentState = adapter.getState?.(manifest.releaseId);
+    const expectedState = preview.direction === "to-target" ? "rolled_back" : new Set(["stable", "active_observing"]);
+    if (
+      (typeof expectedState === "string" && currentState !== expectedState)
+      || (expectedState instanceof Set && !expectedState.has(currentState))
+    ) {
+      throw new Error(`Rollback state drift detected: preview=${preview.direction}, current=${currentState ?? "missing"}.`);
+    }
     adapter.ensureRollbackTarget({ manifest, preview });
     adapter.transitionState({
       releaseId: manifest.releaseId,
-      expectedFrom: adapter.getState?.(manifest.releaseId) ?? "prepared",
+      expectedFrom: currentState,
       to: "rollback_previewed",
-      evidence: { previewSha256: preview.previewSha256 },
+      evidence: { previewSha256: preview.previewSha256, direction: preview.direction },
     });
     adapter.transitionState({
       releaseId: manifest.releaseId,
       expectedFrom: "rollback_previewed",
       to: "rollback_in_progress",
-      evidence: { mode: preview.mode },
+      evidence: { mode: preview.mode, direction: preview.direction },
     });
     rollbackStarted = true;
 
@@ -646,16 +861,16 @@ const executeRollback = ({ adapter, manifest, preview, confirm }) => {
       adapter.restoreDatabase({ manifest, preview });
     }
     adapter.activateBackend({
-      imageRef: manifest.previous.backendImageRef,
-      imageId: manifest.previous.backendImageId,
-      revision: manifest.previous.backendRevision,
+      imageRef: preview.target.backendImageRef,
+      imageId: preview.target.backendImageId,
+      revision: preview.target.backendRevision,
       runtime: manifest.runtime,
       releaseId: manifest.releaseId,
     });
     adapter.switchFrontend({
-      releaseId: manifest.previous.releaseId,
-      frontendPath: manifest.previous.frontendPath,
-      frontendTreeSha256: manifest.previous.frontendTreeSha256,
+      releaseId: preview.target.releaseId,
+      frontendPath: preview.target.frontendPath,
+      frontendTreeSha256: preview.target.frontendTreeSha256,
     });
     const after = adapter.readBack({ manifest, preview });
     assertRollbackReadBack({ preview, before, after });
@@ -667,11 +882,12 @@ const executeRollback = ({ adapter, manifest, preview, confirm }) => {
     const receipt = {
       schemaVersion: "gantt-bb-rollback-receipt/v1",
       releaseId: manifest.releaseId,
+      direction: preview.direction,
       mode: preview.mode,
       previewSha256: preview.previewSha256,
       before,
       after,
-      result: "rolled_back",
+      result: preview.direction === "to-target" ? "returned_to_target" : "rolled_back",
       startedAt: rollbackStartedAt,
       completedAt: new Date().toISOString(),
       durationMs: Date.now() - rollbackStartedAtMs,
@@ -681,10 +897,17 @@ const executeRollback = ({ adapter, manifest, preview, confirm }) => {
     adapter.transitionState({
       releaseId: manifest.releaseId,
       expectedFrom: "rollback_in_progress",
-      to: "rolled_back",
-      evidence: { receiptSha256: sha256Value(receipt) },
+      to: preview.direction === "to-target" ? "stable" : "rolled_back",
+      evidence: {
+        receiptSha256: sha256Value(receipt),
+        direction: preview.direction,
+        mode: preview.mode,
+        databaseSha256: after.databaseSha256,
+        databaseManifestSha256: after.databaseManifestSha256,
+        appliedMigrationsSha256: after.appliedMigrationsSha256,
+      },
     });
-    return { status: "rolled_back", receipt };
+    return { status: preview.direction === "to-target" ? "stable" : "rolled_back", receipt };
   } catch (error) {
     if (!rollbackStarted) throw error;
     let recovery = { verified: false };
@@ -724,6 +947,7 @@ const executeRollback = ({ adapter, manifest, preview, confirm }) => {
     const failureReceipt = {
       schemaVersion: "gantt-bb-rollback-receipt/v1",
       releaseId: manifest.releaseId,
+      direction: preview.direction,
       mode: preview.mode,
       previewSha256: preview.previewSha256,
       before,
@@ -968,13 +1192,27 @@ const runReleaseCli = async (argv = process.argv.slice(2)) => {
       throw new Error("Cannot resolve previous rollback point from current managed runtime.");
     }
     const manifest = adapter.getManifest(releaseId);
-    const targetEvidence = adapter.inspectRollbackTarget({ manifest });
     const current = adapter.inspectRuntime({ releaseId });
+    const state = adapter.getState(releaseId);
+    const returnEvidence = state === "rolled_back"
+      ? adapter.getReturnEvidence({ manifest, current })
+      : null;
+    const targetProbe = createReleasePreview({
+      manifest,
+      current,
+      state,
+      mode: parsed.mode,
+      returnEvidence,
+      now: new Date(),
+    });
+    const targetEvidence = adapter.inspectRollbackTarget({ manifest, preview: targetProbe });
     const preview = createReleasePreview({
       manifest,
       current,
+      state,
       mode: parsed.mode,
       targetEvidence,
+      returnEvidence,
       now: new Date(),
     });
     if (parsed.previewOnly) {
@@ -1101,8 +1339,8 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
         const runtime = adapter.inspectRuntime({ releaseId });
         if (
           runtime.backendImageRef !== manifest.target.backendImageRef
+          || runtime.backendImageId !== manifest.target.backendImageId
           || runtime.backendRevision !== manifest.target.gitSha
-          || !/^sha256:[0-9a-f]{64}$/.test(runtime.backendImageId ?? "")
         ) {
           throw new Error("Resume backend runtime drifted from the sealed target release.");
         }
@@ -1128,6 +1366,9 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
     const active = requireContext();
     if (evidence.imageId !== undefined && !/^sha256:[0-9a-f]{64}$/.test(evidence.imageId)) {
       throw new Error("Backend activation evidence requires a content-addressed image ID.");
+    }
+    if (evidence.imageId && active.target.backendImageId && evidence.imageId !== active.target.backendImageId) {
+      throw new Error("Backend activation image ID drifted from the sealed release manifest.");
     }
     if (evidence.imageId) active.targetImageId = evidence.imageId;
     if (active.status === "backend_active") {
@@ -1215,12 +1456,7 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
     try {
       const current = adapter.inspectRuntime({ releaseId: active.releaseId });
       const previous = active.manifest.previous;
-      const preview = createReleasePreview({
-        manifest: active.manifest,
-        current,
-        mode: "code-only",
-        now: now(),
-      });
+      const preview = createDeployRecoveryPreview({ manifest: active.manifest, current, now: now() });
       const alreadyPrevious =
         current.backendImageRef === previous.backendImageRef
         && current.backendImageId === previous.backendImageId

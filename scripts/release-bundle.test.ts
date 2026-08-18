@@ -47,6 +47,7 @@ const makeManifest = (releaseId = "20260818T120000Z-aaaaaaaaaaaa") => ({
   target: {
     gitSha: "a".repeat(40),
     backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+    backendImageId: `sha256:${"9".repeat(64)}`,
     backendArchiveSha256: "b".repeat(64),
     frontendTreeSha256: "c".repeat(64),
   },
@@ -128,6 +129,14 @@ describe("release-bundle core", () => {
         previous: { ...makeManifest().previous, frontendPath: "frontend/another-release" },
       }),
     ).toThrow(/exact previous release directory/i);
+    const { backendImageId: removedTargetImageId, ...legacyTarget } = makeManifest().target;
+    const legacyManifest = { ...makeManifest(), target: legacyTarget };
+    expect(removedTargetImageId).toMatch(/^sha256:/);
+    expect(validateReleaseManifest(legacyManifest).target.backendImageId).toBeUndefined();
+    expect(() => validateReleaseManifest({
+      ...makeManifest(),
+      target: { ...makeManifest().target, backendImageId: "mutable" },
+    })).toThrow(/target.backendImageId/i);
   });
 
   it("seal пишет immutable manifest/hash/state/events и не перезаписывает bundle", () => {
@@ -448,6 +457,43 @@ describe("release-bundle core", () => {
     }));
   });
 
+  it("retention keeps a rolled-back bundle protected until the code return completes", () => {
+    const common = {
+      retentionClass: "successful",
+      sizeBytes: 100,
+      managedBy: RELEASE_SCHEMA_VERSION,
+      manifestDigestValid: true,
+      exactImages: [],
+    };
+    const plan = buildRetentionPlan({
+      now: new Date("2026-08-18T12:00:00.000Z"),
+      currentReleaseId: "legacy-current",
+      previousReleaseId: null,
+      bundles: [
+        {
+          ...common,
+          releaseId: "returned-later",
+          status: "rolled_back",
+          createdAt: "2026-07-01T00:00:00.000Z",
+          exactPaths: ["releases/returned-later"],
+        },
+        {
+          ...common,
+          releaseId: "newer-stable",
+          status: "stable",
+          createdAt: "2026-08-18T11:00:00.000Z",
+          exactPaths: ["releases/newer-stable"],
+        },
+      ],
+    });
+
+    expect(plan.deleteSet.map((entry) => entry.releaseId)).not.toContain("returned-later");
+    expect(plan.protectedSet).toContainEqual({
+      releaseId: "returned-later",
+      reason: "pending_code_return",
+    });
+  });
+
   it("exact confirmations связывают mode, exact release id и preview digest", () => {
     const digest = "a".repeat(64);
     expect(createRollbackConfirmation("code-only", "20260818T120000Z-aaaaaaaaaaaa", digest)).toBe(
@@ -456,6 +502,12 @@ describe("release-bundle core", () => {
     expect(createRollbackConfirmation("full", "20260818T120000Z-aaaaaaaaaaaa", digest)).toBe(
       `rollback:20260818T120000Z-aaaaaaaaaaaa:${digest}`,
     );
+    expect(
+      createRollbackConfirmation("code-only", "20260818T120000Z-aaaaaaaaaaaa", digest, "to-target"),
+    ).toBe(`code-return:20260818T120000Z-aaaaaaaaaaaa:${digest}`);
+    expect(() =>
+      createRollbackConfirmation("full", "20260818T120000Z-aaaaaaaaaaaa", digest, "to-target"),
+    ).toThrow(/code-only/i);
     expect(() => createRollbackConfirmation("unsafe", "20260818T120000Z-aaaaaaaaaaaa", digest)).toThrow(
       /rollback mode/i,
     );

@@ -816,6 +816,7 @@ const prepareReleaseForPipeline = (runtime) => {
       target: {
         gitSha: runtime.releaseSha,
         backendImageRef: buildBackendImageRef(runtime.config.backendImageRepository, runtime.releaseSha),
+        backendImageId: staged.imageId,
         backendArchiveSha256: staged.archiveSha256,
         frontendTreeSha256: runtime.frontendManifest.treeSha256,
         publicBuildEnvSha256: null,
