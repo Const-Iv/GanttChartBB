@@ -34,14 +34,26 @@ let baseUrl = "";
 
 const projectId = "qa-period-replans";
 
+const basePlanningPolicy = {
+  activeBlockLimitPerResource: 3,
+  deadlineBufferMode: "none",
+  deadlineBufferValue: 0,
+  source: "scenario",
+  sourceScenarioId: "scenario-3",
+};
+
+const replannedPlanningPolicy = {
+  activeBlockLimitPerResource: 6,
+  deadlineBufferMode: "none",
+  deadlineBufferValue: 0,
+  source: "period_replan",
+  sourceScenarioId: null,
+};
+
 const baseState = {
   projectName: "Period Replan QA",
   projectStartDate: "2026-05-18T00:00:00.000Z",
-  planningPolicy: {
-    activeBlockLimitPerResource: 3,
-    source: "scenario",
-    sourceScenarioId: "scenario-3",
-  },
+  planningPolicy: basePlanningPolicy,
   groups: [{ id: "group-1", name: "Group", color: "#000", isCollapsed: false, order: 1 }],
   roles: [],
   taskTypes: [],
@@ -114,11 +126,7 @@ const baseState = {
 
 const afterState = {
   ...baseState,
-  planningPolicy: {
-    activeBlockLimitPerResource: 6,
-    source: "period_replan",
-    sourceScenarioId: null,
-  },
+  planningPolicy: replannedPlanningPolicy,
   tasksData: [
     {
       ...baseState.tasksData[0],
@@ -417,18 +425,10 @@ describe("period replans API", () => {
       getProjectStateMetadata("qa-period-approval").projectRevision
     );
     assert.equal(loadProjectState("qa-period-approval").tasksData[0].name, "Replanned task");
-    assert.deepEqual(loadProjectState("qa-period-approval").planningPolicy, {
-      activeBlockLimitPerResource: 6,
-      source: "period_replan",
-      sourceScenarioId: null,
-    });
+    assert.deepEqual(loadProjectState("qa-period-approval").planningPolicy, replannedPlanningPolicy);
     assert.deepEqual(
       loadPeriodPlanVersion(first.body.item.summary.afterVersionId, "qa-period-approval").payload.snapshot.planningPolicy,
-      {
-        activeBlockLimitPerResource: 6,
-        source: "period_replan",
-        sourceScenarioId: null,
-      }
+      replannedPlanningPolicy
     );
     const correct = resolveCorrectPmPlanVersion("qa-period-approval", "custom", "current-week");
     assert.equal(correct.id, first.body.item.summary.approval.versionId);
@@ -448,11 +448,7 @@ describe("period replans API", () => {
     });
     assert.equal(rollback.status, 200, JSON.stringify(rollback.body));
     assert.equal(loadProjectState("qa-period-approval").tasksData[0].name, "Original task");
-    assert.deepEqual(loadProjectState("qa-period-approval").planningPolicy, {
-      activeBlockLimitPerResource: 3,
-      source: "scenario",
-      sourceScenarioId: "scenario-3",
-    });
+    assert.deepEqual(loadProjectState("qa-period-approval").planningPolicy, basePlanningPolicy);
     assert.equal(
       resolveCorrectPmPlanVersion("qa-period-approval", "custom", "current-week").id,
       previousCorrect.id
