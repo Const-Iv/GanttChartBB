@@ -2140,6 +2140,47 @@ const getMigrationStatus = () => {
   };
 };
 
+const getMigrationStatusForPath = (databasePath) => {
+  const resolvedPath = path.resolve(String(databasePath || DB_PATH));
+  const handle = new Database(resolvedPath, { readonly: true, fileMustExist: true });
+  try {
+    const tableExists = Boolean(
+      handle
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1")
+        .get(SCHEMA_MIGRATIONS_TABLE),
+    );
+    const appliedRows = tableExists
+      ? handle
+          .prepare(
+            `SELECT id, description, applied_at FROM ${SCHEMA_MIGRATIONS_TABLE} ORDER BY id ASC`,
+          )
+          .all()
+      : [];
+    const appliedIds = new Set(appliedRows.map((row) => row.id));
+    return {
+      dbPath: resolvedPath,
+      strictSchema: DB_STRICT_SCHEMA,
+      autoMigrate: DB_AUTO_MIGRATE,
+      applied: appliedRows.map((row) => ({
+        id: row.id,
+        description: row.description,
+        appliedAt: row.applied_at,
+        status: "applied",
+      })),
+      pending: MIGRATIONS
+        .filter((migration) => !appliedIds.has(migration.id))
+        .map((migration) => ({
+          id: migration.id,
+          description: migration.description,
+          appliedAt: null,
+          status: "pending",
+        })),
+    };
+  } finally {
+    handle.close();
+  }
+};
+
 const applyPendingMigrations = () => {
   ensureSchemaMigrationsTable();
   const status = getMigrationStatus();
@@ -7427,6 +7468,7 @@ module.exports = {
   DB_PATH,
   initDb,
   getMigrationStatus,
+  getMigrationStatusForPath,
   applyPendingMigrations,
   runIntegrityCheck,
   getTimeDoctorConnection,

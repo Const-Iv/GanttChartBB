@@ -335,9 +335,9 @@ Mandatory order for nightly pipeline:
 
 ## Production DB Safety Gate
 
-- Production DB migrations and compaction are manual-only (`npm run db:prod:status|backup|migrate|restore|space|compact`) and run only through an immutable full-SHA image without production build.
+- Production DB migrations and compaction are manual-only and share the release production lock; direct `db:prod:restore` is blocked in favor of full rollback preview/confirmation.
 - `db:prod:compact` PASS requires: exact confirmation; fresh space inventory; locked verified backup; stopped Gantt backend; `VACUUM INTO` candidate integrity and logical manifest parity; same-filesystem rename swap retaining the pre-swap DB; `up -d --no-build`; health, integrity, saved-state canary and exact QA cleanup. Any mismatch blocks swap; any post-swap failure restores the exact pre-swap file first and the earlier backup only as fallback.
-- `deploy:agent` must run pending-migration preflight and fail fast with remediation command when pending migrations exist.
+- `deploy:agent` must build frontend and verify the exact backend artifact, then seal DB/image/frontend rollback evidence before any production mutation. Pending migrations transition the prepared release to `migration_required` and stop with the exact release-bound remediation command.
 - If deploy is blocked by pending migrations, run a mandatory migration triage before applying:
   - capture pending migration ids from `db:prod:status`;
   - identify creation commit and exact date for each migration id;
@@ -348,9 +348,11 @@ Mandatory order for nightly pipeline:
 - Migration triage response format is mandatory: `pending ids` -> `created at + commit` -> `what changes` -> `impact` -> `recommendation + next command`.
 - Mandatory prod DB flow before backend rollout:
   1. `npm run db:prod:status`
-  2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
-  3. `npm run deploy:agent`
+  2. `npm run deploy:prepare -- --label <release-tag>` and record the exact release id
+  3. `npm run db:prod:migrate -- --release-id <release-id> --label <release-tag>` when required
+  4. `npm run deploy:agent -- --release-id <release-id>`
 - Artifact-only deploy QA must prove an exact-SHA successful `Backend Image` run and private archive exist, local and remote archive SHA-256 match, OCI revision equals `origin/main`, a content-addressed image ID is present, the running container uses the same image ref/revision/image ID, temporary archives are cleaned on success/failure, and rendered remote commands contain no registry credential, `docker build`, `docker compose build`, or `--build`.
+- Release rollback QA must prove: no deploy mutation before a sealed bundle; legacy bootstrap is preview/confirmation-only with disk gate and recovery; no direct active frontend rsync; preview digest stability with runtime drift rejection; WAL-complete capture; code-only DB byte/logical invariance; stopped-writer full restore with exact quarantine and verified temporary cleanup; recovery after each rename/state failure; sealed compose/image/frontend/DB/health read-back; retention whole-plan preflight, current/previous/hold/legacy/failure protection and exact post-delete absence/free-space receipt.
 
 ## Shared Starter Baseline Pointer
 

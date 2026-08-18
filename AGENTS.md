@@ -271,8 +271,8 @@ Default-mode completion rule (chat replies outside conveyor command):
    - after migration decision/action, run and report `npm run db:prod:status` (pending count) before returning to deploy;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
    - for step `1` run backend server update in order: resolve the successful `.github/workflows/backend-image.yml` run for the exact full SHA -> download its private `docker save` artifact through local authenticated `gh` -> verify local/remote archive SHA-256 -> transfer and `docker load` it on production -> verify OCI revision and content-addressed image ID -> migration/auth credential preflights through `backend/docker-compose.prod.yml` -> `docker compose up -d --no-build` -> running image/revision/image-ID and health checks; production registry credentials, `docker build`, `docker compose build`, and `--build` are forbidden;
-   - for step `2` run frontend update in order (`npm run build` -> `rsync` -> frontend availability check);
-   - if any step fails, stop immediately, print failed step + reason + resume command, and wait for user decision;
+   - for step `2` run frontend update in order: sync only into the release-scoped staging directory -> prove server tree digest parity -> rename staging to the immutable release directory -> atomically switch the active symlink -> authoritative availability/read-back; direct rsync into the active directory is forbidden;
+   - if any changed deploy step fails, automatically attempt previous code release recovery, record `failed_recovered` only after authoritative read-back, otherwise record `changed_unverified`; then stop and print the failed step, evidence path and exact safe next command;
    - if no errors, report success per step and continue automatically to next step.
 
 ## QA Requirements
@@ -357,7 +357,10 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
-- `npm run deploy:agent`: stepwise deploy conveyor (`1: private CI image artifact download/verify/load/run` -> `2: locally built frontend rsync`) with preflight (`main` clean+synced with `origin/main`), exact workflow SHA/archive hash/image ID/revision checks, no production credential/build, stop-on-error, and resume from failed step.
+- `npm run deploy:agent`: full-release conveyor that seals a verified previous frontend/backend/SQLite rollback point before the first production mutation, then runs exact-SHA backend and versioned atomic frontend activation. Resume after preparation requires the exact `--release-id`; pending migrations stay manual and release-bound.
+- `npm run deploy:bootstrap`: read-only legacy-frontend preview by default; mutation requires exact `--release-id` plus `bootstrap:<release-id>:<preview-sha256>`, the shared production lock, disk/digest/path rechecks and automatic legacy-directory recovery on failed health/read-back.
+- Production rollback is preview-first: `deploy:rollback` without exact mode/confirmation is read-only; code-only must prove DB invariance, full mode requires `rollback:<release-id>:<preview-sha256>`, stopped-writer proof, verified quarantine, atomic DB swap and authoritative read-back. Direct `db:prod:restore`, active-directory frontend rsync, automatic full DB rollback, and unconfirmed retention delete are forbidden.
+- Release retention keeps at most three ordinary successful managed payloads, protects current/immediate previous/manual hold/unresolved failures, and deletes only an unchanged exact manifest-owned plan confirmed as `prune:<plan-sha256>`. Legacy/unknown backup files, Docker images and volumes are never GC candidates.
 - `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:test -- [vitest args]`: targeted vitest wrapper for fresh `codex/*` worktrees; runs shared root/backend dependency preflight before delegating to `npm test`.
 - `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares a task-scoped local preview checkpoint (`previewPreparedSha` + runtime URLs + dedicated ports/distDir) for current `codex/*` task state; при релевантном `ui/api/projects/state` diff дополнительно запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
@@ -365,8 +368,8 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`: manual local DB promote (`worktree -> local main`) with lock/backup/integrity-check/rollback.
 - `npm run db:prod:status`: manual prod DB migration status check (no schema changes).
 - `npm run db:prod:backup -- --label <release-tag>`: manual prod DB backup.
-- `npm run db:prod:migrate -- --label <release-tag>`: manual prod DB migration with backup/verify/rollback flow.
-- `npm run db:prod:restore -- --backup <backup-file>`: manual prod DB restore from backup.
+- `npm run db:prod:migrate -- --release-id <release-id> --label <release-tag>`: manual release-bound prod DB migration under the shared lock, after a sealed pre-migration rollback point.
+- `npm run db:prod:restore`: intentionally blocked; use read-only `deploy:rollback` preview and an exact confirmed full release rollback instead.
 - `npm run db:prod:space [-- --image <registry/image:full-git-sha>]`: read-only SQLite page/freelist/size inventory through an immutable image.
 - `npm run db:prod:compact -- --label <maintenance-tag> --confirm compact:<maintenance-tag> [--image <registry/image:full-git-sha>]`: manual rollback-ready `VACUUM INTO` with manifest parity, retained pre-swap file, no in-place VACUUM and no production build.
 - `npm run task:history -- tail --lines N [--source runtime|docs]`: show recent task pipeline events (default source: runtime).

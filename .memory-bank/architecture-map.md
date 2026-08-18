@@ -22,6 +22,15 @@
 4. SQLite persists project state, saves, scenarios, and plan baselines.
 5. UI reloads snapshots/scenarios and rehydrates data types.
 
+## Production Release Rollback
+
+- `scripts/release-bundle.mjs` owns the versioned manifest/state machine, path guards, streaming digests, atomic frontend helpers and bounded retention selection.
+- `scripts/release-production-adapter.mjs` is the only SSH/Docker/filesystem adapter for release inventory, shared lock, DB capture/restore, frontend staging/switch, receipts and exact deletion.
+- `scripts/release-agent.mjs` owns prepare/deploy state transitions, read-only rollback preview, confirmed code-only/full execution, recovery truth states, retention and hold orchestration.
+- `scripts/deploy-agent.mjs` remains the canonical deploy entrypoint and cannot reach backend/frontend mutation until the release controller returns a sealed rollback point.
+- `backend/src/db-maintenance.js` owns stopped-writer candidate/quarantine/rename primitives; active-runtime restore and direct DB overwrite are forbidden.
+- `/srv/gant/frontend` is a symlink to `/srv/gant/releases/frontend/<release-id>`; `/srv/gant/rollback` is private manifest-owned storage outside the Docker data volume. The same-host store is not disaster recovery.
+
 ## Workspace Store
 
 - Editable workspace entities must have one in-memory writable source: `workspaceStore` in `src/app/page.tsx` backed by `src/lib/workspace-store/*`.
