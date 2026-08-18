@@ -5,8 +5,13 @@ const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require("./periodPlans");
 const { buildPmPlanManifest } = require("./pmKpi");
+const { buildManualPmPlanReview } = require("./manualPmPlan");
 const { buildResourceOperationPlan } = require("./resourceSafety");
 const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
+const {
+  assertResourceRatesUniqueByCalendarDay,
+  normalizeResourceRatesByCalendarDay,
+} = require("./lib/resourceRateNormalization");
 const {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -80,6 +85,18 @@ const normalizeDateString = (value) => {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "string") return value;
   return null;
+};
+
+const buildResourceNameResolver = (resources) => {
+  const nameById = new Map((Array.isArray(resources) ? resources : []).map(resource => {
+    const resourceId = typeof resource?.id === "string" ? resource.id : "";
+    const fullName = `${typeof resource?.firstName === "string" ? resource.firstName : ""} ${
+      typeof resource?.lastName === "string" ? resource.lastName : ""
+    }`.trim();
+    const nickname = typeof resource?.nickname === "string" ? resource.nickname.trim() : "";
+    return [resourceId, fullName || nickname || resourceId];
+  }));
+  return (resourceId) => nameById.get(resourceId) || resourceId;
 };
 
 const areProjectStartDatesEquivalent = (left, right) => {
@@ -507,6 +524,34 @@ const applyEntityPatchToList = (currentItems, patch, getKey) => {
   });
 
   return Array.from(map.values());
+};
+
+const assertProjectResourceRatePatchInvariant = (projectId, patch) => {
+  if (!hasEntityPatchOperations(patch)) return;
+  const currentRates = db.prepare(`
+    SELECT id, resource_id, effective_date, hourly_rate
+    FROM resource_rates
+    WHERE project_id = ?
+  `).all(projectId).map(row => ({
+    id: row.id,
+    resourceId: row.resource_id,
+    effectiveDate: row.effective_date,
+    hourlyRate: row.hourly_rate,
+  }));
+  const prospectiveRates = applyEntityPatchToList(currentRates, patch, entry => entry.id);
+  const resources = db.prepare(`
+    SELECT id, first_name, last_name, nickname
+    FROM resources
+    WHERE project_id = ?
+  `).all(projectId).map(row => ({
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    nickname: row.nickname,
+  }));
+  assertResourceRatesUniqueByCalendarDay(prospectiveRates, {
+    getResourceName: buildResourceNameResolver(resources),
+  });
 };
 
 const parseUnitLabelFallback = (value) => {
@@ -2140,6 +2185,47 @@ const getMigrationStatus = () => {
   };
 };
 
+const getMigrationStatusForPath = (databasePath) => {
+  const resolvedPath = path.resolve(String(databasePath || DB_PATH));
+  const handle = new Database(resolvedPath, { readonly: true, fileMustExist: true });
+  try {
+    const tableExists = Boolean(
+      handle
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1")
+        .get(SCHEMA_MIGRATIONS_TABLE),
+    );
+    const appliedRows = tableExists
+      ? handle
+          .prepare(
+            `SELECT id, description, applied_at FROM ${SCHEMA_MIGRATIONS_TABLE} ORDER BY id ASC`,
+          )
+          .all()
+      : [];
+    const appliedIds = new Set(appliedRows.map((row) => row.id));
+    return {
+      dbPath: resolvedPath,
+      strictSchema: DB_STRICT_SCHEMA,
+      autoMigrate: DB_AUTO_MIGRATE,
+      applied: appliedRows.map((row) => ({
+        id: row.id,
+        description: row.description,
+        appliedAt: row.applied_at,
+        status: "applied",
+      })),
+      pending: MIGRATIONS
+        .filter((migration) => !appliedIds.has(migration.id))
+        .map((migration) => ({
+          id: migration.id,
+          description: migration.description,
+          appliedAt: null,
+          status: "pending",
+        })),
+    };
+  } finally {
+    handle.close();
+  }
+};
+
 const applyPendingMigrations = () => {
   ensureSchemaMigrationsTable();
   const status = getMigrationStatus();
@@ -2954,6 +3040,64 @@ const comparePeriodPlanCandidate = (input, projectId) => {
   };
 };
 
+const insertApprovedCorrectPmPlanVersion = ({
+  versionId,
+  projectId,
+  scopeKind,
+  scopeKey,
+  name,
+  baselineId,
+  rangeStart,
+  rangeEnd,
+  manifest,
+  reason,
+  createdAt,
+}) => {
+  const assignmentId = `${versionId}-correct`;
+  db.prepare(`
+    INSERT INTO pm_plan_versions (
+      id, project_id, scope_kind, scope_key, name, status, baseline_id,
+      range_start, range_end, manifest_json, reason, effective_from,
+      formula_version, created_at, approved_at, archived_at
+    ) VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, 'pm-kpi/v1', ?, ?, NULL)
+  `).run(
+    versionId,
+    projectId,
+    scopeKind,
+    scopeKey,
+    name,
+    baselineId,
+    normalizeDateString(rangeStart),
+    normalizeDateString(rangeEnd),
+    toJson(manifest, {}),
+    reason,
+    createdAt,
+    createdAt,
+    createdAt
+  );
+  db.prepare(`
+    UPDATE pm_plan_correct_assignments
+    SET replaced_at = ?
+    WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL
+  `).run(createdAt, projectId, scopeKind, scopeKey);
+  db.prepare(`
+    INSERT INTO pm_plan_correct_assignments (
+      id, project_id, scope_kind, scope_key, version_id, reason,
+      effective_from, selected_at, replaced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+  `).run(
+    assignmentId,
+    projectId,
+    scopeKind,
+    scopeKey,
+    versionId,
+    reason,
+    createdAt,
+    createdAt
+  );
+  return { versionId, baselineId, assignmentId, name, reason };
+};
+
 const insertApprovedCorrectPeriodPmPlan = ({
   id,
   projectId,
@@ -2961,6 +3105,8 @@ const insertApprovedCorrectPeriodPmPlan = ({
   input,
   comparisonResult,
   createdAt,
+  manifestInput = null,
+  sourceBaselineId = undefined,
 }) => {
   const approval = input.approval;
   const { scope, range } = normalizePeriodApprovalInput(input);
@@ -2970,15 +3116,16 @@ const insertApprovedCorrectPeriodPmPlan = ({
   if (!reason) throw new Error("Period plan approval reason is required.");
   const versionId = `${id}-pm-plan`;
   const baselineId = `${versionId}-baseline`;
-  const assignmentId = `${versionId}-correct`;
-  const previousBaselineId = comparisonResult.baseline.baselineId || null;
+  const previousBaselineId = sourceBaselineId === undefined
+    ? comparisonResult?.baseline?.baselineId || null
+    : sourceBaselineId;
   const baselineMetadata = normalizePlanBaselineMetadata(snapshot, createdAt, {
     reportingMode: "as-reported",
     effectiveFrom: createdAt,
     reason,
     sourceBaselineId: previousBaselineId,
   });
-  const manifest = buildPmPlanManifest({
+  const manifest = manifestInput || buildPmPlanManifest({
     snapshot,
     scopeKind: scope.scopeKind,
     scopeKey: scope.scopeKey,
@@ -3000,48 +3147,208 @@ const insertApprovedCorrectPeriodPmPlan = ({
       state: snapshot,
     }, {})
   );
-  db.prepare(`
-    INSERT INTO pm_plan_versions (
-      id, project_id, scope_kind, scope_key, name, status, baseline_id,
-      range_start, range_end, manifest_json, reason, effective_from,
-      formula_version, created_at, approved_at, archived_at
-    ) VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, 'pm-kpi/v1', ?, ?, NULL)
-  `).run(
+
+  return insertApprovedCorrectPmPlanVersion({
     versionId,
     projectId,
-    scope.scopeKind,
-    scope.scopeKey,
+    scopeKind: scope.scopeKind,
+    scopeKey: scope.scopeKey,
     name,
     baselineId,
-    normalizeDateString(range.startDate),
-    normalizeDateString(range.endDate),
-    toJson(manifest, {}),
+    rangeStart: range.startDate,
+    rangeEnd: range.endDate,
+    manifest,
     reason,
     createdAt,
-    createdAt,
-    createdAt
+  });
+};
+
+const createManualPmPlanError = (code, message) => {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+};
+
+const toPublicManualPmPlanReview = (review) => {
+  const publicReview = { ...review };
+  delete publicReview.manifest;
+  return publicReview;
+};
+
+const buildStoredManualPmPlanReview = (version) => {
+  const capture = version?.manifest?.manualCapture;
+  if (!capture?.validationHash || !capture?.range || !capture?.constraints) return null;
+  return {
+    formulaVersion: capture.formulaVersion,
+    sourceProjectRevision: capture.sourceProjectRevision,
+    validationHash: capture.validationHash,
+    ready: true,
+    range: capture.range,
+    constraints: capture.constraints,
+    summary: capture.summary,
+    employees: capture.employees,
+    blockers: [],
+    warnings: capture.warnings || [],
+  };
+};
+
+const previewManualPmPlan = (input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const metadata = getProjectStateMetadata(resolvedProjectId);
+  const expectedProjectRevision = Number(input?.expectedProjectRevision);
+  if (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0) {
+    throw createManualPmPlanError(
+      "MANUAL_PM_PLAN_INVALID_REVISION",
+      "Manual PM plan requires a project revision."
+    );
+  }
+  if (!metadata.exists) {
+    throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
+  }
+  if (metadata.projectRevision !== expectedProjectRevision) {
+    throw createManualPmPlanError(
+      "MANUAL_PM_PLAN_STALE_SOURCE",
+      "Manual PM plan source is stale. Save or reload the project and check the plan again."
+    );
+  }
+  const snapshot = loadProjectState(resolvedProjectId);
+  if (!isProjectSnapshotPayload(snapshot)) {
+    throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
+  }
+  const existingProjectCorrect = resolveCorrectPmPlanVersion(
+    resolvedProjectId,
+    "project",
+    "project"
   );
-  db.prepare(`
-    UPDATE pm_plan_correct_assignments
-    SET replaced_at = ?
-    WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL
-  `).run(createdAt, projectId, scope.scopeKind, scope.scopeKey);
-  db.prepare(`
-    INSERT INTO pm_plan_correct_assignments (
-      id, project_id, scope_kind, scope_key, version_id, reason,
-      effective_from, selected_at, replaced_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
-  `).run(
-    assignmentId,
-    projectId,
-    scope.scopeKind,
-    scope.scopeKey,
-    versionId,
-    reason,
-    createdAt,
-    createdAt
-  );
-  return { versionId, baselineId, assignmentId, name, reason };
+  return toPublicManualPmPlanReview(buildManualPmPlanReview({
+    snapshot,
+    input,
+    sourceProjectRevision: metadata.projectRevision,
+    projectPlanManifest: existingProjectCorrect?.manifest || null,
+  }));
+};
+
+const commitManualPmPlan = (input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  assertProjectWritable(resolvedProjectId);
+  const idempotencyKey = String(input?.idempotencyKey || "").trim();
+  if (!idempotencyKey || idempotencyKey.length > 160) {
+    throw createManualPmPlanError(
+      "MANUAL_PM_PLAN_INVALID_IDEMPOTENCY_KEY",
+      "Manual PM plan approval requires a valid idempotency key."
+    );
+  }
+  const operationId = `manual-pm-plan-${buildCanonicalHash(`${resolvedProjectId}:${idempotencyKey}`).slice(0, 24)}`;
+  const versionId = `${operationId}-pm-plan`;
+  const transaction = db.transaction(() => {
+    const existing = loadPmPlanVersion(versionId, resolvedProjectId);
+    if (existing) {
+      const storedReview = buildStoredManualPmPlanReview(existing);
+      if (!input?.validationHash || storedReview?.validationHash !== String(input.validationHash)) {
+        throw createManualPmPlanError(
+          "MANUAL_PM_PLAN_IDEMPOTENCY_CONFLICT",
+          "Manual PM plan idempotency key is already used by another check."
+        );
+      }
+      return { item: existing, review: storedReview, replayed: true };
+    }
+
+    const metadata = getProjectStateMetadata(resolvedProjectId);
+    const expectedProjectRevision = Number(input?.expectedProjectRevision);
+    if (!Number.isInteger(expectedProjectRevision) || metadata.projectRevision !== expectedProjectRevision) {
+      throw createManualPmPlanError(
+        "MANUAL_PM_PLAN_STALE_SOURCE",
+        "Manual PM plan source is stale. Save or reload the project and check the plan again."
+      );
+    }
+    const snapshot = loadProjectState(resolvedProjectId);
+    if (!isProjectSnapshotPayload(snapshot)) {
+      throw createManualPmPlanError("PROJECT_NOT_FOUND", "Project was not found.");
+    }
+    const existingProjectCorrect = resolveCorrectPmPlanVersion(
+      resolvedProjectId,
+      "project",
+      "project"
+    );
+    const review = buildManualPmPlanReview({
+      snapshot,
+      input,
+      sourceProjectRevision: metadata.projectRevision,
+      projectPlanManifest: existingProjectCorrect?.manifest || null,
+    });
+    if (!input?.validationHash || String(input.validationHash) !== review.validationHash) {
+      throw createManualPmPlanError(
+        "MANUAL_PM_PLAN_STALE_REVIEW",
+        "Manual PM plan check is stale. Check the plan again before approval."
+      );
+    }
+    if (!review.ready) {
+      throw createManualPmPlanError(
+        "MANUAL_PM_PLAN_BLOCKED",
+        "Manual PM plan has blockers and cannot be approved."
+      );
+    }
+
+    const previousCorrect = resolveCorrectPmPlanVersion(
+      resolvedProjectId,
+      review.range.kind,
+      review.range.id
+    );
+    const createdAt = new Date().toISOString();
+    const name = `Ручной план · ${review.range.label} · ${review.range.startDate}—${review.range.endDate}`;
+    const reason = "Ручная фиксация сохранённого Gantt после проверки ограничений";
+    const periodPlan = insertApprovedCorrectPeriodPmPlan({
+      id: operationId,
+      projectId: resolvedProjectId,
+      snapshot,
+      input: {
+        periodKind: review.range.kind,
+        rangeId: review.range.id,
+        periodLabel: review.range.label,
+        startDate: review.range.startDate,
+        endDate: review.range.endDate,
+        approval: { name, reason },
+      },
+      comparisonResult: null,
+      createdAt,
+      manifestInput: review.manifest,
+      sourceBaselineId: previousCorrect?.baselineId || null,
+    });
+    if (!existingProjectCorrect) {
+      insertApprovedCorrectPmPlanVersion({
+        versionId: `${operationId}-project-pm-plan`,
+        projectId: resolvedProjectId,
+        scopeKind: "project",
+        scopeKey: "project",
+        name: `Ручная основа проекта · ${String(snapshot.projectName || "Проект").trim() || "Проект"}`,
+        baselineId: periodPlan.baselineId,
+        rangeStart: null,
+        rangeEnd: null,
+        manifest: {
+          ...buildPmPlanManifest({
+            snapshot,
+            scopeKind: "project",
+            scopeKey: "project",
+            rangeStart: null,
+            rangeEnd: null,
+          }),
+          manualCapture: {
+            sourceProjectRevision: review.sourceProjectRevision,
+          },
+        },
+        reason,
+        createdAt,
+      });
+    }
+    return {
+      item: loadPmPlanVersion(versionId, resolvedProjectId),
+      review: toPublicManualPmPlanReview(review),
+      replayed: false,
+    };
+  });
+
+  return transaction();
 };
 
 const deleteOrArchivePmPlanVersion = (id, input, projectId) => {
@@ -3726,6 +4033,9 @@ const saveProjectState = (state, projectId, principal) => {
   const workNorms = Array.isArray(statePayload.workNorms) ? statePayload.workNorms : [];
   const resources = Array.isArray(statePayload.resources) ? statePayload.resources : [];
   const resourceRates = Array.isArray(statePayload.resourceRates) ? statePayload.resourceRates : [];
+  assertResourceRatesUniqueByCalendarDay(resourceRates, {
+    getResourceName: buildResourceNameResolver(resources),
+  });
   const resourceLoads = Array.isArray(statePayload.resourceLoads) ? statePayload.resourceLoads : [];
   const administrativeWorkloadNorms = Array.isArray(statePayload.administrativeWorkloadNorms)
     ? statePayload.administrativeWorkloadNorms
@@ -4902,6 +5212,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
   }
   assertAssignmentActualProvenanceUnique(changes.assignments?.upsert);
   assertAssignmentActualFactContract(resolvedProjectId, changes.assignments || {});
+  assertProjectResourceRatePatchInvariant(resolvedProjectId, changes.resourceRates);
   const reportingTimezone = normalizeProjectReportingTimezone(
     project.reportingTimezone ?? existingProjectRow?.reporting_timezone
   );
@@ -6345,7 +6656,7 @@ const reconcileWorkspaceViewReferences = (viewState, scenarios, planBaselines) =
   };
 };
 
-const normalizeWorkspaceRestorePayload = (payload) => {
+const normalizeWorkspaceRestorePayloadBase = (payload) => {
   if (!isPlainObject(payload)) {
     throw new Error("Invalid workspace payload.");
   }
@@ -6435,6 +6746,34 @@ const normalizeWorkspaceRestorePayload = (payload) => {
   }
 
   throw new Error("Invalid workspace payload.");
+};
+
+const getWorkspaceResourceName = (resources, resourceId) => {
+  const resource = (Array.isArray(resources) ? resources : []).find(item => item?.id === resourceId);
+  if (!resource) return resourceId;
+  const fullName = `${typeof resource.firstName === "string" ? resource.firstName : ""} ${
+    typeof resource.lastName === "string" ? resource.lastName : ""
+  }`.trim();
+  const nickname = typeof resource.nickname === "string" ? resource.nickname.trim() : "";
+  return fullName || nickname || resourceId;
+};
+
+const normalizeWorkspaceRestorePayload = (payload) => {
+  const normalized = normalizeWorkspaceRestorePayloadBase(payload);
+  const rateNormalization = normalizeResourceRatesByCalendarDay(normalized.state.resourceRates, {
+    getResourceName: resourceId => getWorkspaceResourceName(normalized.state.resources, resourceId),
+  });
+  return {
+    ...normalized,
+    state: {
+      ...normalized.state,
+      resourceRates: rateNormalization.entries,
+    },
+    rateNormalizations: rateNormalization.notices.map(notice => ({
+      ...notice,
+      resourceName: getWorkspaceResourceName(normalized.state.resources, notice.resourceId),
+    })),
+  };
 };
 
 const validateProjectWorkspacePayload = (payload) => {
@@ -6536,6 +6875,7 @@ const validateProjectWorkspacePayload = (payload) => {
     periodPlanVersionCount: normalized.periodPlanVersions?.length ?? 0,
     pmPlanVersionCount: normalized.pmPlanVersions?.length ?? 0,
     taskCompletionEventCount: normalized.taskCompletionEvents?.length ?? 0,
+    rateNormalizations: normalized.rateNormalizations,
   };
 };
 
@@ -6762,7 +7102,7 @@ const restoreProjectWorkspace = (payload, projectId, principal) => {
   });
 
   transaction();
-  return { ok: true };
+  return { ok: true, rateNormalizations: normalized.rateNormalizations };
 };
 
 const createSavedStatePolicyError = (code, message, details = {}) => {
@@ -7427,6 +7767,7 @@ module.exports = {
   DB_PATH,
   initDb,
   getMigrationStatus,
+  getMigrationStatusForPath,
   applyPendingMigrations,
   runIntegrityCheck,
   getTimeDoctorConnection,
@@ -7477,6 +7818,8 @@ module.exports = {
   approvePmPlanVersion,
   assignCorrectPmPlanVersion,
   resolveCorrectPmPlanVersion,
+  previewManualPmPlan,
+  commitManualPmPlan,
   deleteOrArchivePmPlanVersion,
   listTaskCompletionEvents,
   // Period plan versions

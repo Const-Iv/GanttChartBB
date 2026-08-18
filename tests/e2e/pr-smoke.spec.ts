@@ -50,12 +50,26 @@ const formatShortDateLabel = (value: string) => {
   return `${String(day || 1).padStart(2, "0")}.${String(month || 1).padStart(2, "0")}`;
 };
 
+const expandTimeDoctorDecisionRow = async (page: Page, rowText: string | RegExp) => {
+  const row = page.getByTestId("time-doctor-import-decision-row").filter({ hasText: rowText }).first();
+  await expect(row).toBeVisible();
+  const toggle = row.getByRole("button", { name: "Проверить" });
+  await toggle.click();
+  await expect(row.getByRole("button", { name: "Свернуть" })).toBeVisible();
+  const details = row.locator(
+    "xpath=following-sibling::tr[1][@data-testid='time-doctor-import-decision-details']"
+  );
+  await expect(details).toBeVisible();
+  return details;
+};
+
 type QaStateTask = {
   id: string;
   name: string;
   groupId?: string | null;
   isCollapsed?: boolean | null;
   status?: string | null;
+  progress?: number | null;
   startDate?: string | null;
   duration?: number | null;
   breakDates?: string[] | null;
@@ -70,6 +84,7 @@ type QaStateTask = {
 type QaStateAssignment = {
   taskId: string;
   resourceId?: string | null;
+  actualHours?: number | null;
   actualDaily?: Record<string, number> | null;
 };
 
@@ -103,9 +118,27 @@ type QaStatePayload = {
     importHistory?: Array<{
       id: string;
       kind: string;
+      previewHours?: number | null;
+      actualHours?: number | null;
+      previewAccruedAmount?: number | null;
+      actualAccruedAmount?: number | null;
       actualPaidAmount?: number | null;
       appliedRevision?: number | null;
       rollbackAvailable?: boolean;
+      rowReceipts?: Array<{
+        sourceRowId: string;
+        rowNumber: number;
+        seconds: number;
+        status: string;
+      }>;
+      receiptSummary?: {
+        sourceRowCount: number;
+        appliedRowCount: number;
+        conflictRowCount: number;
+        sourceSeconds: number;
+        appliedSeconds: number;
+        parity: string;
+      } | null;
     }>;
   };
   viewState?: {
@@ -2057,6 +2090,338 @@ test("PR smoke: time doctor keeps column mapping visible when fallback needs rev
   });
 });
 
+test("PR smoke: time doctor keeps 28 source rows truthful on desktop and 390px", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  const canonicalScheduleWarnings: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+    if (message.type() === "warning" && message.text().includes("[canonical-schedule]")) {
+      canonicalScheduleWarnings.push(message.text());
+    }
+  });
+
+  await withQaWorkspaceViaApi(page, request, async workspace => {
+    if (!workspace.projectId) throw new Error("QA projectId is required for 28-row Time Doctor smoke.");
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for 28-row Time Doctor smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loaded = await request.get(stateUrl);
+    expect(loaded.ok()).toBe(true);
+    const payload = (await loaded.json()) as { state?: Record<string, unknown>; viewState?: unknown };
+    const resourceId = "qa-td-truthful-resource";
+    const taskId = "qa-td-truthful-task";
+    const saved = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...(payload.state ?? {}),
+          projectStartDate: "2026-07-01T00:00:00.000Z",
+          groups: [{ id: "qa-td-truthful-group", name: "QA", color: "#FFD200", isCollapsed: false, order: 0 }],
+          resources: [{
+            id: resourceId,
+            firstName: "Полина",
+            lastName: "Ефремова",
+            nickname: "",
+            telegramTag: "",
+            roleId: null,
+            color: "#FFD200",
+            maxUnits: 40,
+            hourlyRate: 10,
+            isActive: true,
+          }],
+          resourceRates: [{
+            id: "qa-td-truthful-rate",
+            resourceId,
+            effectiveDate: "2026-07-01T12:00:00.000Z",
+            hourlyRate: 10,
+          }],
+          resourceLoads: [{
+            id: "qa-td-truthful-load",
+            resourceId,
+            effectiveDate: "2026-07-01T12:00:00.000Z",
+            maxUnits: 40,
+          }],
+          resourceCalendars: [{
+            resourceId,
+            workingDays: [1, 2, 3, 4, 5],
+            workingHoursPerDay: 8,
+            exceptions: [],
+          }],
+          tasksData: [{
+            id: taskId,
+            name: "5.1.7 QA импорт",
+            startDate: "2026-07-01T00:00:00.000Z",
+            duration: 28,
+            dependencies: [],
+            status: "in-progress",
+            groupId: "qa-td-truthful-group",
+            parentId: null,
+            isParent: false,
+            isMilestone: false,
+            isCollapsed: false,
+            level: 0,
+            order: 0,
+            taskTypeId: null,
+            work: 14,
+            assignedResources: [resourceId],
+            constraintType: "ASAP",
+            constraintDate: null,
+            progress: 100,
+            actualStart: null,
+            actualFinish: null,
+            breakDates: [],
+            manualWorkingDates: [],
+            segments: [{
+              id: "qa-td-truthful-segment",
+              startDate: "2026-07-01T00:00:00.000Z",
+              duration: 28,
+              status: "in-progress",
+            }],
+          }],
+          assignments: [{
+            taskId,
+            resourceId,
+            units: 100,
+            actualHours: 2,
+            actualDaily: { "2026-07-05": 2 },
+          }],
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await page.setViewportSize({ width: 1353, height: 1225 });
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    const repeatedRows = Array.from({ length: 27 }, (_, index) => {
+      const day = index === 0 ? 1 : index;
+      const dateKey = `2026-07-${String(day).padStart(2, "0")}`;
+      return `${workspace.projectName},5.1.7 QA импорт,Полина Ефремова,${dateKey},0:30`;
+    });
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      ...repeatedRows,
+      `${workspace.projectName},9.9.9 Новая QA задача,Полина Ефремова,2026-07-28,1:00`,
+    ].join("\n");
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-truthful-28.csv", csvText);
+
+    const rows = page.getByTestId("time-doctor-import-decision-row");
+    await expect(rows).toHaveCount(28);
+    await expect(rows.first().locator("td").first()).toHaveText("2");
+    await expect(rows.last().locator("td").first()).toHaveText("29");
+    const summary = page.getByTestId("time-doctor-effect-summary").first();
+    const summaryHeader = summary.getByTestId("time-doctor-effect-summary-header");
+    await expect(summary.getByText("Изменение проекта")).toBeVisible();
+    await expect(summaryHeader.getByText("В файле", { exact: true })).toBeVisible();
+    await expect(summaryHeader.getByText("Сейчас на затронутых датах")).toBeVisible();
+    await expect(summaryHeader.getByText("Станет на затронутых датах")).toBeVisible();
+    await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("+");
+
+    const forecast = page.getByTestId("time-doctor-progress-forecast");
+    await expect(forecast.getByText("Выполнение после импорта")).toBeVisible();
+    await expect(page.getByTestId("time-doctor-progress-after")).toContainText("%");
+    await expect(page.getByTestId("time-doctor-progress-after")).toContainText("→");
+    await expect(page.getByTestId("time-doctor-progress-after")).toContainText("100% → 93,33%");
+    await expect(page.getByTestId("time-doctor-progress-delta")).toContainText("п.п.");
+    const reasonsButton = forecast.getByRole("button", { name: /Причины \(1\)/ });
+    await reasonsButton.click();
+    await expect(forecast.getByText("Новые задачи")).toBeVisible();
+    await expect(forecast.getByText(/9\.9\.9 Новая QA задача/)).toBeVisible();
+
+    const conflictDetails = await expandTimeDoctorDecisionRow(page, "05.07.26");
+    await conflictDetails.getByRole("checkbox", { name: /5\.1\.7 QA импорт/ }).check();
+    const collisionPolicy = conflictDetails.locator('select:has(option[value="sum"])');
+    await collisionPolicy.selectOption("sum");
+    for (const label of ["Входящее", "Текущее", "Итог", "Дельта"]) {
+      await expect(conflictDetails.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(conflictDetails).toContainText("2:30 ч");
+    await expect(conflictDetails).toContainText("+0:30 ч");
+    await collisionPolicy.selectOption("replace");
+    await expect(conflictDetails).toContainText("-1:30 ч");
+    await collisionPolicy.selectOption("sum");
+    await expect(conflictDetails).toContainText("+0:30 ч");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(rows).toHaveCount(28);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const tableDimensions = await page.getByTestId("time-doctor-import-decision-table").evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(tableDimensions.scrollWidth).toBeGreaterThan(tableDimensions.clientWidth);
+    const collapseButton = rows.filter({ hasText: "05.07.26" }).first().getByRole("button", { name: "Свернуть" });
+    await collapseButton.focus();
+    await expect(collapseButton).toBeFocused();
+    await collapseButton.press("Enter");
+    const expandButton = rows.filter({ hasText: "05.07.26" }).first().getByRole("button", { name: "Проверить" });
+    await expandButton.focus();
+    await expect(expandButton).toBeFocused();
+    await expandButton.press("Enter");
+    await expect(page.getByTestId("time-doctor-import-decision-details")).toBeVisible();
+    const confirmButton = page.getByTestId("time-doctor-task-footer").getByRole("button", { name: "Подтвердить задачи" });
+    await expect(confirmButton).toBeEnabled();
+    await confirmButton.click();
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const persisted = await loadQaProjectState(page, workspace.projectId);
+    const history = persisted.state?.importHistory?.filter(entry => entry.kind === "time-doctor").at(-1);
+    expect(history?.rowReceipts).toHaveLength(28);
+    expect(history?.rowReceipts?.map(receipt => receipt.rowNumber)).toEqual(
+      Array.from({ length: 28 }, (_, index) => index + 2)
+    );
+    expect(new Set(history?.rowReceipts?.map(receipt => receipt.sourceRowId)).size).toBe(28);
+    expect(history?.rowReceipts?.every(receipt => receipt.status === "applied")).toBe(true);
+    expect(history?.receiptSummary).toMatchObject({
+      sourceRowCount: 28,
+      appliedRowCount: 28,
+      conflictRowCount: 0,
+      sourceSeconds: 52_200,
+      appliedSeconds: 52_200,
+      parity: "verified",
+    });
+    expect(history?.previewHours).toBeCloseTo(14.5, 4);
+    expect(history?.actualHours).toBeCloseTo(14.5, 4);
+    expect(history?.previewAccruedAmount).toBeCloseTo(145, 2);
+    expect(history?.actualAccruedAmount).toBeCloseTo(145, 2);
+
+    const persistedExistingAssignment = persisted.state?.assignments?.find(
+      assignment => assignment.taskId === taskId && assignment.resourceId === resourceId
+    );
+    expect(persistedExistingAssignment?.actualDaily?.["2026-07-01"]).toBe(1);
+    expect(persistedExistingAssignment?.actualDaily?.["2026-07-05"]).toBe(2.5);
+    expect(persistedExistingAssignment?.actualHours).toBeCloseTo(15.5, 4);
+    const persistedExistingTask = persisted.state?.tasksData?.find(task => task.id === taskId);
+    const persistedNewTask = persisted.state?.tasksData?.find(task => task.name === "9.9.9 Новая QA задача");
+    expect(persistedExistingTask?.progress).toBe(100);
+    expect(persistedNewTask?.progress).toBe(0);
+  });
+
+  expect(runtimeErrors).toEqual([]);
+  expect(canonicalScheduleWarnings).toEqual([]);
+});
+
+test("PR smoke: legacy rate normalization is visible and persists one daily rate", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+
+  await withQaWorkspaceViaApi(page, request, async workspace => {
+    if (!workspace.projectId) throw new Error("QA projectId is required for legacy rate smoke.");
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for legacy rate smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loaded = await request.get(stateUrl);
+    expect(loaded.ok()).toBe(true);
+    const payload = (await loaded.json()) as { state?: Record<string, unknown>; viewState?: unknown };
+    const legacyResourceId = "qa-legacy-rate-igor";
+    const legacyWorkspace = {
+      state: {
+        ...(payload.state ?? {}),
+        resources: [{
+          id: legacyResourceId,
+          firstName: "Игорь",
+          lastName: "Иванов",
+          nickname: "",
+          telegramTag: "",
+          roleId: null,
+          color: "#FFD200",
+          maxUnits: 40,
+          hourlyRate: 15,
+          isActive: true,
+        }],
+        resourceRates: [
+          {
+            id: "qa-legacy-rate-earlier",
+            resourceId: legacyResourceId,
+            effectiveDate: "2026-07-07T06:00:00.000Z",
+            hourlyRate: 0,
+          },
+          {
+            id: "qa-legacy-rate-latest",
+            resourceId: legacyResourceId,
+            effectiveDate: "2026-07-07T18:00:00.000Z",
+            hourlyRate: 15,
+          },
+        ],
+      },
+      viewState: payload.viewState ?? null,
+    };
+
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    const header = page.locator("header").first();
+    await header.getByRole("button", { name: "Загрузить", exact: true }).click();
+    const loadDialog = page.getByTestId("load-state-dialog");
+    await expect(loadDialog).toBeVisible();
+    await loadDialog.locator('input[type="file"]').setInputFiles({
+      name: "legacy-rates.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(legacyWorkspace)),
+    });
+
+    const pendingDialog = page.getByTestId("pending-load-dialog");
+    const notice = page.getByTestId("resource-rate-normalization-notice");
+    await expect(pendingDialog).toBeVisible();
+    await expect(notice).toContainText("Ставки приведены к одной записи на день");
+    await expect(notice).toContainText(/Игорь Иванов · 07\.07\.2026 · сохранено\s*15\s*₽\/ч/);
+    await pendingDialog.getByRole("button", { name: "Продолжить" }).click();
+    await expect(pendingDialog).toBeHidden({ timeout: 30_000 });
+
+    await expect.poll(async () => {
+      const restored = await request.get(stateUrl);
+      if (!restored.ok()) return [];
+      const body = (await restored.json()) as { state?: { resourceRates?: Array<Record<string, unknown>> } };
+      return (body.state?.resourceRates ?? [])
+        .filter(rate => rate.resourceId === legacyResourceId)
+        .map(rate => ({ hourlyRate: rate.hourlyRate, effectiveDate: rate.effectiveDate }));
+    }, { timeout: 30_000 }).toEqual([{
+      hourlyRate: 15,
+      effectiveDate: "2026-07-07T12:00:00.000Z",
+    }]);
+
+    const saveMarker = `Legacy rates normalized ${Date.now()}`;
+    await header.getByRole("button", { name: "Сохранить", exact: true }).click();
+    const saveDialog = page.getByTestId("save-state-dialog");
+    await expect(saveDialog).toBeVisible();
+    await saveDialog.getByPlaceholder("Например: Итоги спринта").fill(saveMarker);
+    await saveDialog.getByTestId("save-state-submit").click();
+    await expect(saveDialog.getByRole("status")).toHaveText("Состояние проекта сохранено.", {
+      timeout: 30_000,
+    });
+    await saveDialog.getByRole("button", { name: "Закрыть", exact: true }).click();
+    await expect(saveDialog).toBeHidden();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 60_000 });
+    const reloadedHeader = page.locator("header").first();
+    await reloadedHeader.getByRole("button", { name: "Загрузить", exact: true }).click();
+    const namedLoadDialog = page.getByTestId("load-state-dialog");
+    const namedRow = namedLoadDialog.getByTestId("saved-state-row").filter({ hasText: saveMarker });
+    await expect(namedRow).toHaveCount(1);
+    await namedRow.getByRole("button", { name: "Загрузить", exact: true }).click();
+    await expect(pendingDialog).toBeVisible({ timeout: 30_000 });
+    await pendingDialog.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await expect(pendingDialog).toBeHidden({ timeout: 60_000 });
+
+    await expect.poll(async () => {
+      const restored = await request.get(stateUrl);
+      if (!restored.ok()) return [];
+      const body = (await restored.json()) as { state?: { resourceRates?: Array<Record<string, unknown>> } };
+      return (body.state?.resourceRates ?? [])
+        .filter(rate => rate.resourceId === legacyResourceId)
+        .map(rate => ({ hourlyRate: rate.hourlyRate, effectiveDate: rate.effectiveDate }));
+    }, { timeout: 30_000 }).toEqual([{
+      hourlyRate: 15,
+      effectiveDate: "2026-07-07T12:00:00.000Z",
+    }]);
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
 test("PR smoke: time doctor import normalizes structured unknown title and applies import", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     if (!workspace.projectId) {
@@ -2099,8 +2464,9 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
     await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+    const structuredDetails = await expandTimeDoctorDecisionRow(page, "17.6.1 Проверка ТЗ");
     await expect(
-      page.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*→\s*Импорт:\s*17\.6\.1 Проверка ТЗ/),
+      structuredDetails.getByText(/TD:\s*ст 1 К 17\.6\.1 Проверка ТЗ\s*→\s*Импорт:\s*17\.6\.1 Проверка ТЗ/),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
@@ -2284,10 +2650,13 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
     await expect(page.getByText(/Название не совпадает/)).toHaveCount(0);
     await expect(page.getByText(/Дата не совпадает/)).toHaveCount(0);
-    await expect(page.getByText("Совпало всё, кроме даты")).toBeVisible();
+    const dateOnlyRow = page.getByTestId("time-doctor-import-decision-row").filter({ hasText: "4.1.6" }).first();
+    await expect(dateOnlyRow).toContainText("Новая дата");
+    const exactDetails = await expandTimeDoctorDecisionRow(page, "4.1.6");
+    await expect(exactDetails.getByText("Совпало всё, кроме даты")).toBeVisible();
 
-    const exactTitle = page.locator('[data-testid^="time-doctor-exact-card-title-"]').first();
-    const exactNames = page.locator('[data-testid^="time-doctor-exact-card-names-"]').first();
+    const exactTitle = exactDetails.locator('[data-testid^="time-doctor-exact-card-title-"]').first();
+    const exactNames = exactDetails.locator('[data-testid^="time-doctor-exact-card-names-"]').first();
     const exactCard = exactNames.locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
     await expect(exactTitle).toBeVisible();
     await expect(exactNames).toContainText("TD:");
@@ -2300,10 +2669,10 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     expect((await exactNames.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(18);
     expect((await exactCard.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(64);
 
-    const unresolvedCard = page
-      .getByText(/9\.9\.9 Новая проверка — Полина Ефремова/, { exact: true })
-      .locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
-    await unresolvedCard.getByRole("combobox").first().click();
+    const unresolvedDetails = await expandTimeDoctorDecisionRow(page, "9.9.9 Новая проверка");
+    const unresolvedCard = unresolvedDetails.locator('[data-time-doctor-review-blocking]').first();
+    const unresolvedPicker = unresolvedCard.getByRole("combobox", { name: "Склеить с задачей" });
+    await unresolvedPicker.click();
     await unresolvedCard.getByRole("option", { name: "Выберите действие", exact: true }).click();
     const blockingCard = page.locator('[data-time-doctor-review-blocking="true"]').first();
     const blockingBanner = page.getByTestId("time-doctor-review-blocking-banner");
@@ -2312,7 +2681,7 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     await expect(blockingCard).toContainText("9.9.9 Новая проверка — Полина Ефремова");
     await expect(blockingBanner).toBeVisible();
     await expect(blockingBanner).toContainText("9.9.9 Новая проверка — Полина Ефремова");
-    await expect(summaryHeader).toContainText("Добавится:");
+    await expect(summaryHeader).toContainText("В работу:");
     await expect(summaryHeader).toContainText("Пропущено:");
     await expect(confirmButton).toBeDisabled();
     const footer = blockingBanner.locator("xpath=ancestor::div[contains(@class, 'justify-between')][1]");
@@ -2321,7 +2690,7 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeVisible();
     await expect(summaryHeader).toBeVisible();
     expect(await summaryHeader.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    expect((await summaryHeader.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(40);
+    expect((await summaryHeader.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(48);
     const blockerBox = await blockingBanner.boundingBox();
     const cancelBox = await cancelButton.boundingBox();
     expect(blockerBox).not.toBeNull();
@@ -2579,12 +2948,10 @@ test("PR smoke: time doctor target candidates show passports and fail-close stal
 
     const importHeading = page.getByRole("heading", { name: "Импорт Time Doctor" });
     await expect(importHeading).toBeVisible();
-    const targetCard = page
-      .getByText("админ — Полина Ефремова", { exact: true })
-      .locator("xpath=ancestor::div[@data-time-doctor-card-layout='dense-a'][1]");
-    const otherCard = page
-      .getByText("Новая работа — Полина Ефремова", { exact: true })
-      .locator("xpath=ancestor::div[@data-time-doctor-card-layout='dense-a'][1]");
+    const targetDetails = await expandTimeDoctorDecisionRow(page, "админ");
+    const targetCard = targetDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    const otherDetails = await expandTimeDoctorDecisionRow(page, "Новая работа");
+    const otherCard = otherDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
     const picker = targetCard.getByRole("combobox", { name: "Склеить с задачей" });
     await expect(picker).toBeVisible();
     await picker.focus();
@@ -2613,9 +2980,13 @@ test("PR smoke: time doctor target candidates show passports and fail-close stal
     await picker.press("Enter");
     await expect(picker).toHaveText(/Выберите действие/);
     await picker.press("Enter");
+    const epicAOptionLabels = await listbox.getByRole("option").allTextContents();
+    const epicAOptionIndex = epicAOptionLabels.findIndex(label => label.includes("Админка → Epic A"));
+    expect(epicAOptionIndex).toBeGreaterThan(0);
     await picker.press("Home");
-    await picker.press("ArrowDown");
-    await picker.press("ArrowDown");
+    for (let optionIndex = 0; optionIndex < epicAOptionIndex; optionIndex += 1) {
+      await picker.press("ArrowDown");
+    }
     await picker.press("Enter");
     await expect(picker).toBeFocused();
     const selectedSummary = targetCard.locator('[data-testid^="time-doctor-selected-target-"]');
@@ -2660,7 +3031,9 @@ test("PR smoke: time doctor target candidates show passports and fail-close stal
     await expect(page.getByRole("button", { name: "Подтвердить сотрудников" })).toBeDisabled();
     await page.getByRole("button", { name: "Назад" }).click();
 
-    const driftAlert = targetCard.locator('[data-testid^="time-doctor-target-drift-"]');
+    const staleTargetDetails = await expandTimeDoctorDecisionRow(page, "админ");
+    const staleTargetCard = staleTargetDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    const driftAlert = staleTargetCard.locator('[data-testid^="time-doctor-target-drift-"]');
     await expect(driftAlert).toContainText("Задача была изменена или удалена");
     const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
     await expect(confirmButton).toBeDisabled();
@@ -2670,9 +3043,11 @@ test("PR smoke: time doctor target candidates show passports and fail-close stal
     await expect(driftAlert).toBeHidden();
     await expect(picker).toHaveText("Выберите действие");
     await expect(selectedSummary).toBeHidden();
-    await expect(targetCard.getByLabel("Поиск или название задачи")).toHaveValue("админ");
-    await expect(otherCard.getByLabel("Поиск или название задачи")).toHaveValue("Новая работа");
-    await expect(otherCard.getByRole("combobox", { name: "Склеить с задачей" })).toHaveText(
+    await expect(staleTargetCard.getByLabel("Поиск или название задачи")).toHaveValue("админ");
+    const refreshedOtherDetails = await expandTimeDoctorDecisionRow(page, "Новая работа");
+    const refreshedOtherCard = refreshedOtherDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+    await expect(refreshedOtherCard.getByLabel("Поиск или название задачи")).toHaveValue("Новая работа");
+    await expect(refreshedOtherCard.getByRole("combobox", { name: "Склеить с задачей" })).toHaveText(
       "Создать новую задачу"
     );
     await expect(page.getByTestId("time-doctor-import-file-name")).toHaveText("Файл: td-target-passports.csv");
@@ -2719,7 +3094,8 @@ test("PR smoke: time doctor import accepts any non-empty name and searches candi
     await expect(page.getByTestId("time-doctor-effect-added")).toHaveText("1");
     await expect(page.getByTestId("time-doctor-effect-skipped")).toHaveText("0");
     const confirmTasksButton = page.getByRole("button", { name: "Подтвердить задачи" });
-    const unifiedTaskInput = page.getByLabel("Поиск или название задачи");
+    const editableDetails = await expandTimeDoctorDecisionRow(page, "3.3 Проверка видео");
+    const unifiedTaskInput = editableDetails.getByLabel("Поиск или название задачи");
     await expect(unifiedTaskInput).toHaveCount(1);
     await expect(unifiedTaskInput).toHaveValue("3.3 Проверка видео");
     const denseReviewCard = unifiedTaskInput.locator(
@@ -2918,10 +3294,9 @@ test("PR smoke: time doctor daily import writes an administrative fact without a
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-daily-defaults.csv", csvText);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
 
-    const dailyCard = page
-      .getByText("Daily — Наталья Лаврик")
-      .locator("xpath=ancestor::div[contains(@class, 'space-y-2')][1]");
+    const dailyCard = await expandTimeDoctorDecisionRow(page, "Daily");
     await expect(dailyCard).toBeVisible();
+    await expect(dailyCard).toContainText("Daily — Наталья Лаврик");
     await expect(dailyCard).toContainText("Админка · без задачи Ганта");
     await expect(dailyCard.getByRole("combobox")).toHaveCount(0);
 
@@ -3126,9 +3501,8 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("1:11");
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
 
-    const daryaCard = page
-      .getByText("Админ ручной — Darya Bulatova")
-      .locator("xpath=ancestor::div[@data-time-doctor-review-blocking][1]");
+    const daryaDetails = await expandTimeDoctorDecisionRow(page, "Админ ручной");
+    const daryaCard = daryaDetails.locator('[data-time-doctor-review-blocking]').first();
     await daryaCard.getByLabel("Поиск или название задачи").fill("Админ");
     const targetPicker = daryaCard.getByRole("combobox", { name: "Склеить с задачей" });
     await targetPicker.click();
@@ -3406,7 +3780,8 @@ test("PR smoke: time doctor can create a task from catalog search", async ({ pag
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
 
-    const unifiedTaskInput = page.getByLabel("Поиск или название задачи");
+    const catalogDetails = await expandTimeDoctorDecisionRow(page, "External catalog work");
+    const unifiedTaskInput = catalogDetails.getByLabel("Поиск или название задачи");
     await expect(unifiedTaskInput).toHaveCount(1);
     await expect(unifiedTaskInput).toHaveValue("External catalog work");
     await unifiedTaskInput.fill("1 минуты");
@@ -3662,7 +4037,10 @@ test("PR smoke: personal Time Doctor token connects and loads a valid create-new
     const footerWarning = page.getByTestId("time-doctor-task-footer-warning");
     const cancelButton = footer.getByRole("button", { name: "Отменить" });
     await expect(footer.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
-    await expect(page.getByRole("combobox", { name: "Склеить с задачей" })).toHaveText("Создать новую задачу");
+    const tokenImportDetails = await expandTimeDoctorDecisionRow(page, "3.3 Проверка видео");
+    await expect(tokenImportDetails.getByRole("combobox", { name: "Склеить с задачей" })).toHaveText(
+      "Создать новую задачу"
+    );
     await expect(footerWarning).not.toContainText(
       "Для включенных задач на проверке выберите задачу для склейки, создайте новую задачу или исключите строку."
     );

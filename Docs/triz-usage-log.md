@@ -38,6 +38,132 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","браузер","codexoperatingplaybook","connectionaccesspolicy","qaplaybook","agents","trizusagelog","evalspecs","browsersurfacerouting","202608181056marshrutizatsiyabrauzeracodex","browsersurfaceroutingtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"браузер"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
+## 2026-08-18 14:53:54 — TRIZ_TRIGGER
+- Task ID: 20260818-092343-7ea1
+- Branch: codex/20260818-092343-7ea1-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","202608181218timedoctorimporttruthfulpreviewsafesave","designreview","timedoctorimporttruthfulpreview","timedoctorimporttruthfulreviewtest","timedoctorimporttruthfulreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"импорта"}]}}
+
+## 2026-08-18 14:59:00 — TRIZ_TRIGGER
+- Task ID: 20260818-092343-7ea1
+- Branch: codex/20260818-092343-7ea1-bagi-importa
+- Title: баги импорта
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","trizusagelog","202608181218timedoctorimporttruthfulpreviewsafesave","designreview","timedoctorimporttruthfulpreview","timedoctorimporttruthfulreviewtest","timedoctorimporttruthfulreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"импорта"}]}}
+
+## 2026-08-18 15:55:54 — TRIZ_APPLIED
+- Task ID: 20260818-092343-7ea1
+- Branch: codex/20260818-092343-7ea1-bagi-importa
+- Title: баги импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Выравнивание смыслового контракта: frontend и backend теперь сохраняют одинаковую полную planning policy, а exact saved-state hash остаётся строгим системным guard.
+- Details: Красный roundtrip contract доказал потерю deadlineBufferMode/deadlineBufferValue; общий backend-нормализатор исправлен, contract/route/task QA и browser Save/Load на 2500 задачах прошли без ослабления assertions.
+
+## 2026-08-18 18:35:15 — TRIZ_APPLIED
+- Task ID: 20260818-092343-7ea1
+- Branch: codex/20260818-092343-7ea1-bagi-importa
+- Title: баги импорта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены source-row identity, дневная persistence-нормализация и lifecycle canonical schedule: входные действия остаются наблюдаемыми, запись агрегируется безопасно, временный snapshot не считается результатом расчёта.
+- Details: {"applied_at":"2026-08-18 18:35:15"}
+
+## 2026-08-18 18:47:06 — TRIZ_TRIGGER
+- Task ID: 20260818-184032-d13c
+- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- Title: Исправить ENOBUFS merge forecast большого файла
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","merge","forecast","большого","файла","codexmemory","qaimplementationlog","worktreedocconflicts","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"файла"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"файла"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"merge"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"файла"}]}}
+
+## 2026-08-18 18:48:18 — TRIZ_APPLIED
+- Task ID: 20260818-184032-d13c
+- Branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- Title: Исправить ENOBUFS merge forecast большого файла
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены предварительное действие и отсечение лишнего: обычные code conflicts классифицируются fail-closed по allowlist до чтения blob; content comparison сохранён только для explicit tsconfig policy path.
+- Details: {"applied_at":"2026-08-18 18:48:18"}
+
+## 2026-08-18 18:17:39 — TRIZ_TRIGGER
+- Task ID: 20260818-181254-f72d
+- Branch: codex/20260818-181254-f72d-ispravit-period-replans-contract-dlya-deadline-b
+- Title: Исправить period-replans contract для deadline buffer defaults
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","period","replans","contract","deadline","buffer","defaults","contracts","periodreplanstest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contract"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"defaults"}]}}
+
+## 2026-08-18 17:51:59 — TRIZ_TRIGGER
+- Task ID: 20260818-145015-b83c
+- Branch: codex/20260818-145015-b83c-deploy-seyv
+- Title: деплой сейв
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["деплой","202608181452releaserollback"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"деплой"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"деплой"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"деплой"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"деплой"},{"source":"plans/2026-08-05-1517-business-only-version-conflicts.md","token":"деплой"}]}}
+
+## 2026-08-18 12:25:55 — TRIZ_TRIGGER
+- Task ID: 20260813-110043-7430
+- Branch: codex/20260813-110043-7430-sqlite
+- Title: SQLite
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["sqlite","202608111554artifactdeploysqlitecompaction","pageperformancetest","202608181151largeprojectopenperformance","designreview","projectopenperformance","projectopenperformancereviewtest","projectopenperformancereview"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"sqlite"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"sqlite"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"sqlite"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"sqlite"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"sqlite"}]}}
+
+## 2026-08-18 15:30:12 — TRIZ_TRIGGER
+- Task ID: 20260813-110043-7430
+- Branch: codex/20260813-110043-7430-sqlite
+- Title: SQLite
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["sqlite","trizusagelog","routes","state","nextconfig","202608111554artifactdeploysqlitecompaction","qadevserver","qae2eisolated","qae2eisolatedtest","components","savedstatesdialogcontroller","pagebudgetuitest","pageperformancetest","calculation","projectcalculationstatetest","projectcalculationstate","tsconfig","contracts","statesectionstest","202608181151largeprojectopenperformance","designreview","projectopenperformance","apiprojectstatesectionstest","projectcalculationtest","projectcalculation","projectopenperformancereviewtest","projectopenperformancereview","gantt","rowvirtualizationtest","rowvirtualization"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"sqlite"}]}}
+
+## 2026-08-18 17:32:52 — TRIZ_APPLIED
+- Task ID: 20260813-110043-7430
+- Branch: codex/20260813-110043-7430-sqlite
+- Title: SQLite
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Вынесение и разделение во времени: тяжёлый schedule/allocation перенесён в worker, shell, sections и viewport готовятся поэтапно, а revision-aware controller принимает только актуальный snapshot при единой канонической математике; state-section и planning-policy контракты выровнены после синхронизации.
+- Details: {"applied_at":"2026-08-18 17:32:52"}
+
+## 2026-08-18 09:45:17 — TRIZ_TRIGGER
+- Task ID: 20260818-091745-2613
+- Branch: codex/20260818-091745-2613-plan-kpi
+- Title: plan KPI
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["output","playwright","manualplancurrentplanningbottomdesktop","manualplancurrentplanningdesktop","202608180931ruchnayafiksatsiyaplanakpi","designreview","manualpmplan","manualpmplanreviewtest","manualpmplanreview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"playwright"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"playwright"}]}}
+
+## 2026-08-18 09:53:50 — TRIZ_APPLIED
+- Task ID: 20260818-091745-2613
+- Branch: codex/20260818-091745-2613-plan-kpi
+- Title: plan KPI
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Battle-route: разделили простой PM confirm и внутренний governance; readonly summary плюс одна атомарная запись переиспользуют immutable pm_plan_versions, отдельная manual KPI сущность отклонена.
+- Details: {"route":"battle","contradiction":"PM needs one simple confirmation while governance needs validated immutable and auditable state transitions.","principles":["separation by structure and time","preliminary action","intermediary","trimming and existing resources"],"verification":"contract read-back, revision and idempotency guards, KPI source check, deterministic QA, browser oracle","fallback":"automatic replan remains unchanged; material year scope drift returns to owner"}
+
+## 2026-08-18 11:25:07 — TRIZ_TRIGGER
+- Task ID: 20260818-091745-2613
+- Branch: codex/20260818-091745-2613-plan-kpi
+- Title: plan KPI
+- Status: applied
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","routes","pmplans","components","periodplanningpanel","pmkpipanelpresentationtest","pmkpipanel","pmplangovernancepanel","periodplanning","draftstoragetest","draftstorage","types","vitestconfig","manualpmplan","contracts","manualpmplantest","202608180931ruchnayafiksatsiyaplanakpi","manualpmplandialogtest","manualpmplandialog","designreview","manualpmplanreviewtest","manualpmplanreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
 ## 2026-08-17 12:04:49 — TRIZ_TRIGGER
 - Task ID: 20260817-104915-1288
 - Branch: codex/20260817-104915-1288-kpi-project-manager

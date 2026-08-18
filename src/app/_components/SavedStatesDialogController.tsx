@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Pin, Trash2 } from "lucide-react";
-import { startTransition, useCallback, useMemo, useRef, useState, type MouseEventHandler } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from "react";
 import { createPortal } from "react-dom";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -21,8 +21,13 @@ import {
   type SavedStateMutationResult,
   type SavedStatePolicy,
   type SavedStateSummary,
+  type WorkspaceImportManifest,
 } from "@/lib/api";
 import type { ProjectSnapshot } from "@/lib/types";
+import {
+  inspectWorkspaceResourceRateNormalization,
+  type ResourceRateNormalizationNotice,
+} from "@/lib/resourceRateNormalization";
 import type { PersistedProjectViewState } from "@/lib/projectViewState";
 import { buildSavedStateName } from "@/lib/savedStateName";
 import { parseDateKey } from "@/lib/schedule/dates";
@@ -31,15 +36,19 @@ import {
   formatProjectDateTimeStamp,
 } from "@/lib/schedule/projectTimeZone";
 
-type LoadResult = { ok: true } | { ok: false; error: string };
+type LoadResult =
+  | { ok: true; rateNormalizations?: ResourceRateNormalizationNotice[] }
+  | { ok: false; error: string };
 
 type PreparedImportedWorkspace = {
   text: string;
   sourceHash: string;
   sizeBytes: number;
+  manifest: WorkspaceImportManifest;
 };
 
 type SavedStatesDialogControllerProps = {
+  initialDialog?: "save" | "load" | null;
   projectId: string;
   projectName: string;
   disabled: boolean;
@@ -55,6 +64,7 @@ type SavedStatesDialogControllerProps = {
     payload: unknown,
     importedFile?: PreparedImportedWorkspace,
   ) => Promise<LoadResult>;
+  onRestoreComplete?: () => void;
   onDownloadCurrentWorkspace: () => Promise<void>;
 };
 
@@ -121,6 +131,7 @@ const updateCatalogAfterMutation = (
 };
 
 export default function SavedStatesDialogController({
+  initialDialog = null,
   projectId,
   projectName,
   disabled,
@@ -133,6 +144,7 @@ export default function SavedStatesDialogController({
   onWriteAcknowledged,
   hasProjectData,
   onRestoreWorkspace,
+  onRestoreComplete,
   onDownloadCurrentWorkspace,
 }: SavedStatesDialogControllerProps) {
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -153,6 +165,8 @@ export default function SavedStatesDialogController({
   const [pendingLoadAction, setPendingLoadAction] = useState<{
     payload: unknown;
     label: string;
+    replacesExistingData: boolean;
+    rateNormalizations: ResourceRateNormalizationNotice[];
     importedFile?: PreparedImportedWorkspace;
   } | null>(null);
   const [pendingLoadError, setPendingLoadError] = useState<string | null>(null);
@@ -187,6 +201,17 @@ export default function SavedStatesDialogController({
       setCatalogLoading(false);
     }
   }, [projectId]);
+
+  useEffect(() => {
+    if (!initialDialog) return;
+    setSavedStateFeedback(null);
+    setSavedStateDateFilter("");
+    setLoadFileError(null);
+    setSaveNameDraft("");
+    setSaveDialogOpen(initialDialog === "save");
+    setLoadDialogOpen(initialDialog === "load");
+    void refreshSavedStates();
+  }, [initialDialog, refreshSavedStates]);
 
   const openSaveDialog = () => {
     setSavedStateFeedback(null);
@@ -368,10 +393,15 @@ export default function SavedStatesDialogController({
       setSavedStateFeedback(null);
       try {
         const loaded = await loadSavedState(id, projectId);
-        if (hasProjectData) {
+        const rateNormalizations = inspectWorkspaceResourceRateNormalization(loaded).notices;
+        if (hasProjectData || rateNormalizations.length > 0) {
           setPendingLoadAction({
             payload: loaded,
-            label: "Загрузка сохранения заменит текущие данные проекта.",
+            label: hasProjectData
+              ? "Загрузка сохранения заменит текущие данные проекта."
+              : "Сохранение готово к безопасной загрузке.",
+            replacesExistingData: hasProjectData,
+            rateNormalizations,
           });
           setPendingLoadError(null);
           setLoadDialogOpen(false);
@@ -380,6 +410,7 @@ export default function SavedStatesDialogController({
         const result = await onRestoreWorkspace(loaded);
         if (result.ok) {
           setLoadDialogOpen(false);
+          onRestoreComplete?.();
         } else {
           setSavedStateFeedback({ kind: "error", message: result.error });
         }
@@ -407,13 +438,18 @@ export default function SavedStatesDialogController({
         text,
         sourceHash: preflight.sourceHash,
         sizeBytes: preflight.sizeBytes,
+        manifest: preflight.manifest,
       };
       const fileSizeMb = (preflight.sizeBytes / (1024 * 1024)).toFixed(1);
-      if (hasProjectData) {
+      if (hasProjectData || preflight.manifest.rateNormalizations.length > 0) {
         setPendingLoadAction({
           payload: null,
           importedFile,
-          label: `Файл проверен: ${preflight.manifest.taskCount} задач, ${fileSizeMb} МБ, SHA-256 ${preflight.sourceHash.slice(0, 12)}…. Загрузка заменит текущие данные проекта.`,
+          label: `Файл проверен: ${preflight.manifest.taskCount} задач, ${fileSizeMb} МБ, SHA-256 ${preflight.sourceHash.slice(0, 12)}…. ${
+            hasProjectData ? "Загрузка заменит текущие данные проекта." : "Файл готов к безопасной загрузке."
+          }`,
+          replacesExistingData: hasProjectData,
+          rateNormalizations: preflight.manifest.rateNormalizations,
         });
         setPendingLoadError(null);
         setLoadDialogOpen(false);
@@ -422,6 +458,7 @@ export default function SavedStatesDialogController({
       const result = await onRestoreWorkspace(null, importedFile);
       if (result.ok) {
         setLoadDialogOpen(false);
+        onRestoreComplete?.();
       } else {
         setLoadFileError(result.error);
       }
@@ -443,6 +480,7 @@ export default function SavedStatesDialogController({
       );
       if (restored.ok) {
         setPendingLoadAction(null);
+        onRestoreComplete?.();
       } else {
         setPendingLoadError(restored.error);
       }
@@ -730,9 +768,33 @@ export default function SavedStatesDialogController({
             <div className="mb-3 text-xs text-brand-black/70">
               {pendingLoadAction.label}
             </div>
-            <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-600">
-              Замена сотрет все данные текущего проекта. Рекомендуем сохранить данные на компьютер.
-            </div>
+            {pendingLoadAction.rateNormalizations.length > 0 && (
+              <div
+                className="mb-4 rounded border border-blue-200 bg-blue-50 p-3 text-xs text-brand-black/75"
+                data-testid="resource-rate-normalization-notice"
+              >
+                <div className="font-medium text-brand-black">Ставки приведены к одной записи на день</div>
+                <div className="mt-1 text-[10px] leading-relaxed text-brand-black/60">
+                  Для legacy-записей сохранена последняя ставка по исходному времени.
+                </div>
+                <ul className="mt-2 space-y-1">
+                  {pendingLoadAction.rateNormalizations.map(notice => {
+                    const [year, month, day] = notice.dateKey.split("-");
+                    return (
+                      <li key={`${notice.resourceId}-${notice.dateKey}`} className="tabular-nums">
+                        {notice.resourceName || notice.resourceId} · {day}.{month}.{year} · сохранено{" "}
+                        {new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(notice.keptRate)} ₽/ч
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            {pendingLoadAction.replacesExistingData && (
+              <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+                Замена сотрет все данные текущего проекта. Рекомендуем сохранить данные на компьютер.
+              </div>
+            )}
             {pendingLoadError && (
               <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-600">
                 {pendingLoadError}

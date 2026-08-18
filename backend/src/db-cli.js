@@ -1,17 +1,25 @@
 #!/usr/bin/env node
 
+const crypto = require("crypto");
+const fs = require("fs");
 const {
   DB_PATH,
   applyPendingMigrations,
   getMigrationStatus,
+  getMigrationStatusForPath,
   runIntegrityCheck,
 } = require("./db");
 const {
   backupDatabaseFile,
   createDatabaseManifest,
+  hashDatabaseManifest,
+  hashFileSha256,
   inspectDatabaseSpace,
+  prepareRestoreCandidate,
+  removeVerifiedMaintenanceFile,
   resolveDbPath,
   restoreDatabaseFile,
+  restoreReleaseDatabase,
   runIntegrityCheckForPath,
   swapCompactedDatabase,
   vacuumDatabaseInto,
@@ -25,6 +33,12 @@ const parseArgs = (argv) => {
     out: null,
     from: null,
     rollback: null,
+    quarantine: null,
+    expectedSha256: null,
+    expectedManifestSha256: null,
+    expectedQuarantineSha256: null,
+    expectedQuarantineManifestSha256: null,
+    writerStopped: false,
     help: false,
   };
 
@@ -57,6 +71,35 @@ const parseArgs = (argv) => {
       i += 1;
       continue;
     }
+    if (arg === "--quarantine") {
+      parsed.quarantine = args[i + 1] || null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--expected-sha256") {
+      parsed.expectedSha256 = args[i + 1] || null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--expected-manifest-sha256") {
+      parsed.expectedManifestSha256 = args[i + 1] || null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--expected-quarantine-sha256") {
+      parsed.expectedQuarantineSha256 = args[i + 1] || null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--expected-quarantine-manifest-sha256") {
+      parsed.expectedQuarantineManifestSha256 = args[i + 1] || null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--writer-stopped") {
+      parsed.writerStopped = true;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
       continue;
@@ -75,8 +118,12 @@ const printUsage = () => {
   console.log("  node src/db-cli.js restore --from <file> [--db-path <path>] [--json]");
   console.log("  node src/db-cli.js space-status [--db-path <path>] [--json]");
   console.log("  node src/db-cli.js manifest [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js evidence [--db-path <path>] [--json]");
   console.log("  node src/db-cli.js compact-into --out <file> [--db-path <path>] [--json]");
   console.log("  node src/db-cli.js swap-compacted --from <file> --rollback <file> [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js prepare-restore --from <backup> --out <candidate> --expected-sha256 <sha256> --expected-manifest-sha256 <sha256> [--json]");
+  console.log("  node src/db-cli.js restore-release --from <candidate> --rollback <file> --quarantine <file> --expected-sha256 <sha256> --expected-manifest-sha256 <sha256> --expected-quarantine-sha256 <sha256> --expected-quarantine-manifest-sha256 <sha256> --writer-stopped [--db-path <path>] [--json]");
+  console.log("  node src/db-cli.js remove-maintenance-file --from <file> --expected-sha256 <sha256> [--db-path <path>] [--json]");
 };
 
 const printJson = (payload) => {
@@ -174,6 +221,7 @@ const runBackup = ({ parsed }) => {
     dbPath: result.sourcePath,
     outPath: result.outPath,
     copiedSidecars: result.copiedSidecars,
+    checkpoint: result.checkpoint,
   };
 
   printResult({
@@ -248,6 +296,40 @@ const runManifest = ({ parsed }) => {
   });
 };
 
+const runEvidence = ({ parsed }) => {
+  const dbPath = resolveDbPath(parsed.dbPath || DB_PATH);
+  const integrity = runIntegrityCheckForPath(dbPath);
+  const logicalManifest = createDatabaseManifest(dbPath);
+  const migrationStatus = getMigrationStatusForPath(dbPath);
+  const appliedMigrationIds = migrationStatus.applied.map((entry) => entry.id);
+  const pendingMigrationIds = migrationStatus.pending.map((entry) => entry.id);
+  const payload = {
+    command: "evidence",
+    dbPath,
+    sizeBytes: fs.statSync(dbPath).size,
+    sha256: hashFileSha256(dbPath),
+    integrity: integrity.status,
+    logicalManifestSha256: hashDatabaseManifest(logicalManifest),
+    appliedMigrationsSha256: crypto
+      .createHash("sha256")
+      .update(JSON.stringify(appliedMigrationIds), "utf8")
+      .digest("hex"),
+    appliedMigrations: appliedMigrationIds,
+    pendingMigrations: pendingMigrationIds,
+  };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] DB: ${dbPath}`,
+      `[db-cli] integrity: ${payload.integrity}`,
+      `[db-cli] file sha256: ${payload.sha256}`,
+      `[db-cli] logical manifest sha256: ${payload.logicalManifestSha256}`,
+      `[db-cli] pending migrations: ${payload.pendingMigrations.length}`,
+    ],
+  });
+};
+
 const runCompactInto = ({ parsed }) => {
   if (!parsed.out) {
     throw new Error("Missing required --out <file> argument for compact-into.");
@@ -302,6 +384,87 @@ const runSwapCompacted = ({ parsed }) => {
   });
 };
 
+const runPrepareRestore = ({ parsed }) => {
+  if (!parsed.from || !parsed.out || !parsed.expectedSha256 || !parsed.expectedManifestSha256) {
+    throw new Error(
+      "prepare-restore requires --from, --out, --expected-sha256 and --expected-manifest-sha256.",
+    );
+  }
+  const result = prepareRestoreCandidate({
+    backupPath: parsed.from,
+    candidatePath: parsed.out,
+    expectedSha256: parsed.expectedSha256,
+    expectedManifestSha256: parsed.expectedManifestSha256,
+  });
+  const payload = { command: "prepare-restore", ...result };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] release backup: ${payload.backupPath}`,
+      `[db-cli] restore candidate: ${payload.candidatePath}`,
+      `[db-cli] integrity: ${payload.integrity}`,
+    ],
+  });
+};
+
+const runRestoreRelease = ({ parsed }) => {
+  if (
+    !parsed.from
+    || !parsed.rollback
+    || !parsed.quarantine
+    || !parsed.expectedSha256
+    || !parsed.expectedManifestSha256
+    || !parsed.expectedQuarantineSha256
+    || !parsed.expectedQuarantineManifestSha256
+  ) {
+    throw new Error(
+      "restore-release requires candidate, rollback, verified quarantine and their exact SHA-256 evidence.",
+    );
+  }
+  const result = restoreReleaseDatabase({
+    dbPath: parsed.dbPath || DB_PATH,
+    candidatePath: parsed.from,
+    rollbackPath: parsed.rollback,
+    quarantinePath: parsed.quarantine,
+    expectedSha256: parsed.expectedSha256,
+    expectedManifestSha256: parsed.expectedManifestSha256,
+    expectedQuarantineSha256: parsed.expectedQuarantineSha256,
+    expectedQuarantineManifestSha256: parsed.expectedQuarantineManifestSha256,
+    writerStopped: parsed.writerStopped,
+  });
+  const payload = { command: "restore-release", ...result };
+  printResult({
+    parsed,
+    payload,
+    lines: [
+      `[db-cli] active DB: ${payload.dbPath}`,
+      `[db-cli] pre-rollback DB: ${payload.rollbackPath}`,
+      `[db-cli] quarantine DB: ${payload.quarantinePath}`,
+      `[db-cli] integrity: ${payload.integrity}`,
+    ],
+  });
+};
+
+const runRemoveMaintenanceFile = ({ parsed }) => {
+  if (!parsed.from || !parsed.expectedSha256) {
+    throw new Error("remove-maintenance-file requires --from and --expected-sha256.");
+  }
+  const result = removeVerifiedMaintenanceFile({
+    dbPath: parsed.dbPath || DB_PATH,
+    filePath: parsed.from,
+    expectedSha256: parsed.expectedSha256,
+  });
+  printResult({
+    parsed,
+    payload: { command: "remove-maintenance-file", ...result },
+    lines: [
+      `[db-cli] removed maintenance file: ${result.filePath}`,
+      `[db-cli] sha256: ${result.sha256}`,
+    ],
+  });
+};
+
 const run = () => {
   const parsed = parseArgs(process.argv.slice(2));
   if (parsed.help || !parsed.command) {
@@ -331,11 +494,23 @@ const run = () => {
     case "manifest":
       runManifest({ parsed });
       return;
+    case "evidence":
+      runEvidence({ parsed });
+      return;
     case "compact-into":
       runCompactInto({ parsed });
       return;
     case "swap-compacted":
       runSwapCompacted({ parsed });
+      return;
+    case "prepare-restore":
+      runPrepareRestore({ parsed });
+      return;
+    case "restore-release":
+      runRestoreRelease({ parsed });
+      return;
+    case "remove-maintenance-file":
+      runRemoveMaintenanceFile({ parsed });
       return;
     default:
       throw new Error(`Unsupported command: ${parsed.command}`);

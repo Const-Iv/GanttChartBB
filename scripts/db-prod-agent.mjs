@@ -5,6 +5,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { resolveConfig } from "./deploy-agent.mjs";
+import { createProductionReleaseAdapter } from "./release-production-adapter.mjs";
+import { redactSensitiveText } from "./release-bundle.mjs";
 import { appendTaskHistoryEvent } from "./worktree-history.mjs";
 import { toIsoDateTime } from "./worktree-task-utils.mjs";
 
@@ -41,6 +43,7 @@ const parseArgs = (argv) => {
     backup: null,
     image: null,
     confirm: null,
+    releaseId: null,
     dryRun: false,
     help: false,
   };
@@ -70,6 +73,11 @@ const parseArgs = (argv) => {
       i += 1;
       continue;
     }
+    if (arg === "--release-id") {
+      parsed.releaseId = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
     if (arg === "--dry-run") {
       parsed.dryRun = true;
       continue;
@@ -85,8 +93,8 @@ const printUsage = () => {
   console.log("Usage:");
   console.log("  npm run db:prod:status");
   console.log("  npm run db:prod:backup -- --label <release-tag>");
-  console.log("  npm run db:prod:migrate -- --label <release-tag>");
-  console.log("  npm run db:prod:restore -- --backup </data/backups/file.sqlite>");
+  console.log("  npm run db:prod:migrate -- --release-id <release-id> --label <release-tag>");
+  console.log("  npm run db:prod:restore  # blocked; use deploy:rollback full preview + confirmation");
   console.log("  npm run db:prod:space [-- --image <registry/image:full-git-sha>]");
   console.log("  npm run db:prod:compact -- --label <maintenance-tag> --confirm compact:<maintenance-tag>");
   console.log("Options:");
@@ -169,7 +177,7 @@ const createRuntime = ({ args, repoRoot, config }) => {
     }
     if (result.status !== 0) {
       throw new Error(
-        `${formatCommand(command, commandArgs)} failed (${result.status}): ${(result.stderr || "").trim()}`
+        `${formatCommand(command, commandArgs)} failed (${result.status}): ${redactSensitiveText((result.stderr || "").trim())}`
       );
     }
     return {
@@ -245,57 +253,114 @@ const assertArtifactOnlyRemoteCommand = (remoteCommand) => {
 };
 
 const buildRemoteDbCliCommand = ({
-  backendServicePath,
-  composeFile,
   imageRef,
+  dataVolume,
   command,
   commandArgs = [],
 }) => {
   const immutableImageRef = assertImmutableImageRef(imageRef);
+  if (typeof dataVolume !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(dataVolume)) {
+    throw new Error("Production DB command requires the exact Docker data volume name.");
+  }
   const renderedCommandArgs = commandArgs.map((arg) => quoteShellValue(arg));
   const args = [
-    "sudo env",
-    `GANTT_BB_BACKEND_IMAGE=${quoteShellValue(immutableImageRef)}`,
-    "docker compose",
-    "-f",
-    quoteShellValue(composeFile),
-    "run --rm",
-    "-T",
+    "sudo docker run --rm --user 0:0 --entrypoint node",
     "-e NODE_ENV=production",
     "-e DB_STRICT_SCHEMA=1",
     "-e DB_AUTO_MIGRATE=0",
-    "gantt-bb-backend",
-    "node src/db-cli.js",
+    `-v ${quoteShellValue(`${dataVolume}:/data:rw`)}`,
+    quoteShellValue(immutableImageRef),
+    "src/db-cli.js",
     command,
     ...renderedCommandArgs,
     "--json",
   ].filter(Boolean);
-  return assertArtifactOnlyRemoteCommand(
-    `cd ${quoteShellValue(backendServicePath)} && ${args.join(" ")}`,
-  );
+  return assertArtifactOnlyRemoteCommand(args.join(" "));
 };
 
-const resolveRuntimeImageRef = ({ runtime }) => {
-  if (runtime.imageRef) {
-    return runtime.imageRef;
+const resolveBackendImageRef = ({ runtime }) => {
+  if (runtime.backendImageRef) {
+    return runtime.backendImageRef;
   }
   if (runtime.args.image) {
-    runtime.imageRef = assertImmutableImageRef(runtime.args.image);
-    return runtime.imageRef;
+    runtime.backendImageRef = assertImmutableImageRef(runtime.args.image);
+    return runtime.backendImageRef;
   }
   const result = runtime.runRemote({
     remoteCommand: "sudo docker inspect --format '{{.Config.Image}}' gantt-bb-backend",
     executeInDryRun: true,
   });
-  runtime.imageRef = assertImmutableImageRef(result.stdout.trim());
-  return runtime.imageRef;
+  runtime.backendImageRef = assertImmutableImageRef(result.stdout.trim());
+  return runtime.backendImageRef;
+};
+
+const resolveMaintenanceImageRef = ({ runtime }) => {
+  if (runtime.maintenanceImageRef) return runtime.maintenanceImageRef;
+  if (runtime.args.image) {
+    runtime.maintenanceImageRef = assertImmutableImageRef(runtime.args.image);
+    return runtime.maintenanceImageRef;
+  }
+
+  const status = runtime.runLocal({
+    command: "git",
+    commandArgs: ["status", "--porcelain", "--untracked-files=all"],
+    executeInDryRun: true,
+  }).stdout.trim();
+  if (status) {
+    throw new Error("DB prod maintenance image requires a clean local main worktree.");
+  }
+  const head = runtime.runLocal({
+    command: "git",
+    commandArgs: ["rev-parse", "HEAD"],
+    executeInDryRun: true,
+  }).stdout.trim();
+  const originMain = runtime.runLocal({
+    command: "git",
+    commandArgs: ["rev-parse", "origin/main"],
+    executeInDryRun: true,
+  }).stdout.trim();
+  if (!/^[0-9a-f]{40}$/i.test(head) || head !== originMain) {
+    throw new Error("DB prod maintenance image requires local main to match exact origin/main.");
+  }
+  runtime.maintenanceImageRef = assertImmutableImageRef(
+    `${runtime.config.backendImageRepository}:${head}`,
+  );
+  return runtime.maintenanceImageRef;
+};
+
+const resolveDataVolume = ({ runtime }) => {
+  if (runtime.dataVolume) return runtime.dataVolume;
+  const result = runtime.runRemote({
+    remoteCommand:
+      "sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/data\"}}{{.Name}}{{end}}{{end}}' gantt-bb-backend",
+    executeInDryRun: true,
+  });
+  const volume = result.stdout.trim();
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(volume)) {
+    throw new Error("Не удалось доказать exact production data volume.");
+  }
+  runtime.dataVolume = volume;
+  return volume;
+};
+
+const resolveComposeProject = ({ runtime }) => {
+  if (runtime.composeProject) return runtime.composeProject;
+  const result = runtime.runRemote({
+    remoteCommand: "sudo docker inspect --format '{{ index .Config.Labels \"com.docker.compose.project\" }}' gantt-bb-backend",
+    executeInDryRun: true,
+  });
+  const project = result.stdout.trim();
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(project)) {
+    throw new Error("Не удалось доказать exact production compose project.");
+  }
+  runtime.composeProject = project;
+  return project;
 };
 
 const runRemoteDbCli = ({ runtime, command, commandArgs = [] }) => {
   const remoteCommand = buildRemoteDbCliCommand({
-    backendServicePath: getBackendServicePath(runtime.config),
-    composeFile: runtime.config.backendComposeFile,
-    imageRef: resolveRuntimeImageRef({ runtime }),
+    imageRef: resolveMaintenanceImageRef({ runtime }),
+    dataVolume: resolveDataVolume({ runtime }),
     command,
     commandArgs,
   });
@@ -304,11 +369,12 @@ const runRemoteDbCli = ({ runtime, command, commandArgs = [] }) => {
 };
 
 const buildProductionComposeCommand = ({ runtime, action }) => {
-  const imageRef = resolveRuntimeImageRef({ runtime });
+  const imageRef = resolveBackendImageRef({ runtime });
+  const composeProject = resolveComposeProject({ runtime });
   return assertArtifactOnlyRemoteCommand(
     `cd ${quoteShellValue(getBackendServicePath(runtime.config))} && ` +
       `sudo env GANTT_BB_BACKEND_IMAGE=${quoteShellValue(imageRef)} ` +
-      `docker compose -f ${quoteShellValue(runtime.config.backendComposeFile)} ${action}`,
+      `docker compose -p ${quoteShellValue(composeProject)} -f ${quoteShellValue(runtime.config.backendComposeFile)} ${action}`,
   );
 };
 
@@ -316,6 +382,19 @@ const buildBackendHealthCommand = ({ runtime }) =>
   `curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 ${quoteShellValue(
     runtime.config.backendHealthUrl,
   )}`;
+
+const withProductionLock = ({ releaseAdapter, operation, execute, now = new Date() }) => {
+  const lock = releaseAdapter.acquireLock({
+    operationId: `db-${operation}-${now.getTime()}`,
+    command: `db:prod:${operation}`,
+    startedAt: now.toISOString(),
+  });
+  try {
+    return execute();
+  } finally {
+    releaseAdapter.releaseLock(lock);
+  }
+};
 
 const runStatus = ({ runtime }) => {
   const status = runRemoteDbCli({ runtime, command: "status" }) || {};
@@ -356,33 +435,38 @@ const runBackup = ({ runtime, label }) => {
 };
 
 const runRestore = ({ runtime, backupPath }) => {
-  if (!backupPath) {
-    throw new Error("Для restore требуется --backup <path>.");
-  }
-  runRemoteDbCli({
-    runtime,
-    command: "restore",
-    commandArgs: ["--from", backupPath],
-  });
-  runRemoteDbCli({
-    runtime,
-    command: "integrity-check",
-  });
-  appendProdDbEvent({
-    repoRoot: runtime.repoRoot,
-    eventName: "DB_PROD_RESTORE",
-    fields: {
-      backup_path: backupPath,
-      status: "done",
-    },
-  });
-  console.log(`[db-prod-agent] Restore completed: ${backupPath}`);
+  void runtime;
+  void backupPath;
+  throw new Error(
+    "Direct production DB restore is blocked. Use npm run deploy:rollback -- --release-id <id> " +
+      "to preview data loss, then execute mode full with the exact confirmation digest.",
+  );
 };
 
-const runMigrate = ({ runtime, label }) => {
+const runMigrate = ({
+  runtime,
+  label,
+  releaseId,
+  releaseAdapter,
+  appendEvent = appendProdDbEvent,
+  logger = console.log,
+  errorLogger = console.error,
+}) => {
   if (!label) {
     throw new Error("Для migrate требуется --label <release-tag>.");
   }
+  if (!releaseId) {
+    throw new Error("Для migrate требуется exact --release-id подготовленного rollback point.");
+  }
+  const manifest = releaseAdapter.getManifest(releaseId);
+  const state = releaseAdapter.getState(releaseId);
+  if (state !== "migration_required") {
+    throw new Error(`Release ${releaseId} must be migration_required, got ${state}.`);
+  }
+  if (runtime.args.image && runtime.args.image !== manifest.target.backendImageRef) {
+    throw new Error("Explicit maintenance image drifted from the sealed release target image.");
+  }
+  runtime.maintenanceImageRef = assertImmutableImageRef(manifest.target.backendImageRef);
 
   const statusBefore = runRemoteDbCli({
     runtime,
@@ -390,8 +474,11 @@ const runMigrate = ({ runtime, label }) => {
   }) || {};
   const pendingCount = Number(statusBefore.pendingCount || 0);
   if (pendingCount === 0) {
-    console.log("[db-prod-agent] Pending migrations: 0. Nothing to migrate.");
-    return;
+    throw new Error("Sealed release expected migrations, but current runtime reports pending migrations: 0.");
+  }
+  const pending = Array.isArray(statusBefore.pending) ? statusBefore.pending : [];
+  if (JSON.stringify(pending) !== JSON.stringify(manifest.database.pendingBefore)) {
+    throw new Error("Pending migration inventory drifted from the sealed rollback point.");
   }
 
   const backupPath = buildBackupFilePath(label);
@@ -402,6 +489,14 @@ const runMigrate = ({ runtime, label }) => {
   });
 
   try {
+    runtime.runRemote({
+      remoteCommand: buildProductionComposeCommand({ runtime, action: "stop gantt-bb-backend" }),
+    });
+    const activeWriters = runtime.runRemote({
+      remoteCommand:
+        `sudo docker ps --filter volume=${quoteShellValue(resolveDataVolume({ runtime }))} --format '{{.ID}}'`,
+    }).stdout.trim();
+    if (activeWriters) throw new Error("A running container still mounts the production data volume.");
     runRemoteDbCli({
       runtime,
       command: "migrate",
@@ -417,7 +512,17 @@ const runMigrate = ({ runtime, label }) => {
     if (Number(statusAfter.pendingCount || 0) > 0) {
       throw new Error("После migrate остались непримененные миграции.");
     }
-    appendProdDbEvent({
+    runtime.runRemote({
+      remoteCommand: buildProductionComposeCommand({ runtime, action: "up -d --no-build gantt-bb-backend" }),
+    });
+    runtime.runRemote({ remoteCommand: buildBackendHealthCommand({ runtime }) });
+    releaseAdapter.transitionState({
+      releaseId,
+      expectedFrom: "migration_required",
+      to: "migration_ready",
+      evidence: { pendingBefore: pending, pendingAfter: statusAfter.pending ?? [] },
+    });
+    appendEvent({
       repoRoot: runtime.repoRoot,
       eventName: "DB_PROD_MIGRATE",
       fields: {
@@ -428,25 +533,45 @@ const runMigrate = ({ runtime, label }) => {
         pending_after: Number(statusAfter.pendingCount || 0),
       },
     });
-    console.log(`[db-prod-agent] Migrate completed. Backup: ${backupPath}`);
+    logger(`[db-prod-agent] Migrate completed. Backup: ${backupPath}`);
   } catch (error) {
-    console.error(`[db-prod-agent] migrate failed, rolling back from backup: ${backupPath}`);
-    runRemoteDbCli({
-      runtime,
-      command: "restore",
-      commandArgs: ["--from", backupPath],
-    });
-    runRemoteDbCli({
-      runtime,
-      command: "integrity-check",
-    });
-    appendProdDbEvent({
+    errorLogger(`[db-prod-agent] migrate failed; backend remains stopped for verified recovery: ${backupPath}`);
+    let stopProofError = null;
+    try {
+      runtime.runRemote({
+        remoteCommand: buildProductionComposeCommand({ runtime, action: "stop gantt-bb-backend" }),
+      });
+      const activeWriters = runtime.runRemote({
+        remoteCommand:
+          `sudo docker ps --filter volume=${quoteShellValue(resolveDataVolume({ runtime }))} --format '{{.ID}}'`,
+      }).stdout.trim();
+      if (activeWriters) throw new Error("A running container still mounts the production data volume.");
+    } catch (stopError) {
+      stopProofError = redactSensitiveText(stopError instanceof Error ? stopError.message : String(stopError));
+      if (error && typeof error === "object") error.backendStopProofError = stopProofError;
+    }
+    try {
+      releaseAdapter.transitionState({
+        releaseId,
+        expectedFrom: "migration_required",
+        to: "changed_unverified",
+        evidence: { reason: redactSensitiveText(error instanceof Error ? error.message : String(error)), backupPath },
+      });
+    } catch (stateError) {
+      if (error && typeof error === "object") {
+        error.releaseStateError = redactSensitiveText(
+          stateError instanceof Error ? stateError.message : String(stateError),
+        );
+      }
+    }
+    appendEvent({
       repoRoot: runtime.repoRoot,
-      eventName: "DB_PROD_RESTORE",
+      eventName: "DB_PROD_MIGRATE_FAILED",
       fields: {
         backup_path: backupPath,
-        status: "rollback_after_migrate_fail",
-        reason: error instanceof Error ? error.message : String(error),
+        status: stopProofError ? "changed_unverified_writer_unknown" : "changed_unverified_backend_stopped",
+        reason: redactSensitiveText(error instanceof Error ? error.message : String(error)),
+        stop_proof_error: stopProofError,
       },
     });
     throw error;
@@ -470,7 +595,7 @@ const runCompact = ({
   }
 
   const paths = buildCompactionPaths(label, now);
-  const imageRef = resolveRuntimeImageRef({ runtime });
+  const imageRef = resolveBackendImageRef({ runtime });
   const spaceBefore = runRemoteDbCli({ runtime, command: "space-status" }) || {};
   const backupPayload =
     runRemoteDbCli({
@@ -552,6 +677,7 @@ const runCompact = ({
     };
   } catch (error) {
     let rollbackError = null;
+    let primaryRollbackError = null;
     try {
       if (swapped) {
         runtime.runRemote({
@@ -566,7 +692,8 @@ const runCompact = ({
             command: "restore",
             commandArgs: ["--from", paths.rollbackPath],
           });
-        } catch {
+        } catch (caughtPrimaryRollbackError) {
+          primaryRollbackError = caughtPrimaryRollbackError;
           runRemoteDbCli({
             runtime,
             command: "restore",
@@ -597,12 +724,22 @@ const runCompact = ({
         backup_path: backupPath,
         rollback_path: paths.rollbackPath,
         status: rollbackError ? "rollback_failed" : "rolled_back_or_restarted",
-        reason: error instanceof Error ? error.message : String(error),
+        reason: redactSensitiveText(error instanceof Error ? error.message : String(error)),
+        rollback_source: primaryRollbackError ? "backup" : "pre_swap",
+        primary_rollback_error: primaryRollbackError
+          ? redactSensitiveText(
+              primaryRollbackError instanceof Error
+                ? primaryRollbackError.message
+                : String(primaryRollbackError),
+            )
+          : null,
       },
     });
     if (rollbackError) {
       throw new Error(
-        `Compaction failed and rollback also failed: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`,
+        `Compaction failed and rollback also failed: ${redactSensitiveText(
+          rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
+        )}`,
       );
     }
     throw error;
@@ -633,10 +770,6 @@ const run = () => {
     runStatus({ runtime });
     return;
   }
-  if (args.command === "backup") {
-    runBackup({ runtime, label: args.label });
-    return;
-  }
   if (args.command === "space") {
     runSpace({ runtime });
     return;
@@ -645,20 +778,31 @@ const run = () => {
     runRestore({ runtime, backupPath: args.backup });
     return;
   }
-  if (args.command === "migrate") {
-    runMigrate({ runtime, label: args.label });
-    return;
-  }
-  if (args.command === "compact") {
-    runCompact({ runtime, label: args.label, confirm: args.confirm });
-  }
+  const releaseAdapter = createProductionReleaseAdapter({ runtime, config });
+  return withProductionLock({
+    releaseAdapter,
+    operation: args.command,
+    execute: () => {
+    if (args.command === "backup") {
+      runBackup({ runtime, label: args.label });
+      return;
+    }
+    if (args.command === "migrate") {
+      runMigrate({ runtime, label: args.label, releaseId: args.releaseId, releaseAdapter });
+      return;
+    }
+    if (args.command === "compact") {
+      runCompact({ runtime, label: args.label, confirm: args.confirm });
+    }
+    },
+  });
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     run();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
     console.error(`[db-prod-agent] ${message}`);
     process.exit(1);
   }
@@ -670,6 +814,11 @@ export {
   buildCompactionPaths,
   buildRemoteDbCliCommand,
   parseArgs,
+  resolveBackendImageRef,
+  resolveMaintenanceImageRef,
   runCompact,
+  runMigrate,
+  runRestore,
   tryParseJsonLine,
+  withProductionLock,
 };

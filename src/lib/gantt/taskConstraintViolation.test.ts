@@ -17,9 +17,9 @@ describe("getTaskConstraintViolation", () => {
   it("does not flag MFO when timestamps differ but the local day is the same", () => {
     const violation = getTaskConstraintViolation({
       constraintType: "MFO",
-      constraintDate: new Date("2026-03-31T00:00:00.000Z"),
-      actualStart: new Date(2026, 2, 30, 12, 0, 0),
-      actualFinish: new Date(2026, 2, 31, 21, 30, 0),
+      constraintDate: new Date("2026-03-31T00:00:00+03:00"),
+      actualStart: new Date("2026-03-30T12:00:00+03:00"),
+      actualFinish: new Date("2026-03-31T21:30:00+03:00"),
     });
 
     expect(violation).toBeNull();

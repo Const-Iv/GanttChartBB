@@ -4,6 +4,7 @@ export type ProjectCalculationState<TSnapshot> = {
   inputRevision: number;
   calculatedRevision: number | null;
   sourceRevision: number | null;
+  requestId: string | null;
   status: ProjectCalculationStatus;
   snapshot: TSnapshot | null;
   error: string | null;
@@ -18,6 +19,7 @@ export const createProjectCalculationState = <TSnapshot>(): ProjectCalculationSt
   inputRevision: 0,
   calculatedRevision: null,
   sourceRevision: null,
+  requestId: null,
   status: "stale",
   snapshot: null,
   error: null,
@@ -34,11 +36,13 @@ export const invalidateProjectCalculation = <TSnapshot>(
 
 export const startProjectCalculation = <TSnapshot>(
   state: ProjectCalculationState<TSnapshot>,
+  requestId = `project-calculation-${state.inputRevision}`,
 ): ProjectCalculationState<TSnapshot> => {
-  if (state.status === "computing") return state;
+  if (state.status === "computing" && state.sourceRevision === state.inputRevision) return state;
   return {
     ...state,
     sourceRevision: state.inputRevision,
+    requestId,
     status: "computing",
     error: null,
   };
@@ -46,21 +50,23 @@ export const startProjectCalculation = <TSnapshot>(
 
 export const completeProjectCalculation = <TSnapshot>({
   state,
+  requestId,
   sourceRevision,
   snapshot,
 }: {
   state: ProjectCalculationState<TSnapshot>;
+  requestId: string;
   sourceRevision: number;
   snapshot: TSnapshot;
 }): ProjectCalculationCompletion<TSnapshot> => {
-  if (sourceRevision !== state.inputRevision) {
+  if (
+    requestId !== state.requestId ||
+    sourceRevision !== state.sourceRevision ||
+    sourceRevision !== state.inputRevision
+  ) {
     return {
       accepted: false,
-      state: {
-        ...state,
-        sourceRevision: null,
-        status: "stale",
-      },
+      state,
     };
   }
 
@@ -70,6 +76,7 @@ export const completeProjectCalculation = <TSnapshot>({
       inputRevision: state.inputRevision,
       calculatedRevision: sourceRevision,
       sourceRevision: null,
+      requestId: null,
       status: "fresh",
       snapshot,
       error: null,
@@ -79,18 +86,24 @@ export const completeProjectCalculation = <TSnapshot>({
 
 export const failProjectCalculation = <TSnapshot>({
   state,
+  requestId,
   sourceRevision,
   error,
 }: {
   state: ProjectCalculationState<TSnapshot>;
+  requestId: string;
   sourceRevision: number;
   error: string;
-}): ProjectCalculationState<TSnapshot> => ({
-  ...state,
-  sourceRevision: null,
-  status: sourceRevision === state.inputRevision ? "error" : "stale",
-  error: sourceRevision === state.inputRevision ? error : null,
-});
+}): ProjectCalculationState<TSnapshot> => {
+  if (requestId !== state.requestId || sourceRevision !== state.sourceRevision) return state;
+  return {
+    ...state,
+    sourceRevision: null,
+    requestId: null,
+    status: sourceRevision === state.inputRevision ? "error" : "stale",
+    error: sourceRevision === state.inputRevision ? error : null,
+  };
+};
 
 export const isProjectCalculationCurrent = <TSnapshot>(state: ProjectCalculationState<TSnapshot>) =>
   state.status === "fresh" &&

@@ -14,8 +14,10 @@ process.env.FRONTEND_ORIGIN = "*";
 const {
   createProject,
   initDb,
+  listSavedStates,
   loadProjectState,
   loadProjectViewState,
+  saveNamedState,
 } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
@@ -31,7 +33,19 @@ const createProjectState = (projectName) => ({
   roles: [],
   taskTypes: [],
   workNorms: [],
-  resources: [],
+  resources: [
+    {
+      id: "resource-1",
+      firstName: "Анна",
+      lastName: "Иванова",
+      nickname: "",
+      roleId: null,
+      color: "#111111",
+      maxUnits: 40,
+      hourlyRate: 1000,
+      isActive: true,
+    },
+  ],
   resourceRates: [],
   resourceLoads: [],
   resourcePayments: [],
@@ -113,7 +127,7 @@ describe("state restore route", () => {
     const restoredViewState = loadProjectViewState("qa-route-restore");
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body, { ok: true });
+    assert.deepEqual(body, { ok: true, rateNormalizations: [] });
     assert.equal(restoredState.projectName, "QA container name");
     assert.equal(restoredState.tasksData.length, 1);
     assert.equal(restoredState.tasksData[0].name, "Imported task");
@@ -124,5 +138,86 @@ describe("state restore route", () => {
       comparisonBaselineScenarioId: "",
       comparisonExpandedRoleRows: {},
     });
+  });
+
+  it("normalizes legacy duplicate rates and returns the saved employee/day/rate", async () => {
+    const state = createProjectState("Legacy rates");
+    state.resourceRates = [
+      {
+        id: "rate-early",
+        resourceId: "resource-1",
+        effectiveDate: "2026-04-24T07:00:00.000Z",
+        hourlyRate: 1000,
+      },
+      {
+        id: "rate-latest",
+        resourceId: "resource-1",
+        effectiveDate: "2026-04-24T17:00:00.000Z",
+        hourlyRate: 1250,
+      },
+    ];
+
+    const expectedNormalization = [{
+      resourceId: "resource-1",
+      resourceName: "Анна Иванова",
+      dateKey: "2026-04-24",
+      keptEntryId: "rate-latest",
+      keptRate: 1250,
+      keptTimestamp: "2026-04-24T17:00:00.000Z",
+      removedCount: 1,
+    }];
+    const results = [];
+    for (const { prefix, projectId } of [
+      { prefix: "api", projectId: "qa-route-rates-api" },
+      { prefix: "gant/api", projectId: "qa-route-rates-gant" },
+    ]) {
+      createProject(projectId, { name: projectId, startDate: new Date("2026-04-24T00:00:00.000Z") });
+      const response = await fetch(`${baseUrl}/${prefix}/state/restore-workspace?projectId=${projectId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload: state }),
+      });
+      const body = await response.json();
+      const restoredState = loadProjectState(projectId);
+      results.push({ status: response.status, body, restoredState });
+    }
+
+    results.forEach(({ status, body, restoredState }) => {
+      assert.equal(status, 200);
+      assert.deepEqual(body.rateNormalizations, expectedNormalization);
+      assert.equal(restoredState.resourceRates.length, 1);
+      assert.equal(restoredState.resourceRates[0].id, "rate-latest");
+      assert.equal(restoredState.resourceRates[0].effectiveDate, "2026-04-24T12:00:00.000Z");
+    });
+    assert.deepEqual(results[0].body, results[1].body);
+  });
+
+  it("fails closed through both route aliases without changing project or named states", async () => {
+    const projectId = "qa-route-restore";
+    const beforeState = loadProjectState(projectId);
+    saveNamedState("Before invalid restore", beforeState, projectId);
+    const beforeCatalog = listSavedStates(projectId);
+    const invalidState = createProjectState("Invalid rates");
+    invalidState.resourceRates = [
+      { id: "a", resourceId: "resource-1", effectiveDate: "2026-04-24T17:00:00.000Z", hourlyRate: 1000 },
+      { id: "b", resourceId: "resource-1", effectiveDate: "2026-04-24T17:00:00.000Z", hourlyRate: 1250 },
+    ];
+
+    const responses = [];
+    for (const prefix of ["api", "gant/api"]) {
+      const response = await fetch(`${baseUrl}/${prefix}/state/restore-workspace?projectId=${projectId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload: invalidState }),
+      });
+      responses.push({ status: response.status, body: await response.json() });
+    }
+
+    assert.deepEqual(responses[0], responses[1]);
+    assert.equal(responses[0].status, 422);
+    assert.equal(responses[0].body.code, "RESOURCE_RATE_TIMESTAMP_AMBIGUOUS");
+    assert.match(responses[0].body.error, /Анна Иванова/);
+    assert.deepEqual(loadProjectState(projectId), beforeState);
+    assert.deepEqual(listSavedStates(projectId), beforeCatalog);
   });
 });

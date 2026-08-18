@@ -31,11 +31,11 @@ import {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
 import ScenarioDependencyPicker from "@/app/_components/ScenarioDependencyPicker";
-import SavedStatesDialogController from "@/app/_components/SavedStatesDialogController";
 import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
@@ -104,6 +104,7 @@ import {
   listPlanBaselines,
   loadProjectRevision,
   loadProjectState,
+  loadProjectStateStaged,
   loadResourceSafetyPreflight,
   loadPlanBaseline,
   applyPreflightedProjectWorkspaceText,
@@ -127,6 +128,7 @@ import type {
   ProjectImportOperation,
   ProjectResourceOperation,
   ProjectSummary,
+  ProjectStateShell,
   ProjectWriteAcknowledgment,
   ResourceDeletePreflight,
   ResourceMergePreflight,
@@ -209,6 +211,11 @@ import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
 import {
+  buildGroupedGanttRowModel,
+  computeGanttVirtualWindow,
+  computeGroupedGanttVirtualGroups,
+} from "@/lib/gantt/rowVirtualization";
+import {
   buildTimelineBudgetModel,
   createEmptyTimelineBudgetModel,
   type TimelineBudgetPeriodTotal,
@@ -216,8 +223,6 @@ import {
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
   buildEmptyPlannedResourceAllocation,
-  calculatePlannedResourceAllocationFromSnapshot,
-  type PlannedResourceLoadSnapshot,
 } from "@/lib/schedule/plannedResourceLoadSnapshot";
 import {
   resolvePlannedResourceLoadPresentationState,
@@ -232,9 +237,16 @@ import {
   startProjectCalculation,
   type ProjectCalculationState,
 } from "@/lib/calculation/projectCalculationState";
+import {
+  deserializeProjectCalculationResult,
+  processProjectCalculationRequest,
+  shouldUseProjectCalculationWorker,
+  type ProjectCalculationInputSnapshot,
+  type ProjectCalculationWorkerResponse,
+} from "@/lib/calculation/projectCalculation";
 import { resolveProjectDataFreshness } from "@/lib/calculation/projectDataFreshness";
 import {
-  isTaskCanonicalScheduleConsistent,
+  buildTaskCanonicalScheduleDiagnostics,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
 import {
@@ -269,18 +281,14 @@ import {
   normalizeProjectPlanningPolicy,
 } from "@/lib/projectPlanningPolicy";
 import ProjectsList from "@/app/_components/ProjectsList";
-import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
-import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
-import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
-import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
-import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
 import TimeDoctorTargetCandidatePicker from "@/app/_components/TimeDoctorTargetCandidatePicker";
-import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
+import TimeDoctorImportDecisionTable, {
+  type TimeDoctorImportDecisionTableRow,
+} from "@/app/_components/TimeDoctorImportDecisionTable";
+import TimeDoctorProgressForecastPanel from "@/app/_components/TimeDoctorProgressForecastPanel";
 import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
 import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
-import PmKpiPanel from "@/app/_components/PmKpiPanel";
-import PmPlanGovernancePanel from "@/app/_components/PmPlanGovernancePanel";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -418,10 +426,7 @@ import {
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
 import { formatWorkHours, parseWorkHoursInput } from "@/lib/workHoursFormat";
-import {
-  recalculateProject,
-  type RecalculateProjectResult,
-} from "@/lib/schedule/recalculateProject";
+import type { RecalculateProjectResult } from "@/lib/schedule/recalculateProject";
 import { isProjectMetricEnvelopeFresh } from "@/lib/schedule/projectMetricEnvelope";
 import {
   formatMetricPercent,
@@ -541,11 +546,14 @@ import {
   buildTimeDoctorImportPreview,
   buildTimeDoctorMaterializationPlan,
   buildTimeDoctorTargetDriftMap,
+  buildTimeDoctorNewTargetAggregates,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
   getBlockingTimeDoctorReviewDecisionIds,
   getNextTimeDoctorImportStep,
+  getTimeDoctorDecisionBatchKey,
+  getTimeDoctorEffectiveTargetIdentityKey,
   getTimeDoctorNewTaskNameError,
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
@@ -562,7 +570,9 @@ import {
   type TimeDoctorImportStep,
   type TimeDoctorTargetDrift,
 } from "@/lib/import/timeDoctorImportPlanner";
+import { buildTimeDoctorProgressForecast } from "@/lib/import/timeDoctorProgressForecast";
 import { mergePersonIdentityAliases, resolveUniquePersonIdentity } from "@/lib/nameMatch";
+import { findResourceRateDayConflict } from "@/lib/resourceRateDayPolicy";
 import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
@@ -583,6 +593,66 @@ import {
   createYesterdayPaymentReconciliationDateRange,
   type PaymentReconciliationSummary,
 } from "@/lib/budget/paymentReconciliation";
+
+const SavedStatesDialogLoadingShell = ({ dialog }: { dialog: "save" | "load" }) => {
+  if (typeof document === "undefined") return null;
+  const isSave = dialog === "save";
+  return createPortal(
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+      <div
+        className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+        role="dialog"
+        aria-modal="true"
+        aria-busy="true"
+        aria-label={isSave ? "Сохранить состояние" : "Загрузить состояние"}
+        data-testid={isSave ? "save-state-dialog" : "load-state-dialog"}
+      >
+        <div className="text-sm font-semibold text-brand-black">
+          {isSave ? "Сохранить состояние" : "Загрузить состояние"}
+        </div>
+        <div className="mt-4 flex items-center gap-2 text-xs text-brand-black/60" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Загружаем сохранения…</span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+const SavedStatesDialogController = dynamic(
+  () => import("@/app/_components/SavedStatesDialogController"),
+  { loading: () => <SavedStatesDialogLoadingShell dialog="save" /> },
+);
+
+const LoadSavedStatesDialogController = dynamic(
+  () => import("@/app/_components/SavedStatesDialogController"),
+  { loading: () => <SavedStatesDialogLoadingShell dialog="load" /> },
+);
+const CrossProjectWorkload = dynamic(
+  () => import("@/app/_components/CrossProjectWorkload")
+);
+const ScenarioComparisonCharts = dynamic(
+  () => import("@/app/_components/ScenarioComparisonCharts")
+);
+const TeamPlansPanel = dynamic(
+  () => import("@/app/_components/TeamPlansPanel")
+);
+const WeeklyReportPanel = dynamic(
+  () => import("@/app/_components/WeeklyReportPanel")
+);
+const TimeDoctorConnectDialog = dynamic(
+  () => import("@/app/_components/TimeDoctorConnectDialog")
+);
+const PeriodPlanningPanel = dynamic(
+  () => import("@/app/_components/PeriodPlanningPanel")
+);
+const PmKpiPanel = dynamic(
+  () => import("@/app/_components/PmKpiPanel")
+);
+const PmPlanGovernancePanel = dynamic(
+  () => import("@/app/_components/PmPlanGovernancePanel")
+);
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -1021,7 +1091,6 @@ const GANTT_FULL_NAME_POPOVER_WIDTH = 360;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
-const TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE = 40;
 const TIME_DOCTOR_BLOCKING_FOOTER_LIMIT = 3;
 const getTimeDoctorYesterdayDate = (timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -1036,12 +1105,7 @@ const getTimeDoctorYesterdayDate = (timeZone = Intl.DateTimeFormat().resolvedOpt
   return today.toISOString().slice(0, 10);
 };
 const BUDGET_DETAIL_ROW_RENDER_BATCH_SIZE = 100;
-const GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT = 180;
-const GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE = 180;
-const GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT = GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT;
-const GANTT_GROUPED_ROW_RENDER_BATCH_SIZE = GANTT_GROUPED_ROOT_RENDER_BATCH_SIZE;
-const GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT = 300;
-const GANTT_FLAT_ROW_RENDER_BATCH_SIZE = 300;
+const GANTT_ROW_OVERSCAN = 12;
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
 const GANTT_DEPENDENCY_STROKE = "#8B949E";
 const GANTT_DEPENDENCY_STROKE_VIOLATED = "#F39CA9";
@@ -1911,6 +1975,11 @@ function ProjectApp() {
   >(() => createProjectCalculationState<ProjectCalculationSnapshot>());
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
+  const [workspaceLoadRetryToken, setWorkspaceLoadRetryToken] = useState(0);
+  const [workspaceSectionLoad, setWorkspaceSectionLoad] = useState<{
+    shell: ProjectStateShell | null;
+    attempt: number;
+  }>({ shell: null, attempt: 1 });
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [workspaceSaveStatus, setWorkspaceSaveStatus] = useState<WorkspaceSaveStatus>("saved");
   const [workspaceSaveError, setWorkspaceSaveError] = useState<string | null>(null);
@@ -1942,7 +2011,6 @@ function ProjectApp() {
   }>>([]);
   const projectRevisionRef = useRef(0);
   const viewRevisionRef = useRef(0);
-  const autoRecalcDeadlinePolicySignatureRef = useRef<string | null>(null);
   const prevProjectMetaRef = useRef<{
     name: string;
     startDate: string | null;
@@ -1976,8 +2044,11 @@ function ProjectApp() {
   const projectCalculationStateRef = useRef<ProjectCalculationState<ProjectCalculationSnapshot>>(
     createProjectCalculationState<ProjectCalculationSnapshot>()
   );
+  const canonicalScheduleWarningKeyRef = useRef<string | null>(null);
 
   const [newDialogOpen, setNewDialogOpen] = useState(false);
+  const [savedStatesEntryPoint, setSavedStatesEntryPoint] = useState<"save" | "load" | null>(null);
+  const closeSavedStatesEntryPoint = useCallback(() => setSavedStatesEntryPoint(null), []);
   const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   // Plan baselines (Plan-vs-Fact)
@@ -2294,6 +2365,11 @@ function ProjectApp() {
     []
   );
   const scenarioMetricsWorkerRef = useRef<Worker | null>(null);
+  const projectCalculationWorkerRef = useRef<Worker | null>(null);
+  const projectCalculationWorkerResolversRef = useRef(new Map<string, {
+    resolve: (response: ProjectCalculationWorkerResponse) => void;
+    reject: (error: Error) => void;
+  }>());
   const scenarioMetricsResolversRef = useRef(
     new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
   );
@@ -2316,7 +2392,7 @@ function ProjectApp() {
   useEffect(() => {
     const nextState = createProjectCalculationState<ProjectCalculationSnapshot>();
     autoRecalcRevisionRef.current = null;
-    autoRecalcDeadlinePolicySignatureRef.current = null;
+    canonicalScheduleWarningKeyRef.current = null;
     projectCalculationStateRef.current = nextState;
     setProjectCalculationState(nextState);
   }, [workspaceLoadKey]);
@@ -2402,6 +2478,20 @@ function ProjectApp() {
   }, [isStateReady]);
 
   useEffect(() => {
+    if (isStateReady || !workspaceSectionLoad.shell || typeof performance === "undefined") return;
+    if (performance.getEntriesByName("ganttbb:shell-ready").length === 0) {
+      performance.mark("ganttbb:shell-ready");
+    }
+  }, [isStateReady, workspaceSectionLoad.shell]);
+
+  useEffect(() => {
+    if (projectCalculationState.status !== "fresh" || typeof performance === "undefined") return;
+    if (performance.getEntriesByName("ganttbb:calculation-fresh").length === 0) {
+      performance.mark("ganttbb:calculation-fresh");
+    }
+  }, [projectCalculationState.status]);
+
+  useEffect(() => {
     isProjectArchivedRef.current = isProjectArchived;
   }, [isProjectArchived]);
 
@@ -2434,18 +2524,6 @@ function ProjectApp() {
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
   const [timeDoctorColumnMappingExpanded, setTimeDoctorColumnMappingExpanded] = useState(false);
   const [timeDoctorEffectSummaryCollapsed, setTimeDoctorEffectSummaryCollapsed] = useState(false);
-  const [timeDoctorReviewVisibleCount, setTimeDoctorReviewVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
-  const [timeDoctorMatchedVisibleCount, setTimeDoctorMatchedVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
-  const [timeDoctorExcludedVisibleCount, setTimeDoctorExcludedVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
-  const [timeDoctorBlockedVisibleCount, setTimeDoctorBlockedVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
   const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
   const [timeDoctorPinnedTargetDecisionIdSet, setTimeDoctorPinnedTargetDecisionIdSet] = useState<Set<string>>(
     () => new Set()
@@ -2469,16 +2547,15 @@ function ProjectApp() {
     null
   );
   const budgetTableFilterPopoverRef = useRef<HTMLDivElement>(null);
-  const [ganttGroupedRowRenderLimit, setGanttGroupedRowRenderLimit] = useState(
-    GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT
-  );
-  const [ganttFlatRowRenderLimit, setGanttFlatRowRenderLimit] = useState(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
+  const [ganttVerticalViewport, setGanttVerticalViewport] = useState({ scrollTop: 0, viewportHeight: 720 });
+  const [ganttEdgeStatusVisible, setGanttEdgeStatusVisible] = useState(false);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const timeDoctorCatalogRequestIdRef = useRef(0);
   const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const paymentApplyButtonRef = useRef<HTMLButtonElement | null>(null);
   const resourceSafetyCancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
+  const [resourceRateFormErrorByResourceId, setResourceRateFormErrorByResourceId] = useState<Record<string, string>>({});
   const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{
     resourceId: string;
     targetResourceId: string | null;
@@ -2710,6 +2787,8 @@ function ProjectApp() {
     rafId: number | null;
   } | null>(null);
   const visibleRangeRafRef = useRef<number | null>(null);
+  const ganttLastVerticalScrollRef = useRef({ scrollTop: 0, at: 0 });
+  const ganttEdgeStatusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isAltPressed, setIsAltPressed] = useState(false);
@@ -3764,27 +3843,35 @@ function ProjectApp() {
     let isMounted = true;
     resetWorkspacePersistenceSession();
     setWorkspaceLoadError(null);
+    setWorkspaceSectionLoad({ shell: null, attempt: 1 });
     const loadState = async () => {
-      const loaded = await loadProjectState(projectId);
+      const loaded = await loadProjectStateStaged(projectId, (shell, attempt) => {
+        if (isMounted) setWorkspaceSectionLoad({ shell, attempt });
+      });
       if (!isMounted) return;
       if (loaded?.state) {
+        const loadedState = loaded.state;
         projectRevisionRef.current = loaded.revision.projectRevision;
         viewRevisionRef.current = loaded.revision.viewRevision;
         hasLoadedRemoteStateRef.current = true;
         canPersistWorkspaceRef.current = true;
-        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
+        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loadedState, loaded.viewState);
         loadedProjectPayloadRef.current = loadedProjectSignature;
         savedProjectPayloadRef.current = loadedProjectSignature;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(loaded.state, loaded.viewState, { seedRemoteBaseline: true });
-        setIsStateReady(true);
+        startViewTransition(() => {
+          applyWorkspaceStateRef.current(loadedState, loaded.viewState, { seedRemoteBaseline: true });
+          setIsStateReady(true);
+        });
         return;
       }
       if (isNewProject) {
         canPersistWorkspaceRef.current = true;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
-        setIsStateReady(true);
+        startViewTransition(() => {
+          applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
+          setIsStateReady(true);
+        });
         return;
       }
       setWorkspaceLoadError(WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE);
@@ -3802,6 +3889,8 @@ function ProjectApp() {
     newProjectNameParam,
     projectId,
     resetWorkspacePersistenceSession,
+    startViewTransition,
+    workspaceLoadRetryToken,
     workspaceLoadKey,
   ]);
 
@@ -6881,10 +6970,6 @@ function ProjectApp() {
     setTimeDoctorDecisionSearch({});
     setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setPaymentImportPreview(null);
     setPaymentImportShowColumnMapping(false);
     await waitForBrowserPaint();
@@ -7099,10 +7184,6 @@ function ProjectApp() {
       setTimeDoctorDecisionSearch({});
       setTimeDoctorPinnedTargetDecisionIdSet(new Set());
       setTimeDoctorConflictResolutionByKey({});
-      setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-      setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-      setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-      setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
       setPaymentImportPreview(null);
       setPaymentImportShowColumnMapping(false);
       setTimeDoctorImportError(null);
@@ -7131,10 +7212,6 @@ function ProjectApp() {
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorImportError(null);
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
@@ -7158,10 +7235,6 @@ function ProjectApp() {
     setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorEffectSummaryCollapsed(false);
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
   };
 
   const updatePaymentColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
@@ -7229,19 +7302,32 @@ function ProjectApp() {
   ) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
+      const changedDecision = prev.decisions.find(decision => decision.id === decisionId) ?? null;
+      const changedBatchKey = changedDecision && Object.prototype.hasOwnProperty.call(updates, "collisionPolicy")
+        ? getTimeDoctorDecisionBatchKey(changedDecision)
+        : null;
       const decisions = prev.decisions.map(decision => {
-        if (decision.id !== decisionId) return decision;
+        const isChangedDecision = decision.id === decisionId;
+        const isSameCollisionBatch = Boolean(
+          changedBatchKey &&
+          Object.prototype.hasOwnProperty.call(updates, "collisionPolicy") &&
+          getTimeDoctorDecisionBatchKey(decision) === changedBatchKey
+        );
+        if (!isChangedDecision && !isSameCollisionBatch) return decision;
+        const scopedUpdates = isChangedDecision
+          ? updates
+          : { collisionPolicy: updates.collisionPolicy };
         const nextDecision: TimeDoctorImportDecisionItem = {
           ...decision,
-          ...updates,
+          ...scopedUpdates,
         };
-        if ("selectedTargetTaskId" in updates || "selectedCatalogTaskTypeId" in updates) {
+        if (isChangedDecision && ("selectedTargetTaskId" in updates || "selectedCatalogTaskTypeId" in updates)) {
           nextDecision.collisionPolicy = null;
           if (updates.selectedTargetTaskId || updates.selectedCatalogTaskTypeId) {
             nextDecision.createNewTaskConfirmed = false;
           }
         }
-        if (updates.createNewTaskConfirmed) {
+        if (isChangedDecision && updates.createNewTaskConfirmed) {
           nextDecision.selectedTargetTaskId = null;
           nextDecision.selectedCatalogTaskTypeId = null;
           nextDecision.collisionPolicy = null;
@@ -7534,6 +7620,7 @@ function ProjectApp() {
     const resourceIdMap = new Map<string, string>();
 
     const materializationPlan = buildTimeDoctorMaterializationPlan(preview);
+    const newTargetAggregates = buildTimeDoctorNewTargetAggregates(preview);
     materializationPlan.newResources.forEach((resource, index) => {
       if (resource.matchedResourceId) {
         resourceIdMap.set(resource.id, resource.matchedResourceId);
@@ -7687,26 +7774,36 @@ function ProjectApp() {
 
     const explicitLifecycleTaskIds = new Set<string>();
     const preserveNullActualFinishTaskIds = new Set<string>();
+    const createdTaskIdByTargetIdentity = new Map<string, string>();
+    const appliedBatchDateKeys = new Set<string>();
 
     materializationPlan.decisions
       .forEach(decision => {
         const resolvedResourceId = resourceIdMap.get(decision.resourceId) || decision.resourceId;
+        const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision);
+        const batchKey = getTimeDoctorDecisionBatchKey(decision, resolvedResourceId);
+        const isBatchContinuation = appliedBatchDateKeys.has(batchKey);
+        const previouslyCreatedTaskId = createdTaskIdByTargetIdentity.get(targetIdentityKey) ?? null;
         const selectedTargetTaskId =
           decision.selectedTargetTaskId && tasksByIdNext.has(decision.selectedTargetTaskId)
             ? decision.selectedTargetTaskId
+            : previouslyCreatedTaskId && tasksByIdNext.has(previouslyCreatedTaskId)
+              ? previouslyCreatedTaskId
             : null;
         const assessment = assessTimeDoctorDecision(
           {
             ...decision,
             resourceId: resolvedResourceId,
             selectedTargetTaskId,
+            collisionPolicy: isBatchContinuation ? "sum" : decision.collisionPolicy,
           },
           {
             tasksSnapshot: Array.from(tasksByIdNext.values()),
             assignmentsSnapshot: Array.from(assignmentByKey.values()),
             administrativeWorkloadFactsSnapshot: administrativeWorkloadFactsNext,
             groupsSnapshot: groupsNext,
-          }
+          },
+          { batchContinuation: isBatchContinuation },
         );
 
         if (assessment.hasBlockingCollisionPolicy) return;
@@ -7735,7 +7832,8 @@ function ProjectApp() {
 
         if (!assessment.targetTask) {
           if (!decision.createNewTaskConfirmed && !decision.selectedCatalogTaskTypeId) return;
-          const dateKeys = Object.keys(assessment.mergedDaily).sort();
+          const newTargetAggregate = newTargetAggregates.get(targetIdentityKey) ?? null;
+          const dateKeys = newTargetAggregate?.dateKeys ?? Object.keys(assessment.mergedDaily).sort();
           if (dateKeys.length === 0) return;
           const schedule = buildTaskScheduleFromDates(dateKeys, { respectWorkingDays: false });
           const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeys);
@@ -7777,7 +7875,11 @@ function ProjectApp() {
             order: baseOrder,
             taskTypeId,
             workUnits,
-            work: taskTypeId ? undefined : totalHours > 0 ? totalHours : undefined,
+            work: taskTypeId
+              ? undefined
+              : (newTargetAggregate?.plannedHours ?? totalHours) > 0
+                ? newTargetAggregate?.plannedHours ?? totalHours
+                : undefined,
             assignedResources: [resolvedResourceId],
             constraintType: "ASAP",
             constraintDate: new Date(schedule.startDate),
@@ -7789,6 +7891,7 @@ function ProjectApp() {
           };
           tasksNext.push(newTask);
           tasksByIdNext.set(newTask.id, newTask);
+          createdTaskIdByTargetIdentity.set(targetIdentityKey, newTask.id);
           explicitLifecycleTaskIds.add(newTask.id);
           upsertAssignment({
             taskId: newTask.id,
@@ -7802,6 +7905,7 @@ function ProjectApp() {
               decision.collisionPolicy,
             ),
           });
+          appliedBatchDateKeys.add(batchKey);
           return;
         }
 
@@ -7835,6 +7939,7 @@ function ProjectApp() {
             decision.collisionPolicy,
           ),
         });
+        appliedBatchDateKeys.add(batchKey);
 
         const assignedResources = new Set(targetTask.assignedResources || []);
         assignedResources.add(resolvedResourceId);
@@ -8142,10 +8247,6 @@ function ProjectApp() {
     setTimeDoctorImportStep("tasks");
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
@@ -9080,17 +9181,6 @@ function ProjectApp() {
     return map;
   }, [assignments]);
 
-  const assignmentsByResourceIdMap = useMemo(() => {
-    const map = new Map<string, TaskAssignment[]>();
-    assignments.forEach(assignment => {
-      if (!map.has(assignment.resourceId)) {
-        map.set(assignment.resourceId, []);
-      }
-      map.get(assignment.resourceId)!.push(assignment);
-    });
-    return map;
-  }, [assignments]);
-
   const rawTaskById = useMemo(() => {
     return new Map(tasksData.map(task => [task.id, task]));
   }, [tasksData]);
@@ -9143,6 +9233,8 @@ function ProjectApp() {
 
   const isCalculationCurrent = isProjectCalculationCurrent(projectCalculationState);
   const calculationSnapshot = projectCalculationState.snapshot;
+  const hasLastGoodProjectCalculation = calculationSnapshot !== null;
+  const calculationBlocksScheduleActions = projectCalculationState.status !== "fresh";
   const applyLiveCollapseState = useCallback(
     (calculatedTasks: Task[]) =>
       calculatedTasks.map(task => {
@@ -9155,17 +9247,17 @@ function ProjectApp() {
   );
   const tasksForSchedule = useMemo(
     () =>
-      isCalculationCurrent
-        ? applyLiveCollapseState(calculationSnapshot?.schedule.tasksForSchedule ?? tasksData)
+      calculationSnapshot
+        ? applyLiveCollapseState(calculationSnapshot.schedule.tasksForSchedule)
         : tasksData,
-    [applyLiveCollapseState, calculationSnapshot, isCalculationCurrent, tasksData]
+    [applyLiveCollapseState, calculationSnapshot, tasksData]
   );
   const tasks = useMemo(
     () =>
-      isCalculationCurrent
-        ? applyLiveCollapseState(calculationSnapshot?.schedule.scheduledTasks ?? tasksData)
+      calculationSnapshot
+        ? applyLiveCollapseState(calculationSnapshot.schedule.scheduledTasks)
         : tasksData,
-    [applyLiveCollapseState, calculationSnapshot, isCalculationCurrent, tasksData]
+    [applyLiveCollapseState, calculationSnapshot, tasksData]
   );
   const scheduleInputRevision = projectCalculationState.inputRevision;
   const projectRollup = useMemo<ProjectRollup>(() => {
@@ -9195,133 +9287,157 @@ function ProjectApp() {
       allocation: calculationSnapshot?.plannedResourceLoad ?? null,
       error: projectCalculationState.error,
       requestId:
-        projectCalculationState.sourceRevision === null
-          ? null
-          : `project-calculation-${projectCalculationState.sourceRevision}`,
+        projectCalculationState.requestId,
       computedAt: calculationSnapshot?.calculatedAt ?? null,
       computeMs: calculationSnapshot?.computeMs ?? null,
     }),
     [calculationSnapshot, projectCalculationState]
   );
 
-  const runProjectCalculation = useCallback(() => {
+  const resetProjectCalculationWorker = useCallback((message = "Расчёт был заменён более новой ревизией.") => {
+    projectCalculationWorkerRef.current?.terminate();
+    projectCalculationWorkerRef.current = null;
+    const error = new Error(message);
+    projectCalculationWorkerResolversRef.current.forEach(({ reject }) => reject(error));
+    projectCalculationWorkerResolversRef.current.clear();
+  }, []);
+
+  const ensureProjectCalculationWorker = useCallback(() => {
+    if (projectCalculationWorkerRef.current) return projectCalculationWorkerRef.current;
+    if (typeof Worker === "undefined") return null;
+    const worker = new Worker(new URL("../workers/projectCalculation.worker.ts", import.meta.url));
+    projectCalculationWorkerRef.current = worker;
+    worker.onmessage = (event: MessageEvent<ProjectCalculationWorkerResponse>) => {
+      const resolver = projectCalculationWorkerResolversRef.current.get(event.data.requestId);
+      if (!resolver) return;
+      projectCalculationWorkerResolversRef.current.delete(event.data.requestId);
+      resolver.resolve(event.data);
+    };
+    worker.onerror = () => {
+      resetProjectCalculationWorker("Фоновый расчёт проекта завершился с ошибкой.");
+    };
+    return worker;
+  }, [resetProjectCalculationWorker]);
+
+  useEffect(() => () => {
+    resetProjectCalculationWorker("Экран проекта закрыт до завершения расчёта.");
+  }, [resetProjectCalculationWorker]);
+
+  const runProjectCalculation = useCallback(async () => {
     if (isProjectArchived) return Promise.resolve();
-    return runWithBusy(
-      "project-rollup-recalculate",
-      async () => {
-        const previous = projectCalculationStateRef.current;
-        const started = startProjectCalculation(previous);
-        if (started === previous || started.sourceRevision === null) return;
-        projectCalculationStateRef.current = started;
-        setProjectCalculationState(started);
-        const sourceRevision = started.sourceRevision;
-        const startedAt = performance.now();
+    const previous = projectCalculationStateRef.current;
+    const requestId = `project-calculation-${previous.inputRevision}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const started = startProjectCalculation(previous, requestId);
+    if (started === previous || started.sourceRevision === null || !started.requestId) return;
+    if (previous.requestId && previous.requestId !== started.requestId) {
+      resetProjectCalculationWorker();
+    }
+    projectCalculationStateRef.current = started;
+    setProjectCalculationState(started);
+    const sourceRevision = started.sourceRevision;
+    const calculationInput: ProjectCalculationInputSnapshot = {
+      tasksData,
+      projectStartDate,
+      planningPolicy: normalizedPlanningPolicy,
+      groups,
+      assignments,
+      resources,
+      resourceCalendars,
+      resourceLoads,
+      administrativeWorkloadNorms,
+      workNorms,
+      shouldUseLightweightResourceCalcs,
+      maxLevelingIterations: MAX_LEVELING_ITERATIONS,
+      maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+    };
 
-        try {
-          await waitForBrowserPaint();
-          const schedule = recalculateProject({
-            tasksData,
-            projectStartDate,
-            planningPolicy: normalizedPlanningPolicy,
-            activeResources,
-            groups,
-            assignmentsByResourceIdMap,
-            assignmentsByTaskIdMap,
-            resourceByIdMap: resourceById,
-            shouldUseLightweightResourceCalcs,
-            maxLevelingIterations: MAX_LEVELING_ITERATIONS,
-            maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-            getTaskWorkHours,
-            getTaskDailyCapacityHours,
-            getResourceCalendar,
-            isResourceAvailableOnDate,
-          });
-          const analyticsSnapshot: ProjectSnapshot = {
-            tasksData: schedule.scheduledTasks,
-            groups,
-            roles,
-            taskTypes,
-            workNorms,
-            epicTemplates,
-            resources,
-            resourceRates,
-            resourceLoads,
-            administrativeWorkloadNorms,
-            administrativeWorkloadFacts,
-            resourcePayments,
-            serviceExpenses,
-            assignments,
-            resourceCalendars,
-            reportingPeriods,
-            weeklyProfile,
-            weeklyReportHistory,
-            weeklyReportLineConfig,
-            projectStartDate,
-            projectName,
-          };
-          const plannedResourceLoadSnapshot: PlannedResourceLoadSnapshot = {
-            tasks: schedule.scheduledTasks,
-            groups,
-            assignments,
-            resources,
-            resourceCalendars,
-            resourceLoads,
-            administrativeWorkloadNorms,
-            workNorms,
-            maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-          };
-          const plannedResourceLoad = calculatePlannedResourceAllocationFromSnapshot(
-            plannedResourceLoadSnapshot
-          );
-          const calculatedAt = new Date();
-          const snapshot: ProjectCalculationSnapshot = {
-            schedule,
-            analyticsSnapshot,
-            plannedResourceLoad,
-            calculatedAt,
-            computeMs: performance.now() - startedAt,
-          };
-
-          await waitForBrowserPaint();
-          updateProjectCalculationState(current =>
-            completeProjectCalculation({ state: current, sourceRevision, snapshot }).state
-          );
-        } catch (error) {
-          const message =
-            error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
-          updateProjectCalculationState(current =>
-            failProjectCalculation({ state: current, sourceRevision, error: message })
-          );
+    try {
+      await waitForBrowserPaint();
+      const request = { requestId, sourceRevision, snapshot: calculationInput };
+      let response: ProjectCalculationWorkerResponse;
+      if (shouldUseProjectCalculationWorker(calculationInput)) {
+        const worker = ensureProjectCalculationWorker();
+        if (!worker) {
+          throw new Error("Фоновый расчёт недоступен. Повторите попытку после перезагрузки страницы.");
         }
-      },
-      { yieldBeforeRun: true }
-    );
+        response = await new Promise<ProjectCalculationWorkerResponse>((resolve, reject) => {
+          projectCalculationWorkerResolversRef.current.set(requestId, { resolve, reject });
+          worker.postMessage(request);
+        });
+      } else {
+        response = processProjectCalculationRequest(request);
+      }
+      if (response.requestId !== requestId || response.sourceRevision !== sourceRevision) {
+        throw new Error("Получен ответ расчёта для другой ревизии проекта.");
+      }
+      if (!response.ok) throw new Error(response.error);
+      const result = deserializeProjectCalculationResult(response, resources);
+      const analyticsSnapshot: ProjectSnapshot = {
+        tasksData: result.schedule.scheduledTasks,
+        groups,
+        roles,
+        taskTypes,
+        workNorms,
+        epicTemplates,
+        resources,
+        resourceRates,
+        resourceLoads,
+        administrativeWorkloadNorms,
+        administrativeWorkloadFacts,
+        resourcePayments,
+        serviceExpenses,
+        assignments,
+        resourceCalendars,
+        reportingPeriods,
+        weeklyProfile,
+        weeklyReportHistory,
+        weeklyReportLineConfig,
+        projectStartDate,
+        projectName,
+      };
+      const snapshot: ProjectCalculationSnapshot = {
+        schedule: result.schedule,
+        analyticsSnapshot,
+        plannedResourceLoad: result.plannedResourceLoad,
+        calculatedAt: new Date(),
+        computeMs: response.computeMs,
+      };
+
+      await waitForBrowserPaint();
+      updateProjectCalculationState(current =>
+        completeProjectCalculation({
+          state: current,
+          requestId,
+          sourceRevision,
+          snapshot,
+        }).state
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
+      updateProjectCalculationState(current =>
+        failProjectCalculation({ state: current, requestId, sourceRevision, error: message })
+      );
+    }
   }, [
-    activeResources,
     administrativeWorkloadFacts,
     administrativeWorkloadNorms,
     assignments,
-    assignmentsByResourceIdMap,
-    assignmentsByTaskIdMap,
+    ensureProjectCalculationWorker,
     epicTemplates,
-    getResourceCalendar,
-    getTaskDailyCapacityHours,
-    getTaskWorkHours,
     groups,
     isProjectArchived,
-    isResourceAvailableOnDate,
     projectName,
     projectStartDate,
     normalizedPlanningPolicy,
     reportingPeriods,
-    resourceById,
+    resetProjectCalculationWorker,
     resourceCalendars,
     resourceLoads,
     resourcePayments,
     resourceRates,
     resources,
     roles,
-    runWithBusy,
     serviceExpenses,
     shouldUseLightweightResourceCalcs,
     taskTypes,
@@ -9346,6 +9462,8 @@ function ProjectApp() {
     }
     updateProjectCalculationState(previous => invalidateProjectCalculation(previous));
   }, [
+    administrativeWorkloadFacts,
+    administrativeWorkloadNorms,
     assignments,
     groups,
     planningPolicySignature,
@@ -9364,29 +9482,49 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!isStateReady) return;
+    if (autoRecalcRevisionRef.current === projectCalculationState.inputRevision) return;
+    autoRecalcRevisionRef.current = projectCalculationState.inputRevision;
+    void runProjectCalculation();
+  }, [isStateReady, projectCalculationState.inputRevision, runProjectCalculation]);
+
+  useEffect(() => {
     if (
-      autoRecalcRevisionRef.current === snapshotRevision &&
-      autoRecalcDeadlinePolicySignatureRef.current === planningPolicySignature
+      process.env.NODE_ENV === "production" ||
+      !isStateReady ||
+      !isCalculationCurrent ||
+      !calculationSnapshot
     ) {
       return;
     }
-    autoRecalcRevisionRef.current = snapshotRevision;
-    autoRecalcDeadlinePolicySignatureRef.current = planningPolicySignature;
-    void runProjectCalculation();
-  }, [isStateReady, planningPolicySignature, runProjectCalculation, snapshotRevision]);
 
-  useEffect(() => {
-    if (process.env.NODE_ENV === "production") return;
-    const mismatchCount = tasks.reduce(
-      (count, task) => (task.isParent || isTaskCanonicalScheduleConsistent(task) ? count : count + 1),
-      0
+    const diagnostics = buildTaskCanonicalScheduleDiagnostics(
+      calculationSnapshot.schedule.scheduledTasks
     );
-    if (mismatchCount > 0) {
-      console.warn("[canonical-schedule] Обнаружены несогласованные задачи после синхронизации", {
-        mismatchCount,
-      });
+    if (diagnostics.mismatchCount === 0) {
+      canonicalScheduleWarningKeyRef.current = null;
+      return;
     }
-  }, [tasks]);
+
+    const calculationRevision = projectCalculationState.calculatedRevision;
+    const warningKey = [
+      calculationRevision,
+      calculationSnapshot.calculatedAt.getTime(),
+      diagnostics.mismatchCount,
+      diagnostics.sampleTaskIds.join(","),
+    ].join(":");
+    if (canonicalScheduleWarningKeyRef.current === warningKey) return;
+    canonicalScheduleWarningKeyRef.current = warningKey;
+
+    console.warn("[canonical-schedule] Обнаружены несогласованные задачи в актуальном расчёте", {
+      ...diagnostics,
+      calculationRevision,
+    });
+  }, [
+    calculationSnapshot,
+    isCalculationCurrent,
+    isStateReady,
+    projectCalculationState.calculatedRevision,
+  ]);
 
   const taskViewSelectedGroupIdsForFilter = useMemo(() => {
     if (ganttGroupFilterImplicitAll) {
@@ -9554,127 +9692,37 @@ function ProjectApp() {
     });
   }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
 
-  const ganttGroupedRowsSignature = useMemo(() => {
-    const parts: string[] = [];
-    ganttRenderableGroups.forEach(group => {
-      const collapseState = group.isCollapsed ? "collapsed" : "expanded";
-      parts.push(`${group.id}:${collapseState}`);
-    });
-    visibleTasks.forEach(task => {
-      const collapseState = task.isCollapsed ? "collapsed" : "expanded";
-      parts.push(`${task.id}:${collapseState}`);
-    });
-    return parts.join("|");
-  }, [ganttRenderableGroups, visibleTasks]);
-
-  const {
-    rootTasksByGroupId: renderedRootTasksByGroupId,
-    childrenByParentId: renderedChildrenByParentId,
-    renderedRowCount: ganttGroupedRenderedRowCount,
-    totalRowCount: ganttGroupedRowCount,
-    renderedRowCountByGroupId: ganttGroupedRenderedRowCountByGroupId,
-    totalRowCountByGroupId: ganttGroupedRowCountByGroupId,
-  } = useMemo(() => {
-    if (ganttPresentationMode !== "grouped") {
-      const visibleRowCount = visibleTasks.length;
-      return {
-        rootTasksByGroupId: visibleRootTasksByGroupId,
-        childrenByParentId: visibleChildrenByParentId,
-        renderedRowCount: visibleRowCount,
-        totalRowCount: visibleRowCount,
-        renderedRowCountByGroupId: new Map<string, number>(),
-        totalRowCountByGroupId: new Map<string, number>(),
-      };
-    }
-
-    const rootTasksByGroupId = new Map<string, Task[]>();
-    const childrenByParentId = new Map<string, Task[]>();
-    const renderedRowCountByGroupId = new Map<string, number>();
-    const totalRowCountByGroupId = new Map<string, number>();
-    let remainingRows = ganttGroupedRowRenderLimit;
-    let renderedRowCount = 0;
-    let totalRowCount = 0;
-
-    const countVisibleRows = (task: Task): number => {
-      if (task.isCollapsed) return 1;
-      const children = visibleChildrenByParentId.get(task.id) ?? [];
-      return children.reduce((sum, child) => sum + countVisibleRows(child), 1);
-    };
-
-    const appendTaskRows = (task: Task): number => {
-      if (remainingRows <= 0) return 0;
-      remainingRows -= 1;
-      let taskRenderedRows = 1;
-
-      if (task.isCollapsed) {
-        return taskRenderedRows;
-      }
-
-      const children = visibleChildrenByParentId.get(task.id) ?? [];
-      children.forEach(child => {
-        if (remainingRows <= 0) return;
-        const renderedChildren = childrenByParentId.get(task.id) ?? [];
-        renderedChildren.push(child);
-        childrenByParentId.set(task.id, renderedChildren);
-        taskRenderedRows += appendTaskRows(child);
-      });
-
-      return taskRenderedRows;
-    };
-
-    ganttRenderableGroups.forEach(group => {
-      if (group.isCollapsed) {
-        rootTasksByGroupId.set(group.id, []);
-        renderedRowCountByGroupId.set(group.id, 0);
-        totalRowCountByGroupId.set(group.id, 0);
-        return;
-      }
-
-      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
-      const groupTotalRowCount = rootTasks.reduce(
-        (sum, task) => sum + countVisibleRows(task),
-        0
-      );
-      const renderedRootTasks: Task[] = [];
-      let groupRenderedRowCount = 0;
-
-      rootTasks.forEach(task => {
-        if (remainingRows <= 0) return;
-        renderedRootTasks.push(task);
-        groupRenderedRowCount += appendTaskRows(task);
-      });
-
-      totalRowCount += groupTotalRowCount;
-      renderedRowCount += groupRenderedRowCount;
-      rootTasksByGroupId.set(group.id, renderedRootTasks);
-      renderedRowCountByGroupId.set(group.id, groupRenderedRowCount);
-      totalRowCountByGroupId.set(group.id, groupTotalRowCount);
-    });
-
-    return {
-      rootTasksByGroupId,
-      childrenByParentId,
-      renderedRowCount,
-      totalRowCount,
-      renderedRowCountByGroupId,
-      totalRowCountByGroupId,
-    };
-  }, [
-    ganttGroupedRowRenderLimit,
-    ganttPresentationMode,
-    ganttRenderableGroups,
-    visibleChildrenByParentId,
-    visibleRootTasksByGroupId,
-    visibleTasks,
-  ]);
-
-  const ganttGroupedHasMoreRows =
-    ganttPresentationMode === "grouped" && ganttGroupedRenderedRowCount < ganttGroupedRowCount;
-  const ganttGroupedRenderComplete = !ganttGroupedHasMoreRows;
-
-  useEffect(() => {
-    setGanttGroupedRowRenderLimit(GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT);
-  }, [activeTab, ganttGroupedRowsSignature, ganttPresentationMode]);
+  const ganttGroupedRowModel = useMemo(
+    () => buildGroupedGanttRowModel({
+      groups: ganttRenderableGroups,
+      rootTasksByGroupId: visibleRootTasksByGroupId,
+      childrenByParentId: visibleChildrenByParentId,
+      rowHeight: ROW_HEIGHT,
+      groupHeaderHeight: GROUP_HEADER_HEIGHT,
+      groupTailHeight: GANTT_INSERT_LINE_HEIGHT,
+    }),
+    [ganttRenderableGroups, visibleChildrenByParentId, visibleRootTasksByGroupId]
+  );
+  const ganttGroupedVirtualGroups = useMemo(
+    () => computeGroupedGanttVirtualGroups({
+      model: ganttGroupedRowModel,
+      rowHeight: ROW_HEIGHT,
+      scrollTop: ganttVerticalViewport.scrollTop,
+      viewportHeight: ganttVerticalViewport.viewportHeight,
+      overscanRows: GANTT_ROW_OVERSCAN,
+    }),
+    [ganttGroupedRowModel, ganttVerticalViewport]
+  );
+  const renderedRootTasksByGroupId = useMemo(
+    () => new Map(
+      ganttGroupedRowModel.groups.map((group) => [
+        group.groupId,
+        ganttGroupedVirtualGroups.get(group.groupId)?.rows ?? [],
+      ])
+    ),
+    [ganttGroupedRowModel.groups, ganttGroupedVirtualGroups]
+  );
+  const renderedChildrenByParentId = useMemo(() => new Map<string, Task[]>(), []);
 
   useEffect(() => {
     const currentSnapshot = createSnapshotRef.current();
@@ -9841,26 +9889,51 @@ function ProjectApp() {
     () => timelineTaskRows.map(row => row.task),
     [timelineTaskRows]
   );
-  const ganttFlatTasksSignature = useMemo(
-    () => timelineTasks.map(task => task.id).join("|"),
-    [timelineTasks]
+  const ganttFlatVirtualWindow = useMemo(
+    () => computeGanttVirtualWindow({
+      rowCount: timelineTasks.length,
+      rowHeight: ROW_HEIGHT,
+      scrollTop: ganttVerticalViewport.scrollTop,
+      viewportHeight: ganttVerticalViewport.viewportHeight,
+      overscanRows: GANTT_ROW_OVERSCAN,
+    }),
+    [ganttVerticalViewport, timelineTasks.length]
   );
   const renderedTimelineTasks = useMemo(
-    () => timelineTasks.slice(0, ganttFlatRowRenderLimit),
-    [ganttFlatRowRenderLimit, timelineTasks]
+    () => timelineTasks.slice(ganttFlatVirtualWindow.startIndex, ganttFlatVirtualWindow.endIndex),
+    [ganttFlatVirtualWindow, timelineTasks]
   );
   const renderedGanttTaskIds = useMemo(() => {
     if (ganttPresentationMode === "flat") {
       return new Set(renderedTimelineTasks.map((task) => task.id));
     }
     const ids = new Set<string>();
-    const appendTask = (task: Task) => {
-      ids.add(task.id);
-      (renderedChildrenByParentId.get(task.id) ?? []).forEach(appendTask);
-    };
-    renderedRootTasksByGroupId.forEach((rootTasks) => rootTasks.forEach(appendTask));
+    renderedRootTasksByGroupId.forEach((rows) => rows.forEach((task) => ids.add(task.id)));
     return ids;
-  }, [ganttPresentationMode, renderedChildrenByParentId, renderedRootTasksByGroupId, renderedTimelineTasks]);
+  }, [ganttPresentationMode, renderedRootTasksByGroupId, renderedTimelineTasks]);
+  const ganttRowIndexByTaskId = useMemo(() => {
+    if (ganttPresentationMode === "grouped") {
+      return ganttGroupedRowModel.rowIndexByTaskId;
+    }
+    return new Map(timelineTasks.map((task, index) => [task.id, index]));
+  }, [ganttGroupedRowModel.rowIndexByTaskId, ganttPresentationMode, timelineTasks]);
+  const ganttOffscreenDependencyDirections = useMemo(() => {
+    let above = 0;
+    let below = 0;
+    renderedGanttTaskIds.forEach((taskId) => {
+      const task = tasksById.get(taskId);
+      const taskIndex = ganttRowIndexByTaskId.get(taskId);
+      if (!task || taskIndex === undefined) return;
+      task.dependencies.forEach((dependency) => {
+        if (renderedGanttTaskIds.has(dependency.predecessorId)) return;
+        const predecessorIndex = ganttRowIndexByTaskId.get(dependency.predecessorId);
+        if (predecessorIndex === undefined) return;
+        if (predecessorIndex < taskIndex) above += 1;
+        if (predecessorIndex > taskIndex) below += 1;
+      });
+    });
+    return { above, below };
+  }, [ganttRowIndexByTaskId, renderedGanttTaskIds, tasksById]);
   const periodPlanningVisibleDeltaCount = useMemo(
     () => periodPlanningGanttComparison?.taskDeltas.reduce(
       (count, delta) => count + (renderedGanttTaskIds.has(delta.taskId) ? 1 : 0),
@@ -9868,11 +9941,6 @@ function ProjectApp() {
     ) ?? 0,
     [periodPlanningGanttComparison, renderedGanttTaskIds]
   );
-  const ganttFlatHasMoreRows = renderedTimelineTasks.length < timelineTasks.length;
-
-  useEffect(() => {
-    setGanttFlatRowRenderLimit(GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT);
-  }, [activeTab, ganttFlatTasksSignature, ganttPresentationMode]);
   const timelineHelicopterRows = useMemo(
     () => {
       if (activeTab !== "timeline") return [];
@@ -11644,6 +11712,7 @@ function ProjectApp() {
 
   const upsertResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
     const normalizedDate = normalizeDate(effectiveDate);
+    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [resourceId]: "" }));
     setResourceRates(prev => {
       const next = prev.filter(
         entry =>
@@ -11759,6 +11828,18 @@ function ProjectApp() {
     const rate = parseFloat(draft.rate);
     if (!Number.isFinite(rate)) return;
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    const conflict = findResourceRateDayConflict({
+      entries: resourceRates,
+      resourceId,
+      effectiveDate,
+    });
+    if (conflict) {
+      setResourceRateFormErrorByResourceId(previous => ({
+        ...previous,
+        [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
+      }));
+      return;
+    }
     if (isCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
       setCrewHistoryConfirm({
         kind: "rate",
@@ -11820,10 +11901,26 @@ function ProjectApp() {
   // Сценарии теперь используют каталог проекта
 
   const updateResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
+    const currentEntry = resourceRates.find(entry => entry.id === entryId);
+    if (!currentEntry) return;
+    const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : currentEntry.effectiveDate;
+    const conflict = findResourceRateDayConflict({
+      entries: resourceRates,
+      resourceId: currentEntry.resourceId,
+      effectiveDate: nextDate,
+      excludeEntryId: entryId,
+    });
+    if (conflict) {
+      setResourceRateFormErrorByResourceId(previous => ({
+        ...previous,
+        [currentEntry.resourceId]: `На ${formatShortDateWithYear(nextDate)} уже есть ставка. Измените существующую запись этого дня.`,
+      }));
+      return;
+    }
+    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [currentEntry.resourceId]: "" }));
     setResourceRates(prev =>
       prev.map(entry => {
         if (entry.id !== entryId) return entry;
-        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
         return { ...entry, ...updates, effectiveDate: nextDate };
       })
     );
@@ -11921,6 +12018,22 @@ function ProjectApp() {
     const entries = getCrewEntriesForResource(resourceId, kind);
     const entry = entries.find(item => item.id === entryId);
     if (!entry) return;
+    if (kind === "rate" && (updates as Partial<ResourceRateEntry>).effectiveDate) {
+      const effectiveDate = normalizeDate((updates as Partial<ResourceRateEntry>).effectiveDate!);
+      const conflict = findResourceRateDayConflict({
+        entries: resourceRates,
+        resourceId,
+        effectiveDate,
+        excludeEntryId: entryId,
+      });
+      if (conflict) {
+        setResourceRateFormErrorByResourceId(previous => ({
+          ...previous,
+          [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
+        }));
+        return;
+      }
+    }
     const nextDate =
       kind === "payment"
         ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
@@ -11969,6 +12082,19 @@ function ProjectApp() {
       if (kind === "rate") {
         const next = updates as Partial<ResourceRateEntry>;
         if (next.hourlyRate !== undefined && next.effectiveDate) {
+          const conflict = findResourceRateDayConflict({
+            entries: resourceRates,
+            resourceId,
+            effectiveDate: next.effectiveDate,
+          });
+          if (conflict) {
+            setResourceRateFormErrorByResourceId(previous => ({
+              ...previous,
+              [resourceId]: `На ${formatShortDateWithYear(next.effectiveDate!)} уже есть ставка. Измените существующую запись этого дня.`,
+            }));
+            setCrewHistoryConfirm(null);
+            return;
+          }
           upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
           updateResource(resourceId, { hourlyRate: next.hourlyRate });
           updateRateDraft(resourceId, { rate: "" });
@@ -13042,8 +13168,6 @@ function ProjectApp() {
     setCollapseLastWeek(false);
     setCollapseOlderPeriod(false);
     expandAllGroupsAndEpics();
-    setGanttGroupedRowRenderLimit(Number.MAX_SAFE_INTEGER);
-    setGanttFlatRowRenderLimit(Number.MAX_SAFE_INTEGER);
   };
 
   // Добавление новой группы
@@ -13333,7 +13457,8 @@ function ProjectApp() {
   const yesterdayDayIndexForPositions = Math.max(0, todayDayIndexForPositions - 1);
   const dayBeforeYesterdayIndexForPositions = Math.max(0, todayDayIndexForPositions - 2);
   const lastWeekStartDayIndexForPositions = Math.max(0, dayBeforeYesterdayIndexForPositions - 6);
-  const canEditTimelineDates = ganttTimelineScale === "day";
+  const canEditTimelineDates =
+    ganttTimelineScale === "day" && !calculationBlocksScheduleActions;
 
   const dayIndexToColumnIndexForPositions = useMemo(() => {
     if (ganttTimelineScale !== "day") {
@@ -13582,8 +13707,7 @@ function ProjectApp() {
     if (
       activeTab !== "gantt" ||
       !showDependencyArrows ||
-      ganttPresentationMode !== "grouped" ||
-      !ganttGroupedRenderComplete
+      ganttPresentationMode !== "grouped"
     ) {
       return [];
     }
@@ -13591,11 +13715,16 @@ function ProjectApp() {
     const items: Array<{ key: string; path: string; isViolated: boolean }> = [];
 
     visibleTasks.forEach(task => {
-      if (task.isParent) return;
+      if (task.isParent || !renderedGanttTaskIds.has(task.id)) return;
 
       task.dependencies.forEach(dep => {
         const predecessor = visibleTasksById.get(dep.predecessorId);
-        if (!predecessor || predecessor.isParent || predecessor.groupId !== task.groupId) return;
+        if (
+          !predecessor ||
+          predecessor.isParent ||
+          predecessor.groupId !== task.groupId ||
+          !renderedGanttTaskIds.has(predecessor.id)
+        ) return;
 
         const fromY = dependencyTaskYPositions.get(predecessor.id);
         const toY = dependencyTaskYPositions.get(task.id);
@@ -13647,13 +13776,13 @@ function ProjectApp() {
     return items;
   }, [
     activeTab,
-    ganttGroupedRenderComplete,
     ganttPresentationMode,
     showDependencyArrows,
     dependencyTaskYPositions,
     getTaskTimelineBounds,
     taskRenderSegmentsById,
     violatedDependencyKeys,
+    renderedGanttTaskIds,
     visibleTasks,
     visibleTasksById,
   ]);
@@ -17316,9 +17445,38 @@ function ProjectApp() {
     );
   }, [ganttTaskNameWidthPx, totalTimelineColumns]);
 
+  const updateGanttVerticalViewport = useCallback(() => {
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const scrollTop = container.scrollTop;
+    const viewportHeight = container.clientHeight;
+    setGanttVerticalViewport((previous) =>
+      previous.scrollTop === scrollTop && previous.viewportHeight === viewportHeight
+        ? previous
+        : { scrollTop, viewportHeight }
+    );
+
+    const now = Date.now();
+    const previousScroll = ganttLastVerticalScrollRef.current;
+    const isFastVerticalScroll =
+      now - previousScroll.at < 160 &&
+      Math.abs(scrollTop - previousScroll.scrollTop) > Math.max(ROW_HEIGHT * 8, viewportHeight * 0.8);
+    ganttLastVerticalScrollRef.current = { scrollTop, at: now };
+    if (!isFastVerticalScroll) return;
+    setGanttEdgeStatusVisible(true);
+    if (ganttEdgeStatusTimeoutRef.current) {
+      clearTimeout(ganttEdgeStatusTimeoutRef.current);
+    }
+    ganttEdgeStatusTimeoutRef.current = setTimeout(() => {
+      setGanttEdgeStatusVisible(false);
+      ganttEdgeStatusTimeoutRef.current = null;
+    }, 180);
+  }, []);
+
   useEffect(() => {
     if (activeTab !== "gantt" && activeTab !== "timeline") return;
     updateVisibleDayRange();
+    updateGanttVerticalViewport();
     const container = ganttScrollRef.current;
     if (!container) return;
     const handleUpdate = () => {
@@ -17326,6 +17484,7 @@ function ProjectApp() {
       visibleRangeRafRef.current = window.requestAnimationFrame(() => {
         visibleRangeRafRef.current = null;
         updateVisibleDayRange();
+        updateGanttVerticalViewport();
       });
     };
     container.addEventListener('scroll', handleUpdate);
@@ -17341,8 +17500,12 @@ function ProjectApp() {
         cancelAnimationFrame(visibleRangeRafRef.current);
       }
       visibleRangeRafRef.current = null;
+      if (ganttEdgeStatusTimeoutRef.current) {
+        clearTimeout(ganttEdgeStatusTimeoutRef.current);
+        ganttEdgeStatusTimeoutRef.current = null;
+      }
     };
-  }, [activeTab, updateVisibleDayRange]);
+  }, [activeTab, updateGanttVerticalViewport, updateVisibleDayRange]);
 
   const visibleTimelineColumns = useMemo(() => {
     const start = Math.max(0, visibleDayRange.start);
@@ -18155,7 +18318,8 @@ function ProjectApp() {
   const renderTask = (
     task: Task,
     insertAfterTaskId: string | null,
-    viewMode: "gantt" | "timeline" = "gantt"
+    viewMode: "gantt" | "timeline" = "gantt",
+    renderChildren = true,
   ): React.ReactNode => {
     const isTimelineView = viewMode === "timeline";
     const allowVerticalReorder = viewMode === "gantt";
@@ -18167,7 +18331,7 @@ function ProjectApp() {
     // Найти подзадачи, отсортированные по order
     const allChildren = allowVerticalReorder ? visibleChildrenByParentId.get(task.id) ?? [] : [];
     const children = allowVerticalReorder ? renderedChildrenByParentId.get(task.id) ?? [] : [];
-    const hasVisibleChildren = allowVerticalReorder && !task.isCollapsed && children.length > 0;
+    const hasVisibleChildren = renderChildren && allowVerticalReorder && !task.isCollapsed && children.length > 0;
     const hasDeferredChildren = allowVerticalReorder && !task.isCollapsed && children.length < allChildren.length;
 
     // Определяем тип задачи для визуальных стилей
@@ -20490,6 +20654,16 @@ function ProjectApp() {
       resolveTimeDoctorDecisionResourceId
     );
   }, [resolveTimeDoctorDecisionResourceId, timeDoctorConflictResolutionByKey, timeDoctorPreview]);
+  const timeDoctorProgressForecast = useMemo(() => {
+    if (!timeDoctorPreview) return null;
+    return buildTimeDoctorProgressForecast({
+      preview: timeDoctorPreview,
+      completedConflicts: timeDoctorCompletedConflicts,
+      tasks: timeDoctorPreview.tasksSnapshot,
+      taskTypes,
+      workNorms,
+    });
+  }, [taskTypes, timeDoctorCompletedConflicts, timeDoctorPreview, workNorms]);
   const timeDoctorHasBlockingCollisionPolicies = useMemo(() => {
     if (!timeDoctorPreview) return false;
     return timeDoctorPreview.decisions.some(decision => {
@@ -20530,45 +20704,6 @@ function ProjectApp() {
     () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => !decision.include) : []),
     [timeDoctorPreview]
   );
-  const timeDoctorReviewDecisions = useMemo(
-    () => {
-      const decisions = timeDoctorIncludedDecisions.filter(decision => {
-        if (timeDoctorStaleTargetDecisionIdSet.has(decision.id)) return true;
-        const assessment = timeDoctorDecisionAssessments.get(decision.id);
-        return !assessment || getTimeDoctorDecisionReviewBucket(decision, assessment) === "needs-review";
-      });
-      return decisions.sort(
-        (left, right) =>
-          Number(timeDoctorBlockingReviewDecisionIdSet.has(right.id)) -
-          Number(timeDoctorBlockingReviewDecisionIdSet.has(left.id))
-      );
-    },
-    [
-      timeDoctorBlockingReviewDecisionIdSet,
-      timeDoctorDecisionAssessments,
-      timeDoctorIncludedDecisions,
-      timeDoctorStaleTargetDecisionIdSet,
-    ]
-  );
-  const timeDoctorMatchedDecisions = useMemo(
-    () =>
-      timeDoctorIncludedDecisions.filter(decision => {
-        if (timeDoctorStaleTargetDecisionIdSet.has(decision.id)) return false;
-        const assessment = timeDoctorDecisionAssessments.get(decision.id);
-        if (!assessment) return false;
-        const bucket = getTimeDoctorDecisionReviewBucket(decision, assessment);
-        return bucket === "exact-match" || bucket === "matched-except-date";
-      }),
-    [timeDoctorDecisionAssessments, timeDoctorIncludedDecisions, timeDoctorStaleTargetDecisionIdSet]
-  );
-  const visibleTimeDoctorReviewDecisions = useMemo(
-    () => timeDoctorReviewDecisions.slice(0, timeDoctorReviewVisibleCount),
-    [timeDoctorReviewDecisions, timeDoctorReviewVisibleCount]
-  );
-  const visibleTimeDoctorMatchedDecisions = useMemo(
-    () => timeDoctorMatchedDecisions.slice(0, timeDoctorMatchedVisibleCount),
-    [timeDoctorMatchedDecisions, timeDoctorMatchedVisibleCount]
-  );
   const timeDoctorBlockingReviewLabels = useMemo(
     () =>
       timeDoctorIncludedDecisions
@@ -20583,18 +20718,61 @@ function ProjectApp() {
       hiddenCount > 0 ? `; и ещё ${hiddenCount}` : ""
     }`;
   }, [timeDoctorBlockingReviewLabels]);
-  const visibleTimeDoctorExcludedDecisions = useMemo(
-    () => timeDoctorExcludedDecisions.slice(0, timeDoctorExcludedVisibleCount),
-    [timeDoctorExcludedDecisions, timeDoctorExcludedVisibleCount]
-  );
-  const visibleTimeDoctorBlockedItems = useMemo(
-    () => (timeDoctorPreview ? timeDoctorPreview.blocked.slice(0, timeDoctorBlockedVisibleCount) : []),
-    [timeDoctorBlockedVisibleCount, timeDoctorPreview]
-  );
   const timeDoctorTotalSkippedCount = useMemo(() => {
     if (!timeDoctorPreview) return 0;
     return timeDoctorExcludedDecisions.length + timeDoctorPreview.blocked.length;
   }, [timeDoctorExcludedDecisions.length, timeDoctorPreview]);
+  const timeDoctorDecisionTableRows = useMemo<TimeDoctorImportDecisionTableRow[]>(() => {
+    if (!timeDoctorPreview) return [];
+    const effectByDecisionId = new Map(
+      (timeDoctorImportEffectSummary?.decisionEffects ?? []).map(effect => [effect.decisionId, effect])
+    );
+    return timeDoctorPreview.decisions
+      .map((decision, index) => {
+        const assessment = timeDoctorDecisionAssessments.get(decision.id);
+        const bucket = assessment ? getTimeDoctorDecisionReviewBucket(decision, assessment) : "needs-review";
+        const mappedResource = timeDoctorNewResourceById.get(decision.resourceId);
+        const resourceLabel = mappedResource
+          ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
+          : decision.resourceName;
+        const needsAction = timeDoctorBlockingReviewDecisionIdSet.has(decision.id) ||
+          Boolean(assessment?.hasBlockingCollisionPolicy);
+        const hasConflict = Boolean(assessment?.conflictDateKeys.length);
+        const status = !decision.include
+          ? { statusLabel: "Исключена", statusTone: "danger" as const }
+          : needsAction
+            ? { statusLabel: "Требуется действие", statusTone: "danger" as const }
+            : hasConflict
+              ? { statusLabel: "Конфликт решён", statusTone: "warning" as const }
+              : decision.administrativeCategory
+                ? { statusLabel: "Админка", statusTone: "neutral" as const }
+                : bucket === "exact-match"
+                  ? { statusLabel: "Совпало", statusTone: "success" as const }
+                  : bucket === "matched-except-date"
+                    ? { statusLabel: "Новая дата", statusTone: "success" as const }
+                    : decision.createNewTaskConfirmed || decision.selectedCatalogTaskTypeId
+                      ? { statusLabel: "Новая задача", statusTone: "neutral" as const }
+                      : { statusLabel: "Проверить", statusTone: "warning" as const };
+        const rowNumber = decision.sourceRows?.[0]?.rowNumber ?? index + 1;
+        return {
+          decision,
+          rowNumber,
+          dateLabel: formatProjectShortDateWithYear(
+            parseProjectDateKey(decision.sourceRows?.[0]?.dateKey ?? decision.dateKeys[0])
+          ),
+          resourceLabel,
+          effect: effectByDecisionId.get(decision.id) ?? null,
+          ...status,
+        };
+      })
+      .sort((left, right) => left.rowNumber - right.rowNumber);
+  }, [
+    timeDoctorBlockingReviewDecisionIdSet,
+    timeDoctorDecisionAssessments,
+    timeDoctorImportEffectSummary,
+    timeDoctorNewResourceById,
+    timeDoctorPreview,
+  ]);
   const timeDoctorSteps = useMemo<TimeDoctorImportStep[]>(() => {
     if (!timeDoctorPreview) return ["tasks"];
     const steps: TimeDoctorImportStep[] = ["tasks"];
@@ -21349,6 +21527,9 @@ function ProjectApp() {
         formatHoursValue={formatHoursValue}
         formatMoney={formatMoney}
       />
+      {timeDoctorProgressForecast && (
+        <TimeDoctorProgressForecastPanel forecast={timeDoctorProgressForecast} />
+      )}
     </div>
   ) : null;
   const timeDoctorTargetDriftRecoveryPanel = timeDoctorHasStaleTargets ? (
@@ -21370,6 +21551,49 @@ function ProjectApp() {
   const epicAssigneeReplacementEpic = epicAssigneeReplacementEpicId
     ? tasksData.find((task) => task.id === epicAssigneeReplacementEpicId && task.isParent && task.parentId === null) ?? null
     : null;
+  const workspaceLoadingTabLabel =
+    mainTabs.find((tab) => tab.id === (requestedProjectTab ?? activeTab))?.label ?? "Проект";
+
+  if (workspaceLoadError && workspaceSectionLoad.shell) {
+    return (
+      <div className="flex h-screen flex-col bg-white" data-testid="project-section-load-error">
+        <header className="flex min-h-[54px] items-center gap-3 border-b border-brand-gray px-4 py-2">
+          <Image
+            src={withBasePath("/logo-bb.png")}
+            alt="Business Booster Logo"
+            width={96}
+            height={44}
+            className="object-contain"
+            priority
+          />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-brand-black">
+              {workspaceSectionLoad.shell.projectName}
+            </div>
+            <div className="text-[10px] text-brand-black/50">
+              Ревизия {workspaceSectionLoad.shell.projectRevision}
+            </div>
+          </div>
+        </header>
+        <main className="flex flex-1 items-center justify-center bg-surface-muted/40 px-4">
+          <div className="w-full max-w-lg rounded-xl border border-red-200 bg-white px-5 py-6 text-center shadow-sm">
+            <div className="text-sm font-semibold text-brand-black">{workspaceLoadingTabLabel}</div>
+            <div className="mt-1 text-xs text-red-700">Данные раздела не загрузились</div>
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceLoadError(null);
+                setWorkspaceLoadRetryToken((value) => value + 1);
+              }}
+              className="mt-4 rounded-md border border-brand-gray px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-surface-muted"
+            >
+              Повторить загрузку раздела
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (workspaceLoadError) {
     return (
@@ -21387,10 +21611,13 @@ function ProjectApp() {
           <div className="text-xs text-brand-black/60">{workspaceLoadError}</div>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              setWorkspaceLoadError(null);
+              setWorkspaceLoadRetryToken((value) => value + 1);
+            }}
             className="rounded-md border border-brand-gray px-3 py-1.5 text-xs text-brand-black hover:bg-surface-muted"
           >
-            Обновить
+            Повторить загрузку
           </button>
         </div>
       </div>
@@ -21399,15 +21626,41 @@ function ProjectApp() {
 
   if (!isStateReady) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white" data-testid="project-app-loading">
-        <Image
-          src={withBasePath("/logo-bb.png")}
-          alt="Business Booster Logo"
-          width={300}
-          height={136}
-          className="object-contain"
-          priority
-        />
+      <div className="flex h-screen flex-col bg-white" data-testid="project-app-loading">
+        <header className="flex min-h-[54px] items-center gap-3 border-b border-brand-gray px-4 py-2">
+          <Image
+            src={withBasePath("/logo-bb.png")}
+            alt="Business Booster Logo"
+            width={96}
+            height={44}
+            className="object-contain"
+            priority
+          />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-brand-black" data-testid="project-loading-name">
+              {workspaceSectionLoad.shell?.projectName ?? "Загружаем проект"}
+            </div>
+            <div className="text-[10px] text-brand-black/50">
+              {workspaceSectionLoad.shell
+                ? `Ревизия ${workspaceSectionLoad.shell.projectRevision}`
+                : "Подготавливаем оболочку…"}
+            </div>
+          </div>
+        </header>
+        <main className="flex flex-1 items-center justify-center bg-surface-muted/40 px-4">
+          <div
+            className="w-full max-w-lg rounded-xl border border-brand-gray bg-white px-5 py-6 text-center shadow-sm"
+            data-testid="project-section-loading"
+            role="status"
+          >
+            <div className="text-sm font-semibold text-brand-black">{workspaceLoadingTabLabel}</div>
+            <div className="mt-1 text-xs text-brand-black/55">
+              {workspaceSectionLoad.attempt > 1
+                ? "Обновляем данные до одной ревизии…"
+                : "Загружаем данные раздела…"}
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
@@ -21475,22 +21728,72 @@ function ProjectApp() {
             </div>
             <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 lg:h-[38px] lg:w-full" data-testid="project-header-control-group">
               <div className={`${segmentedShellClassName} lg:h-full lg:w-full`}>
-                <SavedStatesDialogController
-                  key={projectId}
-                  projectId={projectId}
-                  projectName={projectName}
-                  disabled={isProjectArchived}
-                  triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
-                  onTriggerMouseDown={stopMouseDown}
-                  getSnapshot={getSavedStateSnapshot}
-                  getViewState={getSavedStateViewState}
-                  getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
-                  getWeekCycleLabelByDate={getWeekCycleLabelByDate}
-                  onWriteAcknowledged={handleSavedStateWriteAcknowledged}
-                  hasProjectData={hasProjectData}
-                  onRestoreWorkspace={restoreWorkspacePayloadAndReload}
-                  onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
-                />
+                {savedStatesEntryPoint ? (
+                  savedStatesEntryPoint === "save" ? (
+                    <SavedStatesDialogController
+                      key={`${projectId}:${savedStatesEntryPoint}`}
+                      initialDialog={savedStatesEntryPoint}
+                      projectId={projectId}
+                      projectName={projectName}
+                      disabled={isProjectArchived}
+                      triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                      onTriggerMouseDown={stopMouseDown}
+                      getSnapshot={getSavedStateSnapshot}
+                      getViewState={getSavedStateViewState}
+                      getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                      getWeekCycleLabelByDate={getWeekCycleLabelByDate}
+                      onWriteAcknowledged={handleSavedStateWriteAcknowledged}
+                      hasProjectData={hasProjectData}
+                      onRestoreWorkspace={restoreWorkspacePayloadAndReload}
+                      onRestoreComplete={closeSavedStatesEntryPoint}
+                      onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
+                    />
+                  ) : (
+                    <LoadSavedStatesDialogController
+                      key={`${projectId}:${savedStatesEntryPoint}`}
+                      initialDialog={savedStatesEntryPoint}
+                      projectId={projectId}
+                      projectName={projectName}
+                      disabled={isProjectArchived}
+                      triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                      onTriggerMouseDown={stopMouseDown}
+                      getSnapshot={getSavedStateSnapshot}
+                      getViewState={getSavedStateViewState}
+                      getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                      getWeekCycleLabelByDate={getWeekCycleLabelByDate}
+                      onWriteAcknowledged={handleSavedStateWriteAcknowledged}
+                      hasProjectData={hasProjectData}
+                      onRestoreWorkspace={restoreWorkspacePayloadAndReload}
+                      onRestoreComplete={closeSavedStatesEntryPoint}
+                      onDownloadCurrentWorkspace={handleDownloadCurrentWorkspace}
+                    />
+                  )
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onMouseDown={stopMouseDown}
+                      onClick={() => {
+                        setSavedStatesEntryPoint("save");
+                      }}
+                      disabled={isProjectArchived}
+                      className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    >
+                      Сохранить
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={stopMouseDown}
+                      onClick={() => {
+                        setSavedStatesEntryPoint("load");
+                      }}
+                      disabled={isProjectArchived}
+                      className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    >
+                      Загрузить
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onMouseDown={stopMouseDown}
@@ -21552,8 +21855,12 @@ function ProjectApp() {
             >
             <button
               onClick={recalculateProjectNow}
-              disabled={isProjectArchived || !projectDataFreshness.canRecalculate || isActionBusy("project-rollup-recalculate")}
-              aria-busy={isActionBusy("project-rollup-recalculate")}
+              disabled={
+                isProjectArchived ||
+                !projectDataFreshness.canRecalculate ||
+                projectCalculationState.status === "computing"
+              }
+              aria-busy={projectCalculationState.status === "computing"}
               aria-label={
                 projectDataFreshness.status === "stale-server"
                   ? "Данные устарели"
@@ -21575,7 +21882,7 @@ function ProjectApp() {
                   : projectCalculationState.status === "error"
                     ? "bg-red-100 text-red-700 hover:bg-red-200"
                     : "bg-brand-black text-white hover:bg-brand-black/85"
-              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
+              }${busyButtonClassName(projectCalculationState.status === "computing")}`}
               title={
                 projectDataFreshness.status === "stale-server"
                   ? "Сначала загрузите актуальную версию проекта"
@@ -21586,10 +21893,10 @@ function ProjectApp() {
                     : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
               }
             >
-              {isActionBusy("project-rollup-recalculate") ? (
+              {projectCalculationState.status === "computing" ? (
                 <>
                   {renderBusySpinner(true)}
-                  <span>Пересчитываю…</span>
+                  <span>{hasLastGoodProjectCalculation ? "Обновляем…" : "Рассчитываем…"}</span>
                 </>
               ) : projectDataFreshness.status === "stale-server" ? (
                 <span>Данные устарели</span>
@@ -21612,10 +21919,12 @@ function ProjectApp() {
                   e.stopPropagation();
                   openProjectDatePicker();
                 }}
-                disabled={isProjectArchived}
+                disabled={isProjectArchived || calculationBlocksScheduleActions}
                 title={
                   isProjectArchived
                     ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
+                    : calculationBlocksScheduleActions
+                      ? "Дождитесь актуального расчёта проекта"
                     : "Изменить старт проекта"
                 }
                 className="flex h-7 items-center gap-1.5 rounded px-2.5 transition-colors hover:bg-brand-yellow/15 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
@@ -21922,6 +22231,51 @@ function ProjectApp() {
         </div>
         </div>
       </header>
+      {projectCalculationState.status !== "fresh" && (
+        <div
+          className={`order-20 flex min-w-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
+            projectCalculationState.status === "error"
+              ? "border-red-200 bg-red-50 text-red-800"
+              : hasLastGoodProjectCalculation
+                ? "border-amber-200 bg-amber-50 text-amber-900"
+                : "border-brand-gray bg-surface-muted text-brand-black/70"
+          }`}
+          data-testid="project-calculation-status"
+          data-calculation-surface={hasLastGoodProjectCalculation ? "last-good" : "initial"}
+          role="status"
+        >
+          <div className="min-w-0">
+            <div className="truncate font-semibold">
+              {projectCalculationState.status === "error"
+                ? hasLastGoodProjectCalculation
+                  ? "Не удалось обновить расчёт · показан предыдущий результат"
+                  : "Не удалось рассчитать проект"
+                : hasLastGoodProjectCalculation
+                  ? "Обновляем расчёт · показан предыдущий результат"
+                  : "Рассчитываем проект…"}
+            </div>
+            {hasLastGoodProjectCalculation && calculationSnapshot && (
+              <div className="mt-0.5 text-[10px] opacity-75">
+                Ревизия {projectCalculationState.calculatedRevision ?? "—"} · {formatDateTimeStamp(calculationSnapshot.calculatedAt)}
+              </div>
+            )}
+            {projectCalculationState.status === "error" && projectCalculationState.error && (
+              <div className="mt-0.5 truncate text-[10px] opacity-80" title={projectCalculationState.error}>
+                {projectCalculationState.error}
+              </div>
+            )}
+          </div>
+          {projectCalculationState.status === "error" && (
+            <button
+              type="button"
+              className="shrink-0 rounded-md border border-current bg-white px-3 py-1.5 font-semibold hover:bg-white/70"
+              onClick={recalculateProjectNow}
+            >
+              Повторить расчёт
+            </button>
+          )}
+        </div>
+      )}
       <main
         key="project-main-content"
         className={`order-40 flex flex-col min-h-0 ${
@@ -23591,7 +23945,7 @@ function ProjectApp() {
 
       {timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-[95vw] max-h-[85vh] overflow-hidden flex flex-col gap-4">
+          <div className="flex max-h-[85vh] w-full max-w-[95vw] flex-col gap-3 overflow-hidden rounded-lg bg-white p-3 shadow-xl sm:gap-4 sm:p-6">
             <div className="flex items-center justify-between gap-4 shrink-0">
               <div className="flex min-w-0 items-baseline gap-2">
                 <h3 className="shrink-0 text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
@@ -23642,144 +23996,38 @@ function ProjectApp() {
 
                 {timeDoctorEffectSummaryPanel}
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden xl:grid-cols-[minmax(340px,1.1fr)_minmax(300px,0.95fr)_minmax(300px,0.95fr)]">
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
-                    <div className="px-3 py-2 bg-yellow-50 border-b border-yellow-100">
-                      <div className="text-xs font-semibold text-brand-black">
-                        Требуют проверки ({timeDoctorReviewDecisions.length})
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-brand-black/55">
-                        Есть расхождение по названию или исполнителю либо не выбрано действие.
-                      </div>
-                    </div>
-                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorReviewDecisions.length === 0 && (
-                        <div className="text-brand-black/40">Нет задач, требующих проверки</div>
-                      )}
-                      {visibleTimeDoctorReviewDecisions.map(decision =>
-                        renderTimeDoctorDecisionCard(decision, "review")
-                      )}
-                      {visibleTimeDoctorReviewDecisions.length < timeDoctorReviewDecisions.length && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTimeDoctorReviewVisibleCount(count =>
-                              Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorReviewDecisions.length)
-                            )
-                          }
-                          className="w-full px-3 py-2 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-                        >
-                          Показать ещё {Math.min(
-                            TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                            timeDoctorReviewDecisions.length - visibleTimeDoctorReviewDecisions.length
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                <TimeDoctorImportDecisionTable
+                  rows={timeDoctorDecisionTableRows}
+                  renderDetails={(decision) => {
+                    const assessment = timeDoctorDecisionAssessments.get(decision.id);
+                    const column = !decision.include
+                      ? "excluded"
+                      : !assessment ||
+                          assessment.conflictDateKeys.length > 0 ||
+                          getTimeDoctorDecisionReviewBucket(decision, assessment) === "needs-review"
+                        ? "review"
+                        : "exact";
+                    return renderTimeDoctorDecisionCard(decision, column);
+                  }}
+                  formatHoursValue={formatHoursValue}
+                  formatMoney={formatMoney}
+                />
 
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
-                    <div className="px-3 py-2 bg-green-50 border-b border-green-100">
-                      <div className="text-xs font-semibold text-brand-black">
-                        Совпало ({timeDoctorMatchedDecisions.length})
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-brand-black/55">
-                        Тот же исполнитель и название; дата может отличаться.
-                      </div>
-                    </div>
-                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorMatchedDecisions.length === 0 && (
-                        <div className="text-brand-black/40">Нет совпадений</div>
-                      )}
-                      {visibleTimeDoctorMatchedDecisions.map(decision =>
-                        renderTimeDoctorDecisionCard(decision, "exact")
-                      )}
-                      {visibleTimeDoctorMatchedDecisions.length < timeDoctorMatchedDecisions.length && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTimeDoctorMatchedVisibleCount(count =>
-                              Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorMatchedDecisions.length)
-                            )
-                          }
-                          className="w-full px-3 py-2 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-                        >
-                          Показать ещё {Math.min(
-                            TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                            timeDoctorMatchedDecisions.length - visibleTimeDoctorMatchedDecisions.length
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
-                    <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                      Не будут добавлены ({timeDoctorTotalSkippedCount})
-                    </div>
-                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorExcludedDecisions.length === 0 && timeDoctorPreview.blocked.length === 0 && (
-                        <div className="text-brand-black/40">Ошибок нет</div>
-                      )}
-                      {visibleTimeDoctorExcludedDecisions.map(decision =>
-                        renderTimeDoctorDecisionCard(decision, "excluded")
-                      )}
-                      {visibleTimeDoctorExcludedDecisions.length < timeDoctorExcludedDecisions.length && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTimeDoctorExcludedVisibleCount(count =>
-                              Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorExcludedDecisions.length)
-                            )
-                          }
-                          className="w-full px-3 py-2 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-                        >
-                          Показать ещё {Math.min(
-                            TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                            timeDoctorExcludedDecisions.length - visibleTimeDoctorExcludedDecisions.length
-                          )}
-                        </button>
-                      )}
-                      {timeDoctorPreview.blocked.length > 0 && (
-                        <div className="border border-red-100 rounded p-2 space-y-2">
-                          <div className="text-[10px] font-semibold text-red-700">
-                            Строки с ошибками CSV (нельзя включить)
-                          </div>
-                          {visibleTimeDoctorBlockedItems.map(item => (
-                            <div
-                              key={item.id}
-                              className="border border-red-100 rounded p-2 bg-red-50/40 text-[10px] text-red-700"
-                            >
-                              <div className="font-semibold">
-                                {item.taskName} — {item.resourceName}
-                              </div>
-                              <div>
-                                {item.date} • {item.hours}
-                              </div>
-                              <div>{item.reason}</div>
-                            </div>
-                          ))}
-                          {visibleTimeDoctorBlockedItems.length < timeDoctorPreview.blocked.length && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setTimeDoctorBlockedVisibleCount(count =>
-                                  Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorPreview.blocked.length)
-                                )
-                              }
-                              className="w-full px-3 py-2 text-[10px] rounded border border-red-100 text-red-700 hover:bg-red-50"
-                            >
-                              Показать ещё {Math.min(
-                                TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                                timeDoctorPreview.blocked.length - visibleTimeDoctorBlockedItems.length
-                              )}
-                            </button>
-                          )}
+                {timeDoctorPreview.blocked.length > 0 && (
+                  <div className="max-h-28 shrink-0 overflow-auto rounded border border-red-100 bg-red-50/40 p-2 text-[10px] text-red-700">
+                    <div className="mb-1 font-semibold">Строки с ошибками CSV (нельзя включить)</div>
+                    <div className="divide-y divide-red-100">
+                      {timeDoctorPreview.blocked.map(item => (
+                        <div key={item.id} className="grid grid-cols-[48px_92px_minmax(120px,1fr)_minmax(140px,1fr)] gap-2 py-1">
+                          <div>{item.id}</div>
+                          <div>{item.date}</div>
+                          <div className="truncate">{item.taskName} — {item.resourceName}</div>
+                          <div>{item.reason}</div>
                         </div>
-                      )}
+                      ))}
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div
                   className="flex items-end justify-between gap-3 pt-2 border-t border-brand-gray/60"
@@ -25873,6 +26121,11 @@ function ProjectApp() {
                                       Обновить
                                     </button>
                                   </div>
+                                  {resourceRateFormErrorByResourceId[resource.id] && (
+                                    <div className="mt-1 text-[10px] leading-relaxed text-red-600" role="alert">
+                                      {resourceRateFormErrorByResourceId[resource.id]}
+                                    </div>
+                                  )}
                                 </section>
                                 <section aria-label="Редактор выплаты" className="rounded border border-brand-gray/60 bg-white p-2">
                                   <div className="mb-2 text-[10px] text-brand-black/60">
@@ -26245,6 +26498,11 @@ function ProjectApp() {
                                           </span>
                                         )}
                                       </div>
+                                      {resourceRateFormErrorByResourceId[resource.id] && (
+                                        <div className="rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700" role="alert">
+                                          {resourceRateFormErrorByResourceId[resource.id]}
+                                        </div>
+                                      )}
                                       <div className="overflow-auto border border-brand-gray/40 rounded">
                                         <table className="min-w-[560px] w-full text-[10px]">
                                           <thead className="bg-surface-muted">
@@ -31618,10 +31876,39 @@ function ProjectApp() {
         </div>
       )}
 
+      {(activeTab === "gantt" || activeTab === "timeline") &&
+        projectCalculationState.status === "error" &&
+        !hasLastGoodProjectCalculation && (
+          <div
+            className="order-24 mx-3 my-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            data-testid="gantt-initial-calculation-error"
+            role="alert"
+          >
+            <div className="font-semibold">Диаграмму пока нельзя рассчитать</div>
+            <div className="mt-1 text-xs">{projectCalculationState.error}</div>
+            <button
+              type="button"
+              className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-red-100"
+              onClick={recalculateProjectNow}
+            >
+              Повторить расчёт
+            </button>
+          </div>
+        )}
+
       {(activeTab === "gantt" || activeTab === "timeline") && (
         <div className="order-25 border-b border-brand-gray bg-surface-muted px-3 py-2" data-testid="gantt-mini-map">
           <div className="flex items-center gap-2">
             <span className="shrink-0 text-[10px] font-semibold text-brand-black/60">Карта проекта</span>
+            {ganttEdgeStatusVisible && (
+              <span
+                className="shrink-0 rounded-full bg-brand-yellow/30 px-2 py-1 text-[10px] font-medium text-brand-black/70"
+                data-testid="gantt-edge-status"
+                role="status"
+              >
+                Готовим строки…
+              </span>
+            )}
             <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-brand-gray" aria-label="Текущий viewport диаграммы">
               <div
                 className="absolute inset-y-0 rounded-full bg-brand-black"
@@ -31634,6 +31921,14 @@ function ProjectApp() {
             <button type="button" onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))} className="rounded-md border border-brand-gray bg-white px-2 py-1 text-[10px] font-semibold">Сегодня</button>
             <button type="button" onClick={() => scrollToDayIndex(deadlineDayIndex)} disabled={!projectRollup.deadlineDate} className="rounded-md border border-brand-gray bg-white px-2 py-1 text-[10px] font-semibold disabled:opacity-50">Дедлайн</button>
           </div>
+          {(ganttOffscreenDependencyDirections.above > 0 || ganttOffscreenDependencyDirections.below > 0) && (
+            <div
+              className="mt-1 text-[10px] text-brand-black/55"
+              data-testid="gantt-offscreen-dependency-directions"
+            >
+              Связи за экраном: ↑ {ganttOffscreenDependencyDirections.above} · ↓ {ganttOffscreenDependencyDirections.below}
+            </div>
+          )}
           <div className="mt-1 flex items-center justify-between text-[10px] text-brand-black/55 md:hidden" data-testid="gantt-mobile-inspector">
             <span>Видимые колонки: {Math.max(0, visibleDayRange.start + 1)}–{Math.max(0, visibleDayRange.end + 1)}</span>
             <span className="tabular-nums">Всего: {totalTimelineColumns}</span>
@@ -31644,7 +31939,8 @@ function ProjectApp() {
       {/* Main Gantt Container */}
       <div
         className={
-          activeTab === "gantt" || activeTab === "timeline"
+          (activeTab === "gantt" || activeTab === "timeline") &&
+          !(projectCalculationState.status === "error" && !hasLastGoodProjectCalculation)
             ? "order-30 flex-1 overflow-auto"
             : "order-30 hidden"
         }
@@ -32083,15 +32379,16 @@ function ProjectApp() {
 
                     {/* Tasks in Group */}
                     {!group.isCollapsed && (() => {
-                      const allRootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
-                      const rootTasks = renderedRootTasksByGroupId.get(group.id) ?? [];
-                      const renderedGroupRowCount = ganttGroupedRenderedRowCountByGroupId.get(group.id) ?? rootTasks.length;
-                      const totalGroupRowCount = ganttGroupedRowCountByGroupId.get(group.id) ?? allRootTasks.length;
-                      const hasDeferredRows = renderedGroupRowCount < totalGroupRowCount;
+                      const groupRowModel = ganttGroupedRowModel.groups.find(
+                        (candidate) => candidate.groupId === group.id
+                      );
+                      const allRows = groupRowModel?.rows ?? [];
+                      const virtualGroup = ganttGroupedVirtualGroups.get(group.id);
+                      const rows = virtualGroup?.rows ?? [];
                       
                       return (
                         <>
-                          {allRootTasks.length === 0 ? (
+                          {allRows.length === 0 ? (
                             <div className="relative h-2">
                             <InsertTaskLine
                               afterTaskId={null}
@@ -32104,53 +32401,37 @@ function ProjectApp() {
                             </div>
                           ) : (
                             <>
-                              {rootTasks.map((task, index) =>
-                                renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
+                              {Boolean(virtualGroup?.topSpacerHeight) && (
+                                <div
+                                  aria-hidden="true"
+                                  data-gantt-top-spacer="true"
+                                  style={{ height: `${virtualGroup?.topSpacerHeight ?? 0}px` }}
+                                />
                               )}
-                              {!hasDeferredRows && (
+                              {rows.map((task, index) =>
+                                renderTask(
+                                  task,
+                                  allRows[(virtualGroup?.startIndex ?? 0) + index - 1]?.id ?? null,
+                                  "gantt",
+                                  false
+                                )
+                              )}
+                              {Boolean(virtualGroup?.bottomSpacerHeight) && (
+                                <div
+                                  aria-hidden="true"
+                                  data-gantt-bottom-spacer="true"
+                                  style={{ height: `${virtualGroup?.bottomSpacerHeight ?? 0}px` }}
+                                />
+                              )}
+                              {(virtualGroup?.endIndex ?? 0) === allRows.length && (
                                 <div className="relative h-2">
                                 <InsertTaskLine
-                                  afterTaskId={rootTasks[rootTasks.length - 1].id}
+                                  afterTaskId={allRows[allRows.length - 1].id}
                                   groupId={group.id}
                                   parentId={null}
                                   level={0}
                                   source="group-end"
                                 />
-                                </div>
-                              )}
-                              {hasDeferredRows && (
-                                <div
-                                  className="flex h-8 items-center border-b border-brand-gray/60 bg-white text-[10px] text-brand-black/45"
-                                  data-gantt-deferred-rows="true"
-                                >
-                                  <div
-                                    className="sticky left-0 flex items-center gap-2 border-r border-brand-gray/60 bg-white px-4"
-                                    style={{
-                                      width: `${ganttTaskNameWidthPx}px`,
-                                      minWidth: `${ganttTaskNameWidthPx}px`,
-                                      zIndex: GANTT_LAYER_LEFT_STICKY,
-                                    }}
-                                  >
-                                    <button
-                                      type="button"
-                                      onMouseDown={stopMouseDown}
-                                      onPointerDown={(event) => {
-                                        event.stopPropagation();
-                                        setGanttGroupedRowRenderLimit(count => count + GANTT_GROUPED_ROW_RENDER_BATCH_SIZE);
-                                      }}
-                                      onClick={(event) => {
-                                        if (event.detail === 0) {
-                                          setGanttGroupedRowRenderLimit(count => count + GANTT_GROUPED_ROW_RENDER_BATCH_SIZE);
-                                        }
-                                      }}
-                                      className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
-                                    >
-                                      Показать ещё
-                                    </button>
-                                  </div>
-                                  <div className="px-4">
-                                    {renderedGroupRowCount} из {totalGroupRowCount}
-                                  </div>
                                 </div>
                               )}
                             </>
@@ -32315,29 +32596,27 @@ function ProjectApp() {
                   </div>
                 ) : (
                   <>
-                    {renderedTimelineTasks.map((task, index) =>
-                      renderTask(task, index === 0 ? null : renderedTimelineTasks[index - 1].id, "timeline")
+                    {ganttFlatVirtualWindow.topSpacerHeight > 0 && (
+                      <div
+                        aria-hidden="true"
+                        data-gantt-top-spacer="true"
+                        style={{ height: `${ganttFlatVirtualWindow.topSpacerHeight}px` }}
+                      />
                     )}
-                    {ganttFlatHasMoreRows && (
-                      <div className="flex items-center gap-3 px-4 py-3 text-[10px] text-brand-black/45">
-                        <button
-                          type="button"
-                          onMouseDown={stopMouseDown}
-                          onPointerDown={(event) => {
-                            event.stopPropagation();
-                            setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
-                          }}
-                          onClick={(event) => {
-                            if (event.detail === 0) {
-                              setGanttFlatRowRenderLimit(count => count + GANTT_FLAT_ROW_RENDER_BATCH_SIZE);
-                            }
-                          }}
-                          className="rounded border border-brand-gray px-2 py-1 font-medium text-brand-black hover:bg-surface-muted"
-                        >
-                          Показать ещё
-                        </button>
-                        <span>{renderedTimelineTasks.length} из {timelineTasks.length}</span>
-                      </div>
+                    {renderedTimelineTasks.map((task, index) =>
+                      renderTask(
+                        task,
+                        timelineTasks[ganttFlatVirtualWindow.startIndex + index - 1]?.id ?? null,
+                        "timeline",
+                        false
+                      )
+                    )}
+                    {ganttFlatVirtualWindow.bottomSpacerHeight > 0 && (
+                      <div
+                        aria-hidden="true"
+                        data-gantt-bottom-spacer="true"
+                        style={{ height: `${ganttFlatVirtualWindow.bottomSpacerHeight}px` }}
+                      />
                     )}
                   </>
                 )}

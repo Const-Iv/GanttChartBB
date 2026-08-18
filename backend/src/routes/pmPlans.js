@@ -4,6 +4,7 @@ const express = require("express");
 const {
   approvePmPlanVersion,
   assignCorrectPmPlanVersion,
+  commitManualPmPlan,
   createPmPlanDraft,
   deleteOrArchivePmPlanVersion,
   getProjectStateMetadata,
@@ -12,6 +13,7 @@ const {
   loadPlanBaselineRecord,
   loadPmPlanVersion,
   loadProjectState,
+  previewManualPmPlan,
   resolveCorrectPmPlanVersion,
 } = require("../db");
 const {
@@ -288,6 +290,9 @@ router.get("/kpi", (req, res) => {
           effectiveFrom: taskPlan.effectiveFrom,
           scopeHash: taskBaseline.metadata?.scopeHash || null,
           formulaVersion: taskPlan.formulaVersion,
+          sourceProjectRevision: Number.isInteger(taskPlan.manifest?.manualCapture?.sourceProjectRevision)
+            ? taskPlan.manifest.manualCapture.sourceProjectRevision
+            : null,
         },
         projectPlan: {
           id: projectPlan.id,
@@ -297,11 +302,53 @@ router.get("/kpi", (req, res) => {
           effectiveFrom: projectPlan.effectiveFrom,
           scopeHash: projectBaseline.metadata?.scopeHash || null,
           formulaVersion: projectPlan.formulaVersion,
+          sourceProjectRevision: Number.isInteger(projectPlan.manifest?.manualCapture?.sourceProjectRevision)
+            ? projectPlan.manifest.manualCapture.sourceProjectRevision
+            : null,
         },
       },
     });
   } catch (error) {
     res.status(400).json({ error: error?.message || "Failed to calculate PM KPI." });
+  }
+});
+
+const getManualPmPlanErrorStatus = (error) => {
+  if (error?.code === "PROJECT_NOT_FOUND") return 404;
+  if (
+    error?.code === "MANUAL_PM_PLAN_STALE_SOURCE" ||
+    error?.code === "MANUAL_PM_PLAN_STALE_REVIEW" ||
+    error?.code === "MANUAL_PM_PLAN_BLOCKED" ||
+    error?.code === "MANUAL_PM_PLAN_IDEMPOTENCY_CONFLICT"
+  ) return 409;
+  if (String(error?.code || "").startsWith("MANUAL_PM_PLAN_INVALID_")) return 400;
+  return 500;
+};
+
+const sendManualPmPlanError = (res, error, fallbackMessage) => {
+  const status = getManualPmPlanErrorStatus(error);
+  if (status >= 500) console.error("Manual PM plan request failed.", error);
+  res.status(status).json({
+    error: status >= 500 ? fallbackMessage : error?.message || fallbackMessage,
+    code: status >= 500 ? "MANUAL_PM_PLAN_INTERNAL_ERROR" : error?.code,
+  });
+};
+
+router.post("/manual-preview", (req, res) => {
+  try {
+    const item = previewManualPmPlan(req.body, req.query.projectId);
+    res.json({ item });
+  } catch (error) {
+    sendManualPmPlanError(res, error, "Failed to check manual PM plan.");
+  }
+});
+
+router.post("/manual-approve", (req, res) => {
+  try {
+    const result = commitManualPmPlan(req.body, req.query.projectId);
+    res.status(result.replayed ? 200 : 201).json(result);
+  } catch (error) {
+    sendManualPmPlanError(res, error, "Failed to approve manual PM plan.");
   }
 });
 

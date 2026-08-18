@@ -39,6 +39,8 @@ type MockOptions = {
     fromStep?: number;
     toStep?: number;
     dryRun?: boolean;
+    releaseId?: string | null;
+    prepareOnly?: boolean;
   };
   localResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
   remoteResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
@@ -48,12 +50,15 @@ type MockOptions = {
 
 const createMockRuntime = (options: MockOptions = {}) => {
   const calls: Call[] = [];
+  const timeline: string[] = [];
   const logs: string[] = [];
   const removedTempDirs: string[] = [];
   const args = {
     fromStep: options.args?.fromStep ?? 1,
     toStep: options.args?.toStep ?? 2,
     dryRun: options.args?.dryRun ?? false,
+    releaseId: options.args?.releaseId ?? null,
+    prepareOnly: options.args?.prepareOnly ?? false,
   };
 
   const config = {
@@ -175,6 +180,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
       mutating,
       allowFailure,
     });
+    timeline.push(`local:${command}:${mutating ? "mutation" : "read"}`);
 
     const response = pickLocalResponse(command, commandArgs);
     if (!allowFailure && response.status !== 0) {
@@ -199,6 +205,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
       mutating,
       allowFailure,
     });
+    timeline.push(`remote:${mutating ? "mutation" : "read"}:${remoteCommand}`);
 
     const response = pickRemoteResponse(remoteCommand);
     if (!allowFailure && response.status !== 0) {
@@ -214,6 +221,52 @@ const createMockRuntime = (options: MockOptions = {}) => {
     options.existingPaths ?? ["/opt/homebrew/bin/rsync", "/repo/out", config.sshKey, tempArtifactPath],
   );
 
+  const releaseId = options.args?.releaseId ?? `20260818T120000Z-${"1".repeat(12)}`;
+  const releaseController = {
+    prepare: ({ target }: { target: { frontendTreeSha256: string } }) => {
+      timeline.push("release:prepared");
+      return { releaseId, status: "prepared", target };
+    },
+    resume: () => {
+      timeline.push("release:resumed");
+      return {
+        releaseId,
+        status: "migration_ready",
+        target: { backendArchiveSha256: "a".repeat(64) },
+      };
+    },
+    backendActivated: () => timeline.push("release:backend_active"),
+    stageTargetFrontend: ({ releaseId: targetReleaseId }: { releaseId: string }) => {
+      timeline.push("release:frontend_staging");
+      runLocal({
+        command: "/opt/homebrew/bin/rsync",
+        commandArgs: [
+          "-avz",
+          "--delete",
+          "out/",
+          `${config.sshUser}@${config.sshHost}:/srv/gant/releases/frontend/${targetReleaseId}.staging/`,
+        ],
+        mutating: true,
+      });
+      runRemote({
+        remoteCommand:
+          `mv '/srv/gant/releases/frontend/${targetReleaseId}.staging' ` +
+          `'/srv/gant/releases/frontend/${targetReleaseId}'; mv -Tf frontend.next frontend`,
+        mutating: true,
+      });
+      return { releaseId: targetReleaseId };
+    },
+    frontendActivated: () => timeline.push("release:frontend_active"),
+    finalize: () => {
+      timeline.push("release:stable");
+      return { releaseId, status: "stable" };
+    },
+    pause: () => timeline.push("release:paused"),
+    recoverAfterFailure: () => {
+      timeline.push("release:recovered");
+      return { status: "failed_recovered" };
+    },
+  };
   return {
     runtime: {
       repoRoot: "/repo",
@@ -225,16 +278,23 @@ const createMockRuntime = (options: MockOptions = {}) => {
       fileExists: (value: string) => existingPaths.has(value),
       makeTempDir: () => tempArtifactDir,
       removeTempDir: (value: string) => removedTempDirs.push(value),
+      buildFrontendManifest: () => ({
+        schemaVersion: "gantt-bb-frontend-tree/v1",
+        files: [],
+        treeSha256: "c".repeat(64),
+      }),
+      releaseController,
     },
     calls,
     logs,
     removedTempDirs,
+    timeline,
   };
 };
 
 describe("deploy-agent", () => {
   it("выполняет шаги 1->2 по порядку", () => {
-    const { runtime, calls, logs } = createMockRuntime();
+    const { runtime, calls, logs, timeline } = createMockRuntime();
 
     runPipeline(runtime);
 
@@ -276,6 +336,16 @@ describe("deploy-agent", () => {
     expect(logs.some((line) => line.includes(`Шаг 2: ${STEP_TITLES[2]}`))).toBe(true);
     expect(logs.some((line) => line.includes("Шаг 0"))).toBe(false);
     expect(logs.some((line) => line.includes("Health delta: passed"))).toBe(true);
+    const sealedIndex = timeline.indexOf("release:prepared");
+    const firstRemoteMutation = timeline.findIndex(
+      (entry) =>
+        entry.startsWith("remote:mutation")
+        && /git pull --ff-only|up -d --no-build|releases\/frontend/.test(entry),
+    );
+    expect(sealedIndex).toBeGreaterThan(-1);
+    expect(firstRemoteMutation).toBeGreaterThan(sealedIndex);
+    expect(history.join("\n")).toContain(`/srv/gant/releases/frontend/${"20260818T120000Z-111111111111"}.staging/`);
+    expect(history.join("\n")).not.toMatch(/rsync[^\n]*\/srv\/gant\/frontend\/?$/);
   });
 
   it("останавливается на ошибке шага 1 и не запускает шаг 2", () => {
@@ -294,7 +364,7 @@ describe("deploy-agent", () => {
     const executedBuild = calls.some(
       (call) => call.kind === "local" && call.command === "npm" && call.args.join(" ") === "run build",
     );
-    expect(executedBuild).toBe(false);
+    expect(executedBuild).toBe(true);
     expect(removedTempDirs).toEqual(["/tmp/gantt-backend-image-test"]);
 
     const hasFailedStepLog = logs.some((line) => line.includes("FAILED_STEP=1"));
@@ -405,7 +475,7 @@ describe("deploy-agent", () => {
     expect(keyPreflight).toBeGreaterThan(-1);
     expect(calls[keyPreflight]?.mutating).toBe(false);
     expect(backendRestart).toBe(-1);
-    expect(frontendBuild).toBe(-1);
+    expect(frontendBuild).toBeGreaterThan(-1);
     expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
   });
 
@@ -455,11 +525,13 @@ describe("deploy-agent", () => {
   });
 
   it("корректно работает с --from-step 2 (только frontend шаг)", () => {
-    const parsed = parseArgs(["--from-step", "2", "--to-step", "2"]);
+    const exactReleaseId = `20260818T120000Z-${"1".repeat(12)}`;
+    const parsed = parseArgs(["--from-step", "2", "--to-step", "2", "--release-id", exactReleaseId]);
     const { runtime, calls } = createMockRuntime({
       args: {
         fromStep: parsed.fromStep,
         toStep: parsed.toStep,
+        releaseId: parsed.releaseId,
       },
     });
 
@@ -476,8 +548,56 @@ describe("deploy-agent", () => {
     expect(hadStep2BuildCall).toBe(true);
   });
 
+  it("повторно проверяет exact artifact при release-bound resume шага 1", () => {
+    const exactReleaseId = `20260818T120000Z-${"1".repeat(12)}`;
+    const { runtime, calls, timeline } = createMockRuntime({
+      args: { fromStep: 1, toStep: 1, releaseId: exactReleaseId },
+    });
+
+    runPipeline(runtime);
+
+    expect(timeline).toContain("release:resumed");
+    expect(timeline).not.toContain("release:prepared");
+    expect(calls.some(
+      (call) => call.kind === "local" && call.command === "gh" && call.args.includes("download"),
+    )).toBe(true);
+  });
+
+  it("cleans the verified local image artifact after prepare-only", () => {
+    const { runtime, calls, removedTempDirs } = createMockRuntime({
+      args: { fromStep: 1, toStep: 2, prepareOnly: true },
+    });
+
+    const result = runPipeline(runtime);
+
+    expect(result).toEqual([
+      { step: "prepare", result: { releaseId: `20260818T120000Z-${"1".repeat(12)}`, status: "prepared" } },
+    ]);
+    expect(removedTempDirs).toEqual(["/tmp/gantt-backend-image-test"]);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load"))).toBe(true);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("git pull"))).toBe(false);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("up -d --no-build"))).toBe(false);
+  });
+
+  it("attempts automatic recovery when final authoritative verification fails", () => {
+    const { runtime, timeline, logs } = createMockRuntime();
+    runtime.releaseController.finalize = () => {
+      timeline.push("release:finalize-failed");
+      throw new Error("authoritative read-back failed");
+    };
+
+    expect(() => runPipeline(runtime)).toThrow(/authoritative read-back failed/i);
+    expect(timeline).toContain("release:recovered");
+    expect(logs.some((line) => line.includes("FAILED_STEP=finalize"))).toBe(true);
+    expect(logs.some((line) => line.includes("npm run deploy:status"))).toBe(true);
+  });
+
   it("не принимает --from-step 0", () => {
     expect(() => parseArgs(["--from-step", "0", "--to-step", "2"])).toThrowError();
+  });
+
+  it("не возобновляет deploy после первого шага без exact release id", () => {
+    expect(() => parseArgs(["--from-step", "2", "--to-step", "2"])).toThrow(/release-id/i);
   });
 
   it("использует текущий canonical ssh key path по умолчанию", () => {
@@ -507,6 +627,8 @@ describe("deploy-agent", () => {
       DEPLOY_BACKEND_ROOT: "/opt/backend",
       DEPLOY_BACKEND_SUBDIR: "service",
       DEPLOY_FRONTEND_ROOT: "/opt/frontend",
+      DEPLOY_FRONTEND_RELEASES_ROOT: "/opt/releases/frontend",
+      DEPLOY_ROLLBACK_ROOT: "/opt/rollback",
       DEPLOY_SERVER_GIT_SSH_COMMAND: "ssh -i ~/.ssh/custom",
       DEPLOY_BACKEND_HEALTH_URL: "http://127.0.0.1:5000/health",
       DEPLOY_FRONTEND_HEALTH_URL: "https://example.com/gant/",
@@ -521,6 +643,8 @@ describe("deploy-agent", () => {
     expect(config.backendRoot).toBe("/opt/backend");
     expect(config.backendSubdir).toBe("service");
     expect(config.frontendRoot).toBe("/opt/frontend");
+    expect(config.frontendReleasesRoot).toBe("/opt/releases/frontend");
+    expect(config.rollbackRoot).toBe("/opt/rollback");
     expect(config.serverGitSshCommand).toBe("ssh -i ~/.ssh/custom");
     expect(config.backendHealthUrl).toBe("http://127.0.0.1:5000/health");
     expect(config.frontendHealthUrl).toBe("https://example.com/gant/");
@@ -571,6 +695,7 @@ describe("deploy-agent", () => {
     });
 
     expect(() => runPipeline(runtime)).toThrow(/server checkout/i);
-    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load --input"))).toBe(false);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load --input"))).toBe(true);
+    expect(calls.some((call) => call.kind === "remote" && call.command.includes("up -d --no-build"))).toBe(false);
   });
 });

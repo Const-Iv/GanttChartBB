@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   allocateLocalPort,
+  buildPlaywrightRunEnv,
   buildRunnerEnv,
   cleanupQaNextArtifacts,
   cleanupIsolatedDb,
@@ -79,6 +80,7 @@ describe("qa-e2e-isolated helpers", () => {
       "tests/e2e/design-polish.spec.ts",
       "tests/e2e/pr-smoke.spec.ts",
       "tests/e2e/saved-state-performance.spec.ts",
+      "tests/e2e/project-open-performance.spec.ts",
       "tests/e2e/project-crud-status.spec.ts",
     ]);
     expect(resolveSpecFiles("nightly")).toEqual([
@@ -92,7 +94,7 @@ describe("qa-e2e-isolated helpers", () => {
     ]);
   });
 
-  it("runs the saved-state performance oracle separately with one worker", () => {
+  it("runs performance oracles separately with one worker", () => {
     const runs = resolvePlaywrightRuns({
       mode: "smoke",
       specFiles: resolveSpecFiles("smoke"),
@@ -110,6 +112,10 @@ describe("qa-e2e-isolated helpers", () => {
       },
       {
         specFiles: ["tests/e2e/saved-state-performance.spec.ts"],
+        workers: 1,
+      },
+      {
+        specFiles: ["tests/e2e/project-open-performance.spec.ts"],
         workers: 1,
       },
     ]);
@@ -167,6 +173,78 @@ describe("qa-e2e-isolated helpers", () => {
     expect(env.QA_AUTH_PASSWORD).toBeTruthy();
   });
 
+  it("forces a production frontend for the project-open performance oracle", () => {
+    const env = buildPlaywrightRunEnv({
+      options: {
+        mode: "smoke",
+        baseUrl: "http://127.0.0.1:3101",
+      },
+      run: {
+        specFiles: ["tests/e2e/project-open-performance.spec.ts"],
+        workers: 1,
+      },
+      dbPath: "/tmp/qa-db.sqlite",
+      runtime: {
+        baseUrl: "http://127.0.0.1:3101",
+        backendOrigin: "http://127.0.0.1:4101",
+        frontendPort: 3101,
+        backendPort: 4101,
+      },
+      qaDistKey: "smoke-1785508649620-56671",
+      parentEnv: {},
+    });
+
+    expect(env.QA_E2E_FRONTEND_MODE).toBe("production");
+  });
+
+  it("forces a production frontend for the saved-state performance oracle", () => {
+    const env = buildPlaywrightRunEnv({
+      options: {
+        mode: "smoke",
+        baseUrl: "http://127.0.0.1:3101",
+      },
+      run: {
+        specFiles: ["tests/e2e/saved-state-performance.spec.ts"],
+        workers: 1,
+      },
+      dbPath: "/tmp/qa-db.sqlite",
+      runtime: {
+        baseUrl: "http://127.0.0.1:3101",
+        backendOrigin: "http://127.0.0.1:4101",
+        frontendPort: 3101,
+        backendPort: 4101,
+      },
+      qaDistKey: "smoke-1785508649620-56671",
+      parentEnv: {},
+    });
+
+    expect(env.QA_E2E_FRONTEND_MODE).toBe("production");
+  });
+
+  it("keeps regular smoke runs in their configured frontend mode", () => {
+    const env = buildPlaywrightRunEnv({
+      options: {
+        mode: "smoke",
+        baseUrl: "http://127.0.0.1:3101",
+      },
+      run: {
+        specFiles: ["tests/e2e/pr-smoke.spec.ts"],
+        workers: null,
+      },
+      dbPath: "/tmp/qa-db.sqlite",
+      runtime: {
+        baseUrl: "http://127.0.0.1:3101",
+        backendOrigin: "http://127.0.0.1:4101",
+        frontendPort: 3101,
+        backendPort: 4101,
+      },
+      qaDistKey: "smoke-1785508649620-56671",
+      parentEnv: {},
+    });
+
+    expect(env.QA_E2E_FRONTEND_MODE).toBeUndefined();
+  });
+
   it("builds prod mode env without isolated DB path", () => {
     const env = buildRunnerEnv({
       mode: "prod",
@@ -194,7 +272,7 @@ describe("qa-e2e-isolated helpers", () => {
     expect(singlePort).toBeGreaterThan(0);
     expect(runtime.frontendPort).toBeGreaterThan(0);
     expect(runtime.backendPort).toBeGreaterThan(0);
-    expect(runtime.frontendPort).not.toBe(runtime.backendPort);
+    expect(Math.abs(runtime.frontendPort - runtime.backendPort)).toBeGreaterThanOrEqual(10);
     expect(runtime.baseUrl).toBe(`http://127.0.0.1:${runtime.frontendPort}`);
     expect(runtime.backendOrigin).toBe(`http://127.0.0.1:${runtime.backendPort}`);
   });
@@ -253,6 +331,62 @@ describe("qa-e2e-isolated helpers", () => {
 
     try {
       expect(restoreQaGeneratedTsconfig({ repoRoot, qaDistKey, baselineSource })).toBe("restored");
+      expect(fs.readFileSync(configPath, "utf8")).toBe(baselineSource);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("restores tsconfig after multiple isolated Playwright run directories", () => {
+    const repoRoot = fs.mkdtempSync(path.join(process.cwd(), "tmp", "qa-tsconfig-multi-run-test-"));
+    const configPath = path.join(repoRoot, "tsconfig.json");
+    const qaDistKeys = ["smoke-1786002514419-16160-1", "smoke-1786002514419-16160-2"];
+    const baselineSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts"],
+    }, null, 2)}\n`;
+    const generatedSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: [
+        "next-env.d.ts",
+        ...qaDistKeys.flatMap((key) => [
+          `tmp/qa-next-runs/${key}/types/**/*.ts`,
+          `tmp/qa-next-runs/${key}/dev/types/**/*.ts`,
+        ]),
+      ],
+    }, null, 2)}\n`;
+    fs.writeFileSync(configPath, generatedSource, "utf8");
+
+    try {
+      expect(restoreQaGeneratedTsconfig({ repoRoot, qaDistKey: qaDistKeys, baselineSource }))
+        .toBe("restored");
+      expect(fs.readFileSync(configPath, "utf8")).toBe(baselineSource);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("restores tsconfig when a failed isolated run generated only part of its type paths", () => {
+    const repoRoot = fs.mkdtempSync(path.join(process.cwd(), "tmp", "qa-tsconfig-partial-run-test-"));
+    const configPath = path.join(repoRoot, "tsconfig.json");
+    const qaDistKeys = ["smoke-1786002514419-16160-1", "smoke-1786002514419-16160-2"];
+    const baselineSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["next-env.d.ts"],
+    }, null, 2)}\n`;
+    const generatedSource = `${JSON.stringify({
+      compilerOptions: { strict: true },
+      include: [
+        "next-env.d.ts",
+        `tmp/qa-next-runs/${qaDistKeys[0]}/types/**/*.ts`,
+        `tmp/qa-next-runs/${qaDistKeys[0]}/dev/types/**/*.ts`,
+      ],
+    }, null, 2)}\n`;
+    fs.writeFileSync(configPath, generatedSource, "utf8");
+
+    try {
+      expect(restoreQaGeneratedTsconfig({ repoRoot, qaDistKey: qaDistKeys, baselineSource }))
+        .toBe("restored");
       expect(fs.readFileSync(configPath, "utf8")).toBe(baselineSource);
     } finally {
       fs.rmSync(repoRoot, { recursive: true, force: true });
