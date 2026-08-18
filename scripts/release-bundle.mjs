@@ -406,6 +406,11 @@ const hashFileStreaming = (filePath) => {
   return hash.digest("hex");
 };
 
+const compareUtf8Bytes = (left, right) => Buffer.compare(
+  Buffer.from(left, "utf8"),
+  Buffer.from(right, "utf8"),
+);
+
 const buildFrontendTreeManifest = (rootPath) => {
   const resolvedRoot = path.resolve(rootPath);
   const rootStat = fs.lstatSync(resolvedRoot);
@@ -437,6 +442,7 @@ const buildFrontendTreeManifest = (rootPath) => {
     }
   };
   visit(resolvedRoot, "");
+  files.sort((left, right) => compareUtf8Bytes(left.path, right.path));
   const treeSha256 = sha256Value(files);
   return { schemaVersion: "gantt-bb-frontend-tree/v1", files, treeSha256 };
 };
@@ -813,6 +819,7 @@ export {
   buildFrontendTreeManifest,
   buildRetentionPlan,
   canonicalJson,
+  compareUtf8Bytes,
   createReleaseId,
   createRollbackConfirmation,
   createRetentionConfirmation,
