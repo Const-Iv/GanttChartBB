@@ -1195,6 +1195,24 @@ Template:
 
 Entries:
 
+- 2026-08-18
+  - Task: Make Time Doctor target candidates unambiguous and fail closed on live target drift.
+  - Decision: Replaced only the target picker with a grouped accessible passport listbox, kept canonical project-wide matching intact, and added snapshot-passport versus live-target validation with a surgical candidate refresh.
+  - Impact: PM может различить одинаковые задачи по epic, исполнителю, датам и статусу; изменённая или удалённая цель блокирует apply, а refresh сохраняет CSV и несвязанные решения без автоматического перевыбора.
+  - Follow-up: Отдельно расследовать baseline saved-state browser restore hash drift по CPM/reporting periods; не смешивать его с Time Doctor import math или candidate refresh.
+
+- 2026-08-18
+  - Task: Сделать preview и сохранение импорта Time Doctor наблюдаемыми и правдивыми для каждой исходной строки.
+  - Decision: Source-row decisions/receipts сохранены 1:1, effect summary показывает incoming/current/result/delta, progress forecast использует canonical rollup, а ставки нормализуются до одной записи сотрудника на календарный день до persistence; canonical-schedule diagnostics теперь проверяет только актуальный завершённый расчёт.
+  - Impact: Isolated browser apply/reload подтверждает 28/28 receipts и exact seconds parity, legacy rate roundtrip сохраняет одну дневную ставку, ложный `mismatchCount: 18` исчез без отключения диагностики реальных schedule defects.
+  - Follow-up: Реальный canonical mismatch должен оставаться dev-warning с reason/task samples; production/shared SQLite и пользовательские данные не затрагивались.
+
+- 2026-08-18
+  - Task: Устранить `ENOBUFS` в merge forecast finish-конвейера на больших конфликтующих файлах.
+  - Decision: `worktree-doc-conflicts` теперь читает содержимое только для content-based `tsconfig.json`; прочие code conflicts остаются блокирующими без `git show` blob.
+  - Impact: Finish preflight сохраняет fail-closed семантику и больше не зависит от размера обычного конфликтующего файла.
+  - Follow-up: Если появится новый auto-resolvable content policy, добавлять его только явным allowlist-путём с отдельным size-aware regression guard.
+
 - 2026-08-07
   - Task: Restore QA Nightly after `GHSA-5p4m-2wfm-xmqj` flagged transitive `js-yaml@4.3.0`.
   - Decision: Updated only the root lock resolution to semver-compatible `js-yaml@4.3.1`; kept dependency manifests, product code and fail-closed security policy unchanged.

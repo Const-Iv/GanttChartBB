@@ -5,7 +5,9 @@ import {
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
+  buildTimeDoctorTargetDriftMap,
   buildTimeDoctorMaterializationPlan,
+  buildTimeDoctorNewTargetAggregates,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
@@ -15,6 +17,7 @@ import {
   getNextTimeDoctorImportStep,
   hasBlockingTimeDoctorReviewDecisions,
   recomputeTimeDoctorDecisionForResource,
+  refreshTimeDoctorTargetCandidates,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
 } from "@/lib/import/timeDoctorImportPlanner";
@@ -264,7 +267,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions[0].totalHours).toBeCloseTo(0.1131, 4);
   });
 
-  it("не теряет секунды при суммировании нескольких Time Doctor строк за день", () => {
+  it("сохраняет каждую Time Doctor строку отдельным решением без потери секунд", () => {
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv([
         [PROJECT_NAME, "Daily", "Наталья Лаврик", "4/27/26", "0:02:22"],
@@ -280,9 +283,126 @@ describe("timeDoctorImportPlanner", () => {
       getMappedGroupName: () => null,
     });
 
-    expect(preview.decisions).toHaveLength(1);
-    expect(preview.decisions[0].incomingDaily["2026-04-27"]).toBeCloseTo(473 / 3600, 6);
-    expect(preview.decisions[0].totalHours).toBeCloseTo(473 / 3600, 6);
+    expect(preview.decisions).toHaveLength(2);
+    expect(preview.decisions.map(decision => decision.sourceRows?.[0]?.rowNumber)).toEqual([2, 3]);
+    expect(preview.decisions.map(decision => decision.totalHours)).toEqual([
+      142 / 3600,
+      331 / 3600,
+    ]);
+
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview,
+      resources: [createResource({ id: "r-1", hourlyRate: 100 })],
+      resourceRates: [],
+    });
+    expect(summary.incomingHours).toBeCloseTo(473 / 3600, 4);
+    expect(summary.totalHours).toBeCloseTo(473 / 3600, 4);
+  });
+
+  it.each([
+    { policy: "sum" as const, expectedHours: 4 },
+    { policy: "replace" as const, expectedHours: 2 },
+  ])("агрегирует строки одной цели и дня без потери часов при $policy", ({ policy, expectedHours }) => {
+    const tasks = [createTask({
+      id: "t-daily",
+      name: "Проверка ТЗ",
+      startDate: new Date("2026-04-27T00:00:00.000Z"),
+      assignedResources: ["r-1"],
+    })];
+    const resources = [createResource({ id: "r-1", hourlyRate: 100 })];
+    const assignments = [createAssignment({
+      taskId: "t-daily",
+      resourceId: "r-1",
+      actualHours: 2,
+      actualDaily: { "2026-04-27": 2 },
+    })];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "4/27/26", "1:00"],
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "4/27/26", "1:00"],
+      ]),
+      fileName: "td-same-day.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 27.04.2026",
+      getMappedGroupName: () => null,
+    });
+    const resolvedPreview = {
+      ...preview,
+      decisions: preview.decisions.map(decision => ({ ...decision, include: true, collisionPolicy: policy })),
+    };
+
+    const plan = buildTimeDoctorMaterializationPlan(resolvedPreview);
+    const assessments = buildTimeDoctorDecisionAssessments({ preview: resolvedPreview });
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview: resolvedPreview,
+      resources,
+      resourceRates: [],
+    });
+
+    expect(plan.decisions).toHaveLength(2);
+    expect(assessments.get(preview.decisions[1].id)?.hasBlockingCollisionPolicy).toBe(false);
+    expect(summary.resultingHours).toBe(expectedHours);
+    expect(summary.totalHours).toBe(expectedHours - 2);
+    expect(summary.decisionEffects.map(effect => effect.applied)).toEqual([true, true]);
+  });
+
+  it("разделяет материализацию строк, которым выбрали разные новые цели", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "4/27/26", "1:00"],
+        [PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "4/28/26", "1:30"],
+      ]),
+      fileName: "td-targets.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 27.04.2026",
+      getMappedGroupName: () => null,
+    });
+    const distinctPreview = {
+      ...preview,
+      decisions: preview.decisions.map((decision, index) => ({
+        ...decision,
+        createNewTaskConfirmed: true,
+        newTaskName: index === 0 ? "Daily A" : "Daily B",
+      })),
+    };
+
+    expect(buildTimeDoctorNewTargetAggregates(distinctPreview).size).toBe(2);
+  });
+
+  it("сохраняет 28 исходных строк как 28 наблюдаемых действий в source order", () => {
+    const rows = Array.from({ length: 28 }, (_, index) => [
+      PROJECT_NAME,
+      "Повторяющаяся задача",
+      "Наталья Лаврик",
+      `2026-04-${String(index + 1).padStart(2, "0")}`,
+      "0:15",
+    ] as [string, string, string, string, string]);
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv(rows),
+      fileName: "td-28-rows.csv",
+      sourceHash: "fixture-28",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(28);
+    expect(preview.decisions.map(decision => decision.sourceRows?.[0]?.rowNumber)).toEqual(
+      Array.from({ length: 28 }, (_, index) => index + 2)
+    );
+    expect(new Set(preview.decisions.map(decision => decision.sourceRows?.[0]?.sourceRowId)).size).toBe(28);
   });
 
   it("нормализует TD-title и автосклеивает legacy target по canonical rule key", () => {
@@ -1957,7 +2077,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(completed[0].actualHoursBefore).toBe(2);
   });
 
-  it("блокирует подтверждение, если конфликт появляется после применения предыдущих include-решений", () => {
+  it("не считает строки текущего файла внутренним конфликтом одной цели и дня", () => {
     const task = createTask({
       id: "t-seq",
       name: "Проверка ТЗ",
@@ -2024,11 +2144,14 @@ describe("timeDoctorImportPlanner", () => {
       tasksSnapshot: [task],
       assignmentsSnapshot: [createAssignment({ taskId: "t-seq", resourceId: "r-1", actualHours: 0, actualDaily: {} })],
       groupsSnapshot: [baseGroup],
+      resourcesSnapshot: [createResource({ id: "r-1" })],
+      taskPassportsSnapshot: {},
     };
 
     const assessments = buildTimeDoctorDecisionAssessments({ preview });
     expect(assessments.get("d-1")?.hasBlockingCollisionPolicy).toBe(false);
-    expect(assessments.get("d-2")?.hasBlockingCollisionPolicy).toBe(true);
+    expect(assessments.get("d-2")?.hasBlockingCollisionPolicy).toBe(false);
+    expect(assessments.get("d-2")?.mergedDaily["2026-03-02"]).toBe(3);
   });
 
   it("не отбрасывает следующие строки, если задача стала done внутри этого же импорта", () => {
@@ -2199,6 +2322,8 @@ describe("timeDoctorImportPlanner", () => {
         }),
       ],
       groupsSnapshot: [baseGroup],
+      resourcesSnapshot: [createResource({ id: "r-1" })],
+      taskPassportsSnapshot: {},
     };
 
     const completed = deriveTimeDoctorCompletedConflicts(
@@ -2286,6 +2411,260 @@ describe("timeDoctorImportPlanner", () => {
       preview,
     });
     expect(persistedSelectionResults.map(candidate => candidate.id)).toContain("t-bb6");
+  });
+
+  it("добавляет к одинаковым кандидатам паспорт с group, epic, assignee, dates, status и причиной совпадения", () => {
+    const epicA = createTask({
+      id: "epic-a",
+      name: "Epic A",
+      isParent: true,
+      assignedResources: [],
+    });
+    const epicB = createTask({
+      id: "epic-b",
+      name: "Epic B",
+      isParent: true,
+      order: 1,
+      assignedResources: [],
+    });
+    const first = createTask({
+      id: "same-a",
+      name: "Админ",
+      parentId: epicA.id,
+      assignedResources: ["r-1"],
+      startDate: new Date("2026-03-02T00:00:00.000Z"),
+      duration: 2,
+    });
+    const second = createTask({
+      id: "same-b",
+      name: "Админ",
+      parentId: epicB.id,
+      assignedResources: ["r-2"],
+      startDate: new Date("2026-03-09T00:00:00.000Z"),
+      duration: 1,
+      status: "in-progress",
+    });
+    const resources = [
+      createResource({ id: "r-1", firstName: "Наталья", lastName: "Лаврик" }),
+      createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Админ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-passport.csv",
+      tasks: [epicA, epicB, first, second],
+      assignments: [
+        createAssignment({ taskId: first.id, resourceId: "r-1" }),
+        createAssignment({ taskId: second.id, resourceId: "r-2" }),
+      ],
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const candidates = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "Админ",
+      preview,
+    });
+
+    expect(candidates.find(candidate => candidate.id === first.id)).toMatchObject({
+      scope: "resource",
+      matchEvidence: "literal",
+      passport: {
+        taskId: first.id,
+        taskName: "Админ",
+        groupName: "Курс 1",
+        epicId: epicA.id,
+        epicName: "Epic A",
+        assigneeIds: ["r-1"],
+        assigneeNames: ["Наталья Лаврик"],
+        startDateKey: "2026-03-02",
+        endDateKey: "2026-03-03",
+        status: "todo",
+      },
+    });
+    expect(candidates.find(candidate => candidate.id === second.id)).toMatchObject({
+      scope: "project",
+      matchEvidence: "literal",
+      passport: {
+        epicId: epicB.id,
+        epicName: "Epic B",
+        assigneeIds: ["r-2"],
+        assigneeNames: ["Ирина Иванова"],
+        startDateKey: "2026-03-09",
+        endDateKey: "2026-03-09",
+        status: "in-progress",
+      },
+    });
+  });
+
+  it("определяет changed и missing live target по snapshot-паспорту", () => {
+    const epic = createTask({ id: "epic-live", name: "Epic Live", isParent: true, assignedResources: [] });
+    const target = createTask({
+      id: "target-live",
+      name: "Админ",
+      parentId: epic.id,
+      startDate: new Date("2026-03-06T00:00:00.000Z"),
+      duration: 3,
+    });
+    const resource = createResource({ id: "r-1" });
+    const assignments = [createAssignment({ taskId: target.id, resourceId: resource.id })];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Админ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-live-drift.csv",
+      tasks: [epic, target],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview,
+        tasks: [epic, target],
+        assignments,
+        groups: [baseGroup],
+        resources: [resource],
+      }).size
+    ).toBe(0);
+
+    const changed = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: [epic, { ...target, status: "done" }],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+    }).get(preview.decisions[0].id);
+    expect(changed).toMatchObject({ kind: "changed", targetTaskId: target.id });
+    expect(changed?.changedFields).toContain("status");
+
+    const changedWorkingDates = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: [
+        epic,
+        {
+          ...target,
+          breakDates: ["2026-03-09"],
+          manualWorkingDates: ["2026-03-07"],
+        },
+      ],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+    }).get(preview.decisions[0].id);
+    expect(changedWorkingDates?.changedFields).toContain("workingDateKeys");
+
+    const changedActual = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: [epic, target],
+      assignments: [{ ...assignments[0], actualHours: 2, actualDaily: { "2026-03-02": 2 } }],
+      groups: [baseGroup],
+      resources: [resource],
+    }).get(preview.decisions[0].id);
+    expect(changedActual?.changedFields).toContain("assignmentActualFingerprints");
+
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview,
+        tasks: [epic],
+        assignments: [],
+        groups: [baseGroup],
+        resources: [resource],
+      }).get(preview.decisions[0].id)
+    ).toMatchObject({ kind: "missing", targetTaskId: target.id });
+
+    const invalidSnapshot = {
+      ...preview,
+      taskPassportsSnapshot: {},
+    };
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview: invalidSnapshot,
+        tasks: [epic, target],
+        assignments,
+        groups: [baseGroup],
+        resources: [resource],
+      }).get(preview.decisions[0].id)
+    ).toMatchObject({ kind: "invalid-snapshot", expectedPassport: null });
+  });
+
+  it("refresh сбрасывает только stale target и сохраняет CSV и остальные ручные решения", () => {
+    const firstTarget = createTask({ id: "target-first", name: "Первая", assignedResources: ["r-1"] });
+    const secondTarget = createTask({ id: "target-second", name: "Вторая", assignedResources: ["r-1"], order: 1 });
+    const resource = createResource({ id: "r-1" });
+    const assignments = [
+      createAssignment({ taskId: firstTarget.id, resourceId: resource.id }),
+      createAssignment({ taskId: secondTarget.id, resourceId: resource.id }),
+    ];
+    const built = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Первая", "Наталья Лаврик", "2026-03-02", "1:00"],
+        [PROJECT_NAME, "Вторая", "Наталья Лаврик", "2026-03-03", "2:00"],
+      ]),
+      fileName: "td-refresh.csv",
+      tasks: [firstTarget, secondTarget],
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const firstDecision = built.decisions.find(decision => decision.selectedTargetTaskId === firstTarget.id)!;
+    const secondDecision = built.decisions.find(decision => decision.selectedTargetTaskId === secondTarget.id)!;
+    const preview = {
+      ...built,
+      decisions: built.decisions.map(decision =>
+        decision.id === firstDecision.id
+          ? { ...decision, include: false, newTaskName: "Сохранённое имя", completionAction: "mark-done" as const }
+          : decision.id === secondDecision.id
+            ? { ...decision, collisionPolicy: "sum" as const }
+            : decision
+      ),
+    };
+    const liveTasks = [{ ...firstTarget, status: "done" as const }, secondTarget];
+    const staleDecisionIds = new Set(
+      buildTimeDoctorTargetDriftMap({
+        preview,
+        tasks: liveTasks,
+        assignments,
+        groups: [baseGroup],
+        resources: [resource],
+      }).keys()
+    );
+
+    const refreshed = refreshTimeDoctorTargetCandidates({
+      preview,
+      tasks: liveTasks,
+      assignments,
+      groups: [baseGroup],
+      resources: [resource],
+      staleDecisionIds,
+    });
+    const refreshedFirst = refreshed.decisions.find(decision => decision.id === firstDecision.id)!;
+    const refreshedSecond = refreshed.decisions.find(decision => decision.id === secondDecision.id)!;
+
+    expect(refreshed.rawCsvText).toBe(preview.rawCsvText);
+    expect(refreshed.fileName).toBe(preview.fileName);
+    expect(refreshed.administrativeWorkloadFactsSnapshot).toBe(preview.administrativeWorkloadFactsSnapshot);
+    expect(refreshedFirst).toMatchObject({
+      include: false,
+      newTaskName: "Сохранённое имя",
+      completionAction: "mark-done",
+      selectedTargetTaskId: null,
+      createNewTaskConfirmed: false,
+      collisionPolicy: null,
+    });
+    expect(refreshedFirst.targetCandidates.map(candidate => candidate.id)).toContain(firstTarget.id);
+    expect(refreshedSecond).toMatchObject({
+      selectedTargetTaskId: secondTarget.id,
+      collisionPolicy: "sum",
+    });
   });
 
   it("показывает project-wide точный target после временного выбора создания новой задачи", () => {
@@ -2788,7 +3167,7 @@ describe("timeDoctorImportPlanner", () => {
     expect(summary.totalHours).toBe(2);
     expect(summary.totalAmount).toBe(300);
     expect(summary.employeeCount).toBe(1);
-    expect(summary.rows).toEqual([
+    expect(summary.rows).toMatchObject([
       {
         resourceId: "r-1",
         resourceName: "Наталья Лаврик",
@@ -2796,6 +3175,108 @@ describe("timeDoctorImportPlanner", () => {
         amount: 300,
       },
     ]);
+  });
+
+  it.each([
+    {
+      policy: "sum" as const,
+      resultingHours: 2.5,
+      deltaHours: 0.5,
+      resultingAmount: 250,
+      deltaAmount: 50,
+    },
+    {
+      policy: "replace" as const,
+      resultingHours: 0.5,
+      deltaHours: -1.5,
+      resultingAmount: 50,
+      deltaAmount: -150,
+    },
+  ])("разделяет входящее, текущее, итог и чистую дельту для $policy", ({
+    policy,
+    resultingHours,
+    deltaHours,
+    resultingAmount,
+    deltaAmount,
+  }) => {
+    const tasks = [createTask({ id: "t-1", name: "Проверка ТЗ", assignedResources: ["r-1"] })];
+    const resources = [createResource({ id: "r-1", hourlyRate: 100 })];
+    const assignments = [createAssignment({
+      taskId: "t-1",
+      resourceId: "r-1",
+      actualHours: 2,
+      actualDaily: { "2026-03-02": 2 },
+    })];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "0:30"]]),
+      fileName: "td-conflict.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.2026",
+      getMappedGroupName: () => null,
+    });
+    const resolvedPreview = {
+      ...preview,
+      decisions: preview.decisions.map(decision => ({ ...decision, include: true, collisionPolicy: policy })),
+    };
+
+    const summary = buildTimeDoctorImportEffectSummary({
+      preview: resolvedPreview,
+      resources,
+      resourceRates: [],
+    });
+
+    expect(summary).toMatchObject({
+      incomingHours: 0.5,
+      incomingAmount: 50,
+      existingHours: 2,
+      existingAmount: 200,
+      resultingHours,
+      resultingAmount,
+      totalHours: deltaHours,
+      totalAmount: deltaAmount,
+    });
+    expect(summary.decisionEffects).toHaveLength(1);
+    expect(summary.decisionEffects[0]).toMatchObject({
+      rowNumber: 2,
+      incomingHours: 0.5,
+      existingHours: 2,
+      resultingHours,
+      deltaHours,
+      incomingAmount: 50,
+      existingAmount: 200,
+      resultingAmount,
+      deltaAmount,
+    });
+  });
+
+  it("не подменяет показатель «В файле» только применяемыми строками", () => {
+    const resources = [createResource({ id: "r-1", hourlyRate: 100 })];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "Задача 1", "Наталья Лаврик", "2026-03-02", "1:00"],
+        [PROJECT_NAME, "Задача 2", "Наталья Лаврик", "2026-03-03", "2:00"],
+      ]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 03.03.2026",
+      getMappedGroupName: () => null,
+    });
+    preview.decisions[1] = { ...preview.decisions[1], include: false };
+
+    const summary = buildTimeDoctorImportEffectSummary({ preview, resources, resourceRates: [] });
+
+    expect(summary.incomingHours).toBe(3);
+    expect(summary.incomingAmount).toBe(300);
+    expect(summary.totalHours).toBe(1);
+    expect(summary.totalAmount).toBe(100);
   });
 
   it("сохраняет legacy actualHours без дат при добавлении Time Doctor actualDaily", () => {
@@ -2902,8 +3383,10 @@ describe("timeDoctorImportPlanner", () => {
 
     expect(summary.totalHours).toBe(0);
     expect(summary.totalAmount).toBe(0);
-    expect(summary.employeeCount).toBe(0);
-    expect(summary.rows).toHaveLength(0);
+    expect(summary.incomingHours).toBe(2);
+    expect(summary.incomingAmount).toBe(200);
+    expect(summary.employeeCount).toBe(1);
+    expect(summary.rows).toMatchObject([{ hours: 0, amount: 0, incomingHours: 2, incomingAmount: 200 }]);
   });
 
   it("не материализует сотрудника из выключенной строки другого проекта", () => {
@@ -2987,7 +3470,7 @@ describe("timeDoctorImportPlanner", () => {
 
     expect(summary.totalHours).toBe(1.5);
     expect(summary.totalAmount).toBe(300);
-    expect(summary.rows).toEqual([
+    expect(summary.rows).toMatchObject([
       {
         resourceId: "matched-resource",
         resourceName: "Елена Смирнова",

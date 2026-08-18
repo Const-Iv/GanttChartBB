@@ -294,7 +294,7 @@ describe("api method fallback", () => {
 
     const result = await restoreProjectWorkspace({ version: 2, state: {} }, "project-7");
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, rateNormalizations: [] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

@@ -246,7 +246,7 @@ import {
 } from "@/lib/calculation/projectCalculation";
 import { resolveProjectDataFreshness } from "@/lib/calculation/projectDataFreshness";
 import {
-  isTaskCanonicalScheduleConsistent,
+  buildTaskCanonicalScheduleDiagnostics,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
 import {
@@ -282,6 +282,11 @@ import {
 } from "@/lib/projectPlanningPolicy";
 import ProjectsList from "@/app/_components/ProjectsList";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
+import TimeDoctorTargetCandidatePicker from "@/app/_components/TimeDoctorTargetCandidatePicker";
+import TimeDoctorImportDecisionTable, {
+  type TimeDoctorImportDecisionTableRow,
+} from "@/app/_components/TimeDoctorImportDecisionTable";
+import TimeDoctorProgressForecastPanel from "@/app/_components/TimeDoctorProgressForecastPanel";
 import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
 import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
@@ -540,15 +545,20 @@ import {
   buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
   buildTimeDoctorMaterializationPlan,
+  buildTimeDoctorTargetDriftMap,
+  buildTimeDoctorNewTargetAggregates,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
   getBlockingTimeDoctorReviewDecisionIds,
   getNextTimeDoctorImportStep,
+  getTimeDoctorDecisionBatchKey,
+  getTimeDoctorEffectiveTargetIdentityKey,
   getTimeDoctorNewTaskNameError,
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
   recomputeTimeDoctorDecisionForResource,
+  refreshTimeDoctorTargetCandidates,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
   type TimeDoctorCollisionPolicy,
@@ -558,8 +568,11 @@ import {
   type TimeDoctorImportNewResource,
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
+  type TimeDoctorTargetDrift,
 } from "@/lib/import/timeDoctorImportPlanner";
+import { buildTimeDoctorProgressForecast } from "@/lib/import/timeDoctorProgressForecast";
 import { mergePersonIdentityAliases, resolveUniquePersonIdentity } from "@/lib/nameMatch";
+import { findResourceRateDayConflict } from "@/lib/resourceRateDayPolicy";
 import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
@@ -1078,7 +1091,6 @@ const GANTT_FULL_NAME_POPOVER_WIDTH = 360;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
-const TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE = 40;
 const TIME_DOCTOR_BLOCKING_FOOTER_LIMIT = 3;
 const getTimeDoctorYesterdayDate = (timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -2032,6 +2044,7 @@ function ProjectApp() {
   const projectCalculationStateRef = useRef<ProjectCalculationState<ProjectCalculationSnapshot>>(
     createProjectCalculationState<ProjectCalculationSnapshot>()
   );
+  const canonicalScheduleWarningKeyRef = useRef<string | null>(null);
 
   const [newDialogOpen, setNewDialogOpen] = useState(false);
   const [savedStatesEntryPoint, setSavedStatesEntryPoint] = useState<"save" | "load" | null>(null);
@@ -2379,6 +2392,7 @@ function ProjectApp() {
   useEffect(() => {
     const nextState = createProjectCalculationState<ProjectCalculationSnapshot>();
     autoRecalcRevisionRef.current = null;
+    canonicalScheduleWarningKeyRef.current = null;
     projectCalculationStateRef.current = nextState;
     setProjectCalculationState(nextState);
   }, [workspaceLoadKey]);
@@ -2510,19 +2524,10 @@ function ProjectApp() {
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
   const [timeDoctorColumnMappingExpanded, setTimeDoctorColumnMappingExpanded] = useState(false);
   const [timeDoctorEffectSummaryCollapsed, setTimeDoctorEffectSummaryCollapsed] = useState(false);
-  const [timeDoctorReviewVisibleCount, setTimeDoctorReviewVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
-  const [timeDoctorMatchedVisibleCount, setTimeDoctorMatchedVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
-  const [timeDoctorExcludedVisibleCount, setTimeDoctorExcludedVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
-  const [timeDoctorBlockedVisibleCount, setTimeDoctorBlockedVisibleCount] = useState(
-    TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
-  );
   const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
+  const [timeDoctorPinnedTargetDecisionIdSet, setTimeDoctorPinnedTargetDecisionIdSet] = useState<Set<string>>(
+    () => new Set()
+  );
   const deferredTimeDoctorDecisionSearch = useDeferredValue(timeDoctorDecisionSearch);
   const [timeDoctorConflictResolutionByKey, setTimeDoctorConflictResolutionByKey] = useState<
     Record<string, TimeDoctorCompletedResolution>
@@ -2550,6 +2555,7 @@ function ProjectApp() {
   const paymentApplyButtonRef = useRef<HTMLButtonElement | null>(null);
   const resourceSafetyCancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
+  const [resourceRateFormErrorByResourceId, setResourceRateFormErrorByResourceId] = useState<Record<string, string>>({});
   const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{
     resourceId: string;
     targetResourceId: string | null;
@@ -6962,11 +6968,8 @@ function ProjectApp() {
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setPaymentImportPreview(null);
     setPaymentImportShowColumnMapping(false);
     await waitForBrowserPaint();
@@ -6979,6 +6982,7 @@ function ProjectApp() {
       setTimeDoctorImportStep("tasks");
       setTimeDoctorEffectSummaryCollapsed(false);
       setTimeDoctorDecisionSearch({});
+      setTimeDoctorPinnedTargetDecisionIdSet(new Set());
       setTimeDoctorConflictResolutionByKey({});
     } catch (error) {
       console.error("Failed to build Time Doctor import preview", error);
@@ -7178,11 +7182,8 @@ function ProjectApp() {
       setTimeDoctorColumnMappingExpanded(false);
       setTimeDoctorEffectSummaryCollapsed(false);
       setTimeDoctorDecisionSearch({});
+      setTimeDoctorPinnedTargetDecisionIdSet(new Set());
       setTimeDoctorConflictResolutionByKey({});
-      setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-      setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-      setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-      setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
       setPaymentImportPreview(null);
       setPaymentImportShowColumnMapping(false);
       setTimeDoctorImportError(null);
@@ -7211,11 +7212,8 @@ function ProjectApp() {
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorImportError(null);
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
     event.target.value = "";
   };
@@ -7234,12 +7232,9 @@ function ProjectApp() {
       );
     });
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorEffectSummaryCollapsed(false);
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
   };
 
   const updatePaymentColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
@@ -7307,19 +7302,32 @@ function ProjectApp() {
   ) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
+      const changedDecision = prev.decisions.find(decision => decision.id === decisionId) ?? null;
+      const changedBatchKey = changedDecision && Object.prototype.hasOwnProperty.call(updates, "collisionPolicy")
+        ? getTimeDoctorDecisionBatchKey(changedDecision)
+        : null;
       const decisions = prev.decisions.map(decision => {
-        if (decision.id !== decisionId) return decision;
+        const isChangedDecision = decision.id === decisionId;
+        const isSameCollisionBatch = Boolean(
+          changedBatchKey &&
+          Object.prototype.hasOwnProperty.call(updates, "collisionPolicy") &&
+          getTimeDoctorDecisionBatchKey(decision) === changedBatchKey
+        );
+        if (!isChangedDecision && !isSameCollisionBatch) return decision;
+        const scopedUpdates = isChangedDecision
+          ? updates
+          : { collisionPolicy: updates.collisionPolicy };
         const nextDecision: TimeDoctorImportDecisionItem = {
           ...decision,
-          ...updates,
+          ...scopedUpdates,
         };
-        if ("selectedTargetTaskId" in updates || "selectedCatalogTaskTypeId" in updates) {
+        if (isChangedDecision && ("selectedTargetTaskId" in updates || "selectedCatalogTaskTypeId" in updates)) {
           nextDecision.collisionPolicy = null;
           if (updates.selectedTargetTaskId || updates.selectedCatalogTaskTypeId) {
             nextDecision.createNewTaskConfirmed = false;
           }
         }
-        if (updates.createNewTaskConfirmed) {
+        if (isChangedDecision && updates.createNewTaskConfirmed) {
           nextDecision.selectedTargetTaskId = null;
           nextDecision.selectedCatalogTaskTypeId = null;
           nextDecision.collisionPolicy = null;
@@ -7338,6 +7346,37 @@ function ProjectApp() {
         decisions,
       };
     });
+  };
+
+  const refreshTimeDoctorCandidates = () => {
+    if (!timeDoctorPreview) return;
+    const staleDecisionIds = new Set(
+      buildTimeDoctorTargetDriftMap({
+        preview: timeDoctorPreview,
+        tasks: tasksData,
+        assignments,
+        groups,
+        resources,
+      }).keys()
+    );
+    if (staleDecisionIds.size === 0) return;
+    setTimeDoctorPreview(
+      refreshTimeDoctorTargetCandidates({
+        preview: timeDoctorPreview,
+        tasks: tasksData,
+        assignments,
+        groups,
+        resources,
+        staleDecisionIds,
+      })
+    );
+    setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+      const next = new Set(previous);
+      staleDecisionIds.forEach(decisionId => next.delete(decisionId));
+      return next;
+    });
+    setTimeDoctorImportStep("tasks");
+    setProjectImportMutationError(null);
   };
 
   const updateTimeDoctorConflictResolution = (key: string, resolution: TimeDoctorCompletedResolution) => {
@@ -7467,6 +7506,23 @@ function ProjectApp() {
     preview: TimeDoctorImportPreview,
     completedConflicts: TimeDoctorCompletedConflict[] = []
   ) => {
+    const targetDrifts = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: tasksData,
+      assignments,
+      groups,
+      resources,
+    });
+    const staleIncludedTargetCount = preview.decisions.filter(
+      decision => decision.include && targetDrifts.has(decision.id)
+    ).length;
+    if (staleIncludedTargetCount > 0) {
+      setProjectImportMutationError(
+        "Задача была изменена или удалена. Обновите кандидатов перед применением импорта."
+      );
+      setTimeDoctorImportStep("tasks");
+      return;
+    }
     let importAttempt = projectImportApplyAttemptsRef.current.get(preview);
     if (!importAttempt) {
       importAttempt = createProjectImportApplyAttempt("import-time-doctor");
@@ -7564,6 +7620,7 @@ function ProjectApp() {
     const resourceIdMap = new Map<string, string>();
 
     const materializationPlan = buildTimeDoctorMaterializationPlan(preview);
+    const newTargetAggregates = buildTimeDoctorNewTargetAggregates(preview);
     materializationPlan.newResources.forEach((resource, index) => {
       if (resource.matchedResourceId) {
         resourceIdMap.set(resource.id, resource.matchedResourceId);
@@ -7717,26 +7774,36 @@ function ProjectApp() {
 
     const explicitLifecycleTaskIds = new Set<string>();
     const preserveNullActualFinishTaskIds = new Set<string>();
+    const createdTaskIdByTargetIdentity = new Map<string, string>();
+    const appliedBatchDateKeys = new Set<string>();
 
     materializationPlan.decisions
       .forEach(decision => {
         const resolvedResourceId = resourceIdMap.get(decision.resourceId) || decision.resourceId;
+        const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision);
+        const batchKey = getTimeDoctorDecisionBatchKey(decision, resolvedResourceId);
+        const isBatchContinuation = appliedBatchDateKeys.has(batchKey);
+        const previouslyCreatedTaskId = createdTaskIdByTargetIdentity.get(targetIdentityKey) ?? null;
         const selectedTargetTaskId =
           decision.selectedTargetTaskId && tasksByIdNext.has(decision.selectedTargetTaskId)
             ? decision.selectedTargetTaskId
+            : previouslyCreatedTaskId && tasksByIdNext.has(previouslyCreatedTaskId)
+              ? previouslyCreatedTaskId
             : null;
         const assessment = assessTimeDoctorDecision(
           {
             ...decision,
             resourceId: resolvedResourceId,
             selectedTargetTaskId,
+            collisionPolicy: isBatchContinuation ? "sum" : decision.collisionPolicy,
           },
           {
             tasksSnapshot: Array.from(tasksByIdNext.values()),
             assignmentsSnapshot: Array.from(assignmentByKey.values()),
             administrativeWorkloadFactsSnapshot: administrativeWorkloadFactsNext,
             groupsSnapshot: groupsNext,
-          }
+          },
+          { batchContinuation: isBatchContinuation },
         );
 
         if (assessment.hasBlockingCollisionPolicy) return;
@@ -7765,7 +7832,8 @@ function ProjectApp() {
 
         if (!assessment.targetTask) {
           if (!decision.createNewTaskConfirmed && !decision.selectedCatalogTaskTypeId) return;
-          const dateKeys = Object.keys(assessment.mergedDaily).sort();
+          const newTargetAggregate = newTargetAggregates.get(targetIdentityKey) ?? null;
+          const dateKeys = newTargetAggregate?.dateKeys ?? Object.keys(assessment.mergedDaily).sort();
           if (dateKeys.length === 0) return;
           const schedule = buildTaskScheduleFromDates(dateKeys, { respectWorkingDays: false });
           const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeys);
@@ -7807,7 +7875,11 @@ function ProjectApp() {
             order: baseOrder,
             taskTypeId,
             workUnits,
-            work: taskTypeId ? undefined : totalHours > 0 ? totalHours : undefined,
+            work: taskTypeId
+              ? undefined
+              : (newTargetAggregate?.plannedHours ?? totalHours) > 0
+                ? newTargetAggregate?.plannedHours ?? totalHours
+                : undefined,
             assignedResources: [resolvedResourceId],
             constraintType: "ASAP",
             constraintDate: new Date(schedule.startDate),
@@ -7819,6 +7891,7 @@ function ProjectApp() {
           };
           tasksNext.push(newTask);
           tasksByIdNext.set(newTask.id, newTask);
+          createdTaskIdByTargetIdentity.set(targetIdentityKey, newTask.id);
           explicitLifecycleTaskIds.add(newTask.id);
           upsertAssignment({
             taskId: newTask.id,
@@ -7832,6 +7905,7 @@ function ProjectApp() {
               decision.collisionPolicy,
             ),
           });
+          appliedBatchDateKeys.add(batchKey);
           return;
         }
 
@@ -7865,6 +7939,7 @@ function ProjectApp() {
             decision.collisionPolicy,
           ),
         });
+        appliedBatchDateKeys.add(batchKey);
 
         const assignedResources = new Set(targetTask.assignedResources || []);
         assignedResources.add(resolvedResourceId);
@@ -8090,12 +8165,14 @@ function ProjectApp() {
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
   };
 
   const confirmTimeDoctorTasks = () => {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
+    if (timeDoctorHasStaleTargets) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
@@ -8119,6 +8196,7 @@ function ProjectApp() {
   const confirmTimeDoctorStaff = () => {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
+    if (timeDoctorHasStaleTargets) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
@@ -8141,6 +8219,10 @@ function ProjectApp() {
 
   const confirmTimeDoctorResolve = () => {
     if (!timeDoctorPreview) return;
+    if (timeDoctorHasStaleTargets) {
+      setTimeDoctorImportStep("tasks");
+      return;
+    }
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
@@ -8165,11 +8247,8 @@ function ProjectApp() {
     setTimeDoctorImportStep("tasks");
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
-    setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
-    setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
   };
 
@@ -9409,17 +9488,43 @@ function ProjectApp() {
   }, [isStateReady, projectCalculationState.inputRevision, runProjectCalculation]);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === "production") return;
-    const mismatchCount = tasks.reduce(
-      (count, task) => (task.isParent || isTaskCanonicalScheduleConsistent(task) ? count : count + 1),
-      0
-    );
-    if (mismatchCount > 0) {
-      console.warn("[canonical-schedule] Обнаружены несогласованные задачи после синхронизации", {
-        mismatchCount,
-      });
+    if (
+      process.env.NODE_ENV === "production" ||
+      !isStateReady ||
+      !isCalculationCurrent ||
+      !calculationSnapshot
+    ) {
+      return;
     }
-  }, [tasks]);
+
+    const diagnostics = buildTaskCanonicalScheduleDiagnostics(
+      calculationSnapshot.schedule.scheduledTasks
+    );
+    if (diagnostics.mismatchCount === 0) {
+      canonicalScheduleWarningKeyRef.current = null;
+      return;
+    }
+
+    const calculationRevision = projectCalculationState.calculatedRevision;
+    const warningKey = [
+      calculationRevision,
+      calculationSnapshot.calculatedAt.getTime(),
+      diagnostics.mismatchCount,
+      diagnostics.sampleTaskIds.join(","),
+    ].join(":");
+    if (canonicalScheduleWarningKeyRef.current === warningKey) return;
+    canonicalScheduleWarningKeyRef.current = warningKey;
+
+    console.warn("[canonical-schedule] Обнаружены несогласованные задачи в актуальном расчёте", {
+      ...diagnostics,
+      calculationRevision,
+    });
+  }, [
+    calculationSnapshot,
+    isCalculationCurrent,
+    isStateReady,
+    projectCalculationState.calculatedRevision,
+  ]);
 
   const taskViewSelectedGroupIdsForFilter = useMemo(() => {
     if (ganttGroupFilterImplicitAll) {
@@ -11607,6 +11712,7 @@ function ProjectApp() {
 
   const upsertResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
     const normalizedDate = normalizeDate(effectiveDate);
+    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [resourceId]: "" }));
     setResourceRates(prev => {
       const next = prev.filter(
         entry =>
@@ -11722,6 +11828,18 @@ function ProjectApp() {
     const rate = parseFloat(draft.rate);
     if (!Number.isFinite(rate)) return;
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    const conflict = findResourceRateDayConflict({
+      entries: resourceRates,
+      resourceId,
+      effectiveDate,
+    });
+    if (conflict) {
+      setResourceRateFormErrorByResourceId(previous => ({
+        ...previous,
+        [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
+      }));
+      return;
+    }
     if (isCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
       setCrewHistoryConfirm({
         kind: "rate",
@@ -11783,10 +11901,26 @@ function ProjectApp() {
   // Сценарии теперь используют каталог проекта
 
   const updateResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
+    const currentEntry = resourceRates.find(entry => entry.id === entryId);
+    if (!currentEntry) return;
+    const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : currentEntry.effectiveDate;
+    const conflict = findResourceRateDayConflict({
+      entries: resourceRates,
+      resourceId: currentEntry.resourceId,
+      effectiveDate: nextDate,
+      excludeEntryId: entryId,
+    });
+    if (conflict) {
+      setResourceRateFormErrorByResourceId(previous => ({
+        ...previous,
+        [currentEntry.resourceId]: `На ${formatShortDateWithYear(nextDate)} уже есть ставка. Измените существующую запись этого дня.`,
+      }));
+      return;
+    }
+    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [currentEntry.resourceId]: "" }));
     setResourceRates(prev =>
       prev.map(entry => {
         if (entry.id !== entryId) return entry;
-        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
         return { ...entry, ...updates, effectiveDate: nextDate };
       })
     );
@@ -11884,6 +12018,22 @@ function ProjectApp() {
     const entries = getCrewEntriesForResource(resourceId, kind);
     const entry = entries.find(item => item.id === entryId);
     if (!entry) return;
+    if (kind === "rate" && (updates as Partial<ResourceRateEntry>).effectiveDate) {
+      const effectiveDate = normalizeDate((updates as Partial<ResourceRateEntry>).effectiveDate!);
+      const conflict = findResourceRateDayConflict({
+        entries: resourceRates,
+        resourceId,
+        effectiveDate,
+        excludeEntryId: entryId,
+      });
+      if (conflict) {
+        setResourceRateFormErrorByResourceId(previous => ({
+          ...previous,
+          [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
+        }));
+        return;
+      }
+    }
     const nextDate =
       kind === "payment"
         ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
@@ -11932,6 +12082,19 @@ function ProjectApp() {
       if (kind === "rate") {
         const next = updates as Partial<ResourceRateEntry>;
         if (next.hourlyRate !== undefined && next.effectiveDate) {
+          const conflict = findResourceRateDayConflict({
+            entries: resourceRates,
+            resourceId,
+            effectiveDate: next.effectiveDate,
+          });
+          if (conflict) {
+            setResourceRateFormErrorByResourceId(previous => ({
+              ...previous,
+              [resourceId]: `На ${formatShortDateWithYear(next.effectiveDate!)} уже есть ставка. Измените существующую запись этого дня.`,
+            }));
+            setCrewHistoryConfirm(null);
+            return;
+          }
           upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
           updateResource(resourceId, { hourlyRate: next.hourlyRate });
           updateRateDraft(resourceId, { rate: "" });
@@ -20441,6 +20604,29 @@ function ProjectApp() {
     () => (timeDoctorPreview ? buildTimeDoctorTaskSearchIndex(timeDoctorPreview) : null),
     [timeDoctorPreview]
   );
+  const timeDoctorTargetDrifts = useMemo(
+    () =>
+      timeDoctorPreview
+        ? buildTimeDoctorTargetDriftMap({
+            preview: timeDoctorPreview,
+            tasks: tasksData,
+            assignments,
+            groups,
+            resources,
+          })
+        : new Map<string, TimeDoctorTargetDrift>(),
+    [assignments, groups, resources, tasksData, timeDoctorPreview]
+  );
+  const timeDoctorStaleTargetDecisionIdSet = useMemo(
+    () =>
+      new Set(
+        timeDoctorPreview?.decisions
+          .filter(decision => decision.include && timeDoctorTargetDrifts.has(decision.id))
+          .map(decision => decision.id) ?? []
+      ),
+    [timeDoctorPreview, timeDoctorTargetDrifts]
+  );
+  const timeDoctorHasStaleTargets = timeDoctorStaleTargetDecisionIdSet.size > 0;
   const resolveTimeDoctorDecisionResourceId = useCallback(
     (resourceId: string) => timeDoctorNewResourceById.get(resourceId)?.matchedResourceId || resourceId,
     [timeDoctorNewResourceById]
@@ -20468,6 +20654,16 @@ function ProjectApp() {
       resolveTimeDoctorDecisionResourceId
     );
   }, [resolveTimeDoctorDecisionResourceId, timeDoctorConflictResolutionByKey, timeDoctorPreview]);
+  const timeDoctorProgressForecast = useMemo(() => {
+    if (!timeDoctorPreview) return null;
+    return buildTimeDoctorProgressForecast({
+      preview: timeDoctorPreview,
+      completedConflicts: timeDoctorCompletedConflicts,
+      tasks: timeDoctorPreview.tasksSnapshot,
+      taskTypes,
+      workNorms,
+    });
+  }, [taskTypes, timeDoctorCompletedConflicts, timeDoctorPreview, workNorms]);
   const timeDoctorHasBlockingCollisionPolicies = useMemo(() => {
     if (!timeDoctorPreview) return false;
     return timeDoctorPreview.decisions.some(decision => {
@@ -20477,17 +20673,28 @@ function ProjectApp() {
     });
   }, [timeDoctorDecisionAssessments, timeDoctorPreview]);
   const timeDoctorBlockingReviewDecisionIds = useMemo(
-    () =>
-      timeDoctorPreview
-        ? getBlockingTimeDoctorReviewDecisionIds(timeDoctorPreview.decisions, timeDoctorDecisionAssessments)
-        : [],
-    [timeDoctorDecisionAssessments, timeDoctorPreview]
+    () => {
+      if (!timeDoctorPreview) return [];
+      return Array.from(
+        new Set([
+          ...getBlockingTimeDoctorReviewDecisionIds(
+            timeDoctorPreview.decisions,
+            timeDoctorDecisionAssessments
+          ),
+          ...timeDoctorStaleTargetDecisionIdSet,
+        ])
+      );
+    },
+    [timeDoctorDecisionAssessments, timeDoctorPreview, timeDoctorStaleTargetDecisionIdSet]
   );
   const timeDoctorBlockingReviewDecisionIdSet = useMemo(
     () => new Set(timeDoctorBlockingReviewDecisionIds),
     [timeDoctorBlockingReviewDecisionIds]
   );
   const timeDoctorHasBlockingReviewDecisions = timeDoctorBlockingReviewDecisionIds.length > 0;
+  const timeDoctorHasNonStaleBlockingReviewDecisions = timeDoctorBlockingReviewDecisionIds.some(
+    decisionId => !timeDoctorStaleTargetDecisionIdSet.has(decisionId)
+  );
   const timeDoctorHasBlockingColumnIssues = timeDoctorPreview?.hasBlockingColumnIssues ?? false;
   const timeDoctorIncludedDecisions = useMemo(
     () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => decision.include) : []),
@@ -20496,38 +20703,6 @@ function ProjectApp() {
   const timeDoctorExcludedDecisions = useMemo(
     () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => !decision.include) : []),
     [timeDoctorPreview]
-  );
-  const timeDoctorReviewDecisions = useMemo(
-    () => {
-      const decisions = timeDoctorIncludedDecisions.filter(decision => {
-        const assessment = timeDoctorDecisionAssessments.get(decision.id);
-        return !assessment || getTimeDoctorDecisionReviewBucket(decision, assessment) === "needs-review";
-      });
-      return decisions.sort(
-        (left, right) =>
-          Number(timeDoctorBlockingReviewDecisionIdSet.has(right.id)) -
-          Number(timeDoctorBlockingReviewDecisionIdSet.has(left.id))
-      );
-    },
-    [timeDoctorBlockingReviewDecisionIdSet, timeDoctorDecisionAssessments, timeDoctorIncludedDecisions]
-  );
-  const timeDoctorMatchedDecisions = useMemo(
-    () =>
-      timeDoctorIncludedDecisions.filter(decision => {
-        const assessment = timeDoctorDecisionAssessments.get(decision.id);
-        if (!assessment) return false;
-        const bucket = getTimeDoctorDecisionReviewBucket(decision, assessment);
-        return bucket === "exact-match" || bucket === "matched-except-date";
-      }),
-    [timeDoctorDecisionAssessments, timeDoctorIncludedDecisions]
-  );
-  const visibleTimeDoctorReviewDecisions = useMemo(
-    () => timeDoctorReviewDecisions.slice(0, timeDoctorReviewVisibleCount),
-    [timeDoctorReviewDecisions, timeDoctorReviewVisibleCount]
-  );
-  const visibleTimeDoctorMatchedDecisions = useMemo(
-    () => timeDoctorMatchedDecisions.slice(0, timeDoctorMatchedVisibleCount),
-    [timeDoctorMatchedDecisions, timeDoctorMatchedVisibleCount]
   );
   const timeDoctorBlockingReviewLabels = useMemo(
     () =>
@@ -20543,18 +20718,61 @@ function ProjectApp() {
       hiddenCount > 0 ? `; и ещё ${hiddenCount}` : ""
     }`;
   }, [timeDoctorBlockingReviewLabels]);
-  const visibleTimeDoctorExcludedDecisions = useMemo(
-    () => timeDoctorExcludedDecisions.slice(0, timeDoctorExcludedVisibleCount),
-    [timeDoctorExcludedDecisions, timeDoctorExcludedVisibleCount]
-  );
-  const visibleTimeDoctorBlockedItems = useMemo(
-    () => (timeDoctorPreview ? timeDoctorPreview.blocked.slice(0, timeDoctorBlockedVisibleCount) : []),
-    [timeDoctorBlockedVisibleCount, timeDoctorPreview]
-  );
   const timeDoctorTotalSkippedCount = useMemo(() => {
     if (!timeDoctorPreview) return 0;
     return timeDoctorExcludedDecisions.length + timeDoctorPreview.blocked.length;
   }, [timeDoctorExcludedDecisions.length, timeDoctorPreview]);
+  const timeDoctorDecisionTableRows = useMemo<TimeDoctorImportDecisionTableRow[]>(() => {
+    if (!timeDoctorPreview) return [];
+    const effectByDecisionId = new Map(
+      (timeDoctorImportEffectSummary?.decisionEffects ?? []).map(effect => [effect.decisionId, effect])
+    );
+    return timeDoctorPreview.decisions
+      .map((decision, index) => {
+        const assessment = timeDoctorDecisionAssessments.get(decision.id);
+        const bucket = assessment ? getTimeDoctorDecisionReviewBucket(decision, assessment) : "needs-review";
+        const mappedResource = timeDoctorNewResourceById.get(decision.resourceId);
+        const resourceLabel = mappedResource
+          ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
+          : decision.resourceName;
+        const needsAction = timeDoctorBlockingReviewDecisionIdSet.has(decision.id) ||
+          Boolean(assessment?.hasBlockingCollisionPolicy);
+        const hasConflict = Boolean(assessment?.conflictDateKeys.length);
+        const status = !decision.include
+          ? { statusLabel: "Исключена", statusTone: "danger" as const }
+          : needsAction
+            ? { statusLabel: "Требуется действие", statusTone: "danger" as const }
+            : hasConflict
+              ? { statusLabel: "Конфликт решён", statusTone: "warning" as const }
+              : decision.administrativeCategory
+                ? { statusLabel: "Админка", statusTone: "neutral" as const }
+                : bucket === "exact-match"
+                  ? { statusLabel: "Совпало", statusTone: "success" as const }
+                  : bucket === "matched-except-date"
+                    ? { statusLabel: "Новая дата", statusTone: "success" as const }
+                    : decision.createNewTaskConfirmed || decision.selectedCatalogTaskTypeId
+                      ? { statusLabel: "Новая задача", statusTone: "neutral" as const }
+                      : { statusLabel: "Проверить", statusTone: "warning" as const };
+        const rowNumber = decision.sourceRows?.[0]?.rowNumber ?? index + 1;
+        return {
+          decision,
+          rowNumber,
+          dateLabel: formatProjectShortDateWithYear(
+            parseProjectDateKey(decision.sourceRows?.[0]?.dateKey ?? decision.dateKeys[0])
+          ),
+          resourceLabel,
+          effect: effectByDecisionId.get(decision.id) ?? null,
+          ...status,
+        };
+      })
+      .sort((left, right) => left.rowNumber - right.rowNumber);
+  }, [
+    timeDoctorBlockingReviewDecisionIdSet,
+    timeDoctorDecisionAssessments,
+    timeDoctorImportEffectSummary,
+    timeDoctorNewResourceById,
+    timeDoctorPreview,
+  ]);
   const timeDoctorSteps = useMemo<TimeDoctorImportStep[]>(() => {
     if (!timeDoctorPreview) return ["tasks"];
     const steps: TimeDoctorImportStep[] = ["tasks"];
@@ -20858,6 +21076,9 @@ function ProjectApp() {
     column: "review" | "exact" | "excluded"
   ) => {
     const assessment = timeDoctorDecisionAssessments.get(decision.id);
+    const targetDrift = timeDoctorTargetDrifts.get(decision.id) ?? null;
+    const isPinnedTargetDecision = timeDoctorPinnedTargetDecisionIdSet.has(decision.id);
+    const hasDenseTargetLayout = column === "review" || isPinnedTargetDecision;
     const reviewBucket = assessment ? getTimeDoctorDecisionReviewBucket(decision, assessment) : "needs-review";
     const isBlockingReview = column === "review" && timeDoctorBlockingReviewDecisionIdSet.has(decision.id);
     const heuristic = assessment ? deriveTimeDoctorDecisionHeuristic(decision, assessment) : null;
@@ -20872,7 +21093,7 @@ function ProjectApp() {
             decision.dateKeys[decision.dateKeys.length - 1]
           )}`
         : formatDateKeyForDisplay(decision.dateKeys[0]);
-    const shouldShowTargetControls = decision.include && column === "review";
+    const shouldShowTargetControls = decision.include && hasDenseTargetLayout;
     const searchValue = shouldShowTargetControls
       ? timeDoctorDecisionSearch[decision.id] ?? decision.newTaskName ?? decision.effectiveTaskName
       : "";
@@ -20895,6 +21116,11 @@ function ProjectApp() {
         : decision.selectedTargetTaskId ?? "";
     const selectTimeDoctorCandidate = (candidateId: string) => {
       if (!candidateId) {
+        setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+          const next = new Set(previous);
+          next.delete(decision.id);
+          return next;
+        });
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: null,
@@ -20903,6 +21129,11 @@ function ProjectApp() {
         return;
       }
       if (candidateId === TIME_DOCTOR_CREATE_NEW_TARGET_VALUE) {
+        setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+          const next = new Set(previous);
+          next.delete(decision.id);
+          return next;
+        });
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: null,
@@ -20912,6 +21143,11 @@ function ProjectApp() {
       }
       const candidate = visibleCandidates.find(item => item.id === candidateId);
       if (candidate?.scope === "catalog") {
+        setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+          const next = new Set(previous);
+          next.delete(decision.id);
+          return next;
+        });
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: candidate.catalogTaskTypeId ?? null,
@@ -20919,13 +21155,13 @@ function ProjectApp() {
         });
         return;
       }
+      setTimeDoctorPinnedTargetDecisionIdSet(previous => new Set(previous).add(decision.id));
       updateTimeDoctorDecision(decision.id, {
         selectedTargetTaskId: candidateId,
         selectedCatalogTaskTypeId: null,
         createNewTaskConfirmed: false,
       });
     };
-    const quickPickCandidates = visibleCandidates.slice(0, deferredSearchValue.trim().length > 0 ? 5 : 3);
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
     const reviewReason =
@@ -21043,8 +21279,8 @@ function ProjectApp() {
       <div
         key={decision.id}
         data-time-doctor-review-blocking={isBlockingReview ? "true" : "false"}
-        data-time-doctor-card-layout={column === "review" ? "dense-a" : "compact"}
-        className={`rounded border p-2 ${column === "review" ? "space-y-1" : "space-y-1.5"} ${
+        data-time-doctor-card-layout={hasDenseTargetLayout ? "dense-a" : "compact"}
+        className={`rounded border p-2 ${hasDenseTargetLayout ? "space-y-1" : "space-y-1.5"} ${
           isBlockingReview ? "border-red-300 bg-red-50/60" : "border-brand-gray/60"
         }`}
       >
@@ -21159,9 +21395,6 @@ function ProjectApp() {
                     setTimeDoctorDecisionSearch(prev => ({ ...prev, [decision.id]: nextValue }));
                     updateTimeDoctorDecision(decision.id, {
                       newTaskName: nextValue,
-                      selectedTargetTaskId: null,
-                      selectedCatalogTaskTypeId: null,
-                      createNewTaskConfirmed: true,
                     });
                   }}
                   placeholder="Найдите задачу или введите название новой"
@@ -21172,26 +21405,31 @@ function ProjectApp() {
                   }`}
                 />
               </div>
-              <div className="min-w-0">
-                <select
-                  aria-label="Склеить с задачей"
-                  value={selectedCandidateValue}
-                  onChange={(event) => selectTimeDoctorCandidate(event.target.value)}
-                  className="h-7 w-full min-w-0 rounded border border-brand-gray px-2 py-1 text-xs"
-                >
-                  <option value="">Выберите действие</option>
-                  <option value={TIME_DOCTOR_CREATE_NEW_TARGET_VALUE}>Создать новую задачу</option>
-                  {visibleCandidates.map(candidate => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.label}
-                      {candidate.kind === "exact" ? " (точно)" : candidate.kind === "similar" ? " (похоже)" : ""}
-                      {candidate.scope === "project" ? " (в проекте)" : ""}
-                      {candidate.scope === "catalog" ? " (из каталога)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <TimeDoctorTargetCandidatePicker
+                id={`time-doctor-target-picker-${decision.id}`}
+                candidates={visibleCandidates}
+                selectedValue={selectedCandidateValue}
+                createNewValue={TIME_DOCTOR_CREATE_NEW_TARGET_VALUE}
+                onSelect={selectTimeDoctorCandidate}
+                focusOnMount={column === "exact" && isPinnedTargetDecision}
+              />
             </div>
+            {targetDrift && (
+              <div
+                role="alert"
+                data-testid={`time-doctor-target-drift-${decision.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-[10px] text-red-700"
+              >
+                <span className="font-medium">Задача была изменена или удалена</span>
+                <button
+                  type="button"
+                  onClick={refreshTimeDoctorCandidates}
+                  className="min-h-6 rounded border border-red-300 bg-white px-2 py-1 font-semibold text-red-700 focus-visible:outline-offset-2"
+                >
+                  Обновить кандидатов
+                </button>
+              </div>
+            )}
             <div className="flex min-h-5 items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {compactReviewReason && (
                 <span
@@ -21221,24 +21459,6 @@ function ProjectApp() {
                   {visibleCandidates.length} {visibleCandidates.length === 1 ? "кандидат" : "кандидата"}
                 </span>
               )}
-              {quickPickCandidates.map(candidate => {
-                const isSelected = selectedCandidateValue === candidate.id;
-                return (
-                  <button
-                    key={`${decision.id}-quick-pick-${candidate.id}`}
-                    type="button"
-                    onClick={() => selectTimeDoctorCandidate(candidate.id)}
-                    title={candidate.taskName}
-                    className={`max-w-[132px] shrink-0 truncate rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
-                      isSelected
-                        ? "border-brand-yellow bg-brand-yellow/20 text-brand-black"
-                        : "border-brand-gray/70 bg-white text-brand-black/70 hover:border-brand-yellow hover:text-brand-black"
-                    }`}
-                  >
-                    {candidate.taskName}
-                  </button>
-                );
-              })}
               {assessment && decision.selectedTargetTaskId && assessment.newDateKeys.length > 0 && (
                 <span className="shrink-0 rounded bg-brand-light-gray px-1.5 py-0.5 text-[10px] text-brand-black/60">
                   Новые даты: {assessment.newDateKeys.length}
@@ -21307,6 +21527,25 @@ function ProjectApp() {
         formatHoursValue={formatHoursValue}
         formatMoney={formatMoney}
       />
+      {timeDoctorProgressForecast && (
+        <TimeDoctorProgressForecastPanel forecast={timeDoctorProgressForecast} />
+      )}
+    </div>
+  ) : null;
+  const timeDoctorTargetDriftRecoveryPanel = timeDoctorHasStaleTargets ? (
+    <div
+      role="alert"
+      data-testid="time-doctor-target-drift-recovery"
+      className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700"
+    >
+      <span className="font-medium">Задача была изменена или удалена. Обновите кандидатов перед применением импорта.</span>
+      <button
+        type="button"
+        onClick={refreshTimeDoctorCandidates}
+        className="min-h-7 rounded border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700 focus-visible:outline-offset-2"
+      >
+        Обновить кандидатов
+      </button>
     </div>
   ) : null;
   const epicAssigneeReplacementEpic = epicAssigneeReplacementEpicId
@@ -23706,7 +23945,7 @@ function ProjectApp() {
 
       {timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-[95vw] max-h-[85vh] overflow-hidden flex flex-col gap-4">
+          <div className="flex max-h-[85vh] w-full max-w-[95vw] flex-col gap-3 overflow-hidden rounded-lg bg-white p-3 shadow-xl sm:gap-4 sm:p-6">
             <div className="flex items-center justify-between gap-4 shrink-0">
               <div className="flex min-w-0 items-baseline gap-2">
                 <h3 className="shrink-0 text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
@@ -23757,150 +23996,53 @@ function ProjectApp() {
 
                 {timeDoctorEffectSummaryPanel}
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden xl:grid-cols-[minmax(340px,1.1fr)_minmax(300px,0.95fr)_minmax(300px,0.95fr)]">
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
-                    <div className="px-3 py-2 bg-yellow-50 border-b border-yellow-100">
-                      <div className="text-xs font-semibold text-brand-black">
-                        Требуют проверки ({timeDoctorReviewDecisions.length})
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-brand-black/55">
-                        Есть расхождение по названию или исполнителю либо не выбрано действие.
-                      </div>
-                    </div>
-                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorReviewDecisions.length === 0 && (
-                        <div className="text-brand-black/40">Нет задач, требующих проверки</div>
-                      )}
-                      {visibleTimeDoctorReviewDecisions.map(decision =>
-                        renderTimeDoctorDecisionCard(decision, "review")
-                      )}
-                      {visibleTimeDoctorReviewDecisions.length < timeDoctorReviewDecisions.length && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTimeDoctorReviewVisibleCount(count =>
-                              Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorReviewDecisions.length)
-                            )
-                          }
-                          className="w-full px-3 py-2 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-                        >
-                          Показать ещё {Math.min(
-                            TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                            timeDoctorReviewDecisions.length - visibleTimeDoctorReviewDecisions.length
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                <TimeDoctorImportDecisionTable
+                  rows={timeDoctorDecisionTableRows}
+                  renderDetails={(decision) => {
+                    const assessment = timeDoctorDecisionAssessments.get(decision.id);
+                    const column = !decision.include
+                      ? "excluded"
+                      : !assessment ||
+                          assessment.conflictDateKeys.length > 0 ||
+                          getTimeDoctorDecisionReviewBucket(decision, assessment) === "needs-review"
+                        ? "review"
+                        : "exact";
+                    return renderTimeDoctorDecisionCard(decision, column);
+                  }}
+                  formatHoursValue={formatHoursValue}
+                  formatMoney={formatMoney}
+                />
 
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
-                    <div className="px-3 py-2 bg-green-50 border-b border-green-100">
-                      <div className="text-xs font-semibold text-brand-black">
-                        Совпало ({timeDoctorMatchedDecisions.length})
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-brand-black/55">
-                        Тот же исполнитель и название; дата может отличаться.
-                      </div>
-                    </div>
-                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorMatchedDecisions.length === 0 && (
-                        <div className="text-brand-black/40">Нет совпадений</div>
-                      )}
-                      {visibleTimeDoctorMatchedDecisions.map(decision =>
-                        renderTimeDoctorDecisionCard(decision, "exact")
-                      )}
-                      {visibleTimeDoctorMatchedDecisions.length < timeDoctorMatchedDecisions.length && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTimeDoctorMatchedVisibleCount(count =>
-                              Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorMatchedDecisions.length)
-                            )
-                          }
-                          className="w-full px-3 py-2 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-                        >
-                          Показать ещё {Math.min(
-                            TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                            timeDoctorMatchedDecisions.length - visibleTimeDoctorMatchedDecisions.length
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border border-brand-gray rounded-md overflow-hidden flex min-h-0 flex-col">
-                    <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                      Не будут добавлены ({timeDoctorTotalSkippedCount})
-                    </div>
-                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorExcludedDecisions.length === 0 && timeDoctorPreview.blocked.length === 0 && (
-                        <div className="text-brand-black/40">Ошибок нет</div>
-                      )}
-                      {visibleTimeDoctorExcludedDecisions.map(decision =>
-                        renderTimeDoctorDecisionCard(decision, "excluded")
-                      )}
-                      {visibleTimeDoctorExcludedDecisions.length < timeDoctorExcludedDecisions.length && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTimeDoctorExcludedVisibleCount(count =>
-                              Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorExcludedDecisions.length)
-                            )
-                          }
-                          className="w-full px-3 py-2 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
-                        >
-                          Показать ещё {Math.min(
-                            TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                            timeDoctorExcludedDecisions.length - visibleTimeDoctorExcludedDecisions.length
-                          )}
-                        </button>
-                      )}
-                      {timeDoctorPreview.blocked.length > 0 && (
-                        <div className="border border-red-100 rounded p-2 space-y-2">
-                          <div className="text-[10px] font-semibold text-red-700">
-                            Строки с ошибками CSV (нельзя включить)
-                          </div>
-                          {visibleTimeDoctorBlockedItems.map(item => (
-                            <div
-                              key={item.id}
-                              className="border border-red-100 rounded p-2 bg-red-50/40 text-[10px] text-red-700"
-                            >
-                              <div className="font-semibold">
-                                {item.taskName} — {item.resourceName}
-                              </div>
-                              <div>
-                                {item.date} • {item.hours}
-                              </div>
-                              <div>{item.reason}</div>
-                            </div>
-                          ))}
-                          {visibleTimeDoctorBlockedItems.length < timeDoctorPreview.blocked.length && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setTimeDoctorBlockedVisibleCount(count =>
-                                  Math.min(count + TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE, timeDoctorPreview.blocked.length)
-                                )
-                              }
-                              className="w-full px-3 py-2 text-[10px] rounded border border-red-100 text-red-700 hover:bg-red-50"
-                            >
-                              Показать ещё {Math.min(
-                                TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE,
-                                timeDoctorPreview.blocked.length - visibleTimeDoctorBlockedItems.length
-                              )}
-                            </button>
-                          )}
+                {timeDoctorPreview.blocked.length > 0 && (
+                  <div className="max-h-28 shrink-0 overflow-auto rounded border border-red-100 bg-red-50/40 p-2 text-[10px] text-red-700">
+                    <div className="mb-1 font-semibold">Строки с ошибками CSV (нельзя включить)</div>
+                    <div className="divide-y divide-red-100">
+                      {timeDoctorPreview.blocked.map(item => (
+                        <div key={item.id} className="grid grid-cols-[48px_92px_minmax(120px,1fr)_minmax(140px,1fr)] gap-2 py-1">
+                          <div>{item.id}</div>
+                          <div>{item.date}</div>
+                          <div className="truncate">{item.taskName} — {item.resourceName}</div>
+                          <div>{item.reason}</div>
                         </div>
-                      )}
+                      ))}
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div
                   className="flex items-end justify-between gap-3 pt-2 border-t border-brand-gray/60"
                   data-testid="time-doctor-task-footer"
                 >
                   <div className="min-w-0 flex-1 space-y-1" data-testid="time-doctor-task-footer-warning">
+                    {timeDoctorHasStaleTargets && (
+                      <div
+                        data-testid="time-doctor-target-drift-blocking-banner"
+                        className="text-[11px] leading-relaxed text-red-700"
+                        role="alert"
+                      >
+                        Задача была изменена или удалена. Обновите кандидатов перед применением импорта.
+                      </div>
+                    )}
                     {timeDoctorHasBlockingCollisionPolicies && (
                       <div
                         data-testid="time-doctor-collision-blocking-banner"
@@ -23912,7 +24054,7 @@ function ProjectApp() {
                         следующему шагу невозможен.
                       </div>
                     )}
-                    {timeDoctorHasBlockingReviewDecisions && (
+                    {timeDoctorHasNonStaleBlockingReviewDecisions && (
                       <div
                         data-testid="time-doctor-review-blocking-banner"
                         className="text-[11px] leading-relaxed text-red-700"
@@ -23934,6 +24076,7 @@ function ProjectApp() {
                       onClick={confirmTimeDoctorTasks}
                       disabled={
                         timeDoctorHasBlockingColumnIssues ||
+                        timeDoctorHasStaleTargets ||
                         timeDoctorHasBlockingCollisionPolicies ||
                         timeDoctorHasBlockingReviewDecisions ||
                         isActionBusy("time-doctor-finalize-import")
@@ -23952,6 +24095,7 @@ function ProjectApp() {
             {timeDoctorImportStep === "staff" && (
               <div className="space-y-3 text-[11px]">
                 {timeDoctorEffectSummaryPanel}
+                {timeDoctorTargetDriftRecoveryPanel}
 
                 <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -24070,6 +24214,7 @@ function ProjectApp() {
                     onClick={confirmTimeDoctorStaff}
                     disabled={
                       timeDoctorHasBlockingColumnIssues ||
+                      timeDoctorHasStaleTargets ||
                       timeDoctorHasBlockingCollisionPolicies ||
                       timeDoctorHasBlockingReviewDecisions ||
                       isActionBusy("time-doctor-finalize-import")
@@ -24093,6 +24238,7 @@ function ProjectApp() {
                 )}
 
                 {timeDoctorEffectSummaryPanel}
+                {timeDoctorTargetDriftRecoveryPanel}
 
                 <div className="bb-panel flex min-h-0 flex-1 flex-col overflow-hidden">
                   <div className="shrink-0 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -24178,7 +24324,9 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorResolve}
-                    disabled={isActionBusy("time-doctor-finalize-import")}
+                    disabled={
+                      timeDoctorHasStaleTargets || isActionBusy("time-doctor-finalize-import")
+                    }
                     aria-busy={isActionBusy("time-doctor-finalize-import")}
                     className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
@@ -25973,6 +26121,11 @@ function ProjectApp() {
                                       Обновить
                                     </button>
                                   </div>
+                                  {resourceRateFormErrorByResourceId[resource.id] && (
+                                    <div className="mt-1 text-[10px] leading-relaxed text-red-600" role="alert">
+                                      {resourceRateFormErrorByResourceId[resource.id]}
+                                    </div>
+                                  )}
                                 </section>
                                 <section aria-label="Редактор выплаты" className="rounded border border-brand-gray/60 bg-white p-2">
                                   <div className="mb-2 text-[10px] text-brand-black/60">
@@ -26345,6 +26498,11 @@ function ProjectApp() {
                                           </span>
                                         )}
                                       </div>
+                                      {resourceRateFormErrorByResourceId[resource.id] && (
+                                        <div className="rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700" role="alert">
+                                          {resourceRateFormErrorByResourceId[resource.id]}
+                                        </div>
+                                      )}
                                       <div className="overflow-auto border border-brand-gray/40 rounded">
                                         <table className="min-w-[560px] w-full text-[10px]">
                                           <thead className="bg-surface-muted">

@@ -33762,6 +33762,53 @@
 - changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/lib/projectPlanningPolicy.js, backend/src/lib/resourceRateNormalization.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-resource-rate-day-policy.test.mjs, backend/tests/contracts/project-planning-policy.test.mjs, backend/tests/contracts/resource-rate-normalization.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx, src/app/_components/TimeDoctorImportDecisionTable.test.ts, src/app/_components/TimeDoctorImportDecisionTable.tsx, src/app/_components/TimeDoctorProgressForecastPanel.test.ts, src/app/_components/TimeDoctorProgressForecastPanel.tsx, src/app/design-review/time-doctor-import-truthful-preview/page.test.ts, src/app/design-review/time-doctor-import-truthful-preview/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/design-review/timeDoctorImportTruthfulReview.test.ts, src/lib/design-review/timeDoctorImportTruthfulReview.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorProgressForecast.test.ts, src/lib/import/timeDoctorProgressForecast.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, src/lib/resourceRateNormalization.test.ts, src/lib/resourceRateNormalization.ts, src/lib/schedule/taskCanonical.test.ts, src/lib/schedule/taskCanonical.ts, tests/e2e/pr-smoke.spec.ts
 - push_status: ok
 
+### TASK_CONFLICT_PREPARED — 2026-08-18 18:52:36
+- main_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- task_sha: 0a712f330d1f2ec7b6f5fa242387c04e5876c736
+- conflict_files: backend/tests/contracts/project-planning-policy.test.mjs, src/app/page.tsx
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-08-18 18:52:36
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20260818-092343-7ea1-bagi-importa
+- merge_commit_sha: -
+- reason: Конфликты backend/tests/contracts/project-planning-policy.test.mjs, src/app/page.tsx подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #11 — 2026-08-18 18:56:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-08-18 18:56:15
+- original_task_sha: 0a712f330d1f2ec7b6f5fa242387c04e5876c736
+- resolved_task_sha: d407d5ab71c3098357ce7bd0e5963ec0c92d3da0
+- merged_main_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-08-18 18:56:21
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-092343-7ea1-bagi-importa
+- merge_commit_sha: aa972064311401535c169a6240bd9149028ddf10
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-18 18:57:29
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- autocommit_applied: true
+- autocommit_sha: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-092343-7ea1 -->
 
 ## Task 20260818-093225-37c2 — admin
@@ -34178,6 +34225,66 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### TRIZ_APPLIED — 2026-08-18 19:32:00
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Разделили snapshot-паспорт и live target: сохранили project-wide поиск и canonical ID, добавили fail-closed drift guard, scoped refresh и ленивое построение паспортов без изменения import math.
+
+### QA_ATTEMPT #6 — 2026-08-18 19:32:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 19:32:55
+- qa_status: PASS
+- commit_sha: 12a05f14b84fb2f48f9f9fdcb8cd789b43e3d6e6
+- commit_message: Ver. 6.39 docs: update task documentation and logs | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/triz-usage-log.md
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-08-18 19:33:47
+- main_sha: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- task_sha: 12a05f14b84fb2f48f9f9fdcb8cd789b43e3d6e6
+- conflict_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-08-18 19:33:47
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20260818-161432-a330-import-svyazka
+- merge_commit_sha: -
+- reason: Конфликты src/app/page.budget-ui.test.ts, src/app/page.tsx, tests/e2e/pr-smoke.spec.ts подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #7 — 2026-08-18 19:42:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-08-18 19:42:07
+- original_task_sha: 12a05f14b84fb2f48f9f9fdcb8cd789b43e3d6e6
+- resolved_task_sha: 644b405c83a381b898eae3d8528aa1c92996c297
+- merged_main_sha: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-08-18 19:42:10
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-161432-a330-import-svyazka
+- merge_commit_sha: 59afaaff473565cdbdd2683922e7a044004bfb4a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-161432-a330 -->
 
 ## Task 20260818-181254-f72d — Исправить period-replans contract для deadline buffer defaults
@@ -34319,6 +34426,58 @@
 - merge_commit_sha: fff267b3c2a9c11760d154a562a0db0d51292c31
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-18 18:51:39
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- autocommit_applied: true
+- autocommit_sha: a424c150bdb7f3867d3c42c00273582708259a87
+- reason: -
+- resume_command: -
+
+### MAIN_EQUIVALENCE — 2026-08-18 19:22:27
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 9185d872490360f2056606971c1cf0acf5554429
+- successor_commit: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- main_sha: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- task_patch_id: d5a8da74e8fb35c2cb7935225651c57d7317aca7
+- ancestry_digest: 91a5acab9c2632fd20b320086c5b37fde74056d4580d945f19bee16e1c0078ff
+- proof_sha256: 0bf5efa962d86e8cbdc7cc85a0eba1788b27d25536ebccc2632cd6cecea1ce42
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260818-184032-d13c/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-18 19:22:27
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260818-184032-d13c/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 962ab15dd659731e59c53aff4a28b7932fbbc55c081882b4e0cfffab72c51b94
+
+### CLEANUP — 2026-08-18 19:22:34
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-18 19:22:34
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 9185d872490360f2056606971c1cf0acf5554429
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-18 19:22:37
+- status: passed
+- main_sha: f0b93420723c9eff48ba26a05b8ada202b8d7ec7
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 962ab15dd659731e59c53aff4a28b7932fbbc55c081882b4e0cfffab72c51b94
 
 <!-- /TASK:20260818-184032-d13c -->
 
