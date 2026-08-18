@@ -60,6 +60,17 @@ If any stage is non-recoverable:
 - If the browser cannot start, first run dependency/runtime recovery. If the browser still cannot run, record the concrete blocker and leave the task not done.
 - If browser QA creates temporary entities, use isolated DB/current-run QA-managed data only and clean them up before marking the oracle `PASS`.
 
+### Browser Surface and Delivery Evidence
+
+- Treat background browser execution and owner-visible delivery as separate evidence layers: `qaBrowser` proves the UI oracle, while `deliveryBrowser` proves only where the owner can actually see the page. One surface does not imply the other.
+- Before browser work, record `showRequired`, target class (`local` / `external`), selected browser surface, and authoritative read-back. Continue to apply `.memory-bank/connection-access-policy.md` before any browser choice.
+- For `showRequired=false`, default to an isolated headless session without an owner-visible window or focus change. Existing Chrome is allowed only when current tabs, login state, or extensions are technically required; record that dependency.
+- For owner-visible local URLs, use the Codex in-app browser and require `visible=true` or an equivalent authoritative user-visible state. `localhost`, `127.0.0.1`, `[::1]`, `*.localhost`, and proven current-machine/worktree previews are local; public domains and remote previews are external.
+- For owner-visible external URLs, use Chrome unless the owner gives a safe exact-action override.
+- `queued`, `visible:false`, a missing user tab, or tool-only page state are not delivery `PASS`. Standalone Playwright `--headed` is not proof that an in-app tab is visible.
+- If local in-app delivery fails, retry and inspect the in-app surface, then report `opened`, `queued`, `hidden`, or `failed`. Do not silently open visible Chrome or claim success without read-back.
+- Evidence for a browser-routing change must include the dedicated eval, targeted governance tests, and a controlled live echo-test for background, local owner-visible, and external owner-visible routes. If the desktop runtime cannot produce confirmed local visibility after normal recovery, record an app-level blocker instead of a full PASS.
+
 ### Automatic Webright-Style Artifact Contract
 
 - The owner does not need to request Webright or mention an artifact contract. Codex must automatically apply a Webright-style artifact contract when a browser task is complex enough that ordinary notes/screenshots would be easy to lose or misread: long multi-step UI flows, popup/drawer/modal/calendar/date-transfer flows, flaky visual behavior, external web automation, data extraction, or any browser flow likely to become a reusable script.

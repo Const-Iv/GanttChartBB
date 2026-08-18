@@ -47,6 +47,20 @@ Keep the boundary strict:
 - Do not write global Codex MCP config or mutate `~/.codex/*` without explicit owner approval for that exact change.
 - Keep `.codegraph/` local and ignored; do not commit index databases.
 
+### 1b. Route Codex browser surfaces by presentation intent
+
+Apply `.memory-bank/connection-access-policy.md` first. A URL alone does not require a browser, and this surface rule starts only after structured access is insufficient or a browser/UI oracle is explicitly needed.
+
+Once browser work is justified, decide whether the page must be shown to the owner before choosing a browser surface:
+
+1. `showRequired=false`: Codex chooses the most reliable background surface. Default to an isolated headless session that does not open an owner-visible window or take focus. A session-dependent task may use the existing Chrome profile when current tabs, login state, or extensions are technically required. In every case, `qaBrowser` is background execution and is not evidence that a `deliveryBrowser` was shown.
+2. An owner-visible local URL uses the Codex in-app browser. Local means `localhost`, `127.0.0.1`, `[::1]`, `*.localhost`, or another URL whose current-machine/worktree origin is proven. A public domain or remote preview remains external even when it belongs to GanttBB.
+3. An owner-visible external URL uses Chrome. This includes public documentation, cloud services, and remote previews. An explicit safe owner instruction may override the surface for that exact action only; it does not rewrite the standing policy.
+
+Owner-visible delivery is fail-closed. A local Codex tab is successfully shown only after an authoritative user-visible read-back such as `visible=true`. Results such as `queued`, `visible:false`, a missing user tab, or an automation page that exists only inside tool state are pending/failed delivery, not success. Standalone Playwright `--headed` may support visible QA when explicitly needed, but it is neither the Codex in-app browser nor proof of `deliveryBrowser` success.
+
+Do not silently fall back from a failed local in-app delivery to visible Chrome. Retry the safe in-app path, inspect the surface state, and then report the exact `opened`, `queued`, `hidden`, or `failed` result. Detailed evidence requirements live in `.memory-bank/qa-playbook.md`; behavior regression coverage lives in `.memory-bank/eval-specs/browser-surface-routing.md`.
+
 ### 2. Write task prompts like focused issues
 
 When creating a Goal Seed, plan, or handoff, structure it like a good issue:
@@ -156,6 +170,7 @@ Use `npm run agent-opt:compare -- --baseline-score <baseline.score.json> --candi
 | QA, smoke, preview, browser oracle, cleanup evidence | `.memory-bank/qa-playbook.md` |
 | Skill selection and plugin adaptation | `.memory-bank/superpowers-routing.md` |
 | OpenAI Codex operating habits | `.memory-bank/codex-operating-playbook.md` |
+| Codex browser surface routing | `.memory-bank/codex-operating-playbook.md`, `.memory-bank/eval-specs/browser-surface-routing.md` |
 | CodeGraph routing and limits | `.memory-bank/codex-operating-playbook.md`, `.memory-bank/eval-specs/codegraph-routing.md` |
 | Project Skill Optimizer datasets and candidate skills | `.agent-optimization/` |
 | AI/agent behavior regression checks | `.memory-bank/eval-specs/*` |

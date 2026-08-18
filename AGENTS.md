@@ -107,6 +107,17 @@ These instructions apply only to the `gantt-bb` project directory.
   - confirm no mandatory rule remains only in `.cursorrules`,
   - record this check in the plan QA results.
 
+## Codex Browser Surface Routing (Mandatory)
+
+- First apply `.memory-bank/connection-access-policy.md`; a URL alone is not a command to start browser or Chrome. Once browser work is justified, determine `showRequired` before selecting the surface.
+- For `showRequired=false`, Codex chooses the most reliable background surface and defaults to an isolated headless session without an owner-visible window or focus change. Existing Chrome may be used when current tabs, login state, or extensions are technically required.
+- Keep background `qaBrowser` separate from owner-visible `deliveryBrowser`. Standalone Playwright `--headed` is a QA surface and is not evidence that `deliveryBrowser` was shown.
+- When the owner must see a local task preview (`localhost`, `127.0.0.1`, `[::1]`, `*.localhost`, or a proven current-machine/worktree URL), use the Codex in-app browser. Public domains and remote previews are external even when they belong to GanttBB.
+- When the owner must see an external URL, use Chrome. A safe explicit owner instruction may override the surface for that exact action only and does not change this standing policy.
+- Owner-visible delivery is fail-closed: `queued`, `visible:false`, a missing user tab, or tool-only page state are not successful opening. Report success only after `visible=true` or an equivalent authoritative user-visible read-back.
+- If local in-app delivery fails, retry and inspect it, then report the exact `opened`, `queued`, `hidden`, or `failed` state. Do not silently fall back to visible Chrome or claim that Codex is open without evidence.
+- Canonical routing: `.memory-bank/codex-operating-playbook.md`; evidence: `.memory-bank/qa-playbook.md`; Eval coverage: `.memory-bank/eval-specs/browser-surface-routing.md`.
+
 ## Complexity Optimizer Routing (Mandatory)
 
 - `$complexity-optimizer` is an optional Codex skill for read-only complexity/performance audit first, not an auto-refactor engine.
