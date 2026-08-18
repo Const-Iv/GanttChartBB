@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-08-13 12:52:31
+- Created At: 2026-08-18 21:40:59
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1756,6 +1756,13 @@
 - label: retention-stage1-20260813
 - backup_path: /data/backups/retention-stage1-20260813-2026-08-13T09-51-38-063Z.sqlite
 - status: done
+
+### DB_PROD_MIGRATE — 2026-08-18 21:40:59
+- label: first-production-rollback-rollout-fix
+- backup_path: /data/backups/first-production-rollback-rollout-fix-2026-08-18T18-39-12-006Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
 
@@ -34716,4 +34723,87 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 21:17:46
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0083f7098171747fd73a64b02a56709c8b89e57a
+- autocommit_applied: true
+- autocommit_sha: 0083f7098171747fd73a64b02a56709c8b89e57a
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-18 21:17:46
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-18 21:17:46
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: 963aeca2df6f0416109afdbc39b6be5db5437bc7
+- cleanup_status: kept
+
 <!-- /TASK:20260818-204629-2c0e -->
+
+## Task 20260818-214550-793a — Исправить deterministic frontend build digest для release resume
+<!-- TASK:20260818-214550-793a -->
+- Task ID: `20260818-214550-793a`
+- Title: Исправить deterministic frontend build digest для release resume
+- Branch: `codex/20260818-214550-793a-ispravit-deterministic-frontend-build-digest-dly`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-214550-793a/gantt-bb-ispravit-deterministic-frontend-build-digest-dly`
+- Created At: 2026-08-18 21:45:50
+- Base Ref: `origin/main`
+- Start SHA: `0083f7098171747fd73a64b02a56709c8b89e57a`
+
+### START — 2026-08-18 21:45:50
+- task_id: 20260818-214550-793a
+- title: Исправить deterministic frontend build digest для release resume
+- branch: codex/20260818-214550-793a-ispravit-deterministic-frontend-build-digest-dly
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-214550-793a/gantt-bb-ispravit-deterministic-frontend-build-digest-dly
+- base_ref: origin/main
+- start_sha: 0083f7098171747fd73a64b02a56709c8b89e57a
+- seed_message_preview: Исправить production release resume: одинаковый clean exact Git SHA должен давать одинаковый Next.js frontend out tree digest. Подтверждено, что Next.js использует случайный nanoid...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-18 22:11:59
+- status: applied
+- reasons: -
+- summary: Exact Git SHA заменяет случайный Next build ID; сохранены full-tree digest guard и fail-closed release resume без fallback.
+
+### TRIZ_TRIGGER — 2026-08-18 22:12:49
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, next.config.ts, src/next.config.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","deterministic","build","digest","release","resume","trizusagelog","nextconfig","nextconfigtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"deterministic"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"deterministic"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-18 22:12:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 22:12:53
+- qa_status: PASS
+- commit_sha: 5f94ac014c4b378f1d599c433faac6d41235c0cb
+- commit_message: Ver. 6.52 fix: deterministic frontend build digest release resume | билд прошел
+- changed_files: next.config.ts, src/next.config.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 22:12:57
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-214550-793a-ispravit-deterministic-frontend-build-digest-dly
+- merge_commit_sha: 9c203d50c44fb58cbae6dbbceb43f5f12ca594fc
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260818-214550-793a -->

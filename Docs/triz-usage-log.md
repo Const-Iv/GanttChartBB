@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 22:11:59 — TRIZ_APPLIED
+- Task ID: 20260818-214550-793a
+- Branch: codex/20260818-214550-793a-ispravit-deterministic-frontend-build-digest-dly
+- Title: Исправить deterministic frontend build digest для release resume
+- Status: applied
+- Reasons: -
+- Summary: Exact Git SHA заменяет случайный Next build ID; сохранены full-tree digest guard и fail-closed release resume без fallback.
+- Details: {"applied_at":"2026-08-18 22:11:59"}
+
+## 2026-08-18 22:12:49 — TRIZ_TRIGGER
+- Task ID: 20260818-214550-793a
+- Branch: codex/20260818-214550-793a-ispravit-deterministic-frontend-build-digest-dly
+- Title: Исправить deterministic frontend build digest для release resume
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","deterministic","build","digest","release","resume","trizusagelog","nextconfig","nextconfigtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"deterministic"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"deterministic"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
 ## 2026-08-18 20:52:47 — TRIZ_TRIGGER
 - Task ID: 20260818-204629-2c0e
 - Branch: codex/20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s
