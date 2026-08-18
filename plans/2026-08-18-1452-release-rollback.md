@@ -8,7 +8,7 @@
 - [x] Согласовано
 - [x] Выполнено и проверено
 
-Implementation завершена и локально/изолированно проверена. Reviewable draft PR опубликован; его удалённый deterministic gate прошёл, но общий PR gate остаётся красным на одном неизменённом и локально не воспроизводящемся UI-smoke. Production activation, live inventory, merge, bootstrap, deploy, rollback и retention apply не выполнялись и остаются отдельными owner gates.
+Implementation завершена и локально/изолированно проверена. Reviewable draft PR опубликован; удалённый PR gate остаётся красным на двух load-sensitive проверках неизменённых Time Doctor/UI seams, которые проходят изолированно и не относятся к release-rollback diff. Production activation, live inventory, merge, bootstrap, deploy, rollback и retention apply не выполнялись и остаются отдельными owner gates.
 
 Источник согласования:
 - Полный план передан из Codex task `01a014ac-784a-7eb3-b08d-e8d11bf4543b`.
@@ -404,12 +404,13 @@ Runtime oracle: isolated old release + SQLite fixture -> prepare bundle -> deplo
 
 ### Remote PR evidence
 
-- Draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13), head `53ddb3c97eb05b720514ce5b2d3aff1c4498d609`, состояние `OPEN`, `DRAFT`, `MERGEABLE`.
+- Draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13), актуальный task head перед conveyor finish `d2b64dd49b21baa7788d980b284fbee2165a0a5f`, состояние `OPEN`, `DRAFT`, `MERGEABLE`.
 - Первый PR run `32146179404` выявил пять Ubuntu/TZ/concurrency failures в неизменённых seams. Четыре детерминизирующих fixture-исправления добавлены хирургически; Time Doctor threshold не ослаблялся, его isolated suite прошёл.
 - Повторный run [`32147020167`](https://github.com/Const-Iv/GanttChartBB/actions/runs/32147020167) на exact head: `dependency-review`, `actions-security`, `workflow-lint` и `Deterministic gate` — PASS. `qa-pr` остановлен на `PR smoke E2E`: `27 passed / 3 skipped / 1 failed` после retry.
 - Единственный failure — `tests/e2e/pr-smoke.spec.ts:1378`, проверка отсутствия overlap в project header. Exact diff `origin/main -- tests/e2e/pr-smoke.spec.ts tests/e2e/helpers.ts src/app` равен `0`: UI/application implementation и сам smoke этим PR не менялись.
 - Точечный повтор штатным isolated runner: `npm run qa:smoke:pr -- --grep "project header keeps controls visible and ordered while resizing"` — `1/1 PASS` за `12.3 s`. Поэтому дефект не воспроизводится изолированно и классифицирован как out-of-scope remote CI flake/baseline candidate, а не как доказанный regression release-rollback.
-- Итог удалённого gate остаётся честно `FAIL`, пока этот общий UI-smoke не пройдёт в новом remote run. UI-layout fix намеренно не включён: он вышел бы за утверждённый rollback scope и потребовал бы отдельного product/design-review решения.
+- Следующий doc-only run [`32148788704`](https://github.com/Const-Iv/GanttChartBB/actions/runs/32148788704) прошёл `dependency-review`, `actions-security` и `workflow-lint`, но остановился в `Deterministic gate` на неизменённом `src/lib/import/timeDoctorImportPlanner.test.ts:2541`: `1348 ms` при пороге `1200 ms`. Exact diff planner/test относительно `origin/main` равен `0`; isolated rerun — `72/72 PASS` за `1.37 s`, а предыдущий remote run прошёл тот же deterministic gate.
+- Итог удалённого gate остаётся честно `FAIL`, пока общие load-sensitive проверки не пройдут в одном remote run. Time Doctor threshold не ослаблялся; UI/performance fix намеренно не включён, потому что вышел бы за утверждённый rollback scope и потребовал бы отдельного product/design-review/performance решения.
 
 Browser preview для release-rollback не требовался: пользовательский UI и application API behavior не менялись; runtime oracle относится к ops/SQLite и выполнен изолированным file-backed rehearsal и production command contracts. Browser использован только для точечного воспроизведения внешнего PR-smoke blocker.
 
@@ -432,7 +433,7 @@ Browser preview для release-rollback не требовался: пользо�
 - RTO на production-size SQLite около `280 MB` не измерялся; receipt/preview instrumentation готова, фактический target подтверждается isolated production-copy drill.
 - Live bootstrap, deploy, code-only drill, full DB rollback, retention apply и cleanup не выполнялись.
 - Draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) опубликован из текущей task-ветки; merge не выполнялся.
-- Remote PR gate не полностью зелёный: deterministic/security/workflow checks PASS, но общий UI-smoke имеет один неизменённый и локально не воспроизводящийся failure; это не маскируется как PASS.
+- Remote PR gate не полностью зелёный: security/workflow checks PASS, но разные runs проявили load-sensitive Time Doctor/UI failures в неизменённых seams; это не маскируется как PASS.
 - Off-host disaster recovery остаётся вне v1 scope.
 
 ### Изменённые файлы
