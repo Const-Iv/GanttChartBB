@@ -33198,6 +33198,15 @@
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### PUSH_MAIN — 2026-08-18 17:39:14
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3c6329cff1bddd74d9e46897ba68ca0555c6c008
+- autocommit_applied: true
+- autocommit_sha: 3c6329cff1bddd74d9e46897ba68ca0555c6c008
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260813-110043-7430 -->
 
 ## Task 20260813-122742-fd15 — Composed merge cleanup proof
@@ -33517,6 +33526,15 @@
 - ui_smoke_status: SKIP
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #9 — 2026-08-18 17:35:45
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
 
 <!-- /TASK:20260818-091745-2613 -->
 
@@ -33893,6 +33911,37 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-18 17:51:59
+- status: required
+- reasons: historical_recurrence
+- changed_files: plans/2026-08-18-1452-release-rollback.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["деплой","202608181452releaserollback"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"деплой"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"деплой"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"деплой"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"деплой"},{"source":"plans/2026-08-05-1517-business-only-version-conflicts.md","token":"деплой"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-18 17:51:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 17:52:04
+- qa_status: PASS
+- commit_sha: 8a9bcf11b1e93a26867ec4faf24911a4f1b9c66d
+- commit_message: Ver. 6.39 docs: record release rollback completion evidence | билд прошел
+- changed_files: plans/2026-08-18-1452-release-rollback.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 17:52:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-145015-b83c-deploy-seyv
+- merge_commit_sha: af60d3d6d8533f4de403e1fdc027e8f0181f92d1
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260818-145015-b83c -->
 
