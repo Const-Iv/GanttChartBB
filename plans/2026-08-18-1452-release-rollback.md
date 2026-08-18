@@ -8,7 +8,7 @@
 - [x] Согласовано
 - [x] Выполнено и проверено
 
-Implementation завершена и локально/изолированно проверена. Reviewable draft PR опубликован; production activation, live inventory, merge, bootstrap, deploy, rollback и retention apply не выполнялись и остаются отдельными owner gates.
+Implementation завершена и локально/изолированно проверена. Reviewable draft PR опубликован; его удалённый deterministic gate прошёл, но общий PR gate остаётся красным на одном неизменённом и локально не воспроизводящемся UI-smoke. Production activation, live inventory, merge, bootstrap, deploy, rollback и retention apply не выполнялись и остаются отдельными owner gates.
 
 Источник согласования:
 - Полный план передан из Codex task `01a014ac-784a-7eb3-b08d-e8d11bf4543b`.
@@ -350,7 +350,7 @@ Runtime oracle: isolated old release + SQLite fixture -> prepare bundle -> deplo
 - [x] T7: реализованы status/hold/retention preview и exact confirmed apply с whole-plan preflight; current/previous/hold/unmanaged/failures/shared paths и images защищены.
 - [x] T8: синхронизированы Codex-primary rules, architecture/context/QA docs, operator runbook и eval `8/8` safety prompts.
 - [x] T9: targeted suite, SQLite/frontend rehearsal, compose-volume contract, contracts/security/full QA завершены PASS.
-- [x] T10 implementation part: draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) готов к review. Merge и live rollout не выполнялись.
+- [x] T10 implementation part: draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) опубликован и mergeable. Merge и live rollout не выполнялись; удалённый PR gate имеет отдельный зафиксированный UI-smoke blocker ниже.
 
 ### STAR + profile data + repo-RAG
 
@@ -402,7 +402,16 @@ Runtime oracle: isolated old release + SQLite fixture -> prepare bundle -> deplo
 5. `npm run qa:agent`: PASS — lint, typecheck, `1425 passed / 5 skipped`, production build.
 6. `git diff --check`: PASS после closing documentation update.
 
-Browser preview не требовался: пользовательский UI и application API behavior не менялись; runtime oracle относится к ops/SQLite и выполнен изолированным file-backed rehearsal и production command contracts.
+### Remote PR evidence
+
+- Draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13), head `53ddb3c97eb05b720514ce5b2d3aff1c4498d609`, состояние `OPEN`, `DRAFT`, `MERGEABLE`.
+- Первый PR run `32146179404` выявил пять Ubuntu/TZ/concurrency failures в неизменённых seams. Четыре детерминизирующих fixture-исправления добавлены хирургически; Time Doctor threshold не ослаблялся, его isolated suite прошёл.
+- Повторный run [`32147020167`](https://github.com/Const-Iv/GanttChartBB/actions/runs/32147020167) на exact head: `dependency-review`, `actions-security`, `workflow-lint` и `Deterministic gate` — PASS. `qa-pr` остановлен на `PR smoke E2E`: `27 passed / 3 skipped / 1 failed` после retry.
+- Единственный failure — `tests/e2e/pr-smoke.spec.ts:1378`, проверка отсутствия overlap в project header. Exact diff `origin/main -- tests/e2e/pr-smoke.spec.ts tests/e2e/helpers.ts src/app` равен `0`: UI/application implementation и сам smoke этим PR не менялись.
+- Точечный повтор штатным isolated runner: `npm run qa:smoke:pr -- --grep "project header keeps controls visible and ordered while resizing"` — `1/1 PASS` за `12.3 s`. Поэтому дефект не воспроизводится изолированно и классифицирован как out-of-scope remote CI flake/baseline candidate, а не как доказанный regression release-rollback.
+- Итог удалённого gate остаётся честно `FAIL`, пока этот общий UI-smoke не пройдёт в новом remote run. UI-layout fix намеренно не включён: он вышел бы за утверждённый rollback scope и потребовал бы отдельного product/design-review решения.
+
+Browser preview для release-rollback не требовался: пользовательский UI и application API behavior не менялись; runtime oracle относится к ops/SQLite и выполнен изолированным file-backed rehearsal и production command contracts. Browser использован только для точечного воспроизведения внешнего PR-smoke blocker.
 
 ### Наблюдаемость метрик
 
@@ -423,12 +432,14 @@ Browser preview не требовался: пользовательский UI �
 - RTO на production-size SQLite около `280 MB` не измерялся; receipt/preview instrumentation готова, фактический target подтверждается isolated production-copy drill.
 - Live bootstrap, deploy, code-only drill, full DB rollback, retention apply и cleanup не выполнялись.
 - Draft PR [#13](https://github.com/Const-Iv/GanttChartBB/pull/13) опубликован из текущей task-ветки; merge не выполнялся.
+- Remote PR gate не полностью зелёный: deterministic/security/workflow checks PASS, но общий UI-smoke имеет один неизменённый и локально не воспроизводящийся failure; это не маскируется как PASS.
 - Off-host disaster recovery остаётся вне v1 scope.
 
 ### Изменённые файлы
 
 - Release core/CLI/tests: `scripts/release-bundle.mjs`, `scripts/release-agent.mjs`, `scripts/release-production-adapter.mjs`, `scripts/release-rehearsal.test.ts` и соответствующие `*.test.ts`.
 - Existing orchestration: `scripts/deploy-agent.mjs`, `scripts/db-prod-agent.mjs`, их tests и `scripts/package-scripts.test.ts`.
+- CI determinism fixtures: `scripts/worktree-abandon.test.ts`, `src/lib/calendarDatePicker.test.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`.
 - SQLite maintenance: `backend/src/db-maintenance.js`, `backend/src/db-cli.js`, `backend/src/db.js`, соответствующие tests.
 - Commands/runbook: `package.json`, `DEPLOY.md`.
 - Codex-primary governance: `AGENTS.md`, `.memory-bank/index.md`, `.memory-bank/architecture-map.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/eval-specs/release-rollback.md`.
