@@ -116,6 +116,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1196,6 +1197,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1204,6 +1206,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-18
+  - Task: Make Time Doctor target candidates unambiguous and fail closed on live target drift.
+  - Decision: Replaced only the target picker with a grouped accessible passport listbox, kept canonical project-wide matching intact, and added snapshot-passport versus live-target validation with a surgical candidate refresh.
+  - Impact: PM может различить одинаковые задачи по epic, исполнителю, датам и статусу; изменённая или удалённая цель блокирует apply, а refresh сохраняет CSV и несвязанные решения без автоматического перевыбора.
+  - Follow-up: Отдельно расследовать baseline saved-state browser restore hash drift по CPM/reporting periods; не смешивать его с Time Doctor import math или candidate refresh.
 
 - 2026-08-18
   - Task: Сделать preview и сохранение импорта Time Doctor наблюдаемыми и правдивыми для каждой исходной строки.

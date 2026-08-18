@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 16:55:31 — TRIZ_TRIGGER
+- Task ID: 20260818-161432-a330
+- Branch: codex/20260818-161432-a330-import-svyazka
+- Title: импорт связка
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","связка","202608181640timedoctortargetcandidates","designreview","timedoctortargetcandidates","timedoctortargetcandidatesreviewtest","timedoctortargetcandidatesreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+## 2026-08-18 17:15:23 — TRIZ_TRIGGER
+- Task ID: 20260818-161432-a330
+- Branch: codex/20260818-161432-a330-import-svyazka
+- Title: импорт связка
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","связка","trizusagelog","202608181640timedoctortargetcandidates","designreview","timedoctortargetcandidates","timedoctortargetcandidatesreviewtest","timedoctortargetcandidatesreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
+
+## 2026-08-18 19:32:00 — TRIZ_APPLIED
+- Task ID: 20260818-161432-a330
+- Branch: codex/20260818-161432-a330-import-svyazka
+- Title: импорт связка
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделили snapshot-паспорт и live target: сохранили project-wide поиск и canonical ID, добавили fail-closed drift guard, scoped refresh и ленивое построение паспортов без изменения import math.
+- Details: {"applied_at":"2026-08-18 19:32:00"}
+
 ## 2026-08-18 10:28:31 — TRIZ_TRIGGER
 - Task ID: 20260818-093225-37c2
 - Branch: codex/20260818-093225-37c2-admin
