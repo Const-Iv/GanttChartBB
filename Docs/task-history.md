@@ -33740,6 +33740,28 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260818-092343-7ea1-bagi-importa-dev-all.log
 - prepared_sha: be1ba2a528a58a4074277096ee51427772eff1c8
 
+### TRIZ_APPLIED — 2026-08-18 18:35:15
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Разделены source-row identity, дневная persistence-нормализация и lifecycle canonical schedule: входные действия остаются наблюдаемыми, запись агрегируется безопасно, временный snapshot не считается результатом расчёта.
+
+### QA_ATTEMPT #10 — 2026-08-18 18:36:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 18:36:10
+- qa_status: PASS
+- commit_sha: 0a712f330d1f2ec7b6f5fa242387c04e5876c736
+- commit_message: Ver. 6.39 fix: make Time Doctor import preview truthful and save rates safely | билд прошел
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/lib/projectPlanningPolicy.js, backend/src/lib/resourceRateNormalization.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-resource-rate-day-policy.test.mjs, backend/tests/contracts/project-planning-policy.test.mjs, backend/tests/contracts/resource-rate-normalization.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TimeDoctorEffectSummaryPanel.test.ts, src/app/_components/TimeDoctorEffectSummaryPanel.tsx, src/app/_components/TimeDoctorImportDecisionTable.test.ts, src/app/_components/TimeDoctorImportDecisionTable.tsx, src/app/_components/TimeDoctorProgressForecastPanel.test.ts, src/app/_components/TimeDoctorProgressForecastPanel.tsx, src/app/design-review/time-doctor-import-truthful-preview/page.test.ts, src/app/design-review/time-doctor-import-truthful-preview/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/design-review/timeDoctorImportTruthfulReview.test.ts, src/lib/design-review/timeDoctorImportTruthfulReview.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorProgressForecast.test.ts, src/lib/import/timeDoctorProgressForecast.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, src/lib/resourceRateNormalization.test.ts, src/lib/resourceRateNormalization.ts, src/lib/schedule/taskCanonical.test.ts, src/lib/schedule/taskCanonical.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
 <!-- /TASK:20260818-092343-7ea1 -->
 
 ## Task 20260818-093225-37c2 — admin
@@ -34138,6 +34160,24 @@
 - changed_files: Docs/triz-usage-log.md, plans/2026-08-18-1640-time-doctor-target-candidates.md, src/app/design-review/time-doctor-target-candidates/, src/lib/design-review/timeDoctorTargetCandidatesReview.test.ts, src/lib/design-review/timeDoctorTargetCandidatesReview.ts
 - details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","связка","trizusagelog","202608181640timedoctortargetcandidates","designreview","timedoctortargetcandidates","timedoctortargetcandidatesreviewtest","timedoctortargetcandidatesreview"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорт"}]}}
 
+### QA_ATTEMPT #4 — 2026-08-18 18:17:09
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-08-18 18:26:00
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
 <!-- /TASK:20260818-161432-a330 -->
 
 ## Task 20260818-181254-f72d — Исправить period-replans contract для deadline buffer defaults
@@ -34197,4 +34237,115 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 18:20:48
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: deeb7f73591f3f094016d10246824e2cc041f68f
+- autocommit_applied: true
+- autocommit_sha: deeb7f73591f3f094016d10246824e2cc041f68f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260818-181254-f72d -->
+
+## Task 20260818-184032-d13c — Исправить ENOBUFS merge forecast большого файла
+<!-- TASK:20260818-184032-d13c -->
+- Task ID: `20260818-184032-d13c`
+- Title: Исправить ENOBUFS merge forecast большого файла
+- Branch: `codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-184032-d13c/gantt-bb-bagi-importa-ispravit-enobufs-merge-forecast-bolshogo-fayla`
+- Created At: 2026-08-18 18:40:32
+- Base Ref: `origin/main`
+- Start SHA: `deeb7f73591f3f094016d10246824e2cc041f68f`
+
+### START — 2026-08-18 18:40:32
+- task_id: 20260818-184032-d13c
+- title: Исправить ENOBUFS merge forecast большого файла
+- branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-184032-d13c/gantt-bb-bagi-importa-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- base_ref: origin/main
+- start_sha: deeb7f73591f3f094016d10246824e2cc041f68f
+- seed_message_preview: Исправить системный blocker GanttBB task:finish:core: forecastMergeConflicts падает на git show main:src/app/page.tsx с spawnSync ENOBUFS, потому что blob больше дефолтного буфера ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-18 18:47:06
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, scripts/worktree-doc-conflicts.mjs, scripts/worktree-finish-core.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","enobufs","merge","forecast","большого","файла","codexmemory","qaimplementationlog","worktreedocconflicts","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"файла"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"файла"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"merge"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"файла"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-18 18:47:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-08-18 18:48:18
+- status: applied
+- reasons: historical_recurrence
+- summary: Применены предварительное действие и отсечение лишнего: обычные code conflicts классифицируются fail-closed по allowlist до чтения blob; content comparison сохранён только для explicit tsconfig policy path.
+
+### QA_ATTEMPT #2 — 2026-08-18 18:49:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 18:49:14
+- qa_status: PASS
+- commit_sha: 9185d872490360f2056606971c1cf0acf5554429
+- commit_message: Ver. 6.45 fix: avoid large blob reads in finish merge forecast | билд прошел
+- changed_files: scripts/worktree-doc-conflicts.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 18:50:41
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-184032-d13c-ispravit-enobufs-merge-forecast-bolshogo-fayla
+- merge_commit_sha: fff267b3c2a9c11760d154a562a0db0d51292c31
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260818-184032-d13c -->
+
+## Task 20260818-184602-a28b — Исправить release inventory и возврат rollback drill
+<!-- TASK:20260818-184602-a28b -->
+- Task ID: `20260818-184602-a28b`
+- Title: Исправить release inventory и возврат rollback drill
+- Branch: `codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-184602-a28b/gantt-bb-ispravit-release-inventory-i-vozvrat-rollback-dr`
+- Created At: 2026-08-18 18:46:02
+- Base Ref: `origin/main`
+- Start SHA: `deeb7f73591f3f094016d10246824e2cc041f68f`
+
+### START — 2026-08-18 18:46:02
+- task_id: 20260818-184602-a28b
+- title: Исправить release inventory и возврат rollback drill
+- branch: codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-184602-a28b/gantt-bb-ispravit-release-inventory-i-vozvrat-rollback-dr
+- base_ref: origin/main
+- start_sha: deeb7f73591f3f094016d10246824e2cc041f68f
+- seed_message_preview: Исправь два подтвержденных systemic defect механизма GanttBB release rollback, обнаруженных при первом production rollout из exact main deeb7f73591f3f094016d10246824e2cc041f68f. De...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260818-184602-a28b -->
