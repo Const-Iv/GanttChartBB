@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const pageSource = () => readFileSync(path.resolve(process.cwd(), "src/app/page.tsx"), "utf8");
+const timeDoctorTargetCandidatePickerSource = () =>
+  readFileSync(
+    path.resolve(process.cwd(), "src/app/_components/TimeDoctorTargetCandidatePicker.tsx"),
+    "utf8",
+  );
 const savedStatesDialogControllerSource = () =>
   readFileSync(
     path.resolve(process.cwd(), "src/app/_components/SavedStatesDialogController.tsx"),
@@ -183,6 +188,9 @@ describe("Budget tab UI contracts", () => {
     const controlsStart = source.indexOf("{shouldShowTargetControls && (");
     const controlsEnd = source.indexOf("{assessment && decision.selectedTargetTaskId", controlsStart);
     const controlsSource = source.slice(controlsStart, controlsEnd);
+    const inputChangeStart = controlsSource.indexOf("onChange={(event) => {");
+    const inputChangeEnd = controlsSource.indexOf("placeholder=", inputChangeStart);
+    const inputChangeSource = controlsSource.slice(inputChangeStart, inputChangeEnd);
 
     expect(controlsStart).toBeGreaterThanOrEqual(0);
     expect(controlsEnd).toBeGreaterThan(controlsStart);
@@ -193,15 +201,16 @@ describe("Budget tab UI contracts", () => {
       "timeDoctorDecisionSearch[decision.id] ?? decision.newTaskName ?? decision.effectiveTaskName"
     );
     expect(source).toContain("setTimeDoctorDecisionSearch(prev => ({ ...prev, [decision.id]: nextValue }))");
-    expect(source).toContain("newTaskName: nextValue");
-    expect(source).toContain("selectedTargetTaskId: null");
-    expect(source).toContain("selectedCatalogTaskTypeId: null");
-    expect(source).toContain("createNewTaskConfirmed: true");
+    expect(inputChangeSource).toContain("newTaskName: nextValue");
+    expect(inputChangeSource).not.toContain("selectedTargetTaskId");
+    expect(inputChangeSource).not.toContain("selectedCatalogTaskTypeId");
+    expect(inputChangeSource).not.toContain("createNewTaskConfirmed");
   });
 
   it("renders Time Doctor review cards with the dense A layout without removing controls", () => {
     const source = pageSource();
-    const cardStart = source.indexOf('data-time-doctor-card-layout={column === "review" ? "dense-a" : "compact"}');
+    const pickerSource = timeDoctorTargetCandidatePickerSource();
+    const cardStart = source.indexOf('data-time-doctor-card-layout={hasDenseTargetLayout ? "dense-a" : "compact"}');
     const cardEnd = source.indexOf("{column === \"excluded\" && skipReason", cardStart);
     const reviewCardSource = source.slice(cardStart, cardEnd);
 
@@ -209,12 +218,43 @@ describe("Budget tab UI contracts", () => {
     expect(cardEnd).toBeGreaterThan(cardStart);
     expect(reviewCardSource).toContain('grid-cols-[minmax(0,1fr)_auto]');
     expect(source).toContain('grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]');
-    expect(source).toContain('aria-label="Склеить с задачей"');
+    expect(source).toContain("<TimeDoctorTargetCandidatePicker");
+    expect(pickerSource).toContain('role="combobox"');
+    expect(pickerSource).toContain('aria-label="Склеить с задачей"');
     expect(source).toContain('aria-label="Завершить задачу"');
     expect(source).toContain("overflow-x-auto whitespace-nowrap");
     expect(source).toContain('title={reviewReason || undefined}');
     expect(source).toContain("assessment.newDateKeys.length > 0");
     expect(source).toContain("assessment.conflictDateKeys.length > 0");
+  });
+
+  it("fail-closes Time Doctor apply when a selected target passport is stale", () => {
+    const source = pageSource();
+    const finalizeStart = source.indexOf("const finalizeTimeDoctorImport = async");
+    const importAttemptStart = source.indexOf("let importAttempt =", finalizeStart);
+    const preflightSource = source.slice(finalizeStart, importAttemptStart);
+
+    expect(finalizeStart).toBeGreaterThanOrEqual(0);
+    expect(importAttemptStart).toBeGreaterThan(finalizeStart);
+    expect(preflightSource).toContain("buildTimeDoctorTargetDriftMap");
+    expect(preflightSource).toContain("decision.include && targetDrifts.has(decision.id)");
+    expect(preflightSource).toContain("Задача была изменена или удалена");
+    expect(source).toContain('data-testid={`time-doctor-target-drift-${decision.id}`}');
+    expect(source).toContain("Обновить кандидатов");
+    expect(source).toContain("refreshTimeDoctorTargetCandidates");
+    expect(source).toContain("timeDoctorHasStaleTargets ||");
+    expect(source.match(/\{timeDoctorTargetDriftRecoveryPanel\}/g)).toHaveLength(2);
+    expect(source).toContain('data-testid="time-doctor-target-drift-recovery"');
+    expect(source).toContain('setTimeDoctorImportStep("tasks")');
+  });
+
+  it("keeps a manually selected target passport visible after the row becomes matched", () => {
+    const source = pageSource();
+
+    expect(source).toContain("const isPinnedTargetDecision = timeDoctorPinnedTargetDecisionIdSet.has(decision.id)");
+    expect(source).toContain('const hasDenseTargetLayout = column === "review" || isPinnedTargetDecision');
+    expect(source).toContain("setTimeDoctorPinnedTargetDecisionIdSet(previous => new Set(previous).add(decision.id))");
+    expect(source).toContain('focusOnMount={column === "exact" && isPinnedTargetDecision}');
   });
 
   it("keeps exact Time Doctor cards to two truncated left rows without a right-side title row", () => {

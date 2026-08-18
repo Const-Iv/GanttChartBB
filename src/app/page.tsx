@@ -275,6 +275,7 @@ import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import TimeDoctorEffectSummaryPanel from "@/app/_components/TimeDoctorEffectSummaryPanel";
 import TimeDoctorConnectDialog from "@/app/_components/TimeDoctorConnectDialog";
+import TimeDoctorTargetCandidatePicker from "@/app/_components/TimeDoctorTargetCandidatePicker";
 import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
 import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
 import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
@@ -539,6 +540,7 @@ import {
   buildTimeDoctorImportEffectSummary,
   buildTimeDoctorImportPreview,
   buildTimeDoctorMaterializationPlan,
+  buildTimeDoctorTargetDriftMap,
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
@@ -548,6 +550,7 @@ import {
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
   recomputeTimeDoctorDecisionForResource,
+  refreshTimeDoctorTargetCandidates,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
   type TimeDoctorCollisionPolicy,
@@ -557,6 +560,7 @@ import {
   type TimeDoctorImportNewResource,
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
+  type TimeDoctorTargetDrift,
 } from "@/lib/import/timeDoctorImportPlanner";
 import { mergePersonIdentityAliases, resolveUniquePersonIdentity } from "@/lib/nameMatch";
 import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
@@ -2443,6 +2447,9 @@ function ProjectApp() {
     TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE
   );
   const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
+  const [timeDoctorPinnedTargetDecisionIdSet, setTimeDoctorPinnedTargetDecisionIdSet] = useState<Set<string>>(
+    () => new Set()
+  );
   const deferredTimeDoctorDecisionSearch = useDeferredValue(timeDoctorDecisionSearch);
   const [timeDoctorConflictResolutionByKey, setTimeDoctorConflictResolutionByKey] = useState<
     Record<string, TimeDoctorCompletedResolution>
@@ -6872,6 +6879,7 @@ function ProjectApp() {
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
@@ -6889,6 +6897,7 @@ function ProjectApp() {
       setTimeDoctorImportStep("tasks");
       setTimeDoctorEffectSummaryCollapsed(false);
       setTimeDoctorDecisionSearch({});
+      setTimeDoctorPinnedTargetDecisionIdSet(new Set());
       setTimeDoctorConflictResolutionByKey({});
     } catch (error) {
       console.error("Failed to build Time Doctor import preview", error);
@@ -7088,6 +7097,7 @@ function ProjectApp() {
       setTimeDoctorColumnMappingExpanded(false);
       setTimeDoctorEffectSummaryCollapsed(false);
       setTimeDoctorDecisionSearch({});
+      setTimeDoctorPinnedTargetDecisionIdSet(new Set());
       setTimeDoctorConflictResolutionByKey({});
       setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
       setTimeDoctorMatchedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
@@ -7126,6 +7136,7 @@ function ProjectApp() {
     setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
     event.target.value = "";
   };
@@ -7144,6 +7155,7 @@ function ProjectApp() {
       );
     });
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorReviewVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
@@ -7248,6 +7260,37 @@ function ProjectApp() {
         decisions,
       };
     });
+  };
+
+  const refreshTimeDoctorCandidates = () => {
+    if (!timeDoctorPreview) return;
+    const staleDecisionIds = new Set(
+      buildTimeDoctorTargetDriftMap({
+        preview: timeDoctorPreview,
+        tasks: tasksData,
+        assignments,
+        groups,
+        resources,
+      }).keys()
+    );
+    if (staleDecisionIds.size === 0) return;
+    setTimeDoctorPreview(
+      refreshTimeDoctorTargetCandidates({
+        preview: timeDoctorPreview,
+        tasks: tasksData,
+        assignments,
+        groups,
+        resources,
+        staleDecisionIds,
+      })
+    );
+    setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+      const next = new Set(previous);
+      staleDecisionIds.forEach(decisionId => next.delete(decisionId));
+      return next;
+    });
+    setTimeDoctorImportStep("tasks");
+    setProjectImportMutationError(null);
   };
 
   const updateTimeDoctorConflictResolution = (key: string, resolution: TimeDoctorCompletedResolution) => {
@@ -7377,6 +7420,23 @@ function ProjectApp() {
     preview: TimeDoctorImportPreview,
     completedConflicts: TimeDoctorCompletedConflict[] = []
   ) => {
+    const targetDrifts = buildTimeDoctorTargetDriftMap({
+      preview,
+      tasks: tasksData,
+      assignments,
+      groups,
+      resources,
+    });
+    const staleIncludedTargetCount = preview.decisions.filter(
+      decision => decision.include && targetDrifts.has(decision.id)
+    ).length;
+    if (staleIncludedTargetCount > 0) {
+      setProjectImportMutationError(
+        "Задача была изменена или удалена. Обновите кандидатов перед применением импорта."
+      );
+      setTimeDoctorImportStep("tasks");
+      return;
+    }
     let importAttempt = projectImportApplyAttemptsRef.current.get(preview);
     if (!importAttempt) {
       importAttempt = createProjectImportApplyAttempt("import-time-doctor");
@@ -8000,12 +8060,14 @@ function ProjectApp() {
     setTimeDoctorColumnMappingExpanded(false);
     setTimeDoctorEffectSummaryCollapsed(false);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
   };
 
   const confirmTimeDoctorTasks = () => {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
+    if (timeDoctorHasStaleTargets) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
@@ -8029,6 +8091,7 @@ function ProjectApp() {
   const confirmTimeDoctorStaff = () => {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
+    if (timeDoctorHasStaleTargets) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorHasBlockingReviewDecisions) return;
     const nextStep = getNextTimeDoctorImportStep({
@@ -8051,6 +8114,10 @@ function ProjectApp() {
 
   const confirmTimeDoctorResolve = () => {
     if (!timeDoctorPreview) return;
+    if (timeDoctorHasStaleTargets) {
+      setTimeDoctorImportStep("tasks");
+      return;
+    }
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
@@ -8080,6 +8147,7 @@ function ProjectApp() {
     setTimeDoctorExcludedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorBlockedVisibleCount(TIME_DOCTOR_DECISION_RENDER_BATCH_SIZE);
     setTimeDoctorDecisionSearch({});
+    setTimeDoctorPinnedTargetDecisionIdSet(new Set());
     setTimeDoctorConflictResolutionByKey({});
   };
 
@@ -20372,6 +20440,29 @@ function ProjectApp() {
     () => (timeDoctorPreview ? buildTimeDoctorTaskSearchIndex(timeDoctorPreview) : null),
     [timeDoctorPreview]
   );
+  const timeDoctorTargetDrifts = useMemo(
+    () =>
+      timeDoctorPreview
+        ? buildTimeDoctorTargetDriftMap({
+            preview: timeDoctorPreview,
+            tasks: tasksData,
+            assignments,
+            groups,
+            resources,
+          })
+        : new Map<string, TimeDoctorTargetDrift>(),
+    [assignments, groups, resources, tasksData, timeDoctorPreview]
+  );
+  const timeDoctorStaleTargetDecisionIdSet = useMemo(
+    () =>
+      new Set(
+        timeDoctorPreview?.decisions
+          .filter(decision => decision.include && timeDoctorTargetDrifts.has(decision.id))
+          .map(decision => decision.id) ?? []
+      ),
+    [timeDoctorPreview, timeDoctorTargetDrifts]
+  );
+  const timeDoctorHasStaleTargets = timeDoctorStaleTargetDecisionIdSet.size > 0;
   const resolveTimeDoctorDecisionResourceId = useCallback(
     (resourceId: string) => timeDoctorNewResourceById.get(resourceId)?.matchedResourceId || resourceId,
     [timeDoctorNewResourceById]
@@ -20408,17 +20499,28 @@ function ProjectApp() {
     });
   }, [timeDoctorDecisionAssessments, timeDoctorPreview]);
   const timeDoctorBlockingReviewDecisionIds = useMemo(
-    () =>
-      timeDoctorPreview
-        ? getBlockingTimeDoctorReviewDecisionIds(timeDoctorPreview.decisions, timeDoctorDecisionAssessments)
-        : [],
-    [timeDoctorDecisionAssessments, timeDoctorPreview]
+    () => {
+      if (!timeDoctorPreview) return [];
+      return Array.from(
+        new Set([
+          ...getBlockingTimeDoctorReviewDecisionIds(
+            timeDoctorPreview.decisions,
+            timeDoctorDecisionAssessments
+          ),
+          ...timeDoctorStaleTargetDecisionIdSet,
+        ])
+      );
+    },
+    [timeDoctorDecisionAssessments, timeDoctorPreview, timeDoctorStaleTargetDecisionIdSet]
   );
   const timeDoctorBlockingReviewDecisionIdSet = useMemo(
     () => new Set(timeDoctorBlockingReviewDecisionIds),
     [timeDoctorBlockingReviewDecisionIds]
   );
   const timeDoctorHasBlockingReviewDecisions = timeDoctorBlockingReviewDecisionIds.length > 0;
+  const timeDoctorHasNonStaleBlockingReviewDecisions = timeDoctorBlockingReviewDecisionIds.some(
+    decisionId => !timeDoctorStaleTargetDecisionIdSet.has(decisionId)
+  );
   const timeDoctorHasBlockingColumnIssues = timeDoctorPreview?.hasBlockingColumnIssues ?? false;
   const timeDoctorIncludedDecisions = useMemo(
     () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => decision.include) : []),
@@ -20431,6 +20533,7 @@ function ProjectApp() {
   const timeDoctorReviewDecisions = useMemo(
     () => {
       const decisions = timeDoctorIncludedDecisions.filter(decision => {
+        if (timeDoctorStaleTargetDecisionIdSet.has(decision.id)) return true;
         const assessment = timeDoctorDecisionAssessments.get(decision.id);
         return !assessment || getTimeDoctorDecisionReviewBucket(decision, assessment) === "needs-review";
       });
@@ -20440,17 +20543,23 @@ function ProjectApp() {
           Number(timeDoctorBlockingReviewDecisionIdSet.has(left.id))
       );
     },
-    [timeDoctorBlockingReviewDecisionIdSet, timeDoctorDecisionAssessments, timeDoctorIncludedDecisions]
+    [
+      timeDoctorBlockingReviewDecisionIdSet,
+      timeDoctorDecisionAssessments,
+      timeDoctorIncludedDecisions,
+      timeDoctorStaleTargetDecisionIdSet,
+    ]
   );
   const timeDoctorMatchedDecisions = useMemo(
     () =>
       timeDoctorIncludedDecisions.filter(decision => {
+        if (timeDoctorStaleTargetDecisionIdSet.has(decision.id)) return false;
         const assessment = timeDoctorDecisionAssessments.get(decision.id);
         if (!assessment) return false;
         const bucket = getTimeDoctorDecisionReviewBucket(decision, assessment);
         return bucket === "exact-match" || bucket === "matched-except-date";
       }),
-    [timeDoctorDecisionAssessments, timeDoctorIncludedDecisions]
+    [timeDoctorDecisionAssessments, timeDoctorIncludedDecisions, timeDoctorStaleTargetDecisionIdSet]
   );
   const visibleTimeDoctorReviewDecisions = useMemo(
     () => timeDoctorReviewDecisions.slice(0, timeDoctorReviewVisibleCount),
@@ -20789,6 +20898,9 @@ function ProjectApp() {
     column: "review" | "exact" | "excluded"
   ) => {
     const assessment = timeDoctorDecisionAssessments.get(decision.id);
+    const targetDrift = timeDoctorTargetDrifts.get(decision.id) ?? null;
+    const isPinnedTargetDecision = timeDoctorPinnedTargetDecisionIdSet.has(decision.id);
+    const hasDenseTargetLayout = column === "review" || isPinnedTargetDecision;
     const reviewBucket = assessment ? getTimeDoctorDecisionReviewBucket(decision, assessment) : "needs-review";
     const isBlockingReview = column === "review" && timeDoctorBlockingReviewDecisionIdSet.has(decision.id);
     const heuristic = assessment ? deriveTimeDoctorDecisionHeuristic(decision, assessment) : null;
@@ -20803,7 +20915,7 @@ function ProjectApp() {
             decision.dateKeys[decision.dateKeys.length - 1]
           )}`
         : formatDateKeyForDisplay(decision.dateKeys[0]);
-    const shouldShowTargetControls = decision.include && column === "review";
+    const shouldShowTargetControls = decision.include && hasDenseTargetLayout;
     const searchValue = shouldShowTargetControls
       ? timeDoctorDecisionSearch[decision.id] ?? decision.newTaskName ?? decision.effectiveTaskName
       : "";
@@ -20826,6 +20938,11 @@ function ProjectApp() {
         : decision.selectedTargetTaskId ?? "";
     const selectTimeDoctorCandidate = (candidateId: string) => {
       if (!candidateId) {
+        setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+          const next = new Set(previous);
+          next.delete(decision.id);
+          return next;
+        });
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: null,
@@ -20834,6 +20951,11 @@ function ProjectApp() {
         return;
       }
       if (candidateId === TIME_DOCTOR_CREATE_NEW_TARGET_VALUE) {
+        setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+          const next = new Set(previous);
+          next.delete(decision.id);
+          return next;
+        });
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: null,
@@ -20843,6 +20965,11 @@ function ProjectApp() {
       }
       const candidate = visibleCandidates.find(item => item.id === candidateId);
       if (candidate?.scope === "catalog") {
+        setTimeDoctorPinnedTargetDecisionIdSet(previous => {
+          const next = new Set(previous);
+          next.delete(decision.id);
+          return next;
+        });
         updateTimeDoctorDecision(decision.id, {
           selectedTargetTaskId: null,
           selectedCatalogTaskTypeId: candidate.catalogTaskTypeId ?? null,
@@ -20850,13 +20977,13 @@ function ProjectApp() {
         });
         return;
       }
+      setTimeDoctorPinnedTargetDecisionIdSet(previous => new Set(previous).add(decision.id));
       updateTimeDoctorDecision(decision.id, {
         selectedTargetTaskId: candidateId,
         selectedCatalogTaskTypeId: null,
         createNewTaskConfirmed: false,
       });
     };
-    const quickPickCandidates = visibleCandidates.slice(0, deferredSearchValue.trim().length > 0 ? 5 : 3);
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
     const reviewReason =
@@ -20974,8 +21101,8 @@ function ProjectApp() {
       <div
         key={decision.id}
         data-time-doctor-review-blocking={isBlockingReview ? "true" : "false"}
-        data-time-doctor-card-layout={column === "review" ? "dense-a" : "compact"}
-        className={`rounded border p-2 ${column === "review" ? "space-y-1" : "space-y-1.5"} ${
+        data-time-doctor-card-layout={hasDenseTargetLayout ? "dense-a" : "compact"}
+        className={`rounded border p-2 ${hasDenseTargetLayout ? "space-y-1" : "space-y-1.5"} ${
           isBlockingReview ? "border-red-300 bg-red-50/60" : "border-brand-gray/60"
         }`}
       >
@@ -21090,9 +21217,6 @@ function ProjectApp() {
                     setTimeDoctorDecisionSearch(prev => ({ ...prev, [decision.id]: nextValue }));
                     updateTimeDoctorDecision(decision.id, {
                       newTaskName: nextValue,
-                      selectedTargetTaskId: null,
-                      selectedCatalogTaskTypeId: null,
-                      createNewTaskConfirmed: true,
                     });
                   }}
                   placeholder="Найдите задачу или введите название новой"
@@ -21103,26 +21227,31 @@ function ProjectApp() {
                   }`}
                 />
               </div>
-              <div className="min-w-0">
-                <select
-                  aria-label="Склеить с задачей"
-                  value={selectedCandidateValue}
-                  onChange={(event) => selectTimeDoctorCandidate(event.target.value)}
-                  className="h-7 w-full min-w-0 rounded border border-brand-gray px-2 py-1 text-xs"
-                >
-                  <option value="">Выберите действие</option>
-                  <option value={TIME_DOCTOR_CREATE_NEW_TARGET_VALUE}>Создать новую задачу</option>
-                  {visibleCandidates.map(candidate => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.label}
-                      {candidate.kind === "exact" ? " (точно)" : candidate.kind === "similar" ? " (похоже)" : ""}
-                      {candidate.scope === "project" ? " (в проекте)" : ""}
-                      {candidate.scope === "catalog" ? " (из каталога)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <TimeDoctorTargetCandidatePicker
+                id={`time-doctor-target-picker-${decision.id}`}
+                candidates={visibleCandidates}
+                selectedValue={selectedCandidateValue}
+                createNewValue={TIME_DOCTOR_CREATE_NEW_TARGET_VALUE}
+                onSelect={selectTimeDoctorCandidate}
+                focusOnMount={column === "exact" && isPinnedTargetDecision}
+              />
             </div>
+            {targetDrift && (
+              <div
+                role="alert"
+                data-testid={`time-doctor-target-drift-${decision.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-[10px] text-red-700"
+              >
+                <span className="font-medium">Задача была изменена или удалена</span>
+                <button
+                  type="button"
+                  onClick={refreshTimeDoctorCandidates}
+                  className="min-h-6 rounded border border-red-300 bg-white px-2 py-1 font-semibold text-red-700 focus-visible:outline-offset-2"
+                >
+                  Обновить кандидатов
+                </button>
+              </div>
+            )}
             <div className="flex min-h-5 items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {compactReviewReason && (
                 <span
@@ -21152,24 +21281,6 @@ function ProjectApp() {
                   {visibleCandidates.length} {visibleCandidates.length === 1 ? "кандидат" : "кандидата"}
                 </span>
               )}
-              {quickPickCandidates.map(candidate => {
-                const isSelected = selectedCandidateValue === candidate.id;
-                return (
-                  <button
-                    key={`${decision.id}-quick-pick-${candidate.id}`}
-                    type="button"
-                    onClick={() => selectTimeDoctorCandidate(candidate.id)}
-                    title={candidate.taskName}
-                    className={`max-w-[132px] shrink-0 truncate rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
-                      isSelected
-                        ? "border-brand-yellow bg-brand-yellow/20 text-brand-black"
-                        : "border-brand-gray/70 bg-white text-brand-black/70 hover:border-brand-yellow hover:text-brand-black"
-                    }`}
-                  >
-                    {candidate.taskName}
-                  </button>
-                );
-              })}
               {assessment && decision.selectedTargetTaskId && assessment.newDateKeys.length > 0 && (
                 <span className="shrink-0 rounded bg-brand-light-gray px-1.5 py-0.5 text-[10px] text-brand-black/60">
                   Новые даты: {assessment.newDateKeys.length}
@@ -21238,6 +21349,22 @@ function ProjectApp() {
         formatHoursValue={formatHoursValue}
         formatMoney={formatMoney}
       />
+    </div>
+  ) : null;
+  const timeDoctorTargetDriftRecoveryPanel = timeDoctorHasStaleTargets ? (
+    <div
+      role="alert"
+      data-testid="time-doctor-target-drift-recovery"
+      className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700"
+    >
+      <span className="font-medium">Задача была изменена или удалена. Обновите кандидатов перед применением импорта.</span>
+      <button
+        type="button"
+        onClick={refreshTimeDoctorCandidates}
+        className="min-h-7 rounded border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700 focus-visible:outline-offset-2"
+      >
+        Обновить кандидатов
+      </button>
     </div>
   ) : null;
   const epicAssigneeReplacementEpic = epicAssigneeReplacementEpicId
@@ -23659,6 +23786,15 @@ function ProjectApp() {
                   data-testid="time-doctor-task-footer"
                 >
                   <div className="min-w-0 flex-1 space-y-1" data-testid="time-doctor-task-footer-warning">
+                    {timeDoctorHasStaleTargets && (
+                      <div
+                        data-testid="time-doctor-target-drift-blocking-banner"
+                        className="text-[11px] leading-relaxed text-red-700"
+                        role="alert"
+                      >
+                        Задача была изменена или удалена. Обновите кандидатов перед применением импорта.
+                      </div>
+                    )}
                     {timeDoctorHasBlockingCollisionPolicies && (
                       <div
                         data-testid="time-doctor-collision-blocking-banner"
@@ -23670,7 +23806,7 @@ function ProjectApp() {
                         следующему шагу невозможен.
                       </div>
                     )}
-                    {timeDoctorHasBlockingReviewDecisions && (
+                    {timeDoctorHasNonStaleBlockingReviewDecisions && (
                       <div
                         data-testid="time-doctor-review-blocking-banner"
                         className="text-[11px] leading-relaxed text-red-700"
@@ -23692,6 +23828,7 @@ function ProjectApp() {
                       onClick={confirmTimeDoctorTasks}
                       disabled={
                         timeDoctorHasBlockingColumnIssues ||
+                        timeDoctorHasStaleTargets ||
                         timeDoctorHasBlockingCollisionPolicies ||
                         timeDoctorHasBlockingReviewDecisions ||
                         isActionBusy("time-doctor-finalize-import")
@@ -23710,6 +23847,7 @@ function ProjectApp() {
             {timeDoctorImportStep === "staff" && (
               <div className="space-y-3 text-[11px]">
                 {timeDoctorEffectSummaryPanel}
+                {timeDoctorTargetDriftRecoveryPanel}
 
                 <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -23828,6 +23966,7 @@ function ProjectApp() {
                     onClick={confirmTimeDoctorStaff}
                     disabled={
                       timeDoctorHasBlockingColumnIssues ||
+                      timeDoctorHasStaleTargets ||
                       timeDoctorHasBlockingCollisionPolicies ||
                       timeDoctorHasBlockingReviewDecisions ||
                       isActionBusy("time-doctor-finalize-import")
@@ -23851,6 +23990,7 @@ function ProjectApp() {
                 )}
 
                 {timeDoctorEffectSummaryPanel}
+                {timeDoctorTargetDriftRecoveryPanel}
 
                 <div className="bb-panel flex min-h-0 flex-1 flex-col overflow-hidden">
                   <div className="shrink-0 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -23936,7 +24076,9 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorResolve}
-                    disabled={isActionBusy("time-doctor-finalize-import")}
+                    disabled={
+                      timeDoctorHasStaleTargets || isActionBusy("time-doctor-finalize-import")
+                    }
                     aria-busy={isActionBusy("time-doctor-finalize-import")}
                     className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >

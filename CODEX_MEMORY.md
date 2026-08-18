@@ -2369,3 +2369,9 @@ Entries:
   - Decision: Added shared `buildTaskWindowMappedPlannedDailyHours` for frontend report generators, switched `periodReports` and `weeklyReports` to it, mirrored the same window-remap logic in backend `periodPlans`, and locked the behavior with regression tests.
   - Impact: Daily/weekly/cycle/team markdown reports now follow the current Gantt task window even when explicit planned profiles still store old date keys from earlier moves or scenario slots.
   - Follow-up: Если другие analytics/workload views начнут агрегировать explicit daily profiles по датам, переводить их на тот же window-remap seam, а не читать raw `plannedDailyHours` keys напрямую.
+
+- 2026-08-18
+  - Task: Make Time Doctor target candidates unambiguous and fail closed on live target drift.
+  - Decision: Replaced only the target picker with a grouped accessible passport listbox, kept canonical project-wide matching intact, and added snapshot-passport versus live-target validation with a surgical candidate refresh.
+  - Impact: PM может различить одинаковые задачи по epic, исполнителю, датам и статусу; изменённая или удалённая цель блокирует apply, а refresh сохраняет CSV и несвязанные решения без автоматического перевыбора.
+  - Follow-up: Отдельно расследовать baseline saved-state browser restore hash drift по CPM/reporting periods; не смешивать его с Time Doctor import math или candidate refresh.
