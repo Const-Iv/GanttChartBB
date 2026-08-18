@@ -1,0 +1,331 @@
+import { expect, test, type APIResponse, type Page, type Response } from "@playwright/test";
+
+import { buildProjectOpenPerformanceFixture } from "../fixtures/project-open-performance";
+import { openQaWorkspaceRoute, withQaWorkspaceViaApi } from "./helpers";
+
+type BrowserMeasurement = {
+  shellReadyMs: number;
+  calculationFreshMs: number;
+  totalLongTaskMs: number;
+  maxLongTaskMs: number;
+  loaderAppearances: number;
+  taskRowsTop: number;
+  taskRowsMiddle: number;
+  taskRowsEnd: number;
+  flatTaskRowsTop: number;
+  flatTaskRowsEnd: number;
+  initialJsBytes: number;
+  shellPayloadBytes: number;
+  stateRequestUrls: string[];
+  nonReadMethods: string[];
+  longTasks: Array<{ startTime: number; duration: number }>;
+  optionalChunkLoadedOnAction: boolean | null;
+};
+
+const median = (samples: number[]) => {
+  const ordered = [...samples].sort((left, right) => left - right);
+  const middle = Math.floor(ordered.length / 2);
+  return ordered.length % 2 === 0
+    ? ((ordered[middle - 1] ?? 0) + (ordered[middle] ?? 0)) / 2
+    : ordered[middle] ?? 0;
+};
+
+// Chromium reports whole event-loop tasks with millisecond-level scheduler jitter.
+// Keep the product budget at 100 ms while allowing only a documented +10 ms startup edge.
+const CHROMIUM_LONG_TASK_MEASUREMENT_TOLERANCE_MS = 10;
+
+const readBudget = (name: string, fallback: number) => {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) throw new Error(`${name} must be positive.`);
+  return parsed;
+};
+
+const expectApiOk = async (response: APIResponse, label: string) => {
+  if (response.ok()) return;
+  throw new Error(`${label}: HTTP ${response.status()} ${(await response.text()).slice(0, 300)}`);
+};
+
+const resolveBackendOrigin = () => {
+  const value = process.env.QA_BACKEND_ORIGIN?.trim();
+  if (!value) throw new Error("QA_BACKEND_ORIGIN is required.");
+  return value.replace(/\/+$/, "");
+};
+
+const installPerformanceCollector = async (page: Page) => {
+  await page.addInitScript(() => {
+    const target = window as typeof window & {
+      __qaProjectOpenLongTasks?: Array<{ startTime: number; duration: number }>;
+      __qaProjectOpenLoaderAppearances?: number;
+    };
+    target.__qaProjectOpenLongTasks = [];
+    target.__qaProjectOpenLoaderAppearances = 0;
+    new PerformanceObserver((list) => {
+      list.getEntries().forEach((entry) => target.__qaProjectOpenLongTasks?.push({
+        startTime: entry.startTime,
+        duration: entry.duration,
+      }));
+    }).observe({ type: "longtask", buffered: true });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      let loaderPresent = false;
+      const inspectLoader = () => {
+        const nextLoaderPresent = Boolean(document.querySelector('[data-testid="project-app-loading"]'));
+        if (nextLoaderPresent && !loaderPresent) {
+          target.__qaProjectOpenLoaderAppearances = (target.__qaProjectOpenLoaderAppearances ?? 0) + 1;
+        }
+        loaderPresent = nextLoaderPresent;
+      };
+      inspectLoader();
+      new MutationObserver(inspectLoader).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+      });
+    }, { once: true });
+  });
+};
+
+const readBrowserPerformance = async (page: Page) => page.evaluate(() => {
+  const target = window as typeof window & {
+    __qaProjectOpenLongTasks?: Array<{ startTime: number; duration: number }>;
+    __qaProjectOpenLoaderAppearances?: number;
+  };
+  const longTasks = target.__qaProjectOpenLongTasks ?? [];
+  const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+  return {
+    shellReadyMs: performance.getEntriesByName("ganttbb:shell-ready")[0]?.startTime ?? Number.POSITIVE_INFINITY,
+    calculationFreshMs:
+      performance.getEntriesByName("ganttbb:calculation-fresh")[0]?.startTime ?? Number.POSITIVE_INFINITY,
+    totalLongTaskMs: longTasks.reduce((sum, entry) => sum + entry.duration, 0),
+    maxLongTaskMs: Math.max(0, ...longTasks.map((entry) => entry.duration)),
+    longTasks,
+    loaderAppearances: target.__qaProjectOpenLoaderAppearances ?? 0,
+    initialJsBytes: resources
+      .filter((entry) => entry.initiatorType === "script")
+      .reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+  };
+});
+
+const countTaskRows = async (page: Page) => page.locator("[data-task-row-id]").count();
+
+test("large project opens responsively with revision-safe sections and viewport Gantt", async ({
+  page,
+  request,
+  context,
+}) => {
+  test.setTimeout(480_000);
+  const readyBudgetMs = readBudget("QA_PROJECT_OPEN_READY_BUDGET_MS", 934);
+  const totalLongTaskBudgetMs = readBudget("QA_PROJECT_OPEN_TOTAL_LONG_TASK_BUDGET_MS", 524.4);
+  const maxLongTaskBudgetMs = readBudget("QA_PROJECT_OPEN_MAX_LONG_TASK_BUDGET_MS", 100);
+  const initialJsBudgetBytes = readBudget("QA_PROJECT_OPEN_INITIAL_JS_BUDGET_BYTES", 2_002_097);
+  const coldRunCount = readBudget("QA_PROJECT_OPEN_COLD_RUNS", 5);
+  if (!Number.isInteger(coldRunCount)) throw new Error("QA_PROJECT_OPEN_COLD_RUNS must be an integer.");
+  const backendOrigin = resolveBackendOrigin();
+  const consoleErrors: string[] = [];
+  const runtimeErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await installPerformanceCollector(page);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    if (!workspace.projectId) throw new Error("Managed QA project id is missing.");
+    const fixture = buildProjectOpenPerformanceFixture();
+    const projectQuery = `projectId=${encodeURIComponent(workspace.projectId)}`;
+    const seedResponse = await request.put(`${backendOrigin}/api/state?${projectQuery}`, {
+      data: { state: fixture, viewState: null, write: { changeId: `qa-large-open-${Date.now()}` } },
+    });
+    await expectApiOk(seedResponse, "large-project seed");
+
+    const fullResponse = await request.get(`${backendOrigin}/api/state?${projectQuery}`);
+    await expectApiOk(fullResponse, "full-state baseline");
+    const fullPayloadBytes = Buffer.byteLength(await fullResponse.text());
+    const measurements: BrowserMeasurement[] = [];
+
+    for (let runIndex = 0; runIndex < coldRunCount; runIndex += 1) {
+      await cdp.send("Network.clearBrowserCache");
+      const stateRequestUrls: string[] = [];
+      const nonReadMethods: string[] = [];
+      const stateBodyPromises: Array<Promise<{ url: string; bytes: number }>> = [];
+      const onRequest = (browserRequest: import("@playwright/test").Request) => {
+        const method = browserRequest.method();
+        if (!["GET", "HEAD", "OPTIONS"].includes(method)) nonReadMethods.push(method);
+        const url = new URL(browserRequest.url());
+        if (url.pathname.endsWith("/api/state") && method === "GET") {
+          stateRequestUrls.push(url.toString());
+        }
+      };
+      const onResponse = (response: Response) => {
+        const url = new URL(response.url());
+        if (!url.pathname.endsWith("/api/state") || response.request().method() !== "GET") return;
+        stateBodyPromises.push(
+          response.body()
+            .then((body) => ({ url: url.toString(), bytes: body.byteLength }))
+            .catch(() => ({ url: url.toString(), bytes: 0 })),
+        );
+      };
+      page.on("request", onRequest);
+      page.on("response", onResponse);
+
+      await openQaWorkspaceRoute(page, workspace, "gantt");
+      await expect(page.getByTestId("project-header-recalculate")).toHaveAttribute(
+        "data-calculation-status",
+        "fresh",
+        { timeout: 120_000 },
+      );
+      await expect(page.getByTestId("project-app-loading")).toHaveCount(0);
+      const taskRowsTop = await countTaskRows(page);
+      const perf = await readBrowserPerformance(page);
+      page.off("request", onRequest);
+      page.off("response", onResponse);
+      let optionalChunkLoadedOnAction: boolean | null = null;
+      if (runIndex === 0) {
+        const scriptsBefore = await page.evaluate(() =>
+          performance.getEntriesByType("resource")
+            .filter((entry) => (entry as PerformanceResourceTiming).initiatorType === "script")
+            .map((entry) => entry.name)
+        );
+        await page.getByTestId("project-header-control-group")
+          .getByRole("button", { name: "Сохранить", exact: true })
+          .click();
+        const saveDialog = page.getByTestId("save-state-dialog");
+        await expect(saveDialog).toBeVisible();
+        const scriptsAfter = await page.evaluate(() =>
+          performance.getEntriesByType("resource")
+            .filter((entry) => (entry as PerformanceResourceTiming).initiatorType === "script")
+            .map((entry) => entry.name)
+        );
+        optionalChunkLoadedOnAction = scriptsAfter.some((url) => !scriptsBefore.includes(url));
+        await saveDialog.getByRole("button", { name: "Закрыть", exact: true }).click();
+      }
+      const scrollContainer = page.locator('[data-gantt-scroll-container="true"]');
+      await scrollContainer.evaluate((element) => {
+        element.scrollTop = Math.floor((element.scrollHeight - element.clientHeight) / 2);
+      });
+      await page.waitForTimeout(250);
+      const taskRowsMiddle = await countTaskRows(page);
+      await scrollContainer.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await page.waitForTimeout(250);
+      const taskRowsEnd = await countTaskRows(page);
+      let flatTaskRowsTop = 0;
+      let flatTaskRowsEnd = 0;
+      if (runIndex === 0) {
+        await scrollContainer.evaluate((element) => {
+          element.scrollTop = 0;
+        });
+        await page.getByRole("button", { name: "Плоский", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Плоский", exact: true })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        flatTaskRowsTop = await countTaskRows(page);
+        await scrollContainer.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await page.waitForTimeout(250);
+        flatTaskRowsEnd = await countTaskRows(page);
+        const renderedRows = page.locator("[data-task-row-id]");
+        const focusRow = renderedRows.nth(Math.floor((await renderedRows.count()) / 2));
+        const focusTaskId = await focusRow.getAttribute("data-task-row-id");
+        if (!focusTaskId) throw new Error("Virtualized focus row has no task id.");
+        const focusTrigger = page.locator(
+          `[data-task-row-id="${focusTaskId}"] [data-gantt-task-name-trigger="true"]`,
+        );
+        await focusTrigger.focus();
+        await expect(focusTrigger).toBeFocused();
+        await page.getByRole("button", { name: "Иерархия", exact: true }).click();
+      }
+      const stateBodies = await Promise.all(stateBodyPromises);
+      const shellPayloadBytes = stateBodies.find((entry) =>
+        new URL(entry.url).searchParams.get("sections") === "shell"
+      )?.bytes ?? 0;
+
+      measurements.push({
+        ...perf,
+        taskRowsTop,
+        taskRowsMiddle,
+        taskRowsEnd,
+        flatTaskRowsTop,
+        flatTaskRowsEnd,
+        shellPayloadBytes,
+        stateRequestUrls,
+        nonReadMethods,
+        optionalChunkLoadedOnAction,
+      });
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await expect(page.getByTestId("project-header-recalculate")).toHaveAttribute(
+      "data-calculation-status",
+      "fresh",
+      { timeout: 120_000 },
+    );
+    const narrowOverflow = await page.evaluate(() =>
+      Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    );
+    expect(narrowOverflow).toBe(0);
+    for (const tabId of ["dict", "budget", "planning", "analytics", "gantt"] as const) {
+      const tab = page.getByTestId(`project-tab-${tabId}`);
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-pressed", "true");
+    }
+    await page.getByTestId("project-tab-budget").focus();
+    await expect(page.getByTestId("project-tab-budget")).toBeFocused();
+
+    measurements.forEach((measurement) => {
+      expect(measurement.loaderAppearances).toBeLessThanOrEqual(1);
+      expect(measurement.taskRowsTop).toBeLessThanOrEqual(250);
+      expect(measurement.taskRowsMiddle).toBeLessThanOrEqual(250);
+      expect(measurement.taskRowsEnd).toBeLessThanOrEqual(250);
+      if (measurement.flatTaskRowsTop > 0 || measurement.flatTaskRowsEnd > 0) {
+        expect(measurement.flatTaskRowsTop).toBeLessThanOrEqual(250);
+        expect(measurement.flatTaskRowsEnd).toBeLessThanOrEqual(250);
+      }
+      expect(measurement.nonReadMethods).toEqual([]);
+      const sectionKeys = measurement.stateRequestUrls.map((url) => new URL(url).searchParams.get("sections"));
+      expect(sectionKeys.filter((key) => key === "shell")).toHaveLength(1);
+      expect(sectionKeys.filter((key) => key === "budget,catalog,reporting,schedule")).toHaveLength(1);
+      expect(sectionKeys.filter((key) => key === null)).toHaveLength(0);
+      expect(measurement.shellPayloadBytes).toBeGreaterThan(0);
+      expect(measurement.shellPayloadBytes).toBeLessThan(fullPayloadBytes * 0.7);
+    });
+    expect(measurements[0]?.optionalChunkLoadedOnAction).toBe(true);
+
+    const readySamples = measurements.map((item) => item.calculationFreshMs);
+    const totalLongTaskSamples = measurements.map((item) => item.totalLongTaskMs);
+    const maxLongTaskSamples = measurements.map((item) => item.maxLongTaskMs);
+    const initialJsSamples = measurements.map((item) => item.initialJsBytes);
+    console.log("[project-open-performance]", JSON.stringify({
+      readySamples,
+      shellReadySamples: measurements.map((item) => item.shellReadyMs),
+      totalLongTaskSamples,
+      maxLongTaskSamples,
+      initialJsSamples,
+      medianReadyMs: median(readySamples),
+      medianTotalLongTaskMs: median(totalLongTaskSamples),
+      maxLongTaskMs: Math.max(...maxLongTaskSamples),
+      maxLongTaskBudgetMs,
+      chromiumMeasurementToleranceMs: CHROMIUM_LONG_TASK_MEASUREMENT_TOLERANCE_MS,
+      medianInitialJsBytes: median(initialJsSamples),
+      longTasks: measurements.map((item) => item.longTasks),
+    }));
+
+    expect(median(readySamples)).toBeLessThanOrEqual(readyBudgetMs);
+    expect(median(totalLongTaskSamples)).toBeLessThanOrEqual(totalLongTaskBudgetMs);
+    expect(Math.max(...maxLongTaskSamples)).toBeLessThanOrEqual(
+      maxLongTaskBudgetMs + CHROMIUM_LONG_TASK_MEASUREMENT_TOLERANCE_MS,
+    );
+    expect(median(initialJsSamples)).toBeLessThanOrEqual(initialJsBudgetBytes);
+  });
+
+  expect(consoleErrors).toEqual([]);
+  expect(runtimeErrors).toEqual([]);
+});

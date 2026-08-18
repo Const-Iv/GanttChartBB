@@ -88,6 +88,7 @@ const stopChildProcess = (child) => {
 
 const run = () => {
   const config = resolveQaDevServerConfig();
+  const useProductionFrontend = process.env.QA_E2E_FRONTEND_MODE === "production";
   const frontendDistDirPath = path.join(config.repoRoot, config.frontendDistDir);
   cleanupLegacyQaDistDirs(config.repoRoot);
   fs.rmSync(frontendDistDirPath, { recursive: true, force: true });
@@ -105,17 +106,40 @@ const run = () => {
     throw new Error(`patch-next-network-host failed with exit code ${patchResult.status ?? 1}`);
   }
 
+  const frontendEnv = {
+    ...process.env,
+    NEXT_PUBLIC_API_URL: config.backendOrigin,
+    NEXT_QA_DIST_DIR: config.frontendDistDir,
+  };
+  if (useProductionFrontend) {
+    const buildResult = spawnSync(
+      nodeCommand,
+      ["./node_modules/next/dist/bin/next", "build", "."],
+      {
+        cwd: config.repoRoot,
+        stdio: "inherit",
+        env: frontendEnv,
+      },
+    );
+    if (buildResult.error) throw buildResult.error;
+    if (buildResult.status !== 0) {
+      throw new Error(`isolated Next production build failed with exit code ${buildResult.status ?? 1}`);
+    }
+  }
+
   const frontend = spawn(
     nodeCommand,
-    ["./node_modules/next/dist/bin/next", "dev", ".", "--port", String(config.frontendPort)],
+    [
+      "./node_modules/next/dist/bin/next",
+      useProductionFrontend ? "start" : "dev",
+      ".",
+      "--port",
+      String(config.frontendPort),
+    ],
     {
     cwd: config.repoRoot,
     stdio: "inherit",
-    env: {
-      ...process.env,
-      NEXT_PUBLIC_API_URL: config.backendOrigin,
-      NEXT_QA_DIST_DIR: config.frontendDistDir,
-    },
+    env: frontendEnv,
     },
   );
 

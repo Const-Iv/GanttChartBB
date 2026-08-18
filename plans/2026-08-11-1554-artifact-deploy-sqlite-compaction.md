@@ -283,6 +283,80 @@ UI browser oracle:
 - Повторный production browser read-back MBA RUS: project ready после reload `2142 ms`, каталог `15` сохранений открылся за `3001 ms`, console errors/warnings `0`. Это подтверждает устранение физического раздувания файла, но не отменяет стоимость больших полных payload и shared-host CPU pressure; storage v3/deduplication и capacity/isolation остаются вне scope.
 - На хосте осталось около `3.3 GiB` свободно (`95%` занято) из-за сохранённых rollback/backup-копий. Они намеренно не удалялись: это отдельное data-retention решение с явным rollback tradeoff.
 
+## Дополнение 2026-08-13: физические backup/rollback-копии
+
+### Связь с charter и границы
+
+- Решение сохраняет доступность GanttBB и возможность безопасного восстановления, одновременно исключая повторное заполнение production-диска служебными копиями.
+- Все инвентаризированные файлы относятся только к GanttBB и находятся в Docker volume `backend_gantt-bb-backend-data`: live-БД — `/data/gantt-bb.sqlite`, резервные копии — `/data/backups`, rollback-копии — `/data/rollback`.
+- Это не retention пользовательских сохранений `saved_states`. Для них уже действует отдельная логическая политика `20 ordinary + до 10 pinned`; она не менялась.
+- Live-БД, пользовательские сохранения, другие volumes, контейнеры и проекты не входят в физическую очистку.
+
+### Этап 1 — безопасная срочная очистка
+
+- [x] До удаления создана свежая консистентная копия текущей уплотнённой production-БД штатным backup-helper.
+- [x] Копия вынесена за пределы production в закрытый git-common runtime-каталог `.git/codex-task-pipeline/artifacts/prod-db-retention/20260813-stage1/`; права на каталог `0700`, на SQLite-файл `0600`.
+- [x] Remote/local размер совпал: `287,145,984 B`; SHA-256 совпал: `529c70f29985792ec869bfef2dbfc30fdc69b9d041dafddfee375b31cf879859`.
+- [x] Off-production копия прошла `integrity_check=ok`; manifest содержит `31` прикладную таблицу, `9` проектов и `49` сохранений.
+- [x] По exact allowlist без glob/recursive-delete удалён `21` GanttBB-файл старше семи суток, всего `13,555,814,400 B`. Созданный для переноса временный server-backup удалён отдельно после доказанного off-production read-back.
+- [x] После очистки осталось `7` свежих файлов: `5 backup + 2 rollback`; свободное место стало `16,987,488,256 B` (около `15.8 GiB`), занято около `72%` вместо `95%`.
+- [x] Post-read-back: live-БД `287,145,984 B`, `integrity_check=ok`, `31` таблица, `9` проектов, `49` сохранений, штатный DB status — `pending migrations: 0`, backend health — `ok`.
+- [x] Машинные доказательства сохранены локально и не коммитятся: `stage1-deletion-manifest.json`, `stage1-receipt.json`, защищённая SQLite-копия.
+
+### Этап 2 — после 3–7 дней стабильной работы
+
+- [x] Одноразовый cron `ganttbb-sqlite-retention-stage-2` создан на **вторник, 2026-08-18, 22:00 Europe/Kirov**.
+- [ ] Cron сначала проверяет ownership exact volume/container, отсутствие активного DB-maintenance, локальный receipt и SHA защищённой копии, `pending migrations=0`, live integrity/manifest, projects/saved_states, backend health и свободное место.
+- [ ] При любом drift cron работает fail-closed: ничего не удаляет и сообщает первый блокер.
+- [ ] Если preflight проходит, cron оставляет `3` самых новых валидных backup и `1` самый новый валидный rollback; на текущем инвентаре это означает удалить ещё `3` файла и оставить `4`.
+- [ ] Перед каждым unlink повторно проверяются exact path, regular-file/no-symlink, размер и mtime; glob и recursive-delete запрещены.
+- [ ] После apply обязательны независимые read-back live-БД, количества проектов/сохранений, schema manifest, health и df; receipt записывается только в git-common runtime-каталог.
+
+### Системная политика хранения — целевое состояние
+
+Сейчас автоматически выполняется только одноразовый Этап 2. Постоянной ротации физических `/data/backups` и `/data/rollback` пока нет. Следующую ops-задачу нужно реализовать отдельно по правилам ниже.
+
+#### Где хранятся копии
+
+| Уровень | Назначение | Место | Целевой лимит |
+| --- | --- | --- | --- |
+| Production recovery ring | Быстрый откат последнего изменения без внешнего скачивания | `/data/backups` и `/data/rollback` того же GanttBB volume | `3 backup + 1 rollback` в стабильном состоянии |
+| Off-production recovery ring | Восстановление при потере production volume/host | отдельное зашифрованное object storage, не production-сервер и не git | `7 daily + 4 weekly`, не более `11` актуальных объектов |
+| Локальный аварийный receipt Этапа 1 | Страховка только для этой очистки | git-common runtime-каталог, `0700/0600`, untracked | `1` проверенная копия до завершения и проверки постоянного off-production контура |
+
+Локальная копия Этапа 1 не считается постоянным резервным хранилищем: она находится вне production, но на рабочем Mac и не заменяет зашифрованное object storage.
+
+#### Как часто создаются и загружаются копии
+
+- Production backup создаётся перед migration, compact, restore или другой операцией, способной изменить физический/логический DB-файл. Обычный запуск сайта и пользовательское сохранение новую физическую копию не создают.
+- Routine off-production snapshot загружается не чаще одного раза в сутки и только если SHA-256 БД изменился с последней успешной загрузки.
+- Перед рискованной DB-операцией допускается дополнительная внеплановая копия; после стабильного окна она попадает под обычную ротацию.
+- Одинаковые SHA-256 повторно не хранятся. Каждая принятая копия имеет receipt: source revision/label, UTC-время, размер, SHA-256, integrity, manifest и результат upload read-back.
+
+#### Ограничения по количеству и времени
+
+- Production steady-state: максимум `3 backup + 1 rollback`.
+- После новой DB-операции временно допускается один дополнительный backup и один rollback на окно наблюдения до `72` часов; дальнейшее накопление без успешной ротации запрещает следующую maintenance-операцию.
+- Файл старше `72` часов становится кандидатом только если он превышает минимальный recovery ring `3 + 1`. Минимальный ring нельзя удалять только из-за возраста.
+- Любой избыточный production-файл старше `7` суток удаляется на ближайшем успешном retention-run после доказанного off-production receipt.
+- Off-production: daily-копии старше `7` суток удаляются автоматически, кроме выбранных weekly; weekly-копии старше `35` суток удаляются автоматически. Одновременно остаётся не более `7 daily + 4 weekly`.
+
+#### Автоматическое удаление и защита от переполнения
+
+- Постоянный retention-job запускается ежедневно после окна резервного копирования: `preview -> exact manifest -> safety gates -> apply -> independent read-back`.
+- Safety gates: exact GanttBB volume/container, отсутствие concurrent DB-maintenance, live health/integrity/manifest, свежий off-production receipt, regular-file/no-symlink, exact size/mtime и запрет glob/recursive-delete.
+- При занятости диска `>=75%` job поднимает warning и запускает eligible cleanup. При занятости `>=85%` или свободном месте `<10 GiB` создание новой необязательной копии блокируется до очистки; live-БД и минимальный ring не удаляются автоматически.
+- Если eligible-файлов нет, integrity/receipt не подтверждены или после очистки read-back не совпал, job останавливается fail-closed и уведомляет владельца; расширять область удаления запрещено.
+- Метрики каждого run: bytes/files before/after, возраст и роли retained-файлов, df before/after, integrity/manifest/health, причина skip/failure.
+
+#### Definition of Done постоянного решения
+
+- [ ] Реализован и протестирован единый physical-retention helper с dry-run preview, immutable manifest hash, exact confirmation и post-read-back.
+- [ ] Реализован зашифрованный off-production upload с SHA deduplication, integrity/manifest receipt и lifecycle `7 daily + 4 weekly`.
+- [ ] Настроен ежедневный retention-job и уведомление о warning/fail-closed результате.
+- [ ] Добавлены deterministic tests на count/age policy, symlink/path drift, minimum ring, disk watermarks, concurrent maintenance и идемпотентный повтор.
+- [ ] Выполнен production canary без изменения live-БД; доказаны лимиты `3 + 1`, автоматическое удаление по времени и восстановление из off-production копии.
+
 ### STAR + profile data + repo-RAG
 
 - **Situation:** production 504 совпал с shared-host CPU steal/OOM, а deployment/DB helpers выполняли remote Docker build.

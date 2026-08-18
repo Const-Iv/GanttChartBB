@@ -16,6 +16,39 @@ const expectSourceToInclude = (source: string, snippet: string) => {
 };
 
 describe("app page performance contracts", () => {
+  it("loads feature-only panels through dynamic chunks", () => {
+    const source = pageSource();
+    const deferredComponents = [
+      "SavedStatesDialogController",
+      "CrossProjectWorkload",
+      "ScenarioComparisonCharts",
+      "TeamPlansPanel",
+      "WeeklyReportPanel",
+      "TimeDoctorConnectDialog",
+      "PeriodPlanningPanel",
+      "PmKpiPanel",
+      "PmPlanGovernancePanel",
+    ];
+
+    expectSourceToInclude(source, 'import dynamic from "next/dynamic";');
+    deferredComponents.forEach((componentName) => {
+      expectSourceToInclude(source, `const ${componentName} = dynamic(`);
+      expect(source).not.toContain(`import ${componentName} from`);
+    });
+  });
+
+  it("does not request the saved-state chunk before the first save/load action", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, 'const [savedStatesEntryPoint, setSavedStatesEntryPoint] = useState<"save" | "load" | null>(null);');
+    expectSourceToInclude(source, "{savedStatesEntryPoint ? (");
+    expectSourceToInclude(source, 'setSavedStatesEntryPoint("save");');
+    expectSourceToInclude(source, 'setSavedStatesEntryPoint("load");');
+    expectSourceToInclude(source, "initialDialog={savedStatesEntryPoint}");
+    expectSourceToInclude(source, '{ loading: () => <SavedStatesDialogLoadingShell dialog="save" /> }');
+    expectSourceToInclude(source, '{ loading: () => <SavedStatesDialogLoadingShell dialog="load" /> }');
+  });
+
   it("gates heavy budget models behind the active Budget tab", () => {
     const source = pageSource();
 
@@ -40,19 +73,19 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(source, "budgetDetailHasMoreRows");
   });
 
-  it("renders large Gantt task lists progressively", () => {
+  it("virtualizes large Gantt task lists with stable spacers", () => {
     const source = pageSource();
 
-    expectSourceToInclude(source, "GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT");
-    expectSourceToInclude(source, "GANTT_GROUPED_ROOT_RENDER_INITIAL_LIMIT");
-    expectSourceToInclude(source, "GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT");
-    expectSourceToInclude(source, "childrenByParentId: renderedChildrenByParentId");
-    expectSourceToInclude(source, "rootTasksByGroupId: renderedRootTasksByGroupId");
+    expectSourceToInclude(source, "computeGroupedGanttVirtualGroups");
+    expectSourceToInclude(source, "computeGanttVirtualWindow");
+    expectSourceToInclude(source, "data-gantt-top-spacer");
+    expectSourceToInclude(source, "data-gantt-bottom-spacer");
     expectSourceToInclude(source, "const renderedTimelineTasks = useMemo(");
-    expectSourceToInclude(source, "ganttGroupedRenderedRowCount");
-    expectSourceToInclude(source, "ganttGroupedRenderComplete");
-    expectSourceToInclude(source, "ganttGroupedHasMoreRows");
-    expectSourceToInclude(source, "ganttFlatHasMoreRows");
+    expectSourceToInclude(source, "const renderedGanttTaskIds = useMemo(");
+    expectSourceToInclude(source, "Готовим строки…");
+    expectSourceToInclude(source, "Связи за экраном:");
+    expect(source).not.toContain("GANTT_GROUPED_ROW_RENDER_INITIAL_LIMIT");
+    expect(source).not.toContain("GANTT_FLAT_ROW_RENDER_INITIAL_LIMIT");
   });
 
   it("does not rebuild full history snapshots for view-only changes", () => {
@@ -68,8 +101,13 @@ describe("app page performance contracts", () => {
 
     expect(source).not.toContain("const schedulePreview = useMemo<RecalculateProjectResult>");
     expectSourceToInclude(source, "const runProjectCalculation = useCallback");
-    expectSourceToInclude(source, "startProjectCalculation(previous)");
-    expectSourceToInclude(source, "completeProjectCalculation({ state: current, sourceRevision, snapshot })");
+    expectSourceToInclude(source, "startProjectCalculation(previous, requestId)");
+    expectSourceToInclude(source, "completeProjectCalculation({");
+    expectSourceToInclude(source, "requestId,");
+    expectSourceToInclude(source, "sourceRevision,");
+    expectSourceToInclude(source, "new Worker(new URL(\"../workers/projectCalculation.worker.ts\", import.meta.url))");
+    expectSourceToInclude(source, "shouldUseProjectCalculationWorker(calculationInput)");
+    expectSourceToInclude(source, "if (!worker) {");
     expectSourceToInclude(source, "invalidateProjectCalculation(previous)");
     expectSourceToInclude(source, "viewOnlyCalculationChangeRef.current = true;");
     expectSourceToInclude(source, "const applyLiveCollapseState = useCallback");
@@ -157,9 +195,13 @@ describe("app page performance contracts", () => {
 
     expectSourceToInclude(
       page,
-      'import SavedStatesDialogController from "@/app/_components/SavedStatesDialogController";'
+      'const SavedStatesDialogController = dynamic('
     );
-    expectSourceToInclude(page, '<SavedStatesDialogController\n                  key={projectId}');
+    expectSourceToInclude(page, "<SavedStatesDialogController");
+    expectSourceToInclude(page, 'key={`${projectId}:${savedStatesEntryPoint}`}');
+    expectSourceToInclude(controller, 'initialDialog?: "save" | "load" | null;');
+    expectSourceToInclude(controller, "setSaveDialogOpen(initialDialog === \"save\")");
+    expectSourceToInclude(controller, "setLoadDialogOpen(initialDialog === \"load\")");
     expect(page).not.toContain("const [saveDialogOpen, setSaveDialogOpen]");
     expect(page).not.toContain("const [savedStates, setSavedStates]");
     expect(page).not.toContain("const [pendingLoadAction, setPendingLoadAction]");
@@ -168,6 +210,7 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(controller, "const [savedStates, setSavedStates]");
     expectSourceToInclude(controller, "const [pendingLoadAction, setPendingLoadAction]");
     expectSourceToInclude(controller, 'data-testid="pending-load-dialog"');
+    expectSourceToInclude(controller, "onRestoreComplete?.();");
     expectSourceToInclude(controller, "await captureSavedState(");
     expectSourceToInclude(controller, "startTransition(() => onWriteAcknowledged(acknowledgment));");
     expectSourceToInclude(controller, "await preflightSavedStateDownload(item.id, projectId)");
@@ -175,6 +218,27 @@ describe("app page performance contracts", () => {
     expect(controller).not.toContain("<a\n                  href={buildSavedStateDownloadUrl");
     expect(controller).not.toContain("new Blob(");
     expect(controller).not.toContain("JSON.stringify(payload");
+  });
+
+  it("keeps a compact last-good calculation surface and an initial retry surface", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, "hasLastGoodProjectCalculation");
+    expectSourceToInclude(source, "Обновляем расчёт · показан предыдущий результат");
+    expectSourceToInclude(source, "Рассчитываем проект…");
+    expectSourceToInclude(source, 'data-testid="gantt-initial-calculation-error"');
+    expectSourceToInclude(source, "Повторить расчёт");
+    expectSourceToInclude(source, 'ganttTimelineScale === "day" && !calculationBlocksScheduleActions');
+  });
+
+  it("renders a revision-aware shell while project sections load or retry locally", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, "loadProjectStateStaged(projectId");
+    expectSourceToInclude(source, 'data-testid="project-section-loading"');
+    expectSourceToInclude(source, 'data-testid="project-section-load-error"');
+    expectSourceToInclude(source, "Обновляем данные до одной ревизии…");
+    expectSourceToInclude(source, "Повторить загрузку раздела");
   });
 
 });
