@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 20:52:47 — TRIZ_TRIGGER
+- Task ID: 20260818-204629-2c0e
+- Branch: codex/20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s
+- Title: Исправить read-only проверку root-owned release snapshot
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","проверку","owned","release","snapshot","releaseproductionadapter","releaseproductionadaptertest"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверку"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"проверку"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проверку"}]}}
+
+## 2026-08-18 21:15:46 — TRIZ_APPLIED
+- Task ID: 20260818-204629-2c0e
+- Branch: codex/20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s
+- Title: Исправить read-only проверку root-owned release snapshot
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Принципы 2, 3 и 24: root-owned DB snapshot сохраняет строгие права, а privilege локализован только на exact read-only sha256sum после path/no-symlink guards; compose и запрет мутаций остаются непривилегированными.
+- Details: {"applied_at":"2026-08-18 21:15:46"}
+
 ## 2026-08-18 20:06:36 — TRIZ_APPLIED
 - Task ID: 20260818-184602-a28b
 - Branch: codex/20260818-184602-a28b-ispravit-release-inventory-i-vozvrat-rollback-dr

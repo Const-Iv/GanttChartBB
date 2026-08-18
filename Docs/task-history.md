@@ -34591,4 +34591,129 @@
 - reasons: historical_recurrence
 - summary: Противоречие «rollback должен быть обратимым, но SQLite и immutable target evidence нельзя менять» разделено по направлению и времени: один sealed manifest, отдельные to-previous/to-target preview и confirmations, предварительно запечатанные image ID/receipt и feedback через повторный runtime/DB read-back; full return запрещён.
 
+### PUSH_MAIN — 2026-08-18 20:07:36
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 00dbd492bb33aee9a7ea23f1e3e2d043cc92380b
+- autocommit_applied: true
+- autocommit_sha: 00dbd492bb33aee9a7ea23f1e3e2d043cc92380b
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-18 20:14:13
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-18 20:14:13
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: d58df0418d9307f35bddb050458ba35806798f21
+- cleanup_status: kept
+
 <!-- /TASK:20260818-184602-a28b -->
+
+## Task 20260818-204629-2c0e — Исправить read-only проверку root-owned release snapshot
+<!-- TASK:20260818-204629-2c0e -->
+- Task ID: `20260818-204629-2c0e`
+- Title: Исправить read-only проверку root-owned release snapshot
+- Branch: `codex/20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260818-204629-2c0e/gantt-bb-ispravit-read-only-proverku-root-owned-release-s`
+- Created At: 2026-08-18 20:46:30
+- Base Ref: `origin/main`
+- Start SHA: `00dbd492bb33aee9a7ea23f1e3e2d043cc92380b`
+
+### START — 2026-08-18 20:46:30
+- task_id: 20260818-204629-2c0e
+- title: Исправить read-only проверку root-owned release snapshot
+- branch: codex/20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260818-204629-2c0e/gantt-bb-ispravit-read-only-proverku-root-owned-release-s
+- base_ref: origin/main
+- start_sha: 00dbd492bb33aee9a7ea23f1e3e2d043cc92380b
+- seed_message_preview: Исправить production release status/retention defect: sealed DB snapshot создается root:root mode 0600, а inspectRetentionReleaseArtifacts выполняет host sha256sum от ubuntu и полу...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-18 20:52:47
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-08-18 20:52:47
+- status: required
+- reasons: historical_recurrence
+- changed_files: scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","проверку","owned","release","snapshot","releaseproductionadapter","releaseproductionadaptertest"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверку"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"проверку"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проверку"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-18 20:53:55
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: build
+- failed_stages: build
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #3 — 2026-08-18 20:58:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-08-18 20:58:53
+- status: PASS
+- head_sha: 00dbd492bb33aee9a7ea23f1e3e2d043cc92380b
+- qa_last_pass_at: 2026-08-18 20:58:53
+
+### PREVIEW_READY — 2026-08-18 20:58:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 60219
+- frontend_url: http://localhost:3281/gant
+- backend_url: http://localhost:4281/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s-dev-all.log
+- prepared_sha: 00dbd492bb33aee9a7ea23f1e3e2d043cc92380b
+
+### TRIZ_APPLIED — 2026-08-18 21:15:46
+- status: applied
+- reasons: historical_recurrence
+- summary: Принципы 2, 3 и 24: root-owned DB snapshot сохраняет строгие права, а privilege локализован только на exact read-only sha256sum после path/no-symlink guards; compose и запрет мутаций остаются непривилегированными.
+
+### QA_ATTEMPT #4 — 2026-08-18 21:16:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-18 21:16:48
+- qa_status: PASS
+- commit_sha: 963aeca2df6f0416109afdbc39b6be5db5437bc7
+- commit_message: Ver. 6.50 fix: verify root-owned release snapshots without weakening permissions | билд прошел
+- changed_files: scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-18 21:16:52
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260818-204629-2c0e-ispravit-read-only-proverku-root-owned-release-s
+- merge_commit_sha: c33e76a13d8cde3f367bead6ad47d21041e82893
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260818-204629-2c0e -->
