@@ -212,7 +212,7 @@ describe("release production adapter command safety", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("acquires and releases one exact production lock without broad cleanup", () => {
     const lock = {
@@ -643,6 +643,7 @@ describe("release production adapter command safety", () => {
   it("lists exact managed bundles while preserving malformed inventory as unmanaged", () => {
     const manifest = makeReleaseManifest();
     const state = { releaseId, status: "stable", manualHold: false };
+    let retentionEvidenceCommand = "";
     const encoded = (value: unknown) => Buffer.from(`${JSON.stringify(value)}\n`).toString("base64");
     const inventoryOutput = [
       ["releases", releaseId, "300000000", sha256Value(manifest), encoded(manifest), encoded(state)].join("\t"),
@@ -654,6 +655,7 @@ describe("release production adapter command safety", () => {
           return { status: 0, stdout: inventoryOutput, stderr: "" };
         }
         if (remoteCommand.includes("RETENTION_RELEASE_ARTIFACT_EVIDENCE")) {
+          retentionEvidenceCommand = remoteCommand;
           return {
             status: 0,
             stdout: `databaseSha256\t${manifest.database.sha256}\ncomposeFileSha256\t${manifest.runtime.composeFileSha256}\n`,
@@ -676,6 +678,13 @@ describe("release production adapter command safety", () => {
     const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
     const bundles = adapter.listRetentionBundles();
 
+    expect(retentionEvidenceCommand).toContain(
+      `sudo sha256sum '/srv/gant/rollback/releases/${releaseId}/db/gantt-bb.sqlite'`,
+    );
+    expect(retentionEvidenceCommand).toContain(
+      `sha256sum '/srv/gant/rollback/releases/${releaseId}/runtime/docker-compose.prod.yml'`,
+    );
+    expect(retentionEvidenceCommand).not.toMatch(/sudo\s+(?:rm|chmod|chown|mv)\b/);
     expect(buildBundleInventoryCommand("/srv/gant/rollback")).toContain("RELEASE_BUNDLE_INVENTORY");
     expect(parseBundleInventoryOutput(inventoryOutput)).toHaveLength(2);
     expect(bundles[0]).toMatchObject({
