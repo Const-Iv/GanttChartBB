@@ -1960,7 +1960,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
           `test ! -L ${quoteShellValue(backupPath)}`,
           `test -f ${quoteShellValue(composePath)}`,
           `test ! -L ${quoteShellValue(composePath)}`,
-          `printf 'databaseSha256\\t%s\\n' "$(sha256sum ${quoteShellValue(backupPath)} | cut -d ' ' -f 1)"`,
+          `printf 'databaseSha256\\t%s\\n' "$(sudo sha256sum ${quoteShellValue(backupPath)} | cut -d ' ' -f 1)"`,
           `printf 'composeFileSha256\\t%s\\n' "$(sha256sum ${quoteShellValue(composePath)} | cut -d ' ' -f 1)"`,
         ].join("; "),
         false,
