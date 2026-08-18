@@ -36,6 +36,8 @@
 
 Внутри browser-уровня изолированный/in-app browser подходит для публичной навигации и UI-проверки без пользовательской сессии. Chrome нужен только при зависимости от текущих вкладок, залогиненной Chrome-сессии, расширения или явного запроса владельца.
 
+Codex-specific browser presentation routing применяется только после того, как этот policy подтвердил необходимость browser. Матрица фоновой работы, локального owner-visible preview и внешней owner-visible страницы принадлежит `.memory-bank/codex-operating-playbook.md`; она не меняет порядок structured-access каналов и не переписывает импортированный starter rule.
+
 ## Порядок для product runtime и scheduled flows
 
 1. Существующий project-native adapter над официальным API/OAuth.
@@ -72,4 +74,3 @@ Browser и Computer Use не используются как скрытый prod
 - Внешняя запись проходит `draft -> owner confirmation -> execute -> read-back`; выбор канала этот gate не обходит.
 - Если authoritative read-back невозможен, сообщить `sent_unverified` / `changed_unverified`, gap, риск и безопасный следующий шаг.
 - Service-specific contract может быть строже этого policy, но не должен без причины заменять доступный structured path browser/Computer Use.
-
