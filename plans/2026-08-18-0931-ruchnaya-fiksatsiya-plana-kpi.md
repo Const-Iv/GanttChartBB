@@ -300,6 +300,27 @@
 - `custom` читается KPI по exact date key, но существующая governance-панель не умеет сфокусировать custom-версию через «Открыть версию задач». Добавление нового selector/control не входило в выбранный review.
 - Общий PR smoke остаётся частичным из-за несвязанного baseline-дефекта ниже; targeted browser oracle и полный `qa:agent` зелёные.
 
+## Корректирующий bugfix canonical period — 2026-08-18
+
+### Причина и решение
+
+- На реальном MBA RUS ручной preview недели `reporting-week-2026-08-19` отклонял канонические даты `19–25.08.2026`: backend раньше канонического reporting calendar выбирал сохранённый legacy-период со смещёнными на сутки ISO-границами.
+- `resolveNamedRange` теперь сначала разрешает распознаваемый `reporting-*` ID через общий canonical reporting calendar и только для нестандартных project-specific ID использует saved-period fallback. Строгое сравнение клиентских дат сохранено; БД и пользовательские данные не мигрировались.
+- Локальный commit исправления: `214d82a3fff93ed7958d72f9bd5d9ad981e612f2` (`fix: prefer canonical PM plan periods`).
+
+### Проверка и остановка
+
+- Backend contracts: `26/26 PASS`, включая week/cycle/quarter legacy shift, `/api` + `/gant/api`, server-derived summary, `absence_input`, forged preview/approve и доказательство отсутствия созданной версии.
+- MBA API read-back: revision `9`, HTTP `200`, range `19–25.08.2026`, `118` задач к завершению, `120` задач в работе, `85,72` ч, `8` сотрудников; forged range сохранил `400 MANUAL_PM_PLAN_INVALID_REQUEST`.
+- Browser oracle `http://localhost:3102/gant/p/project-1785321373650-1145a/`: desktop и `390×844` PASS; прежний range-alert исчез, blocker-first dialog открыт, approve disabled, page overflow `0`, console errors `0`; запись версии не выполнялась.
+- `npm run qa:agent`: lint/typecheck PASS; один полный прогон дал `1343/1343` tests PASS, отдельный production build PASS. Единый итоговый `qa:agent=PASS` не получен: при full corpus несвязанные Git/performance fixtures периодически превышают жёсткие временные пороги, хотя каждый упавший файл проходит изолированно. Класс остановки — `retryable_flake` / baseline QA contention; безопасный следующий шаг — повторить полный gate на свободном хосте без изменения тестовых порогов.
+
+### Изменённые файлы bugfix
+
+- `backend/src/manualPmPlan.js`
+- `backend/tests/contracts/manual-pm-plan.test.mjs`
+- `plans/2026-08-18-0931-ruchnaya-fiksatsiya-plana-kpi.md`
+
 Изменённые файлы:
 - `plans/2026-08-18-0931-ruchnaya-fiksatsiya-plana-kpi.md`
 - `backend/src/manualPmPlan.js`
