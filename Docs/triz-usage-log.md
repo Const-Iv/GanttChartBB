@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-18 12:09:03 — TRIZ_APPLIED
+- Task ID: 20260818-103342-2ce5
+- Branch: codex/20260818-103342-2ce5-lokalnyy-brauzer
+- Title: локальный браузер
+- Status: applied
+- Reasons: -
+- Summary: Разделены qaBrowser и deliveryBrowser; owner-visible success сделан fail-closed по authoritative read-back, а local in-app failure больше не вызывает silent Chrome fallback.
+- Details: {"applied_at":"2026-08-18 12:09:03"}
+
+## 2026-08-18 12:09:48 — TRIZ_TRIGGER
+- Task ID: 20260818-103342-2ce5
+- Branch: codex/20260818-103342-2ce5-lokalnyy-brauzer
+- Title: локальный браузер
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","браузер","codexoperatingplaybook","connectionaccesspolicy","qaplaybook","agents","trizusagelog","evalspecs","browsersurfacerouting","202608181056marshrutizatsiyabrauzeracodex","browsersurfaceroutingtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"браузер"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-17 12:04:49 — TRIZ_TRIGGER
 - Task ID: 20260817-104915-1288
 - Branch: codex/20260817-104915-1288-kpi-project-manager
