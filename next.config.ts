@@ -4,6 +4,7 @@ import path from "path";
 const basePath = "/gant";
 const qaDistDir = process.env.NEXT_QA_DIST_DIR?.trim();
 const isProductionBuild = process.env.NODE_ENV === "production";
+const isQaProductionRuntime = process.env.QA_E2E_FRONTEND_MODE === "production";
 
 // In a git worktree (.claude/worktrees/<name>), node_modules live 3 levels up
 // in the main repo. Expand turbopack root so it can resolve packages there.
@@ -13,7 +14,7 @@ const isWorktree = __dirname.includes("/.claude/worktrees/");
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: isProductionBuild,
-  output: "export",
+  output: isQaProductionRuntime ? undefined : "export",
   allowedDevOrigins: ["127.0.0.1"],
   distDir: qaDistDir && qaDistDir.length > 0 ? qaDistDir : ".next",
   turbopack: {
@@ -31,7 +32,7 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   async rewrites() {
-    if (process.env.NODE_ENV !== "development") {
+    if (process.env.NODE_ENV !== "development" && !isQaProductionRuntime) {
       return [];
     }
 

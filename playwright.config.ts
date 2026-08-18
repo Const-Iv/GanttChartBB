@@ -6,6 +6,9 @@ const resolvedBaseUrl = qaBaseUrl && qaBaseUrl.length > 0 ? qaBaseUrl : "http://
 const skipWebServer = process.env.QA_SKIP_WEBSERVER === "1";
 const isolatedLocalQaRun = Boolean(qaMode) && qaMode !== "prod";
 const webServerUrl = new URL("/gant/", resolvedBaseUrl).toString();
+const webServerStartupTimeout = process.env.QA_E2E_FRONTEND_MODE === "production"
+  ? 360_000
+  : 180_000;
 const webServerEnv = Object.fromEntries(
   Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
 );
@@ -42,7 +45,7 @@ export default defineConfig({
         command: "node scripts/qa-dev-server.mjs",
         env: webServerEnv,
         url: webServerUrl,
-        timeout: 180_000,
+        timeout: webServerStartupTimeout,
         reuseExistingServer: isolatedLocalQaRun ? false : !process.env.CI,
         stdout: "pipe",
         stderr: "pipe",

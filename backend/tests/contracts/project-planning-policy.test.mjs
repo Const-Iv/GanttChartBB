@@ -41,6 +41,8 @@ const baseState = {
   weeklyReportLineConfig: [],
   planningPolicy: {
     activeBlockLimitPerResource: 3,
+    deadlineBufferMode: "days",
+    deadlineBufferValue: 7,
     source: "scenario",
     sourceScenarioId: "scenario-3",
   },
@@ -67,6 +69,8 @@ describe("project planning policy persistence", () => {
     const before = getProjectStateMetadata(projectId);
     const nextPolicy = {
       activeBlockLimitPerResource: 6,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
       source: "period_replan",
       sourceScenarioId: null,
     };
@@ -109,6 +113,8 @@ describe("project planning policy persistence", () => {
         startDate: baseState.projectStartDate,
         planningPolicy: {
           activeBlockLimitPerResource: 5,
+          deadlineBufferMode: "none",
+          deadlineBufferValue: 0,
           source: "legacy_default",
           sourceScenarioId: null,
         },
@@ -151,6 +157,8 @@ describe("project planning policy persistence", () => {
     assert.equal(acknowledgment.applied, true);
     assert.deepEqual(loadProjectState(legacyProjectId).planningPolicy, {
       activeBlockLimitPerResource: 5,
+      deadlineBufferMode: "none",
+      deadlineBufferValue: 0,
       source: "legacy_default",
       sourceScenarioId: null,
     });

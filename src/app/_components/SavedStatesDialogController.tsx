@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Pin, Trash2 } from "lucide-react";
-import { startTransition, useCallback, useMemo, useRef, useState, type MouseEventHandler } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from "react";
 import { createPortal } from "react-dom";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -40,6 +40,7 @@ type PreparedImportedWorkspace = {
 };
 
 type SavedStatesDialogControllerProps = {
+  initialDialog?: "save" | "load" | null;
   projectId: string;
   projectName: string;
   disabled: boolean;
@@ -55,6 +56,7 @@ type SavedStatesDialogControllerProps = {
     payload: unknown,
     importedFile?: PreparedImportedWorkspace,
   ) => Promise<LoadResult>;
+  onRestoreComplete?: () => void;
   onDownloadCurrentWorkspace: () => Promise<void>;
 };
 
@@ -121,6 +123,7 @@ const updateCatalogAfterMutation = (
 };
 
 export default function SavedStatesDialogController({
+  initialDialog = null,
   projectId,
   projectName,
   disabled,
@@ -133,6 +136,7 @@ export default function SavedStatesDialogController({
   onWriteAcknowledged,
   hasProjectData,
   onRestoreWorkspace,
+  onRestoreComplete,
   onDownloadCurrentWorkspace,
 }: SavedStatesDialogControllerProps) {
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -187,6 +191,17 @@ export default function SavedStatesDialogController({
       setCatalogLoading(false);
     }
   }, [projectId]);
+
+  useEffect(() => {
+    if (!initialDialog) return;
+    setSavedStateFeedback(null);
+    setSavedStateDateFilter("");
+    setLoadFileError(null);
+    setSaveNameDraft("");
+    setSaveDialogOpen(initialDialog === "save");
+    setLoadDialogOpen(initialDialog === "load");
+    void refreshSavedStates();
+  }, [initialDialog, refreshSavedStates]);
 
   const openSaveDialog = () => {
     setSavedStateFeedback(null);
@@ -380,6 +395,7 @@ export default function SavedStatesDialogController({
         const result = await onRestoreWorkspace(loaded);
         if (result.ok) {
           setLoadDialogOpen(false);
+          onRestoreComplete?.();
         } else {
           setSavedStateFeedback({ kind: "error", message: result.error });
         }
@@ -422,6 +438,7 @@ export default function SavedStatesDialogController({
       const result = await onRestoreWorkspace(null, importedFile);
       if (result.ok) {
         setLoadDialogOpen(false);
+        onRestoreComplete?.();
       } else {
         setLoadFileError(result.error);
       }
@@ -443,6 +460,7 @@ export default function SavedStatesDialogController({
       );
       if (restored.ok) {
         setPendingLoadAction(null);
+        onRestoreComplete?.();
       } else {
         setPendingLoadError(restored.error);
       }

@@ -14,6 +14,29 @@ const {
 const router = express.Router();
 const STATE_RESPONSE_CACHE_LIMIT = 20;
 const stateResponseCache = new Map();
+const STATE_SECTION_FIELDS = Object.freeze({
+  shell: ["projectName", "projectStartDate", "planningPolicy", "reportingTimezone"],
+  schedule: [
+    "tasksData",
+    "groups",
+    "workNorms",
+    "resources",
+    "resourceLoads",
+    "administrativeWorkloadNorms",
+    "administrativeWorkloadFacts",
+    "assignments",
+    "resourceCalendars",
+  ],
+  catalog: ["roles", "taskTypes", "epicTemplates", "resourceRates"],
+  budget: ["resourcePayments", "importHistory", "serviceExpenses"],
+  reporting: [
+    "reportingPeriods",
+    "weeklyProfile",
+    "weeklyReportHistory",
+    "weeklyReportLineConfig",
+  ],
+});
+const STATE_SECTION_NAMES = new Set(Object.keys(STATE_SECTION_FIELDS));
 const PROJECT_WRITE_CONFLICT_CODES = new Set([
   "PROJECT_REVISION_CONFLICT",
   "VIEW_REVISION_CONFLICT",
@@ -38,16 +61,37 @@ const getProjectWriteErrorStatus = (error) => {
   return PROJECT_WRITE_INVALID_CODES.has(error?.code) ? 422 : 500;
 };
 
-const createStateEtag = (metadata) => {
+const createStateEtag = (metadata, representationKey = "full") => {
   const version = metadata.exists
     ? `${metadata.projectRevision}:${metadata.viewRevision}`
     : "missing";
   const digest = crypto
     .createHash("sha256")
-    .update(`${metadata.projectId}\0${metadata.principalKey}\0${version}`)
+    .update(`${metadata.projectId}\0${metadata.principalKey}\0${version}\0${representationKey}`)
     .digest("base64url")
     .slice(0, 24);
   return `W/"project-state-${digest}"`;
+};
+
+const normalizeStateSections = (rawValue) => {
+  if (rawValue === undefined) return { sections: null, key: "full" };
+  const values = (Array.isArray(rawValue) ? rawValue : [rawValue])
+    .flatMap((value) => String(value).split(","))
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  const invalid = values.filter((value) => !STATE_SECTION_NAMES.has(value));
+  if (values.length === 0 || invalid.length > 0) {
+    return { error: `Invalid state sections: ${invalid.join(", ") || "empty"}.` };
+  }
+  const sections = [...new Set(values)].sort();
+  return { sections, key: sections.join(",") };
+};
+
+const pickStateSection = (state, sectionName) => {
+  if (!state) return null;
+  return Object.fromEntries(
+    STATE_SECTION_FIELDS[sectionName].map((field) => [field, state[field]])
+  );
 };
 
 const normalizeEntityTag = (value) => String(value || "").trim().replace(/^W\//i, "");
@@ -91,9 +135,14 @@ const sendStateJson = (res, body) => {
 router.get("/", (req, res) => {
   const projectId = req.query.projectId;
   const principal = req.auth?.username;
+  const sectionRequest = normalizeStateSections(req.query.sections);
+  if (sectionRequest.error) {
+    res.status(400).json({ error: sectionRequest.error, code: "STATE_SECTIONS_INVALID" });
+    return;
+  }
   const metadata = getProjectStateMetadata(projectId, principal);
-  const etag = createStateEtag(metadata);
-  const cacheKey = `${metadata.projectId}:${metadata.principalKey}:${metadata.projectRevision}:${metadata.viewRevision}:${etag}`;
+  const etag = createStateEtag(metadata, sectionRequest.key);
+  const cacheKey = `${metadata.projectId}:${metadata.principalKey}:${metadata.projectRevision}:${metadata.viewRevision}:${sectionRequest.key}:${etag}`;
 
   res.setHeader("ETag", etag);
   res.setHeader("Cache-Control", "private, no-cache");
@@ -113,16 +162,26 @@ router.get("/", (req, res) => {
 
   const state = loadProjectState(projectId);
   const viewState = loadProjectViewState(projectId, principal);
-  const body = JSON.stringify({
-    state,
-    viewState,
-    revision: {
-      projectRevision: metadata.projectRevision,
-      viewRevision: metadata.viewRevision,
-      updatedAt: metadata.updatedAt,
-      viewUpdatedAt: metadata.viewUpdatedAt,
-    },
-  });
+  const revision = {
+    projectRevision: metadata.projectRevision,
+    viewRevision: metadata.viewRevision,
+    updatedAt: metadata.updatedAt,
+    viewUpdatedAt: metadata.viewUpdatedAt,
+  };
+  const body = sectionRequest.sections
+    ? JSON.stringify({
+        sections: Object.fromEntries(
+          sectionRequest.sections.map((sectionName) => [
+            sectionName,
+            {
+              state: pickStateSection(state, sectionName),
+              ...(sectionName === "shell" ? { viewState } : {}),
+            },
+          ])
+        ),
+        revision,
+      })
+    : JSON.stringify({ state, viewState, revision });
   setCachedStateResponse(cacheKey, body);
   sendStateJson(res, body);
 });
