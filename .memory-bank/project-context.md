@@ -41,6 +41,7 @@
 - Legacy task-state reconciliation: `npm run task:reconcile:legacy -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
 - Successor proof refresh: `npm run task:refresh:successor -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
 - Time Doctor activation preview/apply/status: `npm run timedoctor:companion:install [-- --yes]` / `npm run timedoctor:companion:status`
+- Full local auth + personal Time Doctor runtime: `npm run dev:full -- --auth-env <private-mode-600-env> [--frontend-port <port> --backend-port <port>]`; it binds to loopback, allocates task-scoped ports by default, and derives a stable local-only Time Doctor key from `AUTH_SESSION_SECRET` only when no explicit key is provisioned.
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor targeted tests: `npm run task:test -- [vitest args]`
 - Conveyor QA checkpoint: `npm run task:qa:agent`

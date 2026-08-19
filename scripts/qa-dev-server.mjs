@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 const DEFAULT_FRONTEND_PORT = 3000;
 const DEFAULT_BACKEND_PORT = 4000;
+const DEFAULT_HOST = "127.0.0.1";
 const QA_NEXT_DIST_ROOT = path.join("tmp", "qa-next-runs");
 
 const normalizePort = (value, fallback) => {
@@ -52,6 +53,7 @@ export const cleanupLegacyQaDistDirs = (repoRoot) => {
  *   backendCwd: string;
  *   frontendPort: number;
  *   backendPort: number;
+ *   host: string;
  *   backendOrigin: string;
  *   frontendDistDir: string;
  * }}
@@ -70,6 +72,7 @@ export const resolveQaDevServerConfig = (env = process.env, cwd = process.cwd())
     backendCwd: path.join(cwd, "backend"),
     frontendPort,
     backendPort,
+    host: DEFAULT_HOST,
     backendOrigin,
     frontendDistDir: buildQaDistDir(qaDistKey),
   };
@@ -133,6 +136,8 @@ const run = () => {
       "./node_modules/next/dist/bin/next",
       useProductionFrontend ? "start" : "dev",
       ".",
+      "--hostname",
+      config.host,
       "--port",
       String(config.frontendPort),
     ],
@@ -148,6 +153,7 @@ const run = () => {
     stdio: "inherit",
     env: {
       ...process.env,
+      BACKEND_HOST: config.host,
       PORT: String(config.backendPort),
     },
   });

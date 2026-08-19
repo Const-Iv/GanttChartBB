@@ -6,6 +6,7 @@
     "predev": "node scripts/patch-next-network-host.js",
     "dev": "node ./node_modules/next/dist/bin/next dev .",
     "dev:all": "node ./node_modules/concurrently/dist/bin/concurrently.js \"npm run dev\" \"npm --prefix backend run dev\"",
+    "dev:full": "node scripts/local-full-runtime.mjs",
     "backend:dev": "npm --prefix backend run dev",
     "backend:start": "npm --prefix backend run start",
     "test": "node ./node_modules/vitest/vitest.mjs run",

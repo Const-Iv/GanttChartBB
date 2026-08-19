@@ -24,6 +24,28 @@ To run frontend and backend together:
 npm run dev:all
 ```
 
+`dev:all` keeps the historical auth-off development mode. To reproduce the complete local user flow
+(`login -> authenticated API -> personal Time Doctor connection`) use a private auth env file:
+
+```bash
+npm run auth:generate -- --username <login> --output tmp/gantt-auth.env
+npm run dev:full -- --auth-env tmp/gantt-auth.env
+```
+
+`dev:full` never sources the file through a shell, accepts only the supported auth/Time Doctor keys,
+requires private file permissions (`600` on macOS/Linux), allocates task-scoped ports when they are not
+specified, and binds both servers to `127.0.0.1`. The selected frontend/backend URLs are printed without
+secret values. You can pin an exact pair when needed:
+
+```bash
+npm run dev:full -- --auth-env tmp/gantt-auth.env --frontend-port 3115 --backend-port 4115
+```
+
+If `TIME_DOCTOR_CREDENTIALS_KEY_BASE64` is not present in the private file or parent environment,
+`dev:full` derives a stable local-only 32-byte key from `AUTH_SESSION_SECRET` with a domain-separated KDF.
+Changing that session secret makes previously encrypted local Time Doctor connections unreadable and
+requires reconnecting them. Production still requires its separately provisioned stable Time Doctor key.
+
 If you need to change the API URL, create a `.env.local` file in the project root:
 
 ```bash
@@ -135,7 +157,12 @@ npm run bmad:update
 
 Подробная пользовательская памятка в табличном формате: `Docs/task-conveyor-user-guide.md`.
 
-## Локальный Time Doctor companion
+## Legacy: локальный Time Doctor companion
+
+Текущая кнопка `Подключить Time Doctor` использует персональный backend API, привязанный к
+авторизованному пользователю, и не вызывает loopback companion. Для полного локального сценария
+используйте `npm run dev:full` выше. Следующий раздел сохранён только для поддержки legacy companion и
+его отдельных диагностических команд.
 
 Companion позволяет опубликованной странице GanttBB получать строки отчёта Time Doctor без передачи JWT браузеру или серверу GanttBB. JWT читается процессом напрямую из той же macOS Keychain-записи, которую использует `Agent_Const`: service `Agent_Const_Business Booster`, account `timedoctor_jwt`. Сам токен не передаётся через env, аргументы процесса или HTTP; копировать его для GanttBB не нужно.
 
