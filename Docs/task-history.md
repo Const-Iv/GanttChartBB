@@ -35266,4 +35266,18 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-19 13:44:39
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f5cb24ed09655df1839fb9f3060754a8dbf45782
+- autocommit_applied: true
+- autocommit_sha: f5cb24ed09655df1839fb9f3060754a8dbf45782
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-08-19 13:59:05
+- status: applied
+- reasons: historical_recurrence
+- summary: Противоречие: сохранить полный BMAD и обязательные GanttBB gates без повторного approval уже согласованного продукта. Применены разделение по условию и обратная связь: technical approval стал условным, а QA completion — fail-closed; generated entrypoints защищены contract-тестом от будущего drift.
+
 <!-- /TASK:20260819-104147-ebeb -->

@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-19 13:59:05 — TRIZ_APPLIED
+- Task ID: 20260819-104147-ebeb
+- Branch: codex/20260819-104147-ebeb-bmad
+- Title: bmad
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Противоречие: сохранить полный BMAD и обязательные GanttBB gates без повторного approval уже согласованного продукта. Применены разделение по условию и обратная связь: technical approval стал условным, а QA completion — fail-closed; generated entrypoints защищены contract-тестом от будущего drift.
+- Details: {"applied_at":"2026-08-19 13:59:05"}
+
 ## 2026-08-19 13:43:27 — TRIZ_TRIGGER
 - Task ID: 20260819-104147-ebeb
 - Branch: codex/20260819-104147-ebeb-bmad
