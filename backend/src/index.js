@@ -17,6 +17,7 @@ const { createAuthService } = require("./auth");
 const { createTimeDoctorConnectionService } = require("./timeDoctorConnectionService");
 
 const PORT = process.env.PORT || 4000;
+const BACKEND_HOST = String(process.env.BACKEND_HOST || "").trim() || null;
 const isProductionRuntime = process.env.NODE_ENV === "production";
 const METHOD_OVERRIDE_HEADER = "x-http-method-override";
 const METHOD_OVERRIDE_QUERY_PARAM = "_method";
@@ -364,10 +365,12 @@ const startServer = () => {
     );
   }
   const app = createApp();
-  return app.listen(PORT, () => {
-     
-    console.log(`Backend listening on http://localhost:${PORT}`);
-  });
+  const onListening = () => {
+    console.log(`Backend listening on http://${BACKEND_HOST || "localhost"}:${PORT}`);
+  };
+  return BACKEND_HOST
+    ? app.listen(PORT, BACKEND_HOST, onListening)
+    : app.listen(PORT, onListening);
 };
 
 if (require.main === module) {

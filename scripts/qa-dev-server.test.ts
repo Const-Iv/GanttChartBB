@@ -21,6 +21,7 @@ describe("qa-dev-server helpers", () => {
     expect(config.backendCwd).toBe("/tmp/gantt-bb/backend");
     expect(config.frontendPort).toBe(3101);
     expect(config.backendPort).toBe(4101);
+    expect(config.host).toBe("127.0.0.1");
     expect(config.backendOrigin).toBe("http://127.0.0.1:4101");
     expect(config.frontendDistDir).toBe("tmp/qa-next-runs/smoke");
   });
@@ -30,6 +31,7 @@ describe("qa-dev-server helpers", () => {
 
     expect(config.frontendPort).toBe(3000);
     expect(config.backendPort).toBe(4000);
+    expect(config.host).toBe("127.0.0.1");
     expect(config.backendOrigin).toBe("http://127.0.0.1:4000");
     expect(config.frontendDistDir).toBe("tmp/qa-next-runs/local");
   });
