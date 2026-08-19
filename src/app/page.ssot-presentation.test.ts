@@ -35,20 +35,28 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(dialog).toContain("ref={resourceSafetyCancelButtonRef}");
   });
 
-  it("hides the normal saved acknowledgement and keeps actionable save states", () => {
+  it("keeps calculation and save as independent segments without a transient layout block", () => {
     const source = readSource("src/app/page.tsx");
-    const saveStatusBlock = sliceBetween(
+    const statusCluster = sliceBetween(
       source,
-      'data-testid="workspace-save-status"',
-      "</header>"
+      'data-testid="project-header-status-cluster"',
+      '<div className="relative shrink-0">',
     );
 
-    expect(source).toContain('workspaceSaveStatus !== "saved"');
-    expect(saveStatusBlock).not.toContain("Сохранено · r");
-    expect(saveStatusBlock).toContain("Сохранение…");
-    expect(saveStatusBlock).toContain("Есть изменения");
+    expect(statusCluster).toContain('data-testid="project-header-recalculate"');
+    expect(statusCluster).toContain('data-testid="workspace-save-status-segment"');
+    expect(statusCluster).toContain("workspaceSavePresentation.label");
+    expect(statusCluster).toContain("data-save-status={workspaceSaveStatus}");
+    expect(statusCluster).toContain("data-save-tone={workspaceSavePresentation.tone}");
+    expect(statusCluster).not.toContain("aria-busy={workspaceSavePresentation.busy}");
+    expect(statusCluster).toContain("ref={workspaceSaveStatusSegmentRef}");
+    expect(statusCluster).toContain("tabIndex={-1}");
+    expect(source).toContain("workspaceSaveStatusSegmentRef.current?.focus()");
+    expect(statusCluster).toContain('workspaceSaveStatus === "conflict"');
+    expect(statusCluster).toContain('? "off"');
+    expect(source).not.toContain('data-testid="workspace-save-status"');
     expect(source).toContain("<StaleProjectDataBanner");
-    expect(saveStatusBlock).toContain("Повторить");
+    expect(statusCluster).toContain("Повторить");
     expect(source).not.toContain("Конфликт версии");
   });
 

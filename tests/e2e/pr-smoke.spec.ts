@@ -1420,13 +1420,13 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
     await page.setViewportSize({ width: 1807, height: 900 });
     await openQaWorkspaceRoute(page, workspace, "gantt");
 
-    for (const width of [1807, 1728, 1536, 1366, 1280, 1100, 1065, 960, 900]) {
+    for (const width of [1807, 1728, 1536, 1366, 1280, 1100, 1099, 1065, 1024, 1023, 960, 900, 768, 767, 640, 639]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(250);
 
       const header = page.locator("header").first();
       const progressSummary = page.getByTestId("project-header-progress-summary");
-      const maxExpectedHeaderHeight = width >= 1024 ? 104 : 184;
+      const maxExpectedHeaderHeight = width >= 1024 ? 104 : width >= 768 ? 184 : 280;
       await expect(progressSummary).toBeVisible();
       await expect(progressSummary.getByText("Выполнение проекта", { exact: true })).toBeVisible();
       await expect(progressSummary.getByText("Время")).toBeVisible();
@@ -1438,7 +1438,28 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
       await expect(header.getByText("Старт:", { exact: true })).toBeVisible();
       await expect(header.getByText("Дедлайн:", { exact: true })).toBeVisible();
       const recalculateButton = page.getByTestId("project-header-recalculate");
+      const saveStatusSegment = page.getByTestId("workspace-save-status-segment");
+      const recalculateLabel = page.getByTestId("project-header-recalculate-label");
+      const saveStatusLabel = page.getByTestId("workspace-save-status-label");
       await expect(recalculateButton).toBeVisible();
+      await expect(saveStatusSegment).toBeVisible();
+      await expect(saveStatusSegment).toHaveAttribute("data-save-status", "saved");
+      if (width >= 768 && width < 1100) {
+        await expect(recalculateLabel).toBeHidden();
+        await expect(saveStatusLabel).toBeHidden();
+      } else {
+        await expect(recalculateLabel).toBeVisible();
+        await expect(saveStatusLabel).toBeVisible();
+      }
+      if (width === 768) {
+        await recalculateButton.focus();
+        await expect(recalculateButton).toBeFocused();
+        await expect
+          .poll(async () =>
+            recalculateButton.evaluate(element => window.getComputedStyle(element).boxShadow),
+          )
+          .not.toBe("none");
+      }
       if (((await recalculateButton.textContent()) || "").replace(/\s+/g, " ").trim() === "Upd") {
         await recalculateButton.click();
         await expect(recalculateButton).toHaveAttribute("aria-label", "Расчет актуален");
@@ -1654,6 +1675,11 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
     await expect(narrowProgressSummary.getByTestId("project-header-progress-delta-value")).toContainText("п.п.");
     await expect(page.getByTestId("project-header-recalculate")).toBeVisible();
     await expect(page.getByTestId("project-header-recalculate")).toBeEnabled();
+    await expect(page.getByTestId("workspace-save-status-segment")).toBeVisible();
+    await expect(page.getByTestId("workspace-save-status-segment")).toHaveAttribute(
+      "data-save-status",
+      "saved",
+    );
 
     const narrowLayout = await narrowProgressSummary.evaluate((element) => {
       const box = element.getBoundingClientRect();
@@ -1670,6 +1696,195 @@ test("PR smoke: project header keeps controls visible and ordered while resizing
   });
 
   expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: compound calculation and save status preserves save recovery states", async ({
+  page,
+  request,
+}) => {
+  const runtimeErrors: string[] = [];
+  const expectedFixtureResponses: number[] = [];
+  let expectedFixtureStatus: 500 | 409 | null = null;
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() !== "error") return;
+    if (
+      expectedFixtureStatus !== null &&
+      message.text().includes(`status of ${expectedFixtureStatus}`) &&
+      message.location().url.includes("/api/state")
+    ) {
+      return;
+    }
+    runtimeErrors.push(message.text());
+  });
+  page.on("response", response => {
+    if (
+      response.request().method() === "PATCH" &&
+      response.url().includes("/api/state") &&
+      response.status() === expectedFixtureStatus
+    ) {
+      expectedFixtureResponses.push(response.status());
+    }
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTimelineHelicopterQaState(request, workspace);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+
+    const statusCluster = page.getByTestId("project-header-status-cluster");
+    const calculationSegment = page.getByTestId("project-header-recalculate");
+    const saveSegment = page.getByTestId("workspace-save-status-segment");
+
+    await expect(statusCluster).toBeVisible();
+    await expect(calculationSegment).toBeVisible();
+    await expect(saveSegment).toBeVisible();
+    await expectLocatorCenterReachable(statusCluster);
+    await expectLocatorCenterReachable(calculationSegment);
+    await expectLocatorCenterReachable(saveSegment);
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved");
+    await expect(saveSegment).toContainText("Сохранено");
+    await expect(page.getByTestId("workspace-save-status")).toHaveCount(0);
+
+    await expect
+      .poll(async () => calculationSegment.getAttribute("data-calculation-status"), {
+        timeout: 30_000,
+      })
+      .not.toBe("computing");
+    if ((await calculationSegment.getAttribute("data-calculation-status")) !== "fresh") {
+      await expect(calculationSegment).toBeEnabled();
+      await calculationSegment.click();
+    }
+    await expect(calculationSegment).toHaveAttribute("data-calculation-status", "fresh", {
+      timeout: 30_000,
+    });
+
+    const stateRoutePattern = "**/api/state?*";
+    await page.route(stateRoutePattern, async route => {
+      if (route.request().method() !== "PATCH") {
+        await route.continue();
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 900));
+      await route.continue();
+    });
+
+    await page.getByTestId("project-tab-dict").click();
+    await expect(page.getByTestId("project-tab-dict")).toHaveAttribute("aria-pressed", "true");
+    await expect(saveSegment).toHaveAttribute("data-save-status", /dirty|saving/);
+    await expect(calculationSegment).toHaveAttribute("data-calculation-status", "fresh");
+    await expect(page.getByTestId("workspace-save-status")).toHaveCount(0);
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved", { timeout: 30_000 });
+
+    const projectIdentity = page.getByTestId("project-header-project-identity");
+    await projectIdentity.locator("button").click();
+    const projectNameInput = projectIdentity.locator('input[type="text"]');
+    await expect(projectNameInput).toBeVisible();
+    await projectNameInput.fill(`${workspace.projectName} status`);
+    await projectNameInput.blur();
+    await expect(saveSegment).toHaveAttribute("data-save-status", /dirty|saving/);
+    await expect(calculationSegment).toHaveAttribute("data-calculation-status", "fresh");
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved", { timeout: 30_000 });
+    await page.unroute(stateRoutePattern);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(statusCluster).toBeVisible();
+    await expect(calculationSegment).toBeVisible();
+    await expect(saveSegment).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(0);
+
+    expectedFixtureStatus = 500;
+    await page.route(stateRoutePattern, async route => {
+      if (route.request().method() !== "PATCH") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "QA save failure", code: "WRITE_FAILED" }),
+      });
+    });
+    await page.getByTestId("project-tab-analytics").click();
+    await expect
+      .poll(() => expectedFixtureResponses.filter(status => status === 500).length, {
+        timeout: 30_000,
+      })
+      .toBe(3);
+    await expect(saveSegment).toHaveAttribute("data-save-status", "error", { timeout: 30_000 });
+    await expect(saveSegment).toHaveAttribute("data-save-tone", "danger");
+    await expect(saveSegment).toContainText("Не сохранено");
+    const retrySaveButton = saveSegment.getByRole("button", { name: "Повторить" });
+    await expect(retrySaveButton).toBeVisible();
+    await expectLocatorCenterReachable(retrySaveButton);
+    await expect(calculationSegment).toHaveAttribute("data-calculation-status", "fresh");
+    await page.unroute(stateRoutePattern);
+    await retrySaveButton.focus();
+    await expect(retrySaveButton).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(saveSegment).toBeFocused();
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved", { timeout: 30_000 });
+    expectedFixtureStatus = null;
+
+    expectedFixtureStatus = 409;
+    await page.route(stateRoutePattern, async route => {
+      if (route.request().method() !== "PATCH") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "QA view revision conflict",
+          code: "VIEW_REVISION_CONFLICT",
+        }),
+      });
+    });
+    await page.getByTestId("project-tab-budget").click();
+    await expect(saveSegment).toHaveAttribute("data-save-status", "conflict", { timeout: 30_000 });
+    await expect(saveSegment).toHaveAttribute("data-save-tone", "danger");
+    await expect(saveSegment).toContainText("Конфликт");
+    await expect(calculationSegment).toHaveAttribute("data-calculation-status", "stale-server");
+
+    const conflictBanner = page.getByTestId("stale-project-data-banner");
+    await expect(conflictBanner).toBeVisible();
+    await expect(saveSegment).toHaveAttribute("aria-live", "off");
+    await expectLocatorCenterReachable(statusCluster);
+    await expectLocatorCenterReachable(saveSegment);
+    await expect(conflictBanner.getByRole("button", { name: /Скачать локальную копию/ })).toBeVisible();
+    const loadLatestButton = conflictBanner.getByRole("button", {
+      name: /Загрузить актуальную версию/,
+    });
+    await expect(loadLatestButton).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(0);
+
+    await page.unroute(stateRoutePattern);
+    await loadLatestButton.click();
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("workspace-save-status-segment")).toHaveAttribute(
+      "data-save-status",
+      "saved",
+      { timeout: 30_000 },
+    );
+    expectedFixtureStatus = null;
+  });
+
+  expect(runtimeErrors).toEqual([]);
+  expect(expectedFixtureResponses).toContain(500);
+  expect(expectedFixtureResponses).toContain(409);
 });
 
 test("PR smoke: administrative workload persists without Gantt tasks and stays usable at 390px", async ({

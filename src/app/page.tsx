@@ -246,6 +246,10 @@ import {
 } from "@/lib/calculation/projectCalculation";
 import { resolveProjectDataFreshness } from "@/lib/calculation/projectDataFreshness";
 import {
+  resolveWorkspaceSaveStatusPresentation,
+  type WorkspaceSaveStatus,
+} from "@/lib/workspaceSaveStatusPresentation";
+import {
   buildTaskCanonicalScheduleDiagnostics,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
@@ -831,8 +835,6 @@ const createScenarioCalcContextFingerprint = (context: {
 type CrewHistoryKind = "load" | "rate" | "payment";
 
 type AppTab = HistoryTab;
-
-type WorkspaceSaveStatus = "saved" | "dirty" | "saving" | "error" | "conflict";
 
 const createAutosaveChangeId = () =>
   globalThis.crypto?.randomUUID?.() ?? `autosave-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -1983,6 +1985,7 @@ function ProjectApp() {
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [workspaceSaveStatus, setWorkspaceSaveStatus] = useState<WorkspaceSaveStatus>("saved");
   const [workspaceSaveError, setWorkspaceSaveError] = useState<string | null>(null);
+  const workspaceSavePresentation = resolveWorkspaceSaveStatusPresentation(workspaceSaveStatus);
   const [isProjectArchived, setIsProjectArchived] = useState(false);
   const [snapshotRevision, setSnapshotRevision] = useState(0);
   const [projectPmKpi, setProjectPmKpi] = useState<PmKpiResponse | null>(null);
@@ -2598,6 +2601,7 @@ function ProjectApp() {
   const [taskDatePickerOpenId, setTaskDatePickerOpenId] = useState<string | null>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const datePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const workspaceSaveStatusSegmentRef = useRef<HTMLDivElement | null>(null);
   const deadlinePolicyPickerRef = useRef<HTMLDivElement>(null);
   const deadlinePolicyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const scenarioDatePickerRef = useRef<HTMLDivElement>(null);
@@ -3185,6 +3189,7 @@ function ProjectApp() {
 
   const retryWorkspaceSave = useCallback(() => {
     if (isSavingRef.current || retryChangesRef.current.length === 0) return;
+    workspaceSaveStatusSegmentRef.current?.focus();
     setWorkspaceSaveStatus("dirty");
     setWorkspaceSaveError(null);
     void flushChanges();
@@ -21848,69 +21853,146 @@ function ProjectApp() {
               </button>
             )}
           </div>
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-stretch" data-testid="project-header-status-group">
+          <div className="flex min-w-0 flex-col gap-1 min-[840px]:flex-row min-[840px]:gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-stretch" data-testid="project-header-status-group">
             <div
               className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-brand-gray/80 bg-white p-1 lg:h-[38px] lg:w-full"
               data-testid="project-header-date-group"
             >
-            <button
-              onClick={recalculateProjectNow}
-              disabled={
-                isProjectArchived ||
-                !projectDataFreshness.canRecalculate ||
-                projectCalculationState.status === "computing"
-              }
-              aria-busy={projectCalculationState.status === "computing"}
-              aria-label={
-                projectDataFreshness.status === "stale-server"
-                  ? "Данные устарели"
-                  : projectCalculationState.status === "fresh"
-                  ? "Расчёт актуален"
-                  : "Пересчитать расчёт проекта"
-              }
-              data-testid="project-header-recalculate"
-              data-calculation-status={
-                projectDataFreshness.status === "stale-server"
-                  ? "stale-server"
-                  : projectCalculationState.status
-              }
-              className={`flex h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                projectDataFreshness.status === "stale-server"
-                  ? "bg-red-100 text-red-700"
-                  : projectCalculationState.status === "fresh"
-                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                  : projectCalculationState.status === "error"
-                    ? "bg-red-100 text-red-700 hover:bg-red-200"
-                    : "bg-brand-black text-white hover:bg-brand-black/85"
-              }${busyButtonClassName(projectCalculationState.status === "computing")}`}
-              title={
-                projectDataFreshness.status === "stale-server"
-                  ? "Сначала загрузите актуальную версию проекта"
-                  : projectCalculationState.status === "fresh"
-                  ? "Расчёт проекта актуален"
-                  : projectCalculationState.status === "error"
-                    ? "Последний пересчёт не завершён. Повторить"
-                    : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
-              }
-            >
-              {projectCalculationState.status === "computing" ? (
-                <>
-                  {renderBusySpinner(true)}
-                  <span>{hasLastGoodProjectCalculation ? "Обновляем…" : "Рассчитываем…"}</span>
-                </>
-              ) : projectDataFreshness.status === "stale-server" ? (
-                <span>Данные устарели</span>
-              ) : projectCalculationState.status === "fresh" ? (
-                <>
-                  <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />
-                  <span>Расчёт актуален</span>
-                </>
-              ) : projectCalculationState.status === "error" ? (
-                <span>Не обновлено · Повторить</span>
-              ) : (
-                <span>↻ Обновить</span>
-              )}
-            </button>
+              <div
+                className="flex h-7 shrink-0 items-stretch overflow-hidden rounded-md bg-white ring-1 ring-inset ring-brand-gray/80"
+                data-testid="project-header-status-cluster"
+              >
+                <button
+                  ref={projectHeaderRecalculateButtonRef}
+                  onClick={recalculateProjectNow}
+                  disabled={
+                    isProjectArchived ||
+                    !projectDataFreshness.canRecalculate ||
+                    projectCalculationState.status === "computing"
+                  }
+                  aria-busy={projectCalculationState.status === "computing"}
+                  aria-label={
+                    projectDataFreshness.status === "stale-server"
+                      ? "Данные устарели"
+                      : projectCalculationState.status === "fresh"
+                      ? "Расчёт актуален"
+                      : "Пересчитать расчёт проекта"
+                  }
+                  data-testid="project-header-recalculate"
+                  data-calculation-status={
+                    projectDataFreshness.status === "stale-server"
+                      ? "stale-server"
+                      : projectCalculationState.status
+                  }
+                  className={`flex h-full shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-yellow disabled:cursor-not-allowed disabled:opacity-50 min-[768px]:w-7 min-[768px]:px-0 min-[1100px]:!w-auto min-[1100px]:!px-2.5 ${
+                    projectDataFreshness.status === "stale-server"
+                      ? "bg-red-100 text-red-700"
+                      : projectCalculationState.status === "fresh"
+                      ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                      : projectCalculationState.status === "error"
+                        ? "bg-red-100 text-red-700 hover:bg-red-200"
+                        : "bg-brand-black text-white hover:bg-brand-black/85"
+                  }${busyButtonClassName(projectCalculationState.status === "computing")}`}
+                  title={
+                    projectDataFreshness.status === "stale-server"
+                      ? "Сначала загрузите актуальную версию проекта"
+                      : projectCalculationState.status === "fresh"
+                      ? "Расчёт проекта актуален"
+                      : projectCalculationState.status === "error"
+                        ? "Последний пересчёт не завершён. Повторить"
+                        : "Пересчитать проектные даты, KPI, аналитику и карту загрузки"
+                  }
+                >
+                  {projectCalculationState.status === "computing" ? (
+                    <>
+                      {renderBusySpinner(true)}
+                      <span className="min-[768px]:hidden min-[1100px]:!inline" data-testid="project-header-recalculate-label">
+                        {hasLastGoodProjectCalculation ? "Обновляем…" : "Рассчитываем…"}
+                      </span>
+                    </>
+                  ) : projectDataFreshness.status === "stale-server" ? (
+                    <>
+                      <span aria-hidden="true" className="hidden min-[768px]:inline min-[1100px]:!hidden">!</span>
+                      <span className="min-[768px]:hidden min-[1100px]:!inline" data-testid="project-header-recalculate-label">Данные устарели</span>
+                    </>
+                  ) : projectCalculationState.status === "fresh" ? (
+                    <>
+                      <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />
+                      <span className="min-[768px]:hidden min-[1100px]:!inline" data-testid="project-header-recalculate-label">Расчёт актуален</span>
+                    </>
+                  ) : projectCalculationState.status === "error" ? (
+                    <>
+                      <span aria-hidden="true" className="hidden min-[768px]:inline min-[1100px]:!hidden">×</span>
+                      <span className="min-[768px]:hidden min-[1100px]:!inline" data-testid="project-header-recalculate-label">Не обновлено · Повторить</span>
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true" className="hidden min-[768px]:inline min-[1100px]:!hidden">↻</span>
+                      <span className="min-[768px]:hidden min-[1100px]:!inline" data-testid="project-header-recalculate-label">↻ Обновить</span>
+                    </>
+                  )}
+                </button>
+                <div
+                  ref={workspaceSaveStatusSegmentRef}
+                  tabIndex={-1}
+                  className={`flex items-center justify-center gap-1.5 border-l px-1 text-[9px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-yellow ${
+                    workspaceSavePresentation.tone === "danger"
+                      ? "min-w-[136px] border-red-200 bg-red-50 text-red-700"
+                      : workspaceSavePresentation.tone === "warning"
+                        ? "w-[78px] shrink-0 border-amber-200 bg-amber-50 text-amber-800 min-[768px]:w-7 min-[1100px]:!w-[78px]"
+                        : "w-[78px] shrink-0 border-brand-gray/70 bg-white text-brand-black/60 min-[768px]:w-7 min-[1100px]:!w-[78px]"
+                  }`}
+                  data-testid="workspace-save-status-segment"
+                  data-save-status={workspaceSaveStatus}
+                  data-save-tone={workspaceSavePresentation.tone}
+                  role={
+                    workspaceSaveStatus === "conflict"
+                      ? "status"
+                      : workspaceSavePresentation.tone === "danger"
+                        ? "alert"
+                        : "status"
+                  }
+                  aria-live={
+                    workspaceSaveStatus === "conflict"
+                      ? "off"
+                      : workspaceSavePresentation.tone === "danger"
+                        ? "assertive"
+                        : "polite"
+                  }
+                  aria-label={`Автосохранение: ${workspaceSavePresentation.label}${
+                    workspaceSaveError ? `. ${workspaceSaveError}` : ""
+                  }`}
+                  title={
+                    workspaceSaveError ||
+                    `Состояние автосохранения: ${workspaceSavePresentation.label}`
+                  }
+                >
+                  {workspaceSavePresentation.busy ? (
+                    <Loader2 aria-hidden="true" className="h-3 w-3 shrink-0 animate-spin" />
+                  ) : workspaceSaveStatus === "saved" ? (
+                    <Check aria-hidden="true" className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <Save aria-hidden="true" className="h-3 w-3 shrink-0" />
+                  )}
+                  <span
+                    className={`whitespace-nowrap ${
+                      workspaceSavePresentation.tone === "danger" ? "" : "min-[768px]:hidden min-[1100px]:!inline"
+                    }`}
+                    data-testid="workspace-save-status-label"
+                  >
+                    {workspaceSavePresentation.label}
+                  </span>
+                  {workspaceSavePresentation.retryable && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-700"
+                      onClick={retryWorkspaceSave}
+                    >
+                      Повторить
+                    </button>
+                  )}
+                </div>
+              </div>
             <div className="relative shrink-0">
               <button
                 ref={datePickerTriggerRef}
@@ -22197,36 +22279,12 @@ function ProjectApp() {
               </span>
             </div>
           )}
-          {workspaceSaveStatus === "conflict" ? (
+          {workspaceSaveStatus === "conflict" && (
             <StaleProjectDataBanner
               onDownloadLocalCopy={handleDownloadCurrentWorkspace}
               onLoadLatest={() => window.location.reload()}
               showDownload={retryChangesRef.current.length > 0 || pendingChangesRef.current !== null}
             />
-          ) : workspaceSaveStatus !== "saved" && (
-            <div
-              className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
-                workspaceSaveStatus === "error"
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : "border-amber-200 bg-amber-50 text-amber-800"
-              }`}
-              data-testid="workspace-save-status"
-              data-save-status={workspaceSaveStatus}
-              title={workspaceSaveError || `Business revision ${projectRevisionRef.current}`}
-            >
-              <span>
-                {workspaceSaveStatus === "saving"
-                  ? "Сохранение…"
-                  : workspaceSaveStatus === "dirty"
-                    ? "Есть изменения"
-                    : "Не сохранено"}
-              </span>
-              {workspaceSaveStatus === "error" && (
-                <button type="button" className="font-semibold underline" onClick={retryWorkspaceSave}>
-                  Повторить
-                </button>
-              )}
-            </div>
           )}
         </div>
         </div>
