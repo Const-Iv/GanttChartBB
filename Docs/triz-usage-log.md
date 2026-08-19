@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-19 16:29:21 — TRIZ_TRIGGER
+- Task ID: 20260819-153042-6f9e
+- Branch: codex/20260819-153042-6f9e-login
+- Title: логин
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["логин","projectcontext","codexmemory","readme","package","qadevserver","qadevservertest","tsconfig","localfullruntime","localfullruntimetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"readme"}]}}
+
 ## 2026-08-19 13:59:05 — TRIZ_APPLIED
 - Task ID: 20260819-104147-ebeb
 - Branch: codex/20260819-104147-ebeb-bmad

@@ -115,6 +115,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1194,6 +1195,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1202,6 +1204,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-19
+  - Task: Restore the complete authenticated local GanttBB flow, including the personal Time Doctor connector.
+  - Decision: Added `npm run dev:full` as the safe local entrypoint: it parses only an allowlisted private auth env, derives a stable local connector-encryption key when none is provisioned, and binds both servers to `127.0.0.1`; the shared QA server now also supports explicit backend host binding.
+  - Impact: Local development can exercise the same login gate, per-user data isolation, and backend Time Doctor connection flow as production without committing credentials or exposing the development servers to the LAN.
+  - Follow-up: Use a separately provisioned `TIME_DOCTOR_CREDENTIALS_KEY_BASE64` for production and never copy the derived local key or the private auth env into tracked files.
 
 - 2026-08-18
   - Task: Устранить `ENOBUFS` в merge forecast finish-конвейера на больших конфликтующих файлах.
