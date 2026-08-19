@@ -35450,6 +35450,60 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260819-140219-2409-bagi-dev-all.log
 - prepared_sha: 2deea2777b62b9d2facd6a793b122c50598e4d60
 
+### QA_ATTEMPT #6 — 2026-08-19 16:49:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-19 16:57:52
+- status: PASS
+- head_sha: 2deea2777b62b9d2facd6a793b122c50598e4d60
+- qa_last_pass_at: 2026-08-19 16:57:52
+
+### PREVIEW_READY — 2026-08-19 16:57:52
+- source: qa_cycle
+- status: RUNNING
+- pid: 42327
+- frontend_url: http://localhost:3302/gant
+- backend_url: http://localhost:4302/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260819-140219-2409-bagi-dev-all.log
+- prepared_sha: 2deea2777b62b9d2facd6a793b122c50598e4d60
+
+### TRIZ_APPLIED — 2026-08-19 16:58:45
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделение и единый посредник: completion и exact task-set закреплены в shared PM-plan/KPI seams, а минутный ввод конвертируется только на UI-границе; PM получает видимый результат без расхождения API, расчётов и часового хранения.
+
+### QA_ATTEMPT #7 — 2026-08-19 16:59:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-19 16:59:42
+- qa_status: PASS
+- commit_sha: 25873fed9cc9d8c46875598d47b57c51069cc83a
+- commit_message: Ver. 6.61 feat: implement task scope changes | билд прошел
+- changed_files: .agents/skills/gantt-feature-handoff/SKILL.md, .agents/skills/gantt-feature-handoff/agents/openai.yaml, .memory-bank/eval-specs/feature-handoff-standard.md, .memory-bank/feature-handoff-standard.md, .memory-bank/index.md, .memory-bank/templates/ganttbb-feature-pm-handoff-template.md, backend/src/db.js, backend/src/manualPmPlan.js, backend/src/periodPlans.js, backend/src/pmKpi.js, backend/src/routes/pmPlans.js, backend/tests/contracts/manual-pm-plan.test.mjs, backend/tests/contracts/pm-kpi.test.mjs, output/pdf/ganttbb-administrative-workload-pm-guide.pdf, plans/2026-08-19-1516-pm-plan-save-visibility-current-week.md, plans/2026-08-19-1531-admin-workload-minute-inputs.md, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PmKpiPanel.presentation.test.ts, src/app/_components/PmKpiPanel.tsx, src/app/_components/PmPlanGovernancePanel.test.ts, src/app/_components/PmPlanGovernancePanel.tsx, src/app/design-review/admin-workload-minute-inputs/page.test.ts, src/app/design-review/admin-workload-minute-inputs/page.tsx, src/app/design-review/pm-plan-save-visibility/page.test.ts, src/app/design-review/pm-plan-save-visibility/page.tsx, src/app/page.tsx, src/lib/administrativeWorkloadMinuteBoundary.test.ts, src/lib/administrativeWorkloadMinuteBoundary.ts, src/lib/design-review/adminWorkloadMinuteInputsReview.test.ts, src/lib/design-review/adminWorkloadMinuteInputsReview.ts, src/lib/design-review/pmPlanSaveVisibilityReview.test.ts, src/lib/design-review/pmPlanSaveVisibilityReview.ts, src/lib/pmPlanUpdatedEvent.test.ts, src/lib/pmPlanUpdatedEvent.ts, tests/e2e/pr-smoke.spec.ts, tests/unit/feature-handoff-skill.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-19 16:59:54
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260819-140219-2409-bagi
+- merge_commit_sha: 0e27fce135315b5d5ba7c26e0dc7ba06db4e53d2
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260819-140219-2409 -->
 
 ## Task 20260819-153042-6f9e — логин
@@ -35514,5 +35568,51 @@
 - merge_commit_sha: bab1fddfc9ad2a9ce35ef3d6f08a160a52ad95c1
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-19 16:31:08
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 012f16baaa4a1c0e69d54f3c1d280275a59c9474
+- autocommit_applied: true
+- autocommit_sha: 012f16baaa4a1c0e69d54f3c1d280275a59c9474
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-19 16:35:43
+- status: passed
+- main_sha: 012f16baaa4a1c0e69d54f3c1d280275a59c9474
+- local_only_fingerprint: 71c61356d0296245d83aba6981030b57b984983c0499fcb1c79406985ad276fc
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-19 16:35:43
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260819-153042-6f9e/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 71c61356d0296245d83aba6981030b57b984983c0499fcb1c79406985ad276fc
+
+### CLEANUP — 2026-08-19 16:35:52
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-19 16:35:52
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 174c0db7b279114f93882e48786344764a516ef9
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-19 16:35:56
+- status: passed
+- main_sha: 012f16baaa4a1c0e69d54f3c1d280275a59c9474
+- local_only_fingerprint: 71c61356d0296245d83aba6981030b57b984983c0499fcb1c79406985ad276fc
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260819-153042-6f9e -->
