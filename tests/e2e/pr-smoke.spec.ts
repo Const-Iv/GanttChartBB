@@ -1726,6 +1726,19 @@ test("PR smoke: compound calculation and save status preserves save recovery sta
       expectedFixtureResponses.push(response.status());
     }
   });
+  const patchRequests: string[] = [];
+  const patchProjectViews: Array<{ activeTab?: string; dictTab?: string }> = [];
+  page.on("request", request => {
+    if (request.method() === "PATCH" && request.url().includes("/api/state")) {
+      patchRequests.push(request.url());
+      const payload = request.postDataJSON() as {
+        project?: { viewState?: { activeTab?: string; dictTab?: string } };
+      };
+      if (payload.project?.viewState) {
+        patchProjectViews.push(payload.project.viewState);
+      }
+    }
+  });
 
   await withQaWorkspaceViaApi(page, request, async (workspace) => {
     await seedTimelineHelicopterQaState(request, workspace);
@@ -1769,12 +1782,25 @@ test("PR smoke: compound calculation and save status preserves save recovery sta
       await route.continue();
     });
 
+    const patchRequestCountBeforeTabSwitch = patchRequests.length;
     await page.getByTestId("project-tab-dict").click();
     await expect(page.getByTestId("project-tab-dict")).toHaveAttribute("aria-pressed", "true");
-    await expect(saveSegment).toHaveAttribute("data-save-status", /dirty|saving/);
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved");
     await expect(calculationSegment).toHaveAttribute("data-calculation-status", "fresh");
     await expect(page.getByTestId("workspace-save-status")).toHaveCount(0);
+    await page.waitForTimeout(750);
+    expect(patchRequests.length).toBe(patchRequestCountBeforeTabSwitch);
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved");
+
+    const patchRequestCountBeforePersistedViewEdit = patchRequests.length;
+    await page.getByRole("button", { name: "Админка", exact: true }).click();
+    await expect(saveSegment).toHaveAttribute("data-save-status", /dirty|saving/);
     await expect(saveSegment).toHaveAttribute("data-save-status", "saved", { timeout: 30_000 });
+    expect(patchRequests.length).toBe(patchRequestCountBeforePersistedViewEdit + 1);
+    expect(patchProjectViews.at(-1)).toMatchObject({
+      activeTab: "gantt",
+      dictTab: "admin",
+    });
 
     const projectIdentity = page.getByTestId("project-header-project-identity");
     await projectIdentity.locator("button").click();
@@ -1786,6 +1812,14 @@ test("PR smoke: compound calculation and save status preserves save recovery sta
     await expect(calculationSegment).toHaveAttribute("data-calculation-status", "fresh");
     await expect(saveSegment).toHaveAttribute("data-save-status", "saved", { timeout: 30_000 });
     await page.unroute(stateRoutePattern);
+
+    const renameProject = async (nextName: string) => {
+      await projectIdentity.locator("button").click();
+      const projectNameInput = projectIdentity.locator('input[type="text"]');
+      await expect(projectNameInput).toBeVisible();
+      await projectNameInput.fill(nextName);
+      await projectNameInput.blur();
+    };
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(statusCluster).toBeVisible();
@@ -1812,6 +1846,8 @@ test("PR smoke: compound calculation and save status preserves save recovery sta
       });
     });
     await page.getByTestId("project-tab-analytics").click();
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved");
+    await renameProject(`${workspace.projectName} retry`);
     await expect
       .poll(() => expectedFixtureResponses.filter(status => status === 500).length, {
         timeout: 30_000,
@@ -1847,7 +1883,8 @@ test("PR smoke: compound calculation and save status preserves save recovery sta
         }),
       });
     });
-    await page.getByTestId("project-tab-budget").click();
+    await expect(saveSegment).toHaveAttribute("data-save-status", "saved");
+    await renameProject(`${workspace.projectName} conflict`);
     await expect(saveSegment).toHaveAttribute("data-save-status", "conflict", { timeout: 30_000 });
     await expect(saveSegment).toHaveAttribute("data-save-tone", "danger");
     await expect(saveSegment).toContainText("Конфликт");

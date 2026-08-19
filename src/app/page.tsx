@@ -358,6 +358,7 @@ import {
   createDefaultWorkspaceViewState,
   createWorkspaceStoreState,
   hydrateWorkspaceViewState,
+  serializeWorkspaceAutosaveViewState,
   serializeWorkspaceViewState,
   type WorkspaceDomainState,
   type WorkspaceScenarioState,
@@ -2001,6 +2002,7 @@ function ProjectApp() {
   const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedProjectPayloadRef = useRef<string | null>(null);
   const loadedProjectPayloadRef = useRef<string | null>(null);
+  const loadedProjectActiveTabRef = useRef<HistoryTab | null>(null);
   const hasUserWorkspaceInteractionRef = useRef(false);
   const pendingChangesRef = useRef<{
     projectId: string;
@@ -2997,20 +2999,29 @@ function ProjectApp() {
     () => serializeWorkspaceViewState(workspaceStore.view, projectStartDate),
     [projectStartDate, workspaceStore.view]
   );
-  const serializedPersistedViewState = useMemo(
-    () => JSON.stringify(currentPersistedViewState),
-    [currentPersistedViewState]
+  const currentAutosaveViewState = useMemo<PersistedProjectViewState>(
+    () =>
+      serializeWorkspaceAutosaveViewState(
+        workspaceStore.view,
+        loadedProjectActiveTabRef.current,
+        projectStartDate
+      ),
+    [projectStartDate, workspaceStore.view]
+  );
+  const serializedAutosaveViewState = useMemo(
+    () => JSON.stringify(currentAutosaveViewState),
+    [currentAutosaveViewState]
   );
   const buildLoadedProjectPayloadSignature = useCallback(
     (snapshot: ProjectSnapshot, viewState: PersistedProjectViewState | null) => {
       const loadedProjectStartDate =
         snapshot.projectStartDate instanceof Date ? snapshot.projectStartDate : new Date(snapshot.projectStartDate);
       const hydratedView = hydrateWorkspaceViewState(viewState, loadedProjectStartDate);
-      const hydratedViewForStore = {
-        ...hydratedView,
-        activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
-      };
-      const persistedViewState = serializeWorkspaceViewState(hydratedViewForStore, loadedProjectStartDate);
+      const persistedViewState = serializeWorkspaceAutosaveViewState(
+        hydratedView,
+        hydratedView.activeTab,
+        loadedProjectStartDate
+      );
       return serializeProjectAutosaveBaseline(
         snapshot.projectName,
         loadedProjectStartDate,
@@ -3018,7 +3029,7 @@ function ProjectApp() {
         persistedViewState
       );
     },
-    [requestedProjectTab]
+    []
   );
 
   const createSnapshot = useCallback((): ProjectSnapshot => ({
@@ -3076,6 +3087,7 @@ function ProjectApp() {
   ]);
   const createSnapshotRef = useRef(createSnapshot);
   const createPersistedViewStateRef = useRef<() => PersistedProjectViewState>(() => currentPersistedViewState);
+  const createAutosaveViewStateRef = useRef<() => PersistedProjectViewState>(() => currentAutosaveViewState);
 
   const rolesWithSortOrder = useMemo(
     () => roles.map((role, index) => ({ ...role, sortOrder: index })),
@@ -3241,7 +3253,7 @@ function ProjectApp() {
 
   const queueProjectMetaSave = useCallback(() => {
     if (!autosaveEnabledRef.current) return;
-    const nextViewState = createPersistedViewStateRef.current();
+    const nextViewState = createAutosaveViewStateRef.current();
     const nextProjectPayloadSignature = serializeProjectAutosaveBaseline(
       projectName,
       projectStartDate,
@@ -3623,7 +3635,12 @@ function ProjectApp() {
         ...hydratedView,
         activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
       };
-      const persistedViewState = serializeWorkspaceViewState(hydratedViewForStore, hydratedDomain.projectStartDate);
+      const persistedViewState = serializeWorkspaceAutosaveViewState(
+        hydratedView,
+        hydratedView.activeTab,
+        hydratedDomain.projectStartDate
+      );
+      loadedProjectActiveTabRef.current = hydratedView.activeTab;
       dispatchWorkspaceCommand({
         type: "hydrate",
         state: createWorkspaceStoreState({
@@ -3706,6 +3723,7 @@ function ProjectApp() {
     setWorkspaceSaveError(null);
     savedProjectPayloadRef.current = null;
     loadedProjectPayloadRef.current = null;
+    loadedProjectActiveTabRef.current = null;
     hasUserWorkspaceInteractionRef.current = false;
     prevProjectMetaRef.current = null;
     prevProjectViewStateRef.current = null;
@@ -3826,7 +3844,8 @@ function ProjectApp() {
     buildEmptySnapshotRef.current = buildEmptySnapshot;
     createSnapshotRef.current = createSnapshot;
     createPersistedViewStateRef.current = () => currentPersistedViewState;
-  }, [applyWorkspaceState, buildEmptySnapshot, createSnapshot, currentPersistedViewState]);
+    createAutosaveViewStateRef.current = () => currentAutosaveViewState;
+  }, [applyWorkspaceState, buildEmptySnapshot, createSnapshot, currentAutosaveViewState, currentPersistedViewState]);
 
   useEffect(() => {
     const markUserInteraction = () => {
@@ -3975,15 +3994,15 @@ function ProjectApp() {
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
     if (prevProjectViewStateRef.current === null) {
-      prevProjectViewStateRef.current = serializedPersistedViewState;
+      prevProjectViewStateRef.current = serializedAutosaveViewState;
       return;
     }
-    if (prevProjectViewStateRef.current !== serializedPersistedViewState) {
-      prevProjectViewStateRef.current = serializedPersistedViewState;
+    if (prevProjectViewStateRef.current !== serializedAutosaveViewState) {
+      prevProjectViewStateRef.current = serializedAutosaveViewState;
       if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
-  }, [isStateReady, queueProjectMetaSave, serializedPersistedViewState]);
+  }, [isStateReady, queueProjectMetaSave, serializedAutosaveViewState]);
 
   const enqueueAutosaveEntityDiff = useCallback(
     function enqueueAutosaveEntityDiff<T, D>(
