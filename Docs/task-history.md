@@ -34967,6 +34967,20 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-19 10:41:38
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2b34ebd06519e49bff95459e0ff9ff3d14b089e5
+- autocommit_applied: true
+- autocommit_sha: 2b34ebd06519e49bff95459e0ff9ff3d14b089e5
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-08-19 10:46:38
+- status: applied
+- reasons: historical_recurrence
+- summary: Противоречие: PM нужна актуальная история функций, но накопление старых презентаций создаёт ложную документацию. Применены изъятие устаревшего и сегментация: удалены девять неактуальных PDF, оставлены три отдельно проверенных и подтверждённых PM-хэндоффа в PPTX и PDF.
+
 <!-- /TASK:20260819-082636-eb4d -->
 
 ## Task 20260819-082727-e048 — optimize
@@ -35044,3 +35058,31 @@
 - ui_smoke_reason: relevant_changes
 
 <!-- /TASK:20260819-082727-e048 -->
+
+## Task 20260819-104147-ebeb — bmad
+<!-- TASK:20260819-104147-ebeb -->
+- Task ID: `20260819-104147-ebeb`
+- Title: bmad
+- Branch: `codex/20260819-104147-ebeb-bmad`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260819-104147-ebeb/gantt-bb-bmad`
+- Created At: 2026-08-19 10:41:48
+- Base Ref: `origin/main`
+- Start SHA: `2b34ebd06519e49bff95459e0ff9ff3d14b089e5`
+
+### START — 2026-08-19 10:41:48
+- task_id: 20260819-104147-ebeb
+- title: bmad
+- branch: codex/20260819-104147-ebeb-bmad
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260819-104147-ebeb/gantt-bb-bmad
+- base_ref: origin/main
+- start_sha: 2b34ebd06519e49bff95459e0ff9ff3d14b089e5
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) bmad
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260819-104147-ebeb -->
