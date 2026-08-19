@@ -758,3 +758,62 @@ Stop при material product drift, невозможности parity, необ�
 
 - Новых обязательных process/governance правил задача не вводит; изменения относятся к application/API/QA seams.
 - `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md` и `.cursorrules` не изменялись; обязательное правило не осталось только в `.cursorrules`.
+
+## Follow-up 2026-08-19: DB-level staged hydration
+
+### Источник согласования и границы
+
+- Exact implementation prompt получен из attachment `b65b3553-65bb-4e7c-9deb-b3e98304985a/pasted-text.txt`; повторный product/design review не требовался.
+- Follow-up устраняет оставшийся серверный bottleneck: section routes больше не вызывают полный `loadProjectState()`, а critical и background bundles не образуют общий blocking promise.
+- Product math, Gantt virtualization, full-state write/export/restore, migrations и production capacity не менялись. Production/user SQLite, deploy, commit, push, merge и cleanup не выполнялись.
+
+### Реализованный flow
+
+1. `shell` читает только project metadata и principal-scoped view state.
+2. После готовности shell одновременно стартуют `schedule,catalog` и `budget,reporting`.
+3. Gantt применяет critical bundle сразу, не ожидая background bundle.
+4. Ошибка background bundle остаётся локальной для Budget / Planning / Analytics и повторяется отдельным запросом без повторной загрузки shell или critical data.
+5. Autosave включается только после revision-consistent background merge и формирования полного безопасного remote baseline.
+
+### Карта section -> SQLite
+
+| Section | Project columns / tables |
+| --- | --- |
+| `shell` | `projects(name,start_date,reporting_timezone,planning_policy)` + view state |
+| `schedule` | project administrative workload JSON; `groups`, `work_norms`, `resources`, `resource_loads`, `assignments`, `resource_calendars`, `tasks` |
+| `catalog` | `roles`, `task_types`, `epic_templates`, `resource_rates` |
+| `budget` | `resource_payments`, `project_import_history` + rollback availability, `service_expenses` |
+| `reporting` | project weekly-report JSON; `reporting_periods` |
+
+Full `GET /state` собирается теми же section loaders один раз. Нормализация duplicate section names выполняется до чтения. Контрактные SQL-guards подтверждают, что shell и background paths не читают `tasks`/`assignments`, а schedule не читает budget/reporting tables.
+
+### Revision, cancellation и autosave safety
+
+- Merge запрещает смешивать разные `projectRevision`; несовпадение вызывает один bounded restart от shell с новым request identity и отменой устаревшего поколения.
+- `viewRevision` связывает только bundles, содержащие shell/view state, и не блокирует независимые business sections.
+- UI применяет результат только при совпадении generation/request id; stale callbacks игнорируются.
+- Background merge переиспользует уже десериализованные critical arrays и добавляет только background domain fields, поэтому пользовательские изменения critical state не перетираются.
+- До полного baseline autosave, entity diff и view/meta persistence не вооружаются; изменения, сделанные после critical ready, повторно диффятся после безопасного background merge.
+
+### Server-Timing и локальные измерения
+
+- `/api/state` и `/gant/api/state` возвращают фазы `metadata`, `sqlite`, `normalize`, `stringify`, `cache`, per-section и `total` как на cache miss, так и на cache hit.
+- Изолированный backend benchmark на временной SQLite с `2600` задачами: shell `total=0.5 ms`, critical `total=42.2 ms` (`sqlite=12.4 ms`, `normalize=27.6 ms`), background `total=0.4 ms`, legacy full `total=36.7 ms`. Wall-time включает локальный HTTP/runtime overhead и не является production SLA.
+- Удаление повторной segment normalization подтвердило единый normalize path, но отдельного статистически значимого ускорения в microbenchmark не дало; основной выигрыш обеспечен архитектурным снятием background wait и DB-level section reads.
+
+### Follow-up QA и browser evidence
+
+- Focused frontend: `64/64` PASS; backend state/route focused: `24/24` PASS; DB canonicalization/state: `8/8` PASS; typecheck PASS.
+- `npm run qa:contracts`: `220/220` PASS, включая full reconstruction, SQL table guards, cache/ETag, Server-Timing и `/api/*` vs `/gant/api/*` parity.
+- `npm run qa:perf:critical`: PASS — frontend `5/5`, backend `3/3`.
+- `npm run qa:agent`: PASS после reconciliation source guards — lint без ошибок, typecheck, `251` files passed (`3` skipped), `1565` tests passed (`5` skipped), production build PASS.
+- Специализированный isolated browser oracle: `2/2` PASS. Пять cold ready samples: `781.3 / 672.7 / 606.1 / 614.9 / 622.7 ms`, median `622.7 ms`, five-sample p95 `781.3 ms`; shell samples `107.3 / 44.0 / 39.5 / 41.7 / 41.1 ms`, median `41.7 ms`; total long-task median `250 ms`; max long task `105 ms` при принятом Chromium tolerance `+10 ms`; initial JS стабильно `1,811,127 B`.
+- Browser degradation oracle: при удержанном critical request shell показывает название, основные вкладки и локальное `Загружаем расписание…`; после critical Gantt становится fresh при всё ещё заблокированном background request. Budget показывает локальные loading/error states без full-page loader; retry делает только второй `budget,reporting` GET; повторное посещение вкладки не создаёт duplicate request; desktop и `390px` PASS, page-level overflow `0`, неожиданных console/page errors `0`.
+- Полный `task:qa:agent` выполнил lint-fix recheck, typecheck, `1564` tests и build, затем общий browser smoke дал `30 passed / 3 skipped / 2 failed`. Failures находятся в параллельном dirty scope: responsive compound header (`project-header-recalculate-label`) и Time Doctor target-picker keyboard expectation. Они не замаскированы как PASS и не исправлялись в этом follow-up; целевой project-open browser oracle после этого прошёл отдельно.
+- Повторный read-back финального snapshot (`QA_ATTEMPT #3`) подтвердил тот же итог: `qaSummaryStatus=PASS`, общий `task:qa:agent=FAIL` только на `qaSmokePr`; generated `tsconfig` paths и isolated SQLite после прогона восстановлены/удалены.
+
+### Сравнение с исходным production-наблюдением
+
+- До follow-up owner наблюдал production shell около `25.5 s`, project-list около `39.5 s` и Gantt около `43 s`.
+- После follow-up локальный production-build на synthetic `2600`-task fixture даёт shell median `41.7 ms` и Gantt-ready median `622.7 ms`.
+- Это сильное локальное подтверждение устранённого bottleneck, но не production before/after: deployment и production canary не выполнялись, поэтому production target `<1 s shell / <10 s Gantt` остаётся post-deploy verification gate.

@@ -49,7 +49,8 @@ describe("Gantt task name readability contracts", () => {
     expect(source).toContain('aria-label="Вернуться в Preview планирования периода с сохранённым черновиком"');
     expect(source).toContain('setActiveTab("planning")');
     expect(source).not.toContain("returningToPeriodPlanningPreviewRef");
-    expect(source).toContain('activeTab === "planning" || periodPlanningComparisonSession');
+    expect(source).toContain('(activeTab === "planning" && !workspaceBackgroundTabBlocked) ||');
+    expect(source).toContain("periodPlanningComparisonSession || periodPlanningPreviewParked");
     expect(source).toContain("calculationStatus={projectCalculationState.status}");
     expect(source).not.toContain("}, [periodPlanningComparisonSession, projectId]);");
     expect(source).not.toContain("Черновик планирования сохранён локально");

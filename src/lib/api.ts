@@ -685,8 +685,15 @@ const deserializeWeeklyHistoryEntry = (
   snapshot: deserializeWeeklyComputedSnapshot(entry.snapshot),
 });
 
-export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
-  tasksData: snapshot.tasksData.map(task => ({
+const deserializeShellSection = (snapshot: Partial<ProjectSnapshotDto>) => ({
+  planningPolicy: normalizeProjectPlanningPolicy(snapshot.planningPolicy),
+  projectStartDate: fromBusinessDateIsoRequired(snapshot.projectStartDate),
+  projectName: snapshot.projectName ?? "",
+  reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
+});
+
+const deserializeScheduleSection = (snapshot: Partial<ProjectSnapshotDto>) => ({
+  tasksData: (snapshot.tasksData ?? []).map(task => ({
     ...task,
     startDate: fromBusinessDateIsoRequired(task.startDate),
     constraintDate: fromBusinessDateIso(task.constraintDate ?? null),
@@ -704,17 +711,10 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
         }))
       : undefined,
   })),
-  groups: snapshot.groups,
-  roles: snapshot.roles,
-  taskTypes: snapshot.taskTypes,
-  workNorms: snapshot.workNorms,
-  epicTemplates: snapshot.epicTemplates ?? [],
-  resources: snapshot.resources,
-  resourceRates: (snapshot.resourceRates || []).map(entry => ({
-    ...entry,
-    effectiveDate: fromBusinessDateIsoRequired(entry.effectiveDate),
-  })),
-  resourceLoads: (snapshot.resourceLoads || []).map(entry => ({
+  groups: snapshot.groups ?? [],
+  workNorms: snapshot.workNorms ?? [],
+  resources: snapshot.resources ?? [],
+  resourceLoads: (snapshot.resourceLoads ?? []).map(entry => ({
     ...entry,
     effectiveDate: fromBusinessDateIsoRequired(entry.effectiveDate),
   })),
@@ -727,7 +727,29 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
     date: fromBusinessDateIsoRequired(fact.date),
     provenance: fact.provenance?.map((ref) => ({ ...ref })),
   })),
-  resourcePayments: (snapshot.resourcePayments || []).map(payment => ({
+  assignments: snapshot.assignments ?? [],
+  resourceCalendars: (snapshot.resourceCalendars ?? []).map(calendar => ({
+    ...calendar,
+    exceptions: calendar.exceptions.map(exception => ({
+      ...exception,
+      startDate: fromBusinessDateIsoRequired(exception.startDate),
+      endDate: fromBusinessDateIsoRequired(exception.endDate),
+    })),
+  })),
+});
+
+const deserializeCatalogSection = (snapshot: Partial<ProjectSnapshotDto>) => ({
+  roles: snapshot.roles ?? [],
+  taskTypes: snapshot.taskTypes ?? [],
+  epicTemplates: snapshot.epicTemplates ?? [],
+  resourceRates: (snapshot.resourceRates ?? []).map(entry => ({
+    ...entry,
+    effectiveDate: fromBusinessDateIsoRequired(entry.effectiveDate),
+  })),
+});
+
+const deserializeBudgetSection = (snapshot: Partial<ProjectSnapshotDto>) => ({
+  resourcePayments: (snapshot.resourcePayments ?? []).map(payment => ({
     ...payment,
     date: fromBusinessDateIsoRequired(payment.date),
   })),
@@ -737,31 +759,29 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
     appliedRevision: Number.isInteger(entry.appliedRevision) ? entry.appliedRevision : null,
     rollbackAvailable: entry.rollbackAvailable === true,
   })),
-  serviceExpenses: (snapshot.serviceExpenses || []).map(expense => ({
+  serviceExpenses: (snapshot.serviceExpenses ?? []).map(expense => ({
     ...expense,
     date: fromBusinessDateIsoRequired(expense.date),
   })),
-  assignments: snapshot.assignments,
-  resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
-    ...calendar,
-    exceptions: calendar.exceptions.map(exception => ({
-      ...exception,
-      startDate: fromBusinessDateIsoRequired(exception.startDate),
-      endDate: fromBusinessDateIsoRequired(exception.endDate),
-    })),
-  })),
-  reportingPeriods: (snapshot.reportingPeriods || []).map(period => ({
+});
+
+const deserializeReportingSection = (snapshot: Partial<ProjectSnapshotDto>) => ({
+  reportingPeriods: (snapshot.reportingPeriods ?? []).map(period => ({
     ...period,
     startDate: fromBusinessDateIsoRequired(period.startDate),
     endDate: fromBusinessDateIsoRequired(period.endDate),
   })),
   weeklyProfile: deserializeWeeklyReportProfile(snapshot.weeklyProfile),
-  weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(deserializeWeeklyHistoryEntry),
-  weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
-  planningPolicy: normalizeProjectPlanningPolicy(snapshot.planningPolicy),
-  projectStartDate: fromBusinessDateIsoRequired(snapshot.projectStartDate),
-  projectName: snapshot.projectName,
-  reportingTimezone: snapshot.reportingTimezone ?? DEFAULT_PROJECT_REPORTING_TIMEZONE,
+  weeklyReportHistory: (snapshot.weeklyReportHistory ?? []).map(deserializeWeeklyHistoryEntry),
+  weeklyReportLineConfig: (snapshot.weeklyReportLineConfig ?? []).map(item => ({ ...item })),
+});
+
+export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
+  ...deserializeShellSection(snapshot),
+  ...deserializeScheduleSection(snapshot),
+  ...deserializeCatalogSection(snapshot),
+  ...deserializeBudgetSection(snapshot),
+  ...deserializeReportingSection(snapshot),
 });
 
 const deserializePeriodPlanRange = (range: PeriodPlanRangeDto): PeriodPlanRange => ({
@@ -1407,10 +1427,17 @@ const parseProjectStateRevision = (value: unknown): ProjectStateBundle["revision
 };
 
 const projectStateSectionsInFlight = new Map<string, Promise<ProjectStateSectionsBundle | null>>();
+let projectStateStagedRequestSequence = 0;
+
+type ProjectStateSectionsRequestOptions = {
+  requestIdentity?: string;
+  signal?: AbortSignal;
+};
 
 const fetchProjectStateSections = async (
   projectId: string | undefined,
   sections: ProjectStateSectionName[],
+  options: ProjectStateSectionsRequestOptions = {},
 ): Promise<ProjectStateSectionsBundle | null> => {
   const normalizedSections = [...new Set(sections)].sort();
   if (normalizedSections.length === 0) return null;
@@ -1420,7 +1447,7 @@ const fetchProjectStateSections = async (
     normalizedSections.join(","),
   );
   try {
-    const response = await fetchWithSession(url);
+    const response = await fetchWithSession(url, { signal: options.signal });
     if (!response.ok) return null;
     const payload = await response.json() as Record<string, unknown>;
     const revision = parseProjectStateRevision(payload.revision);
@@ -1444,6 +1471,7 @@ const fetchProjectStateSections = async (
     });
     return { sections: parsedSections, revision };
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return null;
     console.warn("Не удалось загрузить секции состояния проекта.", error);
     return null;
   }
@@ -1452,12 +1480,17 @@ const fetchProjectStateSections = async (
 export const loadProjectStateSections = (
   projectId: string | undefined,
   sections: ProjectStateSectionName[],
+  options: ProjectStateSectionsRequestOptions = {},
 ): Promise<ProjectStateSectionsBundle | null> => {
   const normalizedSections = [...new Set(sections)].sort();
-  const requestKey = `${projectId?.trim() || "default"}:${normalizedSections.join(",")}`;
+  const requestKey = [
+    projectId?.trim() || "default",
+    normalizedSections.join(","),
+    options.requestIdentity ?? "shared",
+  ].join(":");
   const existing = projectStateSectionsInFlight.get(requestKey);
   if (existing) return existing;
-  const request = fetchProjectStateSections(projectId, normalizedSections).finally(() => {
+  const request = fetchProjectStateSections(projectId, normalizedSections, options).finally(() => {
     if (projectStateSectionsInFlight.get(requestKey) === request) {
       projectStateSectionsInFlight.delete(requestKey);
     }
@@ -1480,14 +1513,21 @@ export const getProjectStateShell = (
 
 export const mergeProjectStateSectionBundles = (
   bundles: ProjectStateSectionsBundle[],
+  requiredSections: ProjectStateSectionName[] = [...PROJECT_STATE_SECTION_NAMES],
 ): ProjectStateBundle | null => {
   const first = bundles[0];
   if (!first) return null;
   const hasRevisionMismatch = bundles.some((bundle) =>
-    bundle.revision.projectRevision !== first.revision.projectRevision ||
-    bundle.revision.viewRevision !== first.revision.viewRevision
+    bundle.revision.projectRevision !== first.revision.projectRevision
   );
   if (hasRevisionMismatch) return null;
+  const shellBundles = bundles.filter((bundle) => bundle.sections.shell);
+  if (
+    shellBundles.length > 1 &&
+    shellBundles.some((bundle) => bundle.revision.viewRevision !== shellBundles[0].revision.viewRevision)
+  ) {
+    return null;
+  }
 
   const sectionNames = new Set<ProjectStateSectionName>();
   const mergedState: Partial<ProjectSnapshotDto> = {};
@@ -1501,31 +1541,134 @@ export const mergeProjectStateSectionBundles = (
       if (sectionName === "shell") viewState = section.viewState ?? null;
     });
   });
-  if (PROJECT_STATE_SECTION_NAMES.some((sectionName) => !sectionNames.has(sectionName))) return null;
+  if (requiredSections.some((sectionName) => !sectionNames.has(sectionName))) return null;
+
+  if (sectionNames.has("schedule")) {
+    const fallbackViewState: Partial<PersistedProjectViewStateDto> = viewState
+      ? { ...(viewState as PersistedProjectViewStateDto) }
+      : {};
+    if (!Object.prototype.hasOwnProperty.call(fallbackViewState, "collapsedGroupIds")) {
+      fallbackViewState.collapsedGroupIds = (mergedState.groups ?? [])
+        .filter((group) => group.isCollapsed)
+        .map((group) => group.id)
+        .sort();
+    }
+    if (!Object.prototype.hasOwnProperty.call(fallbackViewState, "collapsedTopLevelEpicIds")) {
+      fallbackViewState.collapsedTopLevelEpicIds = (mergedState.tasksData ?? [])
+        .filter((task) => task.isParent && task.level === 0 && task.isCollapsed)
+        .map((task) => task.id)
+        .sort();
+    }
+    viewState = fallbackViewState as PersistedProjectViewStateDto;
+  }
+
+  const state: ProjectSnapshot = {
+    ...deserializeShellSection(mergedState),
+    ...deserializeScheduleSection(mergedState),
+    ...deserializeCatalogSection(mergedState),
+    ...deserializeBudgetSection(mergedState),
+    ...deserializeReportingSection(mergedState),
+  };
 
   return {
-    state: deserializeSnapshot(mergedState as ProjectSnapshotDto),
+    state,
     viewState,
     revision: first.revision,
   };
 };
 
+export const mergeProjectStateBackgroundBundle = (
+  critical: ProjectStateBundle,
+  background: ProjectStateSectionsBundle,
+): ProjectStateBundle | null => {
+  if (!critical.state || background.revision.projectRevision !== critical.revision.projectRevision) {
+    return null;
+  }
+  const budget = background.sections.budget?.state;
+  const reporting = background.sections.reporting?.state;
+  if (!budget || !reporting) return null;
+  const backgroundState = { ...budget, ...reporting };
+  return {
+    state: {
+      ...critical.state,
+      ...deserializeBudgetSection(backgroundState),
+      ...deserializeReportingSection(backgroundState),
+    },
+    viewState: critical.viewState,
+    revision: critical.revision,
+  };
+};
+
+export type ProjectStateStagedLoadResult = {
+  status: "ready" | "shell-error" | "critical-error" | "background-error" | "revision-error";
+  critical: ProjectStateBundle | null;
+  complete: ProjectStateBundle | null;
+};
+
+export type ProjectStateStagedCallbacks = {
+  onShell?: (shell: ProjectStateShell, attempt: number) => void;
+  onCritical?: (critical: ProjectStateBundle, attempt: number) => void;
+};
+
 export const loadProjectStateStaged = async (
   projectId?: string,
-  onShell?: (shell: ProjectStateShell, attempt: number) => void,
-): Promise<ProjectStateBundle | null> => {
-  const remainingSections: ProjectStateSectionName[] = ["schedule", "catalog", "budget", "reporting"];
+  callbacksOrOnShell?: ProjectStateStagedCallbacks | ((shell: ProjectStateShell, attempt: number) => void),
+): Promise<ProjectStateStagedLoadResult> => {
+  const callbacks = typeof callbacksOrOnShell === "function"
+    ? { onShell: callbacksOrOnShell }
+    : callbacksOrOnShell ?? {};
+  let lastCritical: ProjectStateBundle | null = null;
+  const stagedRequestId = ++projectStateStagedRequestSequence;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const shellBundle = await loadProjectStateSections(projectId, ["shell"]);
+    const controller = new AbortController();
+    const requestIdentity = `staged-${stagedRequestId}-${attempt}`;
+    const requestOptions = { requestIdentity, signal: controller.signal };
+    const shellBundle = await loadProjectStateSections(projectId, ["shell"], requestOptions);
     const shell = getProjectStateShell(shellBundle);
-    if (!shellBundle || !shell) return null;
-    onShell?.(shell, attempt);
-    const remainingBundle = await loadProjectStateSections(projectId, remainingSections);
-    if (!remainingBundle) return null;
-    const merged = mergeProjectStateSectionBundles([shellBundle, remainingBundle]);
-    if (merged) return merged;
+    if (!shellBundle || !shell) {
+      controller.abort();
+      return { status: "shell-error", critical: null, complete: null };
+    }
+    callbacks.onShell?.(shell, attempt);
+
+    const criticalPromise = loadProjectStateSections(
+      projectId,
+      ["schedule", "catalog"],
+      requestOptions,
+    );
+    const backgroundPromise = loadProjectStateSections(
+      projectId,
+      ["budget", "reporting"],
+      requestOptions,
+    );
+    const criticalSections = await criticalPromise;
+    if (!criticalSections) {
+      controller.abort();
+      return { status: "critical-error", critical: null, complete: null };
+    }
+    const critical = mergeProjectStateSectionBundles(
+      [shellBundle, criticalSections],
+      ["shell", "schedule", "catalog"],
+    );
+    if (!critical) {
+      controller.abort();
+      if (attempt < 2) continue;
+      return { status: "revision-error", critical: lastCritical, complete: null };
+    }
+    lastCritical = critical;
+    callbacks.onCritical?.(critical, attempt);
+
+    const backgroundSections = await backgroundPromise;
+    if (!backgroundSections) {
+      return { status: "background-error", critical, complete: null };
+    }
+    const complete = mergeProjectStateBackgroundBundle(critical, backgroundSections);
+    if (complete) return { status: "ready", critical, complete };
+    controller.abort();
+    if (attempt < 2) continue;
+    return { status: "revision-error", critical, complete: null };
   }
-  return null;
+  return { status: "revision-error", critical: lastCritical, complete: null };
 };
 
 export const loadProjectRevision = async (projectId?: string): Promise<ProjectStateBundle["revision"] | null> => {

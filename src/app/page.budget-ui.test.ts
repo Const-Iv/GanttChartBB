@@ -118,7 +118,10 @@ describe("Budget tab UI contracts", () => {
 
     const budgetTabIndex = source.indexOf('data-project-panel="budget"');
     const planningTabIndex = source.indexOf('data-project-panel="planning"');
-    const analyticsTabIndex = source.indexOf('{activeTab === "analytics" && (', planningTabIndex);
+    const analyticsTabIndex = source.indexOf(
+      '{activeTab === "analytics" && !workspaceBackgroundTabBlocked && (',
+      planningTabIndex,
+    );
     const teamPlansIndex = source.indexOf("<TeamPlansPanel");
 
     expect(budgetTabIndex).toBeGreaterThanOrEqual(0);

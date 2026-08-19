@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInitialSnapshot } from "@/lib/initialState";
 import {
   getProjectStateShell,
+  loadProjectStateStaged,
   loadProjectStateSections,
+  mergeProjectStateBackgroundBundle,
   mergeProjectStateSectionBundles,
   serializeSnapshot,
   type ProjectStateSectionsBundle,
@@ -51,7 +53,7 @@ const createBundles = () => {
     },
     revision: revision(7),
   };
-  const remaining: ProjectStateSectionsBundle = {
+  const critical: ProjectStateSectionsBundle = {
     sections: {
       schedule: { state: {
         tasksData: serialized.tasksData,
@@ -70,6 +72,11 @@ const createBundles = () => {
         epicTemplates: serialized.epicTemplates,
         resourceRates: serialized.resourceRates,
       } },
+    },
+    revision: revision(7),
+  };
+  const background: ProjectStateSectionsBundle = {
+    sections: {
       budget: { state: {
         resourcePayments: serialized.resourcePayments,
         importHistory: serialized.importHistory,
@@ -84,7 +91,11 @@ const createBundles = () => {
     },
     revision: revision(7),
   };
-  return { shell, remaining };
+  const remaining: ProjectStateSectionsBundle = {
+    sections: { ...critical.sections, ...background.sections },
+    revision: revision(7),
+  };
+  return { shell, critical, background, remaining };
 };
 
 describe("project state section assembly", () => {
@@ -108,14 +119,19 @@ describe("project state section assembly", () => {
     ]);
   });
 
-  it("rejects mixed project or view revisions", () => {
+  it("rejects mixed project revisions without coupling non-view sections to view revision", () => {
     const projectMismatch = createBundles();
     projectMismatch.remaining.revision = revision(8);
     expect(mergeProjectStateSectionBundles([projectMismatch.shell, projectMismatch.remaining])).toBeNull();
 
     const viewMismatch = createBundles();
     viewMismatch.remaining.revision = revision(7, 3);
-    expect(mergeProjectStateSectionBundles([viewMismatch.shell, viewMismatch.remaining])).toBeNull();
+    expect(mergeProjectStateSectionBundles([viewMismatch.shell, viewMismatch.remaining])).not.toBeNull();
+
+    const duplicateShell = createBundles();
+    duplicateShell.shell.revision = revision(7, 3);
+    expect(mergeProjectStateSectionBundles([createBundles().shell, duplicateShell.shell], ["shell"]))
+      .toBeNull();
   });
 
   it("exposes only lightweight shell identity before assembly", () => {
@@ -143,5 +159,106 @@ describe("project state section assembly", () => {
     }), { status: 200, headers: { "content-type": "application/json" } }));
 
     expect(await first).toEqual(await second);
+  });
+
+  it("starts critical and background requests together and exposes critical before background", async () => {
+    const { shell, critical, background } = createBundles();
+    let resolveCritical!: (response: Response) => void;
+    let resolveBackground!: (response: Response) => void;
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const sections = new URL(String(input), "http://test").searchParams.get("sections");
+      if (sections === "shell") {
+        return Promise.resolve(new Response(JSON.stringify(shell), { status: 200 }));
+      }
+      if (sections === "catalog,schedule") {
+        return new Promise<Response>((resolve) => { resolveCritical = resolve; });
+      }
+      if (sections === "budget,reporting") {
+        return new Promise<Response>((resolve) => { resolveBackground = resolve; });
+      }
+      throw new Error(`Unexpected sections: ${sections}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onCritical = vi.fn();
+    let settled = false;
+    const staged = loadProjectStateStaged("project-staged", { onCritical });
+    void staged.finally(() => { settled = true; });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls.map(([input]) =>
+      new URL(String(input), "http://test").searchParams.get("sections")
+    ))
+      .toEqual(["shell", "catalog,schedule", "budget,reporting"]);
+
+    resolveCritical(new Response(JSON.stringify(critical), { status: 200 }));
+    await vi.waitFor(() => expect(onCritical).toHaveBeenCalledTimes(1));
+    expect(settled).toBe(false);
+    expect(onCritical.mock.calls[0]?.[0]).toBeTruthy();
+
+    resolveBackground(new Response(JSON.stringify(background), { status: 200 }));
+    const result = await staged;
+    expect(result.status).toBe("ready");
+    expect(result.complete?.state?.tasksData).toBe(result.critical?.state?.tasksData);
+  });
+
+  it("keeps a usable critical snapshot when background loading fails", async () => {
+    const { shell, critical } = createBundles();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>((input) => {
+      const sections = new URL(String(input), "http://test").searchParams.get("sections");
+      if (sections === "shell") return Promise.resolve(new Response(JSON.stringify(shell), { status: 200 }));
+      if (sections === "catalog,schedule") {
+        return Promise.resolve(new Response(JSON.stringify(critical), { status: 200 }));
+      }
+      return Promise.resolve(new Response("failure", { status: 500 }));
+    }));
+    const onCritical = vi.fn();
+
+    const result = await loadProjectStateStaged("project-background-error", { onCritical });
+    expect(result.status).toBe("background-error");
+    expect(result.critical?.state?.tasksData.length).toBeGreaterThan(0);
+    expect(result.complete).toBeNull();
+    expect(onCritical).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts from shell once after a project revision mismatch", async () => {
+    const first = createBundles();
+    first.critical.revision = revision(8);
+    first.background.revision = revision(8);
+    const second = createBundles();
+    second.shell.revision = revision(8);
+    second.critical.revision = revision(8);
+    second.background.revision = revision(8);
+    let shellAttempt = 0;
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const sections = new URL(String(input), "http://test").searchParams.get("sections");
+      if (sections === "shell") {
+        shellAttempt += 1;
+        return Promise.resolve(new Response(JSON.stringify(shellAttempt === 1 ? first.shell : second.shell), { status: 200 }));
+      }
+      const bundle = shellAttempt === 1 ? first : second;
+      return Promise.resolve(new Response(JSON.stringify(
+        sections === "catalog,schedule" ? bundle.critical : bundle.background,
+      ), { status: 200 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onShell = vi.fn();
+
+    const result = await loadProjectStateStaged("project-revision-retry", { onShell });
+    expect(result.status).toBe("ready");
+    expect(result.complete?.revision.projectRevision).toBe(8);
+    expect(onShell.mock.calls.map(([, attempt]) => attempt)).toEqual([1, 2]);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("merges only background fields into an already deserialized critical snapshot", () => {
+    const { shell, critical, background } = createBundles();
+    const criticalSnapshot = mergeProjectStateSectionBundles(
+      [shell, critical],
+      ["shell", "schedule", "catalog"],
+    );
+    expect(criticalSnapshot).not.toBeNull();
+    const complete = mergeProjectStateBackgroundBundle(criticalSnapshot!, background);
+    expect(complete?.state?.tasksData).toBe(criticalSnapshot?.state?.tasksData);
+    expect(complete?.state?.reportingPeriods.length).toBeGreaterThan(0);
   });
 });

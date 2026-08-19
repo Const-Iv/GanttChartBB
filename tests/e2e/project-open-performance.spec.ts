@@ -292,7 +292,9 @@ test("large project opens responsively with revision-safe sections and viewport 
       expect(measurement.nonReadMethods).toEqual([]);
       const sectionKeys = measurement.stateRequestUrls.map((url) => new URL(url).searchParams.get("sections"));
       expect(sectionKeys.filter((key) => key === "shell")).toHaveLength(1);
-      expect(sectionKeys.filter((key) => key === "budget,catalog,reporting,schedule")).toHaveLength(1);
+      expect(sectionKeys.filter((key) => key === "catalog,schedule")).toHaveLength(1);
+      expect(sectionKeys.filter((key) => key === "budget,reporting")).toHaveLength(1);
+      expect(sectionKeys.filter((key) => key === "budget,catalog,reporting,schedule")).toHaveLength(0);
       expect(sectionKeys.filter((key) => key === null)).toHaveLength(0);
       expect(measurement.shellPayloadBytes).toBeGreaterThan(0);
       expect(measurement.shellPayloadBytes).toBeLessThan(fullPayloadBytes * 0.7);
@@ -324,6 +326,121 @@ test("large project opens responsively with revision-safe sections and viewport 
       maxLongTaskBudgetMs + CHROMIUM_LONG_TASK_MEASUREMENT_TOLERANCE_MS,
     );
     expect(median(initialJsSamples)).toBeLessThanOrEqual(initialJsBudgetBytes);
+  });
+
+  expect(consoleErrors).toEqual([]);
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("background sections never block Gantt and recover locally without duplicate reloads", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const consoleErrors: string[] = [];
+  const runtimeErrors: string[] = [];
+  let expectedBackgroundFailure = false;
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (
+      expectedBackgroundFailure &&
+      message.text().includes("status of 503")
+    ) {
+      return;
+    }
+    consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    let releaseCritical!: () => void;
+    const criticalBarrier = new Promise<void>((resolve) => {
+      releaseCritical = resolve;
+    });
+    let releaseInitialBackground!: () => void;
+    const initialBackgroundBarrier = new Promise<void>((resolve) => {
+      releaseInitialBackground = resolve;
+    });
+    let backgroundRequests = 0;
+    await page.route("**/api/state?**", async (route) => {
+      const requestUrl = new URL(route.request().url());
+      if (
+        route.request().method() !== "GET"
+      ) {
+        await route.continue();
+        return;
+      }
+      const sections = requestUrl.searchParams.get("sections");
+      if (sections === "catalog,schedule") {
+        await criticalBarrier;
+        await route.continue();
+        return;
+      }
+      if (sections !== "budget,reporting") {
+        await route.continue();
+        return;
+      }
+      backgroundRequests += 1;
+      if (backgroundRequests === 1) {
+        await initialBackgroundBarrier;
+        expectedBackgroundFailure = true;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "QA background failure" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto(
+      `/gant/p/${encodeURIComponent(workspace.projectId ?? "")}/?tab=gantt`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await expect(page.getByTestId("project-app-loading")).toBeVisible();
+    await expect(page.getByTestId("project-loading-tabs")).toBeVisible();
+    await expect(page.getByTestId("project-loading-tab-gantt")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByTestId("project-section-loading")).toContainText(
+      "Загружаем расписание",
+    );
+    releaseCritical();
+    await expect(page.getByTestId("project-header-recalculate")).toHaveAttribute(
+      "data-calculation-status",
+      "fresh",
+      { timeout: 60_000 },
+    );
+    expect(backgroundRequests).toBe(1);
+    await expect(page.getByTestId("project-app-loading")).toHaveCount(0);
+
+    await page.getByTestId("project-tab-budget").click();
+    await expect(page.getByTestId("project-background-section-state")).toContainText(
+      "Данные загружаются в фоне",
+    );
+    await expect(page.getByTestId("project-app-loading")).toHaveCount(0);
+
+    releaseInitialBackground();
+    const backgroundState = page.getByTestId("project-background-section-state");
+    await expect(backgroundState).toContainText("Не удалось загрузить данные раздела");
+    expectedBackgroundFailure = false;
+    await backgroundState.getByRole("button", { name: "Повторить загрузку" }).click();
+    await expect(page.getByTestId("project-panel-budget")).toBeVisible({ timeout: 60_000 });
+    expect(backgroundRequests).toBe(2);
+
+    await page.getByTestId("project-tab-gantt").click();
+    await page.getByTestId("project-tab-budget").click();
+    await expect(page.getByTestId("project-panel-budget")).toBeVisible();
+    expect(backgroundRequests).toBe(2);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("project-panel-budget")).toBeVisible();
+    const narrowOverflow = await page.evaluate(() =>
+      Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    );
+    expect(narrowOverflow).toBe(0);
   });
 
   expect(consoleErrors).toEqual([]);

@@ -5,8 +5,9 @@ const {
   exportProjectWorkspace,
   getResourceSafetyPreflight,
   getProjectStateMetadata,
-  loadProjectState,
+  loadProjectStateSections,
   loadProjectViewState,
+  PROJECT_STATE_SECTION_NAMES,
   restoreProjectWorkspace,
   saveProjectState,
 } = require("../db");
@@ -14,29 +15,7 @@ const {
 const router = express.Router();
 const STATE_RESPONSE_CACHE_LIMIT = 20;
 const stateResponseCache = new Map();
-const STATE_SECTION_FIELDS = Object.freeze({
-  shell: ["projectName", "projectStartDate", "planningPolicy", "reportingTimezone"],
-  schedule: [
-    "tasksData",
-    "groups",
-    "workNorms",
-    "resources",
-    "resourceLoads",
-    "administrativeWorkloadNorms",
-    "administrativeWorkloadFacts",
-    "assignments",
-    "resourceCalendars",
-  ],
-  catalog: ["roles", "taskTypes", "epicTemplates", "resourceRates"],
-  budget: ["resourcePayments", "importHistory", "serviceExpenses"],
-  reporting: [
-    "reportingPeriods",
-    "weeklyProfile",
-    "weeklyReportHistory",
-    "weeklyReportLineConfig",
-  ],
-});
-const STATE_SECTION_NAMES = new Set(Object.keys(STATE_SECTION_FIELDS));
+const STATE_SECTION_NAMES = new Set(PROJECT_STATE_SECTION_NAMES);
 const PROJECT_WRITE_CONFLICT_CODES = new Set([
   "PROJECT_REVISION_CONFLICT",
   "VIEW_REVISION_CONFLICT",
@@ -90,13 +69,6 @@ const normalizeStateSections = (rawValue) => {
   return { sections, key: sections.join(",") };
 };
 
-const pickStateSection = (state, sectionName) => {
-  if (!state) return null;
-  return Object.fromEntries(
-    STATE_SECTION_FIELDS[sectionName].map((field) => [field, state[field]])
-  );
-};
-
 const normalizeEntityTag = (value) => String(value || "").trim().replace(/^W\//i, "");
 
 const matchesIfNoneMatch = (headerValue, etag, hasCurrentRepresentation = true) => {
@@ -135,7 +107,29 @@ const sendStateJson = (res, body) => {
   res.end(body);
 };
 
+const formatServerTimingDuration = (value) =>
+  Math.max(0, Number.isFinite(value) ? value : 0).toFixed(1);
+
+const setStateServerTiming = (res, timing, totalStartedAt, cache = null) => {
+  const entries = [
+    `metadata;dur=${formatServerTimingDuration(timing.metadata)}`,
+    `sqlite;dur=${formatServerTimingDuration(timing.sqlite)}`,
+    `normalize;dur=${formatServerTimingDuration(timing.normalize)}`,
+    `stringify;dur=${formatServerTimingDuration(timing.stringify)}`,
+  ];
+  if (cache) {
+    entries.push(`cache;desc="${cache}";dur=${formatServerTimingDuration(timing.cache)}`);
+  }
+  Object.entries(timing.sections ?? {}).forEach(([section, duration]) => {
+    entries.push(`${section};dur=${formatServerTimingDuration(duration)}`);
+  });
+  entries.push(`total;dur=${formatServerTimingDuration(performance.now() - totalStartedAt)}`);
+  res.setHeader("Server-Timing", entries.join(", "));
+};
+
 router.get("/", (req, res) => {
+  const totalStartedAt = performance.now();
+  const timing = { metadata: 0, sqlite: 0, normalize: 0, stringify: 0, cache: 0, sections: {} };
   const projectId = req.query.projectId;
   const principal = req.auth?.username;
   const sectionRequest = normalizeStateSections(req.query.sections);
@@ -143,7 +137,9 @@ router.get("/", (req, res) => {
     res.status(400).json({ error: sectionRequest.error, code: "STATE_SECTIONS_INVALID" });
     return;
   }
+  const metadataStartedAt = performance.now();
   const metadata = getProjectStateMetadata(projectId, principal);
+  timing.metadata = performance.now() - metadataStartedAt;
   const etag = createStateEtag(metadata, sectionRequest.key);
   const cacheKey = `${metadata.projectId}:${metadata.principalKey}:${metadata.projectRevision}:${metadata.viewRevision}:${sectionRequest.key}:${etag}`;
 
@@ -153,39 +149,63 @@ router.get("/", (req, res) => {
   res.vary("Authorization");
 
   if (matchesIfNoneMatch(req.headers["if-none-match"], etag, metadata.exists)) {
+    setStateServerTiming(res, timing, totalStartedAt, "etag");
     res.status(304).end();
     return;
   }
 
+  const cacheStartedAt = performance.now();
   const cachedBody = getCachedStateResponse(cacheKey);
+  timing.cache = performance.now() - cacheStartedAt;
   if (cachedBody) {
+    setStateServerTiming(res, timing, totalStartedAt, "hit");
     sendStateJson(res, cachedBody);
     return;
   }
 
-  const state = loadProjectState(projectId);
-  const viewState = loadProjectViewState(projectId, principal);
+  const requestedSections = sectionRequest.sections ?? PROJECT_STATE_SECTION_NAMES;
+  const sections = loadProjectStateSections(projectId, requestedSections, { timing });
+  const fullState = sectionRequest.sections === null && sections
+    ? Object.assign({}, ...PROJECT_STATE_SECTION_NAMES.map((section) => sections[section]))
+    : null;
+  const shouldLoadViewState = sectionRequest.sections === null || sectionRequest.sections.includes("shell");
+  const collapseSnapshot = fullState ?? (sections?.schedule
+    ? {
+        groups: sections.schedule.groups,
+        tasksData: sections.schedule.tasksData,
+      }
+    : null);
+  const viewState = shouldLoadViewState
+    ? loadProjectViewState(projectId, principal, {
+        timing,
+        applyLegacyCollapseFallback: sectionRequest.sections === null,
+        collapseSnapshot,
+      })
+    : null;
   const revision = {
     projectRevision: metadata.projectRevision,
     viewRevision: metadata.viewRevision,
     updatedAt: metadata.updatedAt,
     viewUpdatedAt: metadata.viewUpdatedAt,
   };
+  const stringifyStartedAt = performance.now();
   const body = sectionRequest.sections
     ? JSON.stringify({
         sections: Object.fromEntries(
           sectionRequest.sections.map((sectionName) => [
             sectionName,
             {
-              state: pickStateSection(state, sectionName),
+              state: sections?.[sectionName] ?? null,
               ...(sectionName === "shell" ? { viewState } : {}),
             },
           ])
         ),
         revision,
       })
-    : JSON.stringify({ state, viewState, revision });
+    : JSON.stringify({ state: fullState, viewState, revision });
+  timing.stringify = performance.now() - stringifyStartedAt;
   setCachedStateResponse(cacheKey, body);
+  setStateServerTiming(res, timing, totalStartedAt, "miss");
   sendStateJson(res, body);
 });
 

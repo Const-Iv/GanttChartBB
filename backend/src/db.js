@@ -810,6 +810,16 @@ const normalizeSegmentsPayload = (task, options = {}) => {
   return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
 };
 
+const stripLoadedSegmentMetrics = (segments) =>
+  segments.map((segment) => ({
+    id: segment.id,
+    startDate: segment.startDate,
+    duration: segment.duration,
+    status: segment.status,
+    loadHours: undefined,
+    unitCount: undefined,
+  }));
+
 const normalizeLoadedTaskLoad = ({
   task,
   norm,
@@ -6115,127 +6125,143 @@ const applyProjectChanges = (payload, projectId, principal) => {
   };
 };
 
-const loadProjectViewState = (projectId, principal) => {
+const loadProjectViewState = (projectId, principal, options = {}) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const principalKey = normalizeProjectViewPrincipal(principal);
-  const userView = getProjectUserViewRow(resolvedProjectId, principal);
-  const project = db
-    .prepare("SELECT view_state FROM projects WHERE id = ?")
-    .get(resolvedProjectId);
+  const userView = measureProjectStatePhase(options.timing, "sqlite", () =>
+    getProjectUserViewRow(resolvedProjectId, principal)
+  );
+  const project = measureProjectStatePhase(options.timing, "sqlite", () =>
+    db.prepare("SELECT view_state FROM projects WHERE id = ?").get(resolvedProjectId)
+  );
 
   if (!project) {
     return null;
   }
 
   const source = userView ?? project;
-  const parsed = parseCriticalJsonField(source.view_state, null, {
-    table: userView ? "project_user_views" : "projects",
-    field: "view_state",
-    projectId: resolvedProjectId,
-    rowId: userView ? `${resolvedProjectId}:${principalKey}` : resolvedProjectId,
-  });
-  return userView ? parsed : applyLegacyCollapseFallback(resolvedProjectId, parsed);
-};
-
-const loadProjectState = (projectId) => {
-  const resolvedProjectId = resolveProjectId(projectId);
-  const project = db
-    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config, administrative_workload_norms, administrative_workload_facts, reporting_timezone, planning_policy FROM projects WHERE id = ?")
-    .get(resolvedProjectId);
-
-  if (!project) {
-    return null;
-  }
-
-  const weeklyProfile = parseCriticalJsonField(project.weekly_profile, null, {
-    table: "projects",
-    field: "weekly_profile",
-    projectId: resolvedProjectId,
-    rowId: resolvedProjectId,
-  });
-  const weeklyReportHistory = parseCriticalJsonField(project.weekly_report_history, [], {
-    table: "projects",
-    field: "weekly_report_history",
-    projectId: resolvedProjectId,
-    rowId: resolvedProjectId,
-  });
-  const weeklyReportLineConfig = parseCriticalJsonField(project.weekly_report_line_config, [], {
-    table: "projects",
-    field: "weekly_report_line_config",
-    projectId: resolvedProjectId,
-    rowId: resolvedProjectId,
-  });
-  const administrativeWorkloadNorms = parseCriticalJsonField(project.administrative_workload_norms, [], {
-    table: "projects",
-    field: "administrative_workload_norms",
-    projectId: resolvedProjectId,
-    rowId: resolvedProjectId,
-  });
-  const administrativeWorkloadFacts = parseCriticalJsonField(project.administrative_workload_facts, [], {
-    table: "projects",
-    field: "administrative_workload_facts",
-    projectId: resolvedProjectId,
-    rowId: resolvedProjectId,
-  });
-  const planningPolicy = normalizeProjectPlanningPolicy(
-    parseCriticalJsonField(project.planning_policy, null, {
-      table: "projects",
-      field: "planning_policy",
+  const parsed = measureProjectStatePhase(options.timing, "normalize", () =>
+    parseCriticalJsonField(source.view_state, null, {
+      table: userView ? "project_user_views" : "projects",
+      field: "view_state",
       projectId: resolvedProjectId,
-      rowId: resolvedProjectId,
+      rowId: userView ? `${resolvedProjectId}:${principalKey}` : resolvedProjectId,
     })
   );
+  if (userView) return parsed;
+  if (options.collapseSnapshot) {
+    return measureProjectStatePhase(options.timing, "normalize", () =>
+      applyCollapsePreferences(parsed, {}, options.collapseSnapshot)
+    );
+  }
+  if (options.applyLegacyCollapseFallback === false) return parsed;
+  return measureProjectStatePhase(options.timing, "normalize", () =>
+    applyLegacyCollapseFallback(resolvedProjectId, parsed)
+  );
+};
 
-  const groups = db
-    .prepare("SELECT * FROM groups WHERE project_id = ? ORDER BY order_index")
-    .all(resolvedProjectId)
-    .map((row) => ({
+const PROJECT_STATE_SECTION_NAMES = Object.freeze([
+  "shell",
+  "schedule",
+  "catalog",
+  "budget",
+  "reporting",
+]);
+
+const PROJECT_STATE_PROJECT_COLUMNS = Object.freeze({
+  shell: ["name", "start_date", "reporting_timezone", "planning_policy"],
+  schedule: ["administrative_workload_norms", "administrative_workload_facts"],
+  catalog: [],
+  budget: [],
+  reporting: ["weekly_profile", "weekly_report_history", "weekly_report_line_config"],
+});
+
+const measureProjectStatePhase = (timing, phase, callback) => {
+  const startedAt = performance.now();
+  try {
+    return callback();
+  } finally {
+    if (timing) timing[phase] = (timing[phase] ?? 0) + (performance.now() - startedAt);
+  }
+};
+
+const loadProjectShellSection = (context) => {
+  const { project, resolvedProjectId } = context;
+  return measureProjectStatePhase(context.timing, "normalize", () => ({
+    planningPolicy: normalizeProjectPlanningPolicy(
+      parseCriticalJsonField(project.planning_policy, null, {
+        table: "projects",
+        field: "planning_policy",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    ),
+    projectStartDate: project.start_date,
+    projectName: project.name,
+    reportingTimezone: normalizeProjectReportingTimezone(project.reporting_timezone),
+  }));
+};
+
+const loadProjectScheduleSection = (context) => {
+  const { project, resolvedProjectId } = context;
+  const groupsRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM groups WHERE project_id = ? ORDER BY order_index").all(resolvedProjectId)
+  );
+  const workNormRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM work_norms WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const resourceRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM resources WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const resourceLoadRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM resource_loads WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const assignmentRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM assignments WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const resourceCalendarRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM resource_calendars WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const taskRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index").all(resolvedProjectId)
+  );
+
+  return measureProjectStatePhase(context.timing, "normalize", () => {
+    const administrativeWorkloadNorms = parseCriticalJsonField(
+      project.administrative_workload_norms,
+      [],
+      {
+        table: "projects",
+        field: "administrative_workload_norms",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      }
+    );
+    const administrativeWorkloadFacts = parseCriticalJsonField(
+      project.administrative_workload_facts,
+      [],
+      {
+        table: "projects",
+        field: "administrative_workload_facts",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      }
+    );
+    const groups = groupsRows.map((row) => ({
       id: row.id,
       name: row.name,
       color: row.color,
       isCollapsed: row.is_collapsed === 1,
       order: row.order_index,
     }));
-
-  const roles = db
-    .prepare("SELECT * FROM roles WHERE project_id = ? ORDER BY name")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      color: row.color,
-    }));
-
-  const taskTypes = db
-    .prepare("SELECT * FROM task_types WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      preferredRoleIds: parseCriticalJsonField(row.preferred_role_ids, [], {
-        table: "task_types",
-        field: "preferred_role_ids",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      }),
-      defaultUnits: row.default_units ?? undefined,
-    }));
-
-  const workNorms = db
-    .prepare("SELECT * FROM work_norms WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
+    const workNorms = workNormRows.map((row) => ({
       ...resolveWorkNormUnits(row),
       id: row.id,
       taskTypeId: row.task_type_id,
       minutesPerUnit: row.minutes_per_unit,
     }));
-  const workNormByTaskTypeId = new Map(workNorms.map((norm) => [norm.taskTypeId, norm]));
-
-  const resources = db
-    .prepare("SELECT * FROM resources WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
+    const workNormByTaskTypeId = new Map(workNorms.map((norm) => [norm.taskTypeId, norm]));
+    const resources = resourceRows.map((row) => ({
       id: row.id,
       firstName: row.first_name,
       lastName: row.last_name,
@@ -6253,96 +6279,13 @@ const loadProjectState = (projectId) => {
       hourlyRate: row.hourly_rate ?? 0,
       isActive: row.is_active === 1,
     }));
-
-  const resourceRates = db
-    .prepare("SELECT * FROM resource_rates WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      resourceId: row.resource_id,
-      effectiveDate: row.effective_date,
-      hourlyRate: row.hourly_rate ?? 0,
-    }));
-
-  const resourceLoads = db
-    .prepare("SELECT * FROM resource_loads WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
+    const resourceLoads = resourceLoadRows.map((row) => ({
       id: row.id,
       resourceId: row.resource_id,
       effectiveDate: row.effective_date,
       maxUnits: row.max_units ?? 0,
     }));
-
-  const resourcePayments = db
-    .prepare("SELECT * FROM resource_payments WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      resourceId: row.resource_id,
-      date: row.payment_date,
-      amount: row.amount ?? 0,
-      note: row.note ?? undefined,
-    }));
-
-  const importHistory = db
-    .prepare(
-      `SELECT history.*,
-              CASE WHEN rollback.import_id IS NULL THEN 0 ELSE 1 END AS rollback_available
-       FROM project_import_history AS history
-       LEFT JOIN project_import_rollbacks AS rollback
-         ON rollback.project_id = history.project_id AND rollback.import_id = history.id
-       WHERE history.project_id = ?
-       ORDER BY (history.applied_revision IS NOT NULL) DESC,
-                history.applied_revision DESC,
-                history.imported_at DESC,
-                history.id DESC`
-    )
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      importedAt: row.imported_at,
-      sourceHash: row.source_hash ?? null,
-      sourceFileName: row.source_file_name ?? null,
-      previewHours: row.preview_hours ?? null,
-      actualHours: row.actual_hours ?? null,
-      previewAccruedAmount: row.preview_accrued_amount ?? null,
-      actualAccruedAmount: row.actual_accrued_amount ?? null,
-      previewPaidAmount: row.preview_paid_amount ?? null,
-      actualPaidAmount: row.actual_paid_amount ?? null,
-      appliedRevision: Number.isInteger(row.applied_revision) ? row.applied_revision : null,
-      rollbackAvailable: row.rollback_available === 1,
-      ...(row.receipt_json ? { rowReceipts: parseCriticalJsonField(row.receipt_json, [], {
-        table: "project_import_history",
-        field: "receipt_json",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      }) } : {}),
-      ...(row.receipt_summary_json ? { receiptSummary: parseCriticalJsonField(row.receipt_summary_json, null, {
-        table: "project_import_history",
-        field: "receipt_summary_json",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      }) } : {}),
-    }));
-
-  const serviceExpenses = db
-    .prepare("SELECT * FROM service_expenses WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      date: row.expense_date,
-      amount: row.amount ?? 0,
-      kind: row.kind || "actual",
-      note: row.note ?? undefined,
-    }));
-
-  const assignments = db
-    .prepare("SELECT * FROM assignments WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
+    const assignments = assignmentRows.map((row) => ({
       taskId: row.task_id,
       resourceId: row.resource_id,
       units: row.units,
@@ -6360,11 +6303,7 @@ const loadProjectState = (projectId) => {
         rowId: `${row.task_id}::${row.resource_id}`,
       }) ?? undefined,
     }));
-
-  const resourceCalendars = db
-    .prepare("SELECT * FROM resource_calendars WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
+    const resourceCalendars = resourceCalendarRows.map((row) => ({
       resourceId: row.resource_id,
       workingDays: parseCriticalJsonField(row.working_days, [], {
         table: "resource_calendars",
@@ -6380,38 +6319,7 @@ const loadProjectState = (projectId) => {
         rowId: row.resource_id,
       }),
     }));
-
-  const reportingPeriods = db
-    .prepare("SELECT * FROM reporting_periods WHERE project_id = ? ORDER BY order_index")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      label: row.label,
-      startDate: row.start_date,
-      endDate: row.end_date,
-      order: row.order_index,
-      parentId: row.parent_id ?? null,
-    }));
-
-  const epicTemplates = db
-    .prepare("SELECT * FROM epic_templates WHERE project_id = ?")
-    .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      tasks: parseCriticalJsonField(row.tasks, [], {
-        table: "epic_templates",
-        field: "tasks",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      }),
-    }));
-
-  const tasksData = db
-    .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
-    .all(resolvedProjectId)
-    .map((row) => {
+    const tasksData = taskRows.map((row) => {
       const breakDates = parseCriticalJsonField(row.break_dates, [], {
         table: "tasks",
         field: "break_dates",
@@ -6463,15 +6371,7 @@ const loadProjectState = (projectId) => {
         fallbackWork: row.work ?? undefined,
         fallbackWorkUnits: row.work_units ?? undefined,
       });
-      const segments = normalizeSegmentsPayload({
-        id: row.id,
-        startDate: row.start_date,
-        duration: row.duration,
-        progress: row.progress,
-        breakDates,
-        manualWorkingDates,
-        segments: rawSegments,
-      });
+      const segments = stripLoadedSegmentMetrics(rawSegments);
       return {
         id: row.id,
         name: row.name,
@@ -6518,32 +6418,217 @@ const loadProjectState = (projectId) => {
       };
     });
 
-  return {
-    tasksData,
-    groups,
-    roles,
-    taskTypes,
-    workNorms,
-    resources,
-    resourceRates,
-    resourceLoads,
-    administrativeWorkloadNorms,
-    administrativeWorkloadFacts,
-    resourcePayments,
-    importHistory,
-    serviceExpenses,
-    assignments,
-    resourceCalendars,
-    reportingPeriods,
-    epicTemplates,
-    weeklyProfile,
-    weeklyReportHistory,
-    weeklyReportLineConfig,
-    planningPolicy,
-    projectStartDate: project.start_date,
-    projectName: project.name,
-    reportingTimezone: normalizeProjectReportingTimezone(project.reporting_timezone),
-  };
+    return {
+      tasksData,
+      groups,
+      workNorms,
+      resources,
+      resourceLoads,
+      administrativeWorkloadNorms,
+      administrativeWorkloadFacts,
+      assignments,
+      resourceCalendars,
+    };
+  });
+};
+
+const loadProjectCatalogSection = (context) => {
+  const { resolvedProjectId } = context;
+  const roleRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM roles WHERE project_id = ? ORDER BY name").all(resolvedProjectId)
+  );
+  const taskTypeRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM task_types WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const epicTemplateRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM epic_templates WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const resourceRateRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM resource_rates WHERE project_id = ?").all(resolvedProjectId)
+  );
+
+  return measureProjectStatePhase(context.timing, "normalize", () => ({
+    roles: roleRows.map((row) => ({ id: row.id, name: row.name, color: row.color })),
+    taskTypes: taskTypeRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      preferredRoleIds: parseCriticalJsonField(row.preferred_role_ids, [], {
+        table: "task_types",
+        field: "preferred_role_ids",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
+      defaultUnits: row.default_units ?? undefined,
+    })),
+    epicTemplates: epicTemplateRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      tasks: parseCriticalJsonField(row.tasks, [], {
+        table: "epic_templates",
+        field: "tasks",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
+    })),
+    resourceRates: resourceRateRows.map((row) => ({
+      id: row.id,
+      resourceId: row.resource_id,
+      effectiveDate: row.effective_date,
+      hourlyRate: row.hourly_rate ?? 0,
+    })),
+  }));
+};
+
+const loadProjectBudgetSection = (context) => {
+  const { resolvedProjectId } = context;
+  const resourcePaymentRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM resource_payments WHERE project_id = ?").all(resolvedProjectId)
+  );
+  const importHistoryRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare(
+      `SELECT history.*,
+              CASE WHEN rollback.import_id IS NULL THEN 0 ELSE 1 END AS rollback_available
+       FROM project_import_history AS history
+       LEFT JOIN project_import_rollbacks AS rollback
+         ON rollback.project_id = history.project_id AND rollback.import_id = history.id
+       WHERE history.project_id = ?
+       ORDER BY (history.applied_revision IS NOT NULL) DESC,
+                history.applied_revision DESC,
+                history.imported_at DESC,
+                history.id DESC`
+    ).all(resolvedProjectId)
+  );
+  const serviceExpenseRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM service_expenses WHERE project_id = ?").all(resolvedProjectId)
+  );
+
+  return measureProjectStatePhase(context.timing, "normalize", () => ({
+    resourcePayments: resourcePaymentRows.map((row) => ({
+      id: row.id,
+      resourceId: row.resource_id,
+      date: row.payment_date,
+      amount: row.amount ?? 0,
+      note: row.note ?? undefined,
+    })),
+    importHistory: importHistoryRows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      importedAt: row.imported_at,
+      sourceHash: row.source_hash ?? null,
+      sourceFileName: row.source_file_name ?? null,
+      previewHours: row.preview_hours ?? null,
+      actualHours: row.actual_hours ?? null,
+      previewAccruedAmount: row.preview_accrued_amount ?? null,
+      actualAccruedAmount: row.actual_accrued_amount ?? null,
+      previewPaidAmount: row.preview_paid_amount ?? null,
+      actualPaidAmount: row.actual_paid_amount ?? null,
+      appliedRevision: Number.isInteger(row.applied_revision) ? row.applied_revision : null,
+      rollbackAvailable: row.rollback_available === 1,
+      ...(row.receipt_json ? { rowReceipts: parseCriticalJsonField(row.receipt_json, [], {
+        table: "project_import_history",
+        field: "receipt_json",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }) } : {}),
+      ...(row.receipt_summary_json ? { receiptSummary: parseCriticalJsonField(
+        row.receipt_summary_json,
+        null,
+        {
+          table: "project_import_history",
+          field: "receipt_summary_json",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        }
+      ) } : {}),
+    })),
+    serviceExpenses: serviceExpenseRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      date: row.expense_date,
+      amount: row.amount ?? 0,
+      kind: row.kind || "actual",
+      note: row.note ?? undefined,
+    })),
+  }));
+};
+
+const loadProjectReportingSection = (context) => {
+  const { project, resolvedProjectId } = context;
+  const reportingPeriodRows = measureProjectStatePhase(context.timing, "sqlite", () =>
+    db.prepare("SELECT * FROM reporting_periods WHERE project_id = ? ORDER BY order_index").all(resolvedProjectId)
+  );
+
+  return measureProjectStatePhase(context.timing, "normalize", () => ({
+    reportingPeriods: reportingPeriodRows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      label: row.label,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      order: row.order_index,
+      parentId: row.parent_id ?? null,
+    })),
+    weeklyProfile: parseCriticalJsonField(project.weekly_profile, null, {
+      table: "projects",
+      field: "weekly_profile",
+      projectId: resolvedProjectId,
+      rowId: resolvedProjectId,
+    }),
+    weeklyReportHistory: parseCriticalJsonField(project.weekly_report_history, [], {
+      table: "projects",
+      field: "weekly_report_history",
+      projectId: resolvedProjectId,
+      rowId: resolvedProjectId,
+    }),
+    weeklyReportLineConfig: parseCriticalJsonField(project.weekly_report_line_config, [], {
+      table: "projects",
+      field: "weekly_report_line_config",
+      projectId: resolvedProjectId,
+      rowId: resolvedProjectId,
+    }),
+  }));
+};
+
+const PROJECT_STATE_SECTION_LOADERS = Object.freeze({
+  shell: loadProjectShellSection,
+  schedule: loadProjectScheduleSection,
+  catalog: loadProjectCatalogSection,
+  budget: loadProjectBudgetSection,
+  reporting: loadProjectReportingSection,
+});
+
+const loadProjectStateSections = (projectId, requestedSections, options = {}) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const requested = Array.isArray(requestedSections) ? requestedSections : PROJECT_STATE_SECTION_NAMES;
+  const sections = [...new Set(requested)].filter((section) => PROJECT_STATE_SECTION_NAMES.includes(section));
+  if (sections.length === 0) return null;
+
+  const projectColumns = new Set(["id"]);
+  sections.forEach((section) => {
+    PROJECT_STATE_PROJECT_COLUMNS[section].forEach((column) => projectColumns.add(column));
+  });
+  const project = measureProjectStatePhase(options.timing, "sqlite", () =>
+    db.prepare(`SELECT ${[...projectColumns].join(", ")} FROM projects WHERE id = ?`).get(resolvedProjectId)
+  );
+  if (!project) return null;
+
+  const context = { project, resolvedProjectId, timing: options.timing ?? null };
+  const loadedSections = {};
+  sections.forEach((section) => {
+    const startedAt = performance.now();
+    loadedSections[section] = PROJECT_STATE_SECTION_LOADERS[section](context);
+    if (options.timing) {
+      options.timing.sections ??= {};
+      options.timing.sections[section] = performance.now() - startedAt;
+    }
+  });
+  return loadedSections;
+};
+
+const loadProjectState = (projectId) => {
+  const sections = loadProjectStateSections(projectId, PROJECT_STATE_SECTION_NAMES);
+  if (!sections) return null;
+  return Object.assign({}, ...PROJECT_STATE_SECTION_NAMES.map((section) => sections[section]));
 };
 
 const getResourceSafetyPreflight = (projectId, resourceId, targetResourceId = null) => {
@@ -7775,6 +7860,8 @@ module.exports = {
   deleteTimeDoctorConnection,
   markTimeDoctorConnectionReconnectRequired,
   loadProjectState,
+  loadProjectStateSections,
+  PROJECT_STATE_SECTION_NAMES,
   getResourceSafetyPreflight,
   loadProjectViewState,
   applyProjectChanges,

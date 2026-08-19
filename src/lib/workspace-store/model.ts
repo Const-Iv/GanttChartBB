@@ -251,14 +251,15 @@ export const hydrateWorkspaceViewState = (
   };
 };
 
-export const serializeWorkspaceViewState = (
+const serializeWorkspaceViewStateBase = (
   value: WorkspaceViewState,
+  activeTab: HistoryTab,
   projectStartDate?: Date | null,
   now: Date = new Date()
 ): PersistedProjectViewState =>
   normalizePersistedProjectViewState(
     {
-      activeTab: value.activeTab,
+      activeTab,
       dictTab: value.dictTab,
       taskFilters: { ...value.taskFilters },
       ganttGroupFilterIds: [...value.ganttGroupFilterIds],
@@ -309,6 +310,20 @@ export const serializeWorkspaceViewState = (
     projectStartDate,
     now
   );
+
+export const serializeWorkspaceViewState = (
+  value: WorkspaceViewState,
+  projectStartDate?: Date | null,
+  now: Date = new Date()
+): PersistedProjectViewState => serializeWorkspaceViewStateBase(value, value.activeTab, projectStartDate, now);
+
+export const serializeWorkspaceAutosaveViewState = (
+  value: WorkspaceViewState,
+  loadedActiveTab: HistoryTab | null | undefined,
+  projectStartDate?: Date | null,
+  now: Date = new Date()
+): PersistedProjectViewState =>
+  serializeWorkspaceViewStateBase(value, loadedActiveTab ?? value.activeTab, projectStartDate, now);
 
 export const createDefaultWorkspaceScenarioState = (
   projectStartDate: Date
