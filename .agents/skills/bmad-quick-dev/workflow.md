@@ -68,6 +68,37 @@ Load and read full config from `{main_config}` and resolve:
 - `project_context` = `**/project-context.md` (load if exists)
 - CLAUDE.md / memory files (load if exist)
 
+Before routing any GanttBB intent, load the mandatory project sources in this order:
+
+1. `{project-root}/AGENTS.md`
+2. `{project-root}/.memory-bank/index.md`
+3. `{project-root}/.memory-bank/project-context.md`
+4. `{project-root}/.memory-bank/code-rules.md`
+5. `{project-root}/.memory-bank/qa-playbook.md`
+6. `{project-root}/CODEX_MEMORY.md`
+
+Use `.memory-bank/index.md` to load any additional task-relevant sources. These project rules are authoritative over generic BMAD defaults. Loading them is read-only and happens before approval routing, technical planning, implementation, review, QA, or commit.
+
+### GanttBB terminal receipt v1
+
+Main and one-shot use one canonical terminal payload. Serialize the following exact fields as UTF-8 `key=value` lines in this exact order, joined by LF with no trailing LF:
+
+1. `version=ganttbb-quick-dev-terminal-v1`
+2. `route=<plan-code-review|one-shot>`
+3. `baseline_commit=<sha|NO_VCS>`
+4. `baseline_worktree_fingerprint=<artifact@sha256:digest>`
+5. `product_approval_source=<typed-source>`
+6. `ui_review_source=<typed-source|not-applicable>`
+7. `effective_impact=<sorted-comma-separated-values>`
+8. `verification_digest=<sha256-of-final-Verification-section-and-runtime-browser-evidence>`
+9. `receipt_kind=<commit|no-vcs|no-diff>`
+10. `receipt_value=<commit-sha|no-vcs|no-diff>`
+11. `final_payload_tree=<tree-sha|none>`
+12. `handoff_artifact=<artifact@sha256:digest>`
+13. `handoff_delivery=replayable`
+
+Set `terminal_control_digest` to SHA-256 of those exact bytes. For a commit receipt, `receipt_value` equals `final_commit_sha` and `final_payload_tree` is required. For `no-vcs`/`no-diff`, both receipt fields use that literal and `final_payload_tree=none`. Verification recomputes the same payload and rejects any missing, reordered, duplicate, unknown, digest-mismatched, or non-normalized value.
+
 YOU MUST ALWAYS SPEAK OUTPUT in your Agent communication style with the config `{communication_language}`.
 
 ### 2. First Step Execution

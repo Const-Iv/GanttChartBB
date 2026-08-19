@@ -3,6 +3,18 @@ title: '{title}'
 type: 'feature' # feature | bugfix | refactor | chore
 created: '{date}'
 status: 'draft' # draft | ready-for-dev | in-progress | in-review | done
+product_approval_source: '' # owner-turn:<stable-ref>@sha256:<digest> | approved-plan:<path>#<marker>@sha256:<digest> | generated-prompt:<artifact>@sha256:<digest> | not-required:restores-approved-behavior | not-required:internal-non-behavioral | not-required:docs-only
+ui_review_source: 'not-applicable' # generated-prompt:<artifact>@sha256:<digest> | owner-opt-out:<stable-ref>@sha256:<digest> | not-applicable
+impact: [] # declared minimum; closing gate unions it with actual diff impact: governance | docs | scripts | tests | core | ui | api | backend | runtime
+baseline_worktree_fingerprint: '' # <manifest-artifact>@sha256:<digest>; pre-mutation status + task-relevant tracked/untracked/ignored path digests
+finalize_stage: 'review' # review | closing | commit | present | complete; terminal requires verified receipt/outcome and completed handoff
+final_payload_tree: '' # sealed staged tree hash for commit recovery; excludes ignored BMAD control artifacts
+final_commit_sha: '' # verified commit whose tree equals final_payload_tree
+no_commit_outcome: '' # only no-vcs | no-diff, with evidence
+verification_digest: '' # sha256 of final Verification section plus required runtime/browser evidence
+handoff_artifact: '' # <ignored-summary-artifact>@sha256:<digest>; immutable prepared user summary
+handoff_delivery: '' # replayable; at-least-once delivery, replay on uncertain resume
+terminal_control_digest: '' # sha256 of workflow.md GanttBB terminal receipt v1 exact UTF-8 LF payload
 context: [] # optional: `{project-root}/`-prefixed paths to project-wide standards/docs the implementation agent should load. Keep short — only what isn't already distilled into the spec body.
 ---
 
@@ -85,11 +97,20 @@ DESIGN_RATIONALE_AND_EXAMPLES
 
 ## Verification
 
-<!-- If no build, test, or lint commands apply, DELETE THIS ENTIRE SECTION. Do not write "N/A" or "None". -->
-<!-- How the agent confirms its own work. Prefer CLI commands. When no CLI check applies, state what to inspect manually. -->
+<!-- Mandatory for every code-changing Quick Dev route. Delete only when the workflow produces no code/config/governance mutation. -->
+<!-- How the agent confirms its own work. Prefer CLI commands. When no narrow CLI check applies, use the smallest broader deterministic check before the closing gate. -->
 
-**Commands:**
-- `COMMAND` -- expected: SUCCESS_CRITERIA
+**Targeted checks:**
+- `COMMAND` -- expected: SUCCESS_CRITERIA after each logical change batch
+
+**Closing gate:**
+- `npm run qa:agent` or applicable `npm run task:qa:agent` wrapper -- expected: full deterministic PASS before `done` or commit
+
+**Impact evidence:**
+- Reconcile declared `impact` with the final diff and use their union; never downgrade actual impact.
+- `ui` -- real browser oracle plus applicable task-scoped preview
+- `api` / `backend` / `runtime` -- applicable task-scoped runtime/route evidence
+- `governance` / `docs` / `scripts` / `tests` only -- explicitly record preview/browser as not applicable; do not start them for ceremony
 
 **Manual checks (if no CLI):**
 - WHAT_TO_INSPECT_AND_EXPECTED_STATE
