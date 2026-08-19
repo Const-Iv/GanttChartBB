@@ -35161,6 +35161,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-19 12:00:55
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e58a4bb12675b6e6e05165b51a090496e6a376f2
+- autocommit_applied: true
+- autocommit_sha: e58a4bb12675b6e6e05165b51a090496e6a376f2
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-19 12:02:43
+- status: passed
+- main_sha: e58a4bb12675b6e6e05165b51a090496e6a376f2
+- local_only_fingerprint: f84d1f71238edc4a585d60da3e1c8b3903e6bba96529ff8ddba7fe07c6f279d2
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-19 12:02:43
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260819-082727-e048/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: f84d1f71238edc4a585d60da3e1c8b3903e6bba96529ff8ddba7fe07c6f279d2
+
+### CLEANUP — 2026-08-19 12:02:52
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-19 12:02:52
+- qa_attempts: 6
+- qa_final_status: pass
+- commit_sha: a0c67910a4202baa3a5257a194b23e9219478d94
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-19 12:02:56
+- status: passed
+- main_sha: e58a4bb12675b6e6e05165b51a090496e6a376f2
+- local_only_fingerprint: f84d1f71238edc4a585d60da3e1c8b3903e6bba96529ff8ddba7fe07c6f279d2
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260819-082727-e048 -->
 
 ## Task 20260819-104147-ebeb — bmad
@@ -35188,5 +35234,36 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-19 13:43:27
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agents/skills/bmad-quick-dev/spec-template.md, .agents/skills/bmad-quick-dev/step-01-clarify-and-route.md, .agents/skills/bmad-quick-dev/step-02-plan.md, .agents/skills/bmad-quick-dev/step-03-implement.md, .agents/skills/bmad-quick-dev/step-04-review.md, .agents/skills/bmad-quick-dev/step-05-present.md, .agents/skills/bmad-quick-dev/step-oneshot.md, .agents/skills/bmad-quick-dev/workflow.md, .memory-bank/eval-specs/bmad-quick-dev-ganttbb-integration.md, .memory-bank/index.md, scripts/bmad-quick-dev-governance.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["skills","bmadquickdev","spectemplate","step01clarifyandroute","step02plan","step03implement","step04review","step05present","steponeshot","workflow","evalspecs","bmadquickdevganttbbintegration","bmadquickdevgovernancetest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"workflow"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"workflow"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"workflow"},{"source":"plans/2026-03-13-1225-security-governance.md","token":"workflow"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"workflow"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-19 13:43:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-19 13:43:31
+- qa_status: PASS
+- commit_sha: 4e48b038fe741200fa58fc0d0ed0173be6afef0c
+- commit_message: Ver. 6.58 feat: implement task scope changes | билд прошел
+- changed_files: .agents/skills/bmad-quick-dev/spec-template.md, .agents/skills/bmad-quick-dev/step-01-clarify-and-route.md, .agents/skills/bmad-quick-dev/step-02-plan.md, .agents/skills/bmad-quick-dev/step-03-implement.md, .agents/skills/bmad-quick-dev/step-04-review.md, .agents/skills/bmad-quick-dev/step-05-present.md, .agents/skills/bmad-quick-dev/step-oneshot.md, .agents/skills/bmad-quick-dev/workflow.md, .memory-bank/eval-specs/bmad-quick-dev-ganttbb-integration.md, .memory-bank/index.md, scripts/bmad-quick-dev-governance.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-19 13:43:34
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260819-104147-ebeb-bmad
+- merge_commit_sha: 7e6c2a47aa39daded5a87299d087f2b30c574795
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260819-104147-ebeb -->

@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-19 13:43:27 — TRIZ_TRIGGER
+- Task ID: 20260819-104147-ebeb
+- Branch: codex/20260819-104147-ebeb-bmad
+- Title: bmad
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["skills","bmadquickdev","spectemplate","step01clarifyandroute","step02plan","step03implement","step04review","step05present","steponeshot","workflow","evalspecs","bmadquickdevganttbbintegration","bmadquickdevgovernancetest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"workflow"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"workflow"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"workflow"},{"source":"plans/2026-03-13-1225-security-governance.md","token":"workflow"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"workflow"}]}}
+
 ## 2026-08-19 09:43:18 — TRIZ_TRIGGER
 - Task ID: 20260819-082727-e048
 - Branch: codex/20260819-082727-e048-optimize
