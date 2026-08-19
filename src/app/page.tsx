@@ -104,7 +104,9 @@ import {
   listPlanBaselines,
   loadProjectRevision,
   loadProjectState,
+  loadProjectStateSections,
   loadProjectStateStaged,
+  mergeProjectStateBackgroundBundle,
   loadResourceSafetyPreflight,
   loadPlanBaseline,
   applyPreflightedProjectWorkspaceText,
@@ -129,6 +131,7 @@ import type {
   ProjectResourceOperation,
   ProjectSummary,
   ProjectStateShell,
+  ProjectStateBundle,
   ProjectWriteAcknowledgment,
   ResourceDeletePreflight,
   ResourceMergePreflight,
@@ -1984,6 +1987,9 @@ function ProjectApp() {
     attempt: number;
   }>({ shell: null, attempt: 1 });
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
+  const [workspaceBackgroundLoadStatus, setWorkspaceBackgroundLoadStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const [workspaceSaveStatus, setWorkspaceSaveStatus] = useState<WorkspaceSaveStatus>("saved");
   const [workspaceSaveError, setWorkspaceSaveError] = useState<string | null>(null);
   const workspaceSavePresentation = resolveWorkspaceSaveStatusPresentation(workspaceSaveStatus);
@@ -1992,6 +1998,10 @@ function ProjectApp() {
   const [projectPmKpi, setProjectPmKpi] = useState<PmKpiResponse | null>(null);
 
   const hasLoadedRemoteStateRef = useRef(false);
+  const workspaceLoadRequestIdRef = useRef(0);
+  const workspaceBackgroundRetryIdRef = useRef(0);
+  const workspaceCriticalBundleRef = useRef<ProjectStateBundle | null>(null);
+  const workspaceCriticalDomainRef = useRef<WorkspaceDomainState | null>(null);
   const canPersistWorkspaceRef = useRef(false);
   const autosaveSessionRef = useRef(0);
   const autosaveSeededRef = useRef(0);
@@ -2114,7 +2124,6 @@ function ProjectApp() {
     comparisonTopMetric,
     comparisonExpandedRoleRows,
   } = workspaceStore.view;
-
   const [, startViewTransition] = useTransition();
 
   const setActiveTab = useCallback((value: React.SetStateAction<AppTab>) => {
@@ -3672,8 +3681,50 @@ function ProjectApp() {
       setGanttIncludeUnassignedDraft(hydratedView.ganttIncludeUnassigned);
       setTaskViewShowCompletedDraft(hydratedView.taskViewShowCompleted);
       setSnapshotRevision(previous => previous + 1);
+      return hydratedDomain;
     },
     [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory, seedPreviousEntitiesFromSnapshot]
+  );
+
+  const applyWorkspaceBackgroundState = useCallback(
+    (loaded: ProjectStateBundle) => {
+      if (!loaded.state || !workspaceCriticalDomainRef.current) return false;
+      const snapshot = loaded.state;
+      const backgroundDomain = {
+        resourcePayments: cloneResourcePayments(snapshot.resourcePayments),
+        importHistory: (snapshot.importHistory ?? []).map(entry => ({
+          ...entry,
+          importedAt: new Date(entry.importedAt),
+        })),
+        serviceExpenses: cloneServiceExpenses(snapshot.serviceExpenses),
+        reportingPeriods: cloneReportingPeriods(
+          snapshot.reportingPeriods.length > 0 ? snapshot.reportingPeriods : createReportingPeriods()
+        ),
+        weeklyProfile:
+          cloneWeeklyProfile(snapshot.weeklyProfile) ?? createDefaultWeeklyProfile(snapshot.projectStartDate),
+        weeklyReportHistory: cloneWeeklyReportHistory(snapshot.weeklyReportHistory),
+        weeklyReportLineConfig: cloneWeeklyReportLineConfig(snapshot.weeklyReportLineConfig),
+      };
+      const remoteBaselineDomain = {
+        ...workspaceCriticalDomainRef.current,
+        ...backgroundDomain,
+      };
+
+      updateWorkspaceDomain(previous => ({ ...previous, ...backgroundDomain }));
+      seedPreviousEntitiesFromSnapshot(remoteBaselineDomain);
+      historySnapshotRef.current = remoteBaselineDomain;
+      projectRevisionRef.current = loaded.revision.projectRevision;
+      viewRevisionRef.current = loaded.revision.viewRevision;
+      hasLoadedRemoteStateRef.current = true;
+      canPersistWorkspaceRef.current = true;
+      const loadedProjectSignature = buildLoadedProjectPayloadSignature(snapshot, loaded.viewState);
+      loadedProjectPayloadRef.current = loadedProjectSignature;
+      savedProjectPayloadRef.current = loadedProjectSignature;
+      setWorkspaceBackgroundLoadStatus("ready");
+      setWorkspaceLoadError(null);
+      return true;
+    },
+    [buildLoadedProjectPayloadSignature, seedPreviousEntitiesFromSnapshot, updateWorkspaceDomain]
   );
 
   const buildEmptySnapshot = useCallback(
@@ -3734,6 +3785,9 @@ function ProjectApp() {
     clearPreviousEntityCaches();
     hasLoadedRemoteStateRef.current = false;
     canPersistWorkspaceRef.current = false;
+    workspaceCriticalBundleRef.current = null;
+    workspaceCriticalDomainRef.current = null;
+    setWorkspaceBackgroundLoadStatus("idle");
     setIsStateReady(false);
   }, [clearPreviousEntityCaches, resetModuleHistory]);
 
@@ -3750,7 +3804,12 @@ function ProjectApp() {
         loadedProjectPayloadRef.current = loadedProjectSignature;
         savedProjectPayloadRef.current = loadedProjectSignature;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(loaded.state, loaded.viewState, { seedRemoteBaseline: true });
+        workspaceCriticalDomainRef.current = applyWorkspaceStateRef.current(
+          loaded.state,
+          loaded.viewState,
+          { seedRemoteBaseline: true }
+        );
+        setWorkspaceBackgroundLoadStatus("ready");
         setIsStateReady(true);
         return loaded;
       }
@@ -3758,7 +3817,8 @@ function ProjectApp() {
         const emptySnapshot = buildEmptySnapshotRef.current(newProjectNameParam);
         canPersistWorkspaceRef.current = true;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(emptySnapshot, null);
+        workspaceCriticalDomainRef.current = applyWorkspaceStateRef.current(emptySnapshot, null);
+        setWorkspaceBackgroundLoadStatus("ready");
         setIsStateReady(true);
         return {
           state: emptySnapshot,
@@ -3865,58 +3925,110 @@ function ProjectApp() {
 
   useEffect(() => {
     let isMounted = true;
+    const requestId = ++workspaceLoadRequestIdRef.current;
     resetWorkspacePersistenceSession();
     setWorkspaceLoadError(null);
+    setWorkspaceBackgroundLoadStatus("loading");
     setWorkspaceSectionLoad({ shell: null, attempt: 1 });
+    const isCurrentRequest = () =>
+      isMounted && requestId === workspaceLoadRequestIdRef.current;
     const loadState = async () => {
-      const loaded = await loadProjectStateStaged(projectId, (shell, attempt) => {
-        if (isMounted) setWorkspaceSectionLoad({ shell, attempt });
+      const loaded = await loadProjectStateStaged(projectId, {
+        onShell: (shell, attempt) => {
+          if (isCurrentRequest()) setWorkspaceSectionLoad({ shell, attempt });
+        },
+        onCritical: (critical, attempt) => {
+          if (!isCurrentRequest() || !critical.state) return;
+          const criticalState = critical.state;
+          workspaceCriticalBundleRef.current = critical;
+          projectRevisionRef.current = critical.revision.projectRevision;
+          viewRevisionRef.current = critical.revision.viewRevision;
+          setWorkspaceSectionLoad(current => ({ ...current, attempt }));
+          setWorkspaceLoadError(null);
+          startViewTransition(() => {
+            workspaceCriticalDomainRef.current = applyWorkspaceStateRef.current(
+              criticalState,
+              critical.viewState,
+              { seedRemoteBaseline: false }
+            );
+            setIsStateReady(true);
+          });
+        },
       });
-      if (!isMounted) return;
-      if (loaded?.state) {
-        const loadedState = loaded.state;
-        projectRevisionRef.current = loaded.revision.projectRevision;
-        viewRevisionRef.current = loaded.revision.viewRevision;
-        hasLoadedRemoteStateRef.current = true;
-        canPersistWorkspaceRef.current = true;
-        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loadedState, loaded.viewState);
-        loadedProjectPayloadRef.current = loadedProjectSignature;
-        savedProjectPayloadRef.current = loadedProjectSignature;
-        setWorkspaceLoadError(null);
-        startViewTransition(() => {
-          applyWorkspaceStateRef.current(loadedState, loaded.viewState, { seedRemoteBaseline: true });
-          setIsStateReady(true);
-        });
+      if (!isCurrentRequest()) return;
+      if (loaded.status === "ready" && loaded.complete) {
+        applyWorkspaceBackgroundState(loaded.complete);
         return;
       }
       if (isNewProject) {
         canPersistWorkspaceRef.current = true;
         setWorkspaceLoadError(null);
+        setWorkspaceBackgroundLoadStatus("ready");
         startViewTransition(() => {
-          applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
+          workspaceCriticalDomainRef.current = applyWorkspaceStateRef.current(
+            buildEmptySnapshotRef.current(newProjectNameParam),
+            null
+          );
           setIsStateReady(true);
         });
         return;
       }
+      if (loaded.critical) {
+        setWorkspaceBackgroundLoadStatus("error");
+        return;
+      }
+      setWorkspaceBackgroundLoadStatus("error");
       setWorkspaceLoadError(WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE);
       setIsStateReady(false);
     };
     void loadState();
     return () => {
       isMounted = false;
+      if (workspaceLoadRequestIdRef.current === requestId) {
+        workspaceLoadRequestIdRef.current += 1;
+      }
       flushPendingChangesOnTeardown();
     };
   }, [
     flushPendingChangesOnTeardown,
     isNewProject,
-    buildLoadedProjectPayloadSignature,
     newProjectNameParam,
     projectId,
+    applyWorkspaceBackgroundState,
     resetWorkspacePersistenceSession,
     startViewTransition,
     workspaceLoadRetryToken,
     workspaceLoadKey,
   ]);
+
+  const retryWorkspaceBackgroundLoad = useCallback(async () => {
+    const critical = workspaceCriticalBundleRef.current;
+    if (!critical) {
+      setWorkspaceLoadRetryToken(value => value + 1);
+      return;
+    }
+    const requestId = workspaceLoadRequestIdRef.current;
+    const retryId = ++workspaceBackgroundRetryIdRef.current;
+    setWorkspaceBackgroundLoadStatus("loading");
+    const background = await loadProjectStateSections(
+      projectId,
+      ["budget", "reporting"],
+      { requestIdentity: `background-retry-${requestId}-${retryId}` }
+    );
+    if (requestId !== workspaceLoadRequestIdRef.current) return;
+    const complete = background
+      ? mergeProjectStateBackgroundBundle(critical, background)
+      : null;
+    if (complete) {
+      applyWorkspaceBackgroundState(complete);
+      return;
+    }
+    if (background && background.revision.projectRevision !== critical.revision.projectRevision) {
+      setWorkspaceLoadRetryToken(value => value + 1);
+      return;
+    }
+    setWorkspaceBackgroundLoadStatus("error");
+  }, [applyWorkspaceBackgroundState, projectId]);
 
   useEffect(() => {
     if (!isStateReady || !requestedProjectTab) return;
@@ -3940,7 +4052,7 @@ function ProjectApp() {
   }, [flushPendingChangesOnTeardown]);
 
   useEffect(() => {
-    if (!isStateReady) return;
+    if (!isStateReady || workspaceBackgroundLoadStatus !== "ready") return;
     if (autosaveSeededRef.current === autosaveSessionRef.current) return;
     if (!canPersistWorkspaceRef.current) {
       autosaveEnabledRef.current = false;
@@ -3969,6 +4081,7 @@ function ProjectApp() {
     isProjectArchived,
     isStateReady,
     queueProjectMetaSave,
+    workspaceBackgroundLoadStatus,
   ]);
 
   useEffect(() => {
@@ -3989,7 +4102,14 @@ function ProjectApp() {
     if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
-  }, [isStateReady, planningPolicySignature, projectName, projectStartDate, queueProjectMetaSave]);
+  }, [
+    isStateReady,
+    planningPolicySignature,
+    projectName,
+    projectStartDate,
+    queueProjectMetaSave,
+    workspaceBackgroundLoadStatus,
+  ]);
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
@@ -4002,7 +4122,12 @@ function ProjectApp() {
       if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
-  }, [isStateReady, queueProjectMetaSave, serializedAutosaveViewState]);
+  }, [
+    isStateReady,
+    queueProjectMetaSave,
+    serializedAutosaveViewState,
+    workspaceBackgroundLoadStatus,
+  ]);
 
   const enqueueAutosaveEntityDiff = useCallback(
     function enqueueAutosaveEntityDiff<T, D>(
@@ -4215,6 +4340,7 @@ function ProjectApp() {
     weeklyReportHistory,
     weeklyReportLineConfig,
     workNorms,
+    workspaceBackgroundLoadStatus,
   ]);
 
   useEffect(() => {
@@ -21577,6 +21703,35 @@ function ProjectApp() {
     : null;
   const workspaceLoadingTabLabel =
     mainTabs.find((tab) => tab.id === (requestedProjectTab ?? activeTab))?.label ?? "Проект";
+  const workspaceBackgroundTabActive =
+    activeTab === "budget" || activeTab === "planning" || activeTab === "analytics";
+  const workspaceBackgroundTabBlocked =
+    workspaceBackgroundTabActive && workspaceBackgroundLoadStatus !== "ready";
+  const workspaceLoadingTabs = (
+    <nav
+      aria-label="Разделы проекта"
+      className="w-full min-w-0 overflow-x-auto border-b border-brand-gray bg-white px-3 py-1.5"
+      data-testid="project-loading-tabs"
+    >
+      <div className="flex w-max min-w-full items-center gap-1">
+        {mainTabs.map((tab) => {
+          const selected = tab.id === (requestedProjectTab ?? activeTab);
+          return (
+            <span
+              key={tab.id}
+              aria-current={selected ? "page" : undefined}
+              className={`shrink-0 rounded px-2 py-1 text-[11px] font-medium ${
+                selected ? "bg-brand-black text-white" : "text-brand-black/60"
+              }`}
+              data-testid={`project-loading-tab-${tab.id}`}
+            >
+              {tab.label}
+            </span>
+          );
+        })}
+      </div>
+    </nav>
+  );
 
   if (workspaceLoadError && workspaceSectionLoad.shell) {
     return (
@@ -21599,10 +21754,11 @@ function ProjectApp() {
             </div>
           </div>
         </header>
+        {workspaceLoadingTabs}
         <main className="flex flex-1 items-center justify-center bg-surface-muted/40 px-4">
           <div className="w-full max-w-lg rounded-xl border border-red-200 bg-white px-5 py-6 text-center shadow-sm">
             <div className="text-sm font-semibold text-brand-black">{workspaceLoadingTabLabel}</div>
-            <div className="mt-1 text-xs text-red-700">Данные раздела не загрузились</div>
+            <div className="mt-1 text-xs text-red-700">Не удалось загрузить расписание</div>
             <button
               type="button"
               onClick={() => {
@@ -21671,6 +21827,7 @@ function ProjectApp() {
             </div>
           </div>
         </header>
+        {workspaceLoadingTabs}
         <main className="flex flex-1 items-center justify-center bg-surface-muted/40 px-4">
           <div
             className="w-full max-w-lg rounded-xl border border-brand-gray bg-white px-5 py-6 text-center shadow-sm"
@@ -21681,7 +21838,7 @@ function ProjectApp() {
             <div className="mt-1 text-xs text-brand-black/55">
               {workspaceSectionLoad.attempt > 1
                 ? "Обновляем данные до одной ревизии…"
-                : "Загружаем данные раздела…"}
+                : "Загружаем расписание…"}
             </div>
           </div>
         </main>
@@ -21882,7 +22039,6 @@ function ProjectApp() {
                 data-testid="project-header-status-cluster"
               >
                 <button
-                  ref={projectHeaderRecalculateButtonRef}
                   onClick={recalculateProjectNow}
                   disabled={
                     isProjectArchived ||
@@ -27040,7 +27196,33 @@ function ProjectApp() {
         </div>
       )}
 
-      {activeTab === "budget" && (
+      {workspaceBackgroundTabBlocked && (
+        <div
+          className="order-30 flex flex-1 items-center justify-center overflow-auto bg-white px-4"
+          data-testid="project-background-section-state"
+          role={workspaceBackgroundLoadStatus === "error" ? "alert" : "status"}
+        >
+          <div className="w-full max-w-lg rounded-xl border border-brand-gray bg-white px-5 py-6 text-center shadow-sm">
+            <div className="text-sm font-semibold text-brand-black">{workspaceLoadingTabLabel}</div>
+            <div className="mt-1 text-xs text-brand-black/55">
+              {workspaceBackgroundLoadStatus === "error"
+                ? "Не удалось загрузить данные раздела"
+                : "Данные загружаются в фоне…"}
+            </div>
+            {workspaceBackgroundLoadStatus === "error" && (
+              <button
+                type="button"
+                onClick={() => void retryWorkspaceBackgroundLoad()}
+                className="mt-4 rounded-md border border-brand-gray px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-surface-muted focus-visible:outline-offset-2"
+              >
+                Повторить загрузку
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "budget" && !workspaceBackgroundTabBlocked && (
         <div
           className="order-30 flex-1 overflow-auto bg-white"
           data-testid="project-panel-budget"
@@ -27717,9 +27899,12 @@ function ProjectApp() {
         </div>
       )}
 
-      {(activeTab === "planning" || periodPlanningComparisonSession || periodPlanningPreviewParked) && (
+      {((activeTab === "planning" && !workspaceBackgroundTabBlocked) ||
+        periodPlanningComparisonSession || periodPlanningPreviewParked) && (
         <div
-          className={activeTab === "planning" ? "order-35 flex-1 overflow-auto bg-white" : "hidden"}
+          className={activeTab === "planning" && !workspaceBackgroundTabBlocked
+            ? "order-35 flex-1 overflow-auto bg-white"
+            : "hidden"}
           data-testid="project-panel-planning"
           data-project-panel="planning"
         >
@@ -27754,7 +27939,7 @@ function ProjectApp() {
         </div>
       )}
 
-      {activeTab === "analytics" && (
+      {activeTab === "analytics" && !workspaceBackgroundTabBlocked && (
         <div className="order-40 flex-1 overflow-auto bg-white" data-testid="project-panel-analytics">
           {!projectDataFreshness.serverRevisionFresh && (
             <div className="space-y-3 p-4 xl:p-6" data-testid="analytics-stale-state">

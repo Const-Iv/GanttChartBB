@@ -115,6 +115,15 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(source, "if (!targetTask || targetTask.name === nextName) return prevTasks;");
   });
 
+  it("keeps project navigation visible while the critical bundle is loading", () => {
+    const source = pageSource();
+
+    expectSourceToInclude(source, 'data-testid="project-loading-tabs"');
+    expectSourceToInclude(source, 'data-testid={`project-loading-tab-${tab.id}`}');
+    expectSourceToInclude(source, "Не удалось загрузить расписание");
+    expectSourceToInclude(source, "Загружаем расписание…");
+  });
+
   it("renders execution and hours separately while keeping financial Plan and Fact pairs", () => {
     const source = pageSource();
 
@@ -235,6 +244,11 @@ describe("app page performance contracts", () => {
     const source = pageSource();
 
     expectSourceToInclude(source, "loadProjectStateStaged(projectId");
+    expectSourceToInclude(source, "workspaceLoadRequestIdRef.current");
+    expectSourceToInclude(source, 'workspaceBackgroundLoadStatus !== "ready"');
+    expectSourceToInclude(source, 'data-testid="project-background-section-state"');
+    expectSourceToInclude(source, "retryWorkspaceBackgroundLoad");
+    expectSourceToInclude(source, 'mergeProjectStateBackgroundBundle(critical, background)');
     expectSourceToInclude(source, 'data-testid="project-section-loading"');
     expectSourceToInclude(source, 'data-testid="project-section-load-error"');
     expectSourceToInclude(source, "Обновляем данные до одной ревизии…");

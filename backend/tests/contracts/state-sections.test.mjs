@@ -5,6 +5,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
+const Database = require("better-sqlite3");
+const preparedStatements = [];
+const originalPrepare = Database.prototype.prepare;
+Database.prototype.prepare = function instrumentProjectStatePrepare(source, ...args) {
+  preparedStatements.push(String(source));
+  return originalPrepare.call(this, source, ...args);
+};
 const dbPath = path.resolve(process.cwd(), "tmp", `qa-state-sections-${Date.now()}.sqlite`);
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 process.env.DB_PATH = dbPath;
@@ -107,6 +114,7 @@ before(() => {
 
 after(() => {
   server?.close();
+  Database.prototype.prepare = originalPrepare;
   if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
 });
 
@@ -165,5 +173,55 @@ describe("revision-consistent project state sections", () => {
     const response = await request(`/api/state?projectId=${projectId}&sections=shell,secrets`);
     assert.equal(response.status, 400);
     assert.equal(response.body.code, "STATE_SECTIONS_INVALID");
+  });
+
+  it("reads only requested tables and invokes a deduplicated section loader once", async () => {
+    const focusedFixture = { ...createFixture(), tasksData: createFixture().tasksData.slice(0, 2) };
+
+    saveProjectState(focusedFixture, "qa-shell-read-scope");
+    preparedStatements.length = 0;
+    const shell = await request("/api/state?projectId=qa-shell-read-scope&sections=shell");
+    assert.equal(shell.status, 200);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+tasks\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+assignments\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+resource_payments\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+reporting_periods\b/i.test(sql)), false);
+
+    saveProjectState(focusedFixture, "qa-schedule-read-scope");
+    preparedStatements.length = 0;
+    const schedule = await request(
+      "/api/state?projectId=qa-schedule-read-scope&sections=schedule,schedule",
+    );
+    assert.equal(schedule.status, 200);
+    assert.equal(
+      preparedStatements.filter((sql) => /\bFROM\s+tasks\b/i.test(sql)).length,
+      1,
+    );
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+resource_payments\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+project_import_history\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+service_expenses\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+reporting_periods\b/i.test(sql)), false);
+
+    saveProjectState(focusedFixture, "qa-budget-read-scope");
+    preparedStatements.length = 0;
+    const budget = await request("/api/state?projectId=qa-budget-read-scope&sections=budget");
+    assert.equal(budget.status, 200);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+tasks\b/i.test(sql)), false);
+    assert.equal(preparedStatements.some((sql) => /\bFROM\s+assignments\b/i.test(sql)), false);
+  });
+
+  it("reports deterministic Server-Timing phases on cache miss and hit", async () => {
+    saveProjectState({ ...createFixture(), tasksData: [] }, "qa-state-timing");
+    const miss = await request("/api/state?projectId=qa-state-timing&sections=shell");
+    const missTiming = miss.headers.get("server-timing") ?? "";
+    for (const phase of ["metadata", "sqlite", "normalize", "stringify", "total"]) {
+      assert.match(missTiming, new RegExp(`(?:^|, )${phase};dur=\\d+(?:\\.\\d+)?`));
+    }
+    assert.match(missTiming, /cache;desc="miss";dur=\d+(?:\.\d+)?/);
+    assert.match(missTiming, /shell;dur=\d+(?:\.\d+)?/);
+
+    const hit = await request("/api/state?projectId=qa-state-timing&sections=shell");
+    assert.match(hit.headers.get("server-timing") ?? "", /cache;desc="hit";dur=\d+(?:\.\d+)?/);
+    assert.deepEqual(hit.body, miss.body);
   });
 });
