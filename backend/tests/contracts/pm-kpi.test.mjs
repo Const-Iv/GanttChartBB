@@ -291,6 +291,66 @@ describe("PM KPI canonical calculator", () => {
     assert.deepEqual(manifest.tasks.map((task) => task.id), ["t1"]);
   });
 
+  it("uses the manifest task boundary for planned KPI without changing the project denominator", () => {
+    const snapshot = {
+      projectStartDate: "2026-04-01T00:00:00.000Z",
+      groups: [],
+      workNorms: [],
+      resources: [{ id: "r1", firstName: "Анна", lastName: "Петрова", hourlyRate: 10 }],
+      resourceRates: [],
+      serviceExpenses: [],
+      tasksData: [
+        {
+          id: "remaining", name: "Осталось сделать", startDate: "2026-04-01T00:00:00.000Z",
+          work: 4, progress: 0, status: "todo",
+          isParent: false, plannedDailyHours: { "2026-04-01": 4 }, assignedResources: ["r1"],
+        },
+        {
+          id: "completed", name: "Уже завершено", startDate: "2026-04-01T00:00:00.000Z",
+          work: 6, progress: 100, status: "done",
+          isParent: false, plannedDailyHours: { "2026-04-01": 6 }, assignedResources: ["r1"],
+        },
+      ],
+      assignments: [
+        { taskId: "remaining", resourceId: "r1", units: 100, actualHours: 0 },
+        { taskId: "completed", resourceId: "r1", units: 100, actualHours: 0 },
+      ],
+    };
+    const projectManifest = buildPmPlanManifest({
+      snapshot, scopeKind: "project", scopeKey: "project", rangeStart: null, rangeEnd: null,
+    });
+    const taskManifest = buildPmPlanManifest({
+      snapshot,
+      scopeKind: "cycle",
+      scopeKey: "cycle-1",
+      rangeStart: "2026-04-01",
+      rangeEnd: "2026-04-07",
+      includedTaskIds: ["remaining"],
+    });
+
+    const result = buildPmKpiFromSnapshots({
+      projectPlanManifest: projectManifest,
+      taskPlanManifest: taskManifest,
+      projectPlanSnapshot: snapshot,
+      taskPlanSnapshot: snapshot,
+      currentSnapshot: snapshot,
+      completedTaskIds: [],
+      approvedTaskIds: new Set(),
+      scopeKind: "cycle",
+      scopeKey: "cycle-1",
+      rangeStart: "2026-04-01",
+      rangeEnd: "2026-04-07",
+      cutoff: "2026-04-07T23:59:59.999Z",
+    });
+
+    assert.deepEqual(taskManifest.tasks.map((task) => task.id), ["remaining"]);
+    assert.equal(taskManifest.plannedHours, 4);
+    assert.equal(taskManifest.plannedLaborCost, 40);
+    assert.equal(result.costBreakdown.plan.laborHours, 4);
+    assert.equal(result.costBreakdown.plan.laborCost, 40);
+    assert.equal(result.progress.plan, 40);
+  });
+
   it("shows rate provenance and flags a material outlier in the plan breakdown", () => {
     const snapshot = {
       projectStartDate: "2026-01-01T00:00:00.000Z",

@@ -7,6 +7,7 @@ import { loadPmKpi } from "@/lib/api";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import PmCostBreakdownDialog from "@/app/_components/PmCostBreakdownDialog";
 import { alignDateRangeOnBoundaryChange } from "@/lib/dateUtils";
+import { PM_PLAN_UPDATED_EVENT } from "@/lib/pmPlanUpdatedEvent";
 import type { PmKpiResponse, PmPlanScopeKind, ReportingPeriod } from "@/lib/types";
 import {
   addProjectCalendarDays,
@@ -42,15 +43,31 @@ const formatCount = (value: number | null) => value === null ? "—" : value.toL
 export const formatPmKpiReportingPeriodLabel = (period: ReportingPeriod): string =>
   `${period.label} · ${formatProjectLongDate(period.startDate)}–${formatProjectLongDate(period.endDate)}`;
 
+export const resolveInitialPmKpiScope = (
+  reportingPeriods: ReportingPeriod[],
+  now = new Date(),
+): { scopeKind: "project" | "week"; scopeKey: string } => {
+  const todayKey = formatProjectDateKey(now);
+  const currentWeek = reportingPeriods.find((period) =>
+    period.kind === "week" &&
+    formatProjectDateKey(period.startDate) <= todayKey &&
+    formatProjectDateKey(period.endDate) >= todayKey
+  );
+  return currentWeek
+    ? { scopeKind: "week", scopeKey: currentWeek.id }
+    : { scopeKind: "project", scopeKey: "project" };
+};
+
 export default function PmKpiPanel({ projectId, projectResult, reportingPeriods, onRefreshProject, onOpenPlanning, stale = false }: Props) {
-  const [scopeKind, setScopeKind] = useState<Exclude<PmPlanScopeKind, "day">>("project");
+  const [initialScope] = useState(() => resolveInitialPmKpiScope(reportingPeriods));
+  const [scopeKind, setScopeKind] = useState<Exclude<PmPlanScopeKind, "day">>(initialScope.scopeKind);
   const [customStartDate, setCustomStartDate] = useState<Date | null>(() => new Date());
   const [customEndDate, setCustomEndDate] = useState<Date | null>(() => addProjectCalendarDays(new Date(), 6));
   const periods = useMemo(
     () => scopeKind === "project" || scopeKind === "custom" ? [] : reportingPeriods.filter((period) => period.kind === scopeKind),
     [reportingPeriods, scopeKind]
   );
-  const [scopeKey, setScopeKey] = useState("project");
+  const [scopeKey, setScopeKey] = useState(initialScope.scopeKey);
   const effectiveScopeKey = useMemo(() => {
     if (scopeKind !== "custom") return scopeKey;
     if (!customStartDate || !customEndDate) return "";
@@ -118,8 +135,8 @@ export default function PmKpiPanel({ projectId, projectResult, reportingPeriods,
   useEffect(() => {
     if (typeof window === "undefined") return;
     const handlePlanUpdate = () => void refresh();
-    window.addEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
-    return () => window.removeEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
+    window.addEventListener(PM_PLAN_UPDATED_EVENT, handlePlanUpdate);
+    return () => window.removeEventListener(PM_PLAN_UPDATED_EVENT, handlePlanUpdate);
   }, [refresh]);
 
   const applyCustomDateBoundary = (boundary: "start" | "end", value: Date | null) => {

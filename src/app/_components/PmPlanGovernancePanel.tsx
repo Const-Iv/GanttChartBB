@@ -14,6 +14,10 @@ import {
   selectCorrectPmPlanVersion,
 } from "@/lib/api";
 import { normalizeReportingDate } from "@/lib/reportingCalendar";
+import {
+  PM_PLAN_UPDATED_EVENT,
+  readPmPlanUpdatedDetail,
+} from "@/lib/pmPlanUpdatedEvent";
 import type {
   PmPlanCostBreakdownResponse,
   PmPlanScopeKind,
@@ -32,11 +36,14 @@ type Props = {
 type VersionAction = { kind: "approve" | "correct"; version: PmPlanVersion } | null;
 type DraftNameScope = "project" | "period";
 
-const PERIOD_KINDS: Array<{ value: Exclude<PmPlanScopeKind, "project" | "custom">; label: string }> = [
+type PeriodScopeKind = Exclude<PmPlanScopeKind, "project">;
+
+const PERIOD_KINDS: Array<{ value: PeriodScopeKind; label: string }> = [
   { value: "day", label: "День" },
   { value: "week", label: "Неделя" },
   { value: "cycle", label: "Цикл" },
   { value: "quarter", label: "Квартал" },
+  { value: "custom", label: "Свои даты" },
 ];
 
 const formatMoney = (value: number) =>
@@ -85,7 +92,7 @@ export default function PmPlanGovernancePanel({
   reportingPeriods = snapshot.reportingPeriods,
   disabled = false,
 }: Props) {
-  const [periodKind, setPeriodKind] = useState<Exclude<PmPlanScopeKind, "project" | "custom">>("cycle");
+  const [periodKind, setPeriodKind] = useState<PeriodScopeKind>("cycle");
   const periodOptions = useMemo(
     () => reportingPeriods.filter((period) => period.kind === periodKind),
     [periodKind, reportingPeriods]
@@ -113,9 +120,12 @@ export default function PmPlanGovernancePanel({
   const [deleteChecked, setDeleteChecked] = useState(false);
   const [costBreakdown, setCostBreakdown] = useState<PmPlanCostBreakdownResponse | null>(null);
   const [costBreakdownLoadingId, setCostBreakdownLoadingId] = useState<string | null>(null);
+  const [pendingFocusVersionId, setPendingFocusVersionId] = useState<string | null>(null);
+  const [focusedVersionId, setFocusedVersionId] = useState<string | null>(null);
+  const [refreshRevision, setRefreshRevision] = useState(0);
 
   useEffect(() => {
-    if (periodKind === "day") return;
+    if (periodKind === "day" || periodKind === "custom") return;
     if (periodOptions.some((period) => period.id === periodKey)) return;
     setPeriodKey(periodOptions[0]?.id || "");
   }, [periodKey, periodKind, periodOptions]);
@@ -131,25 +141,44 @@ export default function PmPlanGovernancePanel({
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, refreshRevision]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handlePlanUpdate = () => void refresh();
-    window.addEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
-    return () => window.removeEventListener("gantt-bb:pm-plan-updated", handlePlanUpdate);
-  }, [refresh]);
+    const handlePlanUpdate = (event: Event) => {
+      const detail = readPmPlanUpdatedDetail(event);
+      if (!detail) {
+        setRefreshRevision((value) => value + 1);
+        return;
+      }
+      setPendingFocusVersionId(detail.versionId);
+      if (detail.scopeKind === "day") {
+        setPeriodKind("day");
+        setDayDate(detail.scopeKey.replace(/^day-/, ""));
+      } else if (detail.scopeKind !== "project") {
+        setPeriodKind(detail.scopeKind);
+        setPeriodKey(detail.scopeKey);
+      }
+      setRefreshRevision((value) => value + 1);
+    };
+    window.addEventListener(PM_PLAN_UPDATED_EVENT, handlePlanUpdate);
+    return () => window.removeEventListener(PM_PLAN_UPDATED_EVENT, handlePlanUpdate);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const targetId = window.sessionStorage.getItem("gantt-bb:pm-plan-focus");
+    const targetId = pendingFocusVersionId || window.sessionStorage.getItem("gantt-bb:pm-plan-focus");
     if (!targetId) return;
-    const timer = window.setTimeout(() => {
-      document.getElementById(`pm-plan-version-${targetId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-      window.sessionStorage.removeItem("gantt-bb:pm-plan-focus");
-    }, 120);
+    const target = document.getElementById(`pm-plan-version-${targetId}`);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFocusedVersionId(targetId);
+    setPendingFocusVersionId((current) => current === targetId ? null : current);
+    window.sessionStorage.removeItem("gantt-bb:pm-plan-focus");
+    const timer = window.setTimeout(() => setFocusedVersionId((current) => current === targetId ? null : current), 5000);
     return () => window.clearTimeout(timer);
-  }, [projectVersions, periodVersions]);
+  }, [pendingFocusVersionId, projectVersions, periodVersions]);
 
   const run = async (work: () => Promise<{ ok: boolean; error?: string }>, successMessage: string) => {
     setBusy(true);
@@ -182,6 +211,7 @@ export default function PmPlanGovernancePanel({
       return;
     }
     setDraftNameError(null);
+    if (periodKind === "custom") return;
     const draftRange = resolvePmPlanDraftRange({ periodKind, dayDate, selectedPeriod });
     await run(async () => createPmPlanDraft({
       scopeKind,
@@ -239,8 +269,11 @@ export default function PmPlanGovernancePanel({
     <div
       id={`pm-plan-version-${version.id}`}
       key={version.id}
-      className={`rounded-lg border p-3 ${version.isCorrect ? "border-green-300 ring-1 ring-green-200" : "border-brand-gray/70"}`}
+      tabIndex={-1}
+      aria-label={`Версия плана ${version.name}, статус ${getStatusLabel(version)}`}
+      className={`rounded-lg border p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-black ${focusedVersionId === version.id ? "border-brand-yellow bg-brand-yellow/10 ring-2 ring-brand-yellow" : version.isCorrect ? "border-green-300 ring-1 ring-green-200" : "border-brand-gray/70"}`}
       data-testid={`pm-plan-version-${version.id}`}
+      data-focused={focusedVersionId === version.id ? "true" : undefined}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -370,7 +403,11 @@ export default function PmPlanGovernancePanel({
         <div className="flex flex-wrap items-center gap-2">
           <h4 className="mr-auto text-xs font-semibold">Планы периодов</h4>
           <label className="flex items-center gap-1 text-[10px]">Тип
-            <select value={periodKind} onChange={(event) => setPeriodKind(event.target.value as typeof periodKind)} className="rounded border border-brand-gray px-2 py-1">
+            <select value={periodKind} onChange={(event) => {
+              const nextKind = event.target.value as typeof periodKind;
+              setPeriodKind(nextKind);
+              if (nextKind === "custom") setPeriodKey("");
+            }} className="rounded border border-brand-gray px-2 py-1">
               {PERIOD_KINDS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
@@ -383,6 +420,10 @@ export default function PmPlanGovernancePanel({
               textClassName="text-[10px]"
               format="long"
             />
+          ) : periodKind === "custom" ? (
+            <span className="max-w-full break-all rounded border border-brand-gray bg-white px-2 py-1 text-[10px]" data-testid="pm-plan-custom-scope-key">
+              {periodKey || "Выберите произвольный период через ручную фиксацию"}
+            </span>
           ) : (
             <select value={periodKey} onChange={(event) => setPeriodKey(event.target.value)} className="min-w-56 rounded border border-brand-gray px-2 py-1 text-[10px]">
               {periodOptions.map((period) => <option key={period.id} value={period.id}>{period.label}</option>)}
@@ -396,7 +437,7 @@ export default function PmPlanGovernancePanel({
           name: periodName,
           setName: setPeriodName,
           scopeKind: periodKind,
-          disabledCreate: !effectivePeriodKey,
+          disabledCreate: !effectivePeriodKey || periodKind === "custom",
         })}
       </section>
 

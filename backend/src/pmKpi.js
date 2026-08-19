@@ -19,6 +19,22 @@ const normalizeNonNegative = (value) => {
 };
 
 const isCountableTask = (task) => Boolean(task?.id) && task?.isParent !== true;
+const isTaskComplete = (task) =>
+  task?.status === "done" || (Number.isFinite(Number(task?.progress)) && Number(task.progress) >= 99.95);
+
+const normalizeIncludedTaskIdSet = (includedTaskIds) => {
+  if (includedTaskIds == null) return null;
+  const values = includedTaskIds instanceof Set
+    ? Array.from(includedTaskIds)
+    : Array.isArray(includedTaskIds)
+      ? includedTaskIds
+      : [];
+  return new Set(values.map((taskId) => String(taskId)));
+};
+
+const getManifestTaskIds = (manifest) => Array.isArray(manifest?.tasks)
+  ? manifest.tasks.map((task) => String(task.id))
+  : null;
 
 const toDate = (value) => {
   if (!value) return null;
@@ -65,7 +81,14 @@ const resolveProjectPlanRange = (snapshot) => {
   };
 };
 
-const buildPmPlanManifest = ({ snapshot, scopeKind, scopeKey, rangeStart, rangeEnd }) => {
+const buildPmPlanManifest = ({
+  snapshot,
+  scopeKind,
+  scopeKey,
+  rangeStart,
+  rangeEnd,
+  includedTaskIds = null,
+}) => {
   const projectRange = resolveProjectPlanRange(snapshot);
   const normalizedRange = scopeKind === "project"
     ? projectRange
@@ -73,9 +96,11 @@ const buildPmPlanManifest = ({ snapshot, scopeKind, scopeKey, rangeStart, rangeE
   if (!normalizedRange.startDate || !normalizedRange.endDate) {
     throw new Error("PM plan period requires valid start and end dates.");
   }
+  const includedTaskIdSet = normalizeIncludedTaskIdSet(includedTaskIds);
   const workNormByTaskTypeId = new Map((snapshot?.workNorms || []).map((norm) => [norm.taskTypeId, norm]));
   const tasks = (snapshot?.tasksData || [])
     .filter(isCountableTask)
+    .filter((task) => !includedTaskIdSet || includedTaskIdSet.has(String(task.id)))
     .map((task) => {
       const dailyMap = getTaskPlannedDailyMap(task, workNormByTaskTypeId);
       const plannedHours = Object.values(dailyMap).reduce((sum, hours) => sum + normalizeNonNegative(hours), 0);
@@ -104,6 +129,7 @@ const buildPmPlanManifest = ({ snapshot, scopeKind, scopeKey, rangeStart, rangeE
       startDate: costRange.startDate,
       endDate: costRange.endDate,
     },
+    includedTaskIds: includedTaskIdSet,
   });
 
   return {
@@ -202,7 +228,15 @@ const buildCostBreakdown = ({ snapshot, detailRows, serviceRows, progressDelta, 
 
 const buildPlannedCostBreakdown = (
   snapshot,
-  { scopeKind, scopeKey, rangeStart, rangeEnd, totalProjectPlannedHours = null }
+  {
+    scopeKind,
+    scopeKey,
+    rangeStart,
+    rangeEnd,
+    totalProjectPlannedHours = null,
+    includedTaskIds = null,
+    progressDeltaOverride = null,
+  }
 ) => {
   const projectRange = resolveProjectPlanRange(snapshot);
   const startDate = scopeKind === "project" ? projectRange.startDate : toDateKey(rangeStart);
@@ -211,6 +245,7 @@ const buildPlannedCostBreakdown = (
   const report = buildPeriodPlanPayload({
     snapshot,
     range: { id: scopeKey, kind: scopeKind === "project" ? "custom" : scopeKind, label: scopeKey, startDate, endDate },
+    includedTaskIds,
   });
   const detailRows = report.employeeRows.flatMap((employee) => employee.taskRows.map((row) => ({
     resourceId: row.resourceId,
@@ -234,7 +269,11 @@ const buildPlannedCostBreakdown = (
     }))
     .filter((expense) => expense.date && expense.date >= startDate && expense.date <= endDate);
   const normalizedTotalProjectPlannedHours = Number(totalProjectPlannedHours);
-  const progressDelta = scopeKind === "project"
+  const hasProgressDeltaOverride = progressDeltaOverride !== null && progressDeltaOverride !== undefined;
+  const normalizedProgressDeltaOverride = hasProgressDeltaOverride ? Number(progressDeltaOverride) : null;
+  const progressDelta = hasProgressDeltaOverride && Number.isFinite(normalizedProgressDeltaOverride)
+    ? round(normalizedProgressDeltaOverride)
+    : scopeKind === "project"
     ? 100
     : Number.isFinite(normalizedTotalProjectPlannedHours)
       ? normalizedTotalProjectPlannedHours > 0
@@ -410,6 +449,7 @@ const buildPmKpiFromSnapshots = ({
       rangeStart,
       rangeEnd,
       totalProjectPlannedHours,
+      includedTaskIds: getManifestTaskIds(taskPlanManifest),
     }
   );
   const actualBreakdown = buildActualCostBreakdown(currentSnapshot, {
@@ -579,4 +619,5 @@ module.exports = {
   buildPmKpiFromSnapshots,
   resolveProjectPlanRange,
   isCountableTask,
+  isTaskComplete,
 };

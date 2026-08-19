@@ -1,0 +1,6 @@
+interface:
+  display_name: "GanttBB: PM-хэндофф функции"
+  short_description: "Текстовое объяснение функции с PDF после одобрения"
+  default_prompt: "Используй $gantt-feature-handoff, чтобы объяснить последнюю функцию PM простым языком и после моего одобрения подготовить PDF."
+policy:
+  allow_implicit_invocation: false

@@ -4,7 +4,7 @@ const { createHash } = require("crypto");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require("./periodPlans");
-const { buildPmPlanManifest } = require("./pmKpi");
+const { buildPmPlanManifest, isTaskComplete } = require("./pmKpi");
 const { buildManualPmPlanReview } = require("./manualPmPlan");
 const { buildResourceOperationPlan } = require("./resourceSafety");
 const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
@@ -3415,15 +3415,12 @@ const deleteOrArchivePmPlanVersion = (id, input, projectId) => {
   return { action, backupId, item: action === "archived" ? loadPmPlanVersion(id, resolvedProjectId) : null };
 };
 
-const isTaskCompletionState = (task) =>
-  task?.status === "done" || (Number.isFinite(Number(task?.progress)) && Number(task.progress) >= 99.95);
-
 const appendTaskCompletionTransition = ({ projectId, task, previous, source, changeId, now }) => {
-  const wasComplete = previous ? isTaskCompletionState({
+  const wasComplete = previous ? isTaskComplete({
     status: previous.status,
     progress: previous.progress,
   }) : false;
-  const isComplete = isTaskCompletionState(task);
+  const isComplete = isTaskComplete(task);
   if (wasComplete === isComplete) return;
   const eventType = isComplete ? "completed" : "reopened";
   const occurredAt = isComplete

@@ -434,6 +434,86 @@ describe("manual PM plan lifecycle", () => {
     assert.equal(listPmPlanVersions(projectId, "project", "project").length, 0);
   });
 
+  it("excludes completed work from a new promise and restores a reopened task", async () => {
+    const projectId = "qa-manual-completed-tasks";
+    const completedState = {
+      ...createState(),
+      tasksData: createState().tasksData.map((task) => {
+        if (task.id === "task-1") return { ...task, status: "done", progress: 0 };
+        if (task.id === "task-2") return { ...task, status: "todo", progress: 100 };
+        return task;
+      }),
+    };
+    saveProjectState(completedState, projectId);
+    const absence = [{
+      id: "absence-completed",
+      resourceId: "res-1",
+      startDate: "2026-04-01",
+      endDate: "2026-04-01",
+      type: "vacation",
+      description: "Vacation",
+    }];
+    const input = createInput(projectId, { availabilityDrafts: absence });
+
+    for (const routePrefix of ["/api", "/gant/api"]) {
+      const preview = await postJson(
+        `${routePrefix}/pm-plans/manual-preview?projectId=${projectId}`,
+        input
+      );
+      assert.equal(preview.status, 200, JSON.stringify(preview.body));
+      assert.equal(preview.body.item.ready, true);
+      assert.deepEqual(preview.body.item.summary, {
+        completionTaskCount: 1,
+        scheduledTaskCount: 1,
+        plannedHours: 5,
+        employeeCount: 1,
+        plannedCost: 105,
+        plannedProgressPercent: 41.67,
+        plannedCostPerProgressPercent: 2.52,
+      });
+      assert.equal(preview.body.item.blockers.some((item) => item.kind === "absence_conflict"), false);
+    }
+
+    const preview = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, input);
+    const approved = await postJson(`/api/pm-plans/manual-approve?projectId=${projectId}`, {
+      ...input,
+      validationHash: preview.body.item.validationHash,
+      idempotencyKey: "completed-tasks-plan",
+    });
+    assert.equal(approved.status, 201, JSON.stringify(approved.body));
+    assert.deepEqual(approved.body.item.manifest.tasks.map((task) => task.id), ["task-3"]);
+    for (const routePrefix of ["/api", "/gant/api"]) {
+      const breakdown = await fetchJson(
+        `${routePrefix}/pm-plans/${approved.body.item.id}/breakdown?projectId=${projectId}`
+      );
+      assert.equal(breakdown.status, 200, JSON.stringify(breakdown.body));
+      assert.equal(breakdown.body.item.breakdown.laborHours, 5);
+      assert.equal(breakdown.body.item.breakdown.laborCost, 100);
+      assert.equal(breakdown.body.item.breakdown.serviceCost, 5);
+      assert.equal(breakdown.body.item.breakdown.progressDelta, 41.67);
+    }
+
+    const reopenedState = {
+      ...completedState,
+      tasksData: completedState.tasksData.map((task) => task.id === "task-2"
+        ? { ...task, status: "in-progress", progress: 50 }
+        : task),
+    };
+    saveProjectState(reopenedState, projectId);
+    const reopened = await postJson(
+      `/api/pm-plans/manual-preview?projectId=${projectId}`,
+      createInput(projectId, { availabilityDrafts: absence })
+    );
+    assert.equal(reopened.status, 200, JSON.stringify(reopened.body));
+    assert.equal(reopened.body.item.ready, false);
+    assert.deepEqual(
+      reopened.body.item.blockers
+        .filter((item) => item.kind === "absence_conflict")
+        .map((item) => item.details.taskId),
+      ["task-2"]
+    );
+  });
+
   it("ignores absences outside the selected range and rejects unknown resources and duplicate ids", async () => {
     const projectId = "qa-manual-blockers";
     const outside = await postJson(`/api/pm-plans/manual-preview?projectId=${projectId}`, createInput(projectId, {

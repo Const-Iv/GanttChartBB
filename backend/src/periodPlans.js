@@ -524,8 +524,19 @@ const compareByGroupOrder = (groupA, groupB, fallbackA, fallbackB) => {
   return String(fallbackA || "").localeCompare(String(fallbackB || ""), "ru", { sensitivity: "base" });
 };
 
-const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) => {
+const normalizeIncludedTaskIdSet = (includedTaskIds) => {
+  if (includedTaskIds == null) return null;
+  const values = includedTaskIds instanceof Set
+    ? Array.from(includedTaskIds)
+    : Array.isArray(includedTaskIds)
+      ? includedTaskIds
+      : [];
+  return new Set(values.map((taskId) => String(taskId)));
+};
+
+const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), includedTaskIds = null }) => {
   const normalizedRange = normalizeRange(range);
+  const includedTaskIdSet = normalizeIncludedTaskIdSet(includedTaskIds);
   const groupById = new Map((snapshot.groups || []).map((group) => [group.id, group]));
   const workNormByTaskTypeId = new Map((snapshot.workNorms || []).map((norm) => [norm.taskTypeId, norm]));
   const globalHoursSeries = new Map();
@@ -537,6 +548,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
   const tasks = Array.isArray(snapshot.tasksData) ? snapshot.tasksData : [];
   tasks.forEach((task) => {
     if (!task || task.isParent) return;
+    if (includedTaskIdSet && !includedTaskIdSet.has(String(task.id))) return;
 
     const dailyMap = getTaskPlannedDailyMap(task, workNormByTaskTypeId);
     const assignments = getTaskAssignments(snapshot, task);
