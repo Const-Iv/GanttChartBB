@@ -34889,4 +34889,158 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-18 23:03:40
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 98249e7ee7710191b49f3460c8fa24e456fd5416
+- autocommit_applied: true
+- autocommit_sha: 98249e7ee7710191b49f3460c8fa24e456fd5416
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-18 23:03:40
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-18 23:03:40
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: c43ded802eef6a69c90ef9d9dcb0c2fc7ca265e2
+- cleanup_status: kept
+
 <!-- /TASK:20260818-224256-a878 -->
+
+## Task 20260819-082636-eb4d — продуктовая преза
+<!-- TASK:20260819-082636-eb4d -->
+- Task ID: `20260819-082636-eb4d`
+- Title: продуктовая преза
+- Branch: `codex/20260819-082636-eb4d-produktovaya-preza`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260819-082636-eb4d/gantt-bb-produktovaya-preza`
+- Created At: 2026-08-19 08:26:36
+- Base Ref: `origin/main`
+- Start SHA: `98249e7ee7710191b49f3460c8fa24e456fd5416`
+
+### START — 2026-08-19 08:26:36
+- task_id: 20260819-082636-eb4d
+- title: продуктовая преза
+- branch: codex/20260819-082636-eb4d-produktovaya-preza
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260819-082636-eb4d/gantt-bb-produktovaya-preza
+- base_ref: origin/main
+- start_sha: 98249e7ee7710191b49f3460c8fa24e456fd5416
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) продуктовая преза
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-19 10:39:46
+- status: required
+- reasons: historical_recurrence
+- changed_files: output/pdf/ganttbb-period-planning-pm-handoff.pdf, output/pdf/ganttbb-time-doctor-target-candidates-pm-handoff.pdf, output/pdf/ganttbb-wip-causal-preview-pm-handoff.pdf, output/pdf/obnovlenie-funktsionala-planirovanie-perioda-i-utverzhdenie-planov-26.07.31.pdf, output/pdf/obnovlenie-funktsionala-pm-kpi-i-versii-planov-26.07.30.pdf, output/pdf/obnovlenie-funktsionala-pm-kpi-i-versii-planov-26.07.30.pre-cjm.pdf, output/pdf/obuchenie-pm-kpi-i-versii-planov.pdf, output/pdf/plan-planirovanie-perioda-preview-2026-07-31.pdf, output/pdf/plan-pm-kpi-i-neizmenyaemye-versii-2026-07-29.pdf, output/pdf/ganttbb-deadline-buffer-pm-handoff.pdf, output/pdf/ganttbb-manual-pm-plan-handoff.pdf, output/pdf/ganttbb-stale-project-data-handoff.pdf, output/presentations/ganttbb-deadline-buffer-pm-handoff.pptx, output/presentations/ganttbb-manual-pm-plan-handoff.pptx, output/presentations/ganttbb-stale-project-data-handoff.pptx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["продуктовая","преза","output","ganttbbperiodplanningpmhandoff","ganttbbtimedoctortargetcandidatespmhandoff","ganttbbwipcausalpreviewpmhandoff","obnovleniefunktsionalaplanirovanieperiodaiutverzhdenieplanov260731","obnovleniefunktsionalapmkpiiversiiplanov260730","obnovleniefunktsionalapmkpiiversiiplanov260730precjm","obucheniepmkpiiversiiplanov","planplanirovanieperiodapreview20260731","planpmkpiineizmenyaemyeversii20260729","ganttbbdeadlinebufferpmhandoff","ganttbbmanualpmplanhandoff","ganttbbstaleprojectdatahandoff","presentations"],"matches":[{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"продуктовая"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"продуктовая"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"продуктовая"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"продуктовая"},{"source":"plans/2026-07-23-1633-connect-time-doctor-api.md","token":"продуктовая"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-19 10:39:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-19 10:39:50
+- qa_status: PASS
+- commit_sha: 598f0eb15b241e58f7ea8dc18458fc7bddb514b4
+- commit_message: Ver. 6.56 docs: add PM handoff presentations | билд прошел
+- changed_files: output/pdf/ganttbb-deadline-buffer-pm-handoff.pdf, output/pdf/ganttbb-manual-pm-plan-handoff.pdf, output/pdf/ganttbb-period-planning-pm-handoff.pdf, output/pdf/ganttbb-stale-project-data-handoff.pdf, output/pdf/ganttbb-time-doctor-target-candidates-pm-handoff.pdf, output/pdf/ganttbb-wip-causal-preview-pm-handoff.pdf, output/pdf/obnovlenie-funktsionala-planirovanie-perioda-i-utverzhdenie-planov-26.07.31.pdf, output/pdf/obnovlenie-funktsionala-pm-kpi-i-versii-planov-26.07.30.pdf, output/pdf/obnovlenie-funktsionala-pm-kpi-i-versii-planov-26.07.30.pre-cjm.pdf, output/pdf/obuchenie-pm-kpi-i-versii-planov.pdf, output/pdf/plan-planirovanie-perioda-preview-2026-07-31.pdf, output/pdf/plan-pm-kpi-i-neizmenyaemye-versii-2026-07-29.pdf, output/presentations/ganttbb-deadline-buffer-pm-handoff.pptx, output/presentations/ganttbb-manual-pm-plan-handoff.pptx, output/presentations/ganttbb-stale-project-data-handoff.pptx
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-19 10:40:31
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260819-082636-eb4d-produktovaya-preza
+- merge_commit_sha: 7b5cda32fc75ebc59c9a74b9dfd74329b50755ab
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260819-082636-eb4d -->
+
+## Task 20260819-082727-e048 — optimize
+<!-- TASK:20260819-082727-e048 -->
+- Task ID: `20260819-082727-e048`
+- Title: optimize
+- Branch: `codex/20260819-082727-e048-optimize`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260819-082727-e048/gantt-bb-optimize`
+- Created At: 2026-08-19 08:27:27
+- Base Ref: `origin/main`
+- Start SHA: `98249e7ee7710191b49f3460c8fa24e456fd5416`
+
+### START — 2026-08-19 08:27:27
+- task_id: 20260819-082727-e048
+- title: optimize
+- branch: codex/20260819-082727-e048-optimize
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260819-082727-e048/gantt-bb-optimize
+- base_ref: origin/main
+- start_sha: 98249e7ee7710191b49f3460c8fa24e456fd5416
+- seed_message_preview: [$worktree-create]\(/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) optimize
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-19 09:36:46
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-19 09:43:18
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.ssot-presentation.test.ts, src/app/page.tsx, tests/e2e/pr-smoke.spec.ts, plans/2026-08-19-0849-save-calculation-status.md, src/app/design-review/save-calculation-status/, src/lib/design-review/saveCalculationStatusReview.test.ts, src/lib/design-review/saveCalculationStatusReview.ts, src/lib/workspaceSaveStatusPresentation.test.ts, src/lib/workspaceSaveStatusPresentation.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["optimize","pagessotpresentationtest","prsmokespec","202608190849savecalculationstatus","designreview","savecalculationstatus","savecalculationstatusreviewtest","savecalculationstatusreview","workspacesavestatuspresentationtest","workspacesavestatuspresentation"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"optimize"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"optimize"},{"source":"plans/2026-04-22-1313-scenario-budget-deadline.md","token":"optimize"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"optimize"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"optimize"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-19 10:00:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: lintInitial
+- failed_stages: lintInitial, qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #2 — 2026-08-19 10:08:43
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-19 10:17:05
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/src/routes/state.js, backend/tests/contracts/state-sections.test.mjs, src/app/page.budget-ui.test.ts, src/app/page.gantt-ui.test.ts, src/app/page.performance.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/api.projectStateSections.test.ts, src/lib/api.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/project-open-performance.spec.ts, tsconfig.json, plans/2026-08-19-0849-save-calculation-status.md, src/app/design-review/save-calculation-status/, src/lib/design-review/saveCalculationStatusReview.test.ts, src/lib/design-review/saveCalculationStatusReview.ts, src/lib/workspaceSaveStatusPresentation.test.ts, src/lib/workspaceSaveStatusPresentation.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["optimize","trizusagelog","routes","state","contracts","statesectionstest","pagebudgetuitest","pageganttuitest","pageperformancetest","pagessotpresentationtest","apiprojectstatesectionstest","prsmokespec","projectopenperformancespec","tsconfig","202608190849savecalculationstatus","designreview","savecalculationstatus","savecalculationstatusreviewtest","savecalculationstatusreview","workspacesavestatuspresentationtest","workspacesavestatuspresentation"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #3 — 2026-08-19 10:21:13
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+<!-- /TASK:20260819-082727-e048 -->
