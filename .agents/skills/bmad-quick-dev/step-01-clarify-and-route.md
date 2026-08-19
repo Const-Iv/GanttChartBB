@@ -16,11 +16,29 @@ spec_file: '' # set at runtime for both routes before leaving this step
 
 ## Intent check (do this first)
 
+### GanttBB approval guard (before every resume or new route)
+
+For GanttBB, classify the intent before following any status-based resume instruction:
+
+1. Determine whether this is a new feature or user-visible behavior change.
+2. Determine `impact` using one or more explicit values: `governance`, `docs`, `scripts`, `tests`, `core`, `ui`, `api`, `backend`, `runtime`.
+3. Resolve `product_approval_source` as one verifiable immutable value: `owner-turn:<stable-ref>@sha256:<digest>` for exact explicit approval in the current conversation, `approved-plan:<path>#<approval-marker>@sha256:<digest>` for the approved plan snapshot, or `generated-prompt:<artifact>@sha256:<digest>` for the exact prompt that the owner pasted and sent with implementation authorization. For work that truly does not require product approval, use only `not-required:restores-approved-behavior`, `not-required:internal-non-behavioral`, or `not-required:docs-only`, and verify planned/actual impact contains no new or changed user-observable outcome; task type alone is not a reason. Resolve the reference, verify its content digest, and confirm that its scope matches the current intent. A mutable path without digest, free-form value, spec `status`, filename, unchecked/checked task list, generated-but-unsent prompt, inferred approval from ambiguous conversation, or BMAD artifact existence is never approval evidence.
+4. Resolve `ui_review_source` independently as `generated-prompt:<artifact>@sha256:<digest>`, `owner-opt-out:<stable-ref>@sha256:<digest>`, or `not-applicable`. Any `ui` change requires the first or second form for this exact task. Product approval does not satisfy the UI gate.
+
+Apply the guard fail-closed:
+
+- If a new feature or behavior change has no recorded `product_approval_source`, route to the GanttBB feature product-plan flow and HALT. Do not create a technical spec, resume implementation, or modify application code.
+- If `impact` includes `ui` and `ui_review_source` is missing, `not-applicable`, generic, or belongs to another task, technical planning may continue after product approval, but any transition to step 03, step 04, or one-shot application implementation/review must route to the task-scoped interactive design-review flow and HALT.
+- If the recorded source no longer matches the clarified intent, treat it as material product drift, return to the owner-facing product decision, and HALT.
+- Otherwise retain the verified sources and declared impact in memory and persist them into `{spec_file}` frontmatter when the technical spec is written and before any file or state mutation. Frontmatter is the single approval/impact source of truth. For non-UI work, persist `ui_review_source: 'not-applicable'`.
+
+This guard applies when the user supplies a spec path, when recent conversation identifies a spec, and when an active artifact is selected. Run the product guard before every **EARLY EXIT**. Run the independent UI implementation guard before an **EARLY EXIT** to step 03, step 04, or one-shot; a draft may enter step 02 after product approval so the agent can prepare its technical spec before the UI implementation checkpoint.
+
 Before listing artifacts or prompting the user, check whether you already know the intent. Check in this order — skip the remaining checks as soon as the intent is clear:
 
 1. Explicit argument
    Did the user pass a specific file path, spec name, or clear instruction this message?
-   - If it points to a file that matches the spec template (has `status` frontmatter with a recognized value: draft, ready-for-dev, in-progress, in-review, or done) → set `spec_file` and **EARLY EXIT** to the appropriate step (step-02 for draft, step-03 for ready/in-progress, step-04 for review). For `done`, ingest as context and proceed to INSTRUCTIONS — do not resume.
+   - If it points to a file that matches the spec template (has `status` frontmatter with a recognized value: draft, ready-for-dev, in-progress, in-review, or done) → set `spec_file`, run the GanttBB approval guard against the file's recorded trace, then route by `route`, stage, and status. Recompute `terminal_control_digest` using `workflow.md` GanttBB terminal receipt v1. Any one-shot stage not `complete` **EARLY EXIT** returns to `./step-oneshot.md`; any main stage `closing|commit|present` **EARLY EXIT** returns to `./step-05-present.md`; otherwise use step-02 for draft, step-03 for ready/in-progress, and step-04 for review. For claimed `complete`, apply recovery in strict order: (1) invalid approval/UI/baseline source returns to its corresponding gate; (2) mismatch in effective impact, `verification_digest`, or other protected QA/runtime control sets status `in-review` and stage `closing`; (3) only after those fields validate, a receipt/tree mismatch sets stage `commit`; (4) only after the protected controls and commit/no-commit receipt validate, a handoff artifact/delivery mismatch sets stage `present`. Then **EARLY EXIT** to the matching main or one-shot recovery workflow. Never recompute a mismatched protected digest in `present`. Treat `done`/`complete` as terminal only after the canonical receipt verifies. A verified terminal handoff is replayed on uncertain/requested resume rather than silently lost.
    - Anything else (intent files, external docs, plans, descriptions) → ingest it as starting intent and proceed to INSTRUCTIONS. Do not attempt to infer a workflow state from it.
 
 2. Recent conversation
@@ -28,8 +46,10 @@ Before listing artifacts or prompting the user, check whether you already know t
    Use the same routing as above.
 
 3. Otherwise — scan artifacts and ask
-   - Active specs (`draft`, `ready-for-dev`, `in-progress`, `in-review`) in `{implementation_artifacts}`? → List them and HALT. Ask user which to resume (or `[N]` for new).
+   - Active specs (`draft`, `ready-for-dev`, `in-progress`, `in-review`, plus route-aware incomplete or invalid-terminal `done`: main route checks only `finalize_stage`, one-shot only `one_shot_stage`, and both recompute terminal receipt v1) in `{implementation_artifacts}`? → List them and HALT. Ask user which to resume (or `[N]` for new). After selection, run the GanttBB approval guard before resuming.
      - If `draft` selected: Set `spec_file`. **EARLY EXIT** → `./step-02-plan.md` (resume planning from the draft)
+     - If a selected spec has `route: one-shot` and stage is not `complete`: Set `spec_file`. **EARLY EXIT** → `./step-oneshot.md` (resume from its persisted stage).
+     - If a selected main-route spec has `finalize_stage: closing`, `commit`, or `present`: Set `spec_file`. **EARLY EXIT** → `./step-05-present.md`.
      - If `ready-for-dev` or `in-progress` selected: Set `spec_file`. **EARLY EXIT** → `./step-03-implement.md`
      - If `in-review` selected: Set `spec_file`. **EARLY EXIT** → `./step-04-review.md`
    - Unformatted spec or intent file lacking `status` frontmatter? → Suggest treating its contents as the starting intent. Do NOT attempt to infer a state and resume it.
