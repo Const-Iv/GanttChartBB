@@ -34981,6 +34981,52 @@
 - reasons: historical_recurrence
 - summary: Противоречие: PM нужна актуальная история функций, но накопление старых презентаций создаёт ложную документацию. Применены изъятие устаревшего и сегментация: удалены девять неактуальных PDF, оставлены три отдельно проверенных и подтверждённых PM-хэндоффа в PPTX и PDF.
 
+### PUSH_MAIN — 2026-08-19 10:50:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8b39783cedbe5dde58d2f99dc45f5a85c39f8c77
+- autocommit_applied: true
+- autocommit_sha: 8b39783cedbe5dde58d2f99dc45f5a85c39f8c77
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-19 10:50:09
+- status: passed
+- main_sha: 8b39783cedbe5dde58d2f99dc45f5a85c39f8c77
+- local_only_fingerprint: ef2e3400c7d32ac9206a307ac5e3860ab62e1a6568d1b769daa582230c6d7bdc
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-19 10:50:10
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260819-082636-eb4d/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: ef2e3400c7d32ac9206a307ac5e3860ab62e1a6568d1b769daa582230c6d7bdc
+
+### CLEANUP — 2026-08-19 10:50:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: true
+- worktree_direct_path_removal: true
+- worktree_registration_missing: true
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-19 10:50:19
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 598f0eb15b241e58f7ea8dc18458fc7bddb514b4
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-19 10:50:22
+- status: passed
+- main_sha: 8b39783cedbe5dde58d2f99dc45f5a85c39f8c77
+- local_only_fingerprint: ef2e3400c7d32ac9206a307ac5e3860ab62e1a6568d1b769daa582230c6d7bdc
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260819-082636-eb4d -->
 
 ## Task 20260819-082727-e048 — optimize
@@ -35056,6 +35102,64 @@
 - ui_smoke_status: FAIL
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #4 — 2026-08-19 10:50:19
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-08-19 11:39:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-19 11:48:26
+- status: PASS
+- head_sha: deecdf26b5f340665828f62ce49408803fd4984e
+- qa_last_pass_at: 2026-08-19 11:48:26
+
+### PREVIEW_READY — 2026-08-19 11:48:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 58674
+- frontend_url: http://localhost:3475/gant
+- backend_url: http://localhost:4475/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260819-082727-e048-optimize-dev-all.log
+- prepared_sha: deecdf26b5f340665828f62ce49408803fd4984e
+
+### QA_ATTEMPT #6 — 2026-08-19 11:59:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-19 11:59:05
+- qa_status: PASS
+- commit_sha: a0c67910a4202baa3a5257a194b23e9219478d94
+- commit_message: Ver. 6.56 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/routes/state.js, backend/tests/contracts/state-sections.test.mjs, plans/2026-08-18-1151-large-project-open-performance.md, src/app/page.budget-ui.test.ts, src/app/page.gantt-ui.test.ts, src/app/page.performance.test.ts, src/app/page.tsx, src/lib/api.projectStateSections.test.ts, src/lib/api.ts, tests/e2e/project-open-performance.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-19 11:59:33
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260819-082727-e048-optimize
+- merge_commit_sha: dc784713d0df18dfae9bc442118c7f026ad691a2
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260819-082727-e048 -->
 

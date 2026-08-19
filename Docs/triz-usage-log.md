@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-19 09:43:18 — TRIZ_TRIGGER
+- Task ID: 20260819-082727-e048
+- Branch: codex/20260819-082727-e048-optimize
+- Title: optimize
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["optimize","pagessotpresentationtest","prsmokespec","202608190849savecalculationstatus","designreview","savecalculationstatus","savecalculationstatusreviewtest","savecalculationstatusreview","workspacesavestatuspresentationtest","workspacesavestatuspresentation"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"optimize"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"optimize"},{"source":"plans/2026-04-22-1313-scenario-budget-deadline.md","token":"optimize"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"optimize"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"optimize"}]}}
+
+## 2026-08-19 10:17:05 — TRIZ_TRIGGER
+- Task ID: 20260819-082727-e048
+- Branch: codex/20260819-082727-e048-optimize
+- Title: optimize
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["optimize","trizusagelog","routes","state","contracts","statesectionstest","pagebudgetuitest","pageganttuitest","pageperformancetest","pagessotpresentationtest","apiprojectstatesectionstest","prsmokespec","projectopenperformancespec","tsconfig","202608190849savecalculationstatus","designreview","savecalculationstatus","savecalculationstatusreviewtest","savecalculationstatusreview","workspacesavestatuspresentationtest","workspacesavestatuspresentation"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
 ## 2026-08-19 10:46:38 — TRIZ_APPLIED
 - Task ID: 20260819-082636-eb4d
 - Branch: codex/20260819-082636-eb4d-produktovaya-preza
