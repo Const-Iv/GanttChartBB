@@ -469,6 +469,10 @@ import {
   resolveAdministrativeWorkloadNorm,
   resolveEffectiveWeeklyCapacity,
 } from "@/lib/administrativeWorkload";
+import {
+  administrativeHoursToUiMinutes,
+  administrativeUiMinutesToHours,
+} from "@/lib/administrativeWorkloadMinuteBoundary";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
 import { buildTaskRenderSegments as buildTaskRenderSegmentsModel } from "@/lib/gantt/renderSegments";
 import {
@@ -871,8 +875,8 @@ type AdministrativeWorkloadDraft = {
   mode: AdministrativeWorkloadMode;
   capacityPercent: string;
   fixedWeeklyHours: string;
-  dailyHoursPerWorkingDay: string;
-  weeklyCategoryHours: string;
+  dailyMinutesPerWorkingDay: string;
+  weeklyCategoryMinutes: string;
   otherWeeklyHours: string;
 };
 
@@ -8910,11 +8914,14 @@ function ProjectApp() {
         mode: sourceNorm?.mode ?? "percent",
         capacityPercent: formatAdministrativeDecimalInput(sourceNorm?.capacityPercent ?? 0, 2),
         fixedWeeklyHours: formatAdministrativeDecimalInput(sourceNorm?.fixedWeeklyHours ?? 0, 2),
-        dailyHoursPerWorkingDay: formatAdministrativeDecimalInput(
-          sourceNorm?.dailyHoursPerWorkingDay ?? 0,
-          2
+        dailyMinutesPerWorkingDay: formatAdministrativeDecimalInput(
+          administrativeHoursToUiMinutes(sourceNorm?.dailyHoursPerWorkingDay ?? 0),
+          3
         ),
-        weeklyCategoryHours: formatAdministrativeDecimalInput(sourceNorm?.weeklyCategoryHours ?? 0, 2),
+        weeklyCategoryMinutes: formatAdministrativeDecimalInput(
+          administrativeHoursToUiMinutes(sourceNorm?.weeklyCategoryHours ?? 0),
+          3
+        ),
         otherWeeklyHours: formatAdministrativeDecimalInput(sourceNorm?.otherWeeklyHours ?? 0, 2),
       };
     },
@@ -8989,14 +8996,20 @@ function ProjectApp() {
       };
       const capacityPercent = parseField(draft.capacityPercent, "Процент", 100);
       const fixedWeeklyHours = parseField(draft.fixedWeeklyHours, "Часы в неделю");
-      const dailyHoursPerWorkingDay = parseField(draft.dailyHoursPerWorkingDay, "Daily");
-      const weeklyCategoryHours = parseField(draft.weeklyCategoryHours, "Weekly");
+      const dailyMinutesPerWorkingDay = parseField(
+        draft.dailyMinutesPerWorkingDay,
+        "Daily, мин/раб. день"
+      );
+      const weeklyCategoryMinutes = parseField(
+        draft.weeklyCategoryMinutes,
+        "Weekly, мин/нед."
+      );
       const otherWeeklyHours = parseField(draft.otherWeeklyHours, "Прочая админка");
       if (
         capacityPercent === null ||
         fixedWeeklyHours === null ||
-        dailyHoursPerWorkingDay === null ||
-        weeklyCategoryHours === null ||
+        dailyMinutesPerWorkingDay === null ||
+        weeklyCategoryMinutes === null ||
         otherWeeklyHours === null
       ) return;
 
@@ -9008,8 +9021,8 @@ function ProjectApp() {
         mode: draft.mode,
         capacityPercent,
         fixedWeeklyHours,
-        dailyHoursPerWorkingDay,
-        weeklyCategoryHours,
+        dailyHoursPerWorkingDay: administrativeUiMinutesToHours(dailyMinutesPerWorkingDay),
+        weeklyCategoryHours: administrativeUiMinutesToHours(weeklyCategoryMinutes),
         otherWeeklyHours,
       };
       setAdministrativeWorkloadNorms(previous =>
@@ -25804,34 +25817,34 @@ function ProjectApp() {
                             {draft.mode === "detailed" && (
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                 <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
-                                  <span>Daily, ч/раб. день</span>
+                                  <span>Daily, мин/раб. день</span>
                                   <ResponsiveInput
                                     type="text"
                                     inputMode="decimal"
-                                    value={draft.dailyHoursPerWorkingDay}
+                                    value={draft.dailyMinutesPerWorkingDay}
                                     disabled={isProjectArchived}
                                     onChange={event =>
                                       updateAdministrativeWorkloadDraft(resource.id, {
-                                        dailyHoursPerWorkingDay: event.target.value,
+                                        dailyMinutesPerWorkingDay: event.target.value,
                                       })
                                     }
-                                    aria-label={`Daily ${getResourceDisplayName(resource)}`}
+                                    aria-label={`Daily, минут в рабочий день ${getResourceDisplayName(resource)}`}
                                     className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
                                   />
                                 </label>
                                 <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
-                                  <span>Weekly, ч/нед.</span>
+                                  <span>Weekly, мин/нед.</span>
                                   <ResponsiveInput
                                     type="text"
                                     inputMode="decimal"
-                                    value={draft.weeklyCategoryHours}
+                                    value={draft.weeklyCategoryMinutes}
                                     disabled={isProjectArchived}
                                     onChange={event =>
                                       updateAdministrativeWorkloadDraft(resource.id, {
-                                        weeklyCategoryHours: event.target.value,
+                                        weeklyCategoryMinutes: event.target.value,
                                       })
                                     }
-                                    aria-label={`Weekly ${getResourceDisplayName(resource)}`}
+                                    aria-label={`Weekly, минут в неделю ${getResourceDisplayName(resource)}`}
                                     className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
                                   />
                                 </label>

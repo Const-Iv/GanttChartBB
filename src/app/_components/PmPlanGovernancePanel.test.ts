@@ -1,6 +1,8 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import PmPlanGovernancePanel, {
   resolvePmPlanDraftRange,
@@ -68,5 +70,27 @@ describe("PmPlanGovernancePanel reporting periods", () => {
 
     expect(markup).toContain("ОГ 26/27 · 2.2");
     expect(markup).not.toContain("Старый 14-дневный цикл");
+  });
+
+  it("selects the exact event scope and focuses the loaded version card", () => {
+    const source = readFileSync(path.resolve(process.cwd(), "src/app/_components/PmPlanGovernancePanel.tsx"), "utf8");
+
+    expect(source).toContain("readPmPlanUpdatedDetail(event)");
+    expect(source).toContain("setPeriodKind(detail.scopeKind)");
+    expect(source).toContain("setPeriodKey(detail.scopeKey)");
+    expect(source).toContain("setPendingFocusVersionId(detail.versionId)");
+    expect(source).toContain('target.focus({ preventScroll: true })');
+    expect(source).toContain('target.scrollIntoView({ behavior: "smooth", block: "center" })');
+    expect(source).toContain('data-focused={focusedVersionId === version.id ? "true" : undefined}');
+  });
+
+  it("can reveal an exact custom manual-plan scope without inventing a reporting period", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(PmPlanGovernancePanel, {
+        snapshot: snapshot([]),
+      }),
+    );
+
+    expect(markup).toContain('<option value="custom">Свои даты</option>');
   });
 });

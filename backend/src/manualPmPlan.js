@@ -2,7 +2,12 @@
 
 const { createHash } = require("crypto");
 const { buildPeriodPlanPayload } = require("./periodPlans");
-const { buildPlannedCostBreakdown, buildPmPlanManifest } = require("./pmKpi");
+const {
+  buildPlannedCostBreakdown,
+  buildPmPlanManifest,
+  isCountableTask,
+  isTaskComplete,
+} = require("./pmKpi");
 const {
   formatDateKey,
   normalizeDate,
@@ -180,13 +185,25 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision, proje
     throw createInvalidRequestError("Manual PM plan source revision is invalid.");
   }
 
-  const periodPayload = buildPeriodPlanPayload({ snapshot, range: normalized.range });
+  const includedTaskIds = new Set(
+    snapshot.tasksData
+      .filter(isCountableTask)
+      .filter((task) => !isTaskComplete(task))
+      .map((task) => String(task.id))
+  );
+
+  const periodPayload = buildPeriodPlanPayload({
+    snapshot,
+    range: normalized.range,
+    includedTaskIds,
+  });
   const manifest = buildPmPlanManifest({
     snapshot,
     scopeKind: normalized.range.kind,
     scopeKey: normalized.range.id,
     rangeStart: normalized.range.startDate,
     rangeEnd: normalized.range.endDate,
+    includedTaskIds,
   });
   const effectiveProjectPlanManifest = projectPlanManifest || buildPmPlanManifest({
     snapshot,
@@ -203,6 +220,7 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision, proje
     rangeStart: normalized.range.startDate,
     rangeEnd: normalized.range.endDate,
     totalProjectPlannedHours,
+    includedTaskIds,
   });
   const blockers = [];
   const warnings = [];
@@ -241,6 +259,7 @@ const buildManualPmPlanReview = ({ snapshot, input, sourceProjectRevision, proje
       const report = buildPeriodPlanPayload({
         snapshot,
         range: { ...normalized.range, id: row.id, label: row.label, startDate: row.startDate, endDate: row.endDate },
+        includedTaskIds,
       });
       const plannedCost = roundMoney(report.summary.plannedCost);
       const remainingBudget = roundMoney(row.budget - plannedCost);

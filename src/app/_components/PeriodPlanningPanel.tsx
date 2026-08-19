@@ -58,6 +58,7 @@ import type {
 } from "@/lib/period-planning/types";
 import { formatReportingDateKey } from "@/lib/reportingCalendar";
 import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
+import { dispatchPmPlanUpdated, type PmPlanUpdatedDetail } from "@/lib/pmPlanUpdatedEvent";
 import type {
   ManualPmPlanRequest,
   ManualPmPlanReview,
@@ -84,6 +85,11 @@ type PeriodPlanningPanelProps = {
   suspended?: boolean;
   calculationStatus?: "stale" | "computing" | "fresh" | "error";
   onComparisonSessionChange?: (session: { rangeLabel: string } | null) => void;
+};
+
+type ManualPlanReceipt = PmPlanUpdatedDetail & {
+  name: string;
+  periodLabel: string;
 };
 
 const PERIOD_KIND_OPTIONS: Array<{ value: PeriodPlanningKind; label: string }> = [
@@ -239,6 +245,7 @@ export default function PeriodPlanningPanel({
   const [manualError, setManualError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [manualPlanReceipt, setManualPlanReceipt] = useState<ManualPlanReceipt | null>(null);
   const manualApproveButtonRef = useRef<HTMLButtonElement>(null);
   const previousApprovedActiveBlockLimitRef = useRef(approvedActiveBlockLimit);
 
@@ -773,6 +780,7 @@ export default function PeriodPlanningPanel({
     setIsManualCheckBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
+    setManualPlanReceipt(null);
     setManualError(null);
     try {
       const review = await previewManualPmPlan(manualRequest, projectId);
@@ -809,16 +817,22 @@ export default function PeriodPlanningPanel({
       }, projectId);
       setManualReview(result.review);
       setManualDialogOpen(false);
+      const savedPlanAddress = {
+        versionId: result.item.id,
+        scopeKind: result.item.scopeKind,
+        scopeKey: result.item.scopeKey,
+      } satisfies PmPlanUpdatedDetail;
+      setManualPlanReceipt({
+        ...savedPlanAddress,
+        name: result.item.name,
+        periodLabel: result.review.range.label,
+      });
       setNoticeMessage(
         result.replayed
           ? `Ручной план «${result.item.name}» уже был зафиксирован.`
           : `Ручной план «${result.item.name}» зафиксирован как корректная неизменяемая версия.`,
       );
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("gantt-bb:pm-plan-updated", {
-          detail: { versionId: result.item.id, scopeKind: result.item.scopeKind, scopeKey: result.item.scopeKey },
-        }));
-      }
+      dispatchPmPlanUpdated(savedPlanAddress);
     } catch (error) {
       setManualError(error instanceof Error ? error.message : "Не удалось зафиксировать ручной план.");
     } finally {
@@ -1067,6 +1081,30 @@ export default function PeriodPlanningPanel({
           tone={errorMessage ? "danger" : "success"}
           testId="period-planning-message"
         />
+      )}
+
+      {manualPlanReceipt && (
+        <section
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-[10px] text-green-900"
+          data-testid="manual-pm-plan-receipt"
+          aria-label="Сохранённая версия ручного плана"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">Ручной план сохранён</div>
+            <div className="mt-0.5 break-words">
+              <span className="font-semibold">{manualPlanReceipt.name}</span>
+              <span className="text-green-900/70"> · {manualPlanReceipt.periodLabel} · </span>
+              <span className="rounded border border-green-300 bg-white px-1.5 py-0.5 font-semibold">Корректная</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => dispatchPmPlanUpdated(manualPlanReceipt)}
+            className="rounded border border-green-400 bg-white px-2.5 py-1.5 font-semibold hover:bg-green-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800"
+          >
+            Показать сохранённую версию
+          </button>
+        </section>
       )}
 
       <div className="bb-panel" data-planning-section="period">

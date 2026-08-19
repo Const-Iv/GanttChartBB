@@ -1975,8 +1975,11 @@ test("PR smoke: administrative workload persists without Gantt tasks and stays u
     await expect(catalog).toBeVisible();
     await expect(resourceCard).toBeVisible();
     await resourceCard.getByLabel("Режим административной нормы QA R.").selectOption("detailed");
-    await resourceCard.getByLabel("Daily QA R.").fill("1");
-    await resourceCard.getByLabel("Weekly QA R.").fill("2");
+    await expect(resourceCard.getByText("Daily, мин/раб. день", { exact: true })).toBeVisible();
+    await expect(resourceCard.getByText("Weekly, мин/нед.", { exact: true })).toBeVisible();
+    await expect(resourceCard.getByText("Прочая, ч/нед.", { exact: true })).toBeVisible();
+    await resourceCard.getByLabel("Daily, минут в рабочий день QA R.").fill("60");
+    await resourceCard.getByLabel("Weekly, минут в неделю QA R.").fill("120");
     await resourceCard.getByLabel("Прочая админка QA R.").fill("3");
     await resourceCard.getByRole("button", { name: "Сохранить норму", exact: true }).click();
     await expect(resourceCard.getByRole("status")).toContainText("сохранена: 10 ч/нед.");
@@ -2007,8 +2010,21 @@ test("PR smoke: administrative workload persists without Gantt tasks and stays u
     await page.getByRole("button", { name: "Админка", exact: true }).click();
     const reloadedCard = page.getByTestId("administrative-workload-resource-qa-resource-1");
     await expect(reloadedCard.getByLabel("Режим административной нормы QA R.")).toHaveValue("detailed");
-    await expect(reloadedCard.getByLabel("Daily QA R.")).toHaveValue("1");
+    await expect(reloadedCard.getByLabel("Daily, минут в рабочий день QA R.")).toHaveValue("60");
+    await expect(reloadedCard.getByLabel("Weekly, минут в неделю QA R.")).toHaveValue("120");
     await expect(reloadedCard.getByText("История норм (1)")).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await reloadedCard.getByLabel("Daily, минут в рабочий день QA R.").scrollIntoViewIfNeeded();
+    await expect(reloadedCard.getByText("Daily, мин/раб. день", { exact: true })).toBeVisible();
+    await expect(reloadedCard.getByText("Weekly, мин/нед.", { exact: true })).toBeVisible();
+    await expect(reloadedCard.getByText("Прочая, ч/нед.", { exact: true })).toBeVisible();
+    await expect.poll(async () => page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }))).toEqual({ viewport: 390, content: 390 });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.getByTestId("project-tab-analytics").click();
     const analytics = page.getByTestId("administrative-workload-analytics");

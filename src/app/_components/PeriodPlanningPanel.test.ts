@@ -147,4 +147,17 @@ describe("PeriodPlanningPanel availability layout", () => {
     expect(markup).not.toContain("Устаревший цикл");
     expect(markup).not.toContain("31.03.2026-27.04.2026");
   });
+
+  it("shows an addressable receipt and publishes the exact saved version scope", () => {
+    const source = readFileSync(path.resolve(process.cwd(), "src/app/_components/PeriodPlanningPanel.tsx"), "utf8");
+
+    expect(source).toContain('data-testid="manual-pm-plan-receipt"');
+    expect(source).toContain("Ручной план сохранён");
+    expect(source).toContain("Показать сохранённую версию");
+    expect(source).toContain("dispatchPmPlanUpdated(savedPlanAddress)");
+    expect(source).toContain("versionId: result.item.id");
+    expect(source).toContain("scopeKind: result.item.scopeKind");
+    expect(source).toContain("scopeKey: result.item.scopeKey");
+    expect(source).toMatch(/setNoticeMessage\(null\);\s+setManualPlanReceipt\(null\);\s+setManualError\(null\);/);
+  });
 });

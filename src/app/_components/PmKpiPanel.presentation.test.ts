@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { formatPmKpiReportingPeriodLabel } from "@/app/_components/PmKpiPanel";
+import {
+  formatPmKpiReportingPeriodLabel,
+  resolveInitialPmKpiScope,
+} from "@/app/_components/PmKpiPanel";
 import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 describe("PmKpiPanel presentation", () => {
@@ -43,5 +46,46 @@ describe("PmKpiPanel presentation", () => {
     expect(source).toContain("formatPmKpiReportingPeriodLabel(period)");
     expect(source).toContain("Даты «с» и «по» включены.");
     expect(source).toContain('data-testid="pm-kpi-custom-range"');
+  });
+
+  it("opens the canonical week containing today and falls back to the project", () => {
+    const weeks = [
+      {
+        id: "week-current",
+        kind: "week" as const,
+        label: "Текущая неделя",
+        startDate: parseProjectDateKey("2026-08-19"),
+        endDate: parseProjectDateKey("2026-08-25"),
+        order: 2,
+      },
+      {
+        id: "week-next",
+        kind: "week" as const,
+        label: "Следующая неделя",
+        startDate: parseProjectDateKey("2026-08-26"),
+        endDate: parseProjectDateKey("2026-09-01"),
+        order: 3,
+      },
+    ];
+
+    expect(resolveInitialPmKpiScope(weeks, parseProjectDateKey("2026-08-19"))).toEqual({
+      scopeKind: "week",
+      scopeKey: "week-current",
+    });
+    expect(resolveInitialPmKpiScope(weeks, parseProjectDateKey("2026-08-25"))).toEqual({
+      scopeKind: "week",
+      scopeKey: "week-current",
+    });
+    expect(resolveInitialPmKpiScope(weeks, parseProjectDateKey("2026-08-18"))).toEqual({
+      scopeKind: "project",
+      scopeKey: "project",
+    });
+  });
+
+  it("initializes the selected scope once so later user choices are not overwritten", () => {
+    const source = readFileSync(path.resolve(process.cwd(), "src/app/_components/PmKpiPanel.tsx"), "utf8");
+
+    expect(source).toContain("const [initialScope] = useState(() => resolveInitialPmKpiScope(reportingPeriods))");
+    expect(source).not.toMatch(/useEffect\(\(\) => \{[\s\S]*resolveInitialPmKpiScope/);
   });
 });

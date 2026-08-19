@@ -21,6 +21,7 @@ const {
   buildPmPlanManifest,
   buildPlannedCostBreakdown,
   isCountableTask,
+  isTaskComplete,
 } = require("../pmKpi");
 const { formatProjectDateKey } = require("../lib/projectTimeZone");
 const {
@@ -35,9 +36,6 @@ const normalizeDate = (value) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 };
-
-const isTaskComplete = (task) =>
-  task?.status === "done" || (Number.isFinite(Number(task?.progress)) && Number(task.progress) >= 99.95);
 
 const getReportingRangeTimestampBounds = (rangeStart, rangeEnd) => {
   const start = normalizeReportingDate(rangeStart);
@@ -427,6 +425,10 @@ router.get("/:id/breakdown", (req, res) => {
       scopeKey: item.scopeKey,
       rangeStart: item.rangeStart,
       rangeEnd: item.rangeEnd,
+      includedTaskIds: Array.isArray(item.manifest?.tasks)
+        ? item.manifest.tasks.map((task) => String(task.id))
+        : null,
+      progressDeltaOverride: item.manifest?.manualCapture?.summary?.plannedProgressPercent,
     });
     res.json({
       item: {
