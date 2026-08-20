@@ -266,6 +266,9 @@ export const buildAdministrativeWorkloadAnalytics = ({
 
   const norms = snapshot.administrativeWorkloadNorms ?? [];
   const facts = snapshot.administrativeWorkloadFacts ?? [];
+  if (norms.length === 0 && facts.length === 0) {
+    return { ...createEmptyTotals(), resources: [] };
+  }
   const rates = createRateResolver(snapshot.resources, snapshot.resourceRates ?? []);
   const rows = new Map<string, AdministrativeAnalyticsResourceRow>();
   snapshot.resources.forEach((resource) => {
