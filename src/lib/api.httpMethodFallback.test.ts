@@ -366,10 +366,190 @@ describe("api method fallback", () => {
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(rawText);
     expect(fetchMock.mock.calls[0]?.[1]?.credentials).toBe("include");
     expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("x-workspace-import-mode")).toBe("preflight");
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("content-encoding")).toBeNull();
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(rawText);
     expect(fetchMock.mock.calls[1]?.[1]?.credentials).toBe("include");
     const applyHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(applyHeaders.get("x-workspace-import-mode")).toBe("apply");
     expect(applyHeaders.get("x-workspace-source-sha256")).toBe("a".repeat(64));
+    expect(applyHeaders.get("content-encoding")).toBeNull();
+  });
+
+  it("compresses large workspace requests with browser-native gzip", async () => {
+    const rawText = JSON.stringify({
+      version: 2,
+      state: {
+        projectName: "Large import",
+        oversizedFixture: "x".repeat(600 * 1024),
+      },
+    });
+    const manifest = {
+      version: 2,
+      projectName: "Large import",
+      taskCount: 0,
+      groupCount: 0,
+      resourceCount: 0,
+      assignmentCount: 0,
+      scenarioCount: 0,
+      planBaselineCount: 0,
+      periodPlanVersionCount: 0,
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        sourceHash: "b".repeat(64),
+        sizeBytes: rawText.length,
+        manifest,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        sourceHash: "b".repeat(64),
+        sizeBytes: rawText.length,
+        manifest,
+      }));
+
+    const result = await preflightProjectWorkspaceText(rawText, "project-large-import");
+    const applied = await applyPreflightedProjectWorkspaceText(
+      rawText,
+      "b".repeat(64),
+      "project-large-import",
+    );
+
+    expect(result.ok).toBe(true);
+    expect(applied.ok).toBe(true);
+    for (const [index, expectedMode] of ["preflight", "apply"].entries()) {
+      const request = fetchMock.mock.calls[index]?.[1];
+      const headers = new Headers(request?.headers);
+      expect(headers.get("x-workspace-import-mode")).toBe(expectedMode);
+      expect(headers.get("content-encoding")).toBe("gzip");
+      expect(request?.body).toBeInstanceOf(ArrayBuffer);
+      const compressedBody = request?.body as ArrayBuffer;
+      expect(compressedBody.byteLength).toBeLessThan(new TextEncoder().encode(rawText).byteLength);
+      const decompressedText = await new Response(
+        new Blob([compressedBody]).stream().pipeThrough(new DecompressionStream("gzip")),
+      ).text();
+      expect(decompressedText).toBe(rawText);
+    }
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("x-workspace-source-sha256"))
+      .toBe("b".repeat(64));
+  });
+
+  it("keeps the raw workspace contract when CompressionStream is unavailable", async () => {
+    const rawText = JSON.stringify({
+      version: 2,
+      state: {
+        projectName: "Raw fallback",
+        oversizedFixture: "x".repeat(600 * 1024),
+      },
+    });
+    vi.stubGlobal("CompressionStream", undefined);
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      ok: true,
+      sourceHash: "c".repeat(64),
+      sizeBytes: rawText.length,
+      manifest: {
+        version: 2,
+        projectName: "Raw fallback",
+        taskCount: 0,
+        groupCount: 0,
+        resourceCount: 0,
+        assignmentCount: 0,
+        scenarioCount: 0,
+        planBaselineCount: 0,
+        periodPlanVersionCount: 0,
+      },
+    }));
+
+    const result = await preflightProjectWorkspaceText(rawText, "project-raw-fallback");
+
+    expect(result.ok).toBe(true);
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(request?.body).toBe(rawText);
+    expect(new Headers(request?.headers).get("content-encoding")).toBeNull();
+  });
+
+  it("keeps the raw workspace contract when gzip is not smaller", async () => {
+    const rawText = JSON.stringify({
+      version: 2,
+      state: {
+        projectName: "Expanded gzip fallback",
+        oversizedFixture: "x".repeat(600 * 1024),
+      },
+    });
+    class ExpandingCompressionStream {
+      readable: ReadableStream<Uint8Array>;
+      writable: WritableStream<Uint8Array>;
+
+      constructor() {
+        const transform = new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            controller.enqueue(chunk);
+            controller.enqueue(chunk);
+          },
+        });
+        this.readable = transform.readable;
+        this.writable = transform.writable;
+      }
+    }
+    vi.stubGlobal("CompressionStream", ExpandingCompressionStream);
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      ok: true,
+      sourceHash: "d".repeat(64),
+      sizeBytes: rawText.length,
+      manifest: {
+        version: 2,
+        projectName: "Expanded gzip fallback",
+        taskCount: 0,
+        groupCount: 0,
+        resourceCount: 0,
+        assignmentCount: 0,
+        scenarioCount: 0,
+        planBaselineCount: 0,
+        periodPlanVersionCount: 0,
+      },
+    }));
+
+    const result = await preflightProjectWorkspaceText(rawText, "project-expanded-gzip-fallback");
+
+    expect(result.ok).toBe(true);
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(request?.body).toBe(rawText);
+    expect(new Headers(request?.headers).get("content-encoding")).toBeNull();
+  });
+
+  it("keeps the raw workspace contract when gzip preparation throws", async () => {
+    const rawText = JSON.stringify({
+      version: 2,
+      state: {
+        projectName: "Failed gzip fallback",
+        oversizedFixture: "x".repeat(600 * 1024),
+      },
+    });
+    vi.stubGlobal("CompressionStream", function FailingCompressionStream() {
+      throw new Error("compression unavailable");
+    });
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      ok: true,
+      sourceHash: "e".repeat(64),
+      sizeBytes: rawText.length,
+      manifest: {
+        version: 2,
+        projectName: "Failed gzip fallback",
+        taskCount: 0,
+        groupCount: 0,
+        resourceCount: 0,
+        assignmentCount: 0,
+        scenarioCount: 0,
+        planBaselineCount: 0,
+        periodPlanVersionCount: 0,
+      },
+    }));
+
+    const result = await preflightProjectWorkspaceText(rawText, "project-failed-gzip-fallback");
+
+    expect(result.ok).toBe(true);
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(request?.body).toBe(rawText);
+    expect(new Headers(request?.headers).get("content-encoding")).toBeNull();
   });
 });

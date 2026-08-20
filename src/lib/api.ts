@@ -2270,6 +2270,36 @@ export const restoreProjectWorkspace = async (
   }
 };
 
+const WORKSPACE_IMPORT_GZIP_THRESHOLD_BYTES = 512 * 1024;
+
+const prepareWorkspaceImportRequestBody = async (text: string): Promise<{
+  body: BodyInit;
+  contentEncoding: "gzip" | null;
+}> => {
+  const sourceBody = new Blob([text], { type: "application/json" });
+  if (
+    sourceBody.size < WORKSPACE_IMPORT_GZIP_THRESHOLD_BYTES ||
+    typeof CompressionStream === "undefined"
+  ) {
+    return { body: text, contentEncoding: null };
+  }
+
+  try {
+    const compressedStream = sourceBody.stream().pipeThrough(new CompressionStream("gzip"));
+    const compressedBody = await new Response(compressedStream).arrayBuffer();
+    if (compressedBody.byteLength >= sourceBody.size) {
+      return { body: text, contentEncoding: null };
+    }
+    return {
+      body: compressedBody,
+      contentEncoding: "gzip",
+    };
+  } catch (error) {
+    console.warn("Не удалось сжать workspace import; используется исходный JSON.", error);
+    return { body: text, contentEncoding: null };
+  }
+};
+
 const requestProjectWorkspaceImport = async ({
   text,
   mode,
@@ -2285,15 +2315,17 @@ const requestProjectWorkspaceImport = async ({
     ? "Не удалось проверить файл workspace."
     : "Не удалось импортировать workspace.";
   try {
+    const requestBody = await prepareWorkspaceImportRequestBody(text);
     const headers = new Headers({
       "Content-Type": "application/json",
       "X-Workspace-Import-Mode": mode,
     });
     if (sourceHash) headers.set("X-Workspace-Source-Sha256", sourceHash);
+    if (requestBody.contentEncoding) headers.set("Content-Encoding", requestBody.contentEncoding);
     const response = await fetchWithSession(buildProjectUrl("/api/workspace-import", projectId), {
       method: "POST",
       headers,
-      body: text,
+      body: requestBody.body,
     });
     if (!response.ok) {
       return { ok: false, error: await readApiErrorMessage(response, fallbackMessage) };

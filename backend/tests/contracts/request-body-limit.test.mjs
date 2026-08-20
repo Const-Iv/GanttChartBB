@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const require = createRequire(import.meta.url);
 
@@ -165,5 +166,134 @@ describe("API request body limits", () => {
     assert.equal(applyBody.mode, "apply");
     assert.equal(applyBody.sourceHash, expectedHash);
     assert.equal(restored.state.projectName, "Large workspace");
+  });
+
+  it("preflights and applies gzip workspace bytes using the decompressed source hash", async () => {
+    const rawText = JSON.stringify({
+      version: 2,
+      state: {
+        projectName: "Compressed import",
+        projectStartDate: "2026-07-01T00:00:00.000Z",
+        tasksData: [],
+        groups: [],
+        roles: [],
+        taskTypes: [],
+        workNorms: [],
+        epicTemplates: [],
+        resources: [],
+        resourceRates: [],
+        resourceLoads: [],
+        resourcePayments: [],
+        serviceExpenses: [],
+        assignments: [],
+        resourceCalendars: [],
+        reportingPeriods: [],
+        weeklyProfile: null,
+        weeklyReportHistory: [],
+        weeklyReportLineConfig: [],
+        oversizedFixture: "x".repeat(2 * 1024 * 1024),
+      },
+      viewState: null,
+      scenarios: [],
+      planBaselines: [],
+      periodPlanVersions: [],
+    });
+    const compressedBody = zlib.gzipSync(rawText);
+    const expectedHash = crypto.createHash("sha256").update(rawText).digest("hex");
+    const stateBefore = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+
+    const preflightResponse = await fetch(`${baseUrl}/gant/api/workspace-import?projectId=qa-large-workspace`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+        "X-Workspace-Import-Mode": "preflight",
+      },
+      body: compressedBody,
+    });
+    const preflightBody = await preflightResponse.json();
+    const stateAfterPreflight = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+
+    assert.equal(preflightResponse.status, 200);
+    assert.equal(preflightBody.mode, "preflight");
+    assert.equal(preflightBody.sourceHash, expectedHash);
+    assert.equal(preflightBody.sizeBytes, Buffer.byteLength(rawText));
+    assert.equal(preflightBody.manifest.projectName, "Compressed import");
+    assert.equal(preflightBody.manifest.taskCount, 0);
+    assert.deepEqual(stateAfterPreflight.revision, stateBefore.revision);
+
+    const applyResponse = await fetch(`${baseUrl}/api/workspace-import?projectId=qa-large-workspace`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+        "X-Workspace-Import-Mode": "apply",
+        "X-Workspace-Source-Sha256": expectedHash,
+      },
+      body: compressedBody,
+    });
+    const applyBody = await applyResponse.json();
+    const stateAfterApply = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+
+    assert.equal(applyResponse.status, 200);
+    assert.equal(applyBody.mode, "apply");
+    assert.equal(applyBody.sourceHash, expectedHash);
+    assert.equal(applyBody.manifest.projectName, "Compressed import");
+    assert.equal(stateAfterApply.state.projectStartDate, "2026-07-01T00:00:00.000Z");
+    assert.ok(stateAfterApply.revision.projectRevision > stateBefore.revision.projectRevision);
+  });
+
+  it("rejects a corrupt gzip workspace without writing", async () => {
+    const stateBefore = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+    const invalidBodies = [
+      {
+        route: "/api/workspace-import",
+        body: Buffer.from("not-a-gzip-workspace"),
+      },
+      {
+        route: "/gant/api/workspace-import",
+        body: zlib.gzipSync('{"version":2}').subarray(0, -8),
+      },
+    ];
+
+    for (const fixture of invalidBodies) {
+      const response = await fetch(`${baseUrl}${fixture.route}?projectId=qa-large-workspace`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Encoding": "gzip",
+          "X-Workspace-Import-Mode": "preflight",
+        },
+        body: fixture.body,
+      });
+      const body = await response.json();
+
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get("content-type"), /^application\/json/u);
+      assert.deepEqual(body, { error: "Workspace import body could not be decoded." });
+    }
+    const stateAfter = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+
+    assert.deepEqual(stateAfter.revision, stateBefore.revision);
+  });
+
+  it("rejects malformed raw workspace JSON without writing", async () => {
+    const stateBefore = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+
+    const response = await fetch(`${baseUrl}/api/workspace-import?projectId=qa-large-workspace`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Workspace-Import-Mode": "preflight",
+      },
+      body: '{"version":',
+    });
+    const body = await response.json();
+    const stateAfter = await (await fetch(`${baseUrl}/api/state?projectId=qa-large-workspace`)).json();
+
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get("content-type"), /^application\/json/u);
+    assert.deepEqual(body, { error: "Workspace import is not valid JSON." });
+    assert.deepEqual(stateAfter.revision, stateBefore.revision);
   });
 });
