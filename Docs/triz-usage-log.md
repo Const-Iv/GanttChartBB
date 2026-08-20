@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-20 13:11:06 — TRIZ_TRIGGER
+- Task ID: 20260820-130723-023f
+- Branch: codex/20260820-130723-023f-workspace-import-continue-bug
+- Title: workspace import continue bug
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["workspace","import","continue"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"workspace"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"workspace"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"}]}}
+
+## 2026-08-20 13:32:43 — TRIZ_TRIGGER
+- Task ID: 20260820-130723-023f
+- Branch: codex/20260820-130723-023f-workspace-import-continue-bug
+- Title: workspace import continue bug
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["workspace","import","continue","trizusagelog","contracts","requestbodylimittest","tsconfig"],"matches":[{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"contracts"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"workspace"}]}}
+
 ## 2026-08-20 12:10:59 — TRIZ_APPLIED
 - Task ID: 20260820-120055-70d1
 - Branch: codex/20260820-120055-70d1-finish-browser-oracle-artifacts

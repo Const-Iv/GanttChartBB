@@ -36003,4 +36003,131 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-20 12:13:04
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+- autocommit_applied: true
+- autocommit_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260820-120055-70d1 -->
+
+## Task 20260820-130723-023f — workspace import continue bug
+<!-- TASK:20260820-130723-023f -->
+- Task ID: `20260820-130723-023f`
+- Title: workspace import continue bug
+- Branch: `codex/20260820-130723-023f-workspace-import-continue-bug`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260820-130723-023f/gantt-bb-workspace-import-continue-bug`
+- Created At: 2026-08-20 13:07:24
+- Base Ref: `origin/main`
+- Start SHA: `05763e49214bd2fe07867745555a0b846ea6d3e6`
+
+### START — 2026-08-20 13:07:24
+- task_id: 20260820-130723-023f
+- title: workspace import continue bug
+- branch: codex/20260820-130723-023f-workspace-import-continue-bug
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260820-130723-023f/gantt-bb-workspace-import-continue-bug
+- base_ref: origin/main
+- start_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+- seed_message_preview: Новый баг: файл workspace Х13-19.08 mini MBA Uzbekistan 2026.08.20 11-18-13.json проходит проверку (378 задач, 2.2 МБ), но после модального подтверждения проект не загружается. Вос...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-20 13:11:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-20 13:11:06
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["workspace","import","continue"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"workspace"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"workspace"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"import"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-08-20 13:11:06
+- status: PASS
+- head_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+- qa_last_pass_at: 2026-08-20 13:11:06
+
+### PREVIEW_READY — 2026-08-20 13:11:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 90178
+- frontend_url: http://127.0.0.1:3108/gant
+- backend_url: http://127.0.0.1:4108/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260820-130723-023f-workspace-import-continue-bug-dev-all.log
+- prepared_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+
+### QA_ATTEMPT #2 — 2026-08-20 13:25:48
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-20 13:32:43
+- status: required
+- reasons: cross_module_conflict
+- changed_files: Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/request-body-limit.test.mjs, tsconfig.json
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["workspace","import","continue","trizusagelog","contracts","requestbodylimittest","tsconfig"],"matches":[{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"contracts"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"workspace"}]}}
+
+### QA_ATTEMPT #3 — 2026-08-20 13:37:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-20 13:46:10
+- status: PASS
+- head_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+- qa_last_pass_at: 2026-08-20 13:46:10
+
+### PREVIEW_READY — 2026-08-20 13:46:10
+- source: qa_cycle
+- status: RUNNING
+- pid: 29928
+- frontend_url: http://127.0.0.1:3108/gant
+- backend_url: http://127.0.0.1:4108/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260820-130723-023f-workspace-import-continue-bug-dev-all.log
+- prepared_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+
+### QA_REUSE — 2026-08-20 17:02:59
+- status: PASS
+- head_sha: 05763e49214bd2fe07867745555a0b846ea6d3e6
+- snapshot_digest: 44542044b2651a72e23a25a92bc69f43f3ba41b3093ab3784f6c13aa71f289e5
+- qa_last_pass_at: 2026-08-20 13:46:10
+
+### COMMIT_PUSH — 2026-08-20 17:03:02
+- qa_status: PASS
+- commit_sha: 987c3680ff649c89cbfdf68331d9396633587ca6
+- commit_message: Ver. 6.70 fix: workspace import continue bug | билд прошел
+- changed_files: backend/src/db.js, backend/tests/contracts/request-body-limit.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-20 17:03:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260820-130723-023f-workspace-import-continue-bug
+- merge_commit_sha: 07b04d26994ba8327132cf17fbe789d135f8010f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260820-130723-023f -->
