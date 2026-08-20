@@ -35906,4 +35906,101 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-20 11:45:34
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 345f47eb126ceba62ed368390d6d21e6963a5ec9
+- autocommit_applied: true
+- autocommit_sha: 345f47eb126ceba62ed368390d6d21e6963a5ec9
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260820-100023-596f -->
+
+## Task 20260820-120055-70d1 — finish browser oracle artifacts
+<!-- TASK:20260820-120055-70d1 -->
+- Task ID: `20260820-120055-70d1`
+- Title: finish browser oracle artifacts
+- Branch: `codex/20260820-120055-70d1-finish-browser-oracle-artifacts`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260820-120055-70d1/gantt-bb-finish-browser-oracle-artifacts`
+- Created At: 2026-08-20 12:00:55
+- Base Ref: `origin/main`
+- Start SHA: `345f47eb126ceba62ed368390d6d21e6963a5ec9`
+
+### START — 2026-08-20 12:00:55
+- task_id: 20260820-120055-70d1
+- title: finish browser oracle artifacts
+- branch: codex/20260820-120055-70d1-finish-browser-oracle-artifacts
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260820-120055-70d1/gantt-bb-finish-browser-oracle-artifacts
+- base_ref: origin/main
+- start_sha: 345f47eb126ceba62ed368390d6d21e6963a5ec9
+- seed_message_preview: Системно исправить worktree-finish: штатно классифицировать .agent-optimization/outputs как exact disposable task runtime output, добавить regression tests и обновить Codex-primary...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-20 12:05:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-20 12:05:46
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agent-optimization/README.md, .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/finish-profile.json, .memory-bank/qa-playbook.md, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["finish","browser","oracle","artifacts","readme","evalspecs","worktreefinishsafety","finishprofile","qaplaybook","worktreefinishcoreintegrationtest","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"browser"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"browser"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"finish"}]}}
+
+### QA_CHECKPOINT — 2026-08-20 12:05:46
+- status: PASS
+- head_sha: 345f47eb126ceba62ed368390d6d21e6963a5ec9
+- qa_last_pass_at: 2026-08-20 12:05:46
+
+### PREVIEW_READY — 2026-08-20 12:05:47
+- source: qa_cycle
+- status: RUNNING
+- pid: 28600
+- frontend_url: http://127.0.0.1:3425/gant
+- backend_url: http://127.0.0.1:4425/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260820-120055-70d1-finish-browser-oracle-artifacts-dev-all.log
+- prepared_sha: 345f47eb126ceba62ed368390d6d21e6963a5ec9
+
+### TRIZ_APPLIED — 2026-08-20 12:10:59
+- status: applied
+- reasons: historical_recurrence
+- summary: Применены принципы локального качества и предварительного действия: producer и finish связаны одним exact disposable root .agent-optimization/outputs; постоянный backup и расширение generated allowlist исключены; реальный finish-profile и двух-root cleanup защищены contract и integration tests.
+
+### QA_ATTEMPT #2 — 2026-08-20 12:12:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-20 12:12:04
+- qa_status: PASS
+- commit_sha: a599e74393b4a826e75f24342bec530611b05ccf
+- commit_message: Ver. 6.68 feat: finish browser oracle artifacts | билд прошел
+- changed_files: .agent-optimization/README.md, .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/finish-profile.json, .memory-bank/qa-playbook.md, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-20 12:12:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260820-120055-70d1-finish-browser-oracle-artifacts
+- merge_commit_sha: fdbe69acbf70f439de781a09181e1982f83e6c53
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260820-120055-70d1 -->

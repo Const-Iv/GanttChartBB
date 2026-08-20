@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-20 12:10:59 — TRIZ_APPLIED
+- Task ID: 20260820-120055-70d1
+- Branch: codex/20260820-120055-70d1-finish-browser-oracle-artifacts
+- Title: finish browser oracle artifacts
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены принципы локального качества и предварительного действия: producer и finish связаны одним exact disposable root .agent-optimization/outputs; постоянный backup и расширение generated allowlist исключены; реальный finish-profile и двух-root cleanup защищены contract и integration tests.
+- Details: {"applied_at":"2026-08-20 12:10:59"}
+
+## 2026-08-20 12:05:46 — TRIZ_TRIGGER
+- Task ID: 20260820-120055-70d1
+- Branch: codex/20260820-120055-70d1-finish-browser-oracle-artifacts
+- Title: finish browser oracle artifacts
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["finish","browser","oracle","artifacts","readme","evalspecs","worktreefinishsafety","finishprofile","qaplaybook","worktreefinishcoreintegrationtest","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"browser"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"browser"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"finish"}]}}
+
 ## 2026-08-20 11:43:30 — TRIZ_APPLIED
 - Task ID: 20260820-100023-596f
 - Branch: codex/20260820-100023-596f-dates-bug
