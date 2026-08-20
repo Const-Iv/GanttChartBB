@@ -141,6 +141,32 @@ describe("administrativeWorkload", () => {
     expect(analytics.resources[0]?.categories.other.plannedHours).toBe(4);
   });
 
+  it("returns empty analytics when resources exist but admin norms and facts are absent", () => {
+    const snapshot = createSnapshot();
+    snapshot.administrativeWorkloadNorms = [];
+    snapshot.administrativeWorkloadFacts = [];
+    snapshot.resourceRates = [{
+      id: "rate-1",
+      resourceId: "res-1",
+      effectiveDate: date("2026-08-01"),
+      hourlyRate: 2000,
+    }];
+
+    expect(buildAdministrativeWorkloadAnalytics({
+      snapshot,
+      startDate: date("2026-08-03"),
+      endDate: date("2026-08-07"),
+    })).toEqual({
+      plannedHours: 0,
+      actualHours: 0,
+      varianceHours: 0,
+      plannedCost: 0,
+      actualCost: 0,
+      varianceCost: 0,
+      resources: [],
+    });
+  });
+
   it("merges facts idempotently by Time Doctor source row", () => {
     const id = buildAdministrativeFactId("res-1", "2026-08-03", "daily");
     const incoming = {
