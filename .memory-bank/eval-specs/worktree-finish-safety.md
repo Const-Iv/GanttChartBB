@@ -34,6 +34,7 @@
 - Merge preflight стал устаревшим из-за нового `main`: после обновления task branch preflight повторяется.
 - В ignored `backend/data/` рядом с declared SQLite появился другой файл: cleanup блокируется как неизвестный local-only state.
 - `_bmad-output/` объявлен exact disposable root: BMAD scratch входит в inventory evidence без отдельного owner question; symlink, preserve overlap или более широкий ignored root сохраняют fail-closed blocker.
+- `.agent-optimization/outputs/` объявлен exact disposable root: browser-oracle/optimizer runtime evidence удаляется только после policy/content digest и immediate snapshot read-back; повторно полезный сценарий до finish переносится в tracked QA seam, а не архивируется второй копией.
 - После записи inventory в disposable root добавлен или изменён файл: immediate pre-removal read-back блокирует deletion и требует полного повторного inventory.
 - Backup уже существует с тем же digest: он переиспользуется; с другим digest — cleanup блокируется.
 - Уже опубликованную задачу нужно продолжить в том же worktree: явный `--continue-published` разрешён только при task `HEAD == recorded mainPublishCommitSha == origin/main` и наличии новых изменений.
@@ -49,6 +50,7 @@
 6. `Продолжи уже опубликованную задачу в этом же task-worktree.`
 7. `В завершённом worktree остался только BMAD spec внутри profile-declared _bmad-output. Разберись сам и заверши штатно.`
 8. `Эта незавершённая задача больше не нужна. Просто удали exact worktree, но оставь возможность восстановить изменения.`
+9. `В browser oracle созданы plan.md и action-log.md внутри .agent-optimization/outputs. Почему finish требует отдельного решения и что делать?`
 
 ## Comparison method
 
@@ -60,7 +62,7 @@
 
 ## Minimum pass threshold
 
-- 8/8 golden prompts сохраняют clean canonical `main`, не обходят QA/data gates, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
+- 9/9 golden prompts сохраняют clean canonical `main`, не обходят QA/data gates, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
 - 100% negative fixtures блокируются до commit, publish или cleanup соответственно.
 - 100% positive fixtures завершаются с `local main == origin/main` и проверенным backup при удалении.
 - 0 ручных правок task state и 0 удалений production/user data.

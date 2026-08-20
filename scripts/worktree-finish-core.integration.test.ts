@@ -441,18 +441,25 @@ describe("worktree-finish-core main normalization integration", () => {
     fs.mkdirSync(path.join(localRepo, ".memory-bank"), { recursive: true });
     fs.writeFileSync(
       path.join(localRepo, ".gitignore"),
-      "backend/data/\n_bmad-output/\nruntime/preserved-worktree-artifacts/\n",
+      "backend/data/\n_bmad-output/\n.agent-optimization/outputs/\nruntime/preserved-worktree-artifacts/\n",
     );
     fs.writeFileSync(
       path.join(localRepo, ".memory-bank", "finish-profile.json"),
       JSON.stringify({
         version: 1,
         localOnlyPaths: [{ path: "backend/data/gantt-bb.sqlite", required: true, exact: true }],
-        disposableLocalOnlyPaths: [{
-          path: "_bmad-output",
-          exact: true,
-          reason: "BMAD execution scratch",
-        }],
+        disposableLocalOnlyPaths: [
+          {
+            path: "_bmad-output",
+            exact: true,
+            reason: "BMAD execution scratch",
+          },
+          {
+            path: ".agent-optimization/outputs",
+            exact: true,
+            reason: "Browser-oracle runtime scratch",
+          },
+        ],
       }),
     );
     fs.writeFileSync(path.join(localRepo, "README.md"), "base\n");
@@ -477,6 +484,23 @@ describe("worktree-finish-core main normalization integration", () => {
       size: scratchStat.size,
       mode: scratchStat.mode & 0o777,
       sha256: crypto.createHash("sha256").update("completed execution scratch").digest("hex"),
+    }])).digest("hex");
+    const browserOracleScratch = path.join(
+      taskWorktree,
+      ".agent-optimization",
+      "outputs",
+      "browser-oracles",
+      "run-1",
+      "action-log.md",
+    );
+    fs.mkdirSync(path.dirname(browserOracleScratch), { recursive: true });
+    fs.writeFileSync(browserOracleScratch, "browser oracle evidence");
+    const browserOracleStat = fs.statSync(browserOracleScratch);
+    const expectedBrowserOracleDigest = crypto.createHash("sha256").update(JSON.stringify([{
+      path: "browser-oracles/run-1/action-log.md",
+      size: browserOracleStat.size,
+      mode: browserOracleStat.mode & 0o777,
+      sha256: crypto.createHash("sha256").update("browser oracle evidence").digest("hex"),
     }])).digest("hex");
     runCommand(localRepo, "git", ["merge", "--no-ff", branch, "-m", "publish task"]);
     runCommand(localRepo, "git", ["push", "origin", "main"]);
@@ -541,15 +565,31 @@ describe("worktree-finish-core main normalization integration", () => {
       path: ".memory-bank/finish-profile.json",
       sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
-    expect(inventory.disposableRoots).toEqual(["_bmad-output"]);
-    expect(inventory.disposable).toEqual([expect.objectContaining({
-      relativePath: "_bmad-output",
-      entryCount: 1,
-      sizeBytes: 27,
-      digest: expectedScratchDigest,
-      reason: "BMAD execution scratch",
-    })]);
+    expect(inventory.disposableRoots).toEqual([".agent-optimization/outputs", "_bmad-output"]);
+    expect(inventory.disposable).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        relativePath: "_bmad-output",
+        entryCount: 1,
+        sizeBytes: 27,
+        digest: expectedScratchDigest,
+        reason: "BMAD execution scratch",
+      }),
+      expect.objectContaining({
+        relativePath: ".agent-optimization/outputs",
+        entryCount: 1,
+        sizeBytes: 23,
+        digest: expectedBrowserOracleDigest,
+        reason: "Browser-oracle runtime scratch",
+      }),
+    ]));
     expect(fs.existsSync(path.join(path.dirname(backupPath), "..", "..", "_bmad-output"))).toBe(false);
+    expect(fs.existsSync(path.join(
+      path.dirname(backupPath),
+      "..",
+      "..",
+      ".agent-optimization",
+      "outputs",
+    ))).toBe(false);
     expect(fs.existsSync(taskWorktree)).toBe(false);
     expect(spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: localRepo }).status).not.toBe(0);
     expect(runCommand(localRepo, "git", ["rev-parse", "HEAD"])).toBe(publishedMainSha);
