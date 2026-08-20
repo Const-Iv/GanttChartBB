@@ -46,6 +46,15 @@ const runCommand = (cwd: string, command: string, args: string[]) => {
 };
 
 describe("worktree-finish-core helpers", () => {
+  it("declares browser-oracle runtime outputs as exact disposable task scratch", () => {
+    const profile = readFinishProfile(process.cwd());
+    expect(profile.disposableDeclarations).toContainEqual(expect.objectContaining({
+      path: ".agent-optimization/outputs",
+      exact: true,
+      reason: expect.stringMatching(/browser|runtime|scratch/i),
+    }));
+  });
+
   it("keeps inherited subprocess failures null-safe", () => {
     expect(formatCommandFailureDetails({ stderr: null, stdout: null })).toBe("unknown error");
     expect(formatCommandFailureDetails({ stderr: "", stdout: "fallback output\n" })).toBe("fallback output");

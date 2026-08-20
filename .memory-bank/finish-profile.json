@@ -16,6 +16,11 @@
       "path": "_bmad-output",
       "exact": true,
       "reason": "BMAD artifacts are worktree-local execution scratch and are not a source of truth."
+    },
+    {
+      "path": ".agent-optimization/outputs",
+      "exact": true,
+      "reason": "Browser-oracle and optimizer outputs are worktree-local runtime scratch; reusable scripts must be promoted to tracked QA seams before finish."
     }
   ]
 }

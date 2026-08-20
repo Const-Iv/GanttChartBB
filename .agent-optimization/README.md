@@ -51,6 +51,7 @@ npm run agent-skills:audit -- --root ~/extra/skills
 - `Trust Cards` показывают, есть ли review-карточки для всех найденных skills; high-attention targets показываются отдельным счетчиком.
 - Перед удалением или отключением skill нужно вручную проверить kept copy, source of truth и наличие repo-local policy/live-ops смысла.
 - Runtime outputs из `.agent-optimization/profile/`, `responses/`, `reports/`, `state/` и `outputs/` остаются ignored.
+- `.agent-optimization/outputs/` является exact disposable task scratch в finish-profile: при подтверждённом cleanup конвейер фиксирует digest/reason/file count, повторно сверяет snapshot и удаляет root вместе с worktree. Повторно полезный browser script нужно до finish перенести в tracked `tests/e2e/*` или существующий QA seam; постоянную вторую копию runtime output не создавать.
 
 ## Skill Trust Cards
 
