@@ -57,9 +57,21 @@ router.post("/", rawWorkspaceJson, (req, res) => {
   }
 });
 
-router.use((error, _req, res, next) => {
+router.use((error, req, res, next) => {
   if (error?.type === "entity.too.large") {
     res.status(413).json({ error: `Workspace import exceeds ${WORKSPACE_IMPORT_LIMIT}.` });
+    return;
+  }
+  const isGzipDecodingError = String(req.headers["content-encoding"] || "").toLowerCase() === "gzip"
+    && Number(error?.status || error?.statusCode) === 400
+    && typeof error?.code === "string"
+    && error.code.startsWith("Z_");
+  if (isGzipDecodingError) {
+    res.status(400).json({ error: "Workspace import body could not be decoded." });
+    return;
+  }
+  if (error?.type === "encoding.unsupported") {
+    res.status(415).json({ error: "Workspace import content encoding is not supported." });
     return;
   }
   next(error);
