@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-20 10:08:07 — TRIZ_APPLIED
+- Task ID: 20260820-094145-665e
+- Branch: codex/20260820-094145-665e-ispravit-qa-nightly-keymetrics-performance
+- Title: Исправить QA Nightly keyMetrics performance
+- Status: applied
+- Reasons: -
+- Summary: Разделение по условию: O(1) для пустых admin inputs, полный алгоритм для non-empty data
+- Details: {"applied_at":"2026-08-20 10:08:07"}
+
+## 2026-08-20 10:09:13 — TRIZ_TRIGGER
+- Task ID: 20260820-094145-665e
+- Branch: codex/20260820-094145-665e-ispravit-qa-nightly-keymetrics-performance
+- Title: Исправить QA Nightly keyMetrics performance
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","keymetrics","performance","codexmemory","trizusagelog","administrativeworkloadtest","administrativeworkload"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"performance"},{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"performance"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"}]}}
+
 ## 2026-08-19 15:07:58 — TRIZ_TRIGGER
 - Task ID: 20260819-140219-2409
 - Branch: codex/20260819-140219-2409-bagi

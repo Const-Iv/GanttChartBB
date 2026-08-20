@@ -116,6 +116,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -124,6 +125,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-20
+  - Context: Scheduled `QA Nightly` упал на Key Metrics large-project performance после подключения административной аналитики к period-report seam.
+  - Root cause pattern: Общий аналитический helper продолжал строить resource rows и обходить каждый день диапазона, хотя оба optional admin input массива отсутствовали и результат был доказанно нулевым.
+  - Prevention rule: Для дорогих shared analytics сначала сохранять валидацию диапазона, затем применять точный O(1) no-input fast path; не заменять его benchmark-only условием, cache или ослаблением performance gate.
+  - Verification check: `administrativeWorkload.test.ts` закрепляет exact zero result, а `keyMetrics.performance.test.ts`, `qa:perf:critical`, `qa:nightly` и `qa:agent` проходят при неизменном пороге `<400 ms`.
 
 - 2026-08-18
   - Context: `task:finish:core` падал с `spawnSync git ENOBUFS` при merge forecast конфликтующего `src/app/page.tsx` размером больше стандартного subprocess buffer.
@@ -1196,6 +1203,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1204,6 +1212,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-20
+  - Task: Исправить scheduled `QA Nightly` failure в Key Metrics performance.
+  - Decision: Добавлен ранний возврат из `buildAdministrativeWorkloadAnalytics`, когда нет ни административных норм, ни фактов; non-empty расчёт не изменён.
+  - Impact: Локальная медиана exact 2 592 tasks / 2 426 assignments / 70 periods fixture снизилась с `252,1 ms` до `122,9 ms`; security/performance gates не ослаблялись.
+  - Follow-up: После publish подтвердить исправление новым remote scheduled `QA Nightly` на опубликованном SHA; локальный PASS не подменяет GitHub Actions evidence.
 
 - 2026-08-19
   - Task: Restore the complete authenticated local GanttBB flow, including the personal Time Doctor connector.

@@ -35504,6 +35504,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-19 17:01:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- autocommit_applied: true
+- autocommit_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-19 17:06:27
+- status: passed
+- main_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- local_only_fingerprint: 66423576bfb331af99c64ef3b0ae088cf1384ae7f4f1d086c314e021b2ac6b06
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-19 17:06:27
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260819-140219-2409/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 66423576bfb331af99c64ef3b0ae088cf1384ae7f4f1d086c314e021b2ac6b06
+
+### CLEANUP — 2026-08-19 17:06:36
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: true
+- worktree_direct_path_removal: true
+- worktree_registration_missing: true
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-19 17:06:36
+- qa_attempts: 7
+- qa_final_status: pass
+- commit_sha: 25873fed9cc9d8c46875598d47b57c51069cc83a
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-19 17:06:39
+- status: passed
+- main_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- local_only_fingerprint: 66423576bfb331af99c64ef3b0ae088cf1384ae7f4f1d086c314e021b2ac6b06
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260819-140219-2409 -->
 
 ## Task 20260819-153042-6f9e — логин
@@ -35616,3 +35662,133 @@
 - runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260819-153042-6f9e -->
+
+## Task 20260820-094145-665e — Исправить QA Nightly keyMetrics performance
+<!-- TASK:20260820-094145-665e -->
+- Task ID: `20260820-094145-665e`
+- Title: Исправить QA Nightly keyMetrics performance
+- Branch: `codex/20260820-094145-665e-ispravit-qa-nightly-keymetrics-performance`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260820-094145-665e/gantt-bb-ispravit-qa-nightly-keymetrics-performance`
+- Created At: 2026-08-20 09:41:46
+- Base Ref: `origin/main`
+- Start SHA: `48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2`
+
+### START — 2026-08-20 09:41:46
+- task_id: 20260820-094145-665e
+- title: Исправить QA Nightly keyMetrics performance
+- branch: codex/20260820-094145-665e-ispravit-qa-nightly-keymetrics-performance
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260820-094145-665e/gantt-bb-ispravit-qa-nightly-keymetrics-performance
+- base_ref: origin/main
+- start_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить QA Nightly keyMetrics performance Задача пользователя: Исправить падение последнего завершённого...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-20 10:08:07
+- status: applied
+- reasons: -
+- summary: Разделение по условию: O(1) для пустых admin inputs, полный алгоритм для non-empty data
+
+### TRIZ_TRIGGER — 2026-08-20 10:09:13
+- status: applied
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/triz-usage-log.md, src/lib/administrativeWorkload.test.ts, src/lib/administrativeWorkload.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","nightly","keymetrics","performance","codexmemory","trizusagelog","administrativeworkloadtest","administrativeworkload"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"performance"},{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"performance"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-20 10:09:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_ATTEMPT #2 — 2026-08-20 10:11:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-20 10:11:16
+- qa_status: PASS
+- commit_sha: 99974d6320c51d998a5727325953d9a57c4f15cf
+- commit_message: Ver. 6.63 fix: restore QA Nightly key metrics performance | билд прошел
+- changed_files: src/lib/administrativeWorkload.test.ts, src/lib/administrativeWorkload.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-20 10:11:19
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260820-094145-665e-ispravit-qa-nightly-keymetrics-performance
+- merge_commit_sha: 7129c400b5ce3692214e1e8250d46c00a849406c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260820-094145-665e -->
+
+## Task 20260820-094359-1b01 — Исправить QA Nightly keyMetrics performance
+<!-- TASK:20260820-094359-1b01 -->
+- Task ID: `20260820-094359-1b01`
+- Title: Исправить QA Nightly keyMetrics performance
+- Branch: `codex/20260820-094359-1b01-ispravit-qa-nightly-keymetrics-performance`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260820-094359-1b01/gantt-bb-ispravit-qa-nightly-keymetrics-performance`
+- Created At: 2026-08-20 09:44:00
+- Base Ref: `origin/main`
+- Start SHA: `48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2`
+
+### START — 2026-08-20 09:44:00
+- task_id: 20260820-094359-1b01
+- title: Исправить QA Nightly keyMetrics performance
+- branch: codex/20260820-094359-1b01-ispravit-qa-nightly-keymetrics-performance
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260820-094359-1b01/gantt-bb-ispravit-qa-nightly-keymetrics-performance
+- base_ref: origin/main
+- start_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить QA Nightly keyMetrics performance Задача пользователя: исправить сбой QA Nightly keyMetrics perf...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260820-094359-1b01 -->
+
+## Task 20260820-100023-596f — dates bug
+<!-- TASK:20260820-100023-596f -->
+- Task ID: `20260820-100023-596f`
+- Title: dates bug
+- Branch: `codex/20260820-100023-596f-dates-bug`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260820-100023-596f/gantt-bb-dates-bug`
+- Created At: 2026-08-20 10:00:24
+- Base Ref: `origin/main`
+- Start SHA: `48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2`
+
+### START — 2026-08-20 10:00:24
+- task_id: 20260820-100023-596f
+- title: dates bug
+- branch: codex/20260820-100023-596f-dates-bug
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260820-100023-596f/gantt-bb-dates-bug
+- base_ref: origin/main
+- start_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- seed_message_preview: [$worktree-create]\(/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) dates bug
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260820-100023-596f -->
