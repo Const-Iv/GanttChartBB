@@ -13,7 +13,14 @@ fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
 
-const { createProject, initDb } = require("../../src/db");
+const {
+  applyProjectChanges,
+  createProject,
+  getProjectStateMetadata,
+  initDb,
+  loadProjectState,
+  saveProjectState,
+} = require("../../src/db");
 const { createApp } = require("../../src/index");
 
 let server;
@@ -241,6 +248,121 @@ describe("API request body limits", () => {
     assert.equal(applyBody.manifest.projectName, "Compressed import");
     assert.equal(stateAfterApply.state.projectStartDate, "2026-07-01T00:00:00.000Z");
     assert.ok(stateAfterApply.revision.projectRevision > stateBefore.revision.projectRevision);
+  });
+
+  it("applies a workspace while preserving the target project's reversible import history", async () => {
+    const projectId = "qa-protected-import-history";
+    const existingState = {
+      projectName: "Protected import history",
+      projectStartDate: "2026-06-01T00:00:00.000Z",
+      tasksData: [],
+      groups: [],
+      roles: [],
+      taskTypes: [],
+      workNorms: [],
+      epicTemplates: [],
+      resources: [],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [{
+        id: "payment-existing",
+        resourceId: "resource-existing",
+        date: "2026-06-01T00:00:00.000Z",
+        amount: 10,
+      }],
+      serviceExpenses: [],
+      assignments: [],
+      resourceCalendars: [],
+      reportingPeriods: [],
+      weeklyProfile: null,
+      weeklyReportHistory: [],
+      weeklyReportLineConfig: [],
+      importHistory: [],
+    };
+    saveProjectState(existingState, projectId);
+    applyProjectChanges({
+      write: {
+        changeId: "apply-protected-payment",
+        baseProjectRevision: getProjectStateMetadata(projectId).projectRevision,
+      },
+      project: {
+        name: existingState.projectName,
+        startDate: existingState.projectStartDate,
+      },
+      changes: {
+        resourcePayments: {
+          upsert: [{ ...existingState.resourcePayments[0], amount: 20 }],
+        },
+      },
+      importOperation: {
+        type: "apply",
+        kind: "payment-csv",
+        entry: {
+          id: "protected-payment-import",
+          kind: "payment-csv",
+          importedAt: "2026-06-02T00:00:00.000Z",
+          sourceHash: null,
+          sourceFileName: "payments.csv",
+          previewHours: null,
+          actualHours: null,
+          previewAccruedAmount: null,
+          actualAccruedAmount: null,
+          previewPaidAmount: 20,
+          actualPaidAmount: 20,
+        },
+      },
+    }, projectId);
+    const protectedHistoryBefore = loadProjectState(projectId).importHistory;
+    assert.equal(protectedHistoryBefore[0]?.rollbackAvailable, true);
+
+    const rawText = JSON.stringify({
+      version: 3,
+      state: {
+        ...existingState,
+        projectName: "Imported workspace",
+        projectStartDate: "2026-07-01T00:00:00.000Z",
+        resourcePayments: [],
+        importHistory: [],
+      },
+      viewState: null,
+      scenarios: [],
+      planBaselines: [],
+      periodPlanVersions: [],
+      pmPlanVersions: [],
+      pmPlanCorrectAssignments: [],
+      pmPlanDeletionBackups: [],
+      taskCompletionEvents: [],
+    });
+    const compressedBody = zlib.gzipSync(rawText);
+    const expectedHash = crypto.createHash("sha256").update(rawText).digest("hex");
+
+    const preflightResponse = await fetch(`${baseUrl}/gant/api/workspace-import?projectId=${projectId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+        "X-Workspace-Import-Mode": "preflight",
+      },
+      body: compressedBody,
+    });
+    const applyResponse = await fetch(`${baseUrl}/gant/api/workspace-import?projectId=${projectId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+        "X-Workspace-Import-Mode": "apply",
+        "X-Workspace-Source-Sha256": expectedHash,
+      },
+      body: compressedBody,
+    });
+    const applyBody = await applyResponse.json();
+    const restoredState = loadProjectState(projectId);
+
+    assert.equal(preflightResponse.status, 200);
+    assert.equal(applyResponse.status, 200);
+    assert.equal(applyBody.mode, "apply");
+    assert.equal(restoredState.projectStartDate, "2026-07-01T00:00:00.000Z");
+    assert.deepEqual(restoredState.importHistory, protectedHistoryBefore);
   });
 
   it("rejects a corrupt gzip workspace without writing", async () => {

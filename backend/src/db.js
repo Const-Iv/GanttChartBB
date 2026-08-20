@@ -263,6 +263,56 @@ const parseJsonField = (value, fallback, context = { mode: "optional" }) => {
 const parseCriticalJsonField = (value, fallback, context) =>
   parseJsonField(value, fallback, { ...context, mode: "critical" });
 
+const loadProtectedProjectImportHistory = (resolvedProjectId) => {
+  const hasProtectedHistory = db.prepare(`
+    SELECT 1
+    FROM project_import_rollbacks
+    WHERE project_id = ?
+    LIMIT 1
+  `).get(resolvedProjectId);
+  if (!hasProtectedHistory) return null;
+
+  return db.prepare(`
+    SELECT id, kind, imported_at, source_hash, source_file_name,
+           preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
+           preview_paid_amount, actual_paid_amount, receipt_json, receipt_summary_json
+    FROM project_import_history
+    WHERE project_id = ?
+    ORDER BY (applied_revision IS NOT NULL) DESC,
+             applied_revision DESC,
+             imported_at DESC,
+             id DESC
+  `).all(resolvedProjectId).map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    importedAt: row.imported_at,
+    sourceHash: row.source_hash,
+    sourceFileName: row.source_file_name,
+    previewHours: row.preview_hours,
+    actualHours: row.actual_hours,
+    previewAccruedAmount: row.preview_accrued_amount,
+    actualAccruedAmount: row.actual_accrued_amount,
+    previewPaidAmount: row.preview_paid_amount,
+    actualPaidAmount: row.actual_paid_amount,
+    ...(row.receipt_json ? { rowReceipts: parseCriticalJsonField(row.receipt_json, [], {
+      table: "project_import_history",
+      field: "receipt_json",
+      projectId: resolvedProjectId,
+      rowId: row.id,
+    }) } : {}),
+    ...(row.receipt_summary_json ? { receiptSummary: parseCriticalJsonField(
+      row.receipt_summary_json,
+      null,
+      {
+        table: "project_import_history",
+        field: "receipt_summary_json",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }
+    ) } : {}),
+  }));
+};
+
 const parseOptionalJsonField = (value, fallback, context) =>
   parseJsonField(value, fallback, { ...context, mode: "optional" });
 
@@ -4106,37 +4156,7 @@ const saveProjectState = (state, projectId, principal) => {
       WHERE rollback.project_id = ?
     `).all(resolvedProjectId);
     if (preservedRollbackRows.length > 0) {
-      const existingImportHistory = db.prepare(`
-        SELECT id, kind, imported_at, source_hash, source_file_name,
-               preview_hours, actual_hours, preview_accrued_amount, actual_accrued_amount,
-               preview_paid_amount, actual_paid_amount, receipt_json, receipt_summary_json
-        FROM project_import_history
-        WHERE project_id = ?
-      `).all(resolvedProjectId).map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        importedAt: row.imported_at,
-        sourceHash: row.source_hash,
-        sourceFileName: row.source_file_name,
-        previewHours: row.preview_hours,
-        actualHours: row.actual_hours,
-        previewAccruedAmount: row.preview_accrued_amount,
-        actualAccruedAmount: row.actual_accrued_amount,
-        previewPaidAmount: row.preview_paid_amount,
-        actualPaidAmount: row.actual_paid_amount,
-        ...(row.receipt_json ? { rowReceipts: parseCriticalJsonField(row.receipt_json, [], {
-          table: "project_import_history",
-          field: "receipt_json",
-          projectId: resolvedProjectId,
-          rowId: row.id,
-        }) } : {}),
-        ...(row.receipt_summary_json ? { receiptSummary: parseCriticalJsonField(row.receipt_summary_json, null, {
-          table: "project_import_history",
-          field: "receipt_summary_json",
-          projectId: resolvedProjectId,
-          rowId: row.id,
-        }) } : {}),
-      }));
+      const existingImportHistory = loadProtectedProjectImportHistory(resolvedProjectId);
       if (
         stableStringify(normalizeImportHistoryForComparison(importHistory)) !==
         stableStringify(normalizeImportHistoryForComparison(existingImportHistory))
@@ -6971,9 +6991,11 @@ const restoreProjectWorkspace = (payload, projectId, principal) => {
     typeof targetProject?.name === "string" && targetProject.name.trim().length > 0
       ? targetProject.name
       : normalized.state.projectName;
+  const protectedImportHistory = loadProtectedProjectImportHistory(resolvedProjectId);
   const restoredState = {
     ...normalized.state,
     projectName: targetProjectName,
+    ...(protectedImportHistory ? { importHistory: protectedImportHistory } : {}),
   };
 
   const insertScenario = db.prepare(`
