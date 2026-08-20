@@ -35735,6 +35735,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-20 10:12:30
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d711a315b90ccc9079ce57e3ac104322bf6dc774
+- autocommit_applied: true
+- autocommit_sha: d711a315b90ccc9079ce57e3ac104322bf6dc774
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-20 10:13:19
+- status: passed
+- main_sha: d711a315b90ccc9079ce57e3ac104322bf6dc774
+- local_only_fingerprint: b9c35789e72e08146b5b2237a1c91bb0666e1524f5dbf9086da8ffe666bbed5a
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-20 10:13:19
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260820-094145-665e/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: b9c35789e72e08146b5b2237a1c91bb0666e1524f5dbf9086da8ffe666bbed5a
+
+### CLEANUP — 2026-08-20 10:13:23
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-20 10:13:23
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 99974d6320c51d998a5727325953d9a57c4f15cf
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-20 10:13:25
+- status: passed
+- main_sha: d711a315b90ccc9079ce57e3ac104322bf6dc774
+- local_only_fingerprint: b9c35789e72e08146b5b2237a1c91bb0666e1524f5dbf9086da8ffe666bbed5a
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260820-094145-665e -->
 
 ## Task 20260820-094359-1b01 — Исправить QA Nightly keyMetrics performance
@@ -35790,5 +35836,74 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-20 10:44:01
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-20 10:51:09
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/tests/contracts/request-body-limit.test.mjs, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["dates","contracts","requestbodylimittest","apihttpmethodfallbacktest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"dates"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"contracts"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-20 11:26:19
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-20 11:34:32
+- status: PASS
+- head_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+- qa_last_pass_at: 2026-08-20 11:34:32
+
+### PREVIEW_READY — 2026-08-20 11:34:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 11791
+- frontend_url: http://127.0.0.1:3323/gant
+- backend_url: http://127.0.0.1:4323/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260820-100023-596f-dates-bug-dev-all.log
+- prepared_sha: 48a269596fccd94b5a7e2543d7d7a2bf9a23c8d2
+
+### TRIZ_APPLIED — 2026-08-20 11:43:30
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Посредник и изменение физического состояния: крупный workspace передаётся как browser-native gzip, а exact source hash и двухфазная валидация сохраняются по распакованному JSON; raw fallback остаётся безопасным.
+
+### QA_ATTEMPT #3 — 2026-08-20 11:44:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-20 11:44:34
+- qa_status: PASS
+- commit_sha: 6241a32d46d869dd0f75353f3f3d852f80bc2940
+- commit_message: Ver. 6.66 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-20 11:44:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260820-100023-596f-dates-bug
+- merge_commit_sha: b7c4be89c6bccdf0e0bf047a9424ca3774c5e1af
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260820-100023-596f -->

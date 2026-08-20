@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-20 11:43:30 — TRIZ_APPLIED
+- Task ID: 20260820-100023-596f
+- Branch: codex/20260820-100023-596f-dates-bug
+- Title: dates bug
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Посредник и изменение физического состояния: крупный workspace передаётся как browser-native gzip, а exact source hash и двухфазная валидация сохраняются по распакованному JSON; raw fallback остаётся безопасным.
+- Details: {"applied_at":"2026-08-20 11:43:30"}
+
+## 2026-08-20 10:51:09 — TRIZ_TRIGGER
+- Task ID: 20260820-100023-596f
+- Branch: codex/20260820-100023-596f-dates-bug
+- Title: dates bug
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["dates","contracts","requestbodylimittest","apihttpmethodfallbacktest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"dates"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"contracts"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"contracts"}]}}
+
 ## 2026-08-20 10:08:07 — TRIZ_APPLIED
 - Task ID: 20260820-094145-665e
 - Branch: codex/20260820-094145-665e-ispravit-qa-nightly-keymetrics-performance
