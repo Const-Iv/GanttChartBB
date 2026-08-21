@@ -129,10 +129,20 @@ describe("saved-state routes", () => {
         { mount: "/gant/api", username: "BOB", expectedMarker: "bob-only" },
       ];
       for (const capture of captures) {
+        const captureId = capture.expectedMarker === "alice-only"
+          ? "00000000-0000-4000-8000-00000000000a"
+          : "00000000-0000-4000-8000-00000000000b";
         const createResponse = await request(
           `${capture.mount}/saves?projectId=${encodeURIComponent(projectId)}`,
           capture.username,
-          { method: "POST", body: JSON.stringify({ name: capture.expectedMarker }) },
+          {
+            method: "POST",
+            body: JSON.stringify({
+              name: capture.expectedMarker,
+              captureId,
+              expectedProjectRevision: getProjectStateMetadata(projectId, capture.username).projectRevision,
+            }),
+          },
         );
         assert.equal(createResponse.status, 201);
         const created = await createResponse.json();
@@ -217,36 +227,40 @@ describe("saved-state routes", () => {
     assert.equal(JSON.parse(nonObjectResponse.body).code, "SAVED_STATE_PAYLOAD_INVALID");
   });
 
-  it("captures the current state and named snapshot in one request", async () => {
+  it("captures the exact current server revision through a compact intent on both mounts", async () => {
     for (const [index, prefix] of ["/api", "/gant/api"].entries()) {
       const projectId = `qa-saved-state-capture-${index}`;
-      const changeId = `capture-change-${index}`;
+      saveProjectState(
+        { state: { ...projectState, projectName: `Captured ${index}` }, viewState: { activeTab: "gantt" } },
+        projectId,
+      );
+      const metadataBefore = getProjectStateMetadata(projectId);
       const response = await fetchRaw(
-        `${prefix}/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+        `${prefix}/saves?projectId=${encodeURIComponent(projectId)}`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             name: `Capture ${index}`,
-            state: { ...projectState, projectName: `Captured ${index}` },
-            viewState: { activeTab: "gantt" },
-            write: { changeId, baseProjectRevision: 0 },
+            captureId: `00000000-0000-4000-8000-00000000001${index}`,
+            expectedProjectRevision: metadataBefore.projectRevision,
           }),
         },
       );
 
       assert.equal(response.status, 201);
       const result = JSON.parse(response.body);
-      assert.deepEqual(result.acknowledgment, {
-        ok: true,
-        applied: true,
-        changeId,
-        projectRevision: 2,
-        viewRevision: 1,
-      });
       assert.equal(result.item.name, `Capture ${index}`);
       assert.equal(result.replacedItem, null);
       assert.equal(result.policy.totalCount, 1);
+      assert.deepEqual(result.capture, {
+        id: `00000000-0000-4000-8000-00000000001${index}`,
+        projectRevision: metadataBefore.projectRevision,
+        viewRevision: metadataBefore.viewRevision,
+        capturedAt: result.capture.capturedAt,
+        replayed: false,
+      });
+      assert.deepEqual(getProjectStateMetadata(projectId), metadataBefore);
 
       const workspace = await fetchRaw(
         `${prefix}/saves/${encodeURIComponent(result.item.id)}/workspace?projectId=${encodeURIComponent(projectId)}`,
@@ -255,39 +269,45 @@ describe("saved-state routes", () => {
       const payload = JSON.parse(workspace.body);
       assert.equal(payload.state.projectName, `Captured ${index}`);
       assert.equal(payload.viewState.activeTab, "gantt");
+      assert.deepEqual(payload.capture, {
+        id: result.capture.id,
+        projectRevision: metadataBefore.projectRevision,
+        viewRevision: metadataBefore.viewRevision,
+        capturedAt: result.capture.capturedAt,
+      });
     }
   });
 
-  it("rejects a stale full-state capture without overwriting a newer business revision", async () => {
+  it("rejects a stale compact capture without exporting or inserting a snapshot", async () => {
     const projectId = "qa-saved-state-stale-capture";
     saveProjectState(projectState, projectId);
     const staleRevision = getProjectStateMetadata(projectId).projectRevision;
     saveProjectState({ ...projectState, projectName: "Newer server state" }, projectId);
 
     const response = await fetchJson(
-      `/api/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+      `/api/saves?projectId=${encodeURIComponent(projectId)}`,
       {
         method: "POST",
         body: JSON.stringify({
           name: "Stale capture",
-          state: { ...projectState, projectName: "Stale client state" },
-          viewState: null,
-          write: {
-            changeId: "stale-capture-change",
-            baseProjectRevision: staleRevision,
-          },
+          captureId: "00000000-0000-4000-8000-000000000020",
+          expectedProjectRevision: staleRevision,
         }),
       },
     );
 
     assert.equal(response.status, 409);
     assert.equal(response.body.code, "PROJECT_REVISION_CONFLICT");
+    assert.deepEqual(response.body.details, {
+      expectedProjectRevision: staleRevision,
+      currentProjectRevision: staleRevision + 1,
+    });
     assert.equal(loadProjectState(projectId).projectName, "Newer server state");
     const catalog = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`);
     assert.equal(catalog.body.items.length, 0);
   });
 
-  it("returns an acknowledgment when state save succeeds but snapshot capture fails", async () => {
+  it("rolls back a failed strict capture without changing live state or catalog", async () => {
     const projectId = "qa-saved-state-capture-partial";
     saveProjectState(projectState, projectId);
     const database = new Database(dbPath, { fileMustExist: true });
@@ -310,33 +330,27 @@ describe("saved-state routes", () => {
       activeDatabase.close();
     }
 
+    const metadataBefore = getProjectStateMetadata(projectId);
     const response = await fetchRaw(
-      `/api/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+      `/api/saves?projectId=${encodeURIComponent(projectId)}`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          name: "Must be partial",
-          state: { ...projectState, projectName: "State still saved" },
-          viewState: null,
-          write: {
-            changeId: "capture-partial-change",
-            baseProjectRevision: getProjectStateMetadata(projectId).projectRevision,
-          },
+          name: "Must roll back",
+          captureId: "00000000-0000-4000-8000-000000000030",
+          expectedProjectRevision: metadataBefore.projectRevision,
         }),
       },
     );
 
-    assert.equal(response.status, 500);
+    assert.equal(response.status, 409);
     const error = JSON.parse(response.body);
-    assert.equal(error.code, "SAVED_STATE_CAPTURE_PARTIAL");
-    assert.equal(error.details.causeCode, "SAVED_STATE_RETENTION_INVARIANT");
-    assert.equal(error.details.acknowledgment.ok, true);
-    assert.equal(error.details.acknowledgment.applied, true);
-    assert.equal(error.details.acknowledgment.changeId, "capture-partial-change");
-    assert.equal(Number.isInteger(error.details.acknowledgment.projectRevision), true);
-    assert.equal(Number.isInteger(error.details.acknowledgment.viewRevision), true);
-    assert.ok(error.details.acknowledgment.projectRevision > 0);
+    assert.equal(error.code, "SAVED_STATE_RETENTION_INVARIANT");
+    assert.deepEqual(getProjectStateMetadata(projectId), metadataBefore);
+    assert.equal(loadProjectState(projectId).projectName, projectState.projectName);
+    const catalog = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`);
+    assert.equal(catalog.body.items.length, 21);
   });
 
   it("rejects capture for an archived project without creating a named snapshot", async () => {
@@ -345,28 +359,90 @@ describe("saved-state routes", () => {
     setProjectArchived(projectId, true);
 
     const capture = await fetchJson(
-      `/api/saves/capture?projectId=${encodeURIComponent(projectId)}`,
+      `/api/saves?projectId=${encodeURIComponent(projectId)}`,
       {
         method: "POST",
         body: JSON.stringify({
           name: "Archived capture",
-          state: { ...projectState, projectName: "Must not be saved" },
-          viewState: null,
-          write: {
-            changeId: "capture-archived-change",
-            baseProjectRevision: getProjectStateMetadata(projectId).projectRevision,
-          },
+          captureId: "00000000-0000-4000-8000-000000000040",
+          expectedProjectRevision: getProjectStateMetadata(projectId).projectRevision,
         }),
       },
     );
     assert.equal(capture.status, 409);
     assert.equal(capture.body.error, "Project is archived.");
+    assert.equal(capture.body.code, "SAVED_STATE_PROJECT_ARCHIVED");
 
     const catalog = await fetchJson(
       `/api/saves?projectId=${encodeURIComponent(projectId)}`,
     );
     assert.equal(catalog.status, 200);
     assert.equal(catalog.body.items.length, 0);
+  });
+
+  it("replays one capture id and rejects a conflicting reuse without a duplicate", async () => {
+    const projectId = "qa-saved-state-idempotency";
+    saveProjectState(projectState, projectId);
+    const body = {
+      name: "Stable retry",
+      captureId: "00000000-0000-4000-8000-000000000050",
+      expectedProjectRevision: getProjectStateMetadata(projectId).projectRevision,
+    };
+
+    const first = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const replay = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const conflict = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`, {
+      method: "POST",
+      body: JSON.stringify({ ...body, name: "Different name" }),
+    });
+
+    assert.equal(first.status, 201);
+    assert.equal(first.body.capture.replayed, false);
+    assert.equal(replay.status, 200);
+    assert.equal(replay.body.item.id, first.body.item.id);
+    assert.equal(replay.body.capture.replayed, true);
+    assert.equal(conflict.status, 409);
+    assert.equal(conflict.body.code, "SAVED_STATE_IDEMPOTENCY_CONFLICT");
+    const catalog = await fetchJson(`/api/saves?projectId=${encodeURIComponent(projectId)}`);
+    assert.equal(catalog.body.items.length, 1);
+  });
+
+  it("rejects client workspace fields and keeps the legacy route mutation-free", async () => {
+    for (const prefix of ["/api", "/gant/api"]) {
+      const projectId = `qa-saved-state-legacy-${prefix.includes("gant") ? "gant" : "api"}`;
+      saveProjectState(projectState, projectId);
+      const metadataBefore = getProjectStateMetadata(projectId);
+      const compactBody = {
+        name: "Unsupported",
+        captureId: "00000000-0000-4000-8000-000000000060",
+        expectedProjectRevision: metadataBefore.projectRevision,
+        state: { ...projectState, projectName: "Must not be written" },
+      };
+
+      const unsupported = await fetchJson(`${prefix}/saves?projectId=${encodeURIComponent(projectId)}`, {
+        method: "POST",
+        body: JSON.stringify(compactBody),
+      });
+      const legacy = await fetchJson(`${prefix}/saves/capture?projectId=${encodeURIComponent(projectId)}`, {
+        method: "POST",
+        body: JSON.stringify(compactBody),
+      });
+
+      assert.equal(unsupported.status, 400);
+      assert.equal(unsupported.body.code, "SAVED_STATE_CLIENT_PAYLOAD_UNSUPPORTED");
+      assert.equal(legacy.status, 410);
+      assert.equal(legacy.body.code, "SAVED_STATE_CAPTURE_DEPRECATED");
+      assert.deepEqual(getProjectStateMetadata(projectId), metadataBefore);
+      assert.equal(loadProjectState(projectId).projectName, projectState.projectName);
+      const catalog = await fetchJson(`${prefix}/saves?projectId=${encodeURIComponent(projectId)}`);
+      assert.equal(catalog.body.items.length, 0);
+    }
   });
 
   it("keeps expected boundaries console-safe and exposes mutations on both API mounts", async () => {

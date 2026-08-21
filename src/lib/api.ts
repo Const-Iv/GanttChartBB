@@ -438,6 +438,7 @@ export type ProjectChangesInput = {
     changeId: string;
     baseProjectRevision?: number;
     baseViewRevision?: number;
+    businessTouched?: boolean;
   };
   project: {
     name: string;
@@ -476,6 +477,7 @@ type ProjectChangesDto = {
     changeId: string;
     baseProjectRevision?: number;
     baseViewRevision?: number;
+    businessTouched?: boolean;
   };
   project: {
     name: string;
@@ -893,6 +895,30 @@ const createProjectChangeId = () => {
   return `change-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
+export const createSavedStateCaptureId = (): string => {
+  const randomId = globalThis.crypto?.randomUUID?.();
+  if (randomId) return randomId;
+
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0"));
+  return [
+    hex.slice(0, 4).join(""),
+    hex.slice(4, 6).join(""),
+    hex.slice(6, 8).join(""),
+    hex.slice(8, 10).join(""),
+    hex.slice(10, 16).join(""),
+  ].join("-");
+};
+
 export type ProjectWriteAcknowledgment = {
   ok: true;
   changeId: string;
@@ -995,8 +1021,16 @@ export type CreateSavedStateResult = {
   policy: SavedStatePolicy;
 };
 
-export type CaptureSavedStateResult = CreateSavedStateResult & {
-  acknowledgment: ProjectWriteAcknowledgment;
+export type SavedStateCapture = {
+  id: string;
+  projectRevision: number;
+  viewRevision: number;
+  capturedAt: string;
+  replayed: boolean;
+};
+
+export type CreateCurrentSavedStateResult = CreateSavedStateResult & {
+  capture: SavedStateCapture;
 };
 
 export class SavedStateClientError extends Error {
@@ -1946,88 +1980,56 @@ export const listSavedStates = async (projectId?: string): Promise<SavedStateCat
   }
 };
 
-export const createSavedState = async (
-  name: string,
-  projectId?: string,
-  snapshot?: ProjectSnapshot,
-  viewState?: PersistedProjectViewState | null
-): Promise<CreateSavedStateResult> => {
-  try {
-    const url = buildProjectUrl("/api/saves", projectId);
-    const payload =
-      snapshot === undefined
-        ? { name }
-        : {
-            name,
-            state: serializeSnapshot(snapshot),
-            viewState: viewState ?? null,
-          };
-    const response = await fetchWithSession(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-    const responsePayload = await readSavedStateResponse<CreateSavedStateResult>(
-      response,
-      "Не удалось сохранить состояние проекта.",
-    );
-    return {
-      ...responsePayload,
-      policy: normalizeSavedStatePolicy(responsePayload.policy),
-    };
-  } catch (error) {
-    if (error instanceof SavedStateClientError) throw error;
-    throw new SavedStateClientError(
-      "Не удалось сохранить состояние проекта.",
-      0,
-      "SAVED_STATE_NETWORK_ERROR",
-    );
-  }
+const isSavedStateCapturePayload = (
+  value: unknown,
+  expectedCaptureId: string,
+  expectedProjectRevision: number,
+): value is SavedStateCapture => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const capture = value as Partial<SavedStateCapture>;
+  return (
+    capture.id === expectedCaptureId &&
+    capture.projectRevision === expectedProjectRevision &&
+    Number.isInteger(capture.projectRevision) &&
+    Number(capture.projectRevision) >= 0 &&
+    Number.isInteger(capture.viewRevision) &&
+    Number(capture.viewRevision) >= 0 &&
+    typeof capture.capturedAt === "string" &&
+    Number.isFinite(Date.parse(capture.capturedAt)) &&
+    typeof capture.replayed === "boolean"
+  );
 };
 
-export const captureSavedState = async (
-  name: string,
-  snapshot: ProjectSnapshot,
-  viewState: PersistedProjectViewState | null,
-  baseRevisions: ProjectWriteBaseRevisions,
-  projectId?: string,
-): Promise<CaptureSavedStateResult> => {
-  const changeId = createProjectChangeId();
+export const createCurrentSavedState = async ({
+  name,
+  captureId,
+  expectedProjectRevision,
+  projectId,
+}: {
+  name: string;
+  captureId: string;
+  expectedProjectRevision: number;
+  projectId?: string;
+}): Promise<CreateCurrentSavedStateResult> => {
   try {
-    const response = await fetchWithSession(buildProjectUrl("/api/saves/capture", projectId), {
+    const response = await fetchWithSession(buildProjectUrl("/api/saves", projectId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name,
-        state: serializeSnapshot(snapshot),
-        viewState,
-        write: { changeId, ...baseRevisions },
+        captureId,
+        expectedProjectRevision,
       }),
     });
-    const payload = await readSavedStateResponse<CaptureSavedStateResult>(
+    const payload = await readSavedStateResponse<CreateCurrentSavedStateResult>(
       response,
       "Не удалось сохранить состояние проекта.",
     );
-    const acknowledgment = payload.acknowledgment;
-    if (
-      acknowledgment?.ok !== true ||
-      acknowledgment.changeId !== changeId ||
-      acknowledgment.applied !== true ||
-      !Number.isInteger(acknowledgment.projectRevision) ||
-      !Number.isInteger(acknowledgment.viewRevision)
-    ) {
-      throw new SavedStateClientError(
-        "Сервер вернул некорректное подтверждение сохранения.",
-        response.status,
-        "INVALID_WRITE_ACK",
-      );
-    }
     if (
       !isSavedStateSummaryPayload(payload.item) ||
       !(payload.replacedItem === null || isSavedStateSummaryPayload(payload.replacedItem)) ||
-      !isSavedStatePolicyPayload(payload.policy)
+      !isSavedStatePolicyPayload(payload.policy) ||
+      !isSavedStateCapturePayload(payload.capture, captureId, expectedProjectRevision)
     ) {
       throw new SavedStateClientError(
         "Сервер вернул неполный результат сохранения.",
@@ -2037,7 +2039,6 @@ export const captureSavedState = async (
     }
     return {
       ...payload,
-      acknowledgment,
       policy: normalizeSavedStatePolicy(payload.policy),
     };
   } catch (error) {

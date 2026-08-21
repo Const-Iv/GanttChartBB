@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 
-import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Page, type Request } from "@playwright/test";
 
 import { buildSavedStatePerformanceFixture } from "../fixtures/saved-state-performance";
 import { openQaWorkspaceRoute, withQaWorkspaceViaApi } from "./helpers";
@@ -161,12 +161,26 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
       assignments: [],
       weeklyReportHistory: [],
     };
-    for (const savedState of fixture.savedStates) {
+    const catalogSeedResponse = await request.put(`${backendOrigin}/api/state?${projectQuery}`, {
+      data: {
+        state: catalogSeedSnapshot,
+        viewState: null,
+        write: { changeId: `qa-catalog-seed-${Date.now()}` },
+      },
+    });
+    await expectApiResponseOk(catalogSeedResponse, "saved-state catalog workspace seed");
+    const catalogSeedAcknowledgment = await catalogSeedResponse.json() as {
+      projectRevision?: number;
+    };
+    if (!Number.isInteger(catalogSeedAcknowledgment.projectRevision)) {
+      throw new Error("Saved-state catalog workspace seed did not return a project revision.");
+    }
+    for (const [index, savedState] of fixture.savedStates.entries()) {
       const savedStateResponse = await request.post(`${backendOrigin}/api/saves?${projectQuery}`, {
         data: {
           name: savedState.name,
-          state: catalogSeedSnapshot,
-          viewState: null,
+          captureId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+          expectedProjectRevision: catalogSeedAcknowledgment.projectRevision,
         },
       });
       await expectApiResponseOk(savedStateResponse, `saved-state catalog seed ${savedState.id}`);
@@ -323,12 +337,15 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
     await page.waitForTimeout(1_000);
     console.info("[saved-state-browser-perf] stage=dialog-budgets-pass");
 
-    const savedStateWriteRequests: string[] = [];
-    const onRequest = (browserRequest: { method: () => string; url: () => string }) => {
+    const savedStateWriteRequests: Array<{ path: string; bodyBytes: number }> = [];
+    const onRequest = (browserRequest: Request) => {
       if (browserRequest.method() === "GET") return;
       const url = new URL(browserRequest.url());
       if (url.pathname.includes("/api/saves") || url.pathname.endsWith("/api/state")) {
-        savedStateWriteRequests.push(`${browserRequest.method()} ${url.pathname}`);
+        savedStateWriteRequests.push({
+          path: `${browserRequest.method()} ${url.pathname}`,
+          bodyBytes: browserRequest.postDataBuffer()?.byteLength ?? 0,
+        });
       }
     };
     const snapshotMarkers: string[] = [];
@@ -363,10 +380,14 @@ test("Saved states: production-shape open, Save, Load, Download and import stay 
     page.off("request", onRequest);
     console.info("[saved-state-browser-perf] stage=save-response-visible");
     expect(percentile95(saveDurationsMs), `save samples: ${saveDurationsMs.join(", ")}`).toBeLessThanOrEqual(saveBudgetMs);
-    expect(savedStateWriteRequests.filter(requestPath => requestPath === "POST /api/saves/capture"))
-      .toHaveLength(5);
-    expect(savedStateWriteRequests.filter(requestPath => (
-      requestPath === "POST /api/saves" || requestPath === "PUT /api/state"
+    const namedCaptureRequests = savedStateWriteRequests.filter(
+      observedRequest => observedRequest.path === "POST /api/saves",
+    );
+    expect(namedCaptureRequests).toHaveLength(5);
+    expect(namedCaptureRequests.every(observedRequest => observedRequest.bodyBytes < 8 * 1024)).toBe(true);
+    expect(savedStateWriteRequests.filter(observedRequest => (
+      observedRequest.path === "POST /api/saves/capture" ||
+      observedRequest.path === "PUT /api/state"
     ))).toEqual([]);
     const snapshotMarker = snapshotMarkers.at(-1);
     if (!snapshotMarker) throw new Error("Saved-state marker was not created.");

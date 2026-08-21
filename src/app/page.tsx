@@ -132,7 +132,6 @@ import type {
   ProjectSummary,
   ProjectStateShell,
   ProjectStateBundle,
-  ProjectWriteAcknowledgment,
   ResourceDeletePreflight,
   ResourceMergePreflight,
   ScenarioSummary,
@@ -2022,12 +2021,15 @@ function ProjectApp() {
     projectId: string;
     payload: ProjectChangesInput;
     attempts: number;
+    businessTouched: boolean;
   } | null>(null);
   const retryChangesRef = useRef<Array<{
     projectId: string;
     payload: ProjectChangesInput;
     attempts: number;
+    businessTouched: boolean;
   }>>([]);
+  const projectRevisionConflictRef = useRef<ProjectWriteError | null>(null);
   const projectRevisionRef = useRef(0);
   const viewRevisionRef = useRef(0);
   const prevProjectMetaRef = useRef<{
@@ -2514,6 +2516,7 @@ function ProjectApp() {
   }, [isProjectArchived]);
 
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
+  const [timeDoctorImportPreflight, setTimeDoctorImportPreflight] = useState(false);
   const [timeDoctorImportParsing, setTimeDoctorImportParsing] = useState(false);
   const [timeDoctorImportError, setTimeDoctorImportError] = useState<string | null>(null);
   const [projectImportMutationError, setProjectImportMutationError] = useState<string | null>(null);
@@ -3152,6 +3155,7 @@ function ProjectApp() {
 
   const flushChanges = useCallback(async () => {
     if (isSavingRef.current) return;
+    if (projectRevisionConflictRef.current) return;
     const pending = retryChangesRef.current.shift() ?? pendingChangesRef.current;
     if (!pending) return;
     if (pending === pendingChangesRef.current) {
@@ -3161,6 +3165,9 @@ function ProjectApp() {
       pending.payload.write.baseProjectRevision = projectRevisionRef.current;
       pending.payload.write.baseViewRevision = viewRevisionRef.current;
     }
+    if (pending.payload.write) {
+      pending.payload.write.businessTouched = pending.businessTouched;
+    }
     isSavingRef.current = true;
     setWorkspaceSaveStatus("saving");
     setWorkspaceSaveError(null);
@@ -3168,8 +3175,25 @@ function ProjectApp() {
     setScenariosCatalogLoaded(false);
     try {
       const acknowledgment = await saveProjectChanges(pending.payload, pending.projectId);
-      projectRevisionRef.current = acknowledgment.projectRevision;
+      const sentProjectRevision = pending.payload.write?.baseProjectRevision;
+      const staleBusinessWorkspaceAfterViewSave =
+        !pending.businessTouched &&
+        Number.isInteger(sentProjectRevision) &&
+        acknowledgment.projectRevision !== sentProjectRevision;
       viewRevisionRef.current = acknowledgment.viewRevision;
+      if (staleBusinessWorkspaceAfterViewSave) {
+        const conflict = new ProjectWriteError(
+          "Проект обновлён на сервере. Сначала скачайте локальную копию или загрузите актуальную версию.",
+          409,
+          "PROJECT_REVISION_CONFLICT",
+        );
+        projectRevisionConflictRef.current = conflict;
+        setProjectPmKpi(null);
+        setWorkspaceSaveError(conflict.message);
+        setWorkspaceSaveStatus("conflict");
+        return;
+      }
+      projectRevisionRef.current = acknowledgment.projectRevision;
       const savedProject = pending.payload.project;
       if (savedProject && Object.prototype.hasOwnProperty.call(savedProject, "viewState")) {
         savedProjectPayloadRef.current = serializeProjectAutosaveBaseline(
@@ -3179,18 +3203,28 @@ function ProjectApp() {
           savedProject.viewState ?? null
         );
       }
-      setWorkspaceSaveStatus(
-        pendingChangesRef.current || retryChangesRef.current.length > 0 ? "dirty" : "saved"
-      );
+      const latchedConflictAfterSave = projectRevisionConflictRef.current as ProjectWriteError | null;
+      if (latchedConflictAfterSave) {
+        setWorkspaceSaveError(latchedConflictAfterSave.message);
+        setWorkspaceSaveStatus("conflict");
+      } else {
+        setWorkspaceSaveStatus(
+          pendingChangesRef.current || retryChangesRef.current.length > 0 ? "dirty" : "saved"
+        );
+      }
     } catch (error) {
       const isConflict =
         error instanceof ProjectWriteError &&
         (error.code === "PROJECT_REVISION_CONFLICT" || error.code === "VIEW_REVISION_CONFLICT");
       const failed = { ...pending, attempts: pending.attempts + 1 };
       retryChangesRef.current.unshift(failed);
+      if (error instanceof ProjectWriteError && error.code === "PROJECT_REVISION_CONFLICT") {
+        projectRevisionConflictRef.current = error;
+      }
       const message = error instanceof Error ? error.message : "Неизвестная ошибка записи.";
-      setWorkspaceSaveError(message);
-      setWorkspaceSaveStatus(isConflict ? "conflict" : "error");
+      const latchedConflict = projectRevisionConflictRef.current;
+      setWorkspaceSaveError(latchedConflict?.message ?? message);
+      setWorkspaceSaveStatus(latchedConflict ? "conflict" : isConflict ? "conflict" : "error");
       if (!isConflict && failed.attempts < 3) {
         const delay = 400 * 2 ** (failed.attempts - 1);
         setTimeout(() => {
@@ -3202,6 +3236,7 @@ function ProjectApp() {
     }
     if (
       (pendingChangesRef.current || retryChangesRef.current.length > 0) &&
+      !projectRevisionConflictRef.current &&
       !flushTimeoutRef.current &&
       retryChangesRef.current[0]?.attempts === 0
     ) {
@@ -3213,10 +3248,16 @@ function ProjectApp() {
   }, []);
 
   const retryWorkspaceSave = useCallback(() => {
-    if (isSavingRef.current || retryChangesRef.current.length === 0) return;
+    if (
+      isSavingRef.current ||
+      projectRevisionConflictRef.current ||
+      retryChangesRef.current.length === 0
+    ) return;
     workspaceSaveStatusSegmentRef.current?.focus();
-    setWorkspaceSaveStatus("dirty");
-    setWorkspaceSaveError(null);
+    if (!projectRevisionConflictRef.current) {
+      setWorkspaceSaveStatus("dirty");
+      setWorkspaceSaveError(null);
+    }
     void flushChanges();
   }, [flushChanges]);
 
@@ -3231,9 +3272,12 @@ function ProjectApp() {
       pendingChangesRef.current ||
       retryChangesRef.current.length > 0
     ) {
+      if (projectRevisionConflictRef.current) {
+        throw projectRevisionConflictRef.current;
+      }
       if ((retryChangesRef.current[0]?.attempts ?? 0) >= 3) {
         throw new ProjectWriteError(
-          "Не удалось сохранить текущие изменения проекта. Импорт не применён.",
+          "Не удалось сохранить текущие изменения проекта. Операция не выполнена.",
           409,
           "PENDING_PROJECT_WRITE_FAILED"
         );
@@ -3243,18 +3287,91 @@ function ProjectApp() {
       }
       if (Date.now() >= deadline) {
         throw new ProjectWriteError(
-          "Сохранение текущих изменений заняло слишком много времени. Импорт не применён.",
+          "Сохранение текущих изменений заняло слишком много времени. Операция не выполнена.",
           409,
           "PENDING_PROJECT_WRITE_TIMEOUT"
         );
       }
       await new Promise<void>(resolve => setTimeout(resolve, 25));
     }
+    if (projectRevisionConflictRef.current) {
+      throw projectRevisionConflictRef.current;
+    }
     if (flushTimeoutRef.current) {
       clearTimeout(flushTimeoutRef.current);
       flushTimeoutRef.current = null;
     }
   }, [flushChanges]);
+
+  const markProjectRevisionConflict = useCallback((message: string) => {
+    projectRevisionConflictRef.current = new ProjectWriteError(
+      message,
+      409,
+      "PROJECT_REVISION_CONFLICT",
+    );
+    setProjectPmKpi(null);
+    setWorkspaceSaveError(message);
+    setWorkspaceSaveStatus("conflict");
+  }, []);
+
+  const prepareConfirmedProjectRevision = useCallback(async () => {
+    if (projectRevisionConflictRef.current) {
+      throw projectRevisionConflictRef.current;
+    }
+    if (workspaceSaveStatus === "conflict") {
+      throw new ProjectWriteError(
+        workspaceSaveError ||
+          "Проект обновлён на сервере. Сначала скачайте локальную копию или загрузите актуальную версию.",
+        409,
+        "PROJECT_REVISION_CONFLICT",
+      );
+    }
+
+    await drainPendingProjectWrites();
+    const revision = await loadProjectRevision(projectId);
+    if (!revision) {
+      throw new ProjectWriteError(
+        "Не удалось проверить актуальность проекта. Проверьте соединение и повторите попытку.",
+        503,
+        "PROJECT_REVISION_CHECK_FAILED",
+      );
+    }
+    if (revision.projectRevision !== projectRevisionRef.current) {
+      const message =
+        "Проект обновлён на сервере. Сначала скачайте локальную копию или загрузите актуальную версию.";
+      markProjectRevisionConflict(message);
+      throw new ProjectWriteError(message, 409, "PROJECT_REVISION_CONFLICT");
+    }
+    return revision.projectRevision;
+  }, [
+    drainPendingProjectWrites,
+    markProjectRevisionConflict,
+    projectId,
+    workspaceSaveError,
+    workspaceSaveStatus,
+  ]);
+
+  const openTimeDoctorFileImport = useCallback(async () => {
+    if (timeDoctorImportPreflight || timeDoctorImportParsing) return;
+    setTimeDoctorImportError(null);
+    setTimeDoctorImportPreflight(true);
+    try {
+      await prepareConfirmedProjectRevision();
+      timeDoctorFileInputRef.current?.click();
+    } catch (error) {
+      const isRevisionConflict =
+        error instanceof ProjectWriteError && error.code === "PROJECT_REVISION_CONFLICT";
+      if (!isRevisionConflict) {
+        setTimeDoctorImportError(
+          error instanceof Error
+            ? error.message
+            : "Не удалось проверить актуальность проекта перед импортом.",
+        );
+      }
+    } finally {
+      setTimeDoctorImportPreflight(false);
+    }
+  }, [prepareConfirmedProjectRevision, timeDoctorImportParsing, timeDoctorImportPreflight]);
 
   const scheduleFlush = useCallback(() => {
     if (flushTimeoutRef.current) return;
@@ -3264,7 +3381,7 @@ function ProjectApp() {
     }, 200);
   }, [flushChanges]);
 
-  const queueProjectMetaSave = useCallback(() => {
+  const queueProjectMetaSave = useCallback((businessTouched = false) => {
     if (!autosaveEnabledRef.current) return;
     const nextViewState = createAutosaveViewStateRef.current();
     const nextProjectPayloadSignature = serializeProjectAutosaveBaseline(
@@ -3312,8 +3429,10 @@ function ProjectApp() {
           changes: {},
         },
         attempts: 0,
+        businessTouched,
       };
     } else {
+      pendingChangesRef.current.businessTouched ||= businessTouched;
       pendingChangesRef.current.payload.project = {
         name: projectName,
         startDate: projectStartDate,
@@ -3321,8 +3440,10 @@ function ProjectApp() {
         viewState: nextViewState,
       };
     }
-    setWorkspaceSaveStatus("dirty");
-    setWorkspaceSaveError(null);
+    if (!projectRevisionConflictRef.current) {
+      setWorkspaceSaveStatus("dirty");
+      setWorkspaceSaveError(null);
+    }
     scheduleFlush();
   }, [planningPolicy, projectId, projectName, projectStartDate, scheduleFlush]);
 
@@ -3357,8 +3478,10 @@ function ProjectApp() {
             changes: {},
           },
           attempts: 0,
+          businessTouched: true,
         };
       } else {
+        pendingChangesRef.current.businessTouched = true;
         pendingChangesRef.current.payload.project = {
           name: projectName,
           startDate: projectStartDate,
@@ -3383,8 +3506,10 @@ function ProjectApp() {
           currentPatch.delete = [...(currentPatch.delete ?? []), ...(patch.delete ?? [])];
         }
       }
-      setWorkspaceSaveStatus("dirty");
-      setWorkspaceSaveError(null);
+      if (!projectRevisionConflictRef.current) {
+        setWorkspaceSaveStatus("dirty");
+        setWorkspaceSaveError(null);
+      }
       scheduleFlush();
     },
     [planningPolicy, projectId, projectName, projectStartDate, scheduleFlush]
@@ -3616,6 +3741,7 @@ function ProjectApp() {
       projectRevisionRef.current = Number(serverProjectRevision);
       pendingChangesRef.current = null;
       retryChangesRef.current = [];
+      projectRevisionConflictRef.current = null;
       if (flushTimeoutRef.current) {
         clearTimeout(flushTimeoutRef.current);
         flushTimeoutRef.current = null;
@@ -3772,6 +3898,7 @@ function ProjectApp() {
     resetModuleHistory();
     pendingChangesRef.current = null;
     retryChangesRef.current = [];
+    projectRevisionConflictRef.current = null;
     projectRevisionRef.current = 0;
     viewRevisionRef.current = 0;
     setWorkspaceSaveStatus("saved");
@@ -4078,7 +4205,7 @@ function ProjectApp() {
       });
     autosaveSeededRef.current = autosaveSessionRef.current;
     if (!hasLoadedRemoteStateRef.current && !isProjectArchived) {
-      queueProjectMetaSave();
+      queueProjectMetaSave(true);
     }
   }, [
     clearPreviousEntityCaches,
@@ -4104,7 +4231,7 @@ function ProjectApp() {
         planningPolicy: planningPolicySignature,
       };
     if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
-      queueProjectMetaSave();
+      queueProjectMetaSave(true);
     }
   }, [
     isStateReady,
@@ -6979,8 +7106,7 @@ function ProjectApp() {
         const message = error instanceof Error ? error.message : "Не удалось перенести сценарий в проект.";
         setScenarioError(message);
         if (error instanceof ProjectWriteError && error.code === "PROJECT_REVISION_CONFLICT") {
-          setWorkspaceSaveError(message);
-          setWorkspaceSaveStatus("conflict");
+          markProjectRevisionConflict(message);
         }
         return false;
       }
@@ -8395,6 +8521,7 @@ function ProjectApp() {
 
   const cancelTimeDoctorImport = () => {
     setTimeDoctorPreview(null);
+    setTimeDoctorImportPreflight(false);
     setTimeDoctorImportParsing(false);
     setTimeDoctorImportError(null);
     setProjectImportMutationError(null);
@@ -10306,20 +10433,6 @@ function ProjectApp() {
     serviceExpenses.length,
   ]);
 
-  const getSavedStateSnapshot = useCallback(() => createSnapshotRef.current(), []);
-  const getSavedStateViewState = useCallback(() => createPersistedViewStateRef.current(), []);
-  const getSavedStateWriteBaseRevisions = useCallback(() => ({
-    baseProjectRevision: projectRevisionRef.current,
-    baseViewRevision: viewRevisionRef.current,
-  }), []);
-  const handleSavedStateWriteAcknowledged = useCallback(
-    (acknowledgment: ProjectWriteAcknowledgment) => {
-      projectRevisionRef.current = acknowledgment.projectRevision;
-      viewRevisionRef.current = acknowledgment.viewRevision;
-      setSnapshotRevision(previous => previous + 1);
-    },
-    [],
-  );
   const resourceRatesByResource = useMemo(() => {
     const map = new Map<string, ResourceRateEntry[]>();
     resourceRates.forEach(entry => {
@@ -16852,10 +16965,13 @@ function ProjectApp() {
       checking = true;
       try {
         const revision = await loadProjectRevision(projectId);
-        if (!cancelled && revision && revision.projectRevision > projectRevisionRef.current) {
-          setProjectPmKpi(null);
-          setWorkspaceSaveError("На сервере появилась более новая версия проекта.");
-          setWorkspaceSaveStatus("conflict");
+        if (
+          !cancelled &&
+          !isSavingRef.current &&
+          revision &&
+          revision.projectRevision > projectRevisionRef.current
+        ) {
+          markProjectRevisionConflict("На сервере появилась более новая версия проекта.");
         }
       } finally {
         checking = false;
@@ -16874,7 +16990,7 @@ function ProjectApp() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [isStateReady, projectId, workspaceSaveStatus]);
+  }, [isStateReady, markProjectRevisionConflict, projectId, workspaceSaveStatus]);
   const projectWorkProgressRollup = useMemo(
     () => buildProjectProgressRollup(currentSnapshotForAnalytics),
     [currentSnapshotForAnalytics]
@@ -21932,11 +22048,9 @@ function ProjectApp() {
                       disabled={isProjectArchived}
                       triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                       onTriggerMouseDown={stopMouseDown}
-                      getSnapshot={getSavedStateSnapshot}
-                      getViewState={getSavedStateViewState}
-                      getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                      prepareConfirmedProjectRevision={prepareConfirmedProjectRevision}
+                      onProjectRevisionConflict={markProjectRevisionConflict}
                       getWeekCycleLabelByDate={getWeekCycleLabelByDate}
-                      onWriteAcknowledged={handleSavedStateWriteAcknowledged}
                       hasProjectData={hasProjectData}
                       onRestoreWorkspace={restoreWorkspacePayloadAndReload}
                       onRestoreComplete={closeSavedStatesEntryPoint}
@@ -21951,11 +22065,9 @@ function ProjectApp() {
                       disabled={isProjectArchived}
                       triggerClassName={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
                       onTriggerMouseDown={stopMouseDown}
-                      getSnapshot={getSavedStateSnapshot}
-                      getViewState={getSavedStateViewState}
-                      getWriteBaseRevisions={getSavedStateWriteBaseRevisions}
+                      prepareConfirmedProjectRevision={prepareConfirmedProjectRevision}
+                      onProjectRevisionConflict={markProjectRevisionConflict}
                       getWeekCycleLabelByDate={getWeekCycleLabelByDate}
-                      onWriteAcknowledged={handleSavedStateWriteAcknowledged}
                       hasProjectData={hasProjectData}
                       onRestoreWorkspace={restoreWorkspacePayloadAndReload}
                       onRestoreComplete={closeSavedStatesEntryPoint}
@@ -22471,7 +22583,6 @@ function ProjectApp() {
             <StaleProjectDataBanner
               onDownloadLocalCopy={handleDownloadCurrentWorkspace}
               onLoadLatest={() => window.location.reload()}
-              showDownload={retryChangesRef.current.length > 0 || pendingChangesRef.current !== null}
             />
           )}
         </div>
@@ -24154,27 +24265,29 @@ function ProjectApp() {
         />
       )}
 
-      {(timeDoctorImportParsing || timeDoctorImportError) && !timeDoctorPreview && (
+      {(timeDoctorImportPreflight || timeDoctorImportParsing || timeDoctorImportError) && !timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
           <div
-            role={timeDoctorImportParsing ? "status" : "alert"}
+            role={timeDoctorImportPreflight || timeDoctorImportParsing ? "status" : "alert"}
             aria-live="polite"
             className="bg-white rounded-lg p-5 shadow-xl w-full max-w-[360px] border border-brand-gray/70"
           >
             <div className="flex items-center gap-3">
-              {timeDoctorImportParsing && (
+              {(timeDoctorImportPreflight || timeDoctorImportParsing) && (
                 <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-brand-black" />
               )}
               <div>
                 <h3 className="text-sm font-semibold text-brand-black">Импорт Time Doctor</h3>
                 <p className="mt-1 text-[11px] leading-relaxed text-brand-black/70">
-                  {timeDoctorImportParsing
-                    ? "Разбираю CSV и ищу совпадения в проекте."
-                    : timeDoctorImportError}
+                  {timeDoctorImportPreflight
+                    ? "Проверяю актуальность проекта перед импортом."
+                    : timeDoctorImportParsing
+                      ? "Разбираю CSV и ищу совпадения в проекте."
+                      : timeDoctorImportError}
                 </p>
               </div>
             </div>
-            {!timeDoctorImportParsing && timeDoctorImportError && (
+            {!timeDoctorImportPreflight && !timeDoctorImportParsing && timeDoctorImportError && (
               <div className="mt-4 flex justify-end">
                 <button
                   type="button"
@@ -27309,18 +27422,24 @@ function ProjectApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => timeDoctorFileInputRef.current?.click()}
-                  disabled={timeDoctorImportParsing}
-                  aria-busy={timeDoctorImportParsing}
+                  onClick={() => void openTimeDoctorFileImport()}
+                  disabled={timeDoctorImportPreflight || timeDoctorImportParsing}
+                  aria-busy={timeDoctorImportPreflight || timeDoctorImportParsing}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow/60 text-brand-black hover:bg-brand-yellow/10 disabled:opacity-60 disabled:cursor-wait"
                 >
-                  {timeDoctorImportParsing && <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />}
+                  {(timeDoctorImportPreflight || timeDoctorImportParsing) && (
+                    <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+                  )}
                   Импорт Time Doctor
                 </button>
                 <button
                   type="button"
                   onClick={openTimeDoctorConnect}
-                  disabled={timeDoctorImportParsing || timeDoctorConnectReportLoading}
+                  disabled={
+                    timeDoctorImportPreflight ||
+                    timeDoctorImportParsing ||
+                    timeDoctorConnectReportLoading
+                  }
                   data-testid="time-doctor-connect-button"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow bg-brand-yellow/20 text-brand-black hover:bg-brand-yellow/35 disabled:opacity-60 disabled:cursor-wait"
                 >
@@ -27779,7 +27898,8 @@ function ProjectApp() {
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => timeDoctorFileInputRef.current?.click()}
+                                onClick={() => void openTimeDoctorFileImport()}
+                                disabled={timeDoctorImportPreflight || timeDoctorImportParsing}
                                 className="rounded border border-brand-yellow bg-brand-yellow/20 px-3 py-1.5 text-[10px] font-semibold text-brand-black hover:bg-brand-yellow/35"
                               >
                                 Импортировать Time Doctor
