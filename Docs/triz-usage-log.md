@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-21 13:39:14 — TRIZ_TRIGGER
+- Task ID: 20260821-095004-66f8
+- Branch: codex/20260821-095004-66f8-bagi
+- Title: баги
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["routes","snapshots","contracts","savedstateperformancetest","savedstateretentiontest","savedstateroutestest","components","savedstatesdialogcontroller","pagebudgetuitest","pageperformancetest","apisavedstatestest","tsconfig","202608211142revisionsafenamedstatecapture","designreview","revisionsafenamedstate","revisionsafenamedstatereviewtest","revisionsafenamedstatereview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"snapshots"}]}}
+
+## 2026-08-21 15:08:08 — TRIZ_APPLIED
+- Task ID: 20260821-095004-66f8
+- Branch: codex/20260821-095004-66f8-bagi
+- Title: баги
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены бизнес-ревизия и каталог именованных состояний: capture атомарно снимает текущий server workspace по exact revision, catalog operations не создают business conflict, а единый preflight блокирует импорт и сохранение при stale business intent.
+- Details: {"applied_at":"2026-08-21 15:08:08"}
+
 ## 2026-08-20 13:11:06 — TRIZ_TRIGGER
 - Task ID: 20260820-130723-023f
 - Branch: codex/20260820-130723-023f-workspace-import-continue-bug

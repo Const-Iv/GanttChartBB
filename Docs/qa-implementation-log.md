@@ -1,5 +1,32 @@
 # QA implementation log
 
+## 2026-08-21 — Ревизионно-безопасный импорт и именованное сохранение
+
+### STAR + profile data + repo-RAG
+
+- Situation: после подтверждённого импорта Time Doctor production UI показывал `Не удалось сохранить состояние проекта`; старый full-state capture обходил общий write barrier, а операции каталога увеличивали бизнес-ревизию.
+- Task: реализовать выбранный владельцем сценарий `проверка актуальности -> обычный импорт` и атомарное именованное сохранение текущего server workspace без ложных конфликтов и partial result.
+- Action: каталог сохранений отделён от business revision; compact capture проверяет exact revision и выполняет export/insert/retention в одной SQLite transaction; shared preflight поставлен перед file picker и named capture; `businessTouched` защищает даже одинаковое stale business intent.
+- Result: актуальный импорт открывает прежний file picker, stale import его не открывает и показывает обе recovery actions; актуальный named capture создаёт одну запись, конфликтный — ноль записей и выводит глобальный banner.
+- Profile data: impact zone `ui/api/core`; schema migration и production mutation отсутствуют; user-owned `tsconfig.json` сохранён как `3 additions / 1 deletion`, SHA-256 `79a3ea44396f1b33de01b8731543f29ce0a9e29e71e1f1bcdffea7d79d67f5e6`.
+- Repo-RAG: подтверждены `historical_recurrence + cross_module_conflict`; TRIZ применён через separation by condition — catalog revision-neutral, business intent strict, view-only independent.
+
+### Deterministic evidence
+
+1. Focused frontend/API: `52/52 PASS`; focused DB no-op/rollback: `30/30 PASS`; typecheck и `git diff --check` PASS.
+2. Full backend contracts: `231/231 PASS`; production-shape saved-state payload `13,570,302` bytes, p95 `141.992 ms`, replay `3` queries.
+3. Full task QA: lint/typecheck/build PASS; `262 passed / 3 skipped` test files, `1632 passed / 5 skipped` tests.
+4. Browser smoke: `32 PASS / 3 skipped`; saved-state browser performance `1 PASS`; project-open performance `2 PASS`.
+5. Real browser на `http://127.0.0.1:3443/gant`: current/stale import, named-save success/conflict, обе recovery actions и modal transition PASS; `390x844` overflow `0`, console errors `0`.
+6. Browser artifact: `.agent-optimization/outputs/browser-oracles/revision-safe-import-capture/final_runs/run_20260821/`.
+7. Exact QA-проект `qa-revision-safe-1787313700` удалён; read-back `exists=false`, backend health `{ "ok": true }`.
+
+### Rollback and applicability
+
+- Rollback: откатить frontend/API/backend/test batch вместе; новые snapshots остаются совместимым workspace v3, DB downgrade и удаление данных не нужны. Старый partial `/saves/capture` не возвращать как workaround.
+- Новых process/git/QA правил нет; mandatory Codex sources и `.cursorrules` синхронизации не требуют. TRIZ state/log отмечены `applied`.
+- Commit, push, merge, `main`, deploy и production не выполнялись.
+
 ## 2026-08-18 — Большой code conflict больше не ломает finish merge forecast
 
 ### STAR + profile data + repo-RAG

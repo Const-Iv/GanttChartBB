@@ -36012,6 +36012,49 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-08-20 18:03:11
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: a599e74393b4a826e75f24342bec530611b05ccf
+- successor_commit: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- main_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- task_patch_id: edc64200b3d5243d2e90e59b54ed5a0bc6eadc7e
+- ancestry_digest: c58c701b272165f35299a8a795e283dab223da0da9adf5b74fc92ddda8cc4211
+- proof_sha256: 27fe361efa3450abf13dd661540b40c24547e00dbd59f54b842fec1fc29bd03a
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260820-120055-70d1/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-20 18:03:11
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260820-120055-70d1/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 5e6816667a19c9b5a8ce895097ed90d5ed55281385c7cab24c817c857af20877
+
+### CLEANUP — 2026-08-20 18:03:14
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-20 18:03:14
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: a599e74393b4a826e75f24342bec530611b05ccf
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-20 18:03:17
+- status: passed
+- main_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 5e6816667a19c9b5a8ce895097ed90d5ed55281385c7cab24c817c857af20877
+
 <!-- /TASK:20260820-120055-70d1 -->
 
 ## Task 20260820-130723-023f — workspace import continue bug
@@ -36130,4 +36173,199 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-20 17:04:01
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- autocommit_applied: true
+- autocommit_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-20 17:33:13
+- status: passed
+- main_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- local_only_fingerprint: 36a2fd1fcf3ccdd1cfd3507baad4a4a8a3fb1319fc6e8d79ab6cdd2a77627745
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-20 17:33:13
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260820-130723-023f/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 36a2fd1fcf3ccdd1cfd3507baad4a4a8a3fb1319fc6e8d79ab6cdd2a77627745
+
+### CLEANUP — 2026-08-20 17:33:17
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-20 17:33:17
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 987c3680ff649c89cbfdf68331d9396633587ca6
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-20 17:33:19
+- status: passed
+- main_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- local_only_fingerprint: 36a2fd1fcf3ccdd1cfd3507baad4a4a8a3fb1319fc6e8d79ab6cdd2a77627745
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260820-130723-023f -->
+
+## Task 20260821-095004-66f8 — баги
+<!-- TASK:20260821-095004-66f8 -->
+- Task ID: `20260821-095004-66f8`
+- Title: баги
+- Branch: `codex/20260821-095004-66f8-bagi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260821-095004-66f8/gantt-bb-bagi`
+- Created At: 2026-08-21 09:50:04
+- Base Ref: `origin/main`
+- Start SHA: `12371f791bac4820699ee88a58e9027e3a9e27f5`
+
+### START — 2026-08-21 09:50:04
+- task_id: 20260821-095004-66f8
+- title: баги
+- branch: codex/20260821-095004-66f8-bagi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260821-095004-66f8/gantt-bb-bagi
+- base_ref: origin/main
+- start_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- seed_message_preview: [$worktree-create]\\(/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) баги
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-21 13:32:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-21 13:39:14
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/routes/snapshots.js, backend/tests/contracts/saved-state-performance.test.mjs, backend/tests/contracts/saved-state-retention.test.mjs, backend/tests/contracts/saved-state-routes.test.mjs, src/app/_components/SavedStatesDialogController.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.tsx, src/lib/api.savedStates.test.ts, src/lib/api.ts, tsconfig.json, plans/2026-08-21-1142-revision-safe-named-state-capture.md, src/app/design-review/revision-safe-named-state/, src/lib/design-review/revisionSafeNamedStateReview.test.ts, src/lib/design-review/revisionSafeNamedStateReview.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["routes","snapshots","contracts","savedstateperformancetest","savedstateretentiontest","savedstateroutestest","components","savedstatesdialogcontroller","pagebudgetuitest","pageperformancetest","apisavedstatestest","tsconfig","202608211142revisionsafenamedstatecapture","designreview","revisionsafenamedstate","revisionsafenamedstatereviewtest","revisionsafenamedstatereview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"snapshots"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-21 13:45:23
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-21 13:53:41
+- status: PASS
+- head_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- qa_last_pass_at: 2026-08-21 13:53:41
+
+### PREVIEW_READY — 2026-08-21 13:53:42
+- source: qa_cycle
+- status: RUNNING
+- pid: 49851
+- frontend_url: http://127.0.0.1:3443/gant
+- backend_url: http://127.0.0.1:4443/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260821-095004-66f8-bagi-dev-all.log
+- prepared_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+
+### QA_ATTEMPT #3 — 2026-08-21 14:53:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-21 15:01:54
+- status: PASS
+- head_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- qa_last_pass_at: 2026-08-21 15:01:54
+
+### PREVIEW_READY — 2026-08-21 15:01:55
+- source: qa_cycle
+- status: RUNNING
+- pid: 86743
+- frontend_url: http://127.0.0.1:3443/gant
+- backend_url: http://127.0.0.1:4443/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260821-095004-66f8-bagi-dev-all.log
+- prepared_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+
+### TRIZ_APPLIED — 2026-08-21 15:08:08
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделены бизнес-ревизия и каталог именованных состояний: capture атомарно снимает текущий server workspace по exact revision, catalog operations не создают business conflict, а единый preflight блокирует импорт и сохранение при stale business intent.
+
+### QA_ATTEMPT #4 — 2026-08-21 15:34:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-21 15:34:16
+- qa_status: PASS
+- commit_sha: 11979ddd11a4feb05b5bf11cf32e3aa2d7115f3f
+- commit_message: Ver. 6.72 feat: implement task scope changes | билд прошел
+- changed_files: Docs/change-ledger.md, backend/src/db.js, backend/src/routes/snapshots.js, backend/tests/contracts/db-project-changes-noop.test.mjs, backend/tests/contracts/saved-state-performance.test.mjs, backend/tests/contracts/saved-state-retention.test.mjs, backend/tests/contracts/saved-state-routes.test.mjs, plans/2026-08-21-1142-revision-safe-named-state-capture.md, src/app/_components/SavedStatesDialogController.tsx, src/app/design-review/revision-safe-named-state/page.test.ts, src/app/design-review/revision-safe-named-state/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.performance.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.savedStates.test.ts, src/lib/api.ts, src/lib/design-review/revisionSafeNamedStateReview.test.ts, src/lib/design-review/revisionSafeNamedStateReview.ts, tests/e2e/saved-state-performance.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-21 15:34:18
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260821-095004-66f8-bagi
+- merge_commit_sha: 5daaec5d00021448353d59ecebf99724d61bbf8f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260821-095004-66f8 -->
+
+## Task 20260821-111528-63a7 — автоплан
+<!-- TASK:20260821-111528-63a7 -->
+- Task ID: `20260821-111528-63a7`
+- Title: автоплан
+- Branch: `codex/20260821-111528-63a7-avtoplan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260821-111528-63a7/gantt-bb-avtoplan`
+- Created At: 2026-08-21 11:15:29
+- Base Ref: `origin/main`
+- Start SHA: `12371f791bac4820699ee88a58e9027e3a9e27f5`
+
+### START — 2026-08-21 11:15:29
+- task_id: 20260821-111528-63a7
+- title: автоплан
+- branch: codex/20260821-111528-63a7-avtoplan
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260821-111528-63a7/gantt-bb-avtoplan
+- base_ref: origin/main
+- start_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- seed_message_preview: [$worktree-create] автоплан
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260821-111528-63a7 -->
