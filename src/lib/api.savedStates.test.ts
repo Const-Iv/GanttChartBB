@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildSavedStateDownloadUrl,
-  captureSavedState,
+  createSavedStateCaptureId,
+  createCurrentSavedState,
   loadSavedState,
   preflightSavedStateDownload,
 } from "@/lib/api";
@@ -22,7 +23,17 @@ describe("saved-state API client", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("creates a valid v4 UUID even when randomUUID is unavailable", () => {
+    vi.stubGlobal("crypto", undefined);
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+
+    expect(createSavedStateCaptureId()).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
   });
 
   it("loads the saved workspace and encodes its id", async () => {
@@ -65,14 +76,14 @@ describe("saved-state API client", () => {
     });
   });
 
-  it("captures the current state and named snapshot in one write request", async () => {
+  it("creates a server-current snapshot with one compact intent", async () => {
     const responsePayload = {
-      acknowledgment: {
-        ok: true,
-        changeId: "change-from-request",
-        applied: true,
+      capture: {
+        id: "00000000-0000-4000-8000-000000000070",
         projectRevision: 7,
         viewRevision: 3,
+        capturedAt: "2026-08-10T12:00:00.000Z",
+        replayed: false,
       },
       item: {
         id: "save-1",
@@ -92,102 +103,77 @@ describe("saved-state API client", () => {
         totalCount: 1,
       },
     };
-    fetchMock.mockImplementationOnce(async (_input, init) => {
-      const body = JSON.parse(String(init?.body)) as { write?: { changeId?: string } };
-      return jsonResponse({
-        ...responsePayload,
-        acknowledgment: { ...responsePayload.acknowledgment, changeId: body.write?.changeId },
-      }, 201);
-    });
-    const snapshot = {
-      projectName: "Capture",
-      projectStartDate: new Date("2026-08-10T00:00:00.000Z"),
-      groups: [],
-      roles: [],
-      tasksData: [],
-      taskTypes: [],
-      workNorms: [],
-      resources: [],
-      resourceRates: [],
-      resourceLoads: [],
-      resourcePayments: [],
-      serviceExpenses: [],
-      assignments: [],
-      resourceCalendars: [],
-      reportingPeriods: [],
-      epicTemplates: [],
-      weeklyProfile: null,
-      weeklyReportHistory: [],
-      weeklyReportLineConfig: [],
-    } as Parameters<typeof captureSavedState>[1];
+    fetchMock.mockResolvedValueOnce(jsonResponse(responsePayload, 201));
 
-    const result = await captureSavedState(
-      "Before release",
-      snapshot,
-      null,
-      { baseProjectRevision: 6, baseViewRevision: 3 },
-      "project-1",
-    );
+    const result = await createCurrentSavedState({
+      name: "Before release",
+      captureId: "00000000-0000-4000-8000-000000000070",
+      expectedProjectRevision: 7,
+      projectId: "project-1",
+    });
 
     expect(result).toMatchObject({
       item: { id: "save-1" },
-      acknowledgment: { projectRevision: 7, viewRevision: 3 },
+      capture: { projectRevision: 7, viewRevision: 3, replayed: false },
       policy: { totalCount: 1 },
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/saves/capture?projectId=project-1",
+      "/api/saves?projectId=project-1",
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
     const request = fetchMock.mock.calls[0]?.[1];
     const body = JSON.parse(String(request?.body)) as {
       name?: string;
-      state?: { projectName?: string };
-      write?: { changeId?: string; baseProjectRevision?: number; baseViewRevision?: number };
+      captureId?: string;
+      expectedProjectRevision?: number;
+      state?: unknown;
+      viewState?: unknown;
+      write?: unknown;
     };
     expect(body.name).toBe("Before release");
-    expect(body.state?.projectName).toBe("Capture");
-    expect(body.write?.changeId).toEqual(expect.any(String));
-    expect(body.write?.baseProjectRevision).toBe(6);
-    expect(body.write?.baseViewRevision).toBe(3);
-    expect(result.acknowledgment.changeId).toBe(body.write?.changeId);
+    expect(body.captureId).toBe("00000000-0000-4000-8000-000000000070");
+    expect(body.expectedProjectRevision).toBe(7);
+    expect(body).not.toHaveProperty("state");
+    expect(body).not.toHaveProperty("viewState");
+    expect(body).not.toHaveProperty("write");
+    expect(String(request?.body).length).toBeLessThan(8 * 1024);
   });
 
-  it("rejects an incomplete capture result after validating its acknowledgment", async () => {
-    fetchMock.mockImplementationOnce(async (_input, init) => {
-      const body = JSON.parse(String(init?.body)) as { write?: { changeId?: string } };
-      return jsonResponse({
-        acknowledgment: {
-          ok: true,
-          changeId: body.write?.changeId,
-          applied: true,
-          projectRevision: 2,
-          viewRevision: 1,
-        },
-      }, 201);
-    });
+  it("rejects an incomplete or mismatched capture result", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      item: {
+        id: "save-1",
+        name: "Incomplete",
+        createdAt: "2026-08-10T12:00:00.000Z",
+        isPinned: false,
+        pinnedAt: null,
+      },
+      replacedItem: null,
+      policy: {
+        status: "active",
+        enabledAt: "2026-08-10T10:00:00.000Z",
+        ordinaryLimit: 20,
+        pinnedLimit: 10,
+        ordinaryCount: 1,
+        pinnedCount: 0,
+        totalCount: 1,
+      },
+      capture: {
+        id: "different-capture-id",
+        projectRevision: 2,
+        viewRevision: 1,
+        capturedAt: "2026-08-10T12:00:00.000Z",
+        replayed: false,
+      },
+    }, 201));
 
-    await expect(captureSavedState("Incomplete", {
-      projectName: "Incomplete",
-      projectStartDate: new Date("2026-08-10T00:00:00.000Z"),
-      groups: [],
-      roles: [],
-      tasksData: [],
-      taskTypes: [],
-      workNorms: [],
-      resources: [],
-      resourceRates: [],
-      resourceLoads: [],
-      resourcePayments: [],
-      serviceExpenses: [],
-      assignments: [],
-      resourceCalendars: [],
-      reportingPeriods: [],
-      epicTemplates: [],
-      weeklyProfile: null,
-      weeklyReportHistory: [],
-      weeklyReportLineConfig: [],
-    }, null, { baseProjectRevision: 1, baseViewRevision: 0 }, "project-1")).rejects.toMatchObject({
+    await expect(createCurrentSavedState({
+      name: "Incomplete",
+      captureId: "00000000-0000-4000-8000-000000000080",
+      expectedProjectRevision: 2,
+      projectId: "project-1",
+    })).rejects.toMatchObject({
       code: "SAVED_STATE_INVALID_RESPONSE",
       status: 201,
     });

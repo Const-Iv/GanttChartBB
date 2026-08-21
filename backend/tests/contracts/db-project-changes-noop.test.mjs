@@ -115,6 +115,7 @@ const buildRevisionPayload = ({
   changeId,
   baseProjectRevision,
   baseViewRevision,
+  businessTouched,
 }) => {
   const metadata = getProjectStateMetadata(fixtureProjectId);
   return {
@@ -122,6 +123,7 @@ const buildRevisionPayload = ({
       changeId,
       baseProjectRevision: baseProjectRevision ?? metadata.projectRevision,
       baseViewRevision: baseViewRevision ?? metadata.viewRevision,
+      ...(businessTouched === undefined ? {} : { businessTouched }),
     },
     project: {
       name: state.projectName,
@@ -289,6 +291,39 @@ describe("applyProjectChanges no-op guard", () => {
     assert.equal(acknowledgment.applied, true);
     assert.equal(acknowledgment.projectRevision, beforeMetadata.projectRevision + 1);
     assert.equal(getProject().name, "Current revision wins");
+  });
+
+  it("rejects stale business intent even when its final entity value is already identical", () => {
+    const fixture = createRevisionFixture("stale-identical-intent");
+    const beforeMetadata = getProjectStateMetadata(fixture.fixtureProjectId);
+    const concurrentGroup = { ...fixture.group, name: "Shared target" };
+    const concurrentTask = { ...fixture.task, name: "Concurrent task change" };
+
+    applyProjectChanges(
+      buildRevisionPayload({
+        ...fixture,
+        changeId: "concurrent-group-and-task",
+        changes: {
+          groups: { upsert: [concurrentGroup] },
+          tasks: { upsert: [concurrentTask] },
+        },
+      }),
+      fixture.fixtureProjectId,
+    );
+
+    const staleIntent = buildRevisionPayload({
+      ...fixture,
+      changeId: "stale-identical-group-intent",
+      baseProjectRevision: beforeMetadata.projectRevision,
+      businessTouched: true,
+      changes: { groups: { upsert: [concurrentGroup] } },
+    });
+
+    assert.throws(
+      () => applyProjectChanges(staleIntent, fixture.fixtureProjectId),
+      (error) => error?.code === "PROJECT_REVISION_CONFLICT",
+    );
+    assert.equal(loadProjectState(fixture.fixtureProjectId).tasksData[0].name, "Concurrent task change");
   });
 
   it("keeps supporting legacy direct DB callers without write metadata", () => {

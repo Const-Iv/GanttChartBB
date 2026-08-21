@@ -19,6 +19,8 @@ const {
   setSavedStatePinned,
   deleteSavedState,
   loadSavedState,
+  getProjectStateMetadata,
+  captureNamedStateAtRevision,
 } = require("../../src/db");
 
 const createProjectState = (projectName) => ({
@@ -104,6 +106,40 @@ describe("saved-state retention 20+10", () => {
     assert.equal(catalog.policy.ordinaryCount, 20);
     assert.equal(catalog.policy.pinnedCount, 0);
     assert.equal(catalog.items.length, 20);
+  });
+
+  it("rolls back a strict capture when retention deletion fails after insert", () => {
+    const projectId = "qa-retention-capture-rollback";
+    createActiveProject(projectId);
+    const initial = createSnapshots(projectId, 20);
+    setCreatedAtSequence(projectId, initial, "09");
+    withDb((database) => {
+      database.exec(`
+        CREATE TRIGGER fail_capture_retention_delete
+        BEFORE DELETE ON saved_states
+        WHEN OLD.project_id = '${projectId}'
+        BEGIN
+          SELECT RAISE(ABORT, 'forced retention delete failure');
+        END;
+      `);
+    });
+
+    assert.throws(
+      () => captureNamedStateAtRevision({
+        name: "Snapshot 21",
+        projectId,
+        captureId: "00000000-0000-4000-8000-000000000091",
+        expectedProjectRevision: getProjectStateMetadata(projectId).projectRevision,
+      }),
+      /forced retention delete failure/,
+    );
+
+    const catalog = getSavedStateCatalog(projectId);
+    assert.equal(catalog.items.length, 20);
+    assert.deepEqual(
+      new Set(catalog.items.map((item) => item.id)),
+      new Set(initial.map((item) => item.id)),
+    );
   });
 
   it("swaps the 11th pin atomically without deleting payloads", () => {
@@ -229,5 +265,23 @@ describe("saved-state retention 20+10", () => {
     assert.equal(loadSavedState(first.id, projectId), null);
     assert.ok(loadSavedState(second.id, projectId));
     assert.equal(result.policy.totalCount, 1);
+  });
+
+  it("keeps project and view metadata unchanged for catalog lifecycle operations", () => {
+    const projectId = "qa-retention-metadata-isolation";
+    createActiveProject(projectId);
+    const beforeCreate = getProjectStateMetadata(projectId);
+
+    const saved = saveNamedState("Metadata invariant", undefined, projectId);
+    assert.deepEqual(getProjectStateMetadata(projectId), beforeCreate);
+
+    setSavedStatePinned(saved.id, true, projectId);
+    assert.deepEqual(getProjectStateMetadata(projectId), beforeCreate);
+
+    setSavedStatePinned(saved.id, false, projectId);
+    assert.deepEqual(getProjectStateMetadata(projectId), beforeCreate);
+
+    deleteSavedState(saved.id, projectId);
+    assert.deepEqual(getProjectStateMetadata(projectId), beforeCreate);
   });
 });

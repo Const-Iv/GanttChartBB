@@ -1,34 +1,32 @@
 "use client";
 
 import { Loader2, Pin, Trash2 } from "lucide-react";
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from "react";
 import { createPortal } from "react-dom";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
 import {
   buildSavedStateDownloadUrl,
-  captureSavedState,
+  createCurrentSavedState,
+  createSavedStateCaptureId,
   deleteSavedState,
   listSavedStates,
   loadSavedState,
   preflightProjectWorkspaceText,
   preflightSavedStateDownload,
+  ProjectWriteError,
   SavedStateClientError,
   setSavedStatePin,
-  type ProjectWriteAcknowledgment,
-  type ProjectWriteBaseRevisions,
   type SavedStateMutationResult,
   type SavedStatePolicy,
   type SavedStateSummary,
   type WorkspaceImportManifest,
 } from "@/lib/api";
-import type { ProjectSnapshot } from "@/lib/types";
 import {
   inspectWorkspaceResourceRateNormalization,
   type ResourceRateNormalizationNotice,
 } from "@/lib/resourceRateNormalization";
-import type { PersistedProjectViewState } from "@/lib/projectViewState";
 import { buildSavedStateName } from "@/lib/savedStateName";
 import { parseDateKey } from "@/lib/schedule/dates";
 import {
@@ -54,11 +52,9 @@ type SavedStatesDialogControllerProps = {
   disabled: boolean;
   triggerClassName: string;
   onTriggerMouseDown: MouseEventHandler<HTMLButtonElement>;
-  getSnapshot: () => ProjectSnapshot;
-  getViewState: () => PersistedProjectViewState;
-  getWriteBaseRevisions: () => ProjectWriteBaseRevisions;
+  prepareConfirmedProjectRevision: () => Promise<number>;
+  onProjectRevisionConflict: (message: string) => void;
   getWeekCycleLabelByDate: (date: Date) => string;
-  onWriteAcknowledged: (acknowledgment: ProjectWriteAcknowledgment) => void;
   hasProjectData: boolean;
   onRestoreWorkspace: (
     payload: unknown,
@@ -84,6 +80,13 @@ type SavedStateBoundaryPrompt =
       target: SavedStateSummary;
     };
 
+type PendingSavedStateCaptureIntent = {
+  draftName: string;
+  name: string;
+  captureId: string;
+  expectedProjectRevision: number;
+};
+
 const DEFAULT_SAVED_STATE_POLICY: SavedStatePolicy = {
   status: "retention_pending",
   enabledAt: null,
@@ -102,18 +105,6 @@ const isSavedStateSummary = (value: unknown): value is SavedStateSummary => {
     typeof candidate.name === "string" &&
     typeof candidate.createdAt === "string" &&
     typeof candidate.isPinned === "boolean"
-  );
-};
-
-const isProjectWriteAcknowledgment = (value: unknown): value is ProjectWriteAcknowledgment => {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<ProjectWriteAcknowledgment>;
-  return (
-    candidate.ok === true &&
-    typeof candidate.changeId === "string" &&
-    typeof candidate.applied === "boolean" &&
-    Number.isInteger(candidate.projectRevision) &&
-    Number.isInteger(candidate.viewRevision)
   );
 };
 
@@ -137,11 +128,9 @@ export default function SavedStatesDialogController({
   disabled,
   triggerClassName,
   onTriggerMouseDown,
-  getSnapshot,
-  getViewState,
-  getWriteBaseRevisions,
+  prepareConfirmedProjectRevision,
+  onProjectRevisionConflict,
   getWeekCycleLabelByDate,
-  onWriteAcknowledged,
   hasProjectData,
   onRestoreWorkspace,
   onRestoreComplete,
@@ -171,6 +160,7 @@ export default function SavedStatesDialogController({
   } | null>(null);
   const [pendingLoadError, setPendingLoadError] = useState<string | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
+  const savedStateCaptureIntentRef = useRef<PendingSavedStateCaptureIntent | null>(null);
 
   const isActionBusy = useCallback((action: string) => Boolean(busyActions[action]), [busyActions]);
   const runWithBusy = useCallback(async (action: string, work: () => Promise<void>) => {
@@ -192,11 +182,13 @@ export default function SavedStatesDialogController({
       const catalog = await listSavedStates(projectId);
       setSavedStates(catalog.items);
       setSavedStatePolicy(catalog.policy);
+      return true;
     } catch (error) {
       setSavedStateFeedback({
         kind: "error",
         message: error instanceof Error ? error.message : "Не удалось загрузить список сохранений.",
       });
+      return false;
     } finally {
       setCatalogLoading(false);
     }
@@ -204,6 +196,7 @@ export default function SavedStatesDialogController({
 
   useEffect(() => {
     if (!initialDialog) return;
+    savedStateCaptureIntentRef.current = null;
     setSavedStateFeedback(null);
     setSavedStateDateFilter("");
     setLoadFileError(null);
@@ -214,6 +207,7 @@ export default function SavedStatesDialogController({
   }, [initialDialog, refreshSavedStates]);
 
   const openSaveDialog = () => {
+    savedStateCaptureIntentRef.current = null;
     setSavedStateFeedback(null);
     setSavedStateDateFilter("");
     setSaveNameDraft("");
@@ -225,6 +219,7 @@ export default function SavedStatesDialogController({
   };
 
   const openLoadDialog = () => {
+    savedStateCaptureIntentRef.current = null;
     setSavedStateFeedback(null);
     setSavedStateDateFilter("");
     setLoadFileError(null);
@@ -233,6 +228,11 @@ export default function SavedStatesDialogController({
       await refreshSavedStates();
       setLoadDialogOpen(true);
     });
+  };
+
+  const closeSaveDialog = () => {
+    savedStateCaptureIntentRef.current = null;
+    setSaveDialogOpen(false);
   };
 
   const handleDownloadSavedState = (item: SavedStateSummary) => {
@@ -259,20 +259,38 @@ export default function SavedStatesDialogController({
     void runWithBusy("dialog-save-state", async () => {
       setSavedStateFeedback(null);
       try {
-        const result = await captureSavedState(
-          buildSavedStateName(trimmed, projectName, new Date()),
-          getSnapshot(),
-          getViewState(),
-          getWriteBaseRevisions(),
+        const expectedProjectRevision = await prepareConfirmedProjectRevision();
+        const previousIntent = savedStateCaptureIntentRef.current;
+        const intent =
+          previousIntent?.draftName === trimmed &&
+          previousIntent.expectedProjectRevision === expectedProjectRevision
+            ? previousIntent
+            : {
+                draftName: trimmed,
+                name: buildSavedStateName(trimmed, projectName, new Date()),
+                captureId: createSavedStateCaptureId(),
+                expectedProjectRevision,
+              };
+        savedStateCaptureIntentRef.current = intent;
+        const result = await createCurrentSavedState({
+          name: intent.name,
+          captureId: intent.captureId,
+          expectedProjectRevision: intent.expectedProjectRevision,
           projectId,
-        );
-        setSavedStatePolicy(result.policy);
-        setSavedStates(previous => [
-          result.item,
-          ...previous.filter(
-            item => item.id !== result.item.id && item.id !== result.replacedItem?.id,
-          ),
-        ]);
+        });
+        if (result.capture.replayed) {
+          const refreshed = await refreshSavedStates();
+          if (!refreshed) return;
+        } else {
+          setSavedStatePolicy(result.policy);
+          setSavedStates(previous => [
+            result.item,
+            ...previous.filter(
+              item => item.id !== result.item.id && item.id !== result.replacedItem?.id,
+            ),
+          ]);
+        }
+        savedStateCaptureIntentRef.current = null;
         setSaveNameDraft("");
         setSavedStateDateFilter("");
         setSavedStateFeedback({
@@ -281,13 +299,19 @@ export default function SavedStatesDialogController({
             ? `Сохранено. Заменён самый старый снимок «${result.replacedItem.name}».`
             : "Состояние проекта сохранено.",
         });
-        startTransition(() => onWriteAcknowledged(result.acknowledgment));
       } catch (error) {
         if (error instanceof SavedStateClientError) {
-          const acknowledgment = error.details?.acknowledgment;
-          if (isProjectWriteAcknowledgment(acknowledgment)) {
-            startTransition(() => onWriteAcknowledged(acknowledgment));
+          if (error.status >= 400 && error.status < 500) {
+            savedStateCaptureIntentRef.current = null;
           }
+        }
+        if (
+          (error instanceof SavedStateClientError || error instanceof ProjectWriteError) &&
+          error.code === "PROJECT_REVISION_CONFLICT"
+        ) {
+          savedStateCaptureIntentRef.current = null;
+          onProjectRevisionConflict(error.message);
+          setSaveDialogOpen(false);
         }
         setSavedStateFeedback({
           kind: "error",
@@ -649,14 +673,17 @@ export default function SavedStatesDialogController({
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm font-semibold text-brand-black">Сохранить состояние</span>
-              <button onClick={() => setSaveDialogOpen(false)} className="text-xs text-brand-black/60 hover:text-brand-black">
+              <button onClick={closeSaveDialog} className="text-xs text-brand-black/60 hover:text-brand-black">
                 Закрыть
               </button>
             </div>
             <label className="text-[10px] text-brand-black/60">Название</label>
             <ResponsiveInput
               value={saveNameDraft}
-              onChange={event => setSaveNameDraft(event.target.value)}
+              onChange={event => {
+                savedStateCaptureIntentRef.current = null;
+                setSaveNameDraft(event.target.value);
+              }}
               autoFocus
               className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
               placeholder="Например: Итоги спринта"
@@ -664,12 +691,14 @@ export default function SavedStatesDialogController({
             <div className="mt-2 text-[10px] text-brand-black/60">
               Итоговое имя:{" "}
               {saveNameDraft.trim()
-                ? buildSavedStateName(saveNameDraft, projectName, new Date())
+                ? savedStateCaptureIntentRef.current?.draftName === saveNameDraft.trim()
+                  ? savedStateCaptureIntentRef.current.name
+                  : buildSavedStateName(saveNameDraft, projectName, new Date())
                 : "—"}
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <button
-                onClick={() => setSaveDialogOpen(false)}
+                onClick={closeSaveDialog}
                 className="rounded-md border border-brand-gray bg-white px-3 py-1.5 text-xs text-brand-black hover:bg-brand-gray/20"
               >
                 Отмена

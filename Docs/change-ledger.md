@@ -58,6 +58,7 @@ Main ref: origin/main
 ## WIP
 | Task | Branch | Status | Dirty | SHA | Title |
 | --- | --- | --- | --- | --- | --- |
+| 20260821-095004-66f8 | codex/20260821-095004-66f8-bagi | qa_pass | true | - | Ревизионно-безопасный импорт и именованные сохранения |
 | 20260220-232545-1f57 | codex/20260220-232545-1f57-qa | in_progress | - | - | QA |
 | 20260220-232444-8ab2 | codex/20260220-232444-8ab2-qa | in_progress | - | - | QA |
 | 20260220-232319-77df | codex/20260220-232319-77df-qa | in_progress | - | - | QA |

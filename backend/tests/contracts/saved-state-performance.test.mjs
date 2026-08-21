@@ -22,7 +22,8 @@ const {
   getProjectStateMetadata,
   listPeriodPlanVersions,
   loadPeriodPlanVersion,
-  saveNamedState,
+  captureNamedStateAtRevision,
+  listSavedStates,
   loadSavedStatePayloadText,
 } = require("../../src/db");
 
@@ -274,7 +275,7 @@ describe("saved-state workspace export performance", () => {
     assert.ok(queryCount <= 7, `expected at most 7 artifact queries, received ${queryCount}`);
   });
 
-  it("keeps full SQLite capture and raw load within the local Save budget", () => {
+  it("keeps atomic server-current capture and raw load within the local Save budget", () => {
     const projectId = "qa-saved-state-full-cycle";
     const productionShapeState = buildProductionShapeState();
     saveProjectState(productionShapeState, projectId);
@@ -283,32 +284,47 @@ describe("saved-state workspace export performance", () => {
 
     const durationsMs = [];
     let lastPayloadBytes = 0;
+    let lastCapture = null;
     for (let index = 0; index < 5; index += 1) {
       const startedAt = performance.now();
-      const baseProjectRevision = getProjectStateMetadata(projectId).projectRevision;
-      saveProjectState({
-        state: productionShapeState,
-        viewState: null,
-        write: {
-          changeId: `qa-full-cycle-state-${index + 1}`,
-          baseProjectRevision,
-        },
-      }, projectId);
-      const saved = saveNamedState(
-        `QA full-cycle ${index + 1}`,
-        { state: productionShapeState, viewState: null },
+      lastCapture = captureNamedStateAtRevision({
+        name: `QA atomic capture ${index + 1}`,
         projectId,
-      );
-      const loaded = loadSavedStatePayloadText(saved.id, projectId);
+        captureId: `10000000-0000-4000-8000-00000000000${index}`,
+        expectedProjectRevision: getProjectStateMetadata(projectId).projectRevision,
+      });
+      const loaded = loadSavedStatePayloadText(lastCapture.item.id, projectId);
       durationsMs.push(performance.now() - startedAt);
       assert.ok(loaded?.payloadText.startsWith('{"version":3'));
       lastPayloadBytes = Buffer.byteLength(loaded.payloadText);
     }
 
+    const originalPrepare = Database.prototype.prepare;
+    let replayQueryCount = 0;
+    Database.prototype.prepare = function countedReplayPrepare(...args) {
+      replayQueryCount += 1;
+      return originalPrepare.apply(this, args);
+    };
+    let replay;
+    try {
+      replay = captureNamedStateAtRevision({
+        name: lastCapture.item.name,
+        projectId,
+        captureId: lastCapture.capture.id,
+        expectedProjectRevision: lastCapture.capture.projectRevision,
+      });
+    } finally {
+      Database.prototype.prepare = originalPrepare;
+    }
+
     const p95Ms = percentile95(durationsMs);
     console.info(
-      `[saved-state-backend-perf] payloadBytes=${lastPayloadBytes} p95Ms=${p95Ms.toFixed(3)} samplesMs=${durationsMs.map(value => value.toFixed(3)).join(",")}`,
+      `[saved-state-backend-perf] payloadBytes=${lastPayloadBytes} p95Ms=${p95Ms.toFixed(3)} replayQueries=${replayQueryCount} samplesMs=${durationsMs.map(value => value.toFixed(3)).join(",")}`,
     );
+    assert.equal(replay.capture.replayed, true);
+    assert.equal(replay.item.id, lastCapture.item.id);
+    assert.equal(listSavedStates(projectId).length, 5);
+    assert.ok(replayQueryCount <= 3, `expected replay without workspace export, received ${replayQueryCount} queries`);
     assert.ok(lastPayloadBytes >= 12 * 1024 * 1024, `expected at least 12 MiB, received ${lastPayloadBytes}`);
     assert.ok(p95Ms <= 1_500, `expected p95 <= 1500ms, received ${p95Ms.toFixed(3)}ms`);
   });

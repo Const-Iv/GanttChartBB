@@ -1,14 +1,12 @@
 const express = require("express");
 const {
   getSavedStateCatalog,
-  saveNamedState,
+  captureNamedStateAtRevision,
   setSavedStatePinned,
   deleteSavedState,
   loadSavedState,
   loadSavedStatePayloadText,
   inspectSavedStatePayload,
-  saveProjectState,
-  getProjectStateMetadata,
 } = require("../db");
 
 const router = express.Router();
@@ -57,14 +55,18 @@ const sendSavedStateError = (res, error, fallbackMessage) => {
   const message = error?.message || fallbackMessage;
   const code = error?.code || "SAVED_STATE_WRITE_FAILED";
   const notFound = code === "SAVED_STATE_NOT_FOUND" || code === "SAVED_STATE_PROJECT_NOT_FOUND";
-  const invalid = code === "SAVED_STATE_INVALID_PIN_REQUEST";
+  const invalid =
+    code === "SAVED_STATE_INVALID_PIN_REQUEST" ||
+    code === "SAVED_STATE_CAPTURE_INVALID" ||
+    code === "SAVED_STATE_CLIENT_PAYLOAD_UNSUPPORTED";
   const conflict =
     code === "SAVED_STATE_PIN_LIMIT" ||
     code === "SAVED_STATE_UNPIN_REQUIRES_DELETE" ||
     code === "SAVED_STATE_RETENTION_CONFLICT" ||
     code === "SAVED_STATE_RETENTION_INVARIANT" ||
     code === "PROJECT_REVISION_CONFLICT" ||
-    message === "Project is archived.";
+    code === "SAVED_STATE_PROJECT_ARCHIVED" ||
+    code === "SAVED_STATE_IDEMPOTENCY_CONFLICT";
   const status = notFound ? 404 : invalid ? 400 : conflict ? 409 : 500;
   res.status(status).json({ error: message, code, details: error?.details || null });
 };
@@ -77,76 +79,35 @@ router.get("/", (req, res) => {
 
 router.post("/", (req, res) => {
   try {
-    const { name, state, viewState } = req.body || {};
-    if (!name) {
-      res.status(400).json({ error: "Missing name or state payload." });
+    const body = req.body || {};
+    if (["state", "viewState", "write"].some((field) =>
+      Object.prototype.hasOwnProperty.call(body, field)
+    )) {
+      res.status(400).json({
+        error: "Client workspace payload is not supported for named capture.",
+        code: "SAVED_STATE_CLIENT_PAYLOAD_UNSUPPORTED",
+      });
       return;
     }
     const projectId = req.query.projectId;
-    const hasLegacyPayload =
-      state !== undefined || Object.prototype.hasOwnProperty.call(req.body || {}, "viewState");
-    const result = saveNamedState(
-      name,
-      hasLegacyPayload
-        ? { state, viewState: viewState ?? null }
-        : undefined,
+    const result = captureNamedStateAtRevision({
+      name: body.name,
       projectId,
-      req.auth?.username
-    );
-    const { replacedItem, policy, ...item } = result;
-    res.status(201).json({ item, replacedItem, policy });
+      principal: req.auth?.username,
+      captureId: body.captureId,
+      expectedProjectRevision: body.expectedProjectRevision,
+    });
+    res.status(result.capture.replayed ? 200 : 201).json(result);
   } catch (error) {
     sendSavedStateError(res, error, "Failed to save state.");
   }
 });
 
 router.post("/capture", (req, res) => {
-  const { name, state, viewState, write } = req.body || {};
-  if (
-    !name ||
-    !state ||
-    typeof state !== "object" ||
-    typeof write?.changeId !== "string" ||
-    !Number.isInteger(write?.baseProjectRevision) ||
-    write.baseProjectRevision < 0
-  ) {
-    res.status(400).json({
-      error: "Missing saved-state capture payload.",
-      code: "SAVED_STATE_CAPTURE_INVALID",
-    });
-    return;
-  }
-  const projectId = req.query.projectId;
-  const principal = req.auth?.username;
-  let acknowledgment = null;
-  try {
-    const metadata = saveProjectState({ state, viewState: viewState ?? null, write }, projectId, principal);
-    acknowledgment = {
-      ok: true,
-      applied: true,
-      changeId: write.changeId,
-      projectRevision: metadata.projectRevision,
-      viewRevision: metadata.viewRevision,
-    };
-    const result = saveNamedState(name, { state, viewState: viewState ?? null }, projectId, principal);
-    const finalMetadata = getProjectStateMetadata(projectId, principal);
-    acknowledgment.projectRevision = finalMetadata.projectRevision;
-    acknowledgment.viewRevision = finalMetadata.viewRevision;
-    const { replacedItem, policy, ...item } = result;
-    res.status(201).json({ acknowledgment, item, replacedItem, policy });
-  } catch (error) {
-    if (acknowledgment) {
-      const partialError = new Error(error?.message || "Failed to capture named state.");
-      partialError.code = "SAVED_STATE_CAPTURE_PARTIAL";
-      partialError.details = {
-        causeCode: error?.code || "SAVED_STATE_WRITE_FAILED",
-        acknowledgment,
-      };
-      sendSavedStateError(res, partialError, "Failed to capture named state.");
-      return;
-    }
-    sendSavedStateError(res, error, "Failed to save current project state.");
-  }
+  res.status(410).json({
+    error: "Saved-state capture endpoint is deprecated. Reload the application.",
+    code: "SAVED_STATE_CAPTURE_DEPRECATED",
+  });
 });
 
 router.patch("/:id/pin", (req, res) => {

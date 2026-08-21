@@ -93,6 +93,12 @@ describe("api method fallback", () => {
         });
       });
     const payload: ProjectChangesInput = {
+      write: {
+        changeId: "business-intent-fallback",
+        baseProjectRevision: 3,
+        baseViewRevision: 1,
+        businessTouched: true,
+      },
       project: {
         name: "Fallback test",
         startDate: new Date("2026-03-02T00:00:00.000Z"),
@@ -115,7 +121,8 @@ describe("api method fallback", () => {
     expect(headers.get("x-http-method-override")).toBe("PATCH");
     const requestBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(requestBody.project.viewState.showCriticalPathVisuals).toBe(false);
-    expect(requestBody.write.changeId).toEqual(expect.any(String));
+    expect(requestBody.write.changeId).toBe("business-intent-fallback");
+    expect(requestBody.write.businessTouched).toBe(true);
   });
 
   it("serializes import transaction metadata through the same PATCH fallback", async () => {

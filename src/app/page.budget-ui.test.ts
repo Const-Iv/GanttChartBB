@@ -20,6 +20,75 @@ const savedStatesDialogControllerSource = () =>
   );
 
 describe("Budget tab UI contracts", () => {
+  it("checks the current project revision before opening the Time Doctor file picker", () => {
+    const source = pageSource();
+    const preflightStart = source.indexOf("const openTimeDoctorFileImport = useCallback");
+    const preflightEnd = source.indexOf("const scheduleFlush", preflightStart);
+    const preflightBlock = source.slice(preflightStart, preflightEnd);
+
+    expect(preflightStart).toBeGreaterThanOrEqual(0);
+    expect(preflightBlock.indexOf("await prepareConfirmedProjectRevision()")).toBeLessThan(
+      preflightBlock.indexOf("timeDoctorFileInputRef.current?.click()"),
+    );
+    expect(source).toContain("Проверяю актуальность проекта перед импортом.");
+    expect(source).toContain("onClick={() => void openTimeDoctorFileImport()}");
+    expect(source).not.toContain("onClick={() => timeDoctorFileInputRef.current?.click()}");
+  });
+
+  it("refreshes the saved-state catalog after a replay and reveals global conflict recovery", () => {
+    const source = savedStatesDialogControllerSource();
+
+    expect(source).toContain(
+      "if (result.capture.replayed) {\n          const refreshed = await refreshSavedStates();\n          if (!refreshed) return;\n        } else {",
+    );
+    expect(source).toContain(
+      '(error instanceof SavedStateClientError || error instanceof ProjectWriteError) &&\n          error.code === "PROJECT_REVISION_CONFLICT"',
+    );
+    expect(source).toContain("onProjectRevisionConflict(error.message);\n          setSaveDialogOpen(false);");
+  });
+
+  it("propagates a pending business-write conflict through the shared revision preflight", () => {
+    const source = pageSource();
+    const flushStart = source.indexOf("const flushChanges = useCallback");
+    const preflightEnd = source.indexOf("const scheduleFlush", flushStart);
+    const block = source.slice(flushStart, preflightEnd);
+
+    expect(block).toContain("projectRevisionConflictRef.current = error");
+    expect(block).toContain("if (projectRevisionConflictRef.current) return;");
+    expect(block).toContain("const latchedConflictAfterSave = projectRevisionConflictRef.current");
+    expect(block).toContain("throw projectRevisionConflictRef.current");
+    expect(block).not.toContain("projectRevisionConflictRef.current = null");
+    expect(block).toContain("if (projectRevisionConflictRef.current) {");
+    expect(block).toContain("const latchedConflict = projectRevisionConflictRef.current");
+    expect(source.match(/if \(!projectRevisionConflictRef\.current\) \{/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(source).toContain("markProjectRevisionConflict(message);");
+    expect(source).toContain("!isSavingRef.current &&");
+    expect(block.indexOf("throw projectRevisionConflictRef.current")).toBeLessThan(
+      block.indexOf('"PENDING_PROJECT_WRITE_FAILED"'),
+    );
+  });
+
+  it("does not adopt a newer business revision from a stale view-only autosave", () => {
+    const source = pageSource();
+    const flushStart = source.indexOf("const flushChanges = useCallback");
+    const flushEnd = source.indexOf("const retryWorkspaceSave", flushStart);
+    const flushBlock = source.slice(flushStart, flushEnd);
+
+    expect(source).toContain("businessTouched: boolean;");
+    expect(source).toContain("const queueProjectMetaSave = useCallback((businessTouched = false)");
+    expect(source).toContain("pendingChangesRef.current.businessTouched ||= businessTouched;");
+    expect(source).toContain("pendingChangesRef.current.businessTouched = true;");
+    expect(flushBlock).toContain("pending.payload.write.businessTouched = pending.businessTouched;");
+    expect(source.match(/queueProjectMetaSave\(true\)/g)?.length).toBe(2);
+    expect(flushBlock).toContain("const staleBusinessWorkspaceAfterViewSave =");
+    expect(flushBlock).toContain("!pending.businessTouched");
+    expect(flushBlock).toContain("acknowledgment.projectRevision !== sentProjectRevision");
+    expect(flushBlock.indexOf("if (staleBusinessWorkspaceAfterViewSave)")).toBeLessThan(
+      flushBlock.indexOf("projectRevisionRef.current = acknowledgment.projectRevision"),
+    );
+    expect(flushBlock).toContain('"PROJECT_REVISION_CONFLICT"');
+  });
+
   it("places import history after KPI cards and before the unbudgeted warning", () => {
     const source = pageSource();
     const summaryIndex = source.indexOf('data-testid="budget-domain-summary"');

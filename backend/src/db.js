@@ -5384,13 +5384,14 @@ const applyProjectChanges = (payload, projectId, principal) => {
     currentPlanningPolicyJson !== planningPolicyJson;
   const hasBusinessChanges =
     entityChangeClassification.hasBusinessEntityChanges || hasBusinessMetaChanges;
+  const hasBusinessIntent = write?.businessTouched === true;
   const currentViewRevision = Number(
     existingUserViewRow?.view_revision ?? existingProjectRow?.view_revision ?? 0
   );
   const expectedProjectRevision = Number(write?.baseProjectRevision);
 
   if (
-    hasBusinessChanges &&
+    (hasBusinessChanges || hasBusinessIntent) &&
     Number.isInteger(expectedProjectRevision) &&
     expectedProjectRevision >= 0 &&
     expectedProjectRevision !== currentProjectRevision
@@ -7304,6 +7305,51 @@ const assertActiveSavedStatePolicyInvariant = (resolvedProjectId) => {
   return policy;
 };
 
+const insertSavedStateWithRetention = ({
+  id,
+  name,
+  createdAt,
+  payload,
+  resolvedProjectId,
+}) => {
+  const policyBefore = assertActiveSavedStatePolicyInvariant(resolvedProjectId);
+  db.prepare(`
+    INSERT INTO saved_states (
+      id, project_id, name, created_at, payload, is_pinned, pinned_at
+    ) VALUES (?, ?, ?, ?, ?, 0, NULL)
+  `).run(id, resolvedProjectId, name, createdAt, payload);
+
+  let replacedItem = null;
+  if (
+    policyBefore.status === "active" &&
+    policyBefore.ordinaryCount === SAVED_STATE_ORDINARY_LIMIT
+  ) {
+    const oldestOrdinary = getOldestSavedState(resolvedProjectId, false, id);
+    if (!oldestOrdinary) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_RETENTION_INVARIANT",
+        "Не удалось определить старейшее обычное сохранение. Операция отменена."
+      );
+    }
+    const deleted = db.prepare(
+      "DELETE FROM saved_states WHERE project_id = ? AND id = ? AND is_pinned = 0"
+    ).run(resolvedProjectId, oldestOrdinary.id);
+    if (deleted.changes !== 1) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_RETENTION_CONFLICT",
+        "Список сохранений изменился. Операция отменена."
+      );
+    }
+    replacedItem = mapSavedStateSummary(oldestOrdinary);
+  }
+
+  return {
+    item: { id, name, createdAt, isPinned: false, pinnedAt: null },
+    replacedItem,
+    policy: assertActiveSavedStatePolicyInvariant(resolvedProjectId),
+  };
+};
+
 const saveNamedState = (name, state, projectId, principal) => {
   if (!name) {
     throw new Error("Missing name or state payload.");
@@ -7328,7 +7374,7 @@ const saveNamedState = (name, state, projectId, principal) => {
 
   const transaction = db.transaction(() => {
     const project = db.prepare(`
-      SELECT archived_at, saved_state_retention_enabled_at
+      SELECT archived_at
       FROM projects
       WHERE id = ?
     `).get(resolvedProjectId);
@@ -7339,51 +7385,153 @@ const saveNamedState = (name, state, projectId, principal) => {
       );
     }
     if (project.archived_at !== null) {
-      throw new Error("Project is archived.");
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_PROJECT_ARCHIVED",
+        "Project is archived."
+      );
     }
-
-    const policyBefore = assertActiveSavedStatePolicyInvariant(resolvedProjectId);
-    db.prepare(`
-      INSERT INTO saved_states (
-        id, project_id, name, created_at, payload, is_pinned, pinned_at
-      ) VALUES (?, ?, ?, ?, ?, 0, NULL)
-    `).run(id, resolvedProjectId, String(name), createdAt, payload);
-
-    let replacedItem = null;
-    if (
-      project.saved_state_retention_enabled_at &&
-      policyBefore.ordinaryCount === SAVED_STATE_ORDINARY_LIMIT
-    ) {
-      const oldestOrdinary = getOldestSavedState(resolvedProjectId, false, id);
-      if (!oldestOrdinary) {
-        throw createSavedStatePolicyError(
-          "SAVED_STATE_RETENTION_INVARIANT",
-          "Не удалось определить старейшее обычное сохранение. Операция отменена."
-        );
-      }
-      const deleted = db.prepare(
-        "DELETE FROM saved_states WHERE project_id = ? AND id = ? AND is_pinned = 0"
-      ).run(resolvedProjectId, oldestOrdinary.id);
-      if (deleted.changes !== 1) {
-        throw createSavedStatePolicyError(
-          "SAVED_STATE_RETENTION_CONFLICT",
-          "Список сохранений изменился. Операция отменена."
-        );
-      }
-      replacedItem = mapSavedStateSummary(oldestOrdinary);
-    }
-
-    touchProjectUpdatedAt(resolvedProjectId);
-    const policy = assertActiveSavedStatePolicyInvariant(resolvedProjectId);
-    return {
-      item: { id, name: String(name), createdAt, isPinned: false, pinnedAt: null },
-      replacedItem,
-      policy,
-    };
+    return insertSavedStateWithRetention({
+      id,
+      name: String(name),
+      createdAt,
+      payload,
+      resolvedProjectId,
+    });
   });
 
   const result = transaction();
   return { ...result.item, replacedItem: result.replacedItem, policy: result.policy };
+};
+
+const SAVED_STATE_CAPTURE_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const captureNamedStateAtRevision = ({
+  name,
+  projectId,
+  principal,
+  captureId,
+  expectedProjectRevision,
+}) => {
+  const normalizedName = typeof name === "string" ? name.trim() : "";
+  if (
+    !normalizedName ||
+    typeof captureId !== "string" ||
+    !SAVED_STATE_CAPTURE_ID_PATTERN.test(captureId) ||
+    !Number.isInteger(expectedProjectRevision) ||
+    expectedProjectRevision < 0
+  ) {
+    throw createSavedStatePolicyError(
+      "SAVED_STATE_CAPTURE_INVALID",
+      "Missing or invalid saved-state capture intent."
+    );
+  }
+
+  const resolvedProjectId = resolveProjectId(projectId);
+  const principalKey = normalizeProjectViewPrincipal(principal);
+  const id = `save-${createHash("sha256")
+    .update(resolvedProjectId)
+    .update("\0")
+    .update(principalKey)
+    .update("\0")
+    .update(captureId)
+    .digest("hex")
+    .slice(0, 32)}`;
+
+  const transaction = db.transaction(() => {
+    const existing = db.prepare(`
+      SELECT id, name, created_at, payload, is_pinned, pinned_at
+      FROM saved_states
+      WHERE project_id = ? AND id = ?
+    `).get(resolvedProjectId, id);
+    if (existing) {
+      let existingCapture = null;
+      try {
+        existingCapture = JSON.parse(existing.payload)?.capture ?? null;
+      } catch {
+        existingCapture = null;
+      }
+      if (
+        existing.name !== normalizedName ||
+        existingCapture?.id !== captureId ||
+        existingCapture?.projectRevision !== expectedProjectRevision
+      ) {
+        throw createSavedStatePolicyError(
+          "SAVED_STATE_IDEMPOTENCY_CONFLICT",
+          "Capture id is already associated with another saved-state intent."
+        );
+      }
+      return {
+        item: mapSavedStateSummary(existing),
+        replacedItem: null,
+        policy: assertActiveSavedStatePolicyInvariant(resolvedProjectId),
+        capture: {
+          id: captureId,
+          projectRevision: existingCapture.projectRevision,
+          viewRevision: Number(existingCapture.viewRevision ?? 0),
+          capturedAt: existingCapture.capturedAt,
+          replayed: true,
+        },
+      };
+    }
+
+    const project = db.prepare(`
+      SELECT archived_at, business_revision
+      FROM projects
+      WHERE id = ?
+    `).get(resolvedProjectId);
+    if (!project) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_PROJECT_NOT_FOUND",
+        "Project not found."
+      );
+    }
+    if (project.archived_at !== null) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_PROJECT_ARCHIVED",
+        "Project is archived."
+      );
+    }
+
+    const currentProjectRevision = Number(project.business_revision ?? 0);
+    if (currentProjectRevision !== expectedProjectRevision) {
+      throw createSavedStatePolicyError(
+        "PROJECT_REVISION_CONFLICT",
+        `Project revision conflict. Expected ${expectedProjectRevision}, current ${currentProjectRevision}.`,
+        { expectedProjectRevision, currentProjectRevision }
+      );
+    }
+
+    const metadata = getProjectStateMetadata(resolvedProjectId, principal);
+    const capturedAt = new Date().toISOString();
+    const workspace = exportProjectWorkspace(resolvedProjectId, {}, principal);
+    if (!workspace) {
+      throw createSavedStatePolicyError(
+        "SAVED_STATE_PROJECT_NOT_FOUND",
+        "Project not found."
+      );
+    }
+    const capture = {
+      id: captureId,
+      projectRevision: currentProjectRevision,
+      viewRevision: metadata.viewRevision,
+      capturedAt,
+    };
+    const payload = toJson({ ...workspace, capture }, {});
+    const inserted = insertSavedStateWithRetention({
+      id,
+      name: normalizedName,
+      createdAt: capturedAt,
+      payload,
+      resolvedProjectId,
+    });
+    return {
+      ...inserted,
+      capture: { ...capture, replayed: false },
+    };
+  });
+
+  return transaction.immediate();
 };
 
 const setSavedStatePinned = (id, pinned, projectId, options = {}) => {
@@ -7499,7 +7647,6 @@ const setSavedStatePinned = (id, pinned, projectId, options = {}) => {
       }
     }
 
-    touchProjectUpdatedAt(resolvedProjectId);
     const item = db.prepare(`
       SELECT id, name, created_at, is_pinned, pinned_at
       FROM saved_states
@@ -7538,7 +7685,6 @@ const deleteSavedState = (id, projectId) => {
         "Сохранение изменилось. Повторите действие."
       );
     }
-    touchProjectUpdatedAt(resolvedProjectId);
     return {
       deletedItem: mapSavedStateSummary(target),
       policy: assertActiveSavedStatePolicyInvariant(resolvedProjectId),
@@ -7892,6 +8038,7 @@ module.exports = {
   getSavedStateCatalog,
   getSavedStatePolicy,
   saveNamedState,
+  captureNamedStateAtRevision,
   setSavedStatePinned,
   deleteSavedState,
   loadSavedState,

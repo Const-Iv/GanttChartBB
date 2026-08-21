@@ -220,8 +220,11 @@ describe("app page performance contracts", () => {
     expectSourceToInclude(controller, "const [pendingLoadAction, setPendingLoadAction]");
     expectSourceToInclude(controller, 'data-testid="pending-load-dialog"');
     expectSourceToInclude(controller, "onRestoreComplete?.();");
-    expectSourceToInclude(controller, "await captureSavedState(");
-    expectSourceToInclude(controller, "startTransition(() => onWriteAcknowledged(acknowledgment));");
+    expectSourceToInclude(controller, "await prepareConfirmedProjectRevision()");
+    expectSourceToInclude(controller, "await createCurrentSavedState({");
+    expectSourceToInclude(controller, "captureId: intent.captureId");
+    expectSourceToInclude(controller, "previousIntent.expectedProjectRevision === expectedProjectRevision");
+    expect(controller).not.toContain("captureSavedState(");
     expectSourceToInclude(controller, "await preflightSavedStateDownload(item.id, projectId)");
     expectSourceToInclude(controller, "downloadAnchor.click()");
     expect(controller).not.toContain("<a\n                  href={buildSavedStateDownloadUrl");
