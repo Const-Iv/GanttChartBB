@@ -17,6 +17,7 @@ import { buildPeriodPlanReport } from "@/lib/reports/periodReports";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, Task } from "@/lib/types";
+import type { PlanningOptimizationCheckpoint, PlanningScheduleContinuation } from "@/lib/planning-optimization/types";
 import {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -454,12 +455,37 @@ const buildDeadlineExplanation = ({
 export const calculatePeriodPlanPreview = ({
   snapshot,
   request,
+  projectId,
+  projectRevision,
+  checkpoint,
+  selectedCandidateId,
+  inspectCheckpointOnly,
 }: {
   snapshot: ProjectSnapshot;
   request: PeriodPlanningRequest;
+  projectId?: string;
+  projectRevision?: number;
+  checkpoint?: PlanningOptimizationCheckpoint<import("@/lib/period-planning/types").PeriodPlanningScheduleEvaluationResult, PlanningScheduleContinuation> | null;
+  selectedCandidateId?: string | null;
+  inspectCheckpointOnly?: boolean;
 }): PeriodPlanningPreview => {
-  const calculation = calculatePeriodPlanScenarioSchedule({ snapshot, request });
-  const { slice, result, calculationMode, activeBlockLimitPerResource } = calculation;
+  const calculation = calculatePeriodPlanScenarioSchedule({
+    snapshot,
+    request,
+    projectId,
+    projectRevision,
+    checkpoint,
+    selectedCandidateId,
+    inspectCheckpointOnly,
+  });
+  const {
+    slice,
+    result,
+    calculationMode,
+    activeBlockLimitPerResource,
+    optimizationReceipt,
+    selectedCandidateId: optimizationCandidateId,
+  } = calculation;
   const emptyPreview = (reason: string): PeriodPlanningPreview => {
     const oldDeadline = getDeadline(snapshot);
     const deadlineExplanation = buildDeadlineExplanation({
@@ -491,6 +517,8 @@ export const calculatePeriodPlanPreview = ({
       applyAllowed: false,
       applyBlockedReason: reason,
       blockingErrors: [],
+      optimizationReceipt,
+      optimizationCandidateId,
     };
   };
 
@@ -594,7 +622,15 @@ export const calculatePeriodPlanPreview = ({
     budgetConstraints: budgetDiagnostics,
     generatedAt: new Date().toISOString(),
   };
-  const resolvedApplyBlockedReason = applyBlockedReason ?? unplannedWorkBlockedReason ?? budgetBlockedReason;
+  const protocolBlockedReason = optimizationReceipt && (
+    optimizationReceipt.validity !== "complete_valid" ||
+    optimizationReceipt.completeness !== "complete" ||
+    optimizationReceipt.executionState !== "complete"
+  )
+    ? "Нельзя применить: расчёт ещё не завершён полностью или его результат недействителен."
+    : null;
+  const resolvedApplyBlockedReason =
+    applyBlockedReason ?? unplannedWorkBlockedReason ?? budgetBlockedReason ?? protocolBlockedReason;
   const applyAllowed = !resolvedApplyBlockedReason;
   const application = applyAllowed && dryRun.ok
     ? {
@@ -641,5 +677,7 @@ export const calculatePeriodPlanPreview = ({
     applyAllowed,
     applyBlockedReason: resolvedApplyBlockedReason,
     blockingErrors: unfixableErrors,
+    optimizationReceipt,
+    optimizationCandidateId,
   };
 };

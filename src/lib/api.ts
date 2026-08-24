@@ -51,6 +51,7 @@ import {
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import type { ResourceRateNormalizationNotice } from "@/lib/resourceRateNormalization";
+import type { PlanningOptimizationReceipt } from "@/lib/planning-optimization/types";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
@@ -1175,6 +1176,7 @@ export type ApplyPeriodReplanInput = {
   beforeSnapshot: ProjectSnapshot;
   afterProjectState: ProjectSnapshot;
   expectedProjectRevision?: number;
+  optimizationReceipt?: PlanningOptimizationReceipt<unknown, unknown> | null;
   approval?: {
     name: string;
     reason: string;

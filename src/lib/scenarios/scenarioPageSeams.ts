@@ -81,6 +81,7 @@ export const calculateScenarioScheduleWithValidation = (
   projectCatalog: ScenarioCatalog,
   projectDeadline: Date | null = null,
   planningContext?: ScenarioPlanningContext,
+  seedSchedule?: ScenarioCalculatedSchedule | null,
 ): { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null => {
   const filteredLines = lines.filter((line) => line.units > 0 || line.customHoursPerUnit);
   if (filteredLines.length === 0) return null;
@@ -102,13 +103,15 @@ export const calculateScenarioScheduleWithValidation = (
     resourceCalendars: projectCatalog.resourceCalendars,
   };
 
-  const initialSchedule = calculateResourceBasedSchedule(filteredLines, scheduleContext);
+  const initialSchedule = seedSchedule ?? calculateResourceBasedSchedule(filteredLines, scheduleContext);
   const maxFixIterations = 50;
   let iteration = 0;
   let currentSlots = initialSchedule.slots;
   let unfixableErrors: ScheduleValidationError[] = [];
   let lastValidationErrorsJson = "";
   let lastSlotsJson = "";
+  let errorsBefore = 0;
+  let repairStopReason: NonNullable<ScenarioCalculatedSchedule["repairDiagnostics"]>["stopReason"] = "valid";
 
   while (iteration < maxFixIterations) {
     iteration += 1;
@@ -118,9 +121,11 @@ export const calculateScenarioScheduleWithValidation = (
       slots: currentSlots,
     };
     const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
+    if (iteration === 1) errorsBefore = validationResult.errors.length;
 
     if (validationResult.isValid) {
       unfixableErrors = [];
+      repairStopReason = "valid";
       break;
     }
 
@@ -128,6 +133,7 @@ export const calculateScenarioScheduleWithValidation = (
     const currentSlotsJson = JSON.stringify(currentSlots);
     if (currentErrorsJson === lastValidationErrorsJson && currentSlotsJson === lastSlotsJson) {
       unfixableErrors = validationResult.errors;
+      repairStopReason = "repeated_state";
       break;
     }
     lastValidationErrorsJson = currentErrorsJson;
@@ -146,10 +152,12 @@ export const calculateScenarioScheduleWithValidation = (
         validationResult.fixableErrors.length === 0 ||
         fixResult.remainingErrors.length === validationResult.errors.length
       ) {
+        repairStopReason = "no_progress";
         break;
       }
     } else {
       unfixableErrors = validationResult.unfixableErrors;
+      repairStopReason = "unfixable";
       break;
     }
   }
@@ -162,6 +170,10 @@ export const calculateScenarioScheduleWithValidation = (
     const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
     if (!validationResult.isValid) {
       unfixableErrors = validationResult.errors;
+      repairStopReason = "cap_reached";
+    } else {
+      unfixableErrors = [];
+      repairStopReason = "valid";
     }
   }
 
@@ -178,21 +190,42 @@ export const calculateScenarioScheduleWithValidation = (
       forecastStart: scheduleSummary.forecastStart,
       forecastFinish: scheduleSummary.forecastFinish,
       unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
+      repairDiagnostics: {
+        attemptsUsed: iteration,
+        attemptsLimit: maxFixIterations,
+        errorsBefore,
+        errorsAfter: unfixableErrors.length,
+        stopReason: repairStopReason,
+        capWasPauseReason: repairStopReason === "cap_reached",
+      },
+  };
+
+  const constrainedSchedule = planningContext
+    ? applyScenarioPlanningConstraints({
+        lines: filteredLines,
+        startDate,
+        catalog: projectCatalog,
+        baseSchedule: schedule,
+        planningConstraint: planningContext.planningConstraint,
+        reportingPeriods: planningContext.reportingPeriods,
+        serviceExpenses: planningContext.serviceExpenses,
+      })
+    : schedule;
+  const finalValidation = validateSchedule(constrainedSchedule, filteredLines, validationContext);
+  const finalErrors = finalValidation.isValid ? [] : finalValidation.errors;
+  const finalSchedule: ScenarioCalculatedSchedule = {
+    ...constrainedSchedule,
+    unfixableErrors: finalErrors.length > 0 ? finalErrors : undefined,
+    repairDiagnostics: {
+      ...schedule.repairDiagnostics!,
+      errorsAfter: finalErrors.length,
+      stopReason: finalErrors.length > 0 && repairStopReason === "valid" ? "unfixable" : repairStopReason,
+    },
   };
 
   return {
-    schedule: planningContext
-      ? applyScenarioPlanningConstraints({
-          lines: filteredLines,
-          startDate,
-          catalog: projectCatalog,
-          baseSchedule: schedule,
-          planningConstraint: planningContext.planningConstraint,
-          reportingPeriods: planningContext.reportingPeriods,
-          serviceExpenses: planningContext.serviceExpenses,
-        })
-      : schedule,
-    unfixableErrors,
+    schedule: finalSchedule,
+    unfixableErrors: finalErrors,
   };
 };
 
@@ -202,13 +235,15 @@ export const calculateScenarioScheduleIteratively = (
   projectCatalog: ScenarioCatalog,
   projectDeadline: Date | null = null,
   planningContext?: ScenarioPlanningContext,
+  seedSchedule?: ScenarioCalculatedSchedule | null,
 ): { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null => {
   const singlePass = calculateScenarioScheduleWithValidation(
     lines,
     startDate,
     projectCatalog,
     projectDeadline,
-    planningContext
+    planningContext,
+    seedSchedule,
   );
   if (!singlePass) return null;
 
@@ -238,6 +273,26 @@ export const calculateScenarioScheduleIteratively = (
           ],
           selectedIteration: 1,
           stopReason: "single_pass",
+          passesUsed: 0,
+          passesLimit: 8,
+          capWasPauseReason: false,
+        },
+      },
+    };
+  }
+
+  if (singlePass.unfixableErrors.length > 0) {
+    return {
+      ...singlePass,
+      schedule: {
+        ...singlePass.schedule,
+        iterationDiagnostics: {
+          iterations: [],
+          selectedIteration: 0,
+          stopReason: "fixed_constraints_optimized",
+          passesUsed: 0,
+          passesLimit: 8,
+          capWasPauseReason: false,
         },
       },
     };
@@ -252,16 +307,45 @@ export const calculateScenarioScheduleIteratively = (
     unfixableErrorCount: singlePass.unfixableErrors.length,
   });
   const selectedIteration = optimized.iterations[optimized.iterations.length - 1]?.iteration ?? 1;
+  const compactionPassesUsed = Math.max(0, optimized.iterations.length - 1);
+  const lastCompactionIteration = optimized.iterations.at(-1) ?? null;
+  const compactionCapWasPauseReason =
+    compactionPassesUsed >= 8 && (lastCompactionIteration?.movedSlotCount ?? 0) > 0;
+  const finalValidation = validateSchedule(
+    optimized.schedule,
+    lines.filter((line) => line.units > 0 || line.customHoursPerUnit),
+    {
+      projectStartDate: startDate,
+      projectDeadline,
+      resources: projectCatalog.resources,
+      resourceLoads: projectCatalog.resourceLoads,
+      resourceCalendars: projectCatalog.resourceCalendars,
+    },
+  );
+  const finalErrors = finalValidation.isValid ? [] : finalValidation.errors;
 
   return {
     schedule: {
       ...optimized.schedule,
+      unfixableErrors: finalErrors.length > 0 ? finalErrors : undefined,
+      repairDiagnostics: singlePass.schedule.repairDiagnostics
+        ? {
+            ...singlePass.schedule.repairDiagnostics,
+            errorsAfter: finalErrors.length,
+            stopReason: finalErrors.length > 0 && singlePass.schedule.repairDiagnostics.stopReason === "valid"
+              ? "unfixable"
+              : singlePass.schedule.repairDiagnostics.stopReason,
+          }
+        : undefined,
       iterationDiagnostics: {
         iterations: optimized.iterations,
         selectedIteration,
         stopReason: "fixed_constraints_optimized",
+        passesUsed: compactionPassesUsed,
+        passesLimit: 8,
+        capWasPauseReason: compactionCapWasPauseReason,
       },
     },
-    unfixableErrors: singlePass.unfixableErrors,
+    unfixableErrors: finalErrors,
   };
 };

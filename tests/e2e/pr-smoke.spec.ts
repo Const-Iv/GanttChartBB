@@ -435,7 +435,7 @@ test("PR smoke: shared segment date picker moves seeded task to selected day", a
   });
 });
 
-test("PR smoke: scenario optimizer copies a what-if alternative for manual comparison", async ({ page, request }) => {
+test("PR smoke: unified scenario optimizer resumes and applies a fully checked alternative", async ({ page, request }) => {
   const consoleErrors: string[] = [];
   page.on("console", message => {
     if (message.type() === "error") {
@@ -469,36 +469,70 @@ test("PR smoke: scenario optimizer copies a what-if alternative for manual compa
     await expect(optimizeSelected).toBeEnabled();
     await optimizeSelected.click();
 
-    const dialog = page.getByTestId("scenario-optimizer-dialog");
-    await expect(dialog).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.getByText("Результаты появятся после запуска оптимизации.")).toBeVisible();
-    await dialog.getByRole("button", { name: "По бюджету" }).click();
-    await expect(dialog.getByText("Результаты появятся после запуска оптимизации.")).toBeVisible();
-    await expect(dialog.getByTestId("scenario-optimizer-actions")).toHaveCount(0);
-    await dialog.getByTestId("scenario-optimizer-run").click();
-    await expect(dialog.getByText(/Дешевле/).first()).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.getByTestId("scenario-optimizer-actions")).toContainText("Cheap Designer");
-    await expect(dialog.getByTestId("scenario-optimizer-impact")).toContainText(/Итерации расчета:\s*\d+/);
-    await expect(dialog.getByTestId("scenario-optimizer-impact")).toContainText(/Шаги варианта:\s*1/);
-    await expect(dialog.getByTestId("scenario-optimizer-impact")).toContainText(/Бюджет:\s*снижен/);
-    await expect(dialog.getByTestId("scenario-optimizer-impact")).not.toContainText(/финиш раньше/i);
-    await expect(dialog).not.toContainText(/v1/i);
+    let optimizerWorkspace = page.getByTestId("planning-optimization-workspace");
+    await expect(optimizerWorkspace).toBeVisible({ timeout: 30_000 });
+    await expect(optimizerWorkspace.getByRole("heading", { name: `Расчёт плана — ${sourceName}` })).toBeVisible();
+    await expect(optimizerWorkspace.getByText("Текущий план и проверенные варианты")).toBeVisible();
+    await expect(optimizerWorkspace.getByRole("progressbar", { name: "Текущий блок" })).toBeVisible();
+    await expect(optimizerWorkspace.getByRole("progressbar", { name: "Весь расчёт" })).toBeVisible();
+    const cards = optimizerWorkspace.getByTestId("planning-optimization-cards");
+    await expect(cards.getByRole("button").first()).toContainText("Текущий план");
+    await expect(optimizerWorkspace.getByRole("button", { name: "Применить вариант" })).toBeDisabled();
 
-    await dialog.getByTestId("scenario-optimizer-report-trigger").click();
-    const report = page.getByTestId("scenario-optimizer-report-dialog");
-    await expect(report).toBeVisible({ timeout: 30_000 });
-    await expect(report).toContainText("Итерации расчета");
-    await expect(report).toContainText("Шаг 1");
-    await expect(report).toContainText("QA дорогая строка 1");
-    await expect(report).toContainText("Exp Designer -> Cheap Designer");
-    await expect(report).not.toContainText(/Финиш раньше/i);
-    await report.getByRole("button", { name: "Закрыть отчет" }).click();
-    await expect(report).toBeHidden();
+    const budgetMode = optimizerWorkspace.getByRole("button", { name: "По бюджету" });
+    await budgetMode.click();
+    await expect(budgetMode).toHaveAttribute("aria-pressed", "true");
+    await optimizerWorkspace.getByRole("button", { name: "Запустить расчёт" }).click();
+    await expect(
+      optimizerWorkspace.getByText(/Расчёт остановился после улучшения|Расчёт завершён/),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect.poll(() => cards.getByRole("button").count()).toBeGreaterThan(1);
+    await expect(optimizerWorkspace.getByText("Что ограничивает план")).toBeVisible();
+    await expect(optimizerWorkspace.getByTestId("planning-optimization-actions")).toContainText("Проект не изменён");
 
-    await dialog.getByRole("button", { name: "Скопировать вариант в сценарии" }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const saveDraft = optimizerWorkspace.getByRole("button", { name: "Сохранить черновик" });
+    await expect(saveDraft).toBeEnabled();
+    await saveDraft.click();
+    await expect(optimizerWorkspace.getByTestId("planning-optimization-actions")).toContainText("checkpoint сохранены");
+    await expect.poll(() => new URL(page.url()).searchParams.get("optimizationRunId")).not.toBeNull();
 
-    const copiedName = /QA Optimizer Source \/ Дешевле/;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 30_000 });
+    optimizerWorkspace = page.getByTestId("planning-optimization-workspace");
+    await expect(optimizerWorkspace).toBeVisible({ timeout: 30_000 });
+    await expect(optimizerWorkspace.getByTestId("planning-optimization-actions")).toContainText("checkpoint сохранены");
+
+    const continueButton = optimizerWorkspace.getByRole("button", { name: "Продолжить", exact: true });
+    if (await continueButton.isVisible().catch(() => false)) {
+      const autoContinue = optimizerWorkspace.getByRole("checkbox", { name: "Продолжать автоматически" });
+      await expect(autoContinue).toBeEnabled();
+      await autoContinue.check();
+      await expect(autoContinue).toBeChecked();
+      await continueButton.click();
+    }
+    await expect(optimizerWorkspace.getByText("Расчёт завершён")).toBeVisible({ timeout: 90_000 });
+    await expect(optimizerWorkspace.getByRole("button", { name: "Применить вариант" })).toBeEnabled();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(optimizerWorkspace.getByRole("heading", { name: `Расчёт плана — ${sourceName}` })).toBeVisible();
+    await expect(optimizerWorkspace.getByTestId("planning-optimization-actions")).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    await page.screenshot({
+      path: "output/playwright/unified-adaptive-optimizer/scenario-narrow.png",
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.screenshot({
+      path: "output/playwright/unified-adaptive-optimizer/scenario-desktop.png",
+      fullPage: false,
+    });
+    await optimizerWorkspace.getByRole("button", { name: "Применить вариант" }).click();
+    await expect(optimizerWorkspace).toBeHidden({ timeout: 30_000 });
+
+    const copiedName = /QA Optimizer Source \/ .+/;
     await expect(page.getByText(copiedName).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Выбрано: 2")).toBeVisible({ timeout: 30_000 });
 
@@ -509,7 +543,7 @@ test("PR smoke: scenario optimizer copies a what-if alternative for manual compa
     expect(scenariosResponse.ok()).toBe(true);
     const scenariosPayload = (await scenariosResponse.json()) as { items?: Array<{ id: string; name: string }> };
     const copiedScenario = (scenariosPayload.items ?? []).find(item =>
-      item.name.startsWith("QA Optimizer Source / Дешевле")
+      item.name.startsWith("QA Optimizer Source /")
     );
     expect(copiedScenario).toBeTruthy();
     const copiedScenarioResponse = await request.get(
@@ -517,11 +551,16 @@ test("PR smoke: scenario optimizer copies a what-if alternative for manual compa
     );
     expect(copiedScenarioResponse.ok()).toBe(true);
     const copiedPayload = (await copiedScenarioResponse.json()) as {
-      scenario?: { lines?: Array<{ assignments?: Array<{ resourceId: string }> }> };
+      scenario?: {
+        lines?: Array<{ assignments?: Array<{ resourceId: string }> }>;
+        calculatedSchedule?: { optimizationProvenance?: { runId?: string; projectRevision?: number } };
+      };
     };
     expect(copiedPayload.scenario?.lines?.some(line => line.assignments?.[0]?.resourceId === seed.cheapResourceId)).toBe(
       true
     );
+    expect(copiedPayload.scenario?.calculatedSchedule?.optimizationProvenance?.runId).toBeTruthy();
+    expect(copiedPayload.scenario?.calculatedSchedule?.optimizationProvenance?.projectRevision).toBeGreaterThanOrEqual(0);
 
     const stateResponse = await request.get(
       `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId!)}`
@@ -534,6 +573,112 @@ test("PR smoke: scenario optimizer copies a what-if alternative for manual compa
   });
 
   expect(consoleErrors).toEqual([]);
+});
+
+test("PR smoke: unified period optimizer restores and applies the checked preview", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  const conflictResponses: string[] = [];
+  page.on("console", message => {
+    if (message.type() === "error" && !/favicon|Failed to load resource.*404/i.test(message.text())) {
+      runtimeErrors.push(message.text());
+    }
+  });
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("response", response => {
+    if (response.status() === 409) {
+      conflictResponses.push(`${response.request().method()} ${response.url()}`);
+    }
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTimelineHelicopterQaState(request, workspace);
+    await page.goto(`/gant/p/${encodeURIComponent(workspace.projectId!)}/?tab=planning`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("period-planning-panel")).toBeVisible({ timeout: 30_000 });
+
+    await page.getByTestId("period-kind-custom").click();
+    const budgetInput = page.getByTestId("period-planning-budget-total");
+    await budgetInput.fill("1");
+    await expect(page.getByTestId("workspace-save-status-label")).toHaveText("Сохранено", { timeout: 30_000 });
+
+    const previewButton = page.getByTestId("period-planning-preview");
+    await expect(previewButton).toBeEnabled();
+    await previewButton.click();
+
+    let optimizerWorkspace = page.getByTestId("planning-optimization-workspace");
+    await expect(optimizerWorkspace).toBeVisible({ timeout: 60_000 });
+    const editConstraints = optimizerWorkspace.getByRole("button", { name: "Изменить ограничения" }).first();
+    await expect(editConstraints).toBeVisible({ timeout: 60_000 });
+    await editConstraints.click();
+    await expect(optimizerWorkspace).toBeHidden({ timeout: 30_000 });
+    await expect(budgetInput).toHaveValue("1");
+    await expect.poll(() => page.evaluate(() => {
+      const section = document.querySelector('[data-planning-section="period"]');
+      return Boolean(section && document.activeElement && section.contains(document.activeElement));
+    })).toBe(true);
+
+    await budgetInput.fill("1000000");
+    await page.getByTestId("period-planning-wip-input").fill("4");
+    await expect(page.getByTestId("workspace-save-status-label")).toHaveText("Сохранено", { timeout: 30_000 });
+
+    const before = await loadQaProjectState(page, workspace.projectId);
+    const beforeRevision = requireQaRevision(before).projectRevision;
+    await expect(previewButton).toBeEnabled();
+    await previewButton.click();
+
+    optimizerWorkspace = page.getByTestId("planning-optimization-workspace");
+    await expect(optimizerWorkspace).toBeVisible({ timeout: 60_000 });
+    await expect(optimizerWorkspace.getByRole("heading", { name: /Расчёт плана —/ })).toBeVisible();
+    await expect(optimizerWorkspace.getByText("Источник: Планирование периода.")).toBeVisible();
+    await expect(optimizerWorkspace.getByRole("progressbar", { name: "Текущий блок" })).toBeVisible();
+    await expect(optimizerWorkspace.getByRole("progressbar", { name: "Весь расчёт" })).toBeVisible();
+
+    const continueButton = optimizerWorkspace.getByRole("button", { name: "Продолжить", exact: true });
+    if (await continueButton.isVisible().catch(() => false)) {
+      const autoContinue = optimizerWorkspace.getByRole("checkbox", { name: "Продолжать автоматически" });
+      await autoContinue.check();
+      await continueButton.click();
+    }
+    await expect(optimizerWorkspace.getByText("Расчёт завершён")).toBeVisible({ timeout: 90_000 });
+    await expect(optimizerWorkspace.getByTestId("planning-optimization-cards").getByRole("button").first()).toContainText(
+      "Текущий план",
+    );
+    await expect(optimizerWorkspace.getByRole("button", { name: "Применить вариант" })).toBeEnabled();
+    await expect.poll(() => new URL(page.url()).searchParams.get("optimizationRunId")).not.toBeNull();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 30_000 });
+    optimizerWorkspace = page.getByTestId("planning-optimization-workspace");
+    await expect(optimizerWorkspace).toBeVisible({ timeout: 60_000 });
+    await expect(optimizerWorkspace.getByText("Расчёт завершён")).toBeVisible({ timeout: 60_000 });
+    await expect(optimizerWorkspace.getByRole("button", { name: "Применить вариант" })).toBeEnabled();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(optimizerWorkspace.getByTestId("planning-optimization-actions")).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    await page.screenshot({
+      path: "output/playwright/unified-adaptive-optimizer/period-narrow.png",
+      fullPage: false,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.screenshot({
+      path: "output/playwright/unified-adaptive-optimizer/period-desktop.png",
+      fullPage: false,
+    });
+    await optimizerWorkspace.getByRole("button", { name: "Применить вариант" }).click();
+    await expect(optimizerWorkspace).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId("period-planning-message")).toContainText("утверждён", { timeout: 30_000 });
+
+    const after = await loadQaProjectState(page, workspace.projectId);
+    expect(requireQaRevision(after).projectRevision).toBe(beforeRevision + 1);
+  });
+
+  expect({ runtimeErrors, conflictResponses }).toEqual({ runtimeErrors: [], conflictResponses: [] });
 });
 
 test("PR smoke: grouped header is standardized and task actions live in drawer", async ({ page, request }) => {

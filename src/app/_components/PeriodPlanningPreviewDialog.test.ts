@@ -239,8 +239,8 @@ describe("PeriodPlanningPreviewDialog", () => {
     expect(markup).toContain('data-testid="period-planning-preview-dialog"');
     expect(markup).toContain('hidden=""');
     expect(markup).toContain('aria-hidden="true"');
-    expect(markup).toContain('value="План после проверки на Gantt"');
-    expect(markup).toContain('value="Согласовано с командой"');
+    expect(markup).toContain('data-testid="planning-optimization-workspace"');
+    expect(markup).toContain("Расчёт плана — 20-26 мая");
   });
 
   it("renders the summary, grouped registry and selected task detail on one decision surface", () => {
@@ -257,36 +257,16 @@ describe("PeriodPlanningPreviewDialog", () => {
     );
 
     expect(markup).toContain('data-testid="period-planning-preview-dialog"');
-    expect(markup).toContain('data-testid="period-planning-preview-body"');
-    expect(markup).toContain("flex min-h-0 flex-1 flex-col overflow-auto xl:overflow-hidden");
-    expect(markup).toContain("Readonly до утверждения");
-    expect(markup).toContain("Назад к планированию");
-    expect(markup).toContain('aria-label="Назад к планированию без применения плана"');
-    expect(markup).toContain('data-testid="period-planning-preview-summary"');
-    expect(markup).toContain('data-testid="period-planning-causal-summary"');
-    expect(markup).toContain("Пересчитан весь незавершённый хвост: 616 задач.");
-    expect(markup).toContain("Главный изолированный эффект: WIP 5 → 6 — +2 дн.");
-    expect(markup).toContain('data-testid="period-planning-causal-details"');
-    expect(markup).toContain("Показать вклад входов и блоки дедлайна");
-    expect(markup).toContain("Отпуск Екатерины · 11–15.08");
-    expect(markup).toContain("Взаимодействие входов");
-    expect(markup).toContain("Дедлайн удерживают");
-    expect(markup).toContain('data-testid="period-planning-approval-status-warning"');
-    expect(markup).toContain("P1 · 20-26 мая");
-    expect(markup).toContain("10 → 11");
-    expect(markup).toContain("$1,000 → $1,100");
-    expect(markup).toContain('data-testid="period-planning-decision-notices"');
-    expect(markup).toContain('data-testid="period-planning-change-registry"');
-    expect(markup).toContain('data-testid="period-planning-change-registry-scroll"');
-    expect(markup).toContain('data-testid="period-planning-selected-task-detail"');
-    expect(markup).toContain('data-testid="period-planning-mini-gantt"');
-    expect(markup).toContain("Внутри выбранного периода · 1");
-    expect(markup).toContain("Каскад после периода · 0");
+    expect(markup).toContain('data-testid="planning-optimization-scroll-body"');
+    expect(markup).toContain("Проект не меняется до явного применения");
+    expect(markup).toContain("Текущий план и проверенные варианты");
+    expect(markup).toContain("Текущий блок");
+    expect(markup).toContain("Весь расчёт");
+    expect(markup).toContain("Что ограничивает план");
+    expect(markup).toContain("Слайды урока 3.1");
     expect(markup).toContain("Открыть сравнение на Gantt");
-    expect(markup).toContain("Утвердить план периода");
-    expect(markup).not.toContain("Gantt деталей");
-    expect(markup).toContain("xl:flex xl:h-full xl:flex-col");
-    expect(markup).toContain("xl:max-h-none xl:min-h-0 xl:flex-1");
+    expect(markup).toContain("Применить вариант");
+    expect(markup).toContain("Проект не изменён");
   });
 
   it("renders a large grouped registry in deterministic pages of 20 rows", () => {
@@ -299,7 +279,14 @@ describe("PeriodPlanningPreviewDialog", () => {
       React.createElement(PeriodPlanningPreviewDialog, {
         open: true,
         snapshot,
-        preview,
+        preview: {
+          ...preview,
+          taskChanges: Array.from({ length: 45 }, (_, index) => ({
+            ...preview.taskChanges[0],
+            taskId: `task-${index + 1}`,
+            taskName: `Задача ${index + 1}`,
+          })),
+        },
         approvalPreview: {
           ...approvalPreview,
           comparison: {
@@ -314,9 +301,8 @@ describe("PeriodPlanningPreviewDialog", () => {
       })
     );
 
-    expect(markup.match(/data-testid="period-planning-change-row-/g)).toHaveLength(20);
-    expect(markup).toContain('data-testid="period-planning-show-more-inside_period"');
-    expect(markup).toContain("показано 20 из 45");
+    expect(markup.match(/data-testid="planning-optimization-issue-/g)).toHaveLength(45);
+    expect(markup).toContain("Задача 45");
   });
 
   it("states that missing baseline comparison is unavailable instead of claiming no changes", () => {

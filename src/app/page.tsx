@@ -41,6 +41,10 @@ import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
+import PlanningOptimizationWorkspace, {
+  type PlanningOptimizationCard,
+  type PlanningOptimizationIssueRow,
+} from "@/app/_components/PlanningOptimizationWorkspace";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
 import {
   GANTT_LAYER_HEADER,
@@ -308,7 +312,6 @@ import {
 } from "@/lib/scenarios/comparisonAnalysis";
 import { buildScenarioMethodologyScopeFingerprint } from "@/lib/scenarios/methodologyProtocol";
 import {
-  optimizeScenarioTeam,
   type ScenarioOptimizationMode,
   type ScenarioOptimizationResult,
   type ScenarioWhatIfAlternative,
@@ -316,6 +319,14 @@ import {
   type ScenarioWhatIfIteration,
   type ScenarioWhatIfLineMove,
 } from "@/lib/scenarios/optimizer";
+import { buildSemanticHash } from "@/lib/planning-optimization/stableHash";
+import { getPlanningOptimizationWriterId } from "@/lib/planning-optimization/clientWriter";
+import {
+  loadPlanningOptimizationRun,
+  releasePlanningOptimizationWriter,
+  savePlanningOptimizationCheckpoint,
+} from "@/lib/planning-optimization/api";
+import type { PlanningOptimizationWorkerResponse } from "@/lib/planning-optimization/workerProtocol";
 import {
   getScenarioLineDefaultRate,
   getScenarioLineHoursPerUnit,
@@ -2323,6 +2334,18 @@ function ProjectApp() {
   const [scenarioOptimizerDialog, setScenarioOptimizerDialog] = useState<ScenarioOptimizerDialogState | null>(null);
   const [scenarioOptimizerReportCandidateId, setScenarioOptimizerReportCandidateId] = useState<string | null>(null);
   const [scenarioOptimizerLoading, setScenarioOptimizerLoading] = useState(false);
+  const showLegacyScenarioOptimizerDialog: boolean = false;
+  const [scenarioOptimizerProgress, setScenarioOptimizerProgress] = useState({ completed: 0, total: 2 });
+  const [scenarioOptimizerAutoContinue, setScenarioOptimizerAutoContinue] = useState(false);
+  const [scenarioOptimizerDraftSaved, setScenarioOptimizerDraftSaved] = useState(false);
+  const [scenarioOptimizerStoredCheckpointRevision, setScenarioOptimizerStoredCheckpointRevision] = useState(0);
+  const scenarioOptimizerWorkerRef = useRef<Worker | null>(null);
+  const scenarioOptimizerRequestRef = useRef<{ requestId: string; inputFingerprint: string } | null>(null);
+  const scenarioOptimizerRejectRef = useRef<((error: Error) => void) | null>(null);
+  const scenarioOptimizerRestoreAttemptedRef = useRef(false);
+  const scenarioOptimizerWriterIdRef = useRef(
+    getPlanningOptimizationWriterId(`scenario:${projectId || "default"}`)
+  );
   const [scenarioIterationReportOpen, setScenarioIterationReportOpen] = useState(false);
   const busyLocksRef = useRef(new Set<string>());
   const isActionBusy = useCallback((actionKey: string) => Boolean(busyActions[actionKey]), [busyActions]);
@@ -6121,49 +6144,6 @@ function ProjectApp() {
     });
   }, [comparisonRows, setComparisonExpandedRoleRows]);
 
-  const evaluateScenarioOptimization = useCallback(
-    (
-      scenarioId: string,
-      mode: ScenarioOptimizationMode
-    ): { result: ScenarioOptimizationResult | null; error: string | null } => {
-      const target = comparisonData.find(item => item.scenario.id === scenarioId) ?? null;
-      if (!target) {
-        return {
-          result: null,
-          error: "Сценарий не найден в текущем наборе сравнения.",
-        };
-      }
-      try {
-        const baselineRow =
-          comparisonRows.find(row => row.scenarioId === comparisonBaselineScenarioId) ??
-          comparisonRows[0] ??
-          null;
-        const result = optimizeScenarioTeam({
-          scenario: target.scenario,
-          projectStartDate,
-          catalog: scenarioCatalogView,
-          serviceExpenses,
-          reportingPeriods: getScenarioPlanningPeriods(new Date(target.scenario.startDate ?? projectStartDate)),
-          mode,
-          baselineForBalance: baselineRow,
-        });
-        return { result, error: null };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Не удалось рассчитать оптимизацию.";
-        return { result: null, error: message };
-      }
-    },
-    [
-      comparisonBaselineScenarioId,
-      comparisonData,
-      comparisonRows,
-      getScenarioPlanningPeriods,
-      projectStartDate,
-      scenarioCatalogView,
-      serviceExpenses,
-    ]
-  );
-
   const toggleComparisonRoleRow = (scenarioId: string) => {
     setComparisonExpandedRoleRows(prev => ({
       ...prev,
@@ -6192,13 +6172,35 @@ function ProjectApp() {
   };
 
   const closeScenarioOptimizerDialog = () => {
+    const runId = scenarioOptimizerDialog?.result?.optimizationReceipt.runId;
+    if (runId) {
+      void releasePlanningOptimizationWriter({
+        projectId,
+        runId,
+        writerId: scenarioOptimizerWriterIdRef.current,
+      }).catch(() => undefined);
+    }
+    scenarioOptimizerWorkerRef.current?.terminate();
+    scenarioOptimizerWorkerRef.current = null;
+    scenarioOptimizerRequestRef.current = null;
+    setScenarioOptimizerLoading(false);
     setScenarioOptimizerReportCandidateId(null);
     setScenarioOptimizerDialog(null);
+    if (typeof window !== "undefined") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete("planningOptimization");
+      nextUrl.searchParams.delete("scenarioId");
+      nextUrl.searchParams.delete("optimizationRunId");
+      window.history.replaceState(window.history.state, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    }
   };
 
   const openScenarioOptimizer = (scenarioId: string, scenarioName: string) => {
     setScenarioOptimizerReportCandidateId(null);
     setScenarioOptimizerLoading(false);
+    setScenarioOptimizerProgress({ completed: 0, total: 2 });
+    setScenarioOptimizerDraftSaved(false);
+    setScenarioOptimizerStoredCheckpointRevision(0);
     setScenarioOptimizerDialog({
       scenarioId,
       scenarioName,
@@ -6207,20 +6209,30 @@ function ProjectApp() {
       selectedCandidateId: null,
       error: null,
     });
+    if (typeof window !== "undefined") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("planningOptimization", "scenario");
+      nextUrl.searchParams.set("scenarioId", scenarioId);
+      nextUrl.searchParams.delete("optimizationRunId");
+      window.history.replaceState(window.history.state, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    }
   };
 
   const selectScenarioOptimizerMode = (mode: ScenarioOptimizationMode) => {
     setScenarioOptimizerReportCandidateId(null);
     setScenarioOptimizerDialog(prev =>
-      prev
-        ? {
-            ...prev,
-            mode,
-            result: null,
-            selectedCandidateId: null,
-            error: null,
-          }
-        : prev
+      prev ? {
+        ...prev,
+        mode,
+        selectedCandidateId: prev.result
+          ? (mode === "duration"
+              ? prev.result.frontier.fastest?.id
+              : mode === "budget"
+                ? prev.result.frontier.cheapest?.id
+                : prev.result.frontier.balanced?.id) ?? null
+          : null,
+        error: null,
+      } : prev
     );
   };
 
@@ -6231,27 +6243,270 @@ function ProjectApp() {
       "scenario-optimizer-run",
       async () => {
         setScenarioOptimizerLoading(true);
+        setScenarioOptimizerDraftSaved(false);
+        setScenarioOptimizerProgress({ completed: 0, total: 2 });
         try {
           await waitForBrowserPaint();
-          const optimization = evaluateScenarioOptimization(scenarioOptimizerDialog.scenarioId, mode);
-          setScenarioOptimizerDialog(prev =>
-            prev
-              ? {
-                  ...prev,
-                  mode,
-                  result: optimization.result,
-                  selectedCandidateId: optimization.result?.selectedCandidate?.id ?? null,
-                  error: optimization.error,
+          const target = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId) ?? null;
+          if (!target) throw new Error("Сценарий не найден в текущем наборе сравнения.");
+          const baselineRow =
+            comparisonRows.find(row => row.scenarioId === comparisonBaselineScenarioId) ?? comparisonRows[0] ?? null;
+          const baseParams = {
+            scenario: target.scenario,
+            projectStartDate,
+            catalog: scenarioCatalogView,
+            serviceExpenses,
+            reportingPeriods: getScenarioPlanningPeriods(new Date(target.scenario.startDate ?? projectStartDate)),
+            mode,
+            baselineForBalance: baselineRow,
+            projectId,
+            projectRevision: projectRevisionRef.current,
+          };
+          const inputFingerprint = buildSemanticHash({
+            scenarioId: target.scenario.id,
+            projectRevision: projectRevisionRef.current,
+            scenario: target.scenario,
+            catalog: scenarioCatalogView,
+            serviceExpenses,
+            reportingPeriods: baseParams.reportingPeriods,
+          });
+          let checkpoint = scenarioOptimizerDialog.result?.optimizationReceipt.checkpoint ?? null;
+          let checkpointRevision = scenarioOptimizerStoredCheckpointRevision;
+          let autoContinueBlocks = 0;
+          let optimization: ScenarioOptimizationResult;
+          do {
+            const requestId = `scenario-optimization-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+            scenarioOptimizerWorkerRef.current?.terminate();
+            const worker = new Worker(new URL("../workers/planningOptimization.worker.ts", import.meta.url));
+            scenarioOptimizerWorkerRef.current = worker;
+            scenarioOptimizerRequestRef.current = { requestId, inputFingerprint };
+            optimization = await new Promise<ScenarioOptimizationResult>((resolve, reject) => {
+              scenarioOptimizerRejectRef.current = reject;
+              worker.onmessage = (event: MessageEvent<PlanningOptimizationWorkerResponse>) => {
+                const active = scenarioOptimizerRequestRef.current;
+                if (!active || event.data.requestId !== active.requestId || event.data.inputFingerprint !== active.inputFingerprint) return;
+                if (event.data.type === "progress") {
+                  setScenarioOptimizerProgress({
+                    completed: event.data.completedBlocks,
+                    total: event.data.totalBlocks,
+                  });
+                  return;
                 }
-              : prev
+                if (event.data.type === "scenario-result") {
+                  scenarioOptimizerRejectRef.current = null;
+                  resolve(event.data.result);
+                } else if (event.data.type === "error") {
+                  scenarioOptimizerRejectRef.current = null;
+                  reject(new Error(event.data.error));
+                }
+              };
+              worker.onerror = () => {
+                scenarioOptimizerRejectRef.current = null;
+                reject(new Error("Worker расчёта завершился с ошибкой."));
+              };
+              worker.postMessage({
+                type: "run-scenario",
+                requestId,
+                inputFingerprint,
+                params: { ...baseParams, checkpoint },
+              });
+            });
+            const stored = await savePlanningOptimizationCheckpoint({
+              projectId,
+              writerId: scenarioOptimizerWriterIdRef.current,
+              expectedCheckpointRevision: checkpointRevision,
+              receipt: optimization.optimizationReceipt,
+            });
+            checkpointRevision = stored.checkpointRevision;
+            checkpoint = optimization.optimizationReceipt.checkpoint;
+            setScenarioOptimizerStoredCheckpointRevision(checkpointRevision);
+            setScenarioOptimizerDraftSaved(true);
+            setScenarioOptimizerDialog(prev => prev ? {
+              ...prev,
+              mode,
+              result: optimization,
+              selectedCandidateId: optimization.selectedCandidate?.id ?? null,
+              error: null,
+            } : prev);
+            if (typeof window !== "undefined") {
+              const nextUrl = new URL(window.location.href);
+              nextUrl.searchParams.set("optimizationRunId", optimization.optimizationReceipt.runId);
+              window.history.replaceState(window.history.state, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+            }
+            autoContinueBlocks += 1;
+          } while (
+            scenarioOptimizerAutoContinue &&
+            optimization.optimizationReceipt.executionState === "paused_progress" &&
+            autoContinueBlocks < 10
           );
+          if (optimization.optimizationReceipt.executionState === "complete") {
+            await releasePlanningOptimizationWriter({
+              projectId,
+              runId: optimization.optimizationReceipt.runId,
+              writerId: scenarioOptimizerWriterIdRef.current,
+            });
+          }
           setScenarioOptimizerReportCandidateId(null);
+        } catch (error) {
+          setScenarioOptimizerDialog(prev => prev ? {
+            ...prev,
+            error: error instanceof Error ? error.message : "Не удалось рассчитать оптимизацию.",
+          } : prev);
         } finally {
+          scenarioOptimizerWorkerRef.current?.terminate();
+          scenarioOptimizerWorkerRef.current = null;
+          scenarioOptimizerRequestRef.current = null;
+          scenarioOptimizerRejectRef.current = null;
           setScenarioOptimizerLoading(false);
         }
       },
       { yieldBeforeRun: true }
     );
+  };
+
+  useEffect(() => {
+    if (scenarioOptimizerRestoreAttemptedRef.current || typeof window === "undefined") return;
+    const query = new URL(window.location.href).searchParams;
+    if (query.get("planningOptimization") !== "scenario") return;
+    const runId = query.get("optimizationRunId");
+    const scenarioId = query.get("scenarioId");
+    if (!runId || !scenarioId || comparisonData.length === 0) return;
+    const target = comparisonData.find(item => item.scenario.id === scenarioId) ?? null;
+    if (!target) return;
+    scenarioOptimizerRestoreAttemptedRef.current = true;
+    setScenarioOptimizerLoading(true);
+    setScenarioOptimizerDialog({
+      scenarioId,
+      scenarioName: target.scenario.name,
+      mode: "balance",
+      result: null,
+      selectedCandidateId: null,
+      error: null,
+    });
+    void (async () => {
+      try {
+        const stored = await loadPlanningOptimizationRun<ScenarioWhatIfAlternative, import("@/lib/planning-optimization/types").PlanningScheduleContinuation>({
+          projectId,
+          runId,
+        });
+        if (!stored) throw new Error("Сохранённый расчёт не найден.");
+        const currentRevision = await loadProjectRevision(projectId);
+        if (!currentRevision || stored.projectRevision !== currentRevision.projectRevision) {
+          throw new Error("Сохранённый расчёт устарел: проект изменился. Запустите новый расчёт явно.");
+        }
+        const reportingPeriodsForRun = getScenarioPlanningPeriods(
+          new Date(target.scenario.startDate ?? projectStartDate)
+        );
+        const baselineRow =
+          comparisonRows.find(row => row.scenarioId === comparisonBaselineScenarioId) ?? comparisonRows[0] ?? null;
+        const inputFingerprint = stored.inputFingerprint;
+        const requestId = `scenario-optimization-restore-${Date.now()}`;
+        const worker = new Worker(new URL("../workers/planningOptimization.worker.ts", import.meta.url));
+        scenarioOptimizerWorkerRef.current = worker;
+        scenarioOptimizerRequestRef.current = { requestId, inputFingerprint };
+        const optimization = await new Promise<ScenarioOptimizationResult>((resolve, reject) => {
+          worker.onmessage = (event: MessageEvent<PlanningOptimizationWorkerResponse>) => {
+            const active = scenarioOptimizerRequestRef.current;
+            if (!active || event.data.requestId !== active.requestId || event.data.inputFingerprint !== active.inputFingerprint) return;
+            if (event.data.type === "scenario-result") resolve(event.data.result);
+            else if (event.data.type === "error") reject(new Error(event.data.error));
+          };
+          worker.onerror = () => reject(new Error("Не удалось восстановить расчёт в worker."));
+          worker.postMessage({
+            type: "run-scenario",
+            requestId,
+            inputFingerprint,
+            params: {
+              scenario: target.scenario,
+              projectStartDate,
+              catalog: scenarioCatalogView,
+              serviceExpenses,
+              reportingPeriods: reportingPeriodsForRun,
+              mode: "balance",
+              baselineForBalance: baselineRow,
+              projectId,
+              projectRevision: currentRevision.projectRevision,
+              checkpoint: stored.checkpoint,
+              inspectCheckpointOnly: true,
+            },
+          });
+        });
+        setScenarioOptimizerStoredCheckpointRevision(stored.checkpointRevision);
+        setScenarioOptimizerDraftSaved(true);
+        setScenarioOptimizerDialog(current => current ? {
+          ...current,
+          result: optimization,
+          selectedCandidateId: optimization.selectedCandidate?.id ?? null,
+          error: null,
+        } : current);
+      } catch (error) {
+        setScenarioOptimizerDialog(current => current ? {
+          ...current,
+          error: error instanceof Error ? error.message : "Не удалось восстановить расчёт.",
+        } : current);
+      } finally {
+        scenarioOptimizerWorkerRef.current?.terminate();
+        scenarioOptimizerWorkerRef.current = null;
+        scenarioOptimizerRequestRef.current = null;
+        setScenarioOptimizerLoading(false);
+      }
+    })();
+  }, [
+    comparisonBaselineScenarioId,
+    comparisonData,
+    comparisonRows,
+    getScenarioPlanningPeriods,
+    projectId,
+    projectStartDate,
+    scenarioCatalogView,
+    serviceExpenses,
+  ]);
+
+  const stopScenarioOptimizer = () => {
+    const runId = scenarioOptimizerDialog?.result?.optimizationReceipt.runId;
+    scenarioOptimizerRejectRef.current?.(new Error("Расчёт остановлен пользователем."));
+    scenarioOptimizerRejectRef.current = null;
+    scenarioOptimizerWorkerRef.current?.terminate();
+    scenarioOptimizerWorkerRef.current = null;
+    scenarioOptimizerRequestRef.current = null;
+    scenarioOptimizerRejectRef.current = null;
+    setScenarioOptimizerLoading(false);
+    if (runId) {
+      void releasePlanningOptimizationWriter({
+        projectId,
+        runId,
+        writerId: scenarioOptimizerWriterIdRef.current,
+      }).catch(() => undefined);
+    }
+    setScenarioOptimizerDialog(prev => prev ? {
+      ...prev,
+      error: prev.result
+        ? "Расчёт остановлен. Последний завершённый checkpoint сохранён в этом экране."
+        : "Расчёт остановлен до первой завершённой контрольной точки.",
+    } : prev);
+  };
+
+  const saveScenarioOptimizerDraft = () => {
+    const receipt = scenarioOptimizerDialog?.result?.optimizationReceipt;
+    if (!receipt) return;
+    void runWithBusy("scenario-optimizer-save-draft", async () => {
+      try {
+        const stored = await savePlanningOptimizationCheckpoint({
+          projectId,
+          writerId: scenarioOptimizerWriterIdRef.current,
+          expectedCheckpointRevision: scenarioOptimizerStoredCheckpointRevision,
+          receipt,
+        });
+        setScenarioOptimizerStoredCheckpointRevision(stored.checkpointRevision);
+        setScenarioOptimizerDraftSaved(true);
+        setScenarioOptimizerDialog(prev => prev ? { ...prev, error: null } : prev);
+      } catch (error) {
+        setScenarioOptimizerDialog(prev => prev ? {
+          ...prev,
+          error: error instanceof Error ? error.message : "Не удалось сохранить черновик расчёта.",
+        } : prev);
+      }
+    });
   };
 
   const applyScenarioOptimization = () => {
@@ -6260,6 +6515,25 @@ function ProjectApp() {
       async () => {
         const optimizationResult = getSelectedOptimizationCandidate(scenarioOptimizerDialog);
         if (!optimizationResult || !scenarioOptimizerDialog?.result) return;
+        const receipt = scenarioOptimizerDialog.result.optimizationReceipt;
+        const selectedEvaluation = receipt.checkpoint.evaluations.find(
+          evaluation => evaluation.candidateId === optimizationResult.id
+        );
+        if (
+          receipt.executionState !== "complete" ||
+          receipt.validity !== "complete_valid" ||
+          receipt.completeness !== "complete" ||
+          receipt.projectId !== projectId ||
+          receipt.projectRevision !== projectRevisionRef.current ||
+          !selectedEvaluation?.valid ||
+          optimizationResult.id === "baseline"
+        ) {
+          setScenarioOptimizerDialog(prev => prev ? {
+            ...prev,
+            error: "Расчёт устарел или не прошёл полную проверку. Пересчитайте его перед применением.",
+          } : prev);
+          return;
+        }
         const targetScenario = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId)?.scenario;
         if (!targetScenario) {
           setScenarioOptimizerDialog(prev =>
@@ -6282,7 +6556,20 @@ function ProjectApp() {
             optimizationResult.startDate,
             undefined,
             projectId,
-            optimizationResult.calculatedSchedule,
+            {
+              ...optimizationResult.calculatedSchedule,
+              optimizationProvenance: {
+                runId: receipt.runId,
+                projectId: receipt.projectId,
+                projectRevision: receipt.projectRevision,
+                inputFingerprint: receipt.inputFingerprint,
+                semanticResultHash: receipt.semanticResultHash,
+                methodologyVersion: receipt.methodologyVersion,
+                registryVersion: receipt.registryVersion,
+                policyVersion: receipt.policyVersion,
+                candidateId: optimizationResult.id,
+              },
+            },
             optimizationResult.planningConstraint
           );
           if (!createdScenario) {
@@ -23466,7 +23753,133 @@ function ProjectApp() {
         </div>
       )}
 
-      {scenarioOptimizerDialog && (
+      {scenarioOptimizerDialog && (() => {
+        const result = scenarioOptimizerDialog.result;
+        const receipt = result?.optimizationReceipt ?? null;
+        const evaluationsById = new Map(
+          (receipt?.checkpoint.evaluations ?? []).map(evaluation => [evaluation.candidateId, evaluation])
+        );
+        const cards: PlanningOptimizationCard[] = result
+          ? [
+              {
+                id: "baseline",
+                label: "Текущий план",
+                summary: "Исходный сценарий до изменений оптимизатора.",
+                durationDays: result.before.durationDays,
+                totalBudget: result.before.totalBudget,
+                finishDate: result.before.finishDate instanceof Date
+                  ? result.before.finishDate.toISOString()
+                  : String(result.before.finishDate),
+                changeCount: 0,
+                isCurrent: true,
+                isPareto: receipt?.frontierIds.includes("baseline") ?? true,
+                risk: evaluationsById.get("baseline")?.risk ?? [],
+                contribution: evaluationsById.get("baseline")?.contribution ?? [],
+              },
+              ...result.frontier.candidates.map(candidate => ({
+                id: candidate.id,
+                label: candidate.label,
+                summary: candidate.summary,
+                durationDays: candidate.row.durationDays,
+                totalBudget: candidate.row.totalBudget,
+                finishDate: candidate.row.finishDate instanceof Date
+                  ? candidate.row.finishDate.toISOString()
+                  : String(candidate.row.finishDate),
+                changeCount: candidate.changes.length,
+                isCurrent: false,
+                isPareto: candidate.isParetoOptimal,
+                risk: evaluationsById.get(candidate.id)?.risk ?? [],
+                contribution: evaluationsById.get(candidate.id)?.contribution ?? [],
+              })),
+            ]
+          : [{
+              id: "baseline",
+              label: "Текущий план",
+              summary: "Исходный сценарий. Метрики появятся после запуска расчёта.",
+              durationDays: comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.durationDays ?? 0,
+              totalBudget: comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.totalBudget ?? 0,
+              finishDate: String(comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.finishDate ?? ""),
+              changeCount: 0,
+              isCurrent: true,
+              isPareto: true,
+              risk: [],
+              contribution: [],
+            }];
+        const selectedCardId = scenarioOptimizerDialog.selectedCandidateId ?? "baseline";
+        const selectedEvaluation = evaluationsById.get(selectedCardId) ?? null;
+        const diagnostics = selectedEvaluation?.diagnostics ??
+          [...evaluationsById.values()].flatMap(evaluation => evaluation.diagnostics);
+        const scenario = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId)?.scenario ?? null;
+        const diagnosticIds = new Set(diagnostics.flatMap(diagnostic => diagnostic.affectedObjectIds));
+        const issues: PlanningOptimizationIssueRow[] = (scenario?.lines ?? []).map(line => ({
+          id: line.id,
+          label: line.title?.trim() || scenarioCatalogView.taskTypes.find(type => type.id === line.taskTypeId)?.name || "Строка сценария",
+          scope: line.roleId
+            ? scenarioCatalogView.roles.find(role => role.id === line.roleId)?.name ?? "Роль"
+            : "Команда",
+          reason: "Ограничение для строки не подтверждено.",
+          diagnosticCode: diagnostics.find(item => item.affectedObjectIds.includes(line.id))?.code ?? null,
+          blocked: diagnosticIds.has(line.id),
+        }));
+        return (
+          <PlanningOptimizationWorkspace
+            title={scenarioOptimizerDialog.scenarioName}
+            sourceLabel="Сценарий"
+            mode={scenarioOptimizerDialog.mode}
+            cards={cards}
+            selectedCardId={selectedCardId}
+            issues={issues}
+            diagnostics={diagnostics}
+            receipt={receipt}
+            loading={scenarioOptimizerLoading}
+            error={scenarioOptimizerDialog.error}
+            completedBlocks={scenarioOptimizerProgress.completed}
+            totalBlocks={scenarioOptimizerProgress.total}
+            autoContinue={scenarioOptimizerAutoContinue}
+            draftSaved={scenarioOptimizerDraftSaved}
+            onClose={closeScenarioOptimizerDialog}
+            onModeChange={selectScenarioOptimizerMode}
+            onSelectCard={id => setScenarioOptimizerDialog(prev => prev ? { ...prev, selectedCandidateId: id === "baseline" ? null : id } : prev)}
+            onStart={runScenarioOptimizer}
+            onContinue={runScenarioOptimizer}
+            onAutoContinueChange={setScenarioOptimizerAutoContinue}
+            onStop={stopScenarioOptimizer}
+            onSaveDraft={saveScenarioOptimizerDraft}
+            onOpenDiagnosticControl={diagnostic => {
+              const affectedLineId = diagnostic.affectedObjectIds[0] ?? null;
+              closeScenarioOptimizerDialog();
+              window.requestAnimationFrame(() => {
+                const globalControl = diagnostic.targetControl === "wip"
+                  ? "wip"
+                  : diagnostic.targetControl === "budget"
+                    ? "budget"
+                    : diagnostic.targetControl === "deadline"
+                      ? "deadline"
+                      : diagnostic.targetControl === "optimization-goal"
+                        ? "constraints"
+                        : null;
+                const line = affectedLineId
+                  ? document.querySelector<HTMLElement>(`[data-scenario-line-id="${CSS.escape(affectedLineId)}"]`)
+                  : null;
+                const target = globalControl
+                  ? document.querySelector<HTMLElement>(`[data-scenario-control="${globalControl}"]`)
+                  : diagnostic.targetControl === "dependencies"
+                    ? line?.querySelector<HTMLElement>('[aria-label="Выбор предшествующей задачи"]') ?? null
+                    : diagnostic.targetControl === "team-roles"
+                      ? line?.querySelector<HTMLElement>('select[title="Исполнитель"]') ?? null
+                      : diagnostic.targetControl === "team-capacity" || diagnostic.targetControl === "availability"
+                        ? line?.querySelector<HTMLElement>('input[title^="Загрузка"]') ?? null
+                        : line?.querySelector<HTMLElement>("input, select, button") ?? line;
+                (target ?? line)?.scrollIntoView({ block: "center" });
+                target?.focus();
+              });
+            }}
+            onApply={applyScenarioOptimization}
+          />
+        );
+      })()}
+
+      {showLegacyScenarioOptimizerDialog && scenarioOptimizerDialog && (
         <>
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40 p-4">
           <div
@@ -29952,7 +30365,7 @@ function ProjectApp() {
                   </button>
                 </div>
 
-                <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                <div className="rounded-md border border-brand-gray/70 bg-white p-3" data-scenario-control="constraints">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <div className="text-[11px] font-semibold text-brand-black">Ограничение расчёта</div>
@@ -30010,6 +30423,7 @@ function ProjectApp() {
                         }}
                         className="w-40 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
                         placeholder="0"
+                        data-scenario-control="budget"
                       />
                       <span className="text-[10px] text-brand-black/55">
                         Команда + плановые сервисы, одинаковый лимит для каждого цикла.
@@ -30033,6 +30447,7 @@ function ProjectApp() {
                           openScenarioDeadlineDatePicker();
                         }}
                         className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                        data-scenario-control="deadline"
                       >
                         <Calendar className="w-4 h-4" />
                         <span className="text-[11px] font-semibold">
@@ -30106,6 +30521,7 @@ function ProjectApp() {
                           }));
                         }}
                         className="w-20 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
+                        data-scenario-control="wip"
                       />
                       <span className="text-[10px] text-brand-black/55">
                         Активных уроков/эпиков.
@@ -30677,6 +31093,7 @@ function ProjectApp() {
                         return (
                           <tr
                             key={line.id}
+                            data-scenario-line-id={line.id}
                             className={`border-b border-brand-gray/50 hover:bg-brand-gray/20 ${
                               dropPosition === "before"
                                 ? "border-t-2 border-brand-yellow"
@@ -31144,6 +31561,7 @@ function ProjectApp() {
                                       return (
                                         <tr
                                           key={line.id}
+                                          data-scenario-line-id={line.id}
                                           className={`border-b border-brand-gray/50 hover:bg-brand-gray/20 bg-white/50 ${hasErrors ? "bg-red-50/50" : ""}`}
                                         >
                                           <td className="py-2 px-2 pl-8 text-brand-black">
