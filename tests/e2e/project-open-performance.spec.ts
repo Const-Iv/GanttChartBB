@@ -241,6 +241,9 @@ test("large project opens responsively with revision-safe sections and viewport 
         await focusTrigger.focus();
         await expect(focusTrigger).toBeFocused();
         await page.getByRole("button", { name: "Иерархия", exact: true }).click();
+        const saveStatus = page.getByTestId("workspace-save-status-segment");
+        await expect(saveStatus).toHaveAttribute("data-save-status", /dirty|saving/);
+        await expect(saveStatus).toHaveAttribute("data-save-status", "saved", { timeout: 30_000 });
       }
       const stateBodies = await Promise.all(stateBodyPromises);
       const shellPayloadBytes = stateBodies.find((entry) =>
