@@ -129,9 +129,16 @@ export default function TimeDoctorTargetCandidatePicker({
   );
   const selectedCandidate = candidates.find(candidate => candidate.id === selectedValue) ?? null;
   const selectedIndex = selectableValues.indexOf(selectedValue);
-  const [activeIndex, setActiveIndex] = useState(selectedIndex >= 0 ? selectedIndex : 0);
+  const initialActiveIndex = selectedIndex >= 0 ? selectedIndex : 0;
+  const activeIndexRef = useRef(initialActiveIndex);
+  const [activeIndex, setActiveIndex] = useState(initialActiveIndex);
   const boundedActiveIndex = Math.min(activeIndex, Math.max(0, selectableValues.length - 1));
   const listboxId = `${id}-listbox`;
+
+  const updateActiveIndex = (nextIndex: number) => {
+    activeIndexRef.current = nextIndex;
+    setActiveIndex(nextIndex);
+  };
 
   useEffect(() => {
     if (focusOnMount) triggerRef.current?.focus();
@@ -154,7 +161,8 @@ export default function TimeDoctorTargetCandidatePicker({
   }, [boundedActiveIndex, id, open, selectableValues]);
 
   const chooseActive = () => {
-    const value = selectableValues[boundedActiveIndex];
+    const currentIndex = Math.min(activeIndexRef.current, Math.max(0, selectableValues.length - 1));
+    const value = selectableValues[currentIndex];
     if (value === undefined) return;
     onSelect(value);
     setOpen(false);
@@ -162,17 +170,13 @@ export default function TimeDoctorTargetCandidatePicker({
 
   const moveActive = (direction: 1 | -1) => {
     setOpen(true);
-    setActiveIndex(current => {
-      const normalizedCurrent = open
-        ? Math.min(current, selectableValues.length - 1)
-        : selectedIndex >= 0
-        ? selectedIndex
-        : 0;
-      const next = normalizedCurrent + direction;
-      if (next < 0) return selectableValues.length - 1;
-      if (next >= selectableValues.length) return 0;
-      return next;
-    });
+    const normalizedCurrent = open
+      ? Math.min(activeIndexRef.current, selectableValues.length - 1)
+      : selectedIndex >= 0
+      ? selectedIndex
+      : 0;
+    const next = normalizedCurrent + direction;
+    updateActiveIndex(next < 0 ? selectableValues.length - 1 : next >= selectableValues.length ? 0 : next);
   };
 
   const renderOption = (candidate: TimeDoctorTaskMatchCandidate) => {
@@ -186,7 +190,7 @@ export default function TimeDoctorTargetCandidatePicker({
         role="option"
         aria-selected={isSelected}
         onMouseDown={event => event.preventDefault()}
-        onMouseEnter={() => setActiveIndex(optionIndex)}
+        onMouseEnter={() => updateActiveIndex(optionIndex)}
         onClick={() => {
           onSelect(candidate.id);
           setOpen(false);
@@ -216,7 +220,7 @@ export default function TimeDoctorTargetCandidatePicker({
         aria-expanded={open}
         aria-activedescendant={open ? getOptionId(id, selectableValues[boundedActiveIndex] ?? "") : undefined}
         onClick={() => {
-          if (!open) setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+          if (!open) updateActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
           setOpen(current => !current);
         }}
         onKeyDown={event => {
@@ -229,16 +233,16 @@ export default function TimeDoctorTargetCandidatePicker({
           } else if (event.key === "Home") {
             event.preventDefault();
             setOpen(true);
-            setActiveIndex(0);
+            updateActiveIndex(0);
           } else if (event.key === "End") {
             event.preventDefault();
             setOpen(true);
-            setActiveIndex(selectableValues.length - 1);
+            updateActiveIndex(selectableValues.length - 1);
           } else if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             if (open) chooseActive();
             else {
-              setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+              updateActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
               setOpen(true);
             }
           } else if (event.key === "Escape") {
@@ -270,7 +274,7 @@ export default function TimeDoctorTargetCandidatePicker({
             role="option"
             aria-selected={selectedValue === ""}
             onMouseDown={event => event.preventDefault()}
-            onMouseEnter={() => setActiveIndex(0)}
+            onMouseEnter={() => updateActiveIndex(0)}
             onClick={() => {
               onSelect("");
               setOpen(false);
@@ -286,7 +290,7 @@ export default function TimeDoctorTargetCandidatePicker({
             role="option"
             aria-selected={selectedValue === createNewValue}
             onMouseDown={event => event.preventDefault()}
-            onMouseEnter={() => setActiveIndex(1)}
+            onMouseEnter={() => updateActiveIndex(1)}
             onClick={() => {
               onSelect(createNewValue);
               setOpen(false);

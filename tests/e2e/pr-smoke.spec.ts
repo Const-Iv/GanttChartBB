@@ -3243,10 +3243,12 @@ test("PR smoke: time doctor target candidates show passports and fail-close stal
     await expect(listbox).toBeHidden();
     await expect(picker).toBeFocused();
 
-    await picker.press("Enter");
-    await picker.press("Home");
-    await picker.press("Enter");
-    await expect(picker).toHaveText(/Выберите действие/);
+    for (let clearAttempt = 0; clearAttempt < 3; clearAttempt += 1) {
+      await picker.press("Enter");
+      await picker.press("Home");
+      await picker.press("Enter");
+      await expect(picker).toHaveText(/Выберите действие/);
+    }
     await picker.press("Enter");
     const epicAOptionLabels = await listbox.getByRole("option").allTextContents();
     const epicAOptionIndex = epicAOptionLabels.findIndex(label => label.includes("Админка → Epic A"));
