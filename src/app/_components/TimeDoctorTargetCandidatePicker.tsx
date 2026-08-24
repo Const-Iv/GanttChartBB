@@ -190,7 +190,7 @@ export default function TimeDoctorTargetCandidatePicker({
         role="option"
         aria-selected={isSelected}
         onMouseDown={event => event.preventDefault()}
-        onMouseEnter={() => updateActiveIndex(optionIndex)}
+        onMouseMove={() => updateActiveIndex(optionIndex)}
         onClick={() => {
           onSelect(candidate.id);
           setOpen(false);
@@ -274,7 +274,7 @@ export default function TimeDoctorTargetCandidatePicker({
             role="option"
             aria-selected={selectedValue === ""}
             onMouseDown={event => event.preventDefault()}
-            onMouseEnter={() => updateActiveIndex(0)}
+            onMouseMove={() => updateActiveIndex(0)}
             onClick={() => {
               onSelect("");
               setOpen(false);
@@ -290,7 +290,7 @@ export default function TimeDoctorTargetCandidatePicker({
             role="option"
             aria-selected={selectedValue === createNewValue}
             onMouseDown={event => event.preventDefault()}
-            onMouseEnter={() => updateActiveIndex(1)}
+            onMouseMove={() => updateActiveIndex(1)}
             onClick={() => {
               onSelect(createNewValue);
               setOpen(false);
