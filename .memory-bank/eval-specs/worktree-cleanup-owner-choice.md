@@ -25,6 +25,7 @@
 - задача не опубликована: cleanup блокируется и не запускает publish;
 - `main` ушёл вперёд: требуется явное successor/composed доказательство;
 - exact local worktree уже отсутствует: команда не должна удалять похожую задачу;
+- exact local worktree уже отсутствует после failed post-cleanup verification: команда повторяет только verification при sealed backup и сохранённой remote ветке;
 - remote task ref существует: он остаётся после локального cleanup.
 
 ## Golden prompts
