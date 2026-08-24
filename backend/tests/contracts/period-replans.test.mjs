@@ -208,8 +208,13 @@ before(() => {
   baseUrl = `http://127.0.0.1:${address.port}`;
 });
 
-after(() => {
-  if (server) server.close();
+after(async () => {
+  if (server) {
+    await new Promise((resolve, reject) => {
+      server.close(error => (error ? reject(error) : resolve()));
+      server.closeAllConnections?.();
+    });
+  }
   [dbPath, `${dbPath}-wal`, `${dbPath}-shm`].forEach((filePath) => {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   });
