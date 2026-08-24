@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG,
+  buildResumeCommand,
   buildBackendImageRef,
   parseArgs,
   resolveConfig,
@@ -46,6 +47,7 @@ type MockOptions = {
   remoteResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
   existingPaths?: string[];
   dryRunRemoteOutputsEmpty?: boolean;
+  configOverrides?: Record<string, unknown>;
 };
 
 const createMockRuntime = (options: MockOptions = {}) => {
@@ -64,6 +66,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
 
   const config = {
     ...DEFAULT_CONFIG,
+    ...options.configOverrides,
   };
 
   const localResponses = options.localResponses || {};
@@ -296,6 +299,14 @@ const createMockRuntime = (options: MockOptions = {}) => {
 };
 
 describe("deploy-agent", () => {
+  it("строит валидную команду продолжения после остановки на шаге 1", () => {
+    const releaseId = `20260824T120000Z-${"1".repeat(12)}`;
+
+    expect(buildResumeCommand({ toStep: 2, dryRun: false, releaseId }, 2)).toBe(
+      `npm run deploy:agent -- --from-step 2 --to-step 2 --release-id ${releaseId}`,
+    );
+  });
+
   it("выполняет шаги 1->2 по порядку", () => {
     const { runtime, calls, logs, preparedTargets, timeline } = createMockRuntime();
 
@@ -387,6 +398,81 @@ describe("deploy-agent", () => {
     expect(() => runPipeline(runtime)).toThrow(/не найден успешный Backend Image run/i);
     expect(calls.some((call) => call.kind === "remote" && call.command.includes("git pull"))).toBe(false);
     expect(calls.some((call) => call.kind === "remote" && call.command.includes("docker load"))).toBe(false);
+  });
+
+  it("принимает exact local artifact без GitHub Actions или gh", () => {
+    const exactSha = "1".repeat(40);
+    const archivePath = `/tmp/gantt-backend-image-test/gantt-bb-backend-${exactSha}.tar.gz`;
+    const archiveSha256 = "a".repeat(64);
+    const { runtime, calls, preparedTargets } = createMockRuntime({
+      configOverrides: {
+        backendArtifactPath: archivePath,
+        backendArtifactSha256: archiveSha256,
+        localDeployConfirmation: `deploy-local:${exactSha}:${archiveSha256}`,
+      },
+    });
+
+    runPipeline(runtime);
+
+    expect(calls.some((call) => call.kind === "local" && call.command === "gh")).toBe(false);
+    expect(calls.some(
+      (call) => call.kind === "local"
+        && call.command === "shasum"
+        && call.args.includes(archivePath),
+    )).toBe(true);
+    expect(calls.some(
+      (call) => call.kind === "local"
+        && call.command === "scp"
+        && call.args.includes(archivePath),
+    )).toBe(true);
+    expect(preparedTargets[0]).toMatchObject({ backendArchiveSha256: archiveSha256 });
+  });
+
+  it("останавливает local artifact до server mutation при digest drift", () => {
+    const exactSha = "1".repeat(40);
+    const archivePath = `/tmp/gantt-backend-image-test/gantt-bb-backend-${exactSha}.tar.gz`;
+    const { runtime, calls } = createMockRuntime({
+      configOverrides: {
+        backendArtifactPath: archivePath,
+        backendArtifactSha256: "a".repeat(64),
+        localDeployConfirmation: `deploy-local:${exactSha}:${"a".repeat(64)}`,
+      },
+      localResponses: {
+        [`shasum -a 256 ${archivePath}`]: {
+          stdout: `${"b".repeat(64)}  ${archivePath}\n`,
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrow(/artifact digest drifted/i);
+    expect(calls.some((call) => call.kind === "remote" && call.mutating)).toBe(false);
+  });
+
+  it("требует path, digest и confirmation local artifact одной группой", () => {
+    const exactSha = "1".repeat(40);
+    const archivePath = `/tmp/gantt-backend-image-test/gantt-bb-backend-${exactSha}.tar.gz`;
+    const { runtime, calls } = createMockRuntime({
+      configOverrides: { backendArtifactPath: archivePath },
+    });
+
+    expect(() => runPipeline(runtime)).toThrow(/requires DEPLOY_BACKEND_ARTIFACT_PATH/i);
+    expect(calls.some((call) => call.kind === "local" && call.command === "gh")).toBe(false);
+    expect(calls.some((call) => call.kind === "remote" && call.mutating)).toBe(false);
+  });
+
+  it("отклоняет local confirmation для другого digest до server mutation", () => {
+    const exactSha = "1".repeat(40);
+    const archivePath = `/tmp/gantt-backend-image-test/gantt-bb-backend-${exactSha}.tar.gz`;
+    const { runtime, calls } = createMockRuntime({
+      configOverrides: {
+        backendArtifactPath: archivePath,
+        backendArtifactSha256: "a".repeat(64),
+        localDeployConfirmation: `deploy-local:${exactSha}:${"b".repeat(64)}`,
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrow(/confirmation does not match/i);
+    expect(calls.some((call) => call.kind === "remote" && call.mutating)).toBe(false);
   });
 
   it("удаляет временные archives и не загружает image при remote hash mismatch", () => {
@@ -639,6 +725,9 @@ describe("deploy-agent", () => {
       DEPLOY_BACKEND_HEALTH_URL: "http://127.0.0.1:5000/health",
       DEPLOY_FRONTEND_HEALTH_URL: "https://example.com/gant/",
       DEPLOY_BACKEND_IMAGE_REPOSITORY: "ghcr.io/example/custom-backend",
+      DEPLOY_BACKEND_ARTIFACT_PATH: "/tmp/backend.tar.gz",
+      DEPLOY_BACKEND_ARTIFACT_SHA256: "c".repeat(64),
+      DEPLOY_LOCAL_CONFIRMATION: `deploy-local:${"1".repeat(40)}:${"c".repeat(64)}`,
     } as unknown as NodeJS.ProcessEnv;
 
     const config = resolveConfig(env);
@@ -655,6 +744,11 @@ describe("deploy-agent", () => {
     expect(config.backendHealthUrl).toBe("http://127.0.0.1:5000/health");
     expect(config.frontendHealthUrl).toBe("https://example.com/gant/");
     expect(config.backendImageRepository).toBe("ghcr.io/example/custom-backend");
+    expect(config.backendArtifactPath).toBe("/tmp/backend.tar.gz");
+    expect(config.backendArtifactSha256).toBe("c".repeat(64));
+    expect(config.localDeployConfirmation).toBe(
+      `deploy-local:${"1".repeat(40)}:${"c".repeat(64)}`,
+    );
   });
 
   it("builds an immutable image reference only from a full Git SHA", () => {

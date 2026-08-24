@@ -31,6 +31,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/triz-toolkit-layering.md` checks that TRIZ keeps the current GanttBB trigger/reporting layer and uses `research/triz/unified-practical-toolkit.md` as route/quality/deep-reference layer.
 `eval-specs/complexity-optimizer-routing.md` checks that `$complexity-optimizer` is invoked only for performance/scale/hot-path requests, stays report-first by default, and never replaces QA.
 `eval-specs/release-rollback.md` checks that deploy, rollback, migration and retention agent responses preserve sealed-before-mutation, stopped-writer, exact-confirmation, no-broad-delete and authoritative-read-back invariants.
+`eval-specs/gantt-local-deploy-skill.md` checks that local GanttBB deploy bypasses GitHub Actions/Artifacts without bypassing exact source, confirmation, rollback, migration, architecture, digest and authoritative read-back gates.
 `eval-specs/interface-skills-routing.md` checks that every proposed interface/button/behavior change uses a task-scoped interactive `Сейчас -> варианты -> выбор + комментарий -> black-on-white implementation prompt` preview with a canonical GanttBB/worktree/DoD header, while project-local `better-*` skills remain advisory.
 `eval-specs/feature-handoff-standard.md` checks that PM handoffs are manual-only, start with an approved text version, and create a runtime-grounded PDF only after explicit owner confirmation.
 `eval-specs/matt-pocock-skills-routing.md` checks that Matt Pocock skills are used only as a thin adapter layer and never replace the GanttBB conveyor, QA, Plan-mode, BMAD, Superpowers, TRIZ, or memory-bank rules.
@@ -74,7 +75,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | Successor-aware worktree cleanup | `qa-playbook.md`, `code-rules.md`, `eval-specs/successor-aware-worktree-cleanup.md` | `project-context.md` | Require explicit task/successor lineage, current-main acceptance, local-only preservation and pre/post cleanup proof |
 | Composed clean-merge cleanup proof | `qa-playbook.md`, `eval-specs/composed-clean-merge-cleanup.md`, `eval-specs/worktree-finish-safety.md` | `project-context.md` | Keep cleanup fail-closed while proving the exact Git-generated composed merge in a separate non-deleting step |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
-| Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
+| Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md`, `eval-specs/gantt-local-deploy-skill.md` | Environment and healthcheck verification; use `$gantt-local-deploy` only for explicit local/Actions-unavailable flow |
 
 ## Update Policy
 

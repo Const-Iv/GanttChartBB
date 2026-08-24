@@ -42,6 +42,9 @@ const DEFAULT_CONFIG = {
   rollbackRoot: "/srv/gant/rollback",
   serverGitSshCommand: "ssh -i ~/.ssh/gant -o IdentitiesOnly=yes",
   backendImageRepository: "ghcr.io/const-iv/ganttchartbb-backend",
+  backendArtifactPath: null,
+  backendArtifactSha256: null,
+  localDeployConfirmation: null,
   backendComposeFile: "docker-compose.prod.yml",
   backendHealthUrl: "http://127.0.0.1:4000/api/health",
   frontendHealthUrl: "http://18.199.37.133/gant/",
@@ -128,7 +131,63 @@ const buildBackendImageRef = (repository, sha) => {
 const buildBackendImageArtifactName = (sha) => `gantt-bb-backend-image-${sha}`;
 const buildBackendImageArchiveName = (sha) => `gantt-bb-backend-${sha}.tar.gz`;
 
+const prepareLocalBackendImageArtifact = (runtime, releaseSha) => {
+  const archivePath = String(runtime.config.backendArtifactPath ?? "").trim();
+  const expectedSha256 = String(runtime.config.backendArtifactSha256 ?? "").trim().toLowerCase();
+  const confirmation = String(runtime.config.localDeployConfirmation ?? "").trim().toLowerCase();
+  if (!archivePath && !expectedSha256 && !confirmation) return null;
+  if (!archivePath || !expectedSha256 || !confirmation) {
+    throw new Error(
+      "Local backend artifact requires DEPLOY_BACKEND_ARTIFACT_PATH, "
+      + "DEPLOY_BACKEND_ARTIFACT_SHA256 and DEPLOY_LOCAL_CONFIRMATION.",
+    );
+  }
+  if (!path.isAbsolute(archivePath)) {
+    throw new Error("DEPLOY_BACKEND_ARTIFACT_PATH must be an absolute path.");
+  }
+  if (!/^[0-9a-f]{64}$/.test(expectedSha256)) {
+    throw new Error("DEPLOY_BACKEND_ARTIFACT_SHA256 must be a 64-character SHA-256 digest.");
+  }
+  const expectedConfirmation = `deploy-local:${releaseSha}:${expectedSha256}`;
+  if (confirmation !== expectedConfirmation) {
+    throw new Error("DEPLOY_LOCAL_CONFIRMATION does not match the exact release SHA and archive digest.");
+  }
+  const expectedArchiveName = buildBackendImageArchiveName(releaseSha);
+  if (path.basename(archivePath) !== expectedArchiveName) {
+    throw new Error(`Local backend artifact must be named ${expectedArchiveName}.`);
+  }
+  if (!runtime.fileExists(archivePath)) {
+    throw new Error(`Local backend artifact does not exist: ${archivePath}`);
+  }
+
+  const hashOutput = runtime.runLocal({
+    command: "shasum",
+    commandArgs: ["-a", "256", archivePath],
+    mutating: false,
+    executeInDryRun: true,
+  }).stdout.trim();
+  const actualSha256 = hashOutput.split(/\s+/)[0]?.toLowerCase() ?? "";
+  if (actualSha256 !== expectedSha256) {
+    throw new Error(
+      `Local backend artifact digest drifted (${actualSha256 || "empty"} != ${expectedSha256}).`,
+    );
+  }
+
+  runtime.logger(
+    `[deploy-agent] Локальный backend artifact принят: exact SHA ${releaseSha}, SHA-256 ${actualSha256}.`,
+  );
+  return {
+    artifactName: buildBackendImageArtifactName(releaseSha),
+    archivePath,
+    archiveSha256: actualSha256,
+    cleanup: () => {},
+  };
+};
+
 const prepareBackendImageArtifact = (runtime, releaseSha) => {
+  const localArtifact = prepareLocalBackendImageArtifact(runtime, releaseSha);
+  if (localArtifact) return localArtifact;
+
   const artifactName = buildBackendImageArtifactName(releaseSha);
   const archiveName = buildBackendImageArchiveName(releaseSha);
   const dryRunDir = path.join(os.tmpdir(), `gantt-backend-image-${releaseSha}`);
@@ -364,6 +423,12 @@ const resolveConfig = (env = process.env, fileExists = fs.existsSync) => {
       env.DEPLOY_SERVER_GIT_SSH_COMMAND || DEFAULT_CONFIG.serverGitSshCommand,
     backendImageRepository:
       env.DEPLOY_BACKEND_IMAGE_REPOSITORY || DEFAULT_CONFIG.backendImageRepository,
+    backendArtifactPath:
+      env.DEPLOY_BACKEND_ARTIFACT_PATH || DEFAULT_CONFIG.backendArtifactPath,
+    backendArtifactSha256:
+      env.DEPLOY_BACKEND_ARTIFACT_SHA256 || DEFAULT_CONFIG.backendArtifactSha256,
+    localDeployConfirmation:
+      env.DEPLOY_LOCAL_CONFIRMATION || DEFAULT_CONFIG.localDeployConfirmation,
     backendComposeFile:
       env.DEPLOY_BACKEND_COMPOSE_FILE || DEFAULT_CONFIG.backendComposeFile,
     backendHealthUrl: env.DEPLOY_BACKEND_HEALTH_URL || DEFAULT_CONFIG.backendHealthUrl,
@@ -1029,7 +1094,12 @@ const runCli = () => {
 
   console.log("\n[deploy-agent] Деплой завершен успешно. Ошибок нет.");
   if (args.toStep < 2) {
-    console.log(`[deploy-agent] Для продолжения выполните: ${buildResumeCommand(args, args.toStep + 1)}`);
+    console.log(
+      `[deploy-agent] Для продолжения выполните: ${buildResumeCommand(
+        { ...args, toStep: STEP_IDS[STEP_IDS.length - 1] },
+        args.toStep + 1,
+      )}`,
+    );
   }
 };
 
@@ -1050,6 +1120,7 @@ export {
   buildBackendImageRef,
   buildBackendImageArtifactName,
   buildBackendImageArchiveName,
+  prepareLocalBackendImageArtifact,
   buildResumeCommand,
   prepareReleaseForPipeline,
   createRuntime,
