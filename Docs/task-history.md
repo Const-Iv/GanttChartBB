@@ -36340,6 +36340,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-21 15:35:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b324b9ce717f27a3c4ff739ec7bd4a9b6c9ca5b1
+- autocommit_applied: true
+- autocommit_sha: b324b9ce717f27a3c4ff739ec7bd4a9b6c9ca5b1
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-21 23:14:15
+- status: passed
+- main_sha: b324b9ce717f27a3c4ff739ec7bd4a9b6c9ca5b1
+- local_only_fingerprint: 0db6160100dd4b624c435e32428a730ae4374c3d8332db6ed09b5af829a6f96e
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-21 23:14:15
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260821-095004-66f8/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 0db6160100dd4b624c435e32428a730ae4374c3d8332db6ed09b5af829a6f96e
+
+### CLEANUP — 2026-08-21 23:14:18
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260821-110837-1137
+
+### FINISH — 2026-08-21 23:14:18
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: 11979ddd11a4feb05b5bf11cf32e3aa2d7115f3f
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-21 23:14:20
+- status: passed
+- main_sha: b324b9ce717f27a3c4ff739ec7bd4a9b6c9ca5b1
+- local_only_fingerprint: 0db6160100dd4b624c435e32428a730ae4374c3d8332db6ed09b5af829a6f96e
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260821-095004-66f8 -->
 
 ## Task 20260821-111528-63a7 — автоплан
@@ -36369,3 +36415,62 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260821-111528-63a7 -->
+
+## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
+<!-- TASK:20260824-110846-86ab -->
+- Task ID: `20260824-110846-86ab`
+- Title: Исправить ложный QA-блокер локального деплоя
+- Branch: `codex/20260824-110846-86ab-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-110846-86ab/gantt-bb-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya`
+- Created At: 2026-08-24 11:08:47
+- Base Ref: `origin/main`
+- Start SHA: `b324b9ce717f27a3c4ff739ec7bd4a9b6c9ca5b1`
+
+### START — 2026-08-24 11:08:47
+- task_id: 20260824-110846-86ab
+- title: Исправить ложный QA-блокер локального деплоя
+- branch: codex/20260824-110846-86ab-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-110846-86ab/gantt-bb-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya
+- base_ref: origin/main
+- start_sha: b324b9ce717f27a3c4ff739ec7bd4a9b6c9ca5b1
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить ложный QA-блокер локального деплоя Задача пользователя: Повтори деплой полностью локально вместо...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-24 11:22:38
+- status: required
+- reasons: historical_recurrence
+- changed_files: tests/e2e/project-open-performance.spec.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","ложный","блокер","локального","деплоя","projectopenperformancespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"локального"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"деплоя"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"блокер"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"блокер"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 11:22:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 11:22:41
+- qa_status: PASS
+- commit_sha: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
+- commit_message: Ver. 6.74 fix: fix task implementation issues | билд прошел
+- changed_files: tests/e2e/project-open-performance.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 11:22:43
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-110846-86ab-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya
+- merge_commit_sha: 42de2e10f150877800b2b4bf62f324c8c6418a46
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-110846-86ab -->

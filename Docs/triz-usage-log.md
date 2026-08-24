@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 11:22:38 — TRIZ_TRIGGER
+- Task ID: 20260824-110846-86ab
+- Branch: codex/20260824-110846-86ab-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya
+- Title: Исправить ложный QA-блокер локального деплоя
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","ложный","блокер","локального","деплоя","projectopenperformancespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"локального"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"деплоя"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"блокер"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"блокер"}]}}
+
 ## 2026-08-21 13:39:14 — TRIZ_TRIGGER
 - Task ID: 20260821-095004-66f8
 - Branch: codex/20260821-095004-66f8-bagi
