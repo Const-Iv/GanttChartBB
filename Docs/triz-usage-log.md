@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 16:33:02 — TRIZ_APPLIED
+- Task ID: 20260824-162811-e605
+- Branch: codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud
+- Title: Добавить retry post-cleanup verification после удаления
+- Status: applied
+- Reasons: -
+- Summary: Разделены необратимое удаление и повторяемая проверка: retry допускается только по sealed inventory, exact local absence, сохранённой remote ветке и lineage к current main; removal повторно не вызывается.
+- Details: {"applied_at":"2026-08-24 16:33:02"}
+
+## 2026-08-24 16:34:05 — TRIZ_TRIGGER
+- Task ID: 20260824-162811-e605
+- Branch: codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud
+- Title: Добавить retry post-cleanup verification после удаления
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["добавить","retry","cleanup","verification","после","удаления","evalspecs","successorawareworktreecleanup","worktreecleanupownerchoice","trizusagelog","worktreefinishcore","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"добавить"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"добавить"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"добавить"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"добавить"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"добавить"}]}}
+
 ## 2026-08-24 16:25:27 — TRIZ_TRIGGER
 - Task ID: 20260824-162323-25f1
 - Branch: codex/20260824-162323-25f1-ispravit-zavisanie-period-replans-contract-teard

@@ -36993,4 +36993,77 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 16:27:01
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9a95dd1f9ceddccd0d04c78437c9e196961277b1
+- autocommit_applied: true
+- autocommit_sha: 9a95dd1f9ceddccd0d04c78437c9e196961277b1
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260824-162323-25f1 -->
+
+## Task 20260824-162811-e605 — Добавить retry post-cleanup verification после удаления
+<!-- TASK:20260824-162811-e605 -->
+- Task ID: `20260824-162811-e605`
+- Title: Добавить retry post-cleanup verification после удаления
+- Branch: `codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-162811-e605/gantt-bb-dobavit-retry-post-cleanup-verification-posle-ud`
+- Created At: 2026-08-24 16:28:12
+- Base Ref: `origin/main`
+- Start SHA: `9a95dd1f9ceddccd0d04c78437c9e196961277b1`
+
+### START — 2026-08-24 16:28:12
+- task_id: 20260824-162811-e605
+- title: Добавить retry post-cleanup verification после удаления
+- branch: codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-162811-e605/gantt-bb-dobavit-retry-post-cleanup-verification-posle-ud
+- base_ref: origin/main
+- start_sha: 9a95dd1f9ceddccd0d04c78437c9e196961277b1
+- seed_message_preview: Исправить lifecycle gap task:cleanup: если exact worktree/локальная ветка/container уже удалены, inventory сохранён, но postCleanup verifier упал и state cleanupStatus=failed, разр...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-24 16:33:02
+- status: applied
+- reasons: -
+- summary: Разделены необратимое удаление и повторяемая проверка: retry допускается только по sealed inventory, exact local absence, сохранённой remote ветке и lineage к current main; removal повторно не вызывается.
+
+### TRIZ_TRIGGER — 2026-08-24 16:34:05
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/eval-specs/worktree-cleanup-owner-choice.md, Docs/triz-usage-log.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["добавить","retry","cleanup","verification","после","удаления","evalspecs","successorawareworktreecleanup","worktreecleanupownerchoice","trizusagelog","worktreefinishcore","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"добавить"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"добавить"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"добавить"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"добавить"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"добавить"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 16:34:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 16:34:08
+- qa_status: PASS
+- commit_sha: ce10b29682a7c2a8b182dca65f860d2cb71f46f2
+- commit_message: Ver. 6.86 feat: retry post-cleanup verification | билд прошел
+- changed_files: .memory-bank/eval-specs/successor-aware-worktree-cleanup.md, .memory-bank/eval-specs/worktree-cleanup-owner-choice.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 16:34:12
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud
+- merge_commit_sha: d79665da038fb4e9fec5c0ddf386e93cc1ef7047
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-162811-e605 -->
