@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { buildBrowserOracleArtifactPath } from "./artifact-paths";
 import {
   closeTaskDrawer,
   getSegmentStartDateKey,
@@ -520,13 +521,13 @@ test("PR smoke: unified scenario optimizer resumes and applies a fully checked a
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
     await page.screenshot({
-      path: "output/playwright/unified-adaptive-optimizer/scenario-narrow.png",
+      path: buildBrowserOracleArtifactPath("scenario-narrow.png"),
       fullPage: false,
     });
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({
-      path: "output/playwright/unified-adaptive-optimizer/scenario-desktop.png",
+      path: buildBrowserOracleArtifactPath("scenario-desktop.png"),
       fullPage: false,
     });
     await optimizerWorkspace.getByRole("button", { name: "Применить вариант" }).click();
@@ -661,13 +662,13 @@ test("PR smoke: unified period optimizer restores and applies the checked previe
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
     await page.screenshot({
-      path: "output/playwright/unified-adaptive-optimizer/period-narrow.png",
+      path: buildBrowserOracleArtifactPath("period-narrow.png"),
       fullPage: false,
     });
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({
-      path: "output/playwright/unified-adaptive-optimizer/period-desktop.png",
+      path: buildBrowserOracleArtifactPath("period-desktop.png"),
       fullPage: false,
     });
     await optimizerWorkspace.getByRole("button", { name: "Применить вариант" }).click();
