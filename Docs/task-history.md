@@ -36473,4 +36473,82 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 11:23:38
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: de0836d424f72ae52dc445380823daea1f3d77a7
+- autocommit_applied: true
+- autocommit_sha: de0836d424f72ae52dc445380823daea1f3d77a7
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-24 11:23:43
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-24 11:23:43
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
+- cleanup_status: kept
+
 <!-- /TASK:20260824-110846-86ab -->
+
+## Task 20260824-114159-330b — Локальный deploy skill без GitHub Actions
+<!-- TASK:20260824-114159-330b -->
+- Task ID: `20260824-114159-330b`
+- Title: Локальный deploy skill без GitHub Actions
+- Branch: `codex/20260824-114159-330b-lokalnyy-deploy-skill-bez-github-actions`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-114159-330b/gantt-bb-lokalnyy-deploy-skill-bez-github-actions`
+- Created At: 2026-08-24 11:41:59
+- Base Ref: `origin/main`
+- Start SHA: `de0836d424f72ae52dc445380823daea1f3d77a7`
+
+### START — 2026-08-24 11:41:59
+- task_id: 20260824-114159-330b
+- title: Локальный deploy skill без GitHub Actions
+- branch: codex/20260824-114159-330b-lokalnyy-deploy-skill-bez-github-actions
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-114159-330b/gantt-bb-lokalnyy-deploy-skill-bez-github-actions
+- base_ref: origin/main
+- start_sha: de0836d424f72ae52dc445380823daea1f3d77a7
+- seed_message_preview: Создать проектный skill для полностью локальной сборки и production-деплоя GanttBB без GitHub Actions/Artifacts, учесть ошибки и защитные проверки прошлых деплоев, добавить determi...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-24 12:01:36
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, DEPLOY.md, package.json, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, vitest.config.ts, .agents/skills/gantt-local-deploy/, .memory-bank/eval-specs/gantt-local-deploy-skill.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","deploy","skill","github","actions","coderules","qaplaybook","agents","package","deployagent","deployagenttest","vitestconfig","skills","ganttlocaldeploy","evalspecs","ganttlocaldeployskill"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 12:01:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 12:01:39
+- qa_status: PASS
+- commit_sha: 8fc4b60a70bf40a6634f512411663258e1a85f78
+- commit_message: Ver. 6.76 feat: deploy skill github actions | билд прошел
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/agents/openai.yaml, .agents/skills/gantt-local-deploy/references/failure-playbook.md, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.mjs, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, .memory-bank/code-rules.md, .memory-bank/eval-specs/gantt-local-deploy-skill.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, DEPLOY.md, package.json, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, vitest.config.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 12:01:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-114159-330b-lokalnyy-deploy-skill-bez-github-actions
+- merge_commit_sha: e283a701291610f2f7d67e8fb34691e0ab529a54
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-114159-330b -->

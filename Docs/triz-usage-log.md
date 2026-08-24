@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 12:01:36 — TRIZ_TRIGGER
+- Task ID: 20260824-114159-330b
+- Branch: codex/20260824-114159-330b-lokalnyy-deploy-skill-bez-github-actions
+- Title: Локальный deploy skill без GitHub Actions
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","deploy","skill","github","actions","coderules","qaplaybook","agents","package","deployagent","deployagenttest","vitestconfig","skills","ganttlocaldeploy","evalspecs","ganttlocaldeployskill"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-24 11:22:38 — TRIZ_TRIGGER
 - Task ID: 20260824-110846-86ab
 - Branch: codex/20260824-110846-86ab-ispravit-lozhnyy-qa-bloker-lokalnogo-deploya
