@@ -2887,6 +2887,17 @@ describe("timeDoctorImportPlanner", () => {
         order: index,
       })
     );
+    let taskNameReadCount = 0;
+    tasks.forEach(task => {
+      const taskName = task.name;
+      Object.defineProperty(task, "name", {
+        configurable: true,
+        get: () => {
+          taskNameReadCount += 1;
+          return taskName;
+        },
+      });
+    });
     const assignments = tasks.map((task, index) =>
       createAssignment({
         taskId: task.id,
@@ -2901,7 +2912,6 @@ describe("timeDoctorImportPlanner", () => {
       "0:30",
     ]);
 
-    const startedAt = performance.now();
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv(rows),
       fileName: "td-large-unmatched.csv",
@@ -2913,11 +2923,9 @@ describe("timeDoctorImportPlanner", () => {
       importGroupLabel: "TD 04.2026",
       getMappedGroupName: () => null,
     });
-    const elapsedMs = performance.now() - startedAt;
-
     expect(preview.decisions).toHaveLength(rows.length);
     expect(preview.decisions.every(decision => decision.selectedTargetTaskId === null)).toBe(true);
-    expect(elapsedMs).toBeLessThan(1200);
+    expect(taskNameReadCount).toBeLessThan(tasks.length * 10);
   });
 
   it("не запускает initial fuzzy-поиск для ресурса с сотнями задач", () => {
