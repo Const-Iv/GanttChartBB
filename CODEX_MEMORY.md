@@ -117,6 +117,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -125,6 +126,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-24
+  - Context: `qa:smoke:pr` сохранял optimizer screenshots в фиксированные tracked PNG и после успешного запуска делал canonical `main` dirty, блокируя cleanup и deploy preflight.
+  - Root cause pattern: browser evidence пересекло tracked source boundary; повторный QA перезаписывал исторический файл вместо создания run-specific runtime artifact.
+  - Prevention rule: Автоматические browser screenshots хранить только под profile-declared ignored `.agent-optimization/outputs/browser-oracles/<run>/`; tracked должны оставаться reusable assertions/helper, а не результаты конкретного запуска.
+  - Verification check: regression guard подтверждает sanitized path и `git check-ignore`; реальный smoke обязан сохранить одинаковый pre/post `git status --porcelain` digest.
 
 - 2026-08-20
   - Context: Scheduled `QA Nightly` упал на Key Metrics large-project performance после подключения административной аналитики к period-report seam.
@@ -1204,6 +1211,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1212,6 +1220,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-24
+  - Task: Убрать tracked Playwright screenshot residue оптимизатора, который блокировал штатный worktree cleanup.
+  - Decision: Четыре smoke-снимка переведены на общий run-specific ignored helper; 10 tracked PNG пакета `unified-adaptive-optimizer` удалены с rollback через Git history.
+  - Impact: QA сохраняет визуальные доказательства без изменения tracked дерева; UI, API, SQLite и production runtime не менялись.
+  - Follow-up: После публикации повторить repository-owned cleanup exact task IDs; remote refs сохранить.
 
 - 2026-08-20
   - Task: Исправить scheduled `QA Nightly` failure в Key Metrics performance.

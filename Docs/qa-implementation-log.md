@@ -1,5 +1,32 @@
 # QA implementation log
 
+## 2026-08-24 — Playwright screenshots больше не загрязняют tracked tree
+
+### STAR + defect class + TRIZ
+
+- Situation: `qa:smoke:pr` повторно записал три tracked PNG в `output/playwright/unified-adaptive-optimizer/`, из-за чего clean canonical `main` стал dirty и successor cleanup остановился.
+- Task: сохранить browser evidence, но исключить результаты конкретного запуска из Git и разблокировать штатный cleanup.
+- Action: четыре screenshot path переведены на общий sanitized `.agent-optimization/outputs/browser-oracles/<run>/unified-adaptive-optimizer/`; 10 исторических PNG пакета удалены из tracked дерева; добавлены path/ignore guards.
+- Result: isolated smoke создал четыре PNG только в ignored root, pre/post Git-status digest совпал; tracked residue не появился.
+- Defect class: generated browser evidence escapes the isolated QA boundary.
+- Broken invariant: повторный deterministic/browser QA не должен менять tracked project tree.
+- Shared seam: `tests/e2e/artifact-paths.ts` + `pr-smoke` screenshot calls + profile-declared disposable runtime root.
+- TRIZ (`historical_recurrence`): separation in space/time — assertions/helper остаются tracked, конкретные PNG живут только в run-specific ignored storage; обратная связь — `git check-ignore` и pre/post status digest.
+
+### Deterministic evidence
+
+1. `npm run task:test -- scripts/browser-oracle-artifact-paths.test.ts` — `5/5 PASS`; valid/unsafe/empty/fallback/ignored variants.
+2. `npm run typecheck` и `git diff --check` — PASS.
+3. `npm run qa:smoke:pr` — `33 passed / 3 skipped`; saved-state performance `1/1`; project-open performance `2/2`; QA entity cleanup PASS.
+4. Smoke pre/post `git status --porcelain` digest: `e7d61d996bd412a064107b70c29e9062a875afa6a613bf294a926181625b0cd1`.
+5. `npm run qa:agent` — lint PASS (0 errors), typecheck PASS, `1689 passed / 7 skipped`, build PASS.
+
+### Rollback and applicability
+
+- Rollback: восстановить exact 10 PNG и прежние четыре screenshot paths из `d611919e`; это намеренно вернёт tracked-residue риск.
+- UI/API/backend/SQLite/production behavior не менялись; preview/browser delivery не применимы, isolated smoke является acceptance evidence.
+- Codex applicability: новое правило уже соответствует `.memory-bank/qa-playbook.md`; mandatory rule не остаётся только в `.cursorrules`, новый Eval spec не требуется.
+
 ## 2026-08-21 — Ревизионно-безопасный импорт и именованное сохранение
 
 ### STAR + profile data + repo-RAG

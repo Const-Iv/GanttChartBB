@@ -36478,6 +36478,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 17:06:33
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d611919e77a46f7a3e61e7cc14bc7055b4656ff5
+- autocommit_applied: true
+- autocommit_sha: d611919e77a46f7a3e61e7cc14bc7055b4656ff5
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -37199,3 +37208,67 @@
 - resume_command: -
 
 <!-- /TASK:20260824-162811-e605 -->
+
+## Task 20260824-182848-4515 — Исправить tracked Playwright screenshot residue
+<!-- TASK:20260824-182848-4515 -->
+- Task ID: `20260824-182848-4515`
+- Title: Исправить tracked Playwright screenshot residue
+- Branch: `codex/20260824-182848-4515-ispravit-tracked-playwright-screenshot-residue`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-182848-4515/gantt-bb-ispravit-tracked-playwright-screenshot-residue`
+- Created At: 2026-08-24 18:28:48
+- Base Ref: `origin/main`
+- Start SHA: `d611919e77a46f7a3e61e7cc14bc7055b4656ff5`
+
+### START — 2026-08-24 18:28:48
+- task_id: 20260824-182848-4515
+- title: Исправить tracked Playwright screenshot residue
+- branch: codex/20260824-182848-4515-ispravit-tracked-playwright-screenshot-residue
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-182848-4515/gantt-bb-ispravit-tracked-playwright-screenshot-residue
+- base_ref: origin/main
+- start_sha: d611919e77a46f7a3e61e7cc14bc7055b4656ff5
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить tracked Playwright screenshot residue Задача пользователя: Исправить QA smoke: новые Playwright ...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-24 19:09:19
+- status: applied
+- reasons: -
+- summary: Historical recurrence: tracked Playwright residue. Contradiction resolved by separating durable assertions from ignored run-specific PNG artifacts; feedback guards are git check-ignore and identical pre/post tracked-status digests.
+
+### TRIZ_TRIGGER — 2026-08-24 19:10:09
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","tracked","playwright","screenshot","residue","trizusagelog"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"tracked"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 19:10:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 19:10:12
+- qa_status: PASS
+- commit_sha: a5fec379e086f51c727181c9f032e207698eb639
+- commit_message: Ver. 6.75 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 19:10:34
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-182848-4515-ispravit-tracked-playwright-screenshot-residue
+- merge_commit_sha: 571d7891afde2c8ad1133b9de85130be5ad8db31
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-182848-4515 -->

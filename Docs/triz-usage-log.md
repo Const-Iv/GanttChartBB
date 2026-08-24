@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 19:09:19 — TRIZ_APPLIED
+- Task ID: 20260824-182848-4515
+- Branch: codex/20260824-182848-4515-ispravit-tracked-playwright-screenshot-residue
+- Title: Исправить tracked Playwright screenshot residue
+- Status: applied
+- Reasons: -
+- Summary: Historical recurrence: tracked Playwright residue. Contradiction resolved by separating durable assertions from ignored run-specific PNG artifacts; feedback guards are git check-ignore and identical pre/post tracked-status digests.
+- Details: {"applied_at":"2026-08-24 19:09:19"}
+
+## 2026-08-24 19:10:09 — TRIZ_TRIGGER
+- Task ID: 20260824-182848-4515
+- Branch: codex/20260824-182848-4515-ispravit-tracked-playwright-screenshot-residue
+- Title: Исправить tracked Playwright screenshot residue
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","tracked","playwright","screenshot","residue","trizusagelog"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"tracked"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"}]}}
+
 ## 2026-08-24 12:29:14 — TRIZ_TRIGGER
 - Task ID: 20260821-111528-63a7
 - Branch: codex/20260821-111528-63a7-avtoplan
