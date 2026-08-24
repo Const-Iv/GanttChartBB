@@ -36453,6 +36453,31 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #3 — 2026-08-24 17:02:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 17:02:10
+- qa_status: PASS
+- commit_sha: 1b28e4b6f4d37bc77c5da1e2d1a20f83cd8da344
+- commit_message: Ver. 6.72 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/index.js, backend/src/routes/planningOptimizationRuns.js, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/planning-optimization-runs.test.mjs, backend/tests/contracts/route-parity.test.mjs, output/playwright/unified-adaptive-optimizer/desktop-top.png, output/playwright/unified-adaptive-optimizer/desktop.png, output/playwright/unified-adaptive-optimizer/human-review-desktop.png, output/playwright/unified-adaptive-optimizer/human-review-narrow-390.png, output/playwright/unified-adaptive-optimizer/narrow-390.png, output/playwright/unified-adaptive-optimizer/narrow-top.png, output/playwright/unified-adaptive-optimizer/period-desktop.png, output/playwright/unified-adaptive-optimizer/period-narrow.png, output/playwright/unified-adaptive-optimizer/scenario-desktop.png, output/playwright/unified-adaptive-optimizer/scenario-narrow.png, package.json, plans/2026-08-24-1113-edinyy-adaptivnyy-optimizator-planirovaniya.md, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PlanningOptimizationWorkspace.test.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/design-review/unified-adaptive-optimizer/page.test.ts, src/app/design-review/unified-adaptive-optimizer/page.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/design-review/implementationPrompt.ts, src/lib/design-review/unifiedAdaptiveOptimizerReview.test.ts, src/lib/design-review/unifiedAdaptiveOptimizerReview.ts, src/lib/perf/planningOptimization.performance.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/types.ts, src/lib/planning-optimization/api.ts, src/lib/planning-optimization/clientWriter.ts, src/lib/planning-optimization/diagnostics.test.ts, src/lib/planning-optimization/diagnostics.ts, src/lib/planning-optimization/frontier.ts, src/lib/planning-optimization/leverRegistry.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/risk.ts, src/lib/planning-optimization/stableHash.ts, src/lib/planning-optimization/termination.test.ts, src/lib/planning-optimization/termination.ts, src/lib/planning-optimization/types.ts, src/lib/planning-optimization/workerProtocol.test.ts, src/lib/planning-optimization/workerProtocol.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/types.ts, src/workers/planningOptimization.worker.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 17:05:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260821-111528-63a7-avtoplan
+- merge_commit_sha: 472de5f62a93f060a6329a4dae02b3d144458942
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -36572,6 +36597,18 @@
 - qa_final_status: pass
 - commit_sha: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
 - cleanup_status: done
+
+### POST_CLEANUP_VERIFY_RETRY — 2026-08-24 16:35:21
+- previous_successor_commit: 90c161c83638faa8af96cafe12728658e8c04683
+- main_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- local_only_fingerprint: a7b5d0355caaef9025e96bb21b4a543d52befb8f6900c8d30af28f446209ec2a
+- remote_branch_sha: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
+
+### POST_CLEANUP_VERIFY — 2026-08-24 16:35:23
+- status: passed
+- main_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: a7b5d0355caaef9025e96bb21b4a543d52befb8f6900c8d30af28f446209ec2a
 
 <!-- /TASK:20260824-110846-86ab -->
 
@@ -36761,6 +36798,49 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-08-24 16:54:59
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 47b2251c8e35b626327b4342a4926a7f7dd93202
+- successor_commit: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- main_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- task_patch_id: 5aafd6ed282a0872033dace3d7b8329db4d76532
+- ancestry_digest: bea373ceac55737f54685df74b960f97368cf0f2c05b7c8e785504799185d7b0
+- proof_sha256: 83e14a694d6a5f5968919812e0a210fb0d657c438c14ba8134d879fd2dfe014d
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-150620-5f5c/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 16:54:59
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-150620-5f5c/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 54bf02fec983a3b0b59d4a5c09cc5c739453bbe6e50ed5a8ccde41b0f955e8f4
+
+### CLEANUP — 2026-08-24 16:55:04
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 16:55:04
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 47b2251c8e35b626327b4342a4926a7f7dd93202
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 16:55:07
+- status: passed
+- main_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 54bf02fec983a3b0b59d4a5c09cc5c739453bbe6e50ed5a8ccde41b0f955e8f4
+
 <!-- /TASK:20260824-150620-5f5c -->
 
 ## Task 20260824-153852-0b25 — Исправить Time Doctor smoke blocker cleanup
@@ -36828,6 +36908,49 @@
 - autocommit_sha: a2b09e3fa3d88133ff066c9b47b4650977af4418
 - reason: -
 - resume_command: -
+
+### MAIN_EQUIVALENCE — 2026-08-24 17:04:31
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 1433fa8db9bd5f8c8c67256cec94abbf06610d2c
+- successor_commit: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- main_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- task_patch_id: de77201625650fd37e27e9d93c0e98e55e0ae662
+- ancestry_digest: 27475148b646aa0be8d934fbbf6020cd74d4a4d1d23db07f93e80089079020de
+- proof_sha256: dab6a809b441c5fa13d37bf0a51def0f50c950006a81b7a83b0dd30c9da7d0e3
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-153852-0b25/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 17:04:31
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-153852-0b25/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 94a6495b6f997c354ab581540c81670882a7067af7fc343d069fd52ec7918183
+
+### CLEANUP — 2026-08-24 17:04:35
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 17:04:35
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 1433fa8db9bd5f8c8c67256cec94abbf06610d2c
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 17:04:38
+- status: passed
+- main_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 94a6495b6f997c354ab581540c81670882a7067af7fc343d069fd52ec7918183
 
 <!-- /TASK:20260824-153852-0b25 -->
 
@@ -37063,6 +37186,15 @@
 - status: SUCCESS
 - source_branch: codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud
 - merge_commit_sha: d79665da038fb4e9fec5c0ddf386e93cc1ef7047
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-24 16:35:12
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
+- autocommit_applied: true
+- autocommit_sha: 0de1336be8d61c98a0f53199f9044f0ab3b9aea7
 - reason: -
 - resume_command: -
 

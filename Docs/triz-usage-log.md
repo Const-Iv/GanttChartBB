@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 12:29:14 — TRIZ_TRIGGER
+- Task ID: 20260821-111528-63a7
+- Branch: codex/20260821-111528-63a7-avtoplan
+- Title: автоплан
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан","designreview","implementationprompt","tsconfig","202608241113edinyyadaptivnyyoptimizatorplanirovaniya","unifiedadaptiveoptimizer","unifiedadaptiveoptimizerreviewtest","unifiedadaptiveoptimizerreview"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"tsconfig"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"tsconfig"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"tsconfig"}]}}
+
 ## 2026-08-24 16:33:02 — TRIZ_APPLIED
 - Task ID: 20260824-162811-e605
 - Branch: codex/20260824-162811-e605-dobavit-retry-post-cleanup-verification-posle-ud
