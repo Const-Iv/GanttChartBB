@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 16:25:27 — TRIZ_TRIGGER
+- Task ID: 20260824-162323-25f1
+- Branch: codex/20260824-162323-25f1-ispravit-zavisanie-period-replans-contract-teard
+- Title: Исправить зависание period replans contract teardown
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","зависание","period","replans","contract","teardown","contracts","periodreplanstest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"зависание"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contract"}]}}
+
 ## 2026-08-24 16:01:00 — TRIZ_TRIGGER
 - Task ID: 20260824-155744-0598
 - Branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct

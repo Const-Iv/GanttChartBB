@@ -36536,6 +36536,43 @@
 - cleanup_status: pending
 - source: explicit_owner_cleanup
 
+### MAIN_EQUIVALENCE — 2026-08-24 16:16:43
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
+- successor_commit: 90c161c83638faa8af96cafe12728658e8c04683
+- main_sha: 90c161c83638faa8af96cafe12728658e8c04683
+- task_patch_id: 6df7862aad40b81142f9f234c90676832f111003
+- ancestry_digest: 9441d16d659435033bb64bff4d00a7db8fa4513758b6c4f579c4a648ccfebe3d
+- proof_sha256: eb516b51dd4d35b928bf2be19eea1599f455306da6bdd4880881597d3c6cdcfa
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-110846-86ab/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 16:16:43
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-110846-86ab/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: a7b5d0355caaef9025e96bb21b4a543d52befb8f6900c8d30af28f446209ec2a
+
+### CLEANUP — 2026-08-24 16:16:49
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 16:16:49
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
+- cleanup_status: done
+
 <!-- /TASK:20260824-110846-86ab -->
 
 ## Task 20260824-114159-330b — Локальный deploy skill без GitHub Actions
@@ -36888,4 +36925,72 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 16:06:31
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 90c161c83638faa8af96cafe12728658e8c04683
+- autocommit_applied: true
+- autocommit_sha: 90c161c83638faa8af96cafe12728658e8c04683
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260824-155744-0598 -->
+
+## Task 20260824-162323-25f1 — Исправить зависание period replans contract teardown
+<!-- TASK:20260824-162323-25f1 -->
+- Task ID: `20260824-162323-25f1`
+- Title: Исправить зависание period replans contract teardown
+- Branch: `codex/20260824-162323-25f1-ispravit-zavisanie-period-replans-contract-teard`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-162323-25f1/gantt-bb-ispravit-zavisanie-period-replans-contract-teard`
+- Created At: 2026-08-24 16:23:24
+- Base Ref: `origin/main`
+- Start SHA: `90c161c83638faa8af96cafe12728658e8c04683`
+
+### START — 2026-08-24 16:23:24
+- task_id: 20260824-162323-25f1
+- title: Исправить зависание period replans contract teardown
+- branch: codex/20260824-162323-25f1-ispravit-zavisanie-period-replans-contract-teard
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-162323-25f1/gantt-bb-ispravit-zavisanie-period-replans-contract-teard
+- base_ref: origin/main
+- start_sha: 90c161c83638faa8af96cafe12728658e8c04683
+- seed_message_preview: Исправить post-cleanup verifier blocker: backend/tests/contracts/period-replans.test.mjs после тестов оставляет HTTP server/keep-alive connection открытыми, из-за чего qa:contracts...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-24 16:25:27
+- status: required
+- reasons: historical_recurrence
+- changed_files: backend/tests/contracts/period-replans.test.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","зависание","period","replans","contract","teardown","contracts","periodreplanstest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"contract"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"зависание"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contract"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 16:25:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 16:25:30
+- qa_status: PASS
+- commit_sha: 100f69d98c9a327121f38087447c0353e0bdcf8f
+- commit_message: Ver. 6.84 fix: period replans contract teardown | билд прошел
+- changed_files: backend/tests/contracts/period-replans.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 16:26:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-162323-25f1-ispravit-zavisanie-period-replans-contract-teard
+- merge_commit_sha: 19e5ef09a69734873fe6e07ade8ef4dcaf9d0708
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-162323-25f1 -->
