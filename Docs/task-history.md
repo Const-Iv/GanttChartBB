@@ -36531,6 +36531,11 @@
 - commit_sha: 8f14faf5c3edf15ea3a78f4b58891a35128d2597
 - cleanup_status: kept
 
+### CLEANUP_REOPEN — 2026-08-24 15:17:01
+- previous_cleanup_status: kept
+- cleanup_status: pending
+- source: explicit_owner_cleanup
+
 <!-- /TASK:20260824-110846-86ab -->
 
 ## Task 20260824-114159-330b — Локальный deploy skill без GitHub Actions
@@ -36710,4 +36715,72 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 15:16:23
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: cbf8b16beabbd7d13d2ad81a2f0333ebb4a37397
+- autocommit_applied: true
+- autocommit_sha: cbf8b16beabbd7d13d2ad81a2f0333ebb4a37397
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260824-150620-5f5c -->
+
+## Task 20260824-153852-0b25 — Исправить Time Doctor smoke blocker cleanup
+<!-- TASK:20260824-153852-0b25 -->
+- Task ID: `20260824-153852-0b25`
+- Title: Исправить Time Doctor smoke blocker cleanup
+- Branch: `codex/20260824-153852-0b25-ispravit-time-doctor-smoke-blocker-cleanup`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-153852-0b25/gantt-bb-ispravit-time-doctor-smoke-blocker-cleanup`
+- Created At: 2026-08-24 15:38:53
+- Base Ref: `origin/main`
+- Start SHA: `cbf8b16beabbd7d13d2ad81a2f0333ebb4a37397`
+
+### START — 2026-08-24 15:38:53
+- task_id: 20260824-153852-0b25
+- title: Исправить Time Doctor smoke blocker cleanup
+- branch: codex/20260824-153852-0b25-ispravit-time-doctor-smoke-blocker-cleanup
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-153852-0b25/gantt-bb-ispravit-time-doctor-smoke-blocker-cleanup
+- base_ref: origin/main
+- start_sha: cbf8b16beabbd7d13d2ad81a2f0333ebb4a37397
+- seed_message_preview: Исправить воспроизводимый smoke-дефект tests/e2e/pr-smoke.spec.ts: сценарий time doctor target candidates show passports после Home/Enter оставляет значение админ вместо Выберите д...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-24 15:45:15
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/_components/TimeDoctorTargetCandidatePicker.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","doctor","smoke","blocker","cleanup","components","timedoctortargetcandidatepicker","prsmokespec"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"smoke"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"smoke"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"smoke"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 15:45:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 15:45:18
+- qa_status: PASS
+- commit_sha: 1433fa8db9bd5f8c8c67256cec94abbf06610d2c
+- commit_message: Ver. 6.80 fix: time doctor smoke blocker cleanup | билд прошел
+- changed_files: src/app/_components/TimeDoctorTargetCandidatePicker.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 15:45:20
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-153852-0b25-ispravit-time-doctor-smoke-blocker-cleanup
+- merge_commit_sha: fc186e80cbf12a1722114ac23411bb1c2a33f26c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-153852-0b25 -->
