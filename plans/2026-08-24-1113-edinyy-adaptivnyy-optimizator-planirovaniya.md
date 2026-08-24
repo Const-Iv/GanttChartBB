@@ -881,7 +881,7 @@ Browser oracle после реализации:
 - Финальный `VITEST_MAX_WORKERS=1 npm run qa:agent` PASS: lint, typecheck, `267` test-файлов PASS (`4` skipped), `1659` тестов PASS (`7` skipped) и production build `32` страницы. Отдельный build-каталог использован, потому что owner-visible dev preview продолжал работать и не должен был быть остановлен.
 - Scenario browser PASS на isolated DB: запуск -> pause/complete -> draft/checkpoint -> reload -> тот же run -> auto-continue -> complete -> desktop/`390px` -> Apply copy -> provenance; project facts не изменены; console/runtime errors `0`.
 - Period browser PASS на isolated DB: доказанная общая причина видна строкой -> `Изменить ограничения` возвращает к правильному разделу и сохраняет ввод -> новый WIP -> complete -> reload -> desktop/`390px` -> Apply; revision ровно `+1`; console/runtime/409 conflicts `0`.
-- На обоих экранах page-level overflow `0`; sticky actions видимы на `390px`; скриншоты сохранены в `output/playwright/unified-adaptive-optimizer/`.
+- На обоих экранах page-level overflow `0`; sticky actions видимы на `390px`; скриншоты сохранены в `.agent-optimization/outputs/browser-oracles/<sanitized-run-key>/unified-adaptive-optimizer/`.
 - Physical second device не использовалось; cross-device boundary доказана разными writer IDs и server single-writer/stale contracts, а восстановление пользовательского flow — reload browser oracle.
 
 ### Drift, данные и границы
@@ -896,5 +896,5 @@ Browser oracle после реализации:
 - Общий core и worker: `src/lib/planning-optimization/*`, `src/workers/planningOptimization.worker.ts`, `src/lib/scenarios/optimizer.ts`, `src/lib/scenarios/scenarioPageSeams.ts`, `src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts`, `src/lib/period-planning/calculatePeriodPlanPreview.ts`, `src/lib/period-planning/causalAnalysis.ts`, соответствующие types/tests.
 - UI: `src/app/_components/PlanningOptimizationWorkspace.tsx`, его test, `src/app/page.tsx`, `src/app/_components/PeriodPlanningPanel.tsx`, `src/app/_components/PeriodPlanningPreviewDialog.tsx` и test.
 - API/backend: `src/lib/planning-optimization/api.ts`, `src/lib/planning-optimization/clientWriter.ts`, `src/lib/api.ts`, `backend/src/routes/planningOptimizationRuns.js`, `backend/src/index.js`, `backend/src/db.js`, contract tests.
-- QA/perf: `src/lib/perf/planningOptimization.performance.test.ts`, `tests/e2e/pr-smoke.spec.ts`, `package.json`, `output/playwright/unified-adaptive-optimizer/*`.
+- QA/perf: `src/lib/perf/planningOptimization.performance.test.ts`, `tests/e2e/pr-smoke.spec.ts`, `package.json`, `.agent-optimization/outputs/browser-oracles/<sanitized-run-key>/unified-adaptive-optimizer/*`.
 - Product/review evidence: этот план, `src/app/design-review/unified-adaptive-optimizer/*`, `src/lib/design-review/unifiedAdaptiveOptimizerReview*`, shared `src/lib/design-review/implementationPrompt.ts`, `Docs/triz-usage-log.md`.
