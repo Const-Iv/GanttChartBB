@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skill Deploy — GanttBB Local"
+  short_description: "Локальная сборка и безопасный production-деплой"
+  default_prompt: "Используй $gantt-local-deploy, чтобы собрать и развернуть GanttBB локально без GitHub Actions/Artifacts."

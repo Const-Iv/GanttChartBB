@@ -118,6 +118,31 @@ npm run deploy:agent
 
 Команда запускается локально только из clean synchronized `main`. Она сначала проверяет exact-SHA backend artifact и локальную frontend-сборку, затем создаёт sealed pre-migration rollback point до первой production mutation. При pending migrations conveyor останавливается и выводит release-bound команду `npm run db:prod:migrate -- --release-id <release-id> --label <release-tag>`. Ручные `git pull`, `docker compose up` и переключение production-компонентов вне conveyor не являются поддерживаемым release flow.
 
+### Локальный backend artifact без GitHub Actions
+
+Если GitHub Actions/Artifacts недоступны или не оплачены, используй project-local `$gantt-local-deploy`. Он собирает backend локально как `linux/amd64`, связывает archive с full Git SHA и выдаёт exact confirmation token:
+
+```bash
+npm run deploy:local:artifact -- prepare
+npm run deploy:local:artifact -- verify --confirm 'deploy-local:<full-sha>:<archive-sha256>'
+```
+
+После owner confirmation передай только проверенные `archivePath` и `archiveSha256` из verify read-back:
+
+```bash
+DEPLOY_BACKEND_ARTIFACT_PATH='<absolute-archive-path>' \
+DEPLOY_BACKEND_ARTIFACT_SHA256='<archive-sha256>' \
+DEPLOY_LOCAL_CONFIRMATION='deploy-local:<full-sha>:<archive-sha256>' \
+npm run deploy:prepare -- --label local-<short-sha>
+
+DEPLOY_BACKEND_ARTIFACT_PATH='<absolute-archive-path>' \
+DEPLOY_BACKEND_ARTIFACT_SHA256='<archive-sha256>' \
+DEPLOY_LOCAL_CONFIRMATION='deploy-local:<full-sha>:<archive-sha256>' \
+npm run deploy:agent -- --release-id '<release-id>'
+```
+
+Local artifact mode не вызывает `gh`, GitHub Actions/Artifacts, registry login или registry pull. Он всё ещё сверяет local/server source с `origin/main`, поэтому это не air-gapped deploy. Confirmation token не разрешает migration, rollback, retention или cleanup. `deploy:prepare` только запечатывает release; production считается обновлённым лишь после `deploy:agent`, статуса `stable` и independent runtime/DB/health read-back.
+
 
 
 
