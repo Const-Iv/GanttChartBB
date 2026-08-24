@@ -10,6 +10,8 @@ type BuildDesignReviewImplementationPromptInput = {
   goal: string;
   reviewRoute: string;
   decisions: DesignReviewPromptDecision[];
+  implementationInstruction?: string;
+  selectedScopeBoundary?: string;
   additionalBoundary?: string;
   worktreeContext?: string;
 };
@@ -18,6 +20,8 @@ export const buildDesignReviewImplementationPrompt = ({
   goal,
   reviewRoute,
   decisions,
+  implementationInstruction,
+  selectedScopeBoundary,
   additionalBoundary,
   worktreeContext,
 }: BuildDesignReviewImplementationPromptInput): string => {
@@ -33,7 +37,7 @@ export const buildDesignReviewImplementationPrompt = ({
   });
 
   return [
-    "Реализуй выбранные решения design-review в проекте GanttBB.",
+    implementationInstruction ?? "Реализуй выбранные решения design-review в проекте GanttBB.",
     "",
     "Контекст выполнения",
     "- Проект: GanttBB (`gantt-bb`).",
@@ -51,7 +55,8 @@ export const buildDesignReviewImplementationPrompt = ({
     "Выбранные решения — точный scope",
     ...decisionLines,
     "Границы",
-    "- Реализуй только перечисленные решения; не добавляй незапрошенный редизайн, зависимости или новую функциональность.",
+    selectedScopeBoundary ??
+      "- Реализуй только перечисленные решения; не добавляй незапрошенный редизайн, зависимости или новую функциональность.",
     "- Не меняй backend, API, БД, production и пользовательские данные, если это прямо не требуется выбранным решением.",
     "- Если актуальный source/runtime существенно разошёлся с review или появилась новая продуктовая развилка, остановись и подготовь обновлённый design-review.",
     ...(additionalBoundary ? [`- ${additionalBoundary}`] : []),

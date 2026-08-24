@@ -1,4 +1,12 @@
-import type { CalendarException, ProjectSnapshot, ReportingPeriod, ScheduleValidationError, Task } from "@/lib/types";
+import type {
+  CalendarException,
+  ProjectSnapshot,
+  ReportingPeriod,
+  ScenarioCalculatedSchedule,
+  ScheduleValidationError,
+  Task,
+} from "@/lib/types";
+import type { PlanningOptimizationReceipt, PlanningScheduleContinuation } from "@/lib/planning-optimization/types";
 
 export type PeriodPlanningKind = "week" | "cycle" | "quarter" | "custom";
 
@@ -39,6 +47,12 @@ export interface PeriodPlanningRequest {
   activeBlockLimitPerResource?: number | null;
   budgetRows: PeriodPlanningBudgetRow[];
   availabilityDrafts: PeriodPlanningAvailabilityDraft[];
+}
+
+export interface PeriodPlanningScheduleEvaluationResult {
+  schedule: ScenarioCalculatedSchedule;
+  unfixableErrors: ScheduleValidationError[];
+  activeBlockLimitPerResource?: number;
 }
 
 export interface PeriodPlanningTaskChange {
@@ -178,6 +192,8 @@ export interface PeriodPlanningPreview {
   applyAllowed: boolean;
   applyBlockedReason: string | null;
   blockingErrors: ScheduleValidationError[];
+  optimizationReceipt?: PlanningOptimizationReceipt<PeriodPlanningScheduleEvaluationResult, PlanningScheduleContinuation> | null;
+  optimizationCandidateId?: string | null;
 }
 
 export interface PeriodPlanningReportingPeriodState {

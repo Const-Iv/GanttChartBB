@@ -194,11 +194,32 @@ const applyPayload = (id, beforeSnapshot, afterProjectState) => ({
   afterProjectState,
 });
 
+const buildOptimizationReceipt = (projectId, projectRevision, seed) => ({
+  runId: `planning-${seed}`,
+  projectId,
+  projectRevision,
+  inputFingerprint: `input-${seed}`,
+  semanticResultHash: `result-${seed}`,
+  executionState: "complete",
+  validity: "complete_valid",
+  completeness: "complete",
+  checkpoint: {
+    runId: `planning-${seed}`,
+    projectId,
+    projectRevision,
+    inputFingerprint: `input-${seed}`,
+    executionState: "complete",
+    validity: "complete_valid",
+    completeness: "complete",
+  },
+});
+
 before(() => {
   initDb();
   saveProjectState(baseState, projectId);
   saveProjectState(baseState, "qa-period-approval");
   saveProjectState(baseState, "qa-period-replay");
+  saveProjectState(baseState, "qa-period-incomplete");
   saveProjectState(baseState, "qa-period-archived");
   setProjectArchived("qa-period-archived", true);
   const app = createApp();
@@ -402,6 +423,11 @@ describe("period replans API", () => {
       periodLabel: "Current week",
       previewHash: "approval-preview",
       expectedProjectRevision: compare.body.item.sourceProjectRevision,
+      optimizationReceipt: buildOptimizationReceipt(
+        "qa-period-approval",
+        compare.body.item.sourceProjectRevision,
+        "approval",
+      ),
       manifest: {
         previewHash: "approval-preview",
         budgetConstraints: [{ id: "limit-1", budgetLimit: 1000, totalCost: 800 }],
@@ -485,6 +511,11 @@ describe("period replans API", () => {
       periodLabel: "Current week",
       previewHash: "replay-preview",
       expectedProjectRevision: compare.body.item.sourceProjectRevision,
+      optimizationReceipt: buildOptimizationReceipt(
+        "qa-period-replay",
+        compare.body.item.sourceProjectRevision,
+        "replay",
+      ),
       manifest: { previewHash: "replay-preview", budgetConstraints: [] },
       approval: {
         name: "P1 · Replay",
@@ -509,6 +540,59 @@ describe("period replans API", () => {
     assert.equal(replay.status, 409, JSON.stringify(replay.body));
     assert.match(replay.body.error, /source is stale/i);
     assert.equal(loadProjectState("qa-period-replay").tasksData[0].name, "Second replan");
+  });
+
+  it("rejects approval of an incomplete optimization result without changing the project", async () => {
+    const incompleteProjectId = "qa-period-incomplete";
+    const sourceSnapshot = loadProjectState(incompleteProjectId);
+    const sourceRevision = getProjectStateMetadata(incompleteProjectId).projectRevision;
+    const compare = await fetchJson(`/api/period-replans/preview-comparison?projectId=${incompleteProjectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodKind: "custom",
+        rangeId: "current-week",
+        periodLabel: "Current week",
+        startDate: "2026-05-18",
+        endDate: "2026-05-24",
+        previewHash: "incomplete-preview",
+        expectedProjectRevision: sourceRevision,
+        beforeSnapshot: sourceSnapshot,
+        afterProjectState: afterState,
+      }),
+    });
+    assert.equal(compare.status, 200, JSON.stringify(compare.body));
+    const optimizationReceipt = buildOptimizationReceipt(
+      incompleteProjectId,
+      sourceRevision,
+      "incomplete",
+    );
+    optimizationReceipt.executionState = "paused_progress";
+    optimizationReceipt.completeness = "partial";
+
+    const response = await fetchJson(`/api/period-replans/apply?projectId=${incompleteProjectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...applyPayload(undefined, sourceSnapshot, afterState),
+        rangeId: "current-week",
+        previewHash: "incomplete-preview",
+        expectedProjectRevision: sourceRevision,
+        manifest: { previewHash: "incomplete-preview", budgetConstraints: [] },
+        optimizationReceipt,
+        approval: {
+          name: "Incomplete plan",
+          reason: "Must be rejected",
+          idempotencyKey: "qa-period-incomplete-key",
+          comparisonHash: compare.body.item.comparisonHash,
+        },
+      }),
+    });
+
+    assert.equal(response.status, 400, JSON.stringify(response.body));
+    assert.match(response.body.error, /incomplete or invalid/i);
+    assert.equal(loadProjectState(incompleteProjectId).tasksData[0].name, "Original task");
+    assert.equal(getProjectStateMetadata(incompleteProjectId).projectRevision, sourceRevision);
   });
 
   it("saves current project state as a period plan version snapshot", async () => {

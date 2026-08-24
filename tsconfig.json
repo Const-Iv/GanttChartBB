@@ -46,7 +46,9 @@
     "tmp/qa-next-runs/preview-*/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
     "tmp/qa-next-runs/local-full/types/**/*.ts",
-    "tmp/qa-next-runs/local-full/dev/types/**/*.ts"
+    "tmp/qa-next-runs/local-full/dev/types/**/*.ts",
+    "tmp/qa-next-runs/local-avtoplan/types/**/*.ts",
+    "tmp/qa-next-runs/local-avtoplan/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

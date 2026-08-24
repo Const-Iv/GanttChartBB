@@ -1090,6 +1090,18 @@ export interface ScenarioCalculationIterationDiagnostics {
   iterations: ScenarioCalculationIteration[];
   selectedIteration: number;
   stopReason: "fixed_constraints_optimized" | "single_pass";
+  passesUsed: number;
+  passesLimit: number;
+  capWasPauseReason: boolean;
+}
+
+export interface ScenarioRepairDiagnostics {
+  attemptsUsed: number;
+  attemptsLimit: number;
+  errorsBefore: number;
+  errorsAfter: number;
+  stopReason: "valid" | "unfixable" | "no_progress" | "repeated_state" | "cap_reached";
+  capWasPauseReason: boolean;
 }
 
 // Результат расчёта распределения задач по дням с учётом загрузки сотрудников
@@ -1154,4 +1166,16 @@ export interface ScenarioCalculatedSchedule {
   deadlineDiagnostics?: ScenarioDeadlineDiagnostics | null;
   optimizationDiagnostics?: ScenarioOptimizationDiagnostics | null;
   iterationDiagnostics?: ScenarioCalculationIterationDiagnostics;
+  repairDiagnostics?: ScenarioRepairDiagnostics;
+  optimizationProvenance?: {
+    runId: string;
+    projectId: string;
+    projectRevision: number;
+    inputFingerprint: string;
+    semanticResultHash: string;
+    methodologyVersion: string;
+    registryVersion: string;
+    policyVersion: string;
+    candidateId: string;
+  };
 }

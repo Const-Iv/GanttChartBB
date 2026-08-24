@@ -2073,6 +2073,34 @@ const applyProjectImportReceiptMigration = () => {
   }
 };
 
+const applyPlanningOptimizationRunsMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS planning_optimization_runs (
+      project_id TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      input_fingerprint TEXT NOT NULL,
+      project_revision INTEGER NOT NULL CHECK (project_revision >= 0),
+      methodology_version TEXT NOT NULL,
+      registry_version TEXT NOT NULL,
+      policy_version TEXT NOT NULL,
+      checkpoint_revision INTEGER NOT NULL CHECK (checkpoint_revision >= 1),
+      writer_id TEXT,
+      writer_lease_until TEXT,
+      execution_state TEXT NOT NULL,
+      validity TEXT NOT NULL,
+      completeness TEXT NOT NULL,
+      checkpoint_json TEXT NOT NULL,
+      receipt_json TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, run_id),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_planning_optimization_runs_active
+      ON planning_optimization_runs(project_id, updated_at DESC, run_id);
+  `);
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -2203,6 +2231,11 @@ const MIGRATIONS = [
     id: "20260818_projects_administrative_workload",
     description: "Persist project administrative workload norms and facts",
     apply: applyProjectsAdministrativeWorkloadMigration,
+  },
+  {
+    id: "20260824_planning_optimization_runs",
+    description: "Persist one resumable planning optimization checkpoint and final receipt per run",
+    apply: applyPlanningOptimizationRunsMigration,
   },
 ];
 
@@ -3796,6 +3829,40 @@ const assertPeriodReplanManifestIsApplicable = (input) => {
   }
 };
 
+const assertPlanningOptimizationReceiptIsApplicable = (receipt, projectId) => {
+  if (!isPlainObject(receipt) || !isPlainObject(receipt.checkpoint)) {
+    throw new Error("Period plan approval requires a planning optimization receipt.");
+  }
+  const resolvedProjectId = resolveProjectId(projectId);
+  const projectRevision = Number(receipt.projectRevision);
+  const checkpointRevision = Number(receipt.checkpoint.projectRevision);
+  const isComplete =
+    receipt.executionState === "complete" &&
+    receipt.validity === "complete_valid" &&
+    receipt.completeness === "complete" &&
+    receipt.checkpoint.executionState === "complete" &&
+    receipt.checkpoint.validity === "complete_valid" &&
+    receipt.checkpoint.completeness === "complete";
+  const identitiesMatch =
+    String(receipt.projectId || "") === resolvedProjectId &&
+    String(receipt.checkpoint.projectId || "") === resolvedProjectId &&
+    String(receipt.runId || "") !== "" &&
+    String(receipt.checkpoint.runId || "") === String(receipt.runId) &&
+    Number.isInteger(projectRevision) &&
+    checkpointRevision === projectRevision &&
+    String(receipt.inputFingerprint || "") !== "" &&
+    String(receipt.checkpoint.inputFingerprint || "") === String(receipt.inputFingerprint) &&
+    String(receipt.semanticResultHash || "") !== "";
+  if (!isComplete || !identitiesMatch) {
+    throw new Error("Period planning optimization result is incomplete or invalid.");
+  }
+  const currentProjectRevision = getProjectStateMetadata(resolvedProjectId).projectRevision;
+  if (currentProjectRevision !== projectRevision) {
+    throw new Error("Period planning source is stale. Recalculate the plan before approval.");
+  }
+  return receipt;
+};
+
 const applyPeriodReplan = (input, projectId) => {
   if (!input || typeof input !== "object") {
     throw new Error("Missing period replan payload.");
@@ -3835,6 +3902,9 @@ const applyPeriodReplan = (input, projectId) => {
     }
     throw new Error("Period plan approval idempotency key is already used by another preview.");
   }
+  const optimizationReceipt = approval
+    ? assertPlanningOptimizationReceiptIsApplicable(input.optimizationReceipt, resolvedProjectId)
+    : null;
   const comparisonResult = approval ? comparePeriodPlanCandidate(input, resolvedProjectId) : null;
   const sourceProjectState = loadProjectState(resolvedProjectId);
   if (!isProjectSnapshotPayload(sourceProjectState)) {
@@ -3868,6 +3938,7 @@ const applyPeriodReplan = (input, projectId) => {
     afterVersionId,
     baselineVersionId,
     manifest: isPlainObject(input.manifest) ? input.manifest : null,
+    optimizationReceipt,
     comparison: comparisonResult || (isPlainObject(input.summary?.comparison) ? input.summary.comparison : null),
   };
   const transaction = db.transaction(() => {
@@ -7800,6 +7871,215 @@ const cloneScenario = (id, newName, projectId) => {
   );
 };
 
+// ============ Planning optimization runs ============
+
+const mapPlanningOptimizationRun = (row) => {
+  if (!row) return null;
+  return {
+    projectId: row.project_id,
+    runId: row.run_id,
+    inputFingerprint: row.input_fingerprint,
+    projectRevision: Number(row.project_revision),
+    methodologyVersion: row.methodology_version,
+    registryVersion: row.registry_version,
+    policyVersion: row.policy_version,
+    checkpointRevision: Number(row.checkpoint_revision),
+    writerId: row.writer_id ?? null,
+    writerLeaseUntil: row.writer_lease_until ?? null,
+    executionState: row.execution_state,
+    validity: row.validity,
+    completeness: row.completeness,
+    checkpoint: parseCriticalJsonField(row.checkpoint_json, null, {
+      table: "planning_optimization_runs",
+      field: "checkpoint_json",
+      rowId: `${row.project_id}:${row.run_id}`,
+    }),
+    receipt: parseCriticalJsonField(row.receipt_json, null, {
+      table: "planning_optimization_runs",
+      field: "receipt_json",
+      rowId: `${row.project_id}:${row.run_id}`,
+    }),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+const getPlanningOptimizationRun = (runId, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
+  if (!normalizedRunId) return null;
+  const row = db.prepare(`
+    SELECT * FROM planning_optimization_runs
+    WHERE project_id = ? AND run_id = ?
+  `).get(resolvedProjectId, normalizedRunId);
+  return mapPlanningOptimizationRun(row);
+};
+
+const savePlanningOptimizationCheckpoint = (input, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const runId = typeof input?.runId === "string" ? input.runId.trim() : "";
+  const writerId = typeof input?.writerId === "string" ? input.writerId.trim() : "";
+  const expectedCheckpointRevision = Number(input?.expectedCheckpointRevision);
+  const projectRevision = Number(input?.projectRevision);
+  const checkpoint = input?.checkpoint;
+  if (
+    !runId || !writerId ||
+    !Number.isInteger(expectedCheckpointRevision) || expectedCheckpointRevision < 0 ||
+    !Number.isInteger(projectRevision) || projectRevision < 0 ||
+    !checkpoint || typeof checkpoint !== "object" ||
+    checkpoint.runId !== runId || checkpoint.projectId !== resolvedProjectId
+  ) {
+    const error = new Error("Invalid planning optimization checkpoint payload.");
+    error.code = "OPTIMIZATION_INVALID";
+    throw error;
+  }
+  const requiredText = [
+    "inputFingerprint", "methodologyVersion", "registryVersion", "policyVersion",
+    "executionState", "validity", "completeness",
+  ];
+  if (requiredText.some((field) => typeof input[field] !== "string" || !input[field].trim())) {
+    const error = new Error("Planning optimization checkpoint metadata is incomplete.");
+    error.code = "OPTIMIZATION_INVALID";
+    throw error;
+  }
+  if (
+    Number(checkpoint.projectRevision) !== projectRevision ||
+    checkpoint.inputFingerprint !== input.inputFingerprint ||
+    checkpoint.methodologyVersion !== input.methodologyVersion ||
+    checkpoint.registryVersion !== input.registryVersion ||
+    checkpoint.policyVersion !== input.policyVersion ||
+    checkpoint.executionState !== input.executionState ||
+    checkpoint.validity !== input.validity ||
+    checkpoint.completeness !== input.completeness
+  ) {
+    const error = new Error("Planning optimization checkpoint metadata does not match its payload.");
+    error.code = "OPTIMIZATION_INVALID";
+    throw error;
+  }
+  if (input.completeness === "complete") {
+    const receipt = input.receipt;
+    if (
+      !receipt || typeof receipt !== "object" ||
+      receipt.runId !== runId ||
+      receipt.projectId !== resolvedProjectId ||
+      Number(receipt.projectRevision) !== projectRevision ||
+      receipt.inputFingerprint !== input.inputFingerprint ||
+      receipt.executionState !== "complete" ||
+      receipt.validity !== "complete_valid" ||
+      receipt.completeness !== "complete" ||
+      typeof receipt.semanticResultHash !== "string" || !receipt.semanticResultHash
+    ) {
+      const error = new Error("Planning optimization final receipt is invalid.");
+      error.code = "OPTIMIZATION_INVALID";
+      throw error;
+    }
+  }
+
+  const transaction = db.transaction(() => {
+    const metadata = getProjectStateMetadata(resolvedProjectId);
+    if (!metadata.exists) {
+      const error = new Error("Project not found.");
+      error.code = "PROJECT_NOT_FOUND";
+      throw error;
+    }
+    if (metadata.projectRevision !== projectRevision) {
+      const error = new Error("Planning optimization source is stale.");
+      error.code = "OPTIMIZATION_STALE";
+      error.currentProjectRevision = metadata.projectRevision;
+      throw error;
+    }
+
+    const existing = db.prepare(`
+      SELECT checkpoint_revision, writer_id, writer_lease_until
+      FROM planning_optimization_runs
+      WHERE project_id = ? AND run_id = ?
+    `).get(resolvedProjectId, runId);
+    const currentCheckpointRevision = Number(existing?.checkpoint_revision ?? 0);
+    if (currentCheckpointRevision !== expectedCheckpointRevision) {
+      const error = new Error("Planning optimization checkpoint revision conflict.");
+      error.code = "OPTIMIZATION_REVISION_CONFLICT";
+      error.currentCheckpointRevision = currentCheckpointRevision;
+      throw error;
+    }
+    const now = new Date();
+    const existingLeaseTime = existing?.writer_lease_until
+      ? Date.parse(existing.writer_lease_until)
+      : Number.NaN;
+    if (
+      existing?.writer_id && existing.writer_id !== writerId &&
+      Number.isFinite(existingLeaseTime) && existingLeaseTime > now.getTime()
+    ) {
+      const error = new Error("Planning optimization run is active on another device.");
+      error.code = "OPTIMIZATION_WRITER_CONFLICT";
+      error.writerLeaseUntil = existing.writer_lease_until;
+      throw error;
+    }
+
+    const checkpointRevision = currentCheckpointRevision + 1;
+    const leaseSeconds = Number.isFinite(Number(input.writerLeaseSeconds))
+      ? Math.max(5, Math.min(120, Math.floor(Number(input.writerLeaseSeconds))))
+      : 30;
+    const writerLeaseUntil = new Date(now.getTime() + leaseSeconds * 1000).toISOString();
+    const timestamp = now.toISOString();
+    const receipt = input.receipt && typeof input.receipt === "object" ? input.receipt : null;
+    db.prepare(`
+      INSERT INTO planning_optimization_runs (
+        project_id, run_id, input_fingerprint, project_revision,
+        methodology_version, registry_version, policy_version,
+        checkpoint_revision, writer_id, writer_lease_until,
+        execution_state, validity, completeness,
+        checkpoint_json, receipt_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, run_id) DO UPDATE SET
+        input_fingerprint = excluded.input_fingerprint,
+        project_revision = excluded.project_revision,
+        methodology_version = excluded.methodology_version,
+        registry_version = excluded.registry_version,
+        policy_version = excluded.policy_version,
+        checkpoint_revision = excluded.checkpoint_revision,
+        writer_id = excluded.writer_id,
+        writer_lease_until = excluded.writer_lease_until,
+        execution_state = excluded.execution_state,
+        validity = excluded.validity,
+        completeness = excluded.completeness,
+        checkpoint_json = excluded.checkpoint_json,
+        receipt_json = COALESCE(excluded.receipt_json, planning_optimization_runs.receipt_json),
+        updated_at = excluded.updated_at
+    `).run(
+      resolvedProjectId, runId, input.inputFingerprint, projectRevision,
+      input.methodologyVersion, input.registryVersion, input.policyVersion,
+      checkpointRevision, writerId, writerLeaseUntil,
+      input.executionState, input.validity, input.completeness,
+      toJson({ ...checkpoint, checkpointRevision, writerId, writerLeaseUntil }),
+      receipt ? toJson(receipt) : null,
+      timestamp, timestamp,
+    );
+    return getPlanningOptimizationRun(runId, resolvedProjectId);
+  });
+  return transaction();
+};
+
+const releasePlanningOptimizationWriter = (runId, writerId, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const transaction = db.transaction(() => {
+    const existing = db.prepare(`
+      SELECT writer_id
+      FROM planning_optimization_runs
+      WHERE project_id = ? AND run_id = ?
+    `).get(resolvedProjectId, runId);
+    if (!existing) return null;
+    if (existing.writer_id === null) return getPlanningOptimizationRun(runId, resolvedProjectId);
+    if (existing.writer_id !== writerId) return null;
+    db.prepare(`
+      UPDATE planning_optimization_runs
+      SET writer_id = NULL, writer_lease_until = NULL, updated_at = ?
+      WHERE project_id = ? AND run_id = ? AND writer_id = ?
+    `).run(new Date().toISOString(), resolvedProjectId, runId, writerId);
+    return getPlanningOptimizationRun(runId, resolvedProjectId);
+  });
+  return transaction();
+};
+
 const commitScenarioTransferPlan = (input, projectId, principal) => {
   if (
     !input ||
@@ -7905,6 +8185,9 @@ module.exports = {
   deleteScenario,
   cloneScenario,
   commitScenarioTransferPlan,
+  getPlanningOptimizationRun,
+  savePlanningOptimizationCheckpoint,
+  releasePlanningOptimizationWriter,
   // Project management
   listProjects,
   getProjectStateMetadata,

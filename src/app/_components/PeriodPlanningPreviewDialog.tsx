@@ -6,8 +6,16 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import PeriodPlanningDecisionCockpit, {
   type PeriodPlanningDecisionUiState,
 } from "@/app/_components/PeriodPlanningDecisionCockpit";
+import PlanningOptimizationWorkspace, {
+  type PlanningOptimizationCard,
+  type PlanningOptimizationIssueRow,
+} from "@/app/_components/PlanningOptimizationWorkspace";
+import type { PlanningOptimizationMode } from "@/lib/planning-optimization/types";
 import type { PeriodPlanApprovalPreview } from "@/lib/api";
-import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
+import {
+  buildPeriodPlanningGanttComparison,
+  type PeriodPlanningGanttComparison,
+} from "@/lib/period-planning/decisionCockpit";
 import type { PeriodPlanningPreview, PeriodPlanningRequest } from "@/lib/period-planning/types";
 import type { ProjectSnapshot } from "@/lib/types";
 
@@ -25,6 +33,13 @@ type PeriodPlanningPreviewDialogProps = {
   onOpenGanttComparison?: (comparison: PeriodPlanningGanttComparison) => void;
   uiState?: PeriodPlanningPreviewUiState;
   onUiStateChange?: (patch: Partial<PeriodPlanningPreviewUiState>) => void;
+  optimizationBusy?: boolean;
+  optimizationAutoContinue?: boolean;
+  optimizationDraftSaved?: boolean;
+  onOptimizationContinue?: () => void;
+  onOptimizationAutoContinueChange?: (enabled: boolean) => void;
+  onOptimizationCandidateSelect?: (candidateId: string) => void;
+  onOptimizationStop?: () => void;
 };
 
 export type PeriodPlanningPreviewUiState = PeriodPlanningDecisionUiState & {
@@ -91,11 +106,21 @@ export default function PeriodPlanningPreviewDialog({
   onOpenGanttComparison,
   uiState,
   onUiStateChange,
+  optimizationBusy = false,
+  optimizationAutoContinue = false,
+  optimizationDraftSaved: externalOptimizationDraftSaved = false,
+  onOptimizationContinue,
+  onOptimizationAutoContinueChange,
+  onOptimizationCandidateSelect,
+  onOptimizationStop,
 }: PeriodPlanningPreviewDialogProps) {
   const [fallbackUiState, setFallbackUiState] = useState<PeriodPlanningPreviewUiState>(
     () => createDefaultPeriodPlanningPreviewUiState(request),
   );
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [optimizationMode, setOptimizationMode] = useState<PlanningOptimizationMode>("balance");
+  const [selectedOptimizationCardId, setSelectedOptimizationCardId] = useState("period-current-policy");
+  const [optimizationDraftSaved, setOptimizationDraftSaved] = useState(false);
   const resolvedUiState = uiState ?? fallbackUiState;
   const updateUiState = useCallback((patch: Partial<PeriodPlanningPreviewUiState>) => {
     if (uiState) {
@@ -202,6 +227,178 @@ export default function PeriodPlanningPreviewDialog({
   };
 
   if (!open) return null;
+
+  const optimizationReceipt = preview.optimizationReceipt ?? null;
+  const optimizationEvaluations = optimizationReceipt?.checkpoint.evaluations ?? [];
+  const optimizationCards: PlanningOptimizationCard[] = [
+    {
+      id: "baseline",
+      label: "Текущий план",
+      summary: "Текущий Gantt до пересчёта будущей части.",
+      durationDays: Math.max(0, preview.calculationLineCount),
+      totalBudget: approvalPreview?.comparison.baselinePlannedCost ?? 0,
+      finishDate: approvalPreview?.comparison.baselineDeadline ?? preview.oldDeadline ?? request.range.endDate,
+      changeCount: 0,
+      isCurrent: true,
+      isPareto: optimizationReceipt?.frontierIds.includes("baseline") ?? true,
+      risk: [],
+      contribution: [],
+    },
+    ...optimizationEvaluations.filter(evaluation => evaluation.candidateId !== "baseline").map(evaluation => ({
+    id: evaluation.candidateId,
+    label: evaluation.candidateId === "period-current-policy"
+        ? "План по выбранным ограничениям"
+        : `План с WIP ${evaluation.candidateId.replace("period-wip-", "")}`,
+    summary: "Полностью пересчитанный незавершённый хвост; fixed past не изменяется.",
+    durationDays: evaluation.metrics.durationDays,
+    totalBudget: evaluation.metrics.totalBudget,
+    finishDate: evaluation.metrics.finishDate,
+    changeCount: preview.taskChanges.length,
+    isCurrent: false,
+    isPareto: optimizationReceipt?.frontierIds.includes(evaluation.candidateId) ?? false,
+    risk: evaluation.risk,
+    contribution: evaluation.contribution,
+  })),
+  ];
+  if (optimizationCards.length === 1) {
+    optimizationCards.push(
+      {
+        id: "period-current-policy",
+        label: "План по выбранным ограничениям",
+        summary: "Пересчитанный незавершённый хвост; fixed past не изменяется.",
+        durationDays: preview.calculationIterationCount ?? 0,
+        totalBudget: preview.budgetDiagnostics.reduce((sum, item) => sum + item.totalCost, 0),
+        finishDate: preview.newDeadline ?? request.range.endDate,
+        changeCount: preview.taskChanges.length,
+        isCurrent: false,
+        isPareto: true,
+        risk: [],
+        contribution: [],
+      },
+    );
+  }
+  const selectedOptimizationEvaluation = optimizationEvaluations.find(
+    evaluation => evaluation.candidateId === selectedOptimizationCardId
+  ) ?? optimizationEvaluations.find(evaluation => evaluation.candidateId === "period-current-policy") ?? null;
+  const optimizationDiagnostics = selectedOptimizationEvaluation?.diagnostics ??
+    optimizationEvaluations.flatMap(evaluation => evaluation.diagnostics);
+  const diagnosticIds = new Set(optimizationDiagnostics.flatMap(item => item.affectedObjectIds));
+  const optimizationIssues: PlanningOptimizationIssueRow[] = preview.taskChanges.map(change => {
+    const lineId = `period-task-${change.taskId}`;
+    return {
+      id: lineId,
+      label: change.taskName,
+      scope: change.resourceName ?? change.scope,
+      reason: change.reason,
+      diagnosticCode: optimizationDiagnostics.find(item => item.affectedObjectIds.includes(lineId))?.code ?? null,
+      blocked: diagnosticIds.has(lineId) || preview.blockingErrors.some(error => error.lineId === lineId),
+    };
+  });
+  const externalApplyBlockedReason = previewIsStale
+    ? "Входные данные изменились. Перестройте расчёт."
+    : preview.applyBlockedReason
+      ? preview.applyBlockedReason
+      : !approvalPreview
+        ? "Сравнение с baseline недоступно. Это не означает, что изменений нет."
+        : selectedOptimizationCardId !== preview.optimizationCandidateId
+          ? "Выбран другой вариант. Дождитесь пересчёта Preview для него."
+        : isApproving
+          ? "Применение уже выполняется."
+          : null;
+  const selectedModeCardId = optimizationReceipt?.checkpoint.evaluations.some(
+    evaluation => evaluation.candidateId === optimizationReceipt.checkpoint.activeCandidateId
+  )
+    ? optimizationReceipt.checkpoint.activeCandidateId
+    : optimizationReceipt?.frontierIds.find(id => id !== "baseline") ?? "period-current-policy";
+  const useUnifiedOptimizationWorkspace: boolean = true;
+  if (useUnifiedOptimizationWorkspace) {
+    const ganttComparison = buildPeriodPlanningGanttComparison({ approvalPreview, request });
+    return (
+      <div
+        hidden={suspended}
+        aria-hidden={suspended || undefined}
+        data-testid="period-planning-preview-dialog"
+      >
+        <PlanningOptimizationWorkspace
+          title={request.range.label}
+          sourceLabel="Планирование периода"
+          mode={optimizationMode}
+          cards={optimizationCards}
+          selectedCardId={selectedOptimizationCardId || selectedModeCardId || "baseline"}
+          issues={optimizationIssues}
+          diagnostics={optimizationDiagnostics}
+          receipt={optimizationReceipt}
+          loading={optimizationBusy}
+          error={approvalError}
+          autoContinue={optimizationAutoContinue}
+          draftSaved={externalOptimizationDraftSaved || optimizationDraftSaved}
+          externalApplyBlockedReason={externalApplyBlockedReason}
+          secondaryAction={ganttComparison ? {
+            label: "Открыть сравнение на Gantt",
+            detail: previewIsStale ? "Preview устарел — перестройте его перед сравнением" : "Readonly-сравнение текущего и нового плана",
+            disabled: previewIsStale,
+            testId: "period-planning-open-gantt-comparison",
+            onClick: () => onOpenGanttComparison?.(ganttComparison),
+          } : null}
+          onClose={onClose}
+          onModeChange={nextMode => {
+            setOptimizationMode(nextMode);
+            const frontier = optimizationReceipt?.checkpoint.evaluations.filter(evaluation =>
+              optimizationReceipt.frontierIds.includes(evaluation.candidateId) && evaluation.candidateId !== "baseline"
+            ) ?? [];
+            const nextId = [...frontier].sort((left, right) =>
+              nextMode === "duration"
+                ? left.metrics.durationDays - right.metrics.durationDays || left.candidateId.localeCompare(right.candidateId)
+                : nextMode === "budget"
+                  ? left.metrics.totalBudget - right.metrics.totalBudget || left.candidateId.localeCompare(right.candidateId)
+                  : left.metrics.balanceScore - right.metrics.balanceScore || left.candidateId.localeCompare(right.candidateId)
+            )[0]?.candidateId ?? null;
+            if (nextId) {
+              setSelectedOptimizationCardId(nextId);
+              onOptimizationCandidateSelect?.(nextId);
+            }
+          }}
+          onSelectCard={candidateId => {
+            setSelectedOptimizationCardId(candidateId);
+            if (candidateId !== "baseline") onOptimizationCandidateSelect?.(candidateId);
+          }}
+          onStart={() => undefined}
+          onContinue={() => onOptimizationContinue?.()}
+          onAutoContinueChange={enabled => onOptimizationAutoContinueChange?.(enabled)}
+          onStop={() => onOptimizationStop?.()}
+          onSaveDraft={() => setOptimizationDraftSaved(true)}
+          onOpenDiagnosticControl={diagnostic => {
+            const sectionByControl: Record<string, string> = {
+              wip: "constraints-wip",
+              budget: "constraints-budget",
+              availability: "constraints-availability",
+              "team-capacity": "constraints-availability",
+              "team-roles": "constraints-availability",
+              deadline: "period",
+              "freeze-boundary": "period",
+              dependencies: "period",
+              "optimization-goal": "period",
+            };
+            const sectionId = sectionByControl[diagnostic.targetControl] ?? "period";
+            onClose();
+            window.requestAnimationFrame(() => {
+              const section = document.querySelector<HTMLElement>(`[data-planning-section="${sectionId}"]`);
+              section?.scrollIntoView({ block: "center" });
+              section?.querySelector<HTMLElement>("input, select, button")?.focus();
+            });
+          }}
+          onApply={() => {
+            setApprovalError(null);
+            const versionName = resolvedUiState.versionName.trim() || `План: ${request.range.label}`;
+            const reason = resolvedUiState.approvalReason.trim() || "План проверен и выбран в экране «Расчёт плана».";
+            void onApprove(versionName, reason).then(error => {
+              if (error) setApprovalError(error);
+            });
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

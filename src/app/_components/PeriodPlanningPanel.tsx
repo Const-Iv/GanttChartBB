@@ -15,6 +15,7 @@ import {
   comparePeriodPlanPreview,
   deserializeSnapshot,
   listPeriodReplans,
+  loadProjectRevision,
   previewManualPmPlan,
   serializeSnapshot,
   type PeriodPlanApprovalPreview,
@@ -30,6 +31,14 @@ import {
   type PeriodPlanningBudgetSource,
 } from "@/lib/period-planning/budgetBreakdown";
 import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
+import { buildSemanticHash } from "@/lib/planning-optimization/stableHash";
+import { getPlanningOptimizationWriterId } from "@/lib/planning-optimization/clientWriter";
+import {
+  loadPlanningOptimizationRun,
+  releasePlanningOptimizationWriter,
+  savePlanningOptimizationCheckpoint,
+} from "@/lib/planning-optimization/api";
+import type { PlanningOptimizationWorkerResponse } from "@/lib/planning-optimization/workerProtocol";
 import {
   buildPeriodPlanningGanttComparison,
   type PeriodPlanningGanttComparison,
@@ -90,6 +99,15 @@ type PeriodPlanningPanelProps = {
 type ManualPlanReceipt = PmPlanUpdatedDetail & {
   name: string;
   periodLabel: string;
+};
+
+type PeriodOptimizationRunOptions = {
+  checkpoint?: NonNullable<PeriodPlanningPreview["optimizationReceipt"]>["checkpoint"] | null;
+  selectedCandidateId?: string | null;
+  expectedCheckpointRevision?: number;
+  autoContinueBlocks?: number;
+  inspectCheckpointOnly?: boolean;
+  projectRevisionOverride?: number;
 };
 
 const PERIOD_KIND_OPTIONS: Array<{ value: PeriodPlanningKind; label: string }> = [
@@ -211,6 +229,19 @@ export default function PeriodPlanningPanel({
   );
   const [draftType, setDraftType] = useState<PeriodPlanningAvailabilityType>(restoredInput?.draftType ?? "vacation");
   const [preview, setPreview] = useState<PeriodPlanningPreview | null>(null);
+  const periodOptimizationWorkerRef = useRef<Worker | null>(null);
+  const periodOptimizationRequestRef = useRef<{ requestId: string; inputFingerprint: string } | null>(null);
+  const periodOptimizationRejectRef = useRef<((error: Error) => void) | null>(null);
+  const periodOptimizationRestoreAttemptedRef = useRef(false);
+  const handleBuildPreviewRef = useRef<(options?: PeriodOptimizationRunOptions) => Promise<void>>(
+    async () => undefined,
+  );
+  const periodOptimizationWriterIdRef = useRef(
+    getPlanningOptimizationWriterId(`period:${projectId || "default"}`),
+  );
+  const [periodOptimizationCheckpointRevision, setPeriodOptimizationCheckpointRevision] = useState(0);
+  const [periodOptimizationAutoContinue, setPeriodOptimizationAutoContinue] = useState(false);
+  const [periodOptimizationDraftSaved, setPeriodOptimizationDraftSaved] = useState(false);
   const [approvalPreview, setApprovalPreview] = useState<PeriodPlanApprovalPreview | null>(null);
   const [approvalIdempotencyKey, setApprovalIdempotencyKey] = useState(restoredPreviewSession?.idempotencyKey ?? "");
   const [previewFingerprint, setPreviewFingerprint] = useState(restoredPreviewSession?.previewFingerprint ?? "");
@@ -466,6 +497,10 @@ export default function PeriodPlanningPanel({
 
   useEffect(() => {
     if (!restoredPreviewSession || restoredPreviewFreshness !== "pending") return;
+    if (typeof window !== "undefined") {
+      const query = new URL(window.location.href).searchParams;
+      if (query.get("planningOptimization") === "period" && query.get("optimizationRunId")) return;
+    }
     if (workspaceSaveStatus !== "saved") return;
     if (calculationStatus === "stale" || calculationStatus === "computing") return;
     if (!restorationSourceSnapshot) return;
@@ -478,6 +513,8 @@ export default function PeriodPlanningPanel({
     const restoredPreview = calculatePeriodPlanPreview({
       snapshot: canonicalCurrentSnapshot,
       request: restoredPreviewSession.request,
+      projectId: projectId ?? "default",
+      projectRevision,
     });
     setPreview(restoredPreview);
     setApprovalIdempotencyKey(restoredPreviewSession.idempotencyKey);
@@ -840,7 +877,7 @@ export default function PeriodPlanningPanel({
     }
   };
 
-  const handleBuildPreview = async () => {
+  const handleBuildPreview = async (options: PeriodOptimizationRunOptions = {}) => {
     if (workspaceSaveStatus !== "saved") {
       setErrorMessage("Дождитесь сохранения проекта перед построением preview.");
       return;
@@ -852,10 +889,81 @@ export default function PeriodPlanningPanel({
     setIsPreviewBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
+    if (!options.checkpoint) {
+      setPeriodOptimizationCheckpointRevision(0);
+      setPeriodOptimizationDraftSaved(false);
+    }
     try {
       await waitForUiPaint();
       const canonicalSourceSnapshot = deserializeSnapshot(serializeSnapshot(snapshot));
-      const nextPreview = calculatePeriodPlanPreview({ snapshot: canonicalSourceSnapshot, request: currentRequest });
+      const sourceProjectRevision = options.projectRevisionOverride ?? projectRevision;
+      const inputFingerprint = buildSemanticHash({
+        projectId,
+        projectRevision: sourceProjectRevision,
+        snapshot: canonicalSourceSnapshot,
+        request: currentRequest,
+      });
+      const requestId = `period-optimization-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const nextPreview = typeof Worker === "undefined"
+        ? calculatePeriodPlanPreview({
+            snapshot: canonicalSourceSnapshot,
+            request: currentRequest,
+            projectId: projectId ?? "default",
+            projectRevision: sourceProjectRevision,
+            checkpoint: options.checkpoint,
+            selectedCandidateId: options.selectedCandidateId,
+            inspectCheckpointOnly: options.inspectCheckpointOnly,
+          })
+        : await new Promise<PeriodPlanningPreview>((resolve, reject) => {
+            periodOptimizationRejectRef.current = reject;
+            periodOptimizationWorkerRef.current?.terminate();
+            const worker = new Worker(new URL("../../workers/planningOptimization.worker.ts", import.meta.url));
+            periodOptimizationWorkerRef.current = worker;
+            periodOptimizationRequestRef.current = { requestId, inputFingerprint };
+            worker.onmessage = (event: MessageEvent<PlanningOptimizationWorkerResponse>) => {
+              const active = periodOptimizationRequestRef.current;
+              if (!active || event.data.requestId !== active.requestId || event.data.inputFingerprint !== active.inputFingerprint) return;
+              if (event.data.type === "period-result") {
+                periodOptimizationRejectRef.current = null;
+                resolve(event.data.result);
+              } else if (event.data.type === "error") {
+                periodOptimizationRejectRef.current = null;
+                reject(new Error(event.data.error));
+              }
+            };
+            worker.onerror = () => {
+              periodOptimizationRejectRef.current = null;
+              reject(new Error("Worker расчёта периода завершился с ошибкой."));
+            };
+            worker.postMessage({
+              type: "run-period",
+              requestId,
+              inputFingerprint,
+              snapshot: canonicalSourceSnapshot,
+              request: currentRequest,
+              projectId: projectId ?? "default",
+              projectRevision: sourceProjectRevision,
+              checkpoint: options.checkpoint,
+              selectedCandidateId: options.selectedCandidateId,
+              inspectCheckpointOnly: options.inspectCheckpointOnly,
+            });
+          });
+      let storedCheckpointRevision = options.expectedCheckpointRevision ?? (
+        options.checkpoint ? periodOptimizationCheckpointRevision : 0
+      );
+      let didSaveCheckpoint = false;
+      if (nextPreview.optimizationReceipt && !options.selectedCandidateId && !options.inspectCheckpointOnly) {
+        const stored = await savePlanningOptimizationCheckpoint({
+          projectId: projectId ?? "default",
+          writerId: periodOptimizationWriterIdRef.current,
+          expectedCheckpointRevision: storedCheckpointRevision,
+          receipt: nextPreview.optimizationReceipt,
+        });
+        storedCheckpointRevision = stored.checkpointRevision;
+        setPeriodOptimizationCheckpointRevision(storedCheckpointRevision);
+        setPeriodOptimizationDraftSaved(true);
+        didSaveCheckpoint = true;
+      }
       const nextApprovalPreview = nextPreview.application
         ? await comparePeriodPlanPreview(
             {
@@ -865,7 +973,7 @@ export default function PeriodPlanningPanel({
               startDate: currentRequest.range.startDate,
               endDate: currentRequest.range.endDate,
               previewHash: nextPreview.previewHash,
-              expectedProjectRevision: projectRevision,
+              expectedProjectRevision: sourceProjectRevision,
               beforeSnapshot: canonicalSourceSnapshot,
               afterProjectState: nextPreview.application.afterProjectState,
             },
@@ -874,7 +982,8 @@ export default function PeriodPlanningPanel({
         : null;
       setPreview(nextPreview);
       setApprovalPreview(nextApprovalPreview);
-      setApprovalIdempotencyKey(createApprovalIdempotencyKey());
+      const nextApprovalIdempotencyKey = createApprovalIdempotencyKey();
+      setApprovalIdempotencyKey(nextApprovalIdempotencyKey);
       setPreviewFingerprint(requestFingerprint);
       setRestoredPreviewFreshness("fresh");
       setPreviewUiState({
@@ -895,6 +1004,67 @@ export default function PeriodPlanningPanel({
       });
       onGanttComparisonReady?.(nextGanttComparison?.taskDeltas.length ? nextGanttComparison : null);
       setPreviewDialogOpen(true);
+      const currentDraft = latestDraftRef.current;
+      if (currentDraft) {
+        const nextDraft: PeriodPlanningDraftV1 = {
+          ...currentDraft,
+          previewSession: {
+            request: currentRequest,
+            previewHash: nextPreview.previewHash,
+            inputHash: nextPreview.application?.manifest.inputHash ?? null,
+            sourceProjectRevision: nextApprovalPreview?.sourceProjectRevision ?? sourceProjectRevision,
+            sourceStateHash: nextApprovalPreview?.sourceStateHash ?? null,
+            candidateStateHash: nextApprovalPreview?.candidateStateHash ?? null,
+            comparisonHash: nextApprovalPreview?.comparisonHash ?? null,
+            idempotencyKey: nextApprovalIdempotencyKey,
+            previewFingerprint: requestFingerprint,
+          },
+          ui: {
+            ...currentDraft.ui,
+            dialogOpen: true,
+            comparisonOpen: false,
+            versionName: `План: ${currentRequest.range.label}`,
+            approvalReason: "",
+            selectedGroupId: null,
+            selectedTaskId: null,
+            visibleRowLimits: { inside_period: 20, after_period: 20 },
+            bodyScrollTop: 0,
+            registryScrollTop: 0,
+            detailScrollTop: 0,
+          },
+        };
+        latestDraftRef.current = nextDraft;
+        if (!writePeriodPlanningDraft(nextDraft) && !draftWriteFailureReportedRef.current) {
+          draftWriteFailureReportedRef.current = true;
+          setNoticeMessage("Локальный черновик не удалось сохранить. Текущая сессия продолжает работать.");
+        }
+      }
+      if (typeof window !== "undefined") {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("planningOptimization", "period");
+        if (nextPreview.optimizationReceipt?.runId) {
+          nextUrl.searchParams.set("optimizationRunId", nextPreview.optimizationReceipt.runId);
+        }
+        window.history.replaceState(window.history.state, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      }
+      if (
+        !options.selectedCandidateId &&
+        periodOptimizationAutoContinue &&
+        nextPreview.optimizationReceipt?.executionState === "paused_progress" &&
+        (options.autoContinueBlocks ?? 0) < 9
+      ) {
+        await handleBuildPreview({
+          checkpoint: nextPreview.optimizationReceipt.checkpoint,
+          expectedCheckpointRevision: storedCheckpointRevision,
+          autoContinueBlocks: (options.autoContinueBlocks ?? 0) + 1,
+        });
+      } else if (didSaveCheckpoint && nextPreview.optimizationReceipt?.executionState === "complete") {
+        await releasePlanningOptimizationWriter({
+          projectId: projectId ?? "default",
+          runId: nextPreview.optimizationReceipt.runId,
+          writerId: periodOptimizationWriterIdRef.current,
+        });
+      }
     } catch (error) {
       setPreview(null);
       setApprovalPreview(null);
@@ -903,9 +1073,51 @@ export default function PeriodPlanningPanel({
       setRestoredPreviewFreshness("none");
       setErrorMessage(error instanceof Error ? error.message : "Не удалось построить preview.");
     } finally {
+      periodOptimizationWorkerRef.current?.terminate();
+      periodOptimizationWorkerRef.current = null;
+      periodOptimizationRequestRef.current = null;
+      periodOptimizationRejectRef.current = null;
       setIsPreviewBusy(false);
     }
   };
+  handleBuildPreviewRef.current = handleBuildPreview;
+
+  useEffect(() => {
+    if (
+      periodOptimizationRestoreAttemptedRef.current ||
+      typeof window === "undefined" ||
+      !currentRequest ||
+      workspaceSaveStatus !== "saved"
+    ) return;
+    const query = new URL(window.location.href).searchParams;
+    if (query.get("planningOptimization") !== "period") return;
+    const runId = query.get("optimizationRunId");
+    if (!runId) return;
+    periodOptimizationRestoreAttemptedRef.current = true;
+    void (async () => {
+      try {
+        const stored = await loadPlanningOptimizationRun({
+          projectId: projectId ?? "default",
+          runId,
+        });
+        if (!stored) throw new Error("Сохранённый расчёт периода не найден.");
+        const currentRevision = await loadProjectRevision(projectId);
+        if (!currentRevision || stored.projectRevision !== currentRevision.projectRevision) {
+          throw new Error("Сохранённый расчёт периода устарел: проект изменился.");
+        }
+        setPeriodOptimizationCheckpointRevision(stored.checkpointRevision);
+        setPeriodOptimizationDraftSaved(true);
+        await handleBuildPreviewRef.current({
+          checkpoint: stored.checkpoint as NonNullable<PeriodPlanningPreview["optimizationReceipt"]>["checkpoint"],
+          expectedCheckpointRevision: stored.checkpointRevision,
+          inspectCheckpointOnly: true,
+          projectRevisionOverride: currentRevision.projectRevision,
+        });
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : "Не удалось восстановить расчёт периода.");
+      }
+    })();
+  }, [currentRequest, projectId, projectRevision, workspaceSaveStatus]);
 
   const handleApprove = async (name: string, reason: string): Promise<string | null> => {
     if (!currentRequest || !preview || !approvalPreview) return "Сначала перестройте preview.";
@@ -920,6 +1132,21 @@ export default function PeriodPlanningPanel({
     }
     if (!preview.application) {
       return "Preview не содержит готового плана. Пересчитайте preview.";
+    }
+    const receipt = preview.optimizationReceipt;
+    const selectedEvaluation = receipt?.checkpoint.evaluations.find(
+      evaluation => evaluation.candidateId === preview.optimizationCandidateId
+    );
+    if (
+      !receipt ||
+      receipt.executionState !== "complete" ||
+      receipt.validity !== "complete_valid" ||
+      receipt.completeness !== "complete" ||
+      receipt.projectId !== (projectId ?? "default") ||
+      receipt.projectRevision !== projectRevision ||
+      !selectedEvaluation?.valid
+    ) {
+      return "Расчёт устарел или не прошёл полную проверку. Пересчитайте план перед применением.";
     }
     if (!name.trim()) return "Введите название версии плана.";
     if (!reason.trim()) return "Укажите, почему эта версия утверждается.";
@@ -953,6 +1180,7 @@ export default function PeriodPlanningPanel({
           beforeSnapshot: snapshot,
           afterProjectState: preview.application.afterProjectState,
           expectedProjectRevision: approvalPreview.sourceProjectRevision,
+          optimizationReceipt: receipt,
           approval: {
             name: name.trim(),
             reason: reason.trim(),
@@ -992,12 +1220,56 @@ export default function PeriodPlanningPanel({
     }
   };
 
+  const handleContinuePeriodOptimization = () => {
+    const receipt = preview?.optimizationReceipt;
+    if (!receipt || receipt.executionState !== "paused_progress") return;
+    void handleBuildPreview({
+      checkpoint: receipt.checkpoint,
+      expectedCheckpointRevision: periodOptimizationCheckpointRevision,
+    });
+  };
+
+  const handleSelectPeriodOptimizationCandidate = (candidateId: string) => {
+    const receipt = preview?.optimizationReceipt;
+    if (!receipt || receipt.executionState !== "complete") return;
+    void handleBuildPreview({
+      checkpoint: receipt.checkpoint,
+      selectedCandidateId: candidateId,
+    });
+  };
+
+  const handleStopPeriodOptimization = () => {
+    const runId = preview?.optimizationReceipt?.runId;
+    periodOptimizationRejectRef.current?.(new Error("Расчёт периода остановлен пользователем."));
+    periodOptimizationRejectRef.current = null;
+    periodOptimizationWorkerRef.current?.terminate();
+    periodOptimizationWorkerRef.current = null;
+    periodOptimizationRequestRef.current = null;
+    setIsPreviewBusy(false);
+    setNoticeMessage("Расчёт остановлен. Последняя завершённая контрольная точка сохранена.");
+    if (runId) {
+      void releasePlanningOptimizationWriter({
+        projectId: projectId ?? "default",
+        runId,
+        writerId: periodOptimizationWriterIdRef.current,
+      }).catch(() => undefined);
+    }
+  };
+
   const handlePreviewUiStateChange = useCallback((patch: Partial<PeriodPlanningPreviewUiState>) => {
     setPreviewUiState((current) => ({ ...current, ...patch }));
     if (typeof patch.previewDialogOpen === "boolean") setPreviewDialogOpen(patch.previewDialogOpen);
   }, []);
 
   const handleClosePreview = useCallback(() => {
+    const runId = preview?.optimizationReceipt?.runId;
+    if (runId) {
+      void releasePlanningOptimizationWriter({
+        projectId: projectId ?? "default",
+        runId,
+        writerId: periodOptimizationWriterIdRef.current,
+      }).catch(() => undefined);
+    }
     setPreviewDialogOpen(false);
     setPreviewUiState((current) => ({
       ...current,
@@ -1005,7 +1277,13 @@ export default function PeriodPlanningPanel({
       comparisonMode: false,
     }));
     onComparisonSessionChange?.(null);
-  }, [onComparisonSessionChange]);
+    if (typeof window !== "undefined") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete("planningOptimization");
+      nextUrl.searchParams.delete("optimizationRunId");
+      window.history.replaceState(window.history.state, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    }
+  }, [onComparisonSessionChange, preview?.optimizationReceipt?.runId, projectId]);
 
   const handleOpenGanttComparison = useCallback((comparison: PeriodPlanningGanttComparison) => {
     setPreviewUiState((current) => ({ ...current, comparisonMode: true }));
@@ -1031,6 +1309,13 @@ export default function PeriodPlanningPanel({
           onOpenGanttComparison={handleOpenGanttComparison}
           uiState={previewUiState}
           onUiStateChange={handlePreviewUiStateChange}
+          optimizationBusy={isPreviewBusy}
+          optimizationAutoContinue={periodOptimizationAutoContinue}
+          optimizationDraftSaved={periodOptimizationDraftSaved}
+          onOptimizationContinue={handleContinuePeriodOptimization}
+          onOptimizationAutoContinueChange={setPeriodOptimizationAutoContinue}
+          onOptimizationCandidateSelect={handleSelectPeriodOptimizationCandidate}
+          onOptimizationStop={handleStopPeriodOptimization}
         />
       )}
       <ManualPmPlanDialog

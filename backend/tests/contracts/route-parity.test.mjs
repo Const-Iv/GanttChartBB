@@ -102,6 +102,7 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
     { name: "plans", path: "/plans", query: "?projectId=qa-contracts" },
     { name: "period-plans", path: "/period-plans", query: "?projectId=qa-contracts&kind=week" },
     { name: "period-replans", path: "/period-replans", query: "?projectId=qa-contracts" },
+    { name: "planning optimization run", path: "/planning-optimization-runs/missing", query: "?projectId=qa-contracts" },
     { name: "time-doctor connection", path: "/time-doctor/connection", query: "" },
     { name: "resource safety preflight", path: "/state/resource-safety/missing", query: "?projectId=qa-contracts" },
     {

@@ -53,7 +53,11 @@ const calculateOutcome = ({
   snapshot: ProjectSnapshot;
   request: PeriodPlanningRequest;
 }): PeriodPlanningCausalOutcome => {
-  const calculation = calculatePeriodPlanScenarioSchedule({ snapshot, request });
+  const calculation = calculatePeriodPlanScenarioSchedule({
+    snapshot,
+    request,
+    optimizationScope: "current-only",
+  });
   if (!calculation.result) return { deadline: null, plannedCost: null };
   const applied = applyPeriodPlanScheduleToSnapshot({
     snapshot,
@@ -164,8 +168,29 @@ export const buildPeriodPlanningCausalAnalysis = ({
     availabilityDrafts: [],
   };
   const changedInputs = buildChangedInputs({ snapshot, request });
-  const baseline = calculateOutcome({ snapshot, request: baselineRequest });
   const proposal = getOutcomeFromSnapshot(proposalSnapshot, proposalDeadline);
+  const scheduleChangingInputs = changedInputs.filter(input => {
+    if (input.kind !== "budget") return true;
+    const rowId = input.id.slice("budget:".length);
+    return (request.budgetRows.find(row => row.id === rowId)?.budget ?? 0) > 0;
+  });
+  if (scheduleChangingInputs.length === 0) {
+    return {
+      changedInputs,
+      baseline: proposal,
+      proposal,
+      marginalEffects: changedInputs.map(input => ({
+        inputId: input.id,
+        deadlineDeltaDays: 0,
+        plannedCostDelta: 0,
+      })),
+      interactionEffect: { deadlineDeltaDays: 0, plannedCostDelta: 0 },
+      summary: changedInputs.length === 0
+        ? "Изменённых period-входов нет: proposal совпадает с causal baseline, эффект 0 дней и $0."
+        : "Изменённые ограничения не меняют рассчитанные даты и стоимость; их действие учитывается отдельно в проверке применимости.",
+    };
+  }
+  const baseline = calculateOutcome({ snapshot, request: baselineRequest });
   const marginalEffects = changedInputs.map((input) => {
     const outcome = calculateOutcome({
       snapshot,

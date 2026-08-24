@@ -1,11 +1,10 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import type { ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
-import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
-  applyScenarioPlanningConstraints,
   normalizeScenarioPlanningConstraint,
 } from "@/lib/scenarios/planningConstraints";
+import { calculateScenarioScheduleIteratively } from "@/lib/scenarios/scenarioPageSeams";
 import {
   buildScenarioComparisonRow,
   calculateMonthlyServiceBase,
@@ -13,6 +12,23 @@ import {
 } from "@/lib/scenarios/comparisonAnalysis";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { getScenarioLineTotalHours } from "@/lib/scenarios/lineMath";
+import { runPlanningOptimization } from "@/lib/planning-optimization/protocol";
+import { buildSemanticHash, stableSerialize } from "@/lib/planning-optimization/stableHash";
+import { getEffectiveWipValues } from "@/lib/planning-optimization/leverRegistry";
+import {
+  buildPlanningStopDiagnostics,
+  type PlanningDiagnosticEvidence,
+} from "@/lib/planning-optimization/diagnostics";
+import {
+  buildPlanningContribution,
+  buildPlanningRiskProfile,
+} from "@/lib/planning-optimization/risk";
+import type {
+  PlanningCandidateEvaluation,
+  PlanningOptimizationCheckpoint,
+  PlanningOptimizationReceipt,
+  PlanningScheduleContinuation,
+} from "@/lib/planning-optimization/types";
 import {
   buildScenarioMethodologyFrontier,
   buildScenarioMethodologyScopeFingerprint,
@@ -116,6 +132,10 @@ export type OptimizeScenarioParams = {
   mode: ScenarioOptimizationMode;
   baselineForBalance?: ScenarioComparisonRow | null;
   limits?: Partial<OptimizerLimits>;
+  projectId?: string;
+  projectRevision?: number;
+  checkpoint?: PlanningOptimizationCheckpoint<ScenarioWhatIfAlternative, PlanningScheduleContinuation> | null;
+  inspectCheckpointOnly?: boolean;
 };
 
 export type ScenarioOptimizationResult = {
@@ -128,6 +148,7 @@ export type ScenarioOptimizationResult = {
   selectedAlternative: ScenarioWhatIfAlternative | null;
   fallbackMessage: string | null;
   v1LimitNote: string;
+  optimizationReceipt: PlanningOptimizationReceipt<ScenarioWhatIfAlternative, PlanningScheduleContinuation>;
 };
 
 const DEFAULT_LIMITS: OptimizerLimits = {
@@ -221,7 +242,7 @@ const setLineAssignment = (lines: ScenarioLine[], lineId: string, resourceId: st
       : line
   );
 
-type ScenarioWhatIfBlueprint = {
+export type ScenarioWhatIfBlueprint = {
   id: string;
   label: string;
   summary: string;
@@ -574,6 +595,7 @@ const buildWhatIfSchedule = ({
   planningConstraint,
   reportingPeriods,
   serviceExpenses,
+  seedSchedule,
 }: {
   lines: ScenarioLine[];
   startDate: Date;
@@ -581,26 +603,26 @@ const buildWhatIfSchedule = ({
   planningConstraint: ScenarioPlanningConstraint;
   reportingPeriods: ReportingPeriod[];
   serviceExpenses: ServiceExpense[];
+  seedSchedule?: ScenarioCalculatedSchedule | null;
 }): ScenarioCalculatedSchedule => {
-  const scheduleContext = {
-    projectStartDate: startDate,
-    taskTypes: catalog.taskTypes,
-    workNorms: catalog.workNorms,
-    resources: catalog.resources,
-    resourceLoads: catalog.resourceLoads,
-    resourceCalendars: catalog.resourceCalendars,
-    schedulingPolicy: planningConstraint,
-  };
-  const baseSchedule = calculateResourceBasedSchedule(lines, scheduleContext);
-  return applyScenarioPlanningConstraints({
+  const targetDeadline = planningConstraint.targetDeadline
+    ? parseDateKey(planningConstraint.targetDeadline)
+    : null;
+  const result = calculateScenarioScheduleIteratively(
     lines,
     startDate,
     catalog,
-    baseSchedule,
-    planningConstraint,
-    reportingPeriods,
-    serviceExpenses,
-  });
+    targetDeadline,
+    { planningConstraint, reportingPeriods, serviceExpenses },
+    seedSchedule,
+  );
+  if (!result) {
+    throw new Error("Optimization candidate has no schedulable scope.");
+  }
+  return {
+    ...result.schedule,
+    unfixableErrors: result.unfixableErrors.length > 0 ? result.unfixableErrors : undefined,
+  };
 };
 
 const buildWhatIfRow = ({
@@ -904,6 +926,7 @@ const createWhatIfAlternative = ({
   reportingPeriods,
   scenarioId,
   scenarioName,
+  seedSchedule,
 }: {
   blueprint: ScenarioWhatIfBlueprint;
   mode: ScenarioOptimizationMode;
@@ -915,6 +938,7 @@ const createWhatIfAlternative = ({
   reportingPeriods: ReportingPeriod[];
   scenarioId: string;
   scenarioName: string;
+  seedSchedule?: ScenarioCalculatedSchedule | null;
 }): ScenarioWhatIfAlternative => {
   const calculatedSchedule = buildWhatIfSchedule({
     lines: blueprint.lines,
@@ -923,6 +947,7 @@ const createWhatIfAlternative = ({
     planningConstraint: blueprint.planningConstraint,
     reportingPeriods,
     serviceExpenses,
+    seedSchedule,
   });
   const rowBase = buildWhatIfRow({
     scenarioId,
@@ -964,48 +989,23 @@ const createWhatIfAlternative = ({
   };
 };
 
-const serializeWhatIfAlternative = (alternative: ScenarioWhatIfAlternative): string =>
-  JSON.stringify({
-    startDate: formatDateKey(alternative.startDate),
-    planningConstraint: alternative.planningConstraint,
-    assignments: alternative.lines
+const serializeWhatIfBlueprint = (blueprint: ScenarioWhatIfBlueprint): string =>
+  stableSerialize({
+    startDate: blueprint.startDate,
+    planningConstraint: blueprint.planningConstraint,
+    assignments: blueprint.lines
       .map(line => [line.id, line.roleId ?? null, line.assignments?.[0]?.resourceId ?? null])
       .sort(),
   });
 
-const dedupeWhatIfAlternatives = (alternatives: ScenarioWhatIfAlternative[]): ScenarioWhatIfAlternative[] => {
+const dedupeWhatIfBlueprints = (blueprints: ScenarioWhatIfBlueprint[]): ScenarioWhatIfBlueprint[] => {
   const seen = new Set<string>();
-  return alternatives.filter(alternative => {
-    const key = serializeWhatIfAlternative(alternative);
+  return blueprints.filter(blueprint => {
+    const key = serializeWhatIfBlueprint(blueprint);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-};
-
-const hasWhatIfBudgetImprovement = (alternative: ScenarioWhatIfAlternative, before: ScenarioComparisonRow): boolean =>
-  alternative.row.totalBudget < before.totalBudget - 0.01;
-
-const hasWhatIfDurationImprovement = (alternative: ScenarioWhatIfAlternative, before: ScenarioComparisonRow): boolean =>
-  alternative.row.durationDays < before.durationDays ||
-  alternative.row.finishDate.getTime() < before.finishDate.getTime();
-
-const hasWhatIfBalanceImprovement = (alternative: ScenarioWhatIfAlternative, before: ScenarioComparisonRow): boolean =>
-  alternative.row.balanceScore < calculateWhatIfBalanceScore(before, before) - 0.001 &&
-  (hasWhatIfBudgetImprovement(alternative, before) || hasWhatIfDurationImprovement(alternative, before));
-
-const filterWhatIfAlternativesByMode = (
-  alternatives: ScenarioWhatIfAlternative[],
-  before: ScenarioComparisonRow,
-  mode: ScenarioOptimizationMode
-): ScenarioWhatIfAlternative[] => {
-  if (mode === "budget") {
-    return alternatives.filter(alternative => hasWhatIfBudgetImprovement(alternative, before));
-  }
-  if (mode === "duration") {
-    return alternatives.filter(alternative => hasWhatIfDurationImprovement(alternative, before));
-  }
-  return alternatives.filter(alternative => hasWhatIfBalanceImprovement(alternative, before));
 };
 
 const sortWhatIfAlternatives = (
@@ -1025,25 +1025,6 @@ const sortWhatIfAlternatives = (
     left.row.finishDate.getTime() - right.row.finishDate.getTime();
 
   return [...alternatives].sort(mode === "duration" ? byFinish : mode === "budget" ? byBudget : byBalance);
-};
-
-const markWhatIfPareto = (alternatives: ScenarioWhatIfAlternative[]): ScenarioWhatIfAlternative[] => {
-  const methodology = buildScenarioMethodologyFrontier({
-    candidates: alternatives.map(alternative => ({
-      id: alternative.id,
-      label: alternative.label,
-      scopeHash: buildScenarioMethodologyScopeFingerprint(alternative.lines).hash,
-      durationDays: alternative.row.durationDays,
-      totalBudget: alternative.row.totalBudget,
-      finishDate: alternative.row.finishDate,
-      balanceScore: alternative.row.balanceScore,
-    })),
-  });
-  const decisionsById = new Map(methodology.candidates.map(candidate => [candidate.id, candidate]));
-  return alternatives.map(alternative => ({
-    ...alternative,
-    isParetoOptimal: Boolean(decisionsById.get(alternative.id)?.isParetoOptimal),
-  }));
 };
 
 const buildFallbackMessage = (
@@ -1101,24 +1082,23 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
     startDate,
     planningConstraint,
   });
-  const wipFocus = buildWipBlueprint({
+  const currentWip = planningConstraint.activeBlockLimitPerResource ?? 5;
+  const wipBlueprints = getEffectiveWipValues({
+    maximum: limits.maxLoadHoursPerWeek,
+    scopeSize: Math.max(1, params.scenario.lines.length),
+  }).map(nextWip => buildWipBlueprint({
     scenario: params.scenario,
     startDate,
     planningConstraint,
-    nextWip: Math.max(1, (planningConstraint.activeBlockLimitPerResource ?? 5) - 1),
-    id: "wip-focus",
-    label: "Фокус: меньше WIP",
-    summary: "Проверяет, улучшает ли завершение активных блоков срок или бюджет.",
-  });
-  const wipParallel = buildWipBlueprint({
-    scenario: params.scenario,
-    startDate,
-    planningConstraint,
-    nextWip: Math.min(limits.maxLoadHoursPerWeek, (planningConstraint.activeBlockLimitPerResource ?? 5) + 2),
-    id: "wip-parallel",
-    label: "Параллельность: больше WIP",
-    summary: "Проверяет, ускоряет ли сценарий более свободное открытие новых блоков.",
-  });
+    nextWip,
+    id: `wip-${nextWip}`,
+    label: nextWip < currentWip ? `Фокус: WIP ${nextWip}` : `Параллельность: WIP ${nextWip}`,
+    summary: "Проверяет одно из всех различимых ограничений WIP для текущего объёма работ.",
+  })).filter((item): item is ScenarioWhatIfBlueprint => Boolean(item));
+  const wipParallel = wipBlueprints.find(blueprint => {
+    const value = Number(blueprint.planningConstraint.activeBlockLimitPerResource ?? currentWip);
+    return value > currentWip;
+  }) ?? null;
   const earlierStart = buildStartBlueprint({
     scenario: params.scenario,
     startDate,
@@ -1153,8 +1133,7 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
   const blueprints = [
     cheaper,
     spread,
-    wipFocus,
-    wipParallel,
+    ...wipBlueprints,
     earlierStart,
     budgetPlus15,
     budgetPlus30,
@@ -1165,9 +1144,212 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
     combineBlueprints(spread, budgetPlus15, "spread-budget-relax", "Быстрее: команда + бюджет", "Совмещает распределение роли и проверку бюджетного ограничения."),
   ].filter((item): item is ScenarioWhatIfBlueprint => Boolean(item));
 
-  const allAlternatives = dedupeWhatIfAlternatives(
-    blueprints.map(blueprint =>
-      createWhatIfAlternative({
+  const uniqueBlueprints = dedupeWhatIfBlueprints(blueprints);
+
+  const scopeFingerprint = buildScenarioMethodologyScopeFingerprint(params.scenario.lines).hash;
+  const toProtocolEvaluation = (
+    candidateId: string,
+    alternative: ScenarioWhatIfAlternative,
+    previous: PlanningScheduleContinuation | null = null,
+  ): PlanningCandidateEvaluation<ScenarioWhatIfAlternative, PlanningScheduleContinuation> => {
+    const iterations = alternative.calculatedSchedule.iterationDiagnostics?.iterations ?? [];
+    const lastIteration = iterations.at(-1) ?? null;
+    const errorCount = alternative.calculatedSchedule.unfixableErrors?.length ?? 0;
+    const metrics = {
+      durationDays: alternative.row.durationDays,
+      totalBudget: alternative.row.totalBudget,
+      finishDate: alternative.row.finishDate.toISOString(),
+      balanceScore: alternative.row.balanceScore,
+    };
+    const resourceHours = new Map<string, number>();
+    alternative.calculatedSchedule.slots.forEach(slot => {
+      if (!slot.resourceId) return;
+      resourceHours.set(slot.resourceId, (resourceHours.get(slot.resourceId) ?? 0) + slot.totalHours);
+    });
+    const allHours = [...resourceHours.values()].reduce((sum, hours) => sum + hours, 0);
+    const maxResourceHours = Math.max(0, ...resourceHours.values());
+    const deadlineSlackDays = alternative.planningConstraint.targetDeadline
+      ? getDateDeltaDays(
+          parseDateKey(alternative.planningConstraint.targetDeadline),
+          alternative.row.finishDate
+        )
+      : null;
+    const budgetReserve = alternative.calculatedSchedule.cycleBudgetDiagnostics?.length
+      ? Math.min(...alternative.calculatedSchedule.cycleBudgetDiagnostics.map(item => item.remainingBudget))
+      : null;
+    const evidence: PlanningDiagnosticEvidence = {};
+    const errors = alternative.calculatedSchedule.unfixableErrors ?? [];
+    const cycles = errors.filter(error => error.type === "cyclic_dependency");
+    if (cycles.length > 0) {
+      evidence.dependency_cycle = {
+        affectedObjectIds: cycles.map(error => error.lineId),
+        currentValue: cycles.length,
+        requiredChange: "разорвать цикл",
+        direction: "change",
+        evidence: cycles.map(error => error.message),
+      };
+    }
+    const overloads = errors.filter(error => error.type === "overload");
+    if (overloads.length > 0) {
+      evidence.resource_capacity_shortage = {
+        affectedObjectIds: overloads.map(error => error.resourceId ?? error.lineId),
+        currentValue: overloads[0]?.details.dailyHours ?? null,
+        requiredChange: overloads[0]?.details.maxDailyHours ?? null,
+        direction: "increase",
+        evidence: overloads.map(error => error.message),
+      };
+    }
+    const unassigned = alternative.calculatedSchedule.optimizationDiagnostics?.bottlenecks
+      .filter(item => item.kind === "unassigned") ?? [];
+    if (unassigned.length > 0) {
+      evidence.required_role_unavailable = {
+        affectedObjectIds: unassigned.map(item => item.lineId ?? item.roleId ?? "unknown"),
+        currentValue: "нет доступного исполнителя",
+        requiredChange: null,
+        direction: "change",
+        evidence: unassigned.map(item => item.message),
+      };
+    }
+    if (deadlineSlackDays !== null && deadlineSlackDays < 0) {
+      evidence.deadline_unreachable_in_checked_space = {
+        affectedObjectIds: [alternative.id],
+        currentValue: alternative.calculatedSchedule.forecastFinish,
+        requiredChange: Math.abs(deadlineSlackDays),
+        direction: "increase",
+        provenRange: { min: Math.abs(deadlineSlackDays), max: null },
+        evidence: [alternative.calculatedSchedule.deadlineDiagnostics?.blockingReason ?? "Проверенный вариант не укладывается в дедлайн."],
+      };
+    }
+    if (budgetReserve !== null && budgetReserve < 0) {
+      evidence.budget_deficit = {
+        affectedObjectIds: alternative.calculatedSchedule.cycleBudgetDiagnostics
+          ?.filter(item => item.remainingBudget < 0).map(item => item.cycleId) ?? [],
+        currentValue: budgetReserve,
+        requiredChange: Math.abs(budgetReserve),
+        direction: "increase",
+        provenRange: { min: Math.abs(budgetReserve), max: null },
+        evidence: alternative.calculatedSchedule.cycleBudgetDiagnostics
+          ?.filter(item => item.remainingBudget < 0)
+          .map(item => `${item.cycleLabel}: дефицит ${Math.abs(item.remainingBudget)}`) ?? [],
+      };
+    }
+    if (
+      alternative.row.durationDays === before.durationDays &&
+      Math.abs(alternative.row.totalBudget - before.totalBudget) < 0.01
+    ) {
+      evidence.objective_plateau = {
+        affectedObjectIds: [alternative.id],
+        currentValue: "без улучшения",
+        requiredChange: null,
+        direction: "none",
+        evidence: ["Проверенный вариант не изменил срок и бюджет относительно текущего плана."],
+      };
+    }
+    const repairAttemptsUsed = (previous?.repairAttemptsUsed ?? 0) +
+      (alternative.calculatedSchedule.repairDiagnostics?.attemptsUsed ?? 0);
+    const compactionPassesUsed = (previous?.compactionPassesUsed ?? 0) +
+      (alternative.calculatedSchedule.iterationDiagnostics?.passesUsed ?? Math.max(0, iterations.length - 1));
+    const needsContinuation = Boolean(
+      alternative.calculatedSchedule.repairDiagnostics?.capWasPauseReason ||
+      alternative.calculatedSchedule.iterationDiagnostics?.capWasPauseReason
+    );
+    return {
+      candidateId,
+      semanticStateHash: buildSemanticHash({
+        slots: alternative.calculatedSchedule.slots,
+        metrics: alternative.row,
+      }),
+      metrics,
+      valid: errorCount === 0,
+      result: alternative,
+      continuation: needsContinuation ? {
+        schedule: alternative.calculatedSchedule,
+        repairAttemptsUsed,
+        compactionPassesUsed,
+      } : null,
+      needsContinuation,
+      stopCode: null,
+      counters: {
+        repairAttemptsUsed,
+        repairAttemptsLimit: alternative.calculatedSchedule.repairDiagnostics?.attemptsLimit ?? 50,
+        compactionPassesUsed,
+        compactionPassesLimit: 8,
+      },
+      progress: {
+        version: 1,
+        errorsBefore: errorCount,
+        errorsAfter: errorCount,
+        movedSlots: lastIteration?.movedSlotCount ?? alternative.iterations.flatMap(iteration => iteration.lineMoves).length,
+        finishDeltaDays: alternative.row.durationDays - before.durationDays,
+        costDelta: alternative.row.totalBudget - before.totalBudget,
+        frontierDelta: 0,
+      },
+      risk: buildPlanningRiskProfile({
+        hardBlockerCount: errorCount,
+        deadlineSlackDays,
+        budgetReserve,
+        resourceConcentrationPercent: allHours > 0 ? (maxResourceHours / allHours) * 100 : null,
+      }),
+      contribution: buildPlanningContribution({
+        baseline: {
+          durationDays: before.durationDays,
+          totalBudget: before.totalBudget,
+          finishDate: before.finishDate.toISOString(),
+          balanceScore: before.balanceScore,
+        },
+        candidate: metrics,
+        source: "optimizer",
+      }),
+      diagnostics: buildPlanningStopDiagnostics(evidence),
+    };
+  };
+  const baselineAlternative: ScenarioWhatIfAlternative = {
+    id: "baseline",
+    label: "Текущий план",
+    summary: "Текущий план до изменений.",
+    mode: params.mode,
+    lines: cloneLines(params.scenario.lines),
+    planningConstraint,
+    startDate,
+    calculatedSchedule: baseSchedule,
+    row: before,
+    changes: [],
+    iterationCount: 0,
+    iterations: [],
+    tocNotes: buildTocNotes(before, []),
+    trizNotes: [],
+    isParetoOptimal: true,
+  };
+  const blueprintsById = new Map(uniqueBlueprints.map(blueprint => [blueprint.id, blueprint]));
+  const protocolResult = runPlanningOptimization({
+    problem: {
+      kind: "scenario",
+      projectId: params.projectId ?? params.scenario.id,
+      projectRevision: params.projectRevision ?? 0,
+      input: {
+        scenario: params.scenario,
+        projectStartDate: params.projectStartDate,
+        catalog: params.catalog,
+        serviceExpenses: params.serviceExpenses,
+        reportingPeriods,
+        limits,
+      },
+      scopeFingerprint,
+      allowedLeverCodes: ["assignment", "wip", "budget", "deadline", "start", "schedule_policy"],
+    },
+    baseline: toProtocolEvaluation("baseline", baselineAlternative),
+    candidates: uniqueBlueprints.map(blueprint => ({
+      id: blueprint.id,
+      label: blueprint.label,
+      layer: blueprint.changes.length > 1 ? 1 : 0,
+      leverCodes: [...new Set(blueprint.changes.map(change => change.type))],
+      scopeFingerprint: buildScenarioMethodologyScopeFingerprint(blueprint.lines).hash,
+      payload: blueprint.id,
+    })),
+    evaluate: ({ candidate, previous }) => {
+      const blueprint = blueprintsById.get(candidate.id);
+      if (!blueprint) throw new Error(`Unknown optimization candidate: ${candidate.id}`);
+      const alternative = createWhatIfAlternative({
         blueprint,
         mode: params.mode,
         before,
@@ -1178,18 +1360,29 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
         reportingPeriods,
         scenarioId: params.scenario.id,
         scenarioName: params.scenario.name,
-      })
-    )
-  );
+        seedSchedule: previous?.schedule ?? null,
+      });
+      return toProtocolEvaluation(candidate.id, alternative, previous);
+    },
+    checkpoint: params.checkpoint,
+    policy: { candidateBlocksPerRun: params.inspectCheckpointOnly ? 0 : 8, displayLimit: 8 },
+  });
+  const allAlternatives = protocolResult.checkedCandidates
+    .filter(candidate => !candidate.isBaseline)
+    .map(candidate => ({ ...candidate.result, isParetoOptimal: candidate.isParetoOptimal }));
+  const alternativesByProtocolId = new Map(allAlternatives.map(alternative => [alternative.id, alternative]));
   const filteredAlternatives = sortWhatIfAlternatives(
-    markWhatIfPareto(filterWhatIfAlternativesByMode(allAlternatives, before, params.mode)),
+    protocolResult.frontier
+      .filter(candidate => !candidate.isBaseline)
+      .map(candidate => alternativesByProtocolId.get(candidate.candidateId))
+      .filter((candidate): candidate is ScenarioWhatIfAlternative => Boolean(candidate)),
     params.mode
-  ).slice(0, 8);
+  ).slice(0, protocolResult.receipt.runCounters.displayLimit);
 
-  const baselineScopeHash = buildScenarioMethodologyScopeFingerprint(params.scenario.lines).hash;
+  const baselineScopeHash = scopeFingerprint;
   const methodology = buildScenarioMethodologyFrontier({
     baselineScopeHash,
-    candidates: filteredAlternatives.map(alternative => ({
+    candidates: [baselineAlternative, ...allAlternatives].map(alternative => ({
       id: alternative.id,
       label: alternative.label,
       scopeHash: buildScenarioMethodologyScopeFingerprint(alternative.lines).hash,
@@ -1199,16 +1392,14 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
       balanceScore: alternative.row.balanceScore,
     })),
   });
-  const filteredAlternativesById = new Map(filteredAlternatives.map(alternative => [alternative.id, alternative]));
-  const cheapest = methodology.cheapestId ? filteredAlternativesById.get(methodology.cheapestId) ?? null : null;
-  const fastest = methodology.fastestId ? filteredAlternativesById.get(methodology.fastestId) ?? null : null;
-  const balanced = methodology.balancedId ? filteredAlternativesById.get(methodology.balancedId) ?? null : null;
-  const selectedCandidate =
-    params.mode === "budget"
-      ? cheapest
-      : params.mode === "duration"
-      ? fastest
-      : balanced;
+  const cheapestId = protocolResult.selectedByMode.budget;
+  const fastestId = protocolResult.selectedByMode.duration;
+  const balancedId = protocolResult.selectedByMode.balance;
+  const cheapest = alternativesByProtocolId.get(cheapestId) ?? null;
+  const fastest = alternativesByProtocolId.get(fastestId) ?? null;
+  const balanced = alternativesByProtocolId.get(balancedId) ?? null;
+  const selectedId = protocolResult.selectedByMode[params.mode];
+  const selectedCandidate = alternativesByProtocolId.get(selectedId) ?? null;
 
   const improved = Boolean(selectedCandidate);
 
@@ -1228,6 +1419,7 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
     selectedAlternative: selectedCandidate ?? null,
     fallbackMessage: selectedCandidate ? null : buildFallbackMessage(params.mode, before),
     v1LimitNote:
-      "v1 ограничение: оптимизация создает только scenario-only альтернативы; каталог, ставки, доступность, нормы и объем работ не меняются.",
+      "Оптимизатор показывает лучший среди проверенных вариантов; каталог, ставки, доступность, нормы и объем работ не меняются.",
+    optimizationReceipt: protocolResult.receipt,
   };
 };
