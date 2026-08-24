@@ -16,6 +16,7 @@ import {
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   readFinishProfile,
+  reopenKeptCleanupDecision,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
   resolveFinishTaskState,
@@ -370,6 +371,39 @@ describe("worktree-finish-core helpers", () => {
     expect(() => validateSuccessorCleanupArgs({ ...parsed, successorCommit: "b".repeat(40) })).toThrow(/cannot be combined/);
   });
 
+  it("parses cleanup-only as an explicit boolean entrypoint", () => {
+    const parsed = parseArgs(["--cleanup-only", "--task-id", "task-a", "--cleanup", "1"]);
+    expect(parsed.cleanupOnly).toBe(true);
+    expect(parsed.taskId).toBe("task-a");
+    expect(validateSuccessorCleanupArgs(parsed)).toBe("yes");
+  });
+
+  it("reopens kept cleanup through the repository state writer", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-cleanup-reopen-"));
+    tempRoots.push(repoRoot);
+    runCommand(repoRoot, "git", ["init", "-b", "main"]);
+    const statePath = path.join(repoRoot, "state.json");
+    const state = {
+      taskId: "task-a",
+      title: "Task A",
+      branch: "codex/task-a",
+      worktreePath: path.join(repoRoot, "task-a"),
+      createdAt: "2026-08-24 12:00:00",
+      baseRef: "main",
+      startedSha: "a".repeat(40),
+      cleanupStatus: "kept",
+      pendingCleanupDecision: false,
+    };
+    fs.writeFileSync(statePath, JSON.stringify(state));
+
+    expect(reopenKeptCleanupDecision({ repoRoot, state, statePath })).toBe(true);
+    const saved = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(saved.cleanupStatus).toBe("pending");
+    expect(saved.pendingCleanupDecision).toBe(true);
+    expect(saved.cleanupReopenedAt).toBeTruthy();
+    expect(reopenKeptCleanupDecision({ repoRoot, state, statePath })).toBe(false);
+  });
+
   it("resolves a single pending cleanup state from main", () => {
     const commonDir = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-main-cleanup-"));
     tempRoots.push(commonDir);
@@ -397,6 +431,27 @@ describe("worktree-finish-core helpers", () => {
     expect(resolved.branch).toBe(branch);
     expect(resolved.statePath).toBe(path.join(tasksDir, `${encodeURIComponent(branch)}.json`));
     expect(resolved.state?.pendingCleanupDecision).toBe(true);
+  });
+
+  it("resolves an exact kept task from main for cleanup-only preview", () => {
+    const commonDir = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-main-kept-cleanup-"));
+    tempRoots.push(commonDir);
+    const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+    fs.mkdirSync(tasksDir, { recursive: true });
+    const branch = "codex/kept-task";
+    fs.writeFileSync(
+      path.join(tasksDir, `${encodeURIComponent(branch)}.json`),
+      JSON.stringify({ taskId: "kept-task", branch, cleanupStatus: "kept", pendingCleanupDecision: false }),
+    );
+
+    const resolved = resolveFinishTaskState({
+      commonDir,
+      currentBranch: "main",
+      requestedTaskId: "kept-task",
+      cleanupOnly: true,
+    });
+    expect(resolved.branch).toBe(branch);
+    expect(resolved.state?.cleanupStatus).toBe("kept");
   });
 
   it("requires explicit branch when main sees multiple pending cleanup states", () => {
