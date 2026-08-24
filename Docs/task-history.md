@@ -36414,6 +36414,45 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-08-24 12:20:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-24 12:29:14
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/lib/design-review/implementationPrompt.ts, tsconfig.json, plans/2026-08-24-1113-edinyy-adaptivnyy-optimizator-planirovaniya.md, src/app/design-review/unified-adaptive-optimizer/, src/lib/design-review/unifiedAdaptiveOptimizerReview.test.ts, src/lib/design-review/unifiedAdaptiveOptimizerReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан","designreview","implementationprompt","tsconfig","202608241113edinyyadaptivnyyoptimizatorplanirovaniya","unifiedadaptiveoptimizer","unifiedadaptiveoptimizerreviewtest","unifiedadaptiveoptimizerreview"],"matches":[{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"tsconfig"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"tsconfig"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"tsconfig"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"tsconfig"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"tsconfig"}]}}
+
+### QA_CHECKPOINT — 2026-08-24 12:29:14
+- status: PASS
+- head_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+- qa_last_pass_at: 2026-08-24 12:29:14
+
+### PREVIEW_READY — 2026-08-24 12:29:15
+- source: qa_cycle
+- status: RUNNING
+- pid: 17804
+- frontend_url: http://127.0.0.1:3100/gant
+- backend_url: http://127.0.0.1:4100/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260821-111528-63a7-avtoplan-dev-all.log
+- prepared_sha: 12371f791bac4820699ee88a58e9027e3a9e27f5
+
+### QA_ATTEMPT #2 — 2026-08-24 14:21:05
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -36551,4 +36590,124 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 12:02:36
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dfd7c7fa671e96f612f6243ebd600e3a56747f30
+- autocommit_applied: true
+- autocommit_sha: dfd7c7fa671e96f612f6243ebd600e3a56747f30
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-08-24 12:02:44
+- decision: no
+- cleanup_status: kept
+
+### FINISH — 2026-08-24 12:02:44
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 8fc4b60a70bf40a6634f512411663258e1a85f78
+- cleanup_status: kept
+
+### PRE_CLEANUP_VERIFY — 2026-08-24 13:29:17
+- status: passed
+- main_sha: dfd7c7fa671e96f612f6243ebd600e3a56747f30
+- local_only_fingerprint: 30b6157be51c92d561ea628e742b8cfef762e0c6b02342762c7ab6d0bd3d0249
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 13:29:17
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-114159-330b/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 30b6157be51c92d561ea628e742b8cfef762e0c6b02342762c7ab6d0bd3d0249
+
+### CLEANUP — 2026-08-24 13:29:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 13:29:20
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 8fc4b60a70bf40a6634f512411663258e1a85f78
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 13:29:22
+- status: passed
+- main_sha: dfd7c7fa671e96f612f6243ebd600e3a56747f30
+- local_only_fingerprint: 30b6157be51c92d561ea628e742b8cfef762e0c6b02342762c7ab6d0bd3d0249
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260824-114159-330b -->
+
+## Task 20260824-150620-5f5c — Исправить отмену ложного keep при cleanup
+<!-- TASK:20260824-150620-5f5c -->
+- Task ID: `20260824-150620-5f5c`
+- Title: Исправить отмену ложного keep при cleanup
+- Branch: `codex/20260824-150620-5f5c-ispravit-otmenu-lozhnogo-keep-pri-cleanup`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-150620-5f5c/gantt-bb-ispravit-otmenu-lozhnogo-keep-pri-cleanup`
+- Created At: 2026-08-24 15:06:20
+- Base Ref: `origin/main`
+- Start SHA: `dfd7c7fa671e96f612f6243ebd600e3a56747f30`
+
+### START — 2026-08-24 15:06:20
+- task_id: 20260824-150620-5f5c
+- title: Исправить отмену ложного keep при cleanup
+- branch: codex/20260824-150620-5f5c-ispravit-otmenu-lozhnogo-keep-pri-cleanup
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-150620-5f5c/gantt-bb-ispravit-otmenu-lozhnogo-keep-pri-cleanup
+- base_ref: origin/main
+- start_sha: dfd7c7fa671e96f612f6243ebd600e3a56747f30
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Исправить отмену ложного keep при cleanup Задача пользователя: Исправить конвейер GanttBB: добавить reposi...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-24 15:14:05
+- status: applied
+- reasons: -
+- summary: Разделение противоречия: finish только публикует, отдельный exact task:cleanup повторно проверяет условия и append-only переоткрывает kept после нового явного решения владельца.
+
+### TRIZ_TRIGGER — 2026-08-24 15:15:16
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, Docs/triz-usage-log.md, package.json, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, .memory-bank/eval-specs/worktree-cleanup-owner-choice.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","отмену","ложного","cleanup","qaplaybook","agents","trizusagelog","package","worktreefinishcoreintegrationtest","worktreefinishcore","worktreefinishcoretest","evalspecs","worktreecleanupownerchoice"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 15:15:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 15:15:19
+- qa_status: PASS
+- commit_sha: 47b2251c8e35b626327b4342a4926a7f7dd93202
+- commit_message: Ver. 6.78 fix: fix task implementation issues | билд прошел
+- changed_files: .memory-bank/eval-specs/worktree-cleanup-owner-choice.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md, package.json, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 15:15:21
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-150620-5f5c-ispravit-otmenu-lozhnogo-keep-pri-cleanup
+- merge_commit_sha: 33115efee6ece496f31aad099ce8cd9605112735
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-150620-5f5c -->

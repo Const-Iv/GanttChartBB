@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 15:14:05 — TRIZ_APPLIED
+- Task ID: 20260824-150620-5f5c
+- Branch: codex/20260824-150620-5f5c-ispravit-otmenu-lozhnogo-keep-pri-cleanup
+- Title: Исправить отмену ложного keep при cleanup
+- Status: applied
+- Reasons: -
+- Summary: Разделение противоречия: finish только публикует, отдельный exact task:cleanup повторно проверяет условия и append-only переоткрывает kept после нового явного решения владельца.
+- Details: {"applied_at":"2026-08-24 15:14:05"}
+
+## 2026-08-24 15:15:16 — TRIZ_TRIGGER
+- Task ID: 20260824-150620-5f5c
+- Branch: codex/20260824-150620-5f5c-ispravit-otmenu-lozhnogo-keep-pri-cleanup
+- Title: Исправить отмену ложного keep при cleanup
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","отмену","ложного","cleanup","qaplaybook","agents","trizusagelog","package","worktreefinishcoreintegrationtest","worktreefinishcore","worktreefinishcoretest","evalspecs","worktreecleanupownerchoice"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-24 12:01:36 — TRIZ_TRIGGER
 - Task ID: 20260824-114159-330b
 - Branch: codex/20260824-114159-330b-lokalnyy-deploy-skill-bez-github-actions
