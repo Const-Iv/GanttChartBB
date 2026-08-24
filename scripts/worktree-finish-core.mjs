@@ -1053,6 +1053,140 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
   }
 };
 
+const isFailedPostCleanupVerificationRetryCandidate = (state) =>
+  state?.cleanupStatus === "failed" &&
+  state?.postCleanupVerificationStatus === "failed" &&
+  state?.pendingCleanupDecision === false &&
+  state?.localOnlyInventoryStatus === "passed";
+
+const prepareFailedPostCleanupVerificationRetry = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  successorCommit,
+  preserveLocalOnly,
+}) => {
+  if (!isFailedPostCleanupVerificationRetryCandidate(state)) {
+    throw new Error("Post-cleanup verification retry requires an exact failed post-cleanup state.");
+  }
+  if (preserveLocalOnly.length > 0) {
+    throw new Error("Post-cleanup verification retry cannot change --preserve-local-only after removal.");
+  }
+
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`Post-cleanup verification retry must run from canonical main: ${controlRoot}`);
+  }
+  if (getWorkingTreeStatus(controlRoot).trim()) {
+    throw new Error("Post-cleanup verification retry requires a clean canonical main worktree.");
+  }
+
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const mainSha = getHeadSha(controlRoot);
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
+  const requestedSuccessorSha = runCommand("git", ["rev-parse", `${successorCommit}^{commit}`], {
+    cwd: controlRoot,
+  }).stdout.trim();
+  if (mainSha !== originMainSha || requestedSuccessorSha !== mainSha) {
+    throw new Error("Post-cleanup verification retry requires --successor-commit == main == origin/main.");
+  }
+  if (!state.successorCommitSha) {
+    throw new Error("Post-cleanup verification retry requires the recorded successor commit.");
+  }
+  const recordedSuccessorIsAncestor = runCommand(
+    "git",
+    ["merge-base", "--is-ancestor", state.successorCommitSha, mainSha],
+    { cwd: controlRoot, allowFailure: true },
+  ).status === 0;
+  if (!recordedSuccessorIsAncestor) {
+    throw new Error("Recorded successor is not an ancestor of current canonical main.");
+  }
+
+  const branchStillExists = runCommand("git", ["show-ref", "--verify", `refs/heads/${state.branch}`], {
+    cwd: controlRoot,
+    allowFailure: true,
+  }).status === 0;
+  const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
+    worktreePath: state.worktreePath,
+    taskId: state.taskId,
+  });
+  if (
+    fs.existsSync(state.worktreePath) ||
+    isWorktreeRegistered({ controlRoot, worktreePath: state.worktreePath }) ||
+    branchStillExists ||
+    (isManagedContainer && fs.existsSync(containerPath))
+  ) {
+    throw new Error("Post-cleanup verification retry requires completed exact local removal.");
+  }
+
+  const expectedInventoryPath = path.join(
+    commonDir,
+    "codex-task-pipeline",
+    "artifacts",
+    state.taskId,
+    "successor-cleanup-local-only-inventory.json",
+  );
+  if (!state.localOnlyInventoryPath || path.resolve(state.localOnlyInventoryPath) !== path.resolve(expectedInventoryPath)) {
+    throw new Error("Post-cleanup verification retry requires the exact sealed inventory path.");
+  }
+  if (!fs.existsSync(expectedInventoryPath)) {
+    throw new Error(`Post-cleanup verification inventory is missing: ${expectedInventoryPath}`);
+  }
+  const inventory = JSON.parse(fs.readFileSync(expectedInventoryPath, "utf8"));
+  if (
+    inventory.status !== "passed" ||
+    inventory.taskId !== state.taskId ||
+    path.resolve(inventory.worktreePath) !== path.resolve(state.worktreePath) ||
+    inventory.fingerprint !== state.localOnlyInventoryFingerprint
+  ) {
+    throw new Error("Post-cleanup verification inventory does not match the failed task state.");
+  }
+  const backupFailures = verifyPreservedLocalOnlyInventory(inventory);
+  if (backupFailures.length > 0) {
+    throw new Error(`Preserved local-only verification failed: ${backupFailures.join("; ")}`);
+  }
+
+  const remoteBranch = runCommand(
+    "git",
+    ["ls-remote", "--heads", "origin", `refs/heads/${state.branch}`],
+    { cwd: controlRoot },
+  ).stdout.trim();
+  const remoteBranchSha = remoteBranch.split(/\s+/)[0] ?? "";
+  if (remoteBranchSha !== state.commitSha) {
+    throw new Error("Post-cleanup verification retry requires the preserved exact remote task branch.");
+  }
+
+  const retriedAt = toIsoDateTime(new Date());
+  state.postCleanupVerificationRetryAt = retriedAt;
+  state.postCleanupVerificationRetryMainSha = mainSha;
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "POST_CLEANUP_VERIFY_RETRY",
+    eventTimestamp: retriedAt,
+    fields: {
+      previous_successor_commit: state.successorCommitSha,
+      main_sha: mainSha,
+      local_only_fingerprint: inventory.fingerprint,
+      remote_branch_sha: remoteBranchSha,
+    },
+  });
+  return {
+    controlRoot,
+    mainSha,
+    inventory,
+    verificationMode: state.equivalenceMode ?? state.supersessionMode ?? "explicit_successor_ancestry_and_acceptance",
+  };
+};
+
 const readFinishProfile = (repoRoot) => {
   const profilePath = path.join(repoRoot, ".memory-bank", "finish-profile.json");
   if (!fs.existsSync(profilePath)) {
@@ -1300,7 +1434,8 @@ const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
   if (!state.commitSha || state.mainPublishStatus !== "done") {
     throw new Error("task:cleanup requires an already published task.");
   }
-  if (!state.pendingCleanupDecision && state.cleanupStatus !== "kept") {
+  const failedPostCleanupRetry = isFailedPostCleanupVerificationRetryCandidate(state);
+  if (!state.pendingCleanupDecision && state.cleanupStatus !== "kept" && !failedPostCleanupRetry) {
     throw new Error(
       `task:cleanup cannot resume cleanupStatus=${state.cleanupStatus ?? "missing"}; expected pending or kept.`,
     );
@@ -1312,6 +1447,24 @@ const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
       "2. Оставить",
       `Resume: npm run task:cleanup -- --task-id ${state.taskId} --cleanup 1|2`,
     ].join("\n"));
+    return;
+  }
+  if (failedPostCleanupRetry) {
+    if (args.cleanup !== "yes" || !args.successorCommit) {
+      throw new Error(
+        "Failed post-cleanup verification retry requires --cleanup 1 and exact --successor-commit.",
+      );
+    }
+    const retryEvidence = prepareFailedPostCleanupVerificationRetry({
+      repoRoot,
+      commonDir,
+      state,
+      statePath,
+      successorCommit: args.successorCommit,
+      preserveLocalOnly: args.preserveLocalOnly,
+    });
+    finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: retryEvidence });
+    console.log("[worktree-finish-core] POST_CLEANUP_VERIFY retry completed.");
     return;
   }
   if (args.cleanup === "no" && state.cleanupStatus === "kept") {
@@ -3936,6 +4089,7 @@ export {
   parseArgs,
   pullMainWithTaskHistoryNormalization,
   readFinishProfile,
+  isFailedPostCleanupVerificationRetryCandidate,
   reopenKeptCleanupDecision,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,

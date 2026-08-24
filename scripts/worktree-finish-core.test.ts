@@ -12,6 +12,7 @@ import {
   ensureStateDefaults,
   formatCommandFailureDetails,
   forecastMergeConflicts,
+  isFailedPostCleanupVerificationRetryCandidate,
   normalizePreviewStateForFinish,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
@@ -402,6 +403,29 @@ describe("worktree-finish-core helpers", () => {
     expect(saved.pendingCleanupDecision).toBe(true);
     expect(saved.cleanupReopenedAt).toBeTruthy();
     expect(reopenKeptCleanupDecision({ repoRoot, state, statePath })).toBe(false);
+  });
+
+  it("retries only an exact failed post-cleanup verification state", () => {
+    const retryable = {
+      cleanupStatus: "failed",
+      postCleanupVerificationStatus: "failed",
+      pendingCleanupDecision: false,
+      localOnlyInventoryStatus: "passed",
+    };
+    expect(isFailedPostCleanupVerificationRetryCandidate(retryable)).toBe(true);
+    expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, pendingCleanupDecision: true })).toBe(false);
+    expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, cleanupStatus: "passed" })).toBe(false);
+    expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, postCleanupVerificationStatus: null })).toBe(false);
+    expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, localOnlyInventoryStatus: "failed" })).toBe(false);
+  });
+
+  it("routes failed post-cleanup retry before any removal call", () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), "scripts", "worktree-finish-core.mjs"), "utf8");
+    const start = source.indexOf("const runCleanupOnly =");
+    const end = source.indexOf("const getWorkingTreeStatus =", start);
+    const section = source.slice(start, end);
+    expect(section.indexOf("if (failedPostCleanupRetry)")).toBeGreaterThanOrEqual(0);
+    expect(section.indexOf("if (failedPostCleanupRetry)")).toBeLessThan(section.indexOf("performCleanup({"));
   });
 
   it("resolves a single pending cleanup state from main", () => {
