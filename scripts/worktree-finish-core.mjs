@@ -127,6 +127,7 @@ const parseArgs = (argv) => {
     successorCommit: null,
     successorLineage: null,
     composedMerge: null,
+    cleanupOnly: false,
     continuePublished: false,
     resolveConflicts: null,
     preserveLocalOnly: [],
@@ -173,6 +174,10 @@ const parseArgs = (argv) => {
     if (arg === "--composed-merge") {
       parsed.composedMerge = argv[i + 1] ?? null;
       i += 1;
+      continue;
+    }
+    if (arg === "--cleanup-only") {
+      parsed.cleanupOnly = true;
       continue;
     }
     if (arg === "--continue-published") {
@@ -240,6 +245,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --resolve-conflicts resume");
   console.log("  node scripts/worktree-finish-core.mjs --continue-published");
+  console.log("  node scripts/worktree-finish-core.mjs --cleanup-only --task-id <id> --cleanup 1|2");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes --branch codex/<task-branch>");
@@ -375,6 +381,7 @@ const resolveMainResumeCandidates = ({ commonDir, mode }) => {
  *   cleanupDecision?: string | null,
  *   publishMain?: string | null,
  *   composedMerge?: string | null,
+ *   cleanupOnly?: boolean,
  * }} input
  */
 const resolveFinishTaskState = ({
@@ -385,8 +392,9 @@ const resolveFinishTaskState = ({
   cleanupDecision = null,
   publishMain = null,
   composedMerge = null,
+  cleanupOnly = false,
 }) => {
-  const resumeMode = cleanupDecision
+  const resumeMode = cleanupDecision || cleanupOnly
     ? "cleanup"
     : (publishMain === "retry" ? "publish" : (composedMerge ? "composed-proof" : null));
   const normalizedRequestedBranch = typeof requestedBranch === "string" ? requestedBranch.trim() : "";
@@ -1246,6 +1254,95 @@ const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
     saveState(statePath, state);
     throw error;
   }
+};
+
+const reopenKeptCleanupDecision = ({ repoRoot, state, statePath }) => {
+  if (state.cleanupStatus !== "kept" || state.pendingCleanupDecision) {
+    return false;
+  }
+
+  const reopenedAt = toIsoDateTime(new Date());
+  state.cleanupStatus = "pending";
+  state.pendingCleanupDecision = true;
+  state.cleanupReopenedAt = reopenedAt;
+  saveState(statePath, state);
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "CLEANUP_REOPEN",
+    eventTimestamp: reopenedAt,
+    fields: {
+      previous_cleanup_status: "kept",
+      cleanup_status: "pending",
+      source: "explicit_owner_cleanup",
+    },
+  });
+  return true;
+};
+
+const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (!args.taskId || args.taskId !== state.taskId) {
+    throw new Error("task:cleanup requires the exact --task-id.");
+  }
+  if (fs.realpathSync(repoRoot) !== fs.realpathSync(controlRoot)) {
+    throw new Error(`task:cleanup must be invoked from canonical main: ${controlRoot}`);
+  }
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`task:cleanup must run from canonical main: ${controlRoot}`);
+  }
+  if (!state.commitSha || state.mainPublishStatus !== "done") {
+    throw new Error("task:cleanup requires an already published task.");
+  }
+  if (!state.pendingCleanupDecision && state.cleanupStatus !== "kept") {
+    throw new Error(
+      `task:cleanup cannot resume cleanupStatus=${state.cleanupStatus ?? "missing"}; expected pending or kept.`,
+    );
+  }
+  if (!args.cleanup) {
+    console.log([
+      `Cleanup candidate verified for task ${state.taskId}.`,
+      "1. Удалить",
+      "2. Оставить",
+      `Resume: npm run task:cleanup -- --task-id ${state.taskId} --cleanup 1|2`,
+    ].join("\n"));
+    return;
+  }
+  if (args.cleanup === "no" && state.cleanupStatus === "kept") {
+    console.log(`[worktree-finish-core] Task ${state.taskId} is already kept.`);
+    return;
+  }
+  if (args.cleanup === "yes") {
+    reopenKeptCleanupDecision({ repoRoot: controlRoot, state, statePath });
+  }
+
+  const successorEvidence = args.successorCommit
+    ? prepareSuccessorCleanup({
+        repoRoot,
+        commonDir,
+        state,
+        statePath,
+        successorCommit: args.successorCommit,
+        preserveLocalOnly: args.preserveLocalOnly,
+      })
+    : null;
+  const standardCleanupEvidence = !successorEvidence && args.cleanup === "yes"
+    ? prepareStandardCleanup({ repoRoot, commonDir, state, statePath })
+    : null;
+  performCleanup({ repoRoot, state, statePath, cleanupDecision: args.cleanup });
+  if (successorEvidence && args.cleanup === "yes") {
+    finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: successorEvidence });
+  }
+  if (standardCleanupEvidence) {
+    finalizeStandardCleanup({ commonDir, state, statePath, evidence: standardCleanupEvidence });
+  }
+  console.log("[worktree-finish-core] CLEANUP completed.");
 };
 
 const getWorkingTreeStatus = (repoRoot) => {
@@ -3517,6 +3614,16 @@ const run = () => {
     throw new Error(`Неподдерживаемое значение --resolve-conflicts: ${args.resolveConflicts}. Ожидается resume.`);
   }
   args.cleanup = validateSuccessorCleanupArgs(args);
+  if (args.cleanupOnly && (
+    args.decision ||
+    args.publishMain ||
+    args.resolveConflicts ||
+    args.continuePublished ||
+    args.composedMerge ||
+    args.successorLineage
+  )) {
+    throw new Error("task:cleanup does not accept QA, publication, continuation, or proof-preparation flags.");
+  }
   void args.preview;
   void args.previewMode;
 
@@ -3531,12 +3638,18 @@ const run = () => {
     cleanupDecision: args.cleanup,
     publishMain: args.publishMain,
     composedMerge: args.composedMerge,
+    cleanupOnly: args.cleanupOnly,
   });
   const { statePath } = resolvedTask;
   const state = args.successorLineage ? loadState(statePath) : resolvedTask.state;
   if (!state) {
     console.error(`[worktree-finish-core] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
+  }
+  if (args.cleanupOnly) {
+    ensureStateDefaults(state);
+    runCleanupOnly({ repoRoot, commonDir, state, statePath, args });
+    return;
   }
   if (args.composedMerge) {
     ensureStateDefaults(state);
@@ -3823,6 +3936,7 @@ export {
   parseArgs,
   pullMainWithTaskHistoryNormalization,
   readFinishProfile,
+  reopenKeptCleanupDecision,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
   resumeTaskConflictResolution,

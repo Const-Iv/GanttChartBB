@@ -422,7 +422,7 @@ describe("worktree-finish-core main normalization integration", () => {
     expect(runCommand(localRepo, "git", ["status", "--porcelain"])).toBe("");
   }, 15_000);
 
-  it("runs standard cleanup with finish-profile backup and post-removal proof", () => {
+  it("reopens a kept task and runs cleanup with finish-profile backup and post-removal proof", () => {
     const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-standard-cleanup-"));
     tempRoots.push(sandboxRoot);
     const bareRepo = path.join(sandboxRoot, "origin.git");
@@ -528,8 +528,8 @@ describe("worktree-finish-core main normalization integration", () => {
       mainMergeStatus: "done",
       mainPublishStatus: "done",
       mainPublishCommitSha: publishedMainSha,
-      pendingCleanupDecision: true,
-      cleanupStatus: "pending",
+      pendingCleanupDecision: false,
+      cleanupStatus: "kept",
     }, null, 2));
 
     fs.mkdirSync(stubBin, { recursive: true });
@@ -538,8 +538,15 @@ describe("worktree-finish-core main normalization integration", () => {
       `#!/bin/sh\necho '{"status":"passed","runtimeSourcePaths":["${localRepo}"],"blocked":[]}'\nexit 0\n`,
       { mode: 0o755 },
     );
-    const result = spawnSync(process.execPath, [finishScript, "--cleanup", "yes"], {
-      cwd: taskWorktree,
+    const result = spawnSync(process.execPath, [
+      finishScript,
+      "--cleanup-only",
+      "--task-id",
+      taskId,
+      "--cleanup",
+      "yes",
+    ], {
+      cwd: localRepo,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ""}` },
@@ -557,6 +564,7 @@ describe("worktree-finish-core main normalization integration", () => {
       "gantt-bb.sqlite",
     );
     expect(state.cleanupStatus).toBe("passed");
+    expect(state.cleanupReopenedAt).toBeTruthy();
     expect(state.localOnlyPreRemovalVerificationStatus).toBe("passed");
     expect(fs.readFileSync(backupPath, "utf8")).toBe("task-local-db");
     expect(fs.existsSync(state.localOnlyInventoryPath)).toBe(true);
