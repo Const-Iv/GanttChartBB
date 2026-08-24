@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-24 16:01:00 — TRIZ_TRIGGER
+- Task ID: 20260824-155744-0598
+- Branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- Title: Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["устранить","конфликт","клавиатуры","doctor","smoke","components","timedoctortargetcandidatepicker"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"конфликт"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"устранить"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликт"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"конфликт"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"конфликт"}]}}
+
+## 2026-08-24 16:02:04 — TRIZ_TRIGGER
+- Task ID: 20260824-155744-0598
+- Branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- Title: Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #2
+- Details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["устранить","конфликт","клавиатуры","doctor","smoke","trizusagelog","components","timedoctortargetcandidatepicker"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"конфликт"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"устранить"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликт"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"конфликт"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"конфликт"}]}}
+
+## 2026-08-24 16:03:43 — TRIZ_APPLIED
+- Task ID: 20260824-155744-0598
+- Branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- Title: Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+- Status: applied
+- Reasons: historical_recurrence, qa_repeat_stage
+- Summary: Разделили алгоритмический инвариант и wall-clock: project-wide fuzzy regression проверяется линейным бюджетом чтений task.name, независимым от параллельной нагрузки; UI mouse/keyboard seam исправлен onMouseMove.
+- Details: {"applied_at":"2026-08-24 16:03:43"}
+
+## 2026-08-24 16:04:43 — TRIZ_TRIGGER
+- Task ID: 20260824-155744-0598
+- Branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- Title: Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from qa chunk attempt #3
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["устранить","конфликт","клавиатуры","doctor","smoke","trizusagelog","components","timedoctortargetcandidatepicker","import","timedoctorimportplannertest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"конфликт"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"устранить"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликт"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"конфликт"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"конфликт"}]}}
+
 ## 2026-08-24 15:45:15 — TRIZ_TRIGGER
 - Task ID: 20260824-153852-0b25
 - Branch: codex/20260824-153852-0b25-ispravit-time-doctor-smoke-blocker-cleanup

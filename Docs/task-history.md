@@ -36783,4 +36783,109 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 15:46:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a2b09e3fa3d88133ff066c9b47b4650977af4418
+- autocommit_applied: true
+- autocommit_sha: a2b09e3fa3d88133ff066c9b47b4650977af4418
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260824-153852-0b25 -->
+
+## Task 20260824-155744-0598 — Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+<!-- TASK:20260824-155744-0598 -->
+- Task ID: `20260824-155744-0598`
+- Title: Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+- Branch: `codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260824-155744-0598/gantt-bb-ustranit-konflikt-myshi-i-klaviatury-v-time-doct`
+- Created At: 2026-08-24 15:57:45
+- Base Ref: `origin/main`
+- Start SHA: `a2b09e3fa3d88133ff066c9b47b4650977af4418`
+
+### START — 2026-08-24 15:57:45
+- task_id: 20260824-155744-0598
+- title: Устранить конфликт мыши и клавиатуры в Time Doctor smoke
+- branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260824-155744-0598/gantt-bb-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- base_ref: origin/main
+- start_sha: a2b09e3fa3d88133ff066c9b47b4650977af4418
+- seed_message_preview: Исправить повторный QA blocker cleanup: неподвижный курсор мыши не должен перезаписывать клавиатурный выбор кандидата Time Doctor при scrollIntoView. Перенести проверенное изменени...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-24 16:01:00
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/_components/TimeDoctorTargetCandidatePicker.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["устранить","конфликт","клавиатуры","doctor","smoke","components","timedoctortargetcandidatepicker"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"конфликт"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"устранить"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликт"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"конфликт"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"конфликт"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-24 16:01:00
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: 7ae890121a4b48c5
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### TRIZ_TRIGGER — 2026-08-24 16:02:04
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, src/app/_components/TimeDoctorTargetCandidatePicker.tsx
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["устранить","конфликт","клавиатуры","doctor","smoke","trizusagelog","components","timedoctortargetcandidatepicker"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"конфликт"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"устранить"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликт"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"конфликт"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"конфликт"}]}}
+
+### QA_ATTEMPT #2 — 2026-08-24 16:02:04
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: fde890234b9e393b
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-08-24 16:03:43
+- status: applied
+- reasons: historical_recurrence, qa_repeat_stage
+- summary: Разделили алгоритмический инвариант и wall-clock: project-wide fuzzy regression проверяется линейным бюджетом чтений task.name, независимым от параллельной нагрузки; UI mouse/keyboard seam исправлен onMouseMove.
+
+### TRIZ_TRIGGER — 2026-08-24 16:04:43
+- status: applied
+- reasons: cross_module_conflict
+- changed_files: Docs/triz-usage-log.md, src/app/_components/TimeDoctorTargetCandidatePicker.tsx, src/lib/import/timeDoctorImportPlanner.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["устранить","конфликт","клавиатуры","doctor","smoke","trizusagelog","components","timedoctortargetcandidatepicker","import","timedoctorimportplannertest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"конфликт"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"устранить"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликт"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"конфликт"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"конфликт"}]}}
+
+### QA_ATTEMPT #3 — 2026-08-24 16:04:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-24 16:04:46
+- qa_status: PASS
+- commit_sha: 08921a505899ccac5b0fb578fde719fd8290370b
+- commit_message: Ver. 6.82 docs: time doctor smoke | билд прошел
+- changed_files: src/app/_components/TimeDoctorTargetCandidatePicker.tsx, src/lib/import/timeDoctorImportPlanner.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-24 16:05:23
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260824-155744-0598-ustranit-konflikt-myshi-i-klaviatury-v-time-doct
+- merge_commit_sha: e8fc04477c026a02b572c2b8585ba915ae349701
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260824-155744-0598 -->
