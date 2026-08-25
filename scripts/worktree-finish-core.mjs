@@ -38,6 +38,7 @@ import {
 } from "./triz-trigger.mjs";
 import {
   assertMainOperationalAutoCommitDiff,
+  assertOperationalArtifactIntegrity,
   assertPostCommitReconciliationClean,
   captureOperationalDocs,
   ensureOperationalDocsStateDefaults,
@@ -46,6 +47,7 @@ import {
   markOperationalArtifactsSynced,
   reconcilePostCommitOperationalResidue,
   reopenPublishedRecoveryState,
+  SHARED_OPERATIONAL_DOC_PATHS,
   shouldContinuePublishedRecovery,
   syncOperationalDocs,
 } from "./worktree-operational-docs.mjs";
@@ -72,6 +74,7 @@ import {
   verifyPreservedLocalOnlyInventory,
 } from "./worktree-local-only-inventory.mjs";
 import {
+  assertNoForbiddenGeneratedPaths,
   assertNoForbiddenGeneratedChanges,
   computeWorktreeSnapshotDigest,
 } from "./worktree-snapshot.mjs";
@@ -93,6 +96,10 @@ const QA_FAILURE_CLASS = {
   RETRYABLE_FLAKE: "retryable_flake",
   TASK_REGRESSION: "task_regression",
 };
+const ALLOWED_ADOPTION_NORMALIZED_PATHS = new Set([
+  ...SHARED_OPERATIONAL_DOC_PATHS,
+  "tsconfig.json",
+]);
 const RETRYABLE_FLAKE_PATTERNS = [
   /timed?\s*out/i,
   /timeout/i,
@@ -2403,10 +2410,34 @@ const getCommitChangedFiles = (repoRoot, sha) => {
     .filter((line) => line.length > 0);
 };
 
+const getCommitRangeChangedFiles = (repoRoot, fromSha, toSha) => {
+  if (fromSha === toSha) return [];
+  return runCommand("git", ["diff", "--name-only", "-z", `${fromSha}..${toSha}`], {
+    cwd: repoRoot,
+  }).stdout
+    .split("\0")
+    .filter(Boolean);
+};
+
+const getCommitRangeHistoryFiles = (repoRoot, fromSha, toSha) => {
+  if (fromSha.toLowerCase() === toSha.toLowerCase()) return [];
+  const commits = runCommand("git", ["rev-list", "--reverse", `${fromSha}..${toSha}`], {
+    cwd: repoRoot,
+  }).stdout
+    .split("\n")
+    .filter(Boolean);
+  return [...new Set(commits.flatMap((commitSha) => runCommand(
+    "git",
+    ["diff-tree", "-m", "--root", "--no-commit-id", "--name-only", "-r", "-z", commitSha],
+    { cwd: repoRoot },
+  ).stdout.split("\0").filter(Boolean)))];
+};
+
 const resetFailedPublishForNewHead = ({ state, headSha, commitMessage }) => {
   const previousCommitSha = state.commitSha;
   state.commitSha = headSha;
   state.commitMessage = commitMessage;
+  state.commitSource = "existing_retry_head";
   state.pushStatus = "ok";
   state.pendingCleanupDecision = false;
   state.mainMergeStatus = null;
@@ -2461,6 +2492,7 @@ const beginPublishedContinuation = ({ repoRoot, state, statePath, requested }) =
   state.startedSha = headSha;
   state.commitSha = null;
   state.commitMessage = null;
+  state.commitSource = null;
   state.pushStatus = null;
   state.pendingCleanupDecision = false;
   state.cleanupStatus = null;
@@ -2773,30 +2805,212 @@ const maybeAutoCommitMainTrackedChanges = ({
   };
 };
 
+/**
+ * @param {{
+ *   repoRoot: string;
+ *   state: Record<string, any>;
+ *   statePath: string;
+ *   verifiedQaCheckpoint?: { headSha: string; snapshotDigest: string; normalizedFiles?: string[]; preNormalizationChangedFiles?: string[] } | null;
+ * }} params
+ */
+const adoptExistingTaskHead = ({ repoRoot, state, statePath, verifiedQaCheckpoint = null }) => {
+  if (state.commitSha !== null) {
+    throw new Error("Принятие существующего task HEAD заблокировано: commitSha уже записан в task state.");
+  }
+  if (state.qaFinalStatus !== "pass") {
+    throw new Error("Принятие существующего task HEAD заблокировано: task QA не завершен статусом PASS.");
+  }
+  if (getChangedFiles(repoRoot).length > 0) {
+    throw new Error("Принятие существующего task HEAD заблокировано: worktree содержит незакоммиченные изменения.");
+  }
+
+  assertSupportedTaskBranch(state.branch);
+  if (!state.worktreePath || path.resolve(repoRoot) !== path.resolve(state.worktreePath)) {
+    throw new Error("Принятие существующего task HEAD заблокировано: repoRoot не совпадает с exact worktreePath из task state.");
+  }
+
+  const currentBranch = getCurrentBranch(repoRoot);
+  if (currentBranch !== state.branch) {
+    throw new Error(`Принятие существующего task HEAD заблокировано: текущая ветка ${currentBranch}, ожидается ${state.branch}.`);
+  }
+
+  const headSha = getHeadSha(repoRoot);
+  const snapshotDigest = computeWorktreeSnapshotDigest(repoRoot);
+  const currentSnapshotMatchesQa = state.qaLastPassSha === headSha
+    && state.qaLastPassSnapshotDigest === snapshotDigest;
+  const normalizedFiles = verifiedQaCheckpoint?.normalizedFiles;
+  const preNormalizationChangedFiles = verifiedQaCheckpoint?.preNormalizationChangedFiles;
+  const normalizedFileSetMatches = Array.isArray(normalizedFiles)
+    && Array.isArray(preNormalizationChangedFiles)
+    && JSON.stringify([...new Set(normalizedFiles)].sort())
+      === JSON.stringify([...new Set(preNormalizationChangedFiles)].sort());
+  const hasAllowedNormalizationProof = Array.isArray(normalizedFiles)
+    && normalizedFiles.length > 0
+    && normalizedFileSetMatches
+    && normalizedFiles.every(
+      (filePath) => ALLOWED_ADOPTION_NORMALIZED_PATHS.has(filePath)
+        || isGeneratedDependencyArtifactPath(filePath),
+    );
+  const normalizedSnapshotMatchesQa = verifiedQaCheckpoint?.headSha === headSha
+    && state.qaLastPassSha === headSha
+    && verifiedQaCheckpoint?.snapshotDigest === state.qaLastPassSnapshotDigest
+    && hasAllowedNormalizationProof;
+  if (!currentSnapshotMatchesQa && !normalizedSnapshotMatchesQa) {
+    throw new Error("Принятие существующего task HEAD заблокировано: отсутствует актуальный QA checkpoint для exact HEAD и snapshot.");
+  }
+  if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(String(state.startedSha ?? ""))) {
+    throw new Error("Принятие существующего task HEAD заблокировано: startedSha должен быть immutable full commit SHA.");
+  }
+  const resolvedStartedSha = runCommand("git", ["rev-parse", "--verify", `${state.startedSha}^{commit}`], {
+    cwd: repoRoot,
+    allowFailure: true,
+  });
+  if (resolvedStartedSha.status !== 0 || resolvedStartedSha.stdout.trim().toLowerCase() !== state.startedSha.toLowerCase()) {
+    throw new Error("Принятие существующего task HEAD заблокировано: startedSha не разрешается в exact commit.");
+  }
+
+  const ancestry = runCommand("git", ["merge-base", "--is-ancestor", state.startedSha, headSha], {
+    cwd: repoRoot,
+    allowFailure: true,
+  });
+  if (ancestry.status !== 0) {
+    throw new Error(`Принятие существующего task HEAD заблокировано: HEAD ${headSha} не является потомком startedSha ${state.startedSha}.`);
+  }
+
+  const advancedHead = headSha.toLowerCase() !== state.startedSha.toLowerCase();
+  const committedFiles = getCommitRangeChangedFiles(repoRoot, state.startedSha, headSha);
+  const commitHistoryFiles = getCommitRangeHistoryFiles(repoRoot, state.startedSha, headSha);
+  if (advancedHead && committedFiles.length === 0) {
+    throw new Error("Принятие существующего task HEAD заблокировано: startedSha..HEAD не содержит итоговых изменений; empty/net-zero commit range запрещён.");
+  }
+  if (!advancedHead && !hasPendingOperationalArtifacts(state)) {
+    return false;
+  }
+  assertNoForbiddenGeneratedPaths(commitHistoryFiles);
+  assertOperationalArtifactIntegrity({
+    commonDir: resolveGitCommonDir(repoRoot),
+    state,
+  });
+
+  const commitMessage = runCommand("git", ["log", "-1", "--format=%B", headSha], {
+    cwd: repoRoot,
+  }).stdout.trim();
+  const commitCount = Number.parseInt(runCommand("git", ["rev-list", "--count", `${state.startedSha}..${headSha}`], {
+    cwd: repoRoot,
+  }).stdout.trim(), 10);
+
+  if (
+    getCurrentBranch(repoRoot) !== state.branch
+    || getHeadSha(repoRoot) !== headSha
+    || computeWorktreeSnapshotDigest(repoRoot) !== snapshotDigest
+  ) {
+    throw new Error("Принятие существующего task HEAD заблокировано: branch, HEAD или snapshot изменились перед push.");
+  }
+
+  runCommand("git", ["push", "origin", `${headSha}:refs/heads/${state.branch}`], { cwd: repoRoot, stdio: "inherit" });
+  const remoteBranch = runCommand("git", ["ls-remote", "--heads", "origin", `refs/heads/${state.branch}`], {
+    cwd: repoRoot,
+  }).stdout.trim();
+  const remoteBranchSha = remoteBranch.split(/\s+/)[0] ?? "";
+  if (remoteBranchSha !== headSha) {
+    throw new Error("Принятие существующего task HEAD заблокировано: remote read-back не совпадает с exact проверенным SHA.");
+  }
+  runCommand("git", ["fetch", "--no-tags", "origin", `refs/heads/${state.branch}:refs/remotes/origin/${state.branch}`], {
+    cwd: repoRoot,
+  });
+  const fetchedRemoteSha = runCommand("git", ["rev-parse", `refs/remotes/origin/${state.branch}`], {
+    cwd: repoRoot,
+  }).stdout.trim();
+  if (fetchedRemoteSha !== headSha) {
+    throw new Error("Принятие существующего task HEAD заблокировано: remote branch изменился после первого read-back.");
+  }
+  runCommand("git", ["branch", "--set-upstream-to", `origin/${state.branch}`, state.branch], { cwd: repoRoot });
+  assertOperationalArtifactIntegrity({
+    commonDir: resolveGitCommonDir(repoRoot),
+    state,
+  });
+
+  if (
+    getCurrentBranch(repoRoot) !== state.branch
+    || getHeadSha(repoRoot) !== headSha
+    || computeWorktreeSnapshotDigest(repoRoot) !== snapshotDigest
+  ) {
+    throw new Error("Принятие существующего task HEAD заблокировано: branch, HEAD или snapshot изменились после push до записи state.");
+  }
+
+  state.commitSha = headSha;
+  state.commitMessage = commitMessage;
+  state.commitSource = advancedHead ? "existing_task_head" : "existing_artifact_base";
+  state.pushStatus = "ok";
+  state.pendingCleanupDecision = false;
+  saveState(statePath, state);
+
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "COMMIT_PUSH",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      qa_status: state.qaFinalStatus?.toUpperCase() ?? "UNKNOWN",
+      commit_sha: headSha,
+      commit_message: commitMessage,
+      changed_files: committedFiles,
+      commit_range: `${state.startedSha}..${headSha}`,
+      commit_count: commitCount,
+      commit_source: advancedHead ? "existing_task_head" : "existing_artifact_base",
+      push_status: state.pushStatus,
+    },
+  });
+  console.log(`[worktree-finish-core] Adopted existing task HEAD ${headSha} without creating a commit.`);
+  return true;
+};
+
 const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDescription }) => {
   if (state.qaFinalStatus !== "pass") {
     throw new Error("Коммит задачи заблокирован: task QA не завершен статусом PASS.");
   }
-  captureOperationalDocs({
+  const verifiedQaCheckpoint = {
+    headSha: getHeadSha(repoRoot),
+    snapshotDigest: computeWorktreeSnapshotDigest(repoRoot),
+    preNormalizationChangedFiles: getChangedFiles(repoRoot),
+  };
+  const assertQaSnapshotUnchanged = () => {
+    if (
+      getHeadSha(repoRoot) !== verifiedQaCheckpoint.headSha
+      || computeWorktreeSnapshotDigest(repoRoot) !== verifiedQaCheckpoint.snapshotDigest
+    ) {
+      throw new Error("Operational capture заблокирован: HEAD или snapshot изменились после QA checkpoint.");
+    }
+  };
+  const operationalCapture = captureOperationalDocs({
     repoRoot,
     commonDir: resolveGitCommonDir(repoRoot),
     state,
     statePath,
+    assertInputSnapshot: assertQaSnapshotUnchanged,
   });
-  restoreGeneratedDependencyArtifacts(repoRoot);
+  const restoredGeneratedDependencyFiles = restoreGeneratedDependencyArtifacts(repoRoot);
+  verifiedQaCheckpoint.normalizedFiles = [
+    ...operationalCapture.normalizedFiles,
+    ...restoredGeneratedDependencyFiles,
+  ];
   assertNoForbiddenGeneratedChanges(repoRoot);
   const changedFiles = getChangedFiles(repoRoot);
-  const allowEmptyCommit = changedFiles.length === 0 && hasPendingOperationalArtifacts(state);
-  if (changedFiles.length === 0 && !allowEmptyCommit) {
+  if (changedFiles.length === 0) {
+    if (adoptExistingTaskHead({ repoRoot, state, statePath, verifiedQaCheckpoint })) {
+      return;
+    }
     throw new Error("Нет изменений для commit. Завершение задачи невозможно.");
   }
 
-  const commitType = forcedType || (allowEmptyCommit
-    ? "docs"
-    : inferCommitType({ title: state.title, changedFiles }));
-  const commitDescription = forcedDescription || (allowEmptyCommit
-    ? "sync operational docs artifacts"
-    : inferCommitDescription({ type: commitType, title: state.title }));
+  const commitType = forcedType || inferCommitType({ title: state.title, changedFiles });
+  const commitDescription = forcedDescription || inferCommitDescription({ type: commitType, title: state.title });
   const version = getNextVersion(repoRoot);
   const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: ${commitDescription} | ${qaResultLabel(state.qaFinalStatus)}`;
 
@@ -2807,12 +3021,10 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
     allowFailure: true,
   });
   if (stagedCheck.status === 0) {
-    if (!allowEmptyCommit) {
-      throw new Error("После git add нет изменений в staged.");
-    }
+    throw new Error("После git add нет изменений в staged.");
   }
 
-  runCommand("git", allowEmptyCommit ? ["commit", "--allow-empty", "-m", commitMessage] : ["commit", "-m", commitMessage], {
+  runCommand("git", ["commit", "-m", commitMessage], {
     cwd: repoRoot,
     stdio: "inherit",
   });
@@ -2823,6 +3035,7 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
 
   state.commitSha = commitSha;
   state.commitMessage = commitMessage;
+  state.commitSource = "conveyor_commit";
   state.pushStatus = "ok";
   state.pendingCleanupDecision = false;
   saveState(statePath, state);
@@ -3180,17 +3393,6 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error("Невозможно выполнить auto-merge в main: отсутствует commitSha задачи.");
   }
 
-  const alreadyMerged = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, "main"], {
-    cwd: controlRoot,
-    allowFailure: true,
-  });
-  if (alreadyMerged.status === 0) {
-    throw new Error(
-      "Task commit уже является предком main, но conveyor не записал точный merge result. " +
-      "Автоматическое SUCCESS_ALREADY запрещено: требуется доказанный conveyor merge или отдельное восстановление.",
-    );
-  }
-
   const localRef = state.branch;
   const localExists = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/heads/${localRef}`], {
     cwd: controlRoot,
@@ -3203,12 +3405,7 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     allowFailure: true,
   });
 
-  let mergeSourceRef = null;
-  if (localExists.status === 0) {
-    mergeSourceRef = localRef;
-  } else if (remoteExists.status === 0) {
-    mergeSourceRef = remoteRef;
-  } else {
+  if (localExists.status !== 0 && remoteExists.status !== 0) {
     const reason = `Не найдена ни локальная ветка ${state.branch}, ни удаленная ${remoteRef} для авто-merge в main.`;
     state.localMainMergeStatus = "fail";
     saveState(statePath, state);
@@ -3222,6 +3419,45 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     });
     throw new Error(reason);
   }
+  const mismatchedRefs = [
+    ...(localExists.status === 0
+      ? [[localRef, runCommand("git", ["rev-parse", localRef], { cwd: controlRoot }).stdout.trim()]]
+      : []),
+    ...(remoteExists.status === 0
+      ? [[remoteRef, runCommand("git", ["rev-parse", remoteRef], { cwd: controlRoot }).stdout.trim()]]
+      : []),
+  ].filter(([, refSha]) => refSha !== state.commitSha);
+  if (mismatchedRefs.length > 0) {
+    throw new Error(
+      `Авто-merge заблокирован: task refs не совпадают с exact commitSha ${state.commitSha}: ` +
+      mismatchedRefs.map(([refName, refSha]) => `${refName}=${refSha}`).join(", "),
+    );
+  }
+
+  const alreadyMerged = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, "main"], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (alreadyMerged.status === 0) {
+    if (
+      state.commitSource === "existing_artifact_base"
+      && state.commitSha.toLowerCase() === state.startedSha.toLowerCase()
+      && hasPendingOperationalArtifacts(state)
+    ) {
+      markLocalMainMergeDone({
+        controlRoot,
+        state,
+        statePath,
+        status: "SUCCESS_ARTIFACT_BASE",
+      });
+      return;
+    }
+    throw new Error(
+      "Task commit уже является предком main, но conveyor не записал точный merge result. " +
+      "Автоматическое SUCCESS_ALREADY запрещено: требуется доказанный conveyor merge или отдельное восстановление.",
+    );
+  }
+  const mergeSourceRef = state.commitSha;
 
   const mergePreflight = forecastMergeConflicts({
     repoRoot: controlRoot,
@@ -4083,10 +4319,12 @@ export {
   formatCommandFailureDetails,
   forecastMergeConflicts,
   beginPublishedContinuation,
+  adoptExistingTaskHead,
   normalizePreviewStateForFinish,
   normalizeLegacyTaskHistoryDirtyState,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
+  performLocalMainMerge,
   pullMainWithTaskHistoryNormalization,
   readFinishProfile,
   isFailedPostCleanupVerificationRetryCandidate,

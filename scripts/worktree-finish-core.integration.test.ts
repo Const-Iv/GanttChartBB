@@ -5,12 +5,16 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  adoptExistingTaskHead,
   beginPublishedContinuation,
+  performLocalMainMerge,
   pullMainWithTaskHistoryNormalization,
   startTaskConflictResolution,
 } from "./worktree-finish-core.mjs";
+import { computeWorktreeSnapshotDigest } from "./worktree-snapshot.mjs";
 import { TASK_HISTORY_PATH } from "./worktree-task-utils.mjs";
 import {
+  captureOperationalDocs,
   markOperationalArtifactsSynced,
   resolveOperationalArtifactPaths,
   shouldContinuePublishedRecovery,
@@ -40,6 +44,445 @@ afterEach(() => {
 });
 
 describe("worktree-finish-core main normalization integration", () => {
+  const createAdoptionFixture = ({ withTaskCommit = true } = {}) => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-adopt-head-"));
+    tempRoots.push(sandboxRoot);
+    const bareRepo = path.join(sandboxRoot, "origin.git");
+    const localRepo = path.join(sandboxRoot, "local");
+    const taskWorktree = path.join(sandboxRoot, "task");
+    const branch = "codex/adopt-existing-head";
+
+    runCommand(sandboxRoot, "git", ["init", "--bare", bareRepo]);
+    runCommand(sandboxRoot, "git", ["clone", bareRepo, localRepo]);
+    runCommand(localRepo, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(localRepo, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(localRepo, "git", ["checkout", "-b", "main"]);
+    fs.mkdirSync(path.join(localRepo, "Docs"), { recursive: true });
+    fs.writeFileSync(path.join(localRepo, "README.md"), "base\n", "utf8");
+    fs.writeFileSync(path.join(localRepo, "Docs", "qa-implementation-log.md"), "# QA implementation log\n", "utf8");
+    fs.writeFileSync(path.join(localRepo, "Docs", "triz-usage-log.md"), "# TRIZ Usage Log\n", "utf8");
+    fs.writeFileSync(
+      path.join(localRepo, "CODEX_MEMORY.md"),
+      "# CODEX Project Memory\n\n## Hard Rules\n\n- base\n\n## Learned Rules\n\nEntries:\n\n## Project Notes\n\nEntries:\n",
+      "utf8",
+    );
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "base"]);
+    runCommand(localRepo, "git", ["push", "-u", "origin", "main"]);
+    const startedSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    runCommand(localRepo, "git", ["worktree", "add", "-b", branch, taskWorktree, "main"]);
+
+    if (withTaskCommit) {
+      fs.writeFileSync(path.join(taskWorktree, "feature.txt"), "feature\n", "utf8");
+      runCommand(taskWorktree, "git", ["add", "."]);
+      runCommand(taskWorktree, "git", ["commit", "-m", "existing task commit", "-m", "existing task body"]);
+    }
+
+    const headSha = runCommand(taskWorktree, "git", ["rev-parse", "HEAD"]);
+    const statePath = path.join(sandboxRoot, "state.json");
+    const state: {
+      taskId: string;
+      title: string;
+      branch: string;
+      worktreePath: string;
+      originRepoRoot: string;
+      createdAt: string;
+      baseRef: string;
+      startedSha: string;
+      commitSha: string | null;
+      commitSource?: string | null;
+      commitMessage?: string;
+      localMainMergeStatus?: string;
+      qaFinalStatus: string;
+      qaLastPassSha: string;
+      qaLastPassSnapshotDigest: string;
+      operationalSyncStatus: string;
+      operationalArtifactHashes: Record<string, string>;
+    } = {
+      taskId: "adopt-existing-head",
+      title: "Adopt existing task head",
+      branch,
+      worktreePath: taskWorktree,
+      originRepoRoot: localRepo,
+      createdAt: "2026-08-25 17:00:00",
+      baseRef: "main",
+      startedSha,
+      commitSha: null,
+      qaFinalStatus: "pass",
+      qaLastPassSha: headSha,
+      qaLastPassSnapshotDigest: computeWorktreeSnapshotDigest(taskWorktree),
+      operationalSyncStatus: "none",
+      operationalArtifactHashes: {},
+    };
+    fs.writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
+    const commonDirRaw = runCommand(taskWorktree, "git", ["rev-parse", "--git-common-dir"]);
+    const commonDir = path.isAbsolute(commonDirRaw) ? commonDirRaw : path.resolve(taskWorktree, commonDirRaw);
+    return { bareRepo, branch, commonDir, headSha, localRepo, sandboxRoot, startedSha, state, statePath, taskWorktree };
+  };
+
+  it("adopts and pushes an existing clean task HEAD without creating a commit", () => {
+    const fixture = createAdoptionFixture();
+
+    expect(adoptExistingTaskHead({
+      repoRoot: fixture.taskWorktree,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    })).toBe(true);
+
+    expect(runCommand(fixture.taskWorktree, "git", ["rev-parse", "HEAD"])).toBe(fixture.headSha);
+    expect(runCommand(fixture.taskWorktree, "git", ["rev-list", "--count", `${fixture.startedSha}..HEAD`])).toBe("1");
+    expect(runCommand(fixture.bareRepo, "git", ["rev-parse", `refs/heads/${fixture.branch}`])).toBe(fixture.headSha);
+    expect(runCommand(fixture.taskWorktree, "git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]))
+      .toBe(`origin/${fixture.branch}`);
+    expect(fixture.state.commitSha).toBe(fixture.headSha);
+    expect(fixture.state.commitMessage).toBe("existing task commit\n\nexisting task body");
+    const persistedState = JSON.parse(fs.readFileSync(fixture.statePath, "utf8"));
+    expect(persistedState.commitSha).toBe(fixture.headSha);
+    const historyPath = path.join(fixture.commonDir, "codex-task-pipeline", "history", "events.ndjson");
+    expect(fs.readFileSync(historyPath, "utf8")).toContain('"commit_source":"existing_task_head"');
+  });
+
+  it("binds the existing base HEAD and syncs a real artifact after QA normalization", () => {
+    const fixture = createAdoptionFixture({ withTaskCommit: false });
+    const qaPath = path.join(fixture.taskWorktree, "Docs", "qa-implementation-log.md");
+    fs.appendFileSync(qaPath, "\n## Existing task adoption QA\n\n- PASS\n", "utf8");
+    const verifiedQaCheckpoint = {
+      headSha: fixture.headSha,
+      snapshotDigest: computeWorktreeSnapshotDigest(fixture.taskWorktree),
+      normalizedFiles: [] as string[],
+      preNormalizationChangedFiles: ["Docs/qa-implementation-log.md"],
+    };
+    fixture.state.qaLastPassSnapshotDigest = verifiedQaCheckpoint.snapshotDigest;
+    const capture = captureOperationalDocs({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    });
+    verifiedQaCheckpoint.normalizedFiles = capture.normalizedFiles;
+    expect(capture.hasArtifacts).toBe(true);
+    expect(runCommand(fixture.taskWorktree, "git", ["status", "--porcelain"])).toBe("");
+
+    expect(adoptExistingTaskHead({
+      repoRoot: fixture.taskWorktree,
+      state: fixture.state,
+      statePath: fixture.statePath,
+      verifiedQaCheckpoint,
+    })).toBe(true);
+
+    expect(runCommand(fixture.taskWorktree, "git", ["rev-parse", "HEAD"])).toBe(fixture.startedSha);
+    expect(runCommand(fixture.taskWorktree, "git", ["rev-list", "--count", `${fixture.startedSha}..HEAD`])).toBe("0");
+    expect(fixture.state.commitSha).toBe(fixture.startedSha);
+    performLocalMainMerge({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    });
+    expect(fixture.state.localMainMergeStatus).toBe("done");
+    expect(runCommand(fixture.localRepo, "git", ["rev-parse", "HEAD"])).toBe(fixture.startedSha);
+    const sync = syncOperationalDocs({
+      repoRoot: fixture.localRepo,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    });
+    expect(sync.synced).toBe(true);
+    expect(fs.readFileSync(path.join(fixture.localRepo, "Docs", "qa-implementation-log.md"), "utf8"))
+      .toContain("Existing task adoption QA");
+  });
+
+  it("accepts an unchanged HEAD when startedSha differs only by hexadecimal case", () => {
+    const fixture = createAdoptionFixture({ withTaskCommit: false });
+    fixture.state.startedSha = fixture.startedSha.toUpperCase();
+    const qaPath = path.join(fixture.taskWorktree, "Docs", "qa-implementation-log.md");
+    fs.appendFileSync(qaPath, "\n## Uppercase SHA QA\n\n- PASS\n", "utf8");
+    const verifiedQaCheckpoint = {
+      headSha: fixture.headSha,
+      snapshotDigest: computeWorktreeSnapshotDigest(fixture.taskWorktree),
+      normalizedFiles: [] as string[],
+      preNormalizationChangedFiles: ["Docs/qa-implementation-log.md"],
+    };
+    fixture.state.qaLastPassSnapshotDigest = verifiedQaCheckpoint.snapshotDigest;
+    const capture = captureOperationalDocs({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    });
+    verifiedQaCheckpoint.normalizedFiles = capture.normalizedFiles;
+
+    expect(adoptExistingTaskHead({
+      repoRoot: fixture.taskWorktree,
+      state: fixture.state,
+      statePath: fixture.statePath,
+      verifiedQaCheckpoint,
+    })).toBe(true);
+    performLocalMainMerge({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    });
+    expect(fixture.state.localMainMergeStatus).toBe("done");
+  });
+
+  it("rejects unsafe lineage and dirty worktrees without remote or persisted-state mutation", () => {
+    const lineageFixture = createAdoptionFixture();
+    lineageFixture.state.startedSha = "1111111111111111111111111111111111111111";
+    expect(() => adoptExistingTaskHead({
+      repoRoot: lineageFixture.taskWorktree,
+      state: lineageFixture.state,
+      statePath: lineageFixture.statePath,
+    })).toThrow(/startedSha/);
+    expect(runCommand(lineageFixture.bareRepo, "git", ["for-each-ref", "--format=%(refname)", `refs/heads/${lineageFixture.branch}`])).toBe("");
+    expect(JSON.parse(fs.readFileSync(lineageFixture.statePath, "utf8")).commitSha).toBeNull();
+
+    const dirtyFixture = createAdoptionFixture();
+    fs.writeFileSync(path.join(dirtyFixture.taskWorktree, "untracked.txt"), "dirty\n", "utf8");
+    expect(() => adoptExistingTaskHead({
+      repoRoot: dirtyFixture.taskWorktree,
+      state: dirtyFixture.state,
+      statePath: dirtyFixture.statePath,
+    })).toThrow(/незакоммиченные изменения/);
+    expect(runCommand(dirtyFixture.bareRepo, "git", ["for-each-ref", "--format=%(refname)", `refs/heads/${dirtyFixture.branch}`])).toBe("");
+    expect(JSON.parse(fs.readFileSync(dirtyFixture.statePath, "utf8")).commitSha).toBeNull();
+  });
+
+  it("rejects branch, exact-worktree and stale-QA mismatches before push", () => {
+    const branchFixture = createAdoptionFixture();
+    branchFixture.state.branch = "main";
+    expect(() => adoptExistingTaskHead({
+      repoRoot: branchFixture.taskWorktree,
+      state: branchFixture.state,
+      statePath: branchFixture.statePath,
+    })).toThrow(/codex/);
+    expect(runCommand(branchFixture.bareRepo, "git", ["for-each-ref", "--format=%(refname)", `refs/heads/${branchFixture.branch}`])).toBe("");
+    expect(JSON.parse(fs.readFileSync(branchFixture.statePath, "utf8")).commitSha).toBeNull();
+
+    const pathFixture = createAdoptionFixture();
+    pathFixture.state.worktreePath = pathFixture.localRepo;
+    expect(() => adoptExistingTaskHead({
+      repoRoot: pathFixture.taskWorktree,
+      state: pathFixture.state,
+      statePath: pathFixture.statePath,
+    })).toThrow(/exact worktreePath/);
+    expect(runCommand(pathFixture.bareRepo, "git", ["for-each-ref", "--format=%(refname)", `refs/heads/${pathFixture.branch}`])).toBe("");
+    expect(JSON.parse(fs.readFileSync(pathFixture.statePath, "utf8")).commitSha).toBeNull();
+
+    const staleQaFixture = createAdoptionFixture();
+    staleQaFixture.state.qaLastPassSha = staleQaFixture.startedSha;
+    const verifiedQaCheckpoint = {
+      headSha: staleQaFixture.headSha,
+      snapshotDigest: staleQaFixture.state.qaLastPassSnapshotDigest,
+      normalizedFiles: ["Docs/qa-implementation-log.md"],
+      preNormalizationChangedFiles: ["Docs/qa-implementation-log.md"],
+    };
+    expect(() => adoptExistingTaskHead({
+      repoRoot: staleQaFixture.taskWorktree,
+      state: staleQaFixture.state,
+      statePath: staleQaFixture.statePath,
+      verifiedQaCheckpoint,
+    })).toThrow(/актуальный QA checkpoint/);
+    expect(runCommand(staleQaFixture.bareRepo, "git", ["for-each-ref", "--format=%(refname)", `refs/heads/${staleQaFixture.branch}`])).toBe("");
+    expect(JSON.parse(fs.readFileSync(staleQaFixture.statePath, "utf8")).commitSha).toBeNull();
+  });
+
+  it("rejects an empty descendant", () => {
+    const emptyFixture = createAdoptionFixture({ withTaskCommit: false });
+    runCommand(emptyFixture.taskWorktree, "git", ["commit", "--allow-empty", "-m", "empty task commit"]);
+    emptyFixture.state.qaLastPassSha = runCommand(emptyFixture.taskWorktree, "git", ["rev-parse", "HEAD"]);
+    emptyFixture.state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(emptyFixture.taskWorktree);
+    expect(() => adoptExistingTaskHead({
+      repoRoot: emptyFixture.taskWorktree,
+      state: emptyFixture.state,
+      statePath: emptyFixture.statePath,
+    })).toThrow(/empty\/net-zero commit range/);
+  });
+
+  it("rejects a real net-zero add/delete range", () => {
+    const netZeroFixture = createAdoptionFixture({ withTaskCommit: false });
+    fs.writeFileSync(path.join(netZeroFixture.taskWorktree, "temporary.txt"), "temporary\n", "utf8");
+    runCommand(netZeroFixture.taskWorktree, "git", ["add", "temporary.txt"]);
+    runCommand(netZeroFixture.taskWorktree, "git", ["commit", "-m", "add temporary file"]);
+    runCommand(netZeroFixture.taskWorktree, "git", ["rm", "temporary.txt"]);
+    runCommand(netZeroFixture.taskWorktree, "git", ["commit", "-m", "remove temporary file"]);
+    netZeroFixture.state.qaLastPassSha = runCommand(netZeroFixture.taskWorktree, "git", ["rev-parse", "HEAD"]);
+    netZeroFixture.state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(netZeroFixture.taskWorktree);
+    expect(() => adoptExistingTaskHead({
+      repoRoot: netZeroFixture.taskWorktree,
+      state: netZeroFixture.state,
+      statePath: netZeroFixture.statePath,
+    })).toThrow(/empty\/net-zero commit range/);
+  });
+
+  it("rejects a committed generated artifact", () => {
+    const generatedFixture = createAdoptionFixture({ withTaskCommit: false });
+    const generatedPath = path.join(generatedFixture.taskWorktree, "src", "__pycache__", "render.pyc");
+    fs.mkdirSync(path.dirname(generatedPath), { recursive: true });
+    fs.writeFileSync(generatedPath, "generated", "utf8");
+    runCommand(generatedFixture.taskWorktree, "git", ["add", "-f", "src/__pycache__/render.pyc"]);
+    runCommand(generatedFixture.taskWorktree, "git", ["commit", "-m", "generated artifact"]);
+    generatedFixture.state.qaLastPassSha = runCommand(generatedFixture.taskWorktree, "git", ["rev-parse", "HEAD"]);
+    generatedFixture.state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(generatedFixture.taskWorktree);
+    expect(() => adoptExistingTaskHead({
+      repoRoot: generatedFixture.taskWorktree,
+      state: generatedFixture.state,
+      statePath: generatedFixture.statePath,
+    })).toThrow(/Generated artifacts/);
+  });
+
+  it("rejects a generated artifact removed before the final diff", () => {
+    const generatedHistoryFixture = createAdoptionFixture({ withTaskCommit: false });
+    const generatedHistoryPath = path.join(generatedHistoryFixture.taskWorktree, "src", "__pycache__", "history.pyc");
+    fs.mkdirSync(path.dirname(generatedHistoryPath), { recursive: true });
+    fs.writeFileSync(generatedHistoryPath, "generated", "utf8");
+    runCommand(generatedHistoryFixture.taskWorktree, "git", ["add", "-f", "src/__pycache__/history.pyc"]);
+    runCommand(generatedHistoryFixture.taskWorktree, "git", ["commit", "-m", "add generated history artifact"]);
+    runCommand(generatedHistoryFixture.taskWorktree, "git", ["rm", "src/__pycache__/history.pyc"]);
+    fs.writeFileSync(path.join(generatedHistoryFixture.taskWorktree, "feature.txt"), "safe final change\n", "utf8");
+    runCommand(generatedHistoryFixture.taskWorktree, "git", ["add", "feature.txt"]);
+    runCommand(generatedHistoryFixture.taskWorktree, "git", ["commit", "-m", "remove artifact and keep feature"]);
+    generatedHistoryFixture.state.qaLastPassSha = runCommand(generatedHistoryFixture.taskWorktree, "git", ["rev-parse", "HEAD"]);
+    generatedHistoryFixture.state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(generatedHistoryFixture.taskWorktree);
+    expect(() => adoptExistingTaskHead({
+      repoRoot: generatedHistoryFixture.taskWorktree,
+      state: generatedHistoryFixture.state,
+      statePath: generatedHistoryFixture.statePath,
+    })).toThrow(/Generated artifacts/);
+  });
+
+  it("rejects a generated artifact introduced only by a merge commit", () => {
+    const mergeGeneratedFixture = createAdoptionFixture({ withTaskCommit: false });
+    fs.writeFileSync(path.join(mergeGeneratedFixture.taskWorktree, "ours.txt"), "ours\n", "utf8");
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["add", "ours.txt"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["commit", "-m", "task parent"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["branch", "side", mergeGeneratedFixture.startedSha]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["checkout", "side"]);
+    fs.writeFileSync(path.join(mergeGeneratedFixture.taskWorktree, "theirs.txt"), "theirs\n", "utf8");
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["add", "theirs.txt"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["commit", "-m", "side parent"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["checkout", mergeGeneratedFixture.branch]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["merge", "--no-ff", "--no-commit", "side"]);
+    const mergeGeneratedPath = path.join(mergeGeneratedFixture.taskWorktree, "src", "__pycache__", "merge.pyc");
+    fs.mkdirSync(path.dirname(mergeGeneratedPath), { recursive: true });
+    fs.writeFileSync(mergeGeneratedPath, "merge generated", "utf8");
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["add", "-f", "src/__pycache__/merge.pyc"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["commit", "-m", "merge with generated resolution"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["rm", "src/__pycache__/merge.pyc"]);
+    fs.writeFileSync(path.join(mergeGeneratedFixture.taskWorktree, "safe.txt"), "safe final change\n", "utf8");
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["add", "safe.txt"]);
+    runCommand(mergeGeneratedFixture.taskWorktree, "git", ["commit", "-m", "remove merge artifact"]);
+    mergeGeneratedFixture.state.qaLastPassSha = runCommand(mergeGeneratedFixture.taskWorktree, "git", ["rev-parse", "HEAD"]);
+    mergeGeneratedFixture.state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(mergeGeneratedFixture.taskWorktree);
+    expect(() => adoptExistingTaskHead({
+      repoRoot: mergeGeneratedFixture.taskWorktree,
+      state: mergeGeneratedFixture.state,
+      statePath: mergeGeneratedFixture.statePath,
+    })).toThrow(/Generated artifacts/);
+  });
+
+  it("rejects artifact-only adoption when the captured artifact does not match its hash", () => {
+    const fixture = createAdoptionFixture({ withTaskCommit: false });
+    const qaPath = path.join(fixture.taskWorktree, "Docs", "qa-implementation-log.md");
+    fs.appendFileSync(qaPath, "\n## Artifact integrity QA\n\n- PASS\n", "utf8");
+    const verifiedQaCheckpoint = {
+      headSha: fixture.headSha,
+      snapshotDigest: computeWorktreeSnapshotDigest(fixture.taskWorktree),
+      normalizedFiles: [] as string[],
+      preNormalizationChangedFiles: ["Docs/qa-implementation-log.md"],
+    };
+    fixture.state.qaLastPassSnapshotDigest = verifiedQaCheckpoint.snapshotDigest;
+    const capture = captureOperationalDocs({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    });
+    verifiedQaCheckpoint.normalizedFiles = capture.normalizedFiles;
+    const artifactPaths = resolveOperationalArtifactPaths(fixture.commonDir, fixture.state.taskId);
+    fs.appendFileSync(artifactPaths.qaLog, "tampered\n", "utf8");
+
+    expect(() => captureOperationalDocs({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    })).toThrow(/artifact integrity/i);
+
+    expect(() => adoptExistingTaskHead({
+      repoRoot: fixture.taskWorktree,
+      state: fixture.state,
+      statePath: fixture.statePath,
+      verifiedQaCheckpoint,
+    })).toThrow(/artifact integrity/i);
+    expect(runCommand(fixture.bareRepo, "git", ["for-each-ref", "--format=%(refname)", `refs/heads/${fixture.branch}`])).toBe("");
+    expect(JSON.parse(fs.readFileSync(fixture.statePath, "utf8")).commitSha).toBeNull();
+  });
+
+  it("blocks orphan artifacts before capture can re-seal them", () => {
+    const fixture = createAdoptionFixture({ withTaskCommit: false });
+    const artifactPaths = resolveOperationalArtifactPaths(fixture.commonDir, fixture.state.taskId);
+    fs.mkdirSync(artifactPaths.dir, { recursive: true });
+    fs.writeFileSync(artifactPaths.qaLog, "orphan artifact\n", "utf8");
+
+    expect(() => captureOperationalDocs({
+      repoRoot: fixture.taskWorktree,
+      commonDir: fixture.commonDir,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    })).toThrow(/file\/hash set mismatch/);
+    expect(JSON.parse(fs.readFileSync(fixture.statePath, "utf8")).operationalArtifactHashes).toEqual({});
+  });
+
+  it("rechecks artifact integrity after push hooks before recording state", () => {
+    const fixture = createAdoptionFixture();
+    const artifactPaths = resolveOperationalArtifactPaths(fixture.commonDir, fixture.state.taskId);
+    fs.mkdirSync(artifactPaths.dir, { recursive: true });
+    fs.writeFileSync(artifactPaths.qaLog, "captured artifact\n", "utf8");
+    fixture.state.operationalSyncStatus = "captured";
+    fixture.state.operationalArtifactHashes = {
+      "qa-log.md": crypto.createHash("sha1").update("captured artifact\n").digest("hex"),
+    };
+    fs.writeFileSync(fixture.statePath, JSON.stringify(fixture.state, null, 2), "utf8");
+    const hookPath = path.join(fixture.commonDir, "hooks", "pre-push");
+    fs.writeFileSync(
+      hookPath,
+      `#!/bin/sh\nprintf 'tampered by hook\\n' >> '${artifactPaths.qaLog.replaceAll("'", "'\\''")}'\n`,
+      "utf8",
+    );
+    fs.chmodSync(hookPath, 0o755);
+
+    expect(() => adoptExistingTaskHead({
+      repoRoot: fixture.taskWorktree,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    })).toThrow(/artifact integrity/i);
+    expect(runCommand(fixture.bareRepo, "git", ["rev-parse", `refs/heads/${fixture.branch}`])).toBe(fixture.headSha);
+    expect(JSON.parse(fs.readFileSync(fixture.statePath, "utf8")).commitSha).toBeNull();
+  });
+
+  it("rejects an orphan artifact created by a push hook", () => {
+    const fixture = createAdoptionFixture();
+    const artifactPaths = resolveOperationalArtifactPaths(fixture.commonDir, fixture.state.taskId);
+    fs.mkdirSync(artifactPaths.dir, { recursive: true });
+    const hookPath = path.join(fixture.commonDir, "hooks", "pre-push");
+    fs.writeFileSync(
+      hookPath,
+      `#!/bin/sh\nprintf 'orphan from hook\\n' > '${artifactPaths.qaLog.replaceAll("'", "'\\''")}'\n`,
+      "utf8",
+    );
+    fs.chmodSync(hookPath, 0o755);
+
+    expect(() => adoptExistingTaskHead({
+      repoRoot: fixture.taskWorktree,
+      state: fixture.state,
+      statePath: fixture.statePath,
+    })).toThrow(/file\/hash set mismatch/);
+    expect(runCommand(fixture.bareRepo, "git", ["rev-parse", `refs/heads/${fixture.branch}`])).toBe(fixture.headSha);
+    expect(JSON.parse(fs.readFileSync(fixture.statePath, "utf8")).commitSha).toBeNull();
+  });
+
   it("reopens an explicitly continued published task only from the published main SHA", () => {
     const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-continuation-"));
     tempRoots.push(sandboxRoot);
@@ -81,6 +524,7 @@ describe("worktree-finish-core main normalization integration", () => {
       startedSha: string;
       initialStartedSha?: string;
       commitSha: string | null;
+      commitSource?: string | null;
       mainPublishStatus: string | null;
       mainPublishCommitSha: string | null;
       pendingCleanupDecision: boolean;
@@ -96,6 +540,7 @@ describe("worktree-finish-core main normalization integration", () => {
       baseRef: "main",
       startedSha: oldTaskSha,
       commitSha: oldTaskSha,
+      commitSource: "existing_artifact_base",
       mainPublishStatus: "done",
       mainPublishCommitSha: publishedMainSha,
       pendingCleanupDecision: true,
@@ -105,6 +550,7 @@ describe("worktree-finish-core main normalization integration", () => {
 
     expect(beginPublishedContinuation({ repoRoot: taskWorktree, state, statePath, requested: true })).toBe(true);
     expect(state.commitSha).toBeNull();
+    expect(state.commitSource).toBeNull();
     expect(state.mainPublishStatus).toBeNull();
     expect(state.pendingCleanupDecision).toBe(false);
     expect(state.publishedContinuations).toHaveLength(1);
