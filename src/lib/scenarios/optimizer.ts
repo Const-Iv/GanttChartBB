@@ -1,4 +1,10 @@
-import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  isProjectDateKey,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type { ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
@@ -162,12 +168,10 @@ const DEFAULT_LIMITS: OptimizerLimits = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const normalizeDate = normalizeToLocalMidnight;
+const normalizeDate = (date: Date): Date =>
+  normalizeProjectDate(date) ?? new Date(Number.NaN);
 
-const parseDateKey = (dateKey: string): Date => {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, Math.max(0, month - 1), day);
-};
+const parseDateKey = parseProjectDateKey;
 
 const mergeLimits = (limits?: Partial<OptimizerLimits>): OptimizerLimits => ({
   ...DEFAULT_LIMITS,
@@ -258,14 +262,15 @@ const clonePlanningConstraint = (
   const normalized = normalizeScenarioPlanningConstraint(constraint);
   return {
     ...normalized,
+    targetDeadline:
+      normalized.targetDeadline && isProjectDateKey(normalized.targetDeadline)
+        ? normalized.targetDeadline
+        : null,
     interchangeableRoleIds: [...(normalized.interchangeableRoleIds ?? [])],
   };
 };
 
-const formatDateKey = (date: Date): string => {
-  const normalized = normalizeDate(date);
-  return `${normalized.getFullYear()}-${String(normalized.getMonth() + 1).padStart(2, "0")}-${String(normalized.getDate()).padStart(2, "0")}`;
-};
+const formatDateKey = formatProjectDateKey;
 
 const formatScenarioValue = (value: number | string | null | undefined): string => {
   if (value === null || value === undefined || value === "") return "—";
@@ -542,7 +547,8 @@ const buildDeadlineRelaxBlueprint = ({
 }): ScenarioWhatIfBlueprint | null => {
   if (!planningConstraint.targetDeadline) return null;
   const currentDate = parseDateKey(planningConstraint.targetDeadline);
-  const nextDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() + days);
+  const nextDate = addProjectCalendarDays(currentDate, days);
+  if (!nextDate) return null;
   return {
     id: `deadline-relax-${days}`,
     label: `Дешевле: дедлайн +${days} дн.`,
@@ -605,8 +611,11 @@ const buildWhatIfSchedule = ({
   serviceExpenses: ServiceExpense[];
   seedSchedule?: ScenarioCalculatedSchedule | null;
 }): ScenarioCalculatedSchedule => {
-  const targetDeadline = planningConstraint.targetDeadline
+  const parsedTargetDeadline = planningConstraint.targetDeadline
     ? parseDateKey(planningConstraint.targetDeadline)
+    : null;
+  const targetDeadline = parsedTargetDeadline && !Number.isNaN(parsedTargetDeadline.getTime())
+    ? parsedTargetDeadline
     : null;
   const result = calculateScenarioScheduleIteratively(
     lines,

@@ -1,5 +1,5 @@
 import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
-import { toLocalReportingDate } from "@/lib/reportingCalendar";
+import { toReportingCalendarDate } from "@/lib/reportingCalendar";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
@@ -11,6 +11,13 @@ import {
   getScenarioUnitKey,
   normalizeScenarioActiveBlockLimit,
 } from "@/lib/scenarios/scenarioSchedulingOrder";
+import {
+  addProjectCalendarDays,
+  formatProjectDateKey,
+  getProjectCalendarDayOfWeek,
+  normalizeProjectDate,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type {
   ScenarioBudgetLimit,
   ScenarioCalculatedSchedule,
@@ -75,23 +82,16 @@ type OptimizationResult = {
 };
 
 const normalizeDate = (date: Date): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  normalizeProjectDate(date) ?? new Date(Number.NaN);
 
 const normalizeReportingBoundary = (value: Date): Date =>
-  toLocalReportingDate(value) ?? normalizeDate(new Date(value));
+  toReportingCalendarDate(value) ?? normalizeDate(new Date(value));
 
 const addDays = (date: Date, days: number): Date =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  addProjectCalendarDays(date, days) ?? new Date(Number.NaN);
 
-const formatDateKey = (date: Date): string => {
-  const normalized = normalizeDate(date);
-  return `${normalized.getFullYear()}-${String(normalized.getMonth() + 1).padStart(2, "0")}-${String(normalized.getDate()).padStart(2, "0")}`;
-};
-
-const parseDateKey = (dateKey: string): Date => {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, Math.max(0, month - 1), day);
-};
+const formatDateKey = formatProjectDateKey;
+const parseDateKey = parseProjectDateKey;
 
 const getSlotKey = (slot: Pick<ScenarioCalculatedSlot, "lineId" | "unitIndex">): string =>
   getScenarioUnitKey(slot.lineId, slot.unitIndex);
@@ -157,9 +157,12 @@ const isDateInRange = (date: Date, start: Date, end: Date): boolean => {
 const isWorkingDate = (
   date: Date,
   calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
-): boolean =>
-  calendar.workingDays.includes(date.getDay()) &&
-  !calendar.exceptions.some((exception) => isDateInRange(date, exception.startDate, exception.endDate));
+): boolean => {
+  const dayOfWeek = getProjectCalendarDayOfWeek(date);
+  return dayOfWeek !== null &&
+    calendar.workingDays.includes(dayOfWeek) &&
+    !calendar.exceptions.some((exception) => isDateInRange(date, exception.startDate, exception.endDate));
+};
 
 const getNextWorkingDay = (
   date: Date,
