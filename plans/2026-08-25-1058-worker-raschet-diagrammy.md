@@ -294,6 +294,9 @@ Runtime oracle выполнен в изолированном real browser: вк
 - Команда: `npm run task:qa:agent`.
   - Ожидалось: lint, typecheck, full tests и production build PASS.
   - Факт: финальный managed checkpoint PASS — lint, typecheck, `1706` tests (`7` skipped), production build; preview reuse подтверждён.
+- Команда: первый pre-publish запуск `npm run task:finish:core` после создания task-коммита.
+  - Ожидалось: повторная task-QA и переход к штатной публикации.
+  - Факт: lint, typecheck, `1706` tests (`7` skipped) и production build PASS; conveyor безопасно остановился до commit/publish, потому что существующий чистый task-коммит ещё не был записан в task state. Результат зафиксирован этим плановым delta для повторного штатного finish без переписывания Git-истории или ручной правки state.
 - Проверка: три повторных closing review после исправления смежных release-краёв.
   - Факт: blind review — no findings; edge review — no findings; acceptance — blockers не найдены.
 - Проверка: Codex applicability и reconciliation.
