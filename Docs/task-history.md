@@ -37530,6 +37530,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-25 16:50:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f06b27df3c6798ae70b2d8d12780d6bf5e8292c4
+- autocommit_applied: true
+- autocommit_sha: f06b27df3c6798ae70b2d8d12780d6bf5e8292c4
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-083459-f5bc -->
 
 ## Task 20260825-104021-7604 — диаграмма баг
@@ -37808,3 +37817,62 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260825-160633-3d36 -->
+
+## Task 20260825-165159-7f8d — Убрать owner-token паузу из DEPLOY.md
+<!-- TASK:20260825-165159-7f8d -->
+- Task ID: `20260825-165159-7f8d`
+- Title: Убрать owner-token паузу из DEPLOY.md
+- Branch: `codex/20260825-165159-7f8d-ubrat-owner-token-pauzu-iz-deploy-md`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-165159-7f8d/gantt-bb-ubrat-owner-token-pauzu-iz-deploy-md`
+- Created At: 2026-08-25 16:52:00
+- Base Ref: `origin/main`
+- Start SHA: `f06b27df3c6798ae70b2d8d12780d6bf5e8292c4`
+
+### START — 2026-08-25 16:52:00
+- task_id: 20260825-165159-7f8d
+- title: Убрать owner-token паузу из DEPLOY.md
+- branch: codex/20260825-165159-7f8d-ubrat-owner-token-pauzu-iz-deploy-md
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-165159-7f8d/gantt-bb-ubrat-owner-token-pauzu-iz-deploy-md
+- base_ref: origin/main
+- start_sha: f06b27df3c6798ae70b2d8d12780d6bf5e8292c4
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Убрать owner-token паузу из DEPLOY.md Задача пользователя: Синхронизировать DEPLOY.md с опубликованным авт...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-25 16:53:57
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, DEPLOY.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["убрать","owner","token","паузу","deploy","skills","ganttlocaldeploy","localbackendartifacttest"],"matches":[{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"убрать"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"убрать"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"убрать"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-25 16:53:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 16:53:59
+- qa_status: PASS
+- commit_sha: 614ae7d8b4fbd87781f98b0f9ae65d3ced4c8b82
+- commit_message: Ver. 6.79 feat: owner-token deploy md | билд прошел
+- changed_files: .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, DEPLOY.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 16:54:02
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-165159-7f8d-ubrat-owner-token-pauzu-iz-deploy-md
+- merge_commit_sha: 5b7babe90f021c740361c307520b81cf0bbd83fe
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260825-165159-7f8d -->

@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 16:53:57 — TRIZ_TRIGGER
+- Task ID: 20260825-165159-7f8d
+- Branch: codex/20260825-165159-7f8d-ubrat-owner-token-pauzu-iz-deploy-md
+- Title: Убрать owner-token паузу из DEPLOY.md
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["убрать","owner","token","паузу","deploy","skills","ganttlocaldeploy","localbackendartifacttest"],"matches":[{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"убрать"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"убрать"},{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"убрать"}]}}
+
 ## 2026-08-25 16:49:44 — TRIZ_TRIGGER
 - Task ID: 20260825-083459-f5bc
 - Branch: codex/20260825-083459-f5bc-avtonomnyy-lokalnyy-deploy-bez-token-pauzy
