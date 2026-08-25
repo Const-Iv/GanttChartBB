@@ -46,6 +46,7 @@ describe("gantt local deploy artifact helper", () => {
 describe("gantt local deploy skill contract", () => {
   const skill = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
   const agents = readFileSync(new URL("../../../../AGENTS.md", import.meta.url), "utf8");
+  const deployDoc = readFileSync(new URL("../../../../DEPLOY.md", import.meta.url), "utf8");
   const evalSpec = readFileSync(
     new URL("../../../../.memory-bank/eval-specs/gantt-local-deploy-skill.md", import.meta.url),
     "utf8",
@@ -55,6 +56,8 @@ describe("gantt local deploy skill contract", () => {
     expect(skill).toMatch(/разовым разрешением[\s\S]*local build -> verify -> sealed prepare -> rollout -> authoritative read-back/i);
     expect(skill).toMatch(/Не проси владельца копировать или повторно присылать `deploy-local:/i);
     expect(agents).toMatch(/does not ask the owner to echo it/i);
+    expect(deployDoc).toMatch(/без owner echo/i);
+    expect(deployDoc).not.toMatch(/После owner confirmation/i);
     expect(evalSpec).toMatch(/0 owner token-echo pauses/i);
     expect(skill).not.toMatch(/Перед первой записью на сервер покажи владельцу точный токен/i);
   });
