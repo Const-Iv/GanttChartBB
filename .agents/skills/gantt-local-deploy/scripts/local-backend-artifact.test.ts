@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildLocalDeployConfirmation,
@@ -39,5 +40,28 @@ describe("gantt local deploy artifact helper", () => {
     ], { gitSha, archiveSha256 });
 
     expect(selected?.manifestPath).toBe("/tmp/new/manifest.json");
+  });
+});
+
+describe("gantt local deploy skill contract", () => {
+  const skill = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
+  const agents = readFileSync(new URL("../../../../AGENTS.md", import.meta.url), "utf8");
+  const evalSpec = readFileSync(
+    new URL("../../../../.memory-bank/eval-specs/gantt-local-deploy-skill.md", import.meta.url),
+    "utf8",
+  );
+
+  it("treats an explicit invocation as one-run rollout authorization without owner token echo", () => {
+    expect(skill).toMatch(/разовым разрешением[\s\S]*local build -> verify -> sealed prepare -> rollout -> authoritative read-back/i);
+    expect(skill).toMatch(/Не проси владельца копировать или повторно присылать `deploy-local:/i);
+    expect(agents).toMatch(/does not ask the owner to echo it/i);
+    expect(evalSpec).toMatch(/0 owner token-echo pauses/i);
+    expect(skill).not.toMatch(/Перед первой записью на сервер покажи владельцу точный токен/i);
+  });
+
+  it("keeps pending migrations and drift outside automatic authorization", () => {
+    expect(skill).toMatch(/Останавливайся для ответа владельца только перед pending production migration либо при ошибке\/drift/i);
+    expect(skill).toMatch(/разрешение не включает migration, rollback, retention, cleanup/i);
+    expect(evalSpec).toMatch(/Pending migrations останавливают flow[\s\S]*отдельным решением владельца/i);
   });
 });

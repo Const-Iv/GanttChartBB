@@ -1,6 +1,6 @@
 ---
 name: gantt-local-deploy
-description: "Локально собрать exact-SHA backend GanttBB и безопасно развернуть backend/frontend в production без GitHub Actions, GitHub Artifacts и registry pull. Использовать при просьбах о локальном деплое, неоплаченном или недоступном GitHub Actions либо при exact подтверждении deploy-local:FULL_SHA:SHA256; не использовать для обычного CI-деплоя или air-gapped rollout без origin/main."
+description: "Локально собрать exact-SHA backend GanttBB и безопасно развернуть backend/frontend в production без GitHub Actions, GitHub Artifacts и registry pull. Явный вызов skill или однозначная просьба о локальном деплое разрешает полный автоматический rollout текущего clean synchronized main; остановка для решения владельца нужна только перед pending migration либо при ошибке или material drift. Не использовать для обычного CI-деплоя или air-gapped rollout без origin/main."
 ---
 
 # Локальный deploy GanttBB
@@ -11,11 +11,12 @@ description: "Локально собрать exact-SHA backend GanttBB и бе�
 
 ## Ворота полномочий
 
-- Просьба «сделай локальный деплой» разрешает локальную подготовку артефакта, но не production mutation.
-- Перед первой записью на сервер покажи владельцу точный токен `deploy-local:<full-sha>:<archive-sha256>` и остановись.
-- Только точный токен из текущего локального manifest разрешает `deploy:prepare` и дальнейший rollout этого SHA/digest.
-- Новый SHA, пересобранный архив, изменившийся digest, dirty/divergent `main` или material runtime drift обнуляет старое подтверждение.
+- Явный вызов `$gantt-local-deploy` или однозначная просьба «сделай локальный деплой» является разовым разрешением на весь штатный flow текущего запуска: local build -> verify -> sealed prepare -> rollout -> authoritative read-back.
+- Не проси владельца копировать или повторно присылать `deploy-local:<full-sha>:<archive-sha256>`. Это не отдельное owner confirmation, а техническая привязка к exact SHA/digest: возьми token только из свежего manifest и передавай его helper/deploy-agent автоматически.
+- Новый SHA, пересобранный архив, изменившийся digest, dirty/divergent `main` или material runtime drift останавливает flow как ошибка. Не создавай новое разрешение за владельца и не продолжай со старым token.
+- Останавливайся для ответа владельца только перед pending production migration либо при ошибке/drift, для которых нужен выбор или новое действие. Штатные промежуточные статусы не должны требовать ответа.
 - Не применяй production migrations автоматически. Не удаляй локальные архивы, rollback bundles или release artifacts автоматически.
+- Разовое разрешение не включает migration, rollback, retention, cleanup, air-gapped rollout или иные операции вне обычного deploy flow.
 
 ## Фаза 1. Подготовить локальный артефакт
 
@@ -33,11 +34,11 @@ Helper обязан до сборки доказать:
 - full-SHA image tag, OCI revision равную Git SHA, architecture `amd64` и content-addressed image ID;
 - закрытый локальный archive/manifest в git-common runtime directory и SHA-256 архива.
 
-Из JSON результата возьми `confirmationToken`, `manifestPath`, `archivePath`, `archiveSha256`, `imageId`. Покажи владельцу полный token и коротко укажи SHA, digest и что production ещё не менялся. Не запускай `deploy:prepare` до ответа владельца.
+Из JSON результата возьми `confirmationToken`, `manifestPath`, `archivePath`, `archiveSha256`, `imageId`. Не проси владельца подтверждать token: сразу переходи к verify в том же запуске. Не восстанавливай token из памяти и не используй manifest другого запуска.
 
 ## Фаза 2. Проверить подтверждение
 
-После exact token сначала повторно проверь текущий `main`, manifest и байты архива:
+Сразу после prepare повторно проверь текущий `main`, свежий manifest и байты архива exact token из результата helper:
 
 ```bash
 npm run deploy:local:artifact -- verify --confirm 'deploy-local:<full-sha>:<archive-sha256>'
@@ -67,7 +68,7 @@ Local mode корректен только если в выводе нет `gh r
 
 Запиши exact `releaseId`. Сообщение CLI «деплой завершён» после `--prepare-only` не доказывает rollout: на этом этапе active production ещё может быть прежним.
 
-Если `pending migrations` не пуст, остановись. Дай обязательный triage `ids -> commit/date -> DDL/DML -> impact/risk -> применять/не применять -> exact release-bound command`; после решения повтори `db:prod:status`. Старый deploy token не разрешает migration.
+Если `pending migrations` не пуст, остановись и запроси отдельное решение владельца. Дай обязательный triage `ids -> commit/date -> DDL/DML -> impact/risk -> применять/не применять -> exact release-bound command`; после решения повтори `db:prod:status`. Deploy invocation и token не разрешают migration.
 
 Если prepare готов и migrations отсутствуют, используй тот же archive/digest и exact release:
 
@@ -78,7 +79,7 @@ DEPLOY_LOCAL_CONFIRMATION='deploy-local:<full-sha>:<archive-sha256>' \
 npm run deploy:agent -- --release-id '<release-id>'
 ```
 
-Не создавай новый prepare при обычном retry. Возобновляй тот же release только по напечатанной safe command и тому же SHA/digest; digest drift требует новой сборки и нового подтверждения.
+Не создавай новый prepare при обычном retry. Возобновляй тот же release только по напечатанной safe command и тому же SHA/digest; digest drift является ошибкой и требует остановки до решения владельца.
 
 ## Фаза 4. Authoritative read-back
 
@@ -96,4 +97,4 @@ npm run deploy:agent -- --release-id '<release-id>'
 
 ## Итоговый ответ
 
-Коротко сообщи: exact SHA, release ID/status, archive digest, image ID, frontend release, health/auth/frontend checks, DB/pending migrations, rollback point и чистоту `main`. Явно скажи: GitHub Actions/Artifacts не использовались; GitHub Git remote использовался только для canonical source synchronization, если это было так.
+Коротко сообщи: exact SHA, release ID/status, archive digest, image ID, frontend release, health/auth/frontend checks, DB/pending migrations, rollback point и чистоту `main`. Явно скажи: GitHub Actions/Artifacts не использовались; GitHub Git remote использовался только для canonical source synchronization, если это было так. Не проси постфактум прислать deploy token.
