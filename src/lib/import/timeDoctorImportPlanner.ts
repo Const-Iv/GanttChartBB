@@ -16,6 +16,10 @@ import type {
   TaskType,
 } from "@/lib/types";
 import { findEffectiveEntry } from "@/lib/dateUtils";
+import {
+  hasAssignmentActualFact,
+  isPlannedTaskAssignment,
+} from "@/lib/assignments/assignmentFactSafety";
 import { getTaskWorkingDates } from "@/lib/schedule/dates";
 import {
   hasBlockingColumnIssues,
@@ -162,6 +166,7 @@ export type TimeDoctorCompletedResolution = "reopen" | "keep-done";
 
 export type TimeDoctorCompletedConflict = {
   key: string;
+  decisionId?: string;
   taskId: string;
   taskName: string;
   resourceId: string;
@@ -1013,6 +1018,7 @@ const buildResourceTaskMap = (tasks: Task[], assignments: TaskAssignment[]) => {
   };
 
   assignments.forEach(assignment => {
+    if (!isPlannedTaskAssignment(assignment)) return;
     const task = tasksById.get(assignment.taskId);
     if (!task || task.isParent) return;
     register(assignment.resourceId, task.id);
@@ -1034,7 +1040,9 @@ const buildTaskResourceMap = (tasks: Task[], assignments: TaskAssignment[]) => {
     resourceIdsByTask.set(taskId, resourceIds);
   };
 
-  assignments.forEach(assignment => register(assignment.taskId, assignment.resourceId));
+  assignments.forEach(assignment => {
+    if (isPlannedTaskAssignment(assignment)) register(assignment.taskId, assignment.resourceId);
+  });
   tasks.forEach(task => {
     (task.assignedResources ?? []).forEach(resourceId => register(task.id, resourceId));
   });
@@ -1271,6 +1279,123 @@ export const buildTimeDoctorTaskSearchIndex = (
     nonParentEntries,
     taskIdsByMatchKey,
   };
+};
+
+export const resolveTimeDoctorTargetSelectionUpdate = ({
+  preview,
+  selectedTargetTaskId,
+  searchIndex,
+}: {
+  preview: Pick<
+    TimeDoctorImportPreview,
+    "tasksSnapshot" | "assignmentsSnapshot" | "groupsSnapshot" | "resourcesSnapshot" | "taskPassportsSnapshot"
+  >;
+  selectedTargetTaskId: string | null;
+  searchIndex?: TimeDoctorTaskSearchIndex;
+}): Pick<TimeDoctorImportDecisionItem, "selectedTargetTaskId"> &
+  Pick<TimeDoctorImportPreview, "taskPassportsSnapshot"> | null => {
+  if (!selectedTargetTaskId) {
+    return {
+      selectedTargetTaskId: null,
+      taskPassportsSnapshot: preview.taskPassportsSnapshot,
+    };
+  }
+
+  const entry = (searchIndex ?? buildTimeDoctorTaskSearchIndex(preview)).entriesByTaskId.get(
+    selectedTargetTaskId
+  );
+  if (!entry) return null;
+
+  return {
+    selectedTargetTaskId,
+    taskPassportsSnapshot: {
+      ...preview.taskPassportsSnapshot,
+      [selectedTargetTaskId]: entry.getPassport(),
+    },
+  };
+};
+
+export const findTimeDoctorManualTargetAssigneeConflict = ({
+  decisions,
+  manuallySelectedDecisionIds,
+  resolveResourceId = resourceId => resourceId,
+}: {
+  decisions: TimeDoctorImportDecisionItem[];
+  manuallySelectedDecisionIds: ReadonlySet<string>;
+  resolveResourceId?: ResolveResourceId;
+}) => {
+  const resourceIdsByTaskId = new Map<string, Set<string>>();
+  decisions.forEach(decision => {
+    if (
+      !decision.include ||
+      !decision.selectedTargetTaskId ||
+      !manuallySelectedDecisionIds.has(decision.id)
+    ) {
+      return;
+    }
+    const resourceIds = resourceIdsByTaskId.get(decision.selectedTargetTaskId) ?? new Set<string>();
+    resourceIds.add(resolveResourceId(decision.resourceId));
+    resourceIdsByTaskId.set(decision.selectedTargetTaskId, resourceIds);
+  });
+
+  for (const [taskId, resourceIds] of resourceIdsByTaskId) {
+    if (resourceIds.size > 1) {
+      return { taskId, resourceIds: Array.from(resourceIds).sort() };
+    }
+  }
+  return null;
+};
+
+export const applyTimeDoctorCurrentAssigneePolicy = ({
+  tasks,
+  assignments,
+  currentResourceIdByTaskId,
+}: {
+  tasks: Task[];
+  assignments: TaskAssignment[];
+  currentResourceIdByTaskId: ReadonlyMap<string, string>;
+}) => {
+  const taskIds = new Set(tasks.map(task => task.id));
+  const validCurrentResourceIdByTaskId = new Map(
+    Array.from(currentResourceIdByTaskId.entries()).filter(([taskId]) => taskIds.has(taskId))
+  );
+  const tasksNext = tasks.map(task => {
+    const currentResourceId = validCurrentResourceIdByTaskId.get(task.id);
+    if (!currentResourceId) return task;
+    if (
+      task.assignedResources?.length === 1 &&
+      task.assignedResources[0] === currentResourceId
+    ) {
+      return task;
+    }
+    return {
+      ...task,
+      assignedResources: [currentResourceId],
+    };
+  });
+  const assignmentsNext = assignments.flatMap(assignment => {
+    const currentResourceId = validCurrentResourceIdByTaskId.get(assignment.taskId);
+    if (!currentResourceId) return [assignment];
+    if (assignment.resourceId === currentResourceId) {
+      return isPlannedTaskAssignment(assignment)
+        ? [assignment]
+        : [{ ...assignment, units: 100 }];
+    }
+    return hasAssignmentActualFact(assignment)
+      ? [{ ...assignment, units: 0 }]
+      : [];
+  });
+  const assignmentKeys = new Set(
+    assignmentsNext.map(assignment => `${assignment.taskId}|${assignment.resourceId}`)
+  );
+  validCurrentResourceIdByTaskId.forEach((resourceId, taskId) => {
+    const assignmentKey = `${taskId}|${resourceId}`;
+    if (assignmentKeys.has(assignmentKey)) return;
+    assignmentsNext.push({ taskId, resourceId, units: 100, actualHours: 0 });
+    assignmentKeys.add(assignmentKey);
+  });
+
+  return { tasks: tasksNext, assignments: assignmentsNext };
 };
 
 const collectTimeDoctorTaskPassports = (
@@ -1807,7 +1932,7 @@ const hasTimeDoctorResourceMatch = (
     Partial<Pick<TimeDoctorDecisionAssessment, "targetAssignment">>
 ) => {
   if (!assessment.targetTask) return false;
-  if (assessment.targetAssignment) return true;
+  if (assessment.targetAssignment) return isPlannedTaskAssignment(assessment.targetAssignment);
   return assessment.targetTask.assignedResources?.includes(decision.resourceId) ?? false;
 };
 
@@ -2854,6 +2979,7 @@ export const deriveTimeDoctorCompletedConflicts = (
     const key = `${targetTask.id}|${effectiveResourceId}|${decision.id}`;
     conflicts.push({
       key,
+      decisionId: decision.id,
       taskId: targetTask.id,
       taskName: targetTask.name,
       resourceId: effectiveResourceId,

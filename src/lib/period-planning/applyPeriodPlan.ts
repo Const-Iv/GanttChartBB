@@ -1,4 +1,8 @@
 import type { PeriodPlanningProjectSlice } from "@/lib/period-planning/projectSliceAdapter";
+import {
+  deriveActualHoursFromDaily,
+  hasAssignmentActualFact,
+} from "@/lib/assignments/assignmentFactSafety";
 import { createProjectPlanningPolicyFromPeriodReplan } from "@/lib/projectPlanningPolicy";
 import {
   addProjectCalendarDays,
@@ -152,6 +156,22 @@ export const applyPeriodPlanScheduleToSnapshot = ({
   activeBlockLimitPerResource?: number | null;
 }): ApplyPeriodPlanResult => {
   const slotsByLineId = getSlotByLineId(schedule);
+  const plannedTaskIdSet = new Set(slice.taskMap.map(item => item.taskId));
+  if (plannedTaskIdSet.size !== slice.taskMap.length) {
+    return { ok: false, reason: "План периода содержит одну задачу несколько раз и не применён." };
+  }
+  const seenAssignmentKeys = new Set<string>();
+  for (const assignment of snapshot.assignments) {
+    if (!plannedTaskIdSet.has(assignment.taskId)) continue;
+    const key = `${assignment.taskId}|${assignment.resourceId}`;
+    if (seenAssignmentKeys.has(key)) {
+      return {
+        ok: false,
+        reason: `Найдены дубли назначений для задачи ${assignment.taskId}. План периода не применён.`,
+      };
+    }
+    seenAssignmentKeys.add(key);
+  }
   const changedTaskIds: string[] = [];
   const nextTasks = snapshot.tasksData.map(cloneTask);
 
@@ -187,22 +207,38 @@ export const applyPeriodPlanScheduleToSnapshot = ({
     changedTaskIds.push(item.taskId);
   }
 
+  const changedTaskIdSet = new Set(changedTaskIds);
+  const currentResourceIdByTaskId = new Map(
+    slice.taskMap.flatMap(item => {
+      const resourceId = slotsByLineId.get(item.lineId)?.resourceId;
+      return resourceId ? [[item.taskId, resourceId] as const] : [];
+    })
+  );
   const nextAssignments = snapshot.assignments
-    .filter((assignment) => !changedTaskIds.includes(assignment.taskId))
+    .flatMap(assignment => {
+      if (!changedTaskIdSet.has(assignment.taskId)) return [assignment];
+      const currentResourceId = currentResourceIdByTaskId.get(assignment.taskId);
+      if (!currentResourceId) return [assignment];
+      if (assignment.resourceId === currentResourceId) return [];
+      return hasAssignmentActualFact(assignment)
+        ? [{ ...assignment, units: 0 }]
+        : [];
+    })
     .concat(
       slice.taskMap.flatMap((item) => {
         const slot = slotsByLineId.get(item.lineId);
         if (!slot?.resourceId) return [];
+        const existingAssignment = snapshot.assignments.find(
+          assignment => assignment.taskId === item.taskId && assignment.resourceId === slot.resourceId
+        );
         return [{
+          ...existingAssignment,
           taskId: item.taskId,
           resourceId: slot.resourceId,
           units: 100,
-          actualHours: snapshot.assignments.find(
-            (assignment) => assignment.taskId === item.taskId && assignment.resourceId === slot.resourceId
-          )?.actualHours ?? 0,
-          actualDaily: snapshot.assignments.find(
-            (assignment) => assignment.taskId === item.taskId && assignment.resourceId === slot.resourceId
-          )?.actualDaily,
+          actualHours:
+            existingAssignment?.actualHours ??
+            deriveActualHoursFromDaily(existingAssignment?.actualDaily),
         }];
       })
     );

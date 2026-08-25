@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Group, Resource, ResourceRateEntry, Task, TaskAssignment } from "@/lib/types";
+import { buildCanonicalBudgetActualSummary } from "@/lib/budget/actualHours";
 import {
+  applyTimeDoctorCurrentAssigneePolicy,
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportEffectSummary,
@@ -11,6 +13,7 @@ import {
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
+  findTimeDoctorManualTargetAssigneeConflict,
   getBlockingTimeDoctorReviewDecisionIds,
   getTimeDoctorDecisionReviewBucket,
   getTimeDoctorDecisionReviewReason,
@@ -18,6 +21,7 @@ import {
   hasBlockingTimeDoctorReviewDecisions,
   recomputeTimeDoctorDecisionForResource,
   refreshTimeDoctorTargetCandidates,
+  resolveTimeDoctorTargetSelectionUpdate,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
 } from "@/lib/import/timeDoctorImportPlanner";
@@ -2026,6 +2030,40 @@ describe("timeDoctorImportPlanner", () => {
     );
   });
 
+  it("не считает historical assignment текущим даже при stale assignedResources", () => {
+    const resource = createResource({ id: "r-history" });
+    const target = createTask({
+      id: "t-history",
+      name: "Историческая задача",
+      assignedResources: [resource.id],
+    });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, target.name, "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td-history.csv",
+      tasks: [target],
+      assignments: [
+        createAssignment({
+          taskId: target.id,
+          resourceId: resource.id,
+          units: 0,
+          actualHours: 1,
+          actualDaily: { "2026-03-01": 1 },
+        }),
+      ],
+      groups: [baseGroup],
+      resources: [resource],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+    const decision = { ...preview.decisions[0], selectedTargetTaskId: target.id };
+    const assessment = assessTimeDoctorDecision(decision, preview);
+
+    expect(getTimeDoctorDecisionReviewReason(decision, assessment)).toBe(
+      "Исполнитель не совпадает с выбранной задачей."
+    );
+  });
+
   it("формирует completedConflict для done-задачи при включенном конфликте", () => {
     const tasks = [
       createTask({
@@ -2591,6 +2629,268 @@ describe("timeDoctorImportPlanner", () => {
         resources: [resource],
       }).get(preview.decisions[0].id)
     ).toMatchObject({ kind: "invalid-snapshot", expectedPassport: null });
+  });
+
+  it("атомарно добавляет паспорт при ручном выборе задачи другого исполнителя", () => {
+    const target = createTask({
+      id: "target-slides",
+      name: "7.3.1 Актуализация слайдов",
+      assignedResources: ["r-elina"],
+    });
+    const elina = createResource({
+      id: "r-elina",
+      firstName: "Элина",
+      lastName: "Самадинова",
+    });
+    const asya = createResource({
+      id: "r-asya",
+      firstName: "Анастасия",
+      lastName: "Борсук",
+    });
+    const assignments = [
+      createAssignment({ taskId: target.id, resourceId: elina.id }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, "7.3.1 Актуализация слайдов", "Анастасия Борсук", "2026-08-21", "1:56"],
+      ]),
+      fileName: "td-manual-other-assignee.csv",
+      tasks: [target],
+      assignments,
+      groups: [baseGroup],
+      resources: [elina, asya],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 21.08.2026",
+      getMappedGroupName: () => null,
+    });
+    const manualPreview = {
+      ...preview,
+      taskPassportsSnapshot: {} as typeof preview.taskPassportsSnapshot,
+      decisions: preview.decisions.map(item => ({
+        ...item,
+        selectedTargetTaskId: null,
+      })),
+    };
+    const decision = manualPreview.decisions[0];
+    const candidate = searchTimeDoctorTargetCandidates({
+      decision,
+      query: "Актуализация слайдов",
+      preview: manualPreview,
+    }).find(item => item.id === target.id);
+
+    expect(decision.selectedTargetTaskId).toBeNull();
+    expect(candidate).toMatchObject({ id: target.id, scope: "project" });
+    expect(manualPreview.taskPassportsSnapshot[target.id]).toBeUndefined();
+    const brokenPreview = {
+      ...manualPreview,
+      decisions: manualPreview.decisions.map(item =>
+        item.id === decision.id ? { ...item, selectedTargetTaskId: target.id } : item
+      ),
+    };
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview: brokenPreview,
+        tasks: [target],
+        assignments,
+        groups: [baseGroup],
+        resources: [elina, asya],
+      }).get(decision.id)
+    ).toMatchObject({ kind: "invalid-snapshot", targetTaskId: target.id });
+
+    const selectionUpdate = resolveTimeDoctorTargetSelectionUpdate({
+      preview: manualPreview,
+      selectedTargetTaskId: target.id,
+    });
+    expect(selectionUpdate).not.toBeNull();
+    if (!selectionUpdate) return;
+
+    const selectedPreview = {
+      ...manualPreview,
+      taskPassportsSnapshot: selectionUpdate.taskPassportsSnapshot,
+      decisions: manualPreview.decisions.map(item =>
+        item.id === decision.id
+          ? { ...item, selectedTargetTaskId: selectionUpdate.selectedTargetTaskId }
+          : item
+      ),
+    };
+
+    expect(selectedPreview.taskPassportsSnapshot[target.id]).toMatchObject({
+      taskId: target.id,
+      assigneeIds: [elina.id],
+    });
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview: selectedPreview,
+        tasks: [target],
+        assignments,
+        groups: [baseGroup],
+        resources: [elina, asya],
+      }).size
+    ).toBe(0);
+    expect(
+      buildTimeDoctorTargetDriftMap({
+        preview: selectedPreview,
+        tasks: [{ ...target, status: "done" }],
+        assignments,
+        groups: [baseGroup],
+        resources: [elina, asya],
+      }).get(decision.id)
+    ).toMatchObject({ kind: "changed", targetTaskId: target.id });
+  });
+
+  it("заменяет текущий плановый ресурс и сохраняет исторический факт", () => {
+    const target = createTask({
+      id: "target-slides",
+      name: "7.3.1 Актуализация слайдов",
+      assignedResources: ["r-elina", "r-empty"],
+    });
+    const historicalProvenance = {
+      "2026-08-20": [
+        {
+          source: "time-doctor" as const,
+          sourceFileName: "historical.csv",
+          sourceHash: "historical-hash",
+          batchId: "time-doctor:historical-hash",
+          sourceRowId: "historical-row",
+          importedAt: "2026-08-20T12:00:00.000Z",
+          operation: "append" as const,
+          seconds: 7200,
+        },
+      ],
+    };
+    const assignments = [
+      createAssignment({
+        taskId: target.id,
+        resourceId: "r-elina",
+        actualHours: 2,
+        actualDaily: { "2026-08-20": 2 },
+        actualProvenance: historicalProvenance,
+      }),
+      createAssignment({ taskId: target.id, resourceId: "r-empty", actualHours: 0 }),
+      createAssignment({
+        taskId: target.id,
+        resourceId: "r-asya",
+        actualHours: 1.5,
+        actualDaily: { "2026-08-21": 1.5 },
+      }),
+      createAssignment({ taskId: "unrelated", resourceId: "r-empty", actualHours: 0 }),
+    ];
+
+    const result = applyTimeDoctorCurrentAssigneePolicy({
+      tasks: [target],
+      assignments,
+      currentResourceIdByTaskId: new Map([[target.id, "r-asya"]]),
+    });
+
+    expect(result.tasks[0].assignedResources).toEqual(["r-asya"]);
+    expect(
+      result.assignments
+        .filter(assignment => assignment.taskId === target.id)
+        .map(assignment => assignment.resourceId)
+    ).toEqual(["r-elina", "r-asya"]);
+    expect(result.assignments.find(assignment => assignment.resourceId === "r-elina")).toMatchObject({
+      units: 0,
+      actualHours: 2,
+      actualDaily: { "2026-08-20": 2 },
+      actualProvenance: historicalProvenance,
+    });
+    expect(result.assignments.find(assignment => assignment.resourceId === "r-asya")?.units).toBe(100);
+    expect(result.assignments.find(assignment => assignment.taskId === "unrelated")).toEqual(assignments[3]);
+    expect(result.assignments.reduce((sum, assignment) => sum + assignment.actualHours, 0)).toBe(3.5);
+    const budgetInput = {
+      tasks: [target],
+      resources: [
+        createResource({ id: "r-elina" }),
+        createResource({ id: "r-asya" }),
+      ],
+      getHourlyRateForDate: (resourceId: string) => resourceId === "r-elina" ? 10 : 20,
+    };
+    const budgetBefore = buildCanonicalBudgetActualSummary({
+      ...budgetInput,
+      assignments,
+    });
+    const budgetAfter = buildCanonicalBudgetActualSummary({
+      ...budgetInput,
+      tasks: result.tasks,
+      assignments: result.assignments,
+    });
+    expect(budgetAfter.totalHours).toBe(budgetBefore.totalHours);
+    expect(budgetAfter.totalCost).toBe(budgetBefore.totalCost);
+
+    expect(
+      applyTimeDoctorCurrentAssigneePolicy({
+        tasks: result.tasks,
+        assignments: result.assignments,
+        currentResourceIdByTaskId: new Map([[target.id, "r-asya"]]),
+      })
+    ).toEqual(result);
+  });
+
+  it("fails closed before two manually selected employees can target the same task", () => {
+    const target = createTask({
+      id: "target-shared",
+      assignedResources: ["r-former"],
+    });
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [PROJECT_NAME, target.name, "Ася Петрова", "2026-03-02", "1:00"],
+        [PROJECT_NAME, target.name, "Влад Иванов", "2026-03-03", "1:00"],
+      ]),
+      fileName: "td-manual-conflict.csv",
+      tasks: [target],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [
+        createResource({ id: "r-asya", firstName: "Ася", lastName: "Петрова" }),
+        createResource({ id: "r-vlad", firstName: "Влад", lastName: "Иванов" }),
+      ],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "Импорт",
+      getMappedGroupName: () => null,
+    });
+    const decisions = preview.decisions.map(decision => ({
+      ...decision,
+      selectedTargetTaskId: target.id,
+      include: true,
+    }));
+
+    expect(
+      findTimeDoctorManualTargetAssigneeConflict({
+        decisions,
+        manuallySelectedDecisionIds: new Set(decisions.map(decision => decision.id)),
+      })
+    ).toEqual({ taskId: target.id, resourceIds: ["r-asya", "r-vlad"] });
+    expect(
+      findTimeDoctorManualTargetAssigneeConflict({
+        decisions,
+        manuallySelectedDecisionIds: new Set([decisions[0].id]),
+      })
+    ).toBeNull();
+  });
+
+  it("creates the current assignment when only the task carried the selected resource", () => {
+    const target = createTask({ id: "target-without-assignment", assignedResources: ["r-former"] });
+    const result = applyTimeDoctorCurrentAssigneePolicy({
+      tasks: [target],
+      assignments: [],
+      currentResourceIdByTaskId: new Map([[target.id, "r-asya"]]),
+    });
+
+    expect(result.tasks[0].assignedResources).toEqual(["r-asya"]);
+    expect(result.assignments).toEqual([
+      { taskId: target.id, resourceId: "r-asya", units: 100, actualHours: 0 },
+    ]);
+    expect(
+      applyTimeDoctorCurrentAssigneePolicy({
+        tasks: [],
+        assignments: [
+          createAssignment({ taskId: "missing-task", resourceId: "r-former", actualHours: 1 }),
+        ],
+        currentResourceIdByTaskId: new Map([["missing-task", "r-asya"]]),
+      }).assignments
+    ).toEqual([
+      createAssignment({ taskId: "missing-task", resourceId: "r-former", actualHours: 1 }),
+    ]);
   });
 
   it("refresh сбрасывает только stale target и сохраняет CSV и остальные ручные решения", () => {
