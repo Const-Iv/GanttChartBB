@@ -159,6 +159,7 @@ import { normalizeTaskAssignments } from "@/lib/assignments/normalizeAssignments
 import {
   canRemoveAssignment,
   deriveActualHoursFromDaily,
+  isPlannedTaskAssignment,
   normalizeActualDaily,
 } from "@/lib/assignments/assignmentFactSafety";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
@@ -562,6 +563,7 @@ import {
   type PaymentImportPreview,
 } from "@/lib/import/paymentImportPlanner";
 import {
+  applyTimeDoctorCurrentAssigneePolicy,
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportEffectSummary,
@@ -572,6 +574,7 @@ import {
   buildTimeDoctorTaskSearchIndex,
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
+  findTimeDoctorManualTargetAssigneeConflict,
   getBlockingTimeDoctorReviewDecisionIds,
   getNextTimeDoctorImportStep,
   getTimeDoctorDecisionBatchKey,
@@ -581,6 +584,7 @@ import {
   getTimeDoctorDecisionReviewReason,
   recomputeTimeDoctorDecisionForResource,
   refreshTimeDoctorTargetCandidates,
+  resolveTimeDoctorTargetSelectionUpdate,
   searchTimeDoctorTargetCandidates,
   shouldApplyTimeDoctorRegularTargetDecision,
   type TimeDoctorCollisionPolicy,
@@ -7869,6 +7873,17 @@ function ProjectApp() {
   ) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
+      const hasTargetSelectionUpdate = Object.prototype.hasOwnProperty.call(
+        updates,
+        "selectedTargetTaskId"
+      );
+      const targetSelectionUpdate = hasTargetSelectionUpdate
+        ? resolveTimeDoctorTargetSelectionUpdate({
+            preview: prev,
+            selectedTargetTaskId: updates.selectedTargetTaskId ?? null,
+          })
+        : null;
+      if (hasTargetSelectionUpdate && !targetSelectionUpdate) return prev;
       const changedDecision = prev.decisions.find(decision => decision.id === decisionId) ?? null;
       const changedBatchKey = changedDecision && Object.prototype.hasOwnProperty.call(updates, "collisionPolicy")
         ? getTimeDoctorDecisionBatchKey(changedDecision)
@@ -7911,6 +7926,8 @@ function ProjectApp() {
       return {
         ...prev,
         decisions,
+        taskPassportsSnapshot:
+          targetSelectionUpdate?.taskPassportsSnapshot ?? prev.taskPassportsSnapshot,
       };
     });
   };
@@ -8088,6 +8105,20 @@ function ProjectApp() {
         "Задача была изменена или удалена. Обновите кандидатов перед применением импорта."
       );
       setTimeDoctorImportStep("tasks");
+      return;
+    }
+    const previewResourceIdMap = new Map(
+      preview.newResources.map(resource => [resource.id, resource.matchedResourceId || resource.id])
+    );
+    const manualAssigneeConflict = findTimeDoctorManualTargetAssigneeConflict({
+      decisions: preview.decisions,
+      manuallySelectedDecisionIds: timeDoctorPinnedTargetDecisionIdSet,
+      resolveResourceId: resourceId => previewResourceIdMap.get(resourceId) || resourceId,
+    });
+    if (manualAssigneeConflict) {
+      setProjectImportMutationError(
+        "Импорт остановлен: для одной задачи вручную выбраны разные сотрудники Time Doctor. Оставьте одного исполнителя или выберите разные задачи."
+      );
       return;
     }
     let importAttempt = projectImportApplyAttemptsRef.current.get(preview);
@@ -8276,7 +8307,7 @@ function ProjectApp() {
     const initialTaskStatusById = new Map(preview.tasksSnapshot.map(task => [task.id, task.status]));
 
     const assignmentByKey = new Map<string, TaskAssignment>();
-    const assignmentsNext: TaskAssignment[] = [];
+    let assignmentsNext: TaskAssignment[] = [];
     preview.assignmentsSnapshot.forEach(assignment => {
       const resolvedResourceId = resourceIdMap.get(assignment.resourceId) || assignment.resourceId;
       const nextAssignment: TaskAssignment = {
@@ -8343,6 +8374,15 @@ function ProjectApp() {
     const preserveNullActualFinishTaskIds = new Set<string>();
     const createdTaskIdByTargetIdentity = new Map<string, string>();
     const appliedBatchDateKeys = new Set<string>();
+    const currentResourceIdByTaskId = new Map<string, string>();
+    const registerManualCurrentResource = (
+      decisionId: string | undefined,
+      taskId: string,
+      resourceId: string
+    ) => {
+      if (!decisionId || !timeDoctorPinnedTargetDecisionIdSet.has(decisionId)) return;
+      currentResourceIdByTaskId.set(taskId, resourceId);
+    };
 
     materializationPlan.decisions
       .forEach(decision => {
@@ -8507,6 +8547,7 @@ function ProjectApp() {
           ),
         });
         appliedBatchDateKeys.add(batchKey);
+        registerManualCurrentResource(decision.id, targetTask.id, resolvedResourceId);
 
         const assignedResources = new Set(targetTask.assignedResources || []);
         assignedResources.add(resolvedResourceId);
@@ -8568,6 +8609,7 @@ function ProjectApp() {
           "sum",
         ),
       });
+      registerManualCurrentResource(conflict.decisionId, task.id, resolvedResourceId);
 
       if (conflict.resolution === "reopen") {
         const planHours = getTaskWorkHours(task);
@@ -8624,14 +8666,21 @@ function ProjectApp() {
       explicitLifecycleTaskIds.add(task.id);
     });
 
+    const currentAssigneeResult = applyTimeDoctorCurrentAssigneePolicy({
+      tasks: tasksNext,
+      assignments: assignmentsNext,
+      currentResourceIdByTaskId,
+    });
+    assignmentsNext = currentAssigneeResult.assignments;
+
     const actualDailyByTaskId = new Map<string, Record<string, number>>();
-    tasksNext.forEach(task => {
+    currentAssigneeResult.tasks.forEach(task => {
       const actualDaily = collectTaskActualDaily(task.id, assignmentsNext);
       if (Object.keys(actualDaily).length === 0) return;
       actualDailyByTaskId.set(task.id, actualDaily);
     });
 
-    const tasksFinal = tasksNext.map(task => {
+    const tasksFinal = currentAssigneeResult.tasks.map(task => {
       const actualDaily = actualDailyByTaskId.get(task.id);
       if (!explicitLifecycleTaskIds.has(task.id)) return task;
 
@@ -9750,6 +9799,7 @@ function ProjectApp() {
   const assignmentsByTaskIdMap = useMemo(() => {
     const map = new Map<string, TaskAssignment[]>();
     assignments.forEach(assignment => {
+      if (!isPlannedTaskAssignment(assignment)) return;
       if (!map.has(assignment.taskId)) {
         map.set(assignment.taskId, []);
       }
@@ -10826,6 +10876,7 @@ function ProjectApp() {
     if (!shouldBuildGanttLayout) return new Map<string, Resource[]>();
     const resourceIdsByEpic = new Map<string, Set<string>>();
     assignments.forEach(assignment => {
+      if (!isPlannedTaskAssignment(assignment)) return;
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
       if (!ganttFilteredTaskIds.has(task.id)) return;
@@ -11727,7 +11778,10 @@ function ProjectApp() {
     const normalizedAssignments = normalizeTaskAssignments(nextAssignments);
     setAssignments(normalizedAssignments);
     const assignedIds = normalizedAssignments
-      .filter(assignment => assignment.taskId === taskId)
+      .filter(
+        assignment =>
+          assignment.taskId === taskId && isPlannedTaskAssignment(assignment)
+      )
       .map(assignment => assignment.resourceId);
     setTasksData(prevTasks =>
       prevTasks.map(task =>
@@ -11768,6 +11822,16 @@ function ProjectApp() {
       assignment => assignment.taskId === taskId && assignment.resourceId === resourceId
     );
     if (!resource || resource.isActive === false) {
+      return;
+    }
+    if (existing && !isPlannedTaskAssignment(existing)) {
+      setAssignmentSafetyNotice(null);
+      setTaskAssignments(
+        taskId,
+        assignments.map(assignment =>
+          assignment === existing ? { ...assignment, units: 100 } : assignment
+        )
+      );
       return;
     }
     if (existing && !canRemoveAssignment(existing)) {

@@ -328,10 +328,33 @@ describe("Budget tab UI contracts", () => {
   it("keeps a manually selected target passport visible after the row becomes matched", () => {
     const source = pageSource();
 
+    expect(source).toContain("resolveTimeDoctorTargetSelectionUpdate");
+    expect(source).toContain(
+      "targetSelectionUpdate?.taskPassportsSnapshot ?? prev.taskPassportsSnapshot"
+    );
     expect(source).toContain("const isPinnedTargetDecision = timeDoctorPinnedTargetDecisionIdSet.has(decision.id)");
     expect(source).toContain('const hasDenseTargetLayout = column === "review" || isPinnedTargetDecision');
     expect(source).toContain("setTimeDoctorPinnedTargetDecisionIdSet(previous => new Set(previous).add(decision.id))");
     expect(source).toContain('focusOnMount={column === "exact" && isPinnedTargetDecision}');
+  });
+
+  it("applies the selected Time Doctor employee as the only current assignee", () => {
+    const source = pageSource();
+    const finalizeStart = source.indexOf("const finalizeTimeDoctorImport = async");
+    const finalizeEnd = source.indexOf("const confirmTimeDoctorTasks", finalizeStart);
+    const finalizeSource = source.slice(finalizeStart, finalizeEnd);
+
+    expect(finalizeStart).toBeGreaterThanOrEqual(0);
+    expect(finalizeEnd).toBeGreaterThan(finalizeStart);
+    expect(finalizeSource).toContain("const currentResourceIdByTaskId = new Map<string, string>()");
+    expect(finalizeSource).toContain(
+      "registerManualCurrentResource(decision.id, targetTask.id, resolvedResourceId)"
+    );
+    expect(finalizeSource).toContain("timeDoctorPinnedTargetDecisionIdSet.has(decisionId)");
+    expect(finalizeSource).toContain("applyTimeDoctorCurrentAssigneePolicy({");
+    expect(finalizeSource).toContain("assignmentsNext = currentAssigneeResult.assignments");
+    expect(source).toContain("if (!isPlannedTaskAssignment(assignment)) return;");
+    expect(source).toContain("if (existing && !isPlannedTaskAssignment(existing)) {");
   });
 
   it("keeps exact Time Doctor cards to two truncated left rows without a right-side title row", () => {

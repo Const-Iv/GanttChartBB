@@ -67,6 +67,7 @@ const expandTimeDoctorDecisionRow = async (page: Page, rowText: string | RegExp)
 type QaStateTask = {
   id: string;
   name: string;
+  assignedResources?: string[];
   groupId?: string | null;
   isCollapsed?: boolean | null;
   status?: string | null;
@@ -85,8 +86,10 @@ type QaStateTask = {
 type QaStateAssignment = {
   taskId: string;
   resourceId?: string | null;
+  units?: number | null;
   actualHours?: number | null;
   actualDaily?: Record<string, number> | null;
+  actualProvenance?: Record<string, Array<{ sourceRowId?: string }>> | null;
 };
 
 type QaStateGroup = {
@@ -3468,6 +3471,303 @@ test("PR smoke: time doctor target candidates show passports and fail-close stal
     );
     await expect(page.getByTestId("time-doctor-import-file-name")).toHaveText("Файл: td-target-passports.csv");
     await expect(confirmButton).toBeDisabled();
+    await page.getByRole("button", { name: "Отменить" }).click();
+    await expect(importHeading).toBeHidden();
+  });
+
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("PR smoke: manual Time Doctor target replaces the current assignee and preserves facts", async ({ page, request }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", error => runtimeErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") runtimeErrors.push(message.text());
+  });
+  await page.setViewportSize({ width: 1353, height: 1000 });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    if (!workspace.projectId) throw new Error("QA projectId is required for Time Doctor assignee replacement smoke.");
+    const backendOrigin = process.env.QA_BACKEND_ORIGIN?.replace(/\/+$/g, "");
+    if (!backendOrigin) throw new Error("QA_BACKEND_ORIGIN is required for Time Doctor assignee replacement smoke.");
+    const stateUrl = `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const loaded = await request.get(stateUrl);
+    expect(loaded.ok()).toBe(true);
+    const payload = (await loaded.json()) as { state?: Record<string, unknown>; viewState?: unknown };
+    const groupId = "qa-td-assignee-group";
+    const targetTaskId = "qa-td-assignee-target";
+    const decoyTaskId = "qa-td-assignee-decoy";
+    const asyaId = "qa-td-assignee-asya";
+    const elinaId = "qa-td-assignee-elina";
+    const emptyId = "qa-td-assignee-empty";
+    const vladId = "qa-td-assignee-vlad";
+    const polinaId = "qa-td-assignee-polina";
+    const historicalProvenance = {
+      "2026-08-20": [{
+        source: "time-doctor",
+        sourceFileName: "historical.csv",
+        sourceHash: "historical-hash",
+        batchId: "time-doctor:historical-hash",
+        sourceRowId: "historical-elina-row",
+        importedAt: "2026-08-20T12:00:00.000Z",
+        operation: "append",
+        seconds: 7200,
+      }],
+    };
+    const resources = [
+      { id: asyaId, firstName: "Анастасия", lastName: "Борсук", nickname: "", telegramTag: "", roleId: null, color: "#FFD200", maxUnits: 40, hourlyRate: 10, isActive: true },
+      { id: elinaId, firstName: "Элина", lastName: "Самадинова", nickname: "", telegramTag: "", roleId: null, color: "#2563EB", maxUnits: 40, hourlyRate: 12, isActive: true },
+      { id: emptyId, firstName: "Пустое", lastName: "Назначение", nickname: "", telegramTag: "", roleId: null, color: "#16A34A", maxUnits: 40, hourlyRate: 8, isActive: true },
+      { id: vladId, firstName: "Влад", lastName: "Тестовый", nickname: "", telegramTag: "", roleId: null, color: "#7C3AED", maxUnits: 40, hourlyRate: 9, isActive: true },
+      { id: polinaId, firstName: "Полина", lastName: "Тестовая", nickname: "", telegramTag: "", roleId: null, color: "#DB2777", maxUnits: 40, hourlyRate: 11, isActive: true },
+    ];
+    const makeTask = ({
+      id,
+      name,
+      parentId,
+      isParent,
+      order,
+      assignedResources = [],
+    }: {
+      id: string;
+      name: string;
+      parentId: string | null;
+      isParent: boolean;
+      order: number;
+      assignedResources?: string[];
+    }) => ({
+      id,
+      name,
+      startDate: "2026-08-21T00:00:00.000Z",
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId,
+      parentId,
+      isParent,
+      isMilestone: false,
+      isCollapsed: false,
+      level: isParent ? 0 : 1,
+      order,
+      taskTypeId: null,
+      work: 4,
+      assignedResources,
+      constraintType: "ASAP",
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+      manualWorkingDates: [],
+      segments: isParent ? [] : [{ id: `${id}-segment`, startDate: "2026-08-21T00:00:00.000Z", duration: 1, status: "todo" }],
+    });
+    const tasksData = [
+      makeTask({ id: "qa-td-assignee-epic", name: "7.3.1", parentId: null, isParent: true, order: 0 }),
+      makeTask({
+        id: targetTaskId,
+        name: "7.3.1 Актуализация слайдов",
+        parentId: "qa-td-assignee-epic",
+        isParent: false,
+        order: 1,
+        assignedResources: [elinaId, emptyId],
+      }),
+      makeTask({ id: "qa-td-assignee-other-epic", name: "Другой курс", parentId: null, isParent: true, order: 2 }),
+      makeTask({
+        id: decoyTaskId,
+        name: "7.3.1 Актуализация слайдов",
+        parentId: "qa-td-assignee-other-epic",
+        isParent: false,
+        order: 3,
+        assignedResources: [emptyId],
+      }),
+    ];
+    const assignments = [
+      { taskId: targetTaskId, resourceId: elinaId, units: 100, actualHours: 2, actualDaily: { "2026-08-20": 2 }, actualProvenance: historicalProvenance },
+      { taskId: targetTaskId, resourceId: emptyId, units: 100, actualHours: 0, actualDaily: {} },
+      { taskId: decoyTaskId, resourceId: emptyId, units: 100, actualHours: 0, actualDaily: {} },
+    ];
+    const saved = await request.put(stateUrl, {
+      data: {
+        state: {
+          ...(payload.state ?? {}),
+          projectStartDate: "2026-08-18T00:00:00.000Z",
+          groups: [{ id: groupId, name: "Слайды", color: "#FFD200", isCollapsed: false, order: 0 }],
+          resources,
+          resourceLoads: resources.map(resource => ({ id: `qa-load-${resource.id}`, resourceId: resource.id, effectiveDate: "2026-08-18T00:00:00.000Z", maxUnits: 40 })),
+          resourceCalendars: resources.map(resource => ({ resourceId: resource.id, workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] })),
+          taskTypes: [],
+          tasksData,
+          assignments,
+        },
+        viewState: payload.viewState ?? null,
+      },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await openQaWorkspaceRoute(page, workspace, "budget");
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},7.3.1 Актуализация слайдов,Анастасия Борсук,2026-08-21,1:56`,
+    ].join("\n");
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-assignee-replacement.csv", csvText);
+
+    const importHeading = page.getByRole("heading", { name: "Импорт Time Doctor" });
+    await expect(importHeading).toBeVisible();
+    const details = await expandTimeDoctorDecisionRow(page, "7.3.1 Актуализация слайдов");
+    const card = details.locator("[data-time-doctor-card-layout='dense-a']").first();
+    const picker = card.getByRole("combobox", { name: "Склеить с задачей" });
+    await expect(picker).toHaveText("Выберите действие");
+    await picker.click();
+    const targetOption = card
+      .getByRole("listbox", { name: "Кандидаты для склейки" })
+      .getByRole("option")
+      .filter({ hasText: "Слайды → 7.3.1" })
+      .first();
+    await expect(targetOption).toContainText("Элина Самадинова");
+    await targetOption.click();
+    await expect(card.locator('[data-testid^="time-doctor-target-drift-"]')).toHaveCount(0);
+    await expect(card.locator('[data-testid^="time-doctor-selected-target-"]')).toContainText(
+      "Элина Самадинова"
+    );
+    const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
+    await expect(confirmButton).toBeEnabled();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await expect(confirmButton).toBeVisible();
+    await page.setViewportSize({ width: 1353, height: 1000 });
+    await confirmButton.click();
+    await expect(importHeading).toBeHidden({ timeout: 30_000 });
+
+    const assertPersistedReplacement = async () => {
+      const persisted = await loadQaProjectState(page, workspace.projectId);
+      const target = persisted.state?.tasksData?.find(task => task.id === targetTaskId);
+      const targetAssignments = (persisted.state?.assignments ?? []).filter(
+        assignment => assignment.taskId === targetTaskId
+      );
+      const history = persisted.state?.importHistory?.filter(entry => entry.kind === "time-doctor").at(-1);
+      const historical = targetAssignments.find(assignment => assignment.resourceId === elinaId);
+      const current = targetAssignments.find(assignment => assignment.resourceId === asyaId);
+      return {
+        assignedResources: (target as QaStateTask & { assignedResources?: string[] } | undefined)?.assignedResources ?? [],
+        resourceIds: targetAssignments.map(assignment => assignment.resourceId).sort(),
+        historicalHours: historical?.actualHours ?? null,
+        historicalUnits: historical?.units ?? null,
+        historicalDaily: historical?.actualDaily ?? null,
+        historicalSourceRowId: historical?.actualProvenance?.["2026-08-20"]?.[0]?.sourceRowId ?? null,
+        currentUnits: current?.units ?? null,
+        currentHours: current?.actualHours ?? null,
+        currentSeconds: Math.round((current?.actualDaily?.["2026-08-21"] ?? 0) * 3600),
+        historyPreviewHours: history?.previewHours ?? null,
+        historyActualHours: history?.actualHours ?? null,
+        historyPreviewAccruedAmount: history?.previewAccruedAmount ?? null,
+        historyActualAccruedAmount: history?.actualAccruedAmount ?? null,
+        historyReceiptSummary: history?.receiptSummary ?? null,
+      };
+    };
+    await expect.poll(assertPersistedReplacement).toEqual({
+      assignedResources: [asyaId],
+      resourceIds: [asyaId, elinaId],
+      historicalHours: 2,
+      historicalUnits: 0,
+      historicalDaily: { "2026-08-20": 2 },
+      historicalSourceRowId: "historical-elina-row",
+      currentUnits: 100,
+      currentHours: 1.93333333,
+      currentSeconds: 6960,
+      historyPreviewHours: 1.9333,
+      historyActualHours: 1.9333,
+      historyPreviewAccruedAmount: 19.33,
+      historyActualAccruedAmount: 19.33,
+      historyReceiptSummary: {
+        sourceRowCount: 1,
+        appliedRowCount: 1,
+        duplicateRowCount: 0,
+        excludedRowCount: 0,
+        blockedRowCount: 0,
+        conflictRowCount: 0,
+        sourceSeconds: 6960,
+        appliedSeconds: 6960,
+        parity: "verified",
+      },
+    });
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect.poll(assertPersistedReplacement).toEqual({
+      assignedResources: [asyaId],
+      resourceIds: [asyaId, elinaId],
+      historicalHours: 2,
+      historicalUnits: 0,
+      historicalDaily: { "2026-08-20": 2 },
+      historicalSourceRowId: "historical-elina-row",
+      currentUnits: 100,
+      currentHours: 1.93333333,
+      currentSeconds: 6960,
+      historyPreviewHours: 1.9333,
+      historyActualHours: 1.9333,
+      historyPreviewAccruedAmount: 19.33,
+      historyActualAccruedAmount: 19.33,
+      historyReceiptSummary: {
+        sourceRowCount: 1,
+        appliedRowCount: 1,
+        duplicateRowCount: 0,
+        excludedRowCount: 0,
+        blockedRowCount: 0,
+        conflictRowCount: 0,
+        sourceSeconds: 6960,
+        appliedSeconds: 6960,
+        parity: "verified",
+      },
+    });
+    await openGanttTab(page);
+    const targetRow = page.locator(`[data-task-row-id='${targetTaskId}']`);
+    await expect(targetRow).toContainText("Анастасия Борсук");
+    await expect(targetRow).not.toContainText("Элина Самадинова");
+    await expect(targetRow).not.toContainText("+1");
+
+    await openTaskDrawerForTaskId(page, "qa-td-assignee-epic");
+    const epicDrawer = page.getByTestId("task-drawer");
+    await expect(epicDrawer).toContainText("Анастасия Борсук");
+    await expect(epicDrawer).not.toContainText("Элина Самадинова");
+    await closeTaskDrawer(page);
+    await openQaWorkspaceRoute(page, workspace, "budget");
+
+    const ambiguousCsvText = [
+      "Project,Task,User,Date,Time",
+      `${workspace.projectName},7.3.1 Актуализация слайдов,Влад Тестовый,2026-08-22,0:30`,
+      `${workspace.projectName},7.3.1 Актуализация слайдов,Полина Тестовая,2026-08-22,0:30`,
+    ].join("\n");
+    await uploadCsvToHiddenInput(
+      page,
+      "time-doctor-import-file-input",
+      "td-assignee-ambiguity.csv",
+      ambiguousCsvText
+    );
+    await expect(importHeading).toBeVisible();
+    for (const resourceName of ["Влад Тестовый", "Полина Тестовая"]) {
+      const ambiguousDetails = await expandTimeDoctorDecisionRow(page, resourceName);
+      const ambiguousCard = ambiguousDetails.locator("[data-time-doctor-card-layout='dense-a']").first();
+      const ambiguousPicker = ambiguousCard.getByRole("combobox", { name: "Склеить с задачей" });
+      await ambiguousPicker.click();
+      const ambiguousTarget = ambiguousCard
+        .getByRole("listbox", { name: "Кандидаты для склейки" })
+        .getByRole("option")
+        .filter({ hasText: "7.3.1 Актуализация слайдов" })
+        .filter({ hasText: "Анастасия Борсук" })
+        .first();
+      await expect(ambiguousTarget).toBeVisible();
+      await ambiguousTarget.click();
+    }
+    const ambiguousConfirm = page.getByRole("button", { name: "Подтвердить задачи" });
+    await expect(ambiguousConfirm).toBeEnabled();
+    await ambiguousConfirm.click();
+    await expect(page.getByText(/для одной задачи вручную выбраны разные сотрудники Time Doctor/)).toBeVisible();
+    await expect(importHeading).toBeVisible();
+    const afterAmbiguousAttempt = await loadQaProjectState(page, workspace.projectId);
+    expect(afterAmbiguousAttempt.state?.importHistory?.filter(entry => entry.kind === "time-doctor")).toHaveLength(1);
+    expect(afterAmbiguousAttempt.state?.tasksData?.find(task => task.id === targetTaskId)?.assignedResources).toEqual([
+      asyaId,
+    ]);
     await page.getByRole("button", { name: "Отменить" }).click();
     await expect(importHeading).toBeHidden();
   });

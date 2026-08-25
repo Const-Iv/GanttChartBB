@@ -4,6 +4,7 @@ import {
   canRemoveAssignment,
   deriveActualHoursFromDaily,
   hasAssignmentActualFact,
+  isPlannedTaskAssignment,
   normalizeActualDaily,
 } from "@/lib/assignments/assignmentFactSafety";
 
@@ -21,5 +22,10 @@ describe("assignment fact safety", () => {
     expect(normalizeActualDaily({ "2026-08-01": 1.234567, bad: 3, "2026-08-02": 0 })).toEqual({
       "2026-08-01": 1.2344444444444445,
     });
+  });
+
+  it("distinguishes a current plan assignment from a historical fact record", () => {
+    expect(isPlannedTaskAssignment({ units: 100 })).toBe(true);
+    expect(isPlannedTaskAssignment({ units: 0 })).toBe(false);
   });
 });

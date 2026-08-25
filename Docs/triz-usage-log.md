@@ -5219,3 +5219,11 @@
 - Reasons
 - Summary
 - Details
+## 2026-08-25 17:54:47 — TRIZ_TRIGGER
+- Task ID: 20260825-160633-3d36
+- Branch: codex/20260825-160633-3d36-bag-import-imya
+- Title: баг импорт имя
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","assignments","assignmentfactsafetytest","assignmentfactsafety","import","timedoctorimportplannertest","timedoctorimportplanner","periodplanning","applyperiodplan","calculateperiodplanpreviewtest","prsmokespec","202608251629timedoctorassigneereplacement","designreview","timedoctorassigneereplacement","timedoctorassigneereplacementreviewtest","timedoctorassigneereplacementreview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"assignments"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"assignments"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"}]}}

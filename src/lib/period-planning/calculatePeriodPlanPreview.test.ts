@@ -441,6 +441,149 @@ describe("period planning preview and apply adapter", () => {
     expect(result.snapshot.tasksData[0].plannedDailyHours).toEqual({ "2026-05-20": 16 });
   });
 
+  it("keeps historical assignment facts when a period plan changes the current resource", () => {
+    const base = snapshot();
+    base.resources.push({
+      ...base.resources[0],
+      id: "res-2",
+      firstName: "Petr",
+    });
+    base.assignments = [
+      {
+        taskId: "task-1",
+        resourceId: "res-1",
+        units: 100,
+        actualHours: 2,
+        actualDaily: { "2026-05-17": 2 },
+        actualProvenance: {
+          "2026-05-17": [{
+            source: "time-doctor",
+            sourceFileName: "history.csv",
+            sourceHash: "history-hash",
+            batchId: "time-doctor:history-hash",
+            sourceRowId: "history-row",
+            importedAt: "2026-05-17T12:00:00.000Z",
+            operation: "append",
+            seconds: 7200,
+          }],
+        },
+      },
+      {
+        taskId: "task-1",
+        resourceId: "res-2",
+        units: 0,
+        actualHours: undefined as unknown as number,
+        actualDaily: { "2026-05-16": 1 },
+      },
+    ];
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: base, request });
+    const schedule = {
+      calculatedAt: new Date().toISOString(),
+      inputHash: "manual",
+      slots: [{
+        lineId: slice.taskMap[0].lineId,
+        unitIndex: 0,
+        resourceId: "res-2",
+        startDate: "2026-05-20",
+        endDate: "2026-05-20",
+        hoursPerDay: { "2026-05-20": 16 },
+        totalHours: 16,
+      }],
+      totalDurationDays: 1,
+      totalCalendarDays: 1,
+      forecastStart: "2026-05-20",
+      forecastFinish: "2026-05-20",
+    };
+
+    const result = applyPeriodPlanScheduleToSnapshot({
+      snapshot: base,
+      slice,
+      schedule,
+      freezeBoundary: request.freezeBoundary,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.snapshot.assignments).toEqual([
+      expect.objectContaining({
+        taskId: "task-1",
+        resourceId: "res-1",
+        units: 0,
+        actualHours: 2,
+        actualDaily: { "2026-05-17": 2 },
+        actualProvenance: expect.objectContaining({ "2026-05-17": expect.any(Array) }),
+      }),
+      expect.objectContaining({
+        taskId: "task-1",
+        resourceId: "res-2",
+        units: 100,
+        actualHours: 1,
+        actualDaily: { "2026-05-16": 1 },
+      }),
+    ]);
+  });
+
+  it("does not apply a period plan when assignment identity is duplicated", () => {
+    const base = snapshot();
+    base.assignments.push({ ...base.assignments[0], actualHours: 1 });
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: base, request });
+    const schedule = {
+      calculatedAt: new Date().toISOString(),
+      inputHash: "manual",
+      slots: [{
+        lineId: slice.taskMap[0].lineId,
+        unitIndex: 0,
+        resourceId: "res-1",
+        startDate: "2026-05-20",
+        endDate: "2026-05-20",
+        hoursPerDay: { "2026-05-20": 16 },
+        totalHours: 16,
+      }],
+      totalDurationDays: 1,
+      totalCalendarDays: 1,
+      forecastStart: "2026-05-20",
+      forecastFinish: "2026-05-20",
+    };
+
+    expect(
+      applyPeriodPlanScheduleToSnapshot({
+        snapshot: base,
+        slice,
+        schedule,
+        freezeBoundary: request.freezeBoundary,
+      })
+    ).toEqual({
+      ok: false,
+      reason: "Найдены дубли назначений для задачи task-1. План периода не применён.",
+    });
+  });
+
+  it("does not apply a period plan when the slice repeats a task", () => {
+    const base = snapshot();
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: base, request });
+    slice.taskMap.push({ ...slice.taskMap[0], lineId: `${slice.taskMap[0].lineId}-duplicate` });
+
+    expect(
+      applyPeriodPlanScheduleToSnapshot({
+        snapshot: base,
+        slice,
+        schedule: {
+          calculatedAt: new Date().toISOString(),
+          inputHash: "manual",
+          slots: [],
+          totalDurationDays: 0,
+          totalCalendarDays: 0,
+          forecastStart: "2026-05-20",
+          forecastFinish: "2026-05-20",
+        },
+        freezeBoundary: request.freezeBoundary,
+      })
+    ).toEqual({
+      ok: false,
+      reason: "План периода содержит одну задачу несколько раз и не применён.",
+    });
+  });
+
   it("keeps planned time before boundary when applying a remainder schedule", () => {
     const base = snapshot();
     base.tasksData[0] = {

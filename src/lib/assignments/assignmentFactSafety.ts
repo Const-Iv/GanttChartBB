@@ -8,6 +8,9 @@ export const hasAssignmentActualFact = (assignment: Pick<TaskAssignment, "actual
 export const canRemoveAssignment = (assignment: TaskAssignment | null | undefined) =>
   !assignment || !hasAssignmentActualFact(assignment);
 
+export const isPlannedTaskAssignment = (assignment: Pick<TaskAssignment, "units">) =>
+  Number.isFinite(assignment.units) && assignment.units > 0;
+
 export const deriveActualHoursFromDaily = (actualDaily: Record<string, number> | undefined) =>
   Object.values(actualDaily ?? {}).reduce(
     (total, hours) => total + (Number.isFinite(hours) && hours > 0 ? hours : 0),
