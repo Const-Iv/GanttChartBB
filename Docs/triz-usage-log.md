@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 20:20:49 — TRIZ_APPLIED
+- Task ID: 20260825-184647-4ed7
+- Branch: codex/20260825-184647-4ed7-composed-successor-cleanup-recovery
+- Title: composed successor cleanup recovery
+- Status: applied
+- Reasons: -
+- Summary: historical_recurrence: historical recorded merge и ordered managed successor transitions разделены; exact state/history/tree, lock, crash-recovery и no-force guards предотвращают unsafe cleanup
+- Details: {"applied_at":"2026-08-25 20:20:49"}
+
+## 2026-08-25 20:22:01 — TRIZ_TRIGGER
+- Task ID: 20260825-184647-4ed7
+- Branch: codex/20260825-184647-4ed7-composed-successor-cleanup-recovery
+- Title: composed successor cleanup recovery
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["composed","successor","cleanup","recovery","coderules","evalspecs","composedcleanmergecleanup","worktreefinishsafety","codexmemory","trizusagelog","worktreecomposedcleanmerge","worktreecomposedcleanmergetest","worktreefinishcoreintegrationtest","worktreefinishcore","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"cleanup"},{"source":"plans/2026-03-31-1827-gantt-timeline-flat-helicopter.md","token":"recovery"}]}}
+
 ## 2026-08-25 20:13:25 — TRIZ_APPLIED
 - Task ID: 20260825-190847-24e7
 - Branch: codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard

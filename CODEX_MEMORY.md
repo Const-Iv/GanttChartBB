@@ -118,6 +118,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -126,6 +127,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-25
+  - Context: Published multi-commit task без prior composed artifact застряла на cleanup после того, как более поздняя managed-задача законно изменила один original task path через clean merge.
+  - Root cause pattern: Ordinary blob/composed/successor modes по отдельности не могли связать exact historical recorded merge с ordered accepted successor merges; конечный blob не доказывал отсутствие незаявленной mutate-and-restore истории.
+  - Prevention rule: Восстанавливать historical root из canonical state, PASS commit/merge/publish history, strict task range и exact Git-generated merge; cleanup разрешать только через explicit ordered `--composed-successor` chain с canonical unique managed state/runtime provenance и commit-by-commit first-parent scan всех original paths.
+  - Verification check: Temp-Git positive/negative tests, full CLI integration с bare origin и forced post-retry, current-main QA, immediate pre-removal revalidation, sealed inventory/pre/post read-back, local worktree/branch absence и preserved remote ref.
 
 - 2026-08-24
   - Context: `qa:smoke:pr` сохранял optimizer screenshots в фиксированные tracked PNG и после успешного запуска делал canonical `main` dirty, блокируя cleanup и deploy preflight.
@@ -1171,6 +1178,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

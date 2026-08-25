@@ -37820,6 +37820,43 @@
 - reason: -
 - resume_command: -
 
+### PRE_CLEANUP_VERIFY — 2026-08-25 20:20:13
+- status: passed
+- main_sha: ca40b909a6ba517a24f1ebd894ab323b41848d5a
+- local_only_fingerprint: 94cae14814425f1d04fb10828f09cf0e3e08729ee523431f98c8566688af1848
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-25 20:20:13
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-105223-16e5/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 94cae14814425f1d04fb10828f09cf0e3e08729ee523431f98c8566688af1848
+
+### CLEANUP — 2026-08-25 20:20:16
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-25 20:20:16
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 1fb984eb308ffa0b0008e316db587152301585cb
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-25 20:20:18
+- status: passed
+- main_sha: ca40b909a6ba517a24f1ebd894ab323b41848d5a
+- local_only_fingerprint: 94cae14814425f1d04fb10828f09cf0e3e08729ee523431f98c8566688af1848
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260825-105223-16e5 -->
 
 ## Task 20260825-110730-2357 — Оптимизировать checkpoint оптимизатора
@@ -38261,6 +38298,42 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### TRIZ_APPLIED — 2026-08-25 20:20:49
+- status: applied
+- reasons: -
+- summary: historical_recurrence: historical recorded merge и ordered managed successor transitions разделены; exact state/history/tree, lock, crash-recovery и no-force guards предотвращают unsafe cleanup
+
+### TRIZ_TRIGGER — 2026-08-25 20:22:01
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/composed-clean-merge-cleanup.md, .memory-bank/eval-specs/worktree-finish-safety.md, CODEX_MEMORY.md, Docs/triz-usage-log.md, scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["composed","successor","cleanup","recovery","coderules","evalspecs","composedcleanmergecleanup","worktreefinishsafety","codexmemory","trizusagelog","worktreecomposedcleanmerge","worktreecomposedcleanmergetest","worktreefinishcoreintegrationtest","worktreefinishcore","worktreefinishcoretest"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"successor"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"cleanup"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"cleanup"},{"source":"plans/2026-03-31-1827-gantt-timeline-flat-helicopter.md","token":"recovery"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-25 20:22:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 20:22:05
+- qa_status: PASS
+- commit_sha: c8c15166f64427deee0ac039bf8926b81af389f8
+- commit_message: Ver. 6.80 feat: composed successor cleanup recovery | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/composed-clean-merge-cleanup.md, .memory-bank/eval-specs/worktree-finish-safety.md, scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 20:22:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-184647-4ed7-composed-successor-cleanup-recovery
+- merge_commit_sha: 3a30f7c46e7244e6e702eed8a4daebdc122fbe8a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-184647-4ed7 -->
 
 ## Task 20260825-190847-24e7 — исправить cleanup direct-blob guard
@@ -38335,6 +38408,15 @@
 - status: SUCCESS
 - source_branch: codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard
 - merge_commit_sha: 96749985e1b2b77f017c764df59dd7d524ec84f2
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-25 20:17:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ca40b909a6ba517a24f1ebd894ab323b41848d5a
+- autocommit_applied: true
+- autocommit_sha: ca40b909a6ba517a24f1ebd894ab323b41848d5a
 - reason: -
 - resume_command: -
 
