@@ -38046,6 +38046,52 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-25 18:26:39
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8bf768071b10dcb3c9d4827f1196643458c5bb68
+- autocommit_applied: true
+- autocommit_sha: 8bf768071b10dcb3c9d4827f1196643458c5bb68
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-25 18:47:22
+- status: passed
+- main_sha: 8bf768071b10dcb3c9d4827f1196643458c5bb68
+- local_only_fingerprint: 96eb1e8ca6e39dbb7bb7dece496a564a33317fb877248549789664c8997569dc
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-25 18:47:23
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-160633-3d36/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 96eb1e8ca6e39dbb7bb7dece496a564a33317fb877248549789664c8997569dc
+
+### CLEANUP — 2026-08-25 18:47:29
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-25 18:47:29
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: c0d841e4dfc90dd8fcdb631cbf1832a7be28fdfa
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-25 18:47:31
+- status: passed
+- main_sha: 8bf768071b10dcb3c9d4827f1196643458c5bb68
+- local_only_fingerprint: 96eb1e8ca6e39dbb7bb7dece496a564a33317fb877248549789664c8997569dc
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260825-160633-3d36 -->
 
 ## Task 20260825-165159-7f8d — Убрать owner-token паузу из DEPLOY.md
@@ -38188,3 +38234,108 @@
 - resume_command: -
 
 <!-- /TASK:20260825-165928-c977 -->
+
+## Task 20260825-184647-4ed7 — composed successor cleanup recovery
+<!-- TASK:20260825-184647-4ed7 -->
+- Task ID: `20260825-184647-4ed7`
+- Title: composed successor cleanup recovery
+- Branch: `codex/20260825-184647-4ed7-composed-successor-cleanup-recovery`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-184647-4ed7/gantt-bb-composed-successor-cleanup-recovery`
+- Created At: 2026-08-25 18:46:47
+- Base Ref: `origin/main`
+- Start SHA: `8bf768071b10dcb3c9d4827f1196643458c5bb68`
+
+### START — 2026-08-25 18:46:47
+- task_id: 20260825-184647-4ed7
+- title: composed successor cleanup recovery
+- branch: codex/20260825-184647-4ed7-composed-successor-cleanup-recovery
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-184647-4ed7/gantt-bb-composed-successor-cleanup-recovery
+- base_ref: origin/main
+- start_sha: 8bf768071b10dcb3c9d4827f1196643458c5bb68
+- seed_message_preview: Исправить recovery-контракт GanttBB для опубликованной multi-commit задачи: recorded clean composed merge затем более поздняя принятая задача изменила один общий task-path, из-за ч...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260825-184647-4ed7 -->
+
+## Task 20260825-190847-24e7 — исправить cleanup direct-blob guard
+<!-- TASK:20260825-190847-24e7 -->
+- Task ID: `20260825-190847-24e7`
+- Title: исправить cleanup direct-blob guard
+- Branch: `codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-190847-24e7/gantt-bb-ispravit-cleanup-direct-blob-guard`
+- Created At: 2026-08-25 19:08:48
+- Base Ref: `origin/main`
+- Start SHA: `8bf768071b10dcb3c9d4827f1196643458c5bb68`
+
+### START — 2026-08-25 19:08:48
+- task_id: 20260825-190847-24e7
+- title: исправить cleanup direct-blob guard
+- branch: codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-190847-24e7/gantt-bb-ispravit-cleanup-direct-blob-guard
+- base_ref: origin/main
+- start_sha: 8bf768071b10dcb3c9d4827f1196643458c5bb68
+- seed_message_preview: Исправить системный баг GanttBB cleanup: когда canonical main продвинулся после публикации, но все task paths байт-в-байт совпадают с recorded task commit, ordinary direct-blob cle...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-25 20:13:25
+- status: applied
+- reasons: -
+- summary: Разделили противоречие между строгим fail-closed cleanup и допустимым продвижением main: ordinary route опирается на exact task tree entries и accepted-current lineage, а sealed composed proof сохраняется только для реальной композиции; добавлены общие object-graph и mode guards.
+
+### TRIZ_TRIGGER — 2026-08-25 20:14:47
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","cleanup","direct","guard","trizusagelog"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"guard"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"guard"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"guard"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-25 20:14:47
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: cab137ab90f57231
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #2 — 2026-08-25 20:16:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 20:16:08
+- qa_status: PASS
+- commit_sha: 983644fc5c4a9af014ceae27ca1d93d59f8729c5
+- commit_message: Ver. 6.80 fix: restore safe direct cleanup after main advance | билд прошел
+- changed_files: scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs
+- commit_range: 8bf768071b10dcb3c9d4827f1196643458c5bb68..983644fc5c4a9af014ceae27ca1d93d59f8729c5
+- commit_count: 1
+- commit_source: existing_task_head
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 20:16:11
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard
+- merge_commit_sha: 96749985e1b2b77f017c764df59dd7d524ec84f2
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260825-190847-24e7 -->

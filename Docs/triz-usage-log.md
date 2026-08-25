@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 20:13:25 — TRIZ_APPLIED
+- Task ID: 20260825-190847-24e7
+- Branch: codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard
+- Title: исправить cleanup direct-blob guard
+- Status: applied
+- Reasons: -
+- Summary: Разделили противоречие между строгим fail-closed cleanup и допустимым продвижением main: ordinary route опирается на exact task tree entries и accepted-current lineage, а sealed composed proof сохраняется только для реальной композиции; добавлены общие object-graph и mode guards.
+- Details: {"applied_at":"2026-08-25 20:13:25"}
+
+## 2026-08-25 20:14:47 — TRIZ_TRIGGER
+- Task ID: 20260825-190847-24e7
+- Branch: codex/20260825-190847-24e7-ispravit-cleanup-direct-blob-guard
+- Title: исправить cleanup direct-blob guard
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","cleanup","direct","guard","trizusagelog"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"guard"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"guard"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"cleanup"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"guard"}]}}
+
 ## 2026-08-25 17:54:47 — TRIZ_TRIGGER
 - Task ID: 20260825-160633-3d36
 - Branch: codex/20260825-160633-3d36-bag-import-imya
