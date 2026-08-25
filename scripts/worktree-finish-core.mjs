@@ -1269,7 +1269,7 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
     currentMainCommitish: mainSha,
   });
   let verificationMode = "standard_finish_profile_cleanup";
-  if (state.mainPublishCommitSha !== mainSha || directComparison.mismatchedPaths.length > 0) {
+  if (directComparison.mismatchedPaths.length > 0) {
     validateSealedComposedProof({
       repoRoot: controlRoot,
       commonDir,
