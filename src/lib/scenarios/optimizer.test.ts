@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { resolveReportingPeriodForDate } from "@/lib/reportingCalendar";
 import { optimizeScenarioTeam } from "@/lib/scenarios/optimizer";
+import { formatProjectDateKey, parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import type {
   Resource,
   ResourceCalendar,
@@ -421,5 +423,109 @@ describe("optimizer", () => {
     expect(selected.planningConstraint.interchangeableRoleIds).toEqual(["role-other"]);
     expect(selected.lines[0]?.assignments?.[0]?.resourceId).toBe("res-cheap");
     expect(JSON.stringify(scenario)).toBe(scenarioBefore);
+  });
+
+  it("сохраняет даты сценария в календаре GMT+3 независимо от часового пояса процесса", () => {
+    const originalTimezone = process.env.TZ;
+    const timezones = [
+      "Europe/Moscow",
+      "Asia/Yekaterinburg",
+      "America/New_York",
+      "Pacific/Kiritimati",
+      "Pacific/Pago_Pago",
+    ];
+
+    try {
+      const runTimezoneScenario = (
+        timezone: string,
+        dateKey: string,
+        targetDeadline?: string,
+      ) => {
+        process.env.TZ = timezone;
+        const startDate = parseProjectDateKey(dateKey);
+        const reportingPeriod = resolveReportingPeriodForDate("cycle", startDate);
+        if (!reportingPeriod) throw new Error("Expected reporting cycle.");
+        const resources: Resource[] = [
+          {
+            id: "res-timezone",
+            firstName: "Timezone",
+            lastName: "Stable",
+            roleId: "role-design",
+            color: "#FBBF24",
+            maxUnits: 40,
+            hourlyRate: 50,
+            isActive: true,
+          },
+        ];
+        const scenario: Scenario = {
+          id: `sc-timezone-${timezone}-${dateKey}`,
+          name: "Timezone scenario",
+          createdAt: startDate,
+          startDate,
+          lines: [
+            {
+              id: "line-timezone",
+              taskTypeId: "tt-design",
+              units: 8,
+              assignments: [{ resourceId: "res-timezone" }],
+              dependencies: [],
+            },
+          ],
+          calculatedSchedule: null,
+          planningConstraint: {
+            mode: "cycle_budget",
+            cycleBudget: 100_000,
+            cycleSource: "project_reporting_periods",
+            includeServices: true,
+            activeBlockLimitPerResource: 2,
+            interchangeableRoleIds: [],
+            targetDeadline,
+          },
+        };
+
+        const result = optimizeScenarioTeam({
+          scenario,
+          projectStartDate: startDate,
+          catalog: buildCatalog({ resources }),
+          serviceExpenses: emptyServices,
+          reportingPeriods: [reportingPeriod],
+          mode: "duration",
+          limits: { maxAddedResourcesPerRole: 0, accelerationFactors: [1.15] },
+        });
+
+        return {
+          startDate: formatProjectDateKey(result.before.startDate),
+          startTimestamp: result.before.startDate.getTime(),
+          finishDate: formatProjectDateKey(result.before.finishDate),
+        };
+      };
+      const results = timezones.map((timezone) => ({
+        timezone,
+        ...runTimezoneScenario(timezone, "2026-08-19"),
+      }));
+
+      expect(results, JSON.stringify(results)).toEqual(
+        timezones.map((timezone) => ({
+          timezone,
+          startDate: "2026-08-19",
+          startTimestamp: parseProjectDateKey("2026-08-19").getTime(),
+          finishDate: "2026-08-19",
+        }))
+      );
+      expect(runTimezoneScenario("Pacific/Kiritimati", "2026-08-23")).toEqual({
+        startDate: "2026-08-23",
+        startTimestamp: parseProjectDateKey("2026-08-23").getTime(),
+        finishDate: "2026-08-24",
+      });
+      expect(() =>
+        runTimezoneScenario("Europe/Moscow", "2026-08-19", "2026-02-30")
+      ).not.toThrow();
+    } finally {
+      if (originalTimezone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = originalTimezone;
+      }
+    }
   });
 });

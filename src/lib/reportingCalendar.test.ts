@@ -9,8 +9,9 @@ import {
   resolveReportingDateInfo,
   resolveReportingPeriodForDate,
   toLocalReportingDate,
+  toReportingCalendarDate,
 } from "@/lib/reportingCalendar";
-import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
+import { formatProjectDateKey, parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 describe("reportingCalendar", () => {
   it("keeps canonical period boundaries identical across runtime timezones", () => {
@@ -111,12 +112,45 @@ describe("reportingCalendar", () => {
     expect(cycle?.id).toBe("reporting-cycle-2026-04-29");
   });
 
-  it("adapts a UTC+3 boundary to the same local calendar date for legacy UI math", () => {
-    const localDate = toLocalReportingDate("2026-08-18T21:00:00.000Z");
+  it("keeps reporting boundaries on the same UTC+3 day across host timezones", () => {
+    const originalTimezone = process.env.TZ;
+    const timezones = [
+      "Europe/Moscow",
+      "Asia/Yekaterinburg",
+      "America/New_York",
+      "Pacific/Kiritimati",
+      "Pacific/Pago_Pago",
+    ];
+    const cases = [
+      { value: "2026-08-18T20:59:59.999Z", expectedDateKey: "2026-08-18" },
+      { value: "2026-08-18T21:00:00.000Z", expectedDateKey: "2026-08-19" },
+      { value: "2026-08-19T12:00:00.000Z", expectedDateKey: "2026-08-19" },
+    ];
 
-    expect(localDate?.getFullYear()).toBe(2026);
-    expect(localDate?.getMonth()).toBe(7);
-    expect(localDate?.getDate()).toBe(19);
+    try {
+      timezones.forEach((timezone) => {
+        process.env.TZ = timezone;
+        cases.forEach(({ value, expectedDateKey }) => {
+          const reportingDate = toReportingCalendarDate(value);
+
+          expect(reportingDate, `${timezone}: ${value}`).not.toBeNull();
+          if (!reportingDate) throw new Error(`Expected reporting date for ${timezone}: ${value}.`);
+          expect(formatProjectDateKey(reportingDate), `${timezone}: ${value}`).toBe(expectedDateKey);
+        });
+      });
+    } finally {
+      if (originalTimezone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = originalTimezone;
+      }
+    }
+  });
+
+  it("rejects invalid reporting boundaries instead of returning Invalid Date", () => {
+    expect(toReportingCalendarDate("not-a-date")).toBeNull();
+    expect(toReportingCalendarDate("2026-02-30")).toBeNull();
+    expect(toLocalReportingDate("2026-02-30")).toBeNull();
   });
 
   it("resolves effective entries by the UTC+3 reporting day", () => {

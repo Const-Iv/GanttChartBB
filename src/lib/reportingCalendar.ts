@@ -60,12 +60,10 @@ export const getReportingPeriodsForRange = model.getReportingPeriodsForRange;
 export const getReportingPeriodsForYear = model.getReportingPeriodsForYear;
 export const parseCanonicalReportingPeriodId = model.parseCanonicalPeriodId;
 
-export const toLocalReportingDate = (value: unknown): Date | null => {
-  const dateKey = model.formatDateKey(value instanceof Date ? value : new Date(String(value)));
-  if (!dateKey) return null;
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
+export const toReportingCalendarDate = model.normalizeDate;
+
+/** @deprecated Use toReportingCalendarDate to preserve the fixed reporting calendar. */
+export const toLocalReportingDate = toReportingCalendarDate;
 
 export const findReportingEffectiveEntry = <T>(
   entries: T[],
