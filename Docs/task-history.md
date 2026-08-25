@@ -37682,6 +37682,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-25 17:56:42
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3dd3ef461014b7984e10176bf0f0d1e866eac61a
+- autocommit_applied: true
+- autocommit_sha: 3dd3ef461014b7984e10176bf0f0d1e866eac61a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-104021-7604 -->
 
 ## Task 20260825-105223-16e5 — баг дат
@@ -37946,6 +37955,30 @@
 - changed_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/assignments/assignmentFactSafety.test.ts, src/lib/assignments/assignmentFactSafety.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-08-25-1629-time-doctor-assignee-replacement.md, src/app/design-review/time-doctor-assignee-replacement/, src/lib/design-review/timeDoctorAssigneeReplacementReview.test.ts, src/lib/design-review/timeDoctorAssigneeReplacementReview.ts
 - details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","assignments","assignmentfactsafetytest","assignmentfactsafety","import","timedoctorimportplannertest","timedoctorimportplanner","periodplanning","applyperiodplan","calculateperiodplanpreviewtest","prsmokespec","202608251629timedoctorassigneereplacement","designreview","timedoctorassigneereplacement","timedoctorassigneereplacementreviewtest","timedoctorassigneereplacementreview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"assignments"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"assignments"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"}]}}
 
+### QA_ATTEMPT #2 — 2026-08-25 17:58:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-08-25 18:07:23
+- status: PASS
+- head_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- qa_last_pass_at: 2026-08-25 18:07:23
+
+### PREVIEW_READY — 2026-08-25 18:07:24
+- source: qa_cycle
+- status: RUNNING
+- pid: 62941
+- frontend_url: http://127.0.0.1:3112/gant
+- backend_url: http://127.0.0.1:4112/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-160633-3d36-bag-import-imya-dev-all.log
+- prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+
 <!-- /TASK:20260825-160633-3d36 -->
 
 ## Task 20260825-165159-7f8d — Убрать owner-token паузу из DEPLOY.md
@@ -38041,5 +38074,41 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-08-25 18:14:35
+- status: applied
+- reasons: -
+- summary: historical_recurrence: exact Git HEAD и QA snapshot используются как существующий ресурс; separation by state заменяет synthetic empty commit на fail-closed adoption без ручной правки state
+
+### TRIZ_TRIGGER — 2026-08-25 18:15:39
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["безопасное","принятие","существующего","коммита","trizusagelog"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"коммита"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"коммита"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"коммита"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"существующего"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"существующего"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-25 18:15:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 18:15:42
+- qa_status: PASS
+- commit_sha: 627d69e894b75b1d7e260a9d72356eae5a3fa9ca
+- commit_message: Ver. 6.82 docs: update task documentation and logs | билд прошел
+- changed_files: Docs/qa-implementation-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 18:15:45
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
+- merge_commit_sha: af8ae278e627df1b4937f2e842bfcc96d8398041
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260825-165928-c977 -->

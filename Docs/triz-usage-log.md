@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 18:14:35 — TRIZ_APPLIED
+- Task ID: 20260825-165928-c977
+- Branch: codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
+- Title: Безопасное принятие существующего task-коммита
+- Status: applied
+- Reasons: -
+- Summary: historical_recurrence: exact Git HEAD и QA snapshot используются как существующий ресурс; separation by state заменяет synthetic empty commit на fail-closed adoption без ручной правки state
+- Details: {"applied_at":"2026-08-25 18:14:35"}
+
+## 2026-08-25 18:15:39 — TRIZ_TRIGGER
+- Task ID: 20260825-165928-c977
+- Branch: codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
+- Title: Безопасное принятие существующего task-коммита
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["безопасное","принятие","существующего","коммита","trizusagelog"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"коммита"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"коммита"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"коммита"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"существующего"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"существующего"}]}}
+
 ## 2026-08-25 17:53:57 — TRIZ_TRIGGER
 - Task ID: 20260825-104021-7604
 - Branch: codex/20260825-104021-7604-diagramma-bag
