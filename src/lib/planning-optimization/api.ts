@@ -1,4 +1,8 @@
-import { buildGlobalUrl, fetchWithSession } from "@/lib/api";
+import {
+  buildGlobalUrl,
+  fetchWithSession,
+  prepareCompressedJsonRequestBody,
+} from "@/lib/api";
 import type {
   PlanningOptimizationCheckpoint,
   PlanningOptimizationReceipt,
@@ -41,7 +45,12 @@ const parseRunResponse = async <TResult, TContinuation>(
   if (!response.ok || !payload.item) {
     throw new Error(payload.error || "Не удалось прочитать состояние расчёта.");
   }
-  return payload.item;
+  return {
+    ...payload.item,
+    receipt: payload.item.receipt
+      ? { ...payload.item.receipt, checkpoint: payload.item.checkpoint }
+      : null,
+  };
 };
 
 export const loadPlanningOptimizationRun = async <TResult, TContinuation>(params: {
@@ -64,26 +73,34 @@ export const savePlanningOptimizationCheckpoint = async <TResult, TContinuation>
   writerLeaseSeconds?: number;
 }): Promise<StoredPlanningOptimizationRun<TResult, TContinuation>> => {
   const { receipt } = params;
+  const { checkpoint: checkpointInReceipt, ...storedReceipt } = receipt;
+  void checkpointInReceipt;
+  const serializedBody = JSON.stringify({
+    writerId: params.writerId,
+    writerLeaseSeconds: params.writerLeaseSeconds,
+    expectedCheckpointRevision: params.expectedCheckpointRevision,
+    inputFingerprint: receipt.inputFingerprint,
+    projectRevision: receipt.projectRevision,
+    methodologyVersion: receipt.methodologyVersion,
+    registryVersion: receipt.registryVersion,
+    policyVersion: receipt.policyVersion,
+    executionState: receipt.executionState,
+    validity: receipt.validity,
+    completeness: receipt.completeness,
+    checkpoint: receipt.checkpoint,
+    receipt: receipt.completeness === "complete" ? storedReceipt : null,
+  });
+  const requestBody = await prepareCompressedJsonRequestBody(serializedBody);
+  const headers = new Headers({ "content-type": "application/json" });
+  if (requestBody.contentEncoding) {
+    headers.set("content-encoding", requestBody.contentEncoding);
+  }
   const response = await fetchWithSession(
     buildRunUrl(params.projectId, receipt.runId, "/checkpoint"),
     {
       method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        writerId: params.writerId,
-        writerLeaseSeconds: params.writerLeaseSeconds,
-        expectedCheckpointRevision: params.expectedCheckpointRevision,
-        inputFingerprint: receipt.inputFingerprint,
-        projectRevision: receipt.projectRevision,
-        methodologyVersion: receipt.methodologyVersion,
-        registryVersion: receipt.registryVersion,
-        policyVersion: receipt.policyVersion,
-        executionState: receipt.executionState,
-        validity: receipt.validity,
-        completeness: receipt.completeness,
-        checkpoint: receipt.checkpoint,
-        receipt: receipt.completeness === "complete" ? receipt : null,
-      }),
+      headers,
+      body: requestBody.body,
     }
   );
   return parseRunResponse<TResult, TContinuation>(response);

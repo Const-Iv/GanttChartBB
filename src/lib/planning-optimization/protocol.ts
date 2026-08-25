@@ -199,7 +199,6 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
     writerLeaseUntil: null,
     projectId: params.problem.projectId,
     projectRevision: params.problem.projectRevision,
-    problemInput: params.problem.input,
     inputFingerprint,
     candidateSpaceFingerprint,
     methodologyVersion: PLANNING_OPTIMIZATION_METHOD_VERSION,

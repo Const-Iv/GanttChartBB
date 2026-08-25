@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const require = createRequire(import.meta.url);
 const dbPath = path.resolve(process.cwd(), "tmp", `qa-planning-optimization-${Date.now()}.sqlite`);
@@ -35,11 +36,12 @@ const baseState = {
 
 const buildCheckpointInput = ({
   projectRevision,
+  runId: checkpointRunId = runId,
   writerId = "writer-a",
   expectedCheckpointRevision = 0,
   completeness = "partial",
 } = {}) => ({
-  runId,
+  runId: checkpointRunId,
   writerId,
   expectedCheckpointRevision,
   projectRevision,
@@ -51,7 +53,7 @@ const buildCheckpointInput = ({
   validity: completeness === "complete" ? "complete_valid" : "partial_valid",
   completeness,
   checkpoint: {
-    runId,
+    runId: checkpointRunId,
     projectId,
     projectRevision,
     checkpointRevision: expectedCheckpointRevision,
@@ -65,7 +67,7 @@ const buildCheckpointInput = ({
     activeCandidateId: completeness === "complete" ? null : "candidate-1",
   },
   receipt: completeness === "complete" ? {
-    runId,
+    runId: checkpointRunId,
     projectId,
     projectRevision,
     inputFingerprint: "input-fingerprint",
@@ -106,6 +108,38 @@ describe("planning optimization checkpoint store", () => {
     assert.deepEqual(getPlanningOptimizationRun(runId, projectId), saved);
   });
 
+  it("accepts a gzip checkpoint whose decoded JSON is larger than the public ingress limit", async () => {
+    const projectRevision = getProjectStateMetadata(projectId).projectRevision;
+    const compressedRunId = "planning-run-compressed";
+    const input = buildCheckpointInput({
+      projectRevision,
+      runId: compressedRunId,
+      writerId: "writer-compressed",
+    });
+    input.checkpoint.evaluations = [{ result: { payload: "x".repeat(2 * 1024 * 1024) } }];
+    const rawBody = JSON.stringify(input);
+    const compressedBody = zlib.gzipSync(rawBody);
+
+    assert.ok(Buffer.byteLength(rawBody) > 1024 * 1024);
+    assert.ok(compressedBody.byteLength < 1024 * 1024);
+    const response = await fetch(
+      `${baseUrl}/api/planning-optimization-runs/${compressedRunId}/checkpoint?projectId=${projectId}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Encoding": "gzip",
+        },
+        body: compressedBody,
+      },
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.item.runId, compressedRunId);
+    assert.equal(body.item.checkpoint.evaluations[0].result.payload.length, 2 * 1024 * 1024);
+  });
+
   it("rejects another writer and accepts it only after an explicit release", () => {
     const projectRevision = getProjectStateMetadata(projectId).projectRevision;
     assert.throws(
@@ -131,6 +165,7 @@ describe("planning optimization checkpoint store", () => {
     );
     assert.equal(saved.checkpointRevision, 2);
     assert.equal(saved.receipt.semanticResultHash, "semantic-result");
+    assert.equal(saved.receipt.checkpoint, undefined);
   });
 
   it("fails stale project revisions and keeps /api and /gant/api reads identical", async () => {

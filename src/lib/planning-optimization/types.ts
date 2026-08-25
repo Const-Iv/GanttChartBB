@@ -169,7 +169,6 @@ export type PlanningOptimizationCheckpoint<TResult = unknown, TContinuation = un
   writerLeaseUntil: string | null;
   projectId: string;
   projectRevision: number;
-  problemInput: unknown;
   inputFingerprint: string;
   candidateSpaceFingerprint: string;
   methodologyVersion: string;
