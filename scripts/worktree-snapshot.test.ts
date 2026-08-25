@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   assertNoForbiddenGeneratedChanges,
+  assertNoForbiddenGeneratedPaths,
   computeWorktreeSnapshotDigest,
   listForbiddenGeneratedChanges,
 } from "./worktree-snapshot.mjs";
@@ -28,6 +29,16 @@ afterEach(() => {
 });
 
 describe("worktree snapshot", () => {
+  it("rejects forbidden generated paths from an already committed range", () => {
+    expect(() => assertNoForbiddenGeneratedPaths([
+      "src/__pycache__/render.cpython-313.pyc",
+      "assets/.DS_Store",
+    ])).toThrow(/assets\/\.DS_Store, src\/__pycache__\/render\.cpython-313\.pyc/);
+    expect(assertNoForbiddenGeneratedPaths(["src/feature.ts"])).toEqual([]);
+    expect(() => assertNoForbiddenGeneratedPaths("src/__pycache__/render.pyc" as unknown as string[]))
+      .toThrow(/must be an array/);
+  });
+
   it("changes when tracked or untracked content changes without a new HEAD", () => {
     const root = createRepo();
     const clean = computeWorktreeSnapshotDigest(root);

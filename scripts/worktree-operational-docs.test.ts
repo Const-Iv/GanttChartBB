@@ -337,7 +337,7 @@ describe("worktree-operational-docs helpers", () => {
 
     fs.rmSync(artifactPaths.trizLog);
     expect(() => syncOperationalDocs({ repoRoot, commonDir, state })).toThrow(
-      /Operational artifact integrity check failed: triz\.md: missing/,
+      /Operational artifact integrity check failed: file\/hash set mismatch/,
     );
   });
 

@@ -69,6 +69,19 @@ const isForbiddenGeneratedPath = (relativePath) => {
     || /\.(?:pyc|pyo)$/i.test(basename);
 };
 
+export const assertNoForbiddenGeneratedPaths = (relativePaths) => {
+  if (!Array.isArray(relativePaths)) {
+    throw new TypeError("relativePaths must be an array");
+  }
+  const blocked = [...new Set(relativePaths)]
+    .filter(isForbiddenGeneratedPath)
+    .sort();
+  if (blocked.length > 0) {
+    throw new Error(`Generated artifacts must not enter the task commit: ${blocked.join(", ")}`);
+  }
+  return blocked;
+};
+
 export const listForbiddenGeneratedChanges = (repoRoot) => {
   const root = path.resolve(repoRoot);
   const trackedChanges = listNullSeparatedPaths(runGitBuffer(root, [
@@ -90,8 +103,5 @@ export const listForbiddenGeneratedChanges = (repoRoot) => {
 
 export const assertNoForbiddenGeneratedChanges = (repoRoot) => {
   const blocked = listForbiddenGeneratedChanges(repoRoot);
-  if (blocked.length > 0) {
-    throw new Error(`Generated artifacts must not enter the task commit: ${blocked.join(", ")}`);
-  }
-  return blocked;
+  return assertNoForbiddenGeneratedPaths(blocked);
 };

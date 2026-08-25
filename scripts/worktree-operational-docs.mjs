@@ -583,6 +583,49 @@ export const hasPendingOperationalArtifacts = (state) => {
     && Object.keys(hashes).length > 0;
 };
 
+export const assertOperationalArtifactIntegrity = ({ commonDir, state }) => {
+  const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);
+  const artifactPathByFile = {
+    [OPERATIONAL_ARTIFACT_FILES.qaLog]: artifactPaths.qaLog,
+    [OPERATIONAL_ARTIFACT_FILES.trizLog]: artifactPaths.trizLog,
+    [OPERATIONAL_ARTIFACT_FILES.memoryLearned]: artifactPaths.memoryLearned,
+    [OPERATIONAL_ARTIFACT_FILES.memoryNotes]: artifactPaths.memoryNotes,
+  };
+  const recordedFiles = Object.keys(state.operationalArtifactHashes).sort();
+  const existingFiles = Object.entries(artifactPathByFile)
+    .filter(([, artifactPath]) => fs.existsSync(artifactPath))
+    .map(([fileName]) => fileName)
+    .sort();
+  if (
+    (state.operationalSyncStatus === OPERATIONAL_SYNC_STATUS.CAPTURED
+      || state.operationalSyncStatus === OPERATIONAL_SYNC_STATUS.APPLIED)
+    && recordedFiles.length === 0
+  ) {
+    throw new Error("Operational artifact integrity check failed: pending status requires recorded artifact hashes.");
+  }
+  if (recordedFiles.length === 0 && existingFiles.length === 0) {
+    return true;
+  }
+  if (JSON.stringify(existingFiles) !== JSON.stringify(recordedFiles)) {
+    throw new Error(
+      `Operational artifact integrity check failed: file/hash set mismatch ` +
+      `(files: ${existingFiles.join(", ") || "none"}; hashes: ${recordedFiles.join(", ") || "none"}).`,
+    );
+  }
+  const invalidArtifacts = Object.entries(state.operationalArtifactHashes).flatMap(([fileName, expectedHash]) => {
+    const artifactPath = artifactPathByFile[fileName];
+    if (!artifactPath || !fs.existsSync(artifactPath)) {
+      return [`${fileName}: missing`];
+    }
+    const actualHash = hashContent(fs.readFileSync(artifactPath, "utf8"));
+    return actualHash === expectedHash ? [] : [`${fileName}: hash mismatch`];
+  });
+  if (invalidArtifacts.length > 0) {
+    throw new Error(`Operational artifact integrity check failed: ${invalidArtifacts.join(", ")}.`);
+  }
+  return true;
+};
+
 export const hasMatchingMainAutoCommitArtifacts = (state) => {
   const current = state?.operationalArtifactHashes;
   const committed = state?.mainAutoCommitArtifactHashes;
@@ -666,11 +709,13 @@ export const assertPostCommitReconciliationClean = (result) => {
 };
 
 /**
- * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null }} params
+ * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null; assertInputSnapshot?: (() => void) | null }} params
  * @returns {{ artifactHashes: Record<string, string>; normalizedFiles: string[]; hasArtifacts: boolean; baselineRef: string; capturePhase: "pre_commit" | "post_commit" }}
  */
-export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath = null }) => {
+export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath = null, assertInputSnapshot = null }) => {
   ensureOperationalDocsStateDefaults(state);
+  assertOperationalArtifactIntegrity({ commonDir, state });
+  assertInputSnapshot?.();
 
   const hadPendingArtifacts = hasPendingOperationalArtifacts(state);
   const { baselineRef, capturePhase } = resolveOperationalCaptureBaseline({ repoRoot, state });
@@ -718,6 +763,7 @@ export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath =
   if (issues.length > 0) {
     throw new Error(`Operational docs capture blocked:\n- ${issues.join("\n- ")}`);
   }
+  assertInputSnapshot?.();
 
   const mergePendingTopLevelArtifact = (artifactPath, capturedContent) => {
     if (!hadPendingArtifacts) {
@@ -897,25 +943,7 @@ export const syncOperationalDocs = ({ repoRoot, commonDir, state, statePath = nu
   }
 
   const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);
-  const artifactPathByFile = {
-    [OPERATIONAL_ARTIFACT_FILES.qaLog]: artifactPaths.qaLog,
-    [OPERATIONAL_ARTIFACT_FILES.trizLog]: artifactPaths.trizLog,
-    [OPERATIONAL_ARTIFACT_FILES.memoryLearned]: artifactPaths.memoryLearned,
-    [OPERATIONAL_ARTIFACT_FILES.memoryNotes]: artifactPaths.memoryNotes,
-  };
-  if (hasPendingOperationalArtifacts(state)) {
-    const invalidArtifacts = Object.entries(state.operationalArtifactHashes).flatMap(([fileName, expectedHash]) => {
-      const artifactPath = artifactPathByFile[fileName];
-      if (!artifactPath || !fs.existsSync(artifactPath)) {
-        return [`${fileName}: missing`];
-      }
-      const actualHash = hashContent(fs.readFileSync(artifactPath, "utf8"));
-      return actualHash === expectedHash ? [] : [`${fileName}: hash mismatch`];
-    });
-    if (invalidArtifacts.length > 0) {
-      throw new Error(`Operational artifact integrity check failed: ${invalidArtifacts.join(", ")}.`);
-    }
-  }
+  assertOperationalArtifactIntegrity({ commonDir, state });
   const qaArtifact = readArtifactFile(artifactPaths.qaLog);
   const trizArtifact = readArtifactFile(artifactPaths.trizLog);
   const learnedArtifact = readArtifactFile(artifactPaths.memoryLearned);
