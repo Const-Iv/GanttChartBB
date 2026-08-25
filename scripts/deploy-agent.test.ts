@@ -56,6 +56,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
   const logs: string[] = [];
   const removedTempDirs: string[] = [];
   const preparedTargets: Array<Record<string, unknown>> = [];
+  const stagedFrontends: Array<Record<string, unknown>> = [];
   const args = {
     fromStep: options.args?.fromStep ?? 1,
     toStep: options.args?.toStep ?? 2,
@@ -230,7 +231,15 @@ const createMockRuntime = (options: MockOptions = {}) => {
     prepare: ({ target }: { target: Record<string, unknown> & { frontendTreeSha256: string } }) => {
       preparedTargets.push(target);
       timeline.push("release:prepared");
-      return { releaseId, status: "prepared", target };
+      return {
+        releaseId,
+        status: "prepared",
+        target: {
+          ...target,
+          frontendSourceTreeSha256: target.frontendTreeSha256,
+          frontendTreeSha256: "d".repeat(64),
+        },
+      };
     },
     resume: () => {
       timeline.push("release:resumed");
@@ -241,7 +250,9 @@ const createMockRuntime = (options: MockOptions = {}) => {
       };
     },
     backendActivated: () => timeline.push("release:backend_active"),
-    stageTargetFrontend: ({ releaseId: targetReleaseId }: { releaseId: string }) => {
+    stageTargetFrontend: (input: Record<string, unknown> & { releaseId: string }) => {
+      const targetReleaseId = input.releaseId;
+      stagedFrontends.push(input);
       timeline.push("release:frontend_staging");
       runLocal({
         command: "/opt/homebrew/bin/rsync",
@@ -294,6 +305,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
     logs,
     removedTempDirs,
     preparedTargets,
+    stagedFrontends,
     timeline,
   };
 };
@@ -308,7 +320,7 @@ describe("deploy-agent", () => {
   });
 
   it("выполняет шаги 1->2 по порядку", () => {
-    const { runtime, calls, logs, preparedTargets, timeline } = createMockRuntime();
+    const { runtime, calls, logs, preparedTargets, stagedFrontends, timeline } = createMockRuntime();
 
     runPipeline(runtime);
 
@@ -347,6 +359,12 @@ describe("deploy-agent", () => {
     expect(history.some((line) => line.includes("git rev-parse HEAD"))).toBe(true);
     expect(preparedTargets[0]).toMatchObject({
       backendImageId: `sha256:${"b".repeat(64)}`,
+      frontendTreeSha256: "c".repeat(64),
+      frontendSourceManifest: { treeSha256: "c".repeat(64) },
+    });
+    expect(stagedFrontends[0]).toMatchObject({
+      expectedTreeSha256: "d".repeat(64),
+      sourceManifest: { treeSha256: "c".repeat(64) },
     });
 
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);

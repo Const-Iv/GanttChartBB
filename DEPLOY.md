@@ -120,14 +120,14 @@ npm run deploy:agent
 
 ### Локальный backend artifact без GitHub Actions
 
-Если GitHub Actions/Artifacts недоступны или не оплачены, используй project-local `$gantt-local-deploy`. Он собирает backend локально как `linux/amd64`, связывает archive с full Git SHA и выдаёт exact confirmation token:
+Если GitHub Actions/Artifacts недоступны или не оплачены, используй project-local `$gantt-local-deploy`. Явный вызов skill или однозначная просьба о локальном деплое является разовым разрешением на штатный build -> verify -> sealed prepare -> rollout -> read-back. Skill собирает backend локально как `linux/amd64`, связывает archive с full Git SHA и использует exact token как внутреннюю machine binding:
 
 ```bash
 npm run deploy:local:artifact -- prepare
 npm run deploy:local:artifact -- verify --confirm 'deploy-local:<full-sha>:<archive-sha256>'
 ```
 
-После owner confirmation передай только проверенные `archivePath` и `archiveSha256` из verify read-back:
+Агент берёт token только из свежего manifest, автоматически выполняет verify и без owner echo передаёт проверенные `archivePath` и `archiveSha256` из verify read-back:
 
 ```bash
 DEPLOY_BACKEND_ARTIFACT_PATH='<absolute-archive-path>' \
@@ -141,7 +141,7 @@ DEPLOY_LOCAL_CONFIRMATION='deploy-local:<full-sha>:<archive-sha256>' \
 npm run deploy:agent -- --release-id '<release-id>'
 ```
 
-Local artifact mode не вызывает `gh`, GitHub Actions/Artifacts, registry login или registry pull. Он всё ещё сверяет local/server source с `origin/main`, поэтому это не air-gapped deploy. Confirmation token не разрешает migration, rollback, retention или cleanup. `deploy:prepare` только запечатывает release; production считается обновлённым лишь после `deploy:agent`, статуса `stable` и independent runtime/DB/health read-back.
+Local artifact mode не вызывает `gh`, GitHub Actions/Artifacts, registry login или registry pull. Он всё ещё сверяет local/server source с `origin/main`, поэтому это не air-gapped deploy. Явный вызов и confirmation token не разрешают migration, rollback, retention или cleanup: pending migrations и error/material drift требуют остановки. `deploy:prepare` только запечатывает release; production считается обновлённым лишь после `deploy:agent`, статуса `stable` и independent runtime/DB/health read-back.
 
 
 
@@ -166,7 +166,7 @@ npm run build
 
 ### 2) Загрузка и активация
 
-Не запускайте rsync вручную. `deploy:agent` отправляет `out/` только в `/srv/gant/releases/frontend/<release-id>.staging`, проверяет server-side tree digest, переименовывает staging в immutable release directory и переключает `/srv/gant/frontend` через temporary symlink + atomic rename. Direct `rsync --delete` в active path запрещён.
+Не запускайте rsync вручную. `deploy:agent` отправляет `out/` только в `/srv/gant/releases/frontend/<release-id>.staging`, добавляет недостающие `_next/static/**` файлы непосредственно предыдущего исходного build, проверяет итоговый server-side tree digest, переименовывает staging в immutable release directory и переключает `/srv/gant/frontend` через temporary symlink + atomic rename. Source build, compatibility plan и final tree имеют отдельные sealed digests; compatibility-only файлы старше одного релиза дальше не переносятся. Direct `rsync --delete` в active path запрещён.
 
 ### 3) Сервер: отдать статику
 
@@ -185,6 +185,11 @@ location ^~ /gant/api/ {
   proxy_pass http://127.0.0.1:4000/gant/api/;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# Static assets никогда не должны попадать в SPA fallback: отсутствующий JS/CSS = 404, не index.html.
+location ^~ /gant/_next/static/ {
+  alias /srv/gant/frontend/_next/static/;
 }
 
 # Любые подпапки проектов должны возвращать /gant/index.html

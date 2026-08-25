@@ -16,7 +16,12 @@ import {
   parseBundleInventoryOutput,
   parseFrontendDigestOutput,
 } from "./release-production-adapter.mjs";
-import { RELEASE_SCHEMA_VERSION, sha256Value } from "./release-bundle.mjs";
+import {
+  RELEASE_SCHEMA_VERSION,
+  buildFrontendCompatibilityPlan,
+  canonicalJson,
+  sha256Value,
+} from "./release-bundle.mjs";
 
 const releaseId = "20260818T120000Z-aaaaaaaaaaaa";
 const currentReleaseId = "20260817T120000Z-dddddddddddd";
@@ -47,7 +52,7 @@ const runtimeInventoryOutput = [
 ].join("\n");
 
 const frontendDigestOutput = [
-  `${"7".repeat(64)}\t8\t_next/app.js`,
+  `${"7".repeat(64)}\t8\t_next/static/chunks/old.js`,
   `${"6".repeat(64)}\t12\tindex.html`,
 ].join("\0") + "\0";
 
@@ -105,7 +110,38 @@ function parseBundleSafeFrontendDigest() {
   return parseFrontendDigestOutput(frontendDigestOutput).treeSha256;
 }
 
-const makeRuntime = () => {
+const makeBootstrapReceipt = () => {
+  const receipt = {
+    schemaVersion: "gantt-bb-frontend-bootstrap-receipt/v1",
+    releaseId: currentReleaseId,
+    previewSha256: "8".repeat(64),
+    result: "bootstrapped",
+    before: {},
+    after: {
+      currentReleaseId,
+      backendImageRef: `ghcr.io/example/backend:${currentSha}`,
+      backendImageId: currentImageId,
+      backendRevision: currentSha,
+      frontendResolvedPath: `/srv/gant/releases/frontend/${currentReleaseId}`,
+      frontendLegacy: false,
+      frontendTreeSha256: parseBundleSafeFrontendDigest(),
+      databaseSha256: dbEvidence.sha256,
+      databaseManifestSha256: dbEvidence.logicalManifestSha256,
+      appliedMigrationsSha256: dbEvidence.appliedMigrationsSha256,
+    },
+    legacyRollbackPath: `/srv/gant/releases/frontend/${currentReleaseId}.legacy-active`,
+    completedAt: "2026-08-17T12:05:00.000Z",
+  };
+  return { ...receipt, receiptSha256: sha256Value(receipt) };
+};
+
+const makeRuntime = (options: {
+  previousReleaseManifest?: ReturnType<typeof makeReleaseManifest>;
+  previousReleaseMissing?: boolean;
+  previousSourceManifest?: ReturnType<typeof parseFrontendDigestOutput>;
+  previousSourceStatus?: number;
+  bootstrapReceipt?: ReturnType<typeof makeBootstrapReceipt>;
+} = {}) => {
   const commands: Array<{ remoteCommand: string; mutating?: boolean }> = [];
   const localCommands: Array<{ command: string; commandArgs: string[] }> = [];
   const runRemote = vi.fn((input: { remoteCommand: string; mutating?: boolean }) => {
@@ -122,6 +158,39 @@ const makeRuntime = () => {
     }
     if (input.remoteCommand.includes("sort -z")) {
       return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+    }
+    if (input.remoteCommand.includes("target-source-tree-manifest.json")) {
+      if (options.previousSourceStatus !== undefined) {
+        return { status: options.previousSourceStatus, stdout: "", stderr: "read failed" };
+      }
+      if (options.previousSourceManifest) {
+        return { status: 0, stdout: `${canonicalJson(options.previousSourceManifest)}\n`, stderr: "" };
+      }
+      return { status: 0, stdout: "GANTT_BB_SOURCE_MANIFEST_MISSING\n", stderr: "" };
+    }
+    if (input.remoteCommand.includes("/rollback/bootstrap/receipts")) {
+      return options.bootstrapReceipt
+        ? { status: 0, stdout: `${canonicalJson(options.bootstrapReceipt)}\n`, stderr: "" }
+        : { status: 0, stdout: "GANTT_BB_BOOTSTRAP_RECEIPTS_MISSING\n", stderr: "" };
+    }
+    if (input.remoteCommand.includes(`/rollback/releases/${currentReleaseId}`)
+      && input.remoteCommand.includes("manifest.json")) {
+      if (options.previousReleaseMissing) {
+        return { status: 0, stdout: "GANTT_BB_RELEASE_MANIFEST_MISSING\n", stderr: "" };
+      }
+      const previousReleaseManifest = options.previousReleaseManifest ?? {
+        ...makeReleaseManifest(),
+        releaseId: currentReleaseId,
+        target: {
+          ...makeReleaseManifest().target,
+          frontendTreeSha256: parseBundleSafeFrontendDigest(),
+        },
+      };
+      return {
+        status: 0,
+        stdout: `${canonicalJson(previousReleaseManifest)}\n${sha256Value(previousReleaseManifest)}\n`,
+        stderr: "",
+      };
     }
     if (input.remoteCommand.includes("'evidence'")) {
       return { status: 0, stdout: `${JSON.stringify(dbEvidence)}\n`, stderr: "" };
@@ -453,6 +522,543 @@ describe("release production adapter command safety", () => {
     expect(rendered).toContain(`mv '/srv/gant/releases/frontend/${releaseId}.staging' '/srv/gant/releases/frontend/${releaseId}'`);
     expect(rendered).toContain("mv -Tf");
     expect(rendered).not.toMatch(/rsync[^\n]*\/srv\/gant\/frontend\/?(?:'|$)/);
+  });
+
+  it("plans a bounded compatibility tree and persists the source manifest before sealing", () => {
+    const { runtime, commands } = makeRuntime();
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+    const inventory = adapter.inspectRuntime({ releaseId });
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [
+        { path: "_next/static/chunks/current.js", sizeBytes: 5, sha256: "5".repeat(64) },
+        { path: "index.html", sizeBytes: 6, sha256: "6".repeat(64) },
+      ],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+
+    const commandCountBeforePlan = commands.length;
+    const plan = adapter.prepareTargetFrontendPlan({ releaseId, inventory, sourceManifest });
+
+    expect(plan.compatibilityFiles).toEqual([
+      { path: "_next/static/chunks/old.js", sizeBytes: 8, sha256: "7".repeat(64) },
+    ]);
+    expect(plan.finalManifest.files.map((file: { path: string }) => file.path)).toEqual([
+      "_next/static/chunks/current.js",
+      "_next/static/chunks/old.js",
+      "index.html",
+    ]);
+    expect(commands.slice(commandCountBeforePlan).every((entry) => entry.mutating !== true)).toBe(true);
+    adapter.captureDatabase({
+      releaseId,
+      inventory,
+      target: {
+        gitSha: "a".repeat(40),
+        backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"b".repeat(64)}`,
+      },
+    });
+    adapter.captureFrontend({ releaseId, inventory });
+    const rendered = commands.map((entry) => entry.remoteCommand).join("\n");
+    expect(rendered).toContain("target-source-tree-manifest.json");
+    expect(rendered).toContain("target-compatibility-plan.json");
+    const bundleCreateIndex = commands.findIndex(
+      (entry) => entry.mutating === true && entry.remoteCommand.includes(`test ! -e '/srv/gant/rollback/releases/${releaseId}.preparing'`),
+    );
+    const sourcePersistIndex = commands.findIndex(
+      (entry) => entry.mutating === true && entry.remoteCommand.includes("target-source-tree-manifest.json"),
+    );
+    expect(bundleCreateIndex).toBeGreaterThanOrEqual(0);
+    expect(sourcePersistIndex).toBeGreaterThan(bundleCreateIndex);
+  });
+
+  it("binds the previous source manifest to its sealed release and fails closed on drift", () => {
+    const previousSourceManifest = parseFrontendDigestOutput(frontendDigestOutput);
+    const previousReleaseManifest = {
+      ...makeReleaseManifest(),
+      releaseId: currentReleaseId,
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: previousSourceManifest.treeSha256,
+        frontendSourceTreeSha256: previousSourceManifest.treeSha256,
+        frontendCompatibilityPlanSha256: "9".repeat(64),
+      },
+    };
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "_next/static/chunks/current.js", sizeBytes: 5, sha256: "5".repeat(64) }],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+    const exact = makeRuntime({ previousReleaseManifest, previousSourceManifest });
+    const exactAdapter = createProductionReleaseAdapter({ runtime: exact.runtime, config: adapterConfig });
+    const exactInventory = exactAdapter.inspectRuntime({ releaseId });
+
+    expect(exactAdapter.prepareTargetFrontendPlan({
+      releaseId,
+      inventory: exactInventory,
+      sourceManifest,
+    }).previousSourceTreeSha256).toBe(previousSourceManifest.treeSha256);
+
+    const driftedPrevious = {
+      ...previousSourceManifest,
+      files: previousSourceManifest.files.map((file, index) => index === 0
+        ? { ...file, sha256: "8".repeat(64) }
+        : file),
+      treeSha256: "",
+    };
+    driftedPrevious.treeSha256 = sha256Value(driftedPrevious.files);
+    const drifted = makeRuntime({
+      previousReleaseManifest,
+      previousSourceManifest: driftedPrevious,
+    });
+    const driftedAdapter = createProductionReleaseAdapter({ runtime: drifted.runtime, config: adapterConfig });
+    const driftedInventory = driftedAdapter.inspectRuntime({ releaseId });
+    expect(() => driftedAdapter.prepareTargetFrontendPlan({
+      releaseId,
+      inventory: driftedInventory,
+      sourceManifest,
+    })).toThrow(/source manifest drifted from the sealed release/i);
+  });
+
+  it("does not treat an unreadable or missing sealed previous source manifest as first deploy", () => {
+    const previousSourceManifest = parseFrontendDigestOutput(frontendDigestOutput);
+    const previousReleaseManifest = {
+      ...makeReleaseManifest(),
+      releaseId: currentReleaseId,
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: previousSourceManifest.treeSha256,
+        frontendSourceTreeSha256: previousSourceManifest.treeSha256,
+        frontendCompatibilityPlanSha256: "9".repeat(64),
+      },
+    };
+    const sourceManifest = previousSourceManifest;
+
+    const unreadable = makeRuntime({ previousReleaseManifest, previousSourceStatus: 41 });
+    const unreadableAdapter = createProductionReleaseAdapter({ runtime: unreadable.runtime, config: adapterConfig });
+    const unreadableInventory = unreadableAdapter.inspectRuntime({ releaseId });
+    expect(() => unreadableAdapter.prepareTargetFrontendPlan({
+      releaseId,
+      inventory: unreadableInventory,
+      sourceManifest,
+    })).toThrow(/source manifest read failed/i);
+
+    const missing = makeRuntime({ previousReleaseManifest });
+    const missingAdapter = createProductionReleaseAdapter({ runtime: missing.runtime, config: adapterConfig });
+    const missingInventory = missingAdapter.inspectRuntime({ releaseId });
+    expect(() => missingAdapter.prepareTargetFrontendPlan({
+      releaseId,
+      inventory: missingInventory,
+      sourceManifest,
+    })).toThrow(/sealed previous frontend source manifest is missing/i);
+
+    const missingBundle = makeRuntime({ previousReleaseMissing: true });
+    const missingBundleAdapter = createProductionReleaseAdapter({
+      runtime: missingBundle.runtime,
+      config: adapterConfig,
+    });
+    const missingBundleInventory = missingBundleAdapter.inspectRuntime({ releaseId });
+    expect(() => missingBundleAdapter.prepareTargetFrontendPlan({
+      releaseId,
+      inventory: missingBundleInventory,
+      sourceManifest,
+    })).toThrow(/sealed previous release manifest or exact successful bootstrap receipt is required/i);
+
+    const driftedActiveManifest = {
+      ...makeReleaseManifest(),
+      releaseId: currentReleaseId,
+    };
+    const driftedActive = makeRuntime({ previousReleaseManifest: driftedActiveManifest });
+    const driftedActiveAdapter = createProductionReleaseAdapter({
+      runtime: driftedActive.runtime,
+      config: adapterConfig,
+    });
+    const driftedActiveInventory = driftedActiveAdapter.inspectRuntime({ releaseId });
+    expect(() => driftedActiveAdapter.prepareTargetFrontendPlan({
+      releaseId,
+      inventory: driftedActiveInventory,
+      sourceManifest,
+    })).toThrow(/active frontend tree drifted from the sealed previous release/i);
+  });
+
+  it("continues the first ordinary deploy from an exact successful frontend bootstrap receipt", () => {
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "_next/static/chunks/current.js", sizeBytes: 5, sha256: "5".repeat(64) }],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+    const { runtime, commands } = makeRuntime({
+      previousReleaseMissing: true,
+      bootstrapReceipt: makeBootstrapReceipt(),
+    });
+    const adapter = createProductionReleaseAdapter({ runtime, config: adapterConfig });
+    const inventory = adapter.inspectRuntime({ releaseId });
+
+    const plan = adapter.prepareTargetFrontendPlan({ releaseId, inventory, sourceManifest });
+
+    expect(plan.previousSourceTreeSha256).toBe(inventory.frontendTreeSha256);
+    expect(commands.some((entry) => entry.remoteCommand.includes("/rollback/bootstrap/receipts")))
+      .toBe(true);
+    expect(commands.every((entry) => entry.mutating !== true)).toBe(true);
+  });
+
+  it("copies only planned previous static assets before verifying and switching the final tree", () => {
+    const commands: Array<{ remoteCommand: string; mutating?: boolean }> = [];
+    const localCommands: Array<{ command: string; commandArgs: string[] }> = [];
+    let digestReads = 0;
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [
+        { path: "_next/static/chunks/current.js", sizeBytes: 5, sha256: "5".repeat(64) },
+        { path: "index.html", sizeBytes: 6, sha256: "6".repeat(64) },
+      ],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+    const previousManifest = parseFrontendDigestOutput(frontendDigestOutput);
+    const expectedPlan = buildFrontendCompatibilityPlan({
+      sourceManifest,
+      previousSourceManifest: previousManifest,
+    });
+    const sealedTargetManifest = {
+      ...makeReleaseManifest(),
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: expectedPlan.finalManifest.treeSha256,
+        frontendSourceTreeSha256: sourceManifest.treeSha256,
+        frontendCompatibilityPlanSha256: expectedPlan.planSha256,
+      },
+    };
+    const legacyPreviousReleaseManifest = {
+      ...makeReleaseManifest(),
+      releaseId: currentReleaseId,
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: previousManifest.treeSha256,
+      },
+    };
+    const finalFiles = [...sourceManifest.files, previousManifest.files[0]].sort((left, right) =>
+      left.path.localeCompare(right.path),
+    );
+    const finalDigestOutput = finalFiles
+      .map((file) => `${file.sha256}\t${file.sizeBytes}\t${file.path}`)
+      .join("\0") + "\0";
+    const runtime = {
+      fileExists: () => false,
+      runLocal: vi.fn((input: { command: string; commandArgs: string[] }) => {
+        localCommands.push(input);
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+      runRemote: vi.fn((input: { remoteCommand: string; mutating?: boolean }) => {
+        commands.push(input);
+        if (input.remoteCommand.includes("RELEASE_RUNTIME_INVENTORY")) {
+          return { status: 0, stdout: runtimeInventoryOutput, stderr: "" };
+        }
+        if (input.remoteCommand.includes("task_image=") && input.remoteCommand.includes("imageId")) {
+          return {
+            status: 0,
+            stdout: `imageId\tsha256:${"b".repeat(64)}\nrevision\t${"a".repeat(40)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes("sort -z")) {
+          digestReads += 1;
+          return {
+            status: 0,
+            stdout: digestReads === 1 ? frontendDigestOutput : finalDigestOutput,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/frontend/target-source-tree-manifest.json`)) {
+          return { status: 0, stdout: `${canonicalJson(sourceManifest)}\n`, stderr: "" };
+        }
+        if (input.remoteCommand.includes("target-source-tree-manifest.json")) {
+          return { status: 0, stdout: "GANTT_BB_SOURCE_MANIFEST_MISSING\n", stderr: "" };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/frontend/target-compatibility-plan.json`)) {
+          return { status: 0, stdout: `${canonicalJson(expectedPlan)}\n`, stderr: "" };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/manifest.json`)) {
+          return {
+            status: 0,
+            stdout: `${canonicalJson(sealedTargetManifest)}\n${sha256Value(sealedTargetManifest)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${currentReleaseId}`)
+          && input.remoteCommand.includes("manifest.json")) {
+          return {
+            status: 0,
+            stdout: `${canonicalJson(legacyPreviousReleaseManifest)}\n${sha256Value(legacyPreviousReleaseManifest)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes("'evidence'")) {
+          return { status: 0, stdout: `${JSON.stringify(dbEvidence)}\n`, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+    const inventory = adapter.inspectRuntime({ releaseId });
+    const plan = adapter.prepareTargetFrontendPlan({ releaseId, inventory, sourceManifest });
+    expect(plan).toEqual(expectedPlan);
+
+    const staged = adapter.stageTargetFrontend({
+      releaseId,
+      sourcePath: "/local/out",
+      sourceManifest,
+      expectedTreeSha256: plan.finalManifest.treeSha256,
+    });
+
+    expect(staged.frontendTreeSha256).toBe(plan.finalManifest.treeSha256);
+    expect(localCommands).toHaveLength(1);
+    const rendered = commands.map((entry) => entry.remoteCommand).join("\n");
+    expect(rendered).toContain(
+      `/srv/gant/releases/frontend/${currentReleaseId}/_next/static/chunks/old.js`,
+    );
+    expect(rendered).toContain(
+      `/srv/gant/releases/frontend/${releaseId}.staging/_next/static/chunks/old.js`,
+    );
+    expect(rendered).not.toContain(
+      `/srv/gant/releases/frontend/${currentReleaseId}/index.html`,
+    );
+  });
+
+  it("resumes a legacy sealed release without requiring compatibility metadata", () => {
+    const commands: Array<{ remoteCommand: string; mutating?: boolean }> = [];
+    const sourceManifest = parseFrontendDigestOutput(frontendDigestOutput);
+    const manifest = {
+      ...makeReleaseManifest(),
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: sourceManifest.treeSha256,
+      },
+    };
+    const runtime = {
+      fileExists: () => false,
+      runLocal: vi.fn(() => ({ status: 0, stdout: "", stderr: "" })),
+      runRemote: vi.fn((input: { remoteCommand: string; mutating?: boolean }) => {
+        commands.push(input);
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/manifest.json`)) {
+          return {
+            status: 0,
+            stdout: `${canonicalJson(manifest)}\n${sha256Value(manifest)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes("sort -z")) {
+          return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+
+    expect(adapter.stageTargetFrontend({
+      releaseId,
+      sourcePath: "/local/out",
+      sourceManifest,
+      expectedTreeSha256: sourceManifest.treeSha256,
+    }).frontendTreeSha256).toBe(sourceManifest.treeSha256);
+    expect(commands.some((entry) => entry.remoteCommand.includes("target-compatibility-plan.json")))
+      .toBe(false);
+  });
+
+  it("rejects a stored compatibility plan that differs from the sealed plan digest", () => {
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "_next/static/chunks/current.js", sizeBytes: 5, sha256: "5".repeat(64) }],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+    const plan = buildFrontendCompatibilityPlan({
+      sourceManifest,
+      previousSourceManifest: parseFrontendDigestOutput(frontendDigestOutput),
+    });
+    const manifest = {
+      ...makeReleaseManifest(),
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: plan.finalManifest.treeSha256,
+        frontendSourceTreeSha256: sourceManifest.treeSha256,
+        frontendCompatibilityPlanSha256: "9".repeat(64),
+      },
+    };
+    const runtime = {
+      fileExists: () => false,
+      runLocal: vi.fn(),
+      runRemote: vi.fn((input: { remoteCommand: string; mutating?: boolean }) => {
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/manifest.json`)) {
+          return {
+            status: 0,
+            stdout: `${canonicalJson(manifest)}\n${sha256Value(manifest)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes("target-source-tree-manifest.json")) {
+          return { status: 0, stdout: `${canonicalJson(sourceManifest)}\n`, stderr: "" };
+        }
+        if (input.remoteCommand.includes("target-compatibility-plan.json")) {
+          return { status: 0, stdout: `${canonicalJson(plan)}\n`, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+
+    expect(() => adapter.stageTargetFrontend({
+      releaseId,
+      sourcePath: "/local/out",
+      sourceManifest,
+      expectedTreeSha256: plan.finalManifest.treeSha256,
+    })).toThrow(/source\/compatibility evidence drifted from the sealed release/i);
+    expect(runtime.runLocal).not.toHaveBeenCalled();
+    expect(runtime.runRemote.mock.calls.every(([input]) => input.mutating !== true)).toBe(true);
+  });
+
+  it("re-reads sealed frontend source evidence even when the compatibility plan is still in memory", () => {
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "_next/static/chunks/current.js", sizeBytes: 5, sha256: "5".repeat(64) }],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+    const previousSourceManifest = parseFrontendDigestOutput(frontendDigestOutput);
+    const plan = buildFrontendCompatibilityPlan({ sourceManifest, previousSourceManifest });
+    const previousReleaseManifest = {
+      ...makeReleaseManifest(),
+      releaseId: currentReleaseId,
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: previousSourceManifest.treeSha256,
+      },
+    };
+    const targetManifest = {
+      ...makeReleaseManifest(),
+      target: {
+        ...makeReleaseManifest().target,
+        frontendTreeSha256: plan.finalManifest.treeSha256,
+        frontendSourceTreeSha256: sourceManifest.treeSha256,
+        frontendCompatibilityPlanSha256: plan.planSha256,
+      },
+    };
+    const driftedStoredSource = {
+      ...sourceManifest,
+      files: sourceManifest.files.map((file) => ({ ...file, sha256: "4".repeat(64) })),
+      treeSha256: "",
+    };
+    driftedStoredSource.treeSha256 = sha256Value(driftedStoredSource.files);
+    const runtime = {
+      fileExists: () => false,
+      runLocal: vi.fn(),
+      runRemote: vi.fn((input: { remoteCommand: string; mutating?: boolean }) => {
+        if (input.remoteCommand.includes("RELEASE_RUNTIME_INVENTORY")) {
+          return { status: 0, stdout: runtimeInventoryOutput, stderr: "" };
+        }
+        if (input.remoteCommand.includes("sort -z")) {
+          return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/frontend/target-source-tree-manifest.json`)) {
+          return { status: 0, stdout: `${canonicalJson(driftedStoredSource)}\n`, stderr: "" };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${currentReleaseId}/frontend/target-source-tree-manifest.json`)) {
+          return { status: 0, stdout: "GANTT_BB_SOURCE_MANIFEST_MISSING\n", stderr: "" };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/frontend/target-compatibility-plan.json`)) {
+          return { status: 0, stdout: `${canonicalJson(plan)}\n`, stderr: "" };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${releaseId}/manifest.json`)) {
+          return {
+            status: 0,
+            stdout: `${canonicalJson(targetManifest)}\n${sha256Value(targetManifest)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes(`/rollback/releases/${currentReleaseId}/manifest.json`)) {
+          return {
+            status: 0,
+            stdout: `${canonicalJson(previousReleaseManifest)}\n${sha256Value(previousReleaseManifest)}\n`,
+            stderr: "",
+          };
+        }
+        if (input.remoteCommand.includes("'evidence'")) {
+          return { status: 0, stdout: `${JSON.stringify(dbEvidence)}\n`, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+    const inventory = adapter.inspectRuntime({ releaseId });
+    expect(adapter.prepareTargetFrontendPlan({ releaseId, inventory, sourceManifest })).toEqual(plan);
+
+    expect(() => adapter.stageTargetFrontend({
+      releaseId,
+      sourcePath: "/local/out",
+      sourceManifest,
+      expectedTreeSha256: plan.finalManifest.treeSha256,
+    })).toThrow(/source\/compatibility evidence drifted from the sealed release/i);
+    expect(runtime.runLocal).not.toHaveBeenCalled();
+  });
+
+  it("removes only the failed frontend staging attempt so the same release can retry", () => {
+    const commands: Array<{ remoteCommand: string; mutating?: boolean }> = [];
+    let uploadAttempts = 0;
+    const runtime = {
+      fileExists: () => false,
+      runLocal: vi.fn(() => {
+        uploadAttempts += 1;
+        if (uploadAttempts === 1) throw new Error("injected rsync failure");
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+      runRemote: vi.fn((input: { remoteCommand: string; mutating?: boolean }) => {
+        commands.push(input);
+        if (input.remoteCommand.includes("sort -z")) {
+          return { status: 0, stdout: frontendDigestOutput, stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }),
+    };
+    const adapter = createProductionReleaseAdapter({
+      runtime,
+      config: { ...adapterConfig, sshKey: "/private/key", sshUser: "ubuntu", sshHost: "server" },
+    });
+    const expectedTreeSha256 = parseFrontendDigestOutput(frontendDigestOutput).treeSha256;
+
+    expect(() => adapter.stageTargetFrontend({
+      releaseId,
+      sourcePath: "/local/out",
+      expectedTreeSha256,
+    })).toThrow(/injected rsync failure/i);
+    const cleanup = commands.find((entry) => entry.remoteCommand.includes("rm -rf --"))?.remoteCommand ?? "";
+    expect(cleanup).toContain(`rm -rf -- '/srv/gant/releases/frontend/${releaseId}.staging'`);
+    expect(cleanup).toContain(
+      `rm -f -- '/srv/gant/rollback/releases/${releaseId}/frontend/target-tree-manifest.json'`,
+    );
+    expect(cleanup).not.toContain("rm -rf -- '/srv/gant/releases/frontend'");
+    expect(spawnSync("bash", ["-n"], { input: cleanup, encoding: "utf8" }).status).toBe(0);
+
+    expect(adapter.stageTargetFrontend({
+      releaseId,
+      sourcePath: "/local/out",
+      expectedTreeSha256,
+    }).frontendTreeSha256).toBe(expectedTreeSha256);
+    expect(uploadAttempts).toBe(2);
   });
 
   it("bootstraps a legacy frontend through verified staging and an atomic current symlink", () => {
