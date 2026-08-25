@@ -207,6 +207,15 @@ const validateReleaseManifest = (manifest) => {
     throw new Error("target.backendImageId must be a content-addressed image ID when present.");
   }
   assertSha256(manifest.target.frontendTreeSha256, "target.frontendTreeSha256");
+  if (manifest.target.frontendSourceTreeSha256 !== undefined) {
+    assertSha256(manifest.target.frontendSourceTreeSha256, "target.frontendSourceTreeSha256");
+    assertSha256(
+      manifest.target.frontendCompatibilityPlanSha256,
+      "target.frontendCompatibilityPlanSha256",
+    );
+  } else if (manifest.target.frontendCompatibilityPlanSha256 !== undefined) {
+    throw new Error("target.frontendCompatibilityPlanSha256 requires frontendSourceTreeSha256.");
+  }
 
   if (!isPlainObject(manifest.previous)) throw new Error("previous must be an object.");
   assertSafeSlug(manifest.previous.releaseId, "previous.releaseId");
@@ -447,6 +456,125 @@ const buildFrontendTreeManifest = (rootPath) => {
   return { schemaVersion: "gantt-bb-frontend-tree/v1", files, treeSha256 };
 };
 
+const validateFrontendTreeManifest = (manifest, field = "frontendManifest") => {
+  if (!isPlainObject(manifest) || manifest.schemaVersion !== "gantt-bb-frontend-tree/v1") {
+    throw new Error(`${field} must use gantt-bb-frontend-tree/v1.`);
+  }
+  if (!Array.isArray(manifest.files)) throw new Error(`${field}.files must be an array.`);
+  const files = manifest.files.map((file, index) => {
+    if (!isPlainObject(file)) throw new Error(`${field}.files[${index}] must be an object.`);
+    const relativePath = assertManagedRelativePath(file.path);
+    if (!Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 0) {
+      throw new Error(`${field}.files[${index}].sizeBytes must be a non-negative safe integer.`);
+    }
+    return {
+      path: relativePath,
+      sizeBytes: file.sizeBytes,
+      sha256: assertSha256(file.sha256, `${field}.files[${index}].sha256`),
+    };
+  });
+  const sorted = [...files].sort((left, right) => compareUtf8Bytes(left.path, right.path));
+  if (canonicalJson(files) !== canonicalJson(sorted)) {
+    throw new Error(`${field}.files must use canonical bytewise path order.`);
+  }
+  if (new Set(files.map((file) => file.path)).size !== files.length) {
+    throw new Error(`${field}.files contains duplicate paths.`);
+  }
+  const filePaths = new Set(files.map((file) => file.path));
+  for (const file of files) {
+    let separator = file.path.lastIndexOf("/");
+    while (separator > 0) {
+      const ancestor = file.path.slice(0, separator);
+      if (filePaths.has(ancestor)) {
+        throw new Error(`${field}.files contains a file/directory path conflict: ${ancestor}.`);
+      }
+      separator = ancestor.lastIndexOf("/");
+    }
+  }
+  const treeSha256 = assertSha256(manifest.treeSha256, `${field}.treeSha256`);
+  if (sha256Value(files) !== treeSha256) throw new Error(`${field} tree digest drifted.`);
+  return { schemaVersion: "gantt-bb-frontend-tree/v1", files, treeSha256 };
+};
+
+const buildFrontendCompatibilityPlan = ({ sourceManifest, previousSourceManifest }) => {
+  const source = validateFrontendTreeManifest(sourceManifest, "sourceManifest");
+  const previous = validateFrontendTreeManifest(previousSourceManifest, "previousSourceManifest");
+  const sourcePaths = new Set(source.files.map((file) => file.path));
+  const compatibilityFiles = previous.files.filter(
+    (file) => file.path.startsWith("_next/static/") && !sourcePaths.has(file.path),
+  );
+  const finalFiles = [...source.files, ...compatibilityFiles].sort(
+    (left, right) => compareUtf8Bytes(left.path, right.path),
+  );
+  const finalManifest = validateFrontendTreeManifest({
+    schemaVersion: "gantt-bb-frontend-tree/v1",
+    files: finalFiles,
+    treeSha256: sha256Value(finalFiles),
+  }, "frontendCompatibilityPlan.finalManifest");
+  const plan = {
+    schemaVersion: "gantt-bb-frontend-compatibility/v1",
+    sourceTreeSha256: source.treeSha256,
+    previousSourceTreeSha256: previous.treeSha256,
+    compatibilityFiles,
+    finalManifest,
+  };
+  return { ...plan, planSha256: sha256Value(plan) };
+};
+
+const validateFrontendCompatibilityPlan = (plan) => {
+  if (!isPlainObject(plan) || plan.schemaVersion !== "gantt-bb-frontend-compatibility/v1") {
+    throw new Error("Frontend compatibility plan must use gantt-bb-frontend-compatibility/v1.");
+  }
+  const planSha256 = assertSha256(plan.planSha256, "frontendCompatibilityPlan.planSha256");
+  const planBody = { ...plan };
+  delete planBody.planSha256;
+  if (sha256Value(planBody) !== planSha256) throw new Error("Frontend compatibility plan digest drifted.");
+  const sourceTreeSha256 = assertSha256(
+    plan.sourceTreeSha256,
+    "frontendCompatibilityPlan.sourceTreeSha256",
+  );
+  const previousSourceTreeSha256 = assertSha256(
+    plan.previousSourceTreeSha256,
+    "frontendCompatibilityPlan.previousSourceTreeSha256",
+  );
+  if (!Array.isArray(plan.compatibilityFiles)) {
+    throw new Error("Frontend compatibility plan files must be an array.");
+  }
+  const finalManifest = validateFrontendTreeManifest(plan.finalManifest, "frontendCompatibilityPlan.finalManifest");
+  const finalByPath = new Map(finalManifest.files.map((file) => [file.path, file]));
+  const compatibilityFiles = plan.compatibilityFiles.map((file, index) => {
+    const entryManifest = validateFrontendTreeManifest({
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [file],
+      treeSha256: sha256Value([file]),
+    }, `frontendCompatibilityPlan.compatibilityFiles[${index}]`);
+    const entry = entryManifest.files[0];
+    if (!entry.path.startsWith("_next/static/")) {
+      throw new Error("Frontend compatibility files must stay under _next/static/.");
+    }
+    if (canonicalJson(finalByPath.get(entry.path)) !== canonicalJson(entry)) {
+      throw new Error("Frontend compatibility file drifted from the final manifest.");
+    }
+    return entry;
+  });
+  const compatibilityPaths = new Set(compatibilityFiles.map((file) => file.path));
+  if (compatibilityPaths.size !== compatibilityFiles.length) {
+    throw new Error("Frontend compatibility plan contains duplicate paths.");
+  }
+  const sourceFiles = finalManifest.files.filter((file) => !compatibilityPaths.has(file.path));
+  if (sha256Value(sourceFiles) !== sourceTreeSha256) {
+    throw new Error("Frontend compatibility source tree digest drifted.");
+  }
+  return {
+    schemaVersion: "gantt-bb-frontend-compatibility/v1",
+    sourceTreeSha256,
+    previousSourceTreeSha256,
+    compatibilityFiles,
+    finalManifest,
+    planSha256,
+  };
+};
+
 const copyFrontendTree = (sourcePath, targetPath) => {
   const sourceStat = fs.lstatSync(sourcePath);
   if (sourceStat.isSymbolicLink()) throw new Error(`Frontend tree contains a symlink: ${sourcePath}`);
@@ -467,6 +595,8 @@ const stageFrontendRelease = ({
   releasesRoot,
   releaseId,
   expectedTreeSha256,
+  compatibilitySourcePath = /** @type {string | null} */ (null),
+  compatibilityPlan = /** @type {ReturnType<typeof buildFrontendCompatibilityPlan> | null} */ (null),
   renameFile = fs.renameSync,
 }) => {
   assertReleaseId(releaseId);
@@ -485,6 +615,40 @@ const stageFrontendRelease = ({
 
   try {
     copyFrontendTree(resolvedSourcePath, stagingPath);
+    if ((compatibilitySourcePath === null) !== (compatibilityPlan === null)) {
+      throw new Error("Frontend compatibility staging requires both source path and plan.");
+    }
+    if (compatibilityPlan !== null) {
+      const plan = validateFrontendCompatibilityPlan(compatibilityPlan);
+      const sourceManifest = buildFrontendTreeManifest(resolvedSourcePath);
+      if (
+        sourceManifest.treeSha256 !== plan.sourceTreeSha256
+        || plan.finalManifest.treeSha256 !== expectedTreeSha256
+      ) {
+        throw new Error("Frontend compatibility source/final digest drifted before staging.");
+      }
+      const compatibilityRoot = path.resolve(compatibilitySourcePath);
+      for (const file of plan.compatibilityFiles) {
+        const sourceFile = path.resolve(compatibilityRoot, file.path);
+        if (!sourceFile.startsWith(`${compatibilityRoot}${path.sep}`)) {
+          throw new Error("Frontend compatibility source path escaped its release root.");
+        }
+        const sourceStat = fs.lstatSync(sourceFile);
+        if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
+          throw new Error(`Frontend compatibility source is not a regular file: ${file.path}`);
+        }
+        if (sourceStat.size !== file.sizeBytes || hashFileStreaming(sourceFile) !== file.sha256) {
+          throw new Error(`Frontend compatibility source digest drifted: ${file.path}`);
+        }
+        const targetFile = path.resolve(stagingPath, file.path);
+        if (!targetFile.startsWith(`${stagingPath}${path.sep}`) || fs.existsSync(targetFile)) {
+          throw new Error(`Frontend compatibility target path is unsafe or already exists: ${file.path}`);
+        }
+        fs.mkdirSync(path.dirname(targetFile), { recursive: true, mode: 0o755 });
+        fs.copyFileSync(sourceFile, targetFile, fs.constants.COPYFILE_EXCL);
+        fs.chmodSync(targetFile, sourceStat.mode & 0o777);
+      }
+    }
     const stagedManifest = buildFrontendTreeManifest(stagingPath);
     if (stagedManifest.treeSha256 !== expectedTreeSha256) {
       throw new Error(
@@ -816,6 +980,7 @@ export {
   assertReleaseId,
   assertSafeEvidence,
   bootstrapLegacyFrontend,
+  buildFrontendCompatibilityPlan,
   buildFrontendTreeManifest,
   buildRetentionPlan,
   canonicalJson,
@@ -832,5 +997,7 @@ export {
   stageFrontendRelease,
   switchFrontendCurrent,
   transitionReleaseState,
+  validateFrontendCompatibilityPlan,
+  validateFrontendTreeManifest,
   validateReleaseManifest,
 };

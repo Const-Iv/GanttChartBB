@@ -11,6 +11,7 @@ import {
   projectDiskBudget,
   redactSensitiveText,
   sha256Value,
+  validateFrontendTreeManifest,
   validateReleaseManifest,
 } from "./release-bundle.mjs";
 
@@ -106,7 +107,15 @@ const assertTargetInput = (target) => {
   if (target.publicBuildEnvSha256 !== null && !/^[0-9a-f]{64}$/.test(target.publicBuildEnvSha256)) {
     throw new Error("Release target publicBuildEnvSha256 must be null or SHA-256.");
   }
-  return target;
+  if (target.frontendSourceManifest === undefined) return target;
+  const frontendSourceManifest = validateFrontendTreeManifest(
+    target.frontendSourceManifest,
+    "target.frontendSourceManifest",
+  );
+  if (frontendSourceManifest.treeSha256 !== target.frontendTreeSha256) {
+    throw new Error("Release target source manifest digest drifted from frontendTreeSha256.");
+  }
+  return { ...target, frontendSourceManifest };
 };
 
 const prepareReleasePoint = ({
@@ -115,7 +124,7 @@ const prepareReleasePoint = ({
   now = new Date(),
   minimumFreeAfterBytes = /** @type {number | undefined} */ (undefined),
 }) => {
-  assertTargetInput(target);
+  const exactTarget = assertTargetInput(target);
   for (const method of [
     "acquireLock",
     "releaseLock",
@@ -136,18 +145,55 @@ const prepareReleasePoint = ({
   try {
     const inventory = adapter.inspectRuntime({
       releaseId,
-      maintenanceImageRef: target.backendImageRef,
-      maintenanceImageId: target.backendImageId,
-      maintenanceRevision: target.gitSha,
+      maintenanceImageRef: exactTarget.backendImageRef,
+      maintenanceImageId: exactTarget.backendImageId,
+      maintenanceRevision: exactTarget.gitSha,
     });
     if (inventory.frontendLegacy === true) {
       throw new Error(
         "Legacy frontend bootstrap is required before deploy; no rollback bundle or runtime mutation was started.",
       );
     }
+    const frontendPlan = exactTarget.frontendSourceManifest === undefined
+      ? null
+      : (() => {
+          assertAdapterMethod(adapter, "prepareTargetFrontendPlan");
+          const plan = adapter.prepareTargetFrontendPlan({
+            releaseId,
+            inventory,
+            sourceManifest: exactTarget.frontendSourceManifest,
+          });
+          if (!plan?.finalManifest || !/^[0-9a-f]{64}$/.test(plan.finalManifest.treeSha256 ?? "")) {
+            throw new Error("Frontend compatibility plan requires a final tree digest.");
+          }
+          if (!/^[0-9a-f]{64}$/.test(plan.planSha256 ?? "")) {
+            throw new Error("Frontend compatibility plan requires a plan digest.");
+          }
+          return plan;
+        })();
+    const finalFrontendManifest = frontendPlan
+      ? validateFrontendTreeManifest(frontendPlan.finalManifest, "frontendCompatibilityPlan.finalManifest")
+      : null;
+    const manifestTarget = {
+      gitSha: exactTarget.gitSha,
+      backendImageRef: exactTarget.backendImageRef,
+      backendImageId: exactTarget.backendImageId,
+      backendArchiveSha256: exactTarget.backendArchiveSha256,
+      frontendTreeSha256: finalFrontendManifest?.treeSha256 ?? exactTarget.frontendTreeSha256,
+      ...(frontendPlan
+        ? {
+            frontendSourceTreeSha256: exactTarget.frontendSourceManifest.treeSha256,
+            frontendCompatibilityPlanSha256: frontendPlan.planSha256,
+          }
+        : {}),
+    };
     const disk = projectDiskBudget({
       freeBytes: inventory.freeBytes,
-      estimatedBundleBytes: inventory.databaseSizeBytes + inventory.frontendSizeBytes,
+      estimatedBundleBytes:
+        inventory.databaseSizeBytes
+        + (finalFrontendManifest
+          ? finalFrontendManifest.files.reduce((total, file) => total + file.sizeBytes, 0)
+          : inventory.frontendSizeBytes),
       ...(minimumFreeAfterBytes === undefined ? {} : { minimumFreeAfterBytes }),
     });
     if (!disk.allowed) {
@@ -157,7 +203,7 @@ const prepareReleasePoint = ({
       error.disk = disk;
       throw error;
     }
-    const database = adapter.captureDatabase({ releaseId, inventory, disk, target });
+    const database = adapter.captureDatabase({ releaseId, inventory, disk, target: exactTarget });
     const frontend = adapter.captureFrontend({
       releaseId,
       previousReleaseId: inventory.currentReleaseId,
@@ -170,11 +216,7 @@ const prepareReleasePoint = ({
       createdAt: now.toISOString(),
       capturedAt: database.capturedAt ?? inventory.capturedAt,
       target: {
-        gitSha: target.gitSha,
-        backendImageRef: target.backendImageRef,
-        backendImageId: target.backendImageId,
-        backendArchiveSha256: target.backendArchiveSha256,
-        frontendTreeSha256: target.frontendTreeSha256,
+        ...manifestTarget,
       },
       previous: {
         releaseId: frontend.releaseId,
@@ -199,7 +241,7 @@ const prepareReleasePoint = ({
         composeProject: inventory.composeProject,
         dataVolume: inventory.dataVolume,
         composeFileSha256: inventory.composeFileSha256,
-        publicBuildEnvSha256: target.publicBuildEnvSha256,
+        publicBuildEnvSha256: exactTarget.publicBuildEnvSha256,
         healthBaselineSha256: inventory.healthBaselineSha256,
       },
       retention: {
@@ -1314,8 +1356,8 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
 
   const prepare = ({ target }) => {
     const prepared = prepareReleasePoint({ adapter, target, now: now() });
-    context = { ...prepared, target };
-    return prepared;
+    context = { ...prepared, target: prepared.manifest.target };
+    return { ...prepared, target: prepared.manifest.target };
   };
 
   const resume = ({ releaseId, targetSha, frontendTreeSha256 }) => {
@@ -1323,8 +1365,10 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
     if (manifest.target.gitSha !== targetSha) {
       throw new Error(`Resume target SHA drift: ${targetSha} != ${manifest.target.gitSha}.`);
     }
-    if (manifest.target.frontendTreeSha256 !== frontendTreeSha256) {
-      throw new Error("Resume frontend tree digest drifted from the sealed release manifest.");
+    const expectedSourceTreeSha256 = manifest.target.frontendSourceTreeSha256
+      ?? manifest.target.frontendTreeSha256;
+    if (expectedSourceTreeSha256 !== frontendTreeSha256) {
+      throw new Error("Resume frontend source tree digest drifted from the sealed release manifest.");
     }
     const status = adapter.getState(releaseId);
     if (!new Set(["prepared", "migration_ready", "backend_active"]).has(status)) {
@@ -1395,6 +1439,12 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
     if (input.releaseId !== active.releaseId) throw new Error("Frontend staging release id drifted.");
     if (input.expectedTreeSha256 !== active.target.frontendTreeSha256) {
       throw new Error("Frontend staging digest drifted from the sealed release manifest.");
+    }
+    if (active.target.frontendSourceTreeSha256) {
+      const sourceManifest = validateFrontendTreeManifest(input.sourceManifest, "sourceManifest");
+      if (sourceManifest.treeSha256 !== active.target.frontendSourceTreeSha256) {
+        throw new Error("Frontend staging source digest drifted from the sealed release manifest.");
+      }
     }
     return adapter.stageTargetFrontend(input);
   };

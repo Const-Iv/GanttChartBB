@@ -408,6 +408,69 @@ describe("release-agent orchestration", () => {
     expect(adapter.events.some((event) => event.includes("activate"))).toBe(false);
   });
 
+  it("seals the source build digest separately from the planned compatibility tree", () => {
+    const adapter = createAdapter();
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "_next/static/chunks/current.js", sizeBytes: 7, sha256: "7".repeat(64) }],
+      treeSha256: "",
+    };
+    sourceManifest.treeSha256 = sha256Value(sourceManifest.files);
+    const finalFiles = [
+      ...sourceManifest.files,
+      { path: "_next/static/chunks/previous.js", sizeBytes: 11, sha256: "8".repeat(64) },
+    ];
+    const finalManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: finalFiles,
+      treeSha256: sha256Value(finalFiles),
+    };
+    let sealedManifest: ReturnType<typeof makeManifest> | null = null;
+    const compatibilityAdapter = {
+      ...adapter,
+      prepareTargetFrontendPlan: () => {
+        adapter.events.push("frontend:compatibility-plan");
+        return { finalManifest, planSha256: "9".repeat(64) };
+      },
+      sealBundle: ({ manifest }: { manifest: ReturnType<typeof makeManifest> }) => {
+        adapter.events.push("bundle:seal");
+        sealedManifest = manifest;
+        return { manifestSha256: sha256Value(manifest) };
+      },
+    };
+
+    const result = prepareReleasePoint({
+      adapter: compatibilityAdapter,
+      now: new Date("2026-08-18T12:00:00.000Z"),
+      target: {
+        gitSha: "a".repeat(40),
+        backendImageRef: `ghcr.io/example/backend:${"a".repeat(40)}`,
+        backendImageId: `sha256:${"9".repeat(64)}`,
+        backendArchiveSha256: "b".repeat(64),
+        frontendTreeSha256: sourceManifest.treeSha256,
+        frontendSourceManifest: sourceManifest,
+        publicBuildEnvSha256: null,
+      },
+    });
+
+    expect(result.manifest.target).toMatchObject({
+      frontendSourceTreeSha256: sourceManifest.treeSha256,
+      frontendTreeSha256: finalManifest.treeSha256,
+      frontendCompatibilityPlanSha256: "9".repeat(64),
+    });
+    expect(result.disk.estimatedBundleBytes).toBe(280_000_000 + 18);
+    expect((sealedManifest as unknown as ReturnType<typeof makeManifest>).target)
+      .toEqual(result.manifest.target);
+    expect(adapter.events).toEqual([
+      "lock:acquire",
+      "runtime:inspect",
+      "frontend:compatibility-plan",
+      "db:capture",
+      "frontend:capture",
+      "bundle:seal",
+    ]);
+  });
+
   it("stops on disk gate before DB/frontend capture and releases lock", () => {
     const adapter = createAdapter({ inventory: makeInventory({ freeBytes: Math.floor(2.1 * 1024 ** 3) }) });
     expect(() =>
@@ -1108,5 +1171,37 @@ describe("release-agent orchestration", () => {
       frontendTreeSha256: manifest.target.frontendTreeSha256,
     })).toThrow(/backend runtime drifted from the sealed target release/i);
     expect(adapter.events).toEqual(["lock:acquire", "runtime:inspect", "lock:release"]);
+  });
+
+  it("resumes a compatibility release by source digest while retaining the sealed final digest", () => {
+    const manifest = makeManifest();
+    const sourceTreeSha256 = "7".repeat(64);
+    const compatibilityManifest = {
+      ...manifest,
+      target: {
+        ...manifest.target,
+        frontendSourceTreeSha256: sourceTreeSha256,
+        frontendCompatibilityPlanSha256: "8".repeat(64),
+      },
+    };
+    const adapter = createAdapter({ initialState: "prepared" });
+    adapter.getManifest = () => compatibilityManifest;
+    const controller = createDeployReleaseController({ adapter });
+
+    expect(() => controller.resume({
+      releaseId: compatibilityManifest.releaseId,
+      targetSha: compatibilityManifest.target.gitSha,
+      frontendTreeSha256: compatibilityManifest.target.frontendTreeSha256,
+    })).toThrow(/source tree digest drifted/i);
+
+    const resumed = controller.resume({
+      releaseId: compatibilityManifest.releaseId,
+      targetSha: compatibilityManifest.target.gitSha,
+      frontendTreeSha256: sourceTreeSha256,
+    });
+    expect(resumed.target).toMatchObject({
+      frontendSourceTreeSha256: sourceTreeSha256,
+      frontendTreeSha256: manifest.target.frontendTreeSha256,
+    });
   });
 });

@@ -14,6 +14,7 @@ import {
   createRollbackConfirmation,
   createRetentionConfirmation,
   bootstrapLegacyFrontend,
+  buildFrontendCompatibilityPlan,
   projectDiskBudget,
   redactSensitiveText,
   sealReleaseBundle,
@@ -236,6 +237,118 @@ describe("release-bundle core", () => {
     expect(manifest.treeSha256).toBe(sha256Value(manifest.files));
   });
 
+  it("builds a bounded previous-release static compatibility plan with new files winning collisions", () => {
+    const makeTree = (files: Array<{ path: string; sizeBytes: number; sha256: string }>) => ({
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files,
+      treeSha256: sha256Value(files),
+    });
+    const sourceManifest = makeTree([
+      { path: "_next/static/chunks/current.js", sizeBytes: 11, sha256: "1".repeat(64) },
+      { path: "_next/static/chunks/shared.js", sizeBytes: 12, sha256: "2".repeat(64) },
+      { path: "index.html", sizeBytes: 13, sha256: "3".repeat(64) },
+    ]);
+    const previousSourceManifest = makeTree([
+      { path: "_next/static/chunks/previous.js", sizeBytes: 21, sha256: "4".repeat(64) },
+      { path: "_next/static/chunks/shared.js", sizeBytes: 22, sha256: "5".repeat(64) },
+      { path: "index.html", sizeBytes: 23, sha256: "6".repeat(64) },
+    ]);
+
+    const plan = buildFrontendCompatibilityPlan({ sourceManifest, previousSourceManifest });
+
+    expect(plan.compatibilityFiles).toEqual([
+      { path: "_next/static/chunks/previous.js", sizeBytes: 21, sha256: "4".repeat(64) },
+    ]);
+    expect(plan.finalManifest.files).toEqual([
+      { path: "_next/static/chunks/current.js", sizeBytes: 11, sha256: "1".repeat(64) },
+      { path: "_next/static/chunks/previous.js", sizeBytes: 21, sha256: "4".repeat(64) },
+      { path: "_next/static/chunks/shared.js", sizeBytes: 12, sha256: "2".repeat(64) },
+      { path: "index.html", sizeBytes: 13, sha256: "3".repeat(64) },
+    ]);
+    expect(plan.finalManifest.treeSha256).toBe(sha256Value(plan.finalManifest.files));
+    expect(plan.planSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("rejects file/directory path conflicts across source and previous static trees", () => {
+    const makeTree = (files: Array<{ path: string; sizeBytes: number; sha256: string }>) => ({
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files,
+      treeSha256: sha256Value(files),
+    });
+    const previousFile = makeTree([
+      { path: "_next/static/chunks/group", sizeBytes: 1, sha256: "1".repeat(64) },
+    ]);
+    const currentChild = makeTree([
+      { path: "_next/static/chunks/group/current.js", sizeBytes: 1, sha256: "2".repeat(64) },
+    ]);
+    const currentFile = makeTree([
+      { path: "_next/static/chunks/group", sizeBytes: 1, sha256: "3".repeat(64) },
+    ]);
+    const previousChild = makeTree([
+      { path: "_next/static/chunks/group/previous.js", sizeBytes: 1, sha256: "4".repeat(64) },
+    ]);
+
+    expect(() => buildFrontendCompatibilityPlan({
+      sourceManifest: currentChild,
+      previousSourceManifest: previousFile,
+    })).toThrow(/file\/directory path conflict/i);
+    expect(() => buildFrontendCompatibilityPlan({
+      sourceManifest: currentFile,
+      previousSourceManifest: previousChild,
+    })).toThrow(/file\/directory path conflict/i);
+  });
+
+  it("does not carry compatibility-only files forward when the previous source manifest is available", () => {
+    const makeTree = (files: Array<{ path: string; sizeBytes: number; sha256: string }>) => ({
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files,
+      treeSha256: sha256Value(files),
+    });
+    const sourceA = makeTree([
+      { path: "_next/static/chunks/a.js", sizeBytes: 1, sha256: "a".repeat(64) },
+    ]);
+    const sourceB = makeTree([
+      { path: "_next/static/chunks/b.js", sizeBytes: 1, sha256: "b".repeat(64) },
+    ]);
+    const sourceC = makeTree([
+      { path: "_next/static/chunks/c.js", sizeBytes: 1, sha256: "c".repeat(64) },
+    ]);
+    const planB = buildFrontendCompatibilityPlan({ sourceManifest: sourceB, previousSourceManifest: sourceA });
+
+    const planC = buildFrontendCompatibilityPlan({
+      sourceManifest: sourceC,
+      previousSourceManifest: sourceB,
+    });
+
+    expect(planB.finalManifest.files.map((file: { path: string }) => file.path)).toEqual([
+      "_next/static/chunks/a.js",
+      "_next/static/chunks/b.js",
+    ]);
+    expect(planC.finalManifest.files.map((file: { path: string }) => file.path)).toEqual([
+      "_next/static/chunks/b.js",
+      "_next/static/chunks/c.js",
+    ]);
+    expect(planC.finalManifest.files.some((file: { path: string }) => file.path.endsWith("/a.js")))
+      .toBe(false);
+  });
+
+  it("rejects malformed or digest-drifted frontend manifests before compatibility planning", () => {
+    const sourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "_next/static/chunks/current.js", sizeBytes: 1, sha256: "1".repeat(64) }],
+      treeSha256: "0".repeat(64),
+    };
+    const previousSourceManifest = {
+      schemaVersion: "gantt-bb-frontend-tree/v1",
+      files: [{ path: "../escape.js", sizeBytes: 1, sha256: "2".repeat(64) }],
+      treeSha256: "0".repeat(64),
+    };
+
+    expect(() => buildFrontendCompatibilityPlan({ sourceManifest, previousSourceManifest })).toThrow(
+      /digest|path/i,
+    );
+  });
+
   it("stages frontend into an immutable versioned directory with tree parity", () => {
     const root = createTempRoot();
     const source = path.join(root, "out");
@@ -265,6 +378,66 @@ describe("release-bundle core", () => {
         expectedTreeSha256: sourceManifest.treeSha256,
       }),
     ).toThrow(/already exists/i);
+  });
+
+  it("rehearses old worker chunk compatibility across two bounded release switches", () => {
+    const root = createTempRoot();
+    const sourcesRoot = path.join(root, "sources");
+    const releasesRoot = path.join(root, "releases");
+    const makeSource = (name: string, chunk: string) => {
+      const source = path.join(sourcesRoot, name);
+      fs.mkdirSync(path.join(source, "_next/static/chunks"), { recursive: true });
+      fs.writeFileSync(path.join(source, "index.html"), `<html>${name}</html>`);
+      fs.writeFileSync(path.join(source, `_next/static/chunks/${chunk}.js`), `self.${chunk}=true;`);
+      return source;
+    };
+    const sourceA = makeSource("A", "worker-a");
+    const sourceB = makeSource("B", "worker-b");
+    const sourceC = makeSource("C", "worker-c");
+    const manifestA = buildFrontendTreeManifest(sourceA);
+    const manifestB = buildFrontendTreeManifest(sourceB);
+    const manifestC = buildFrontendTreeManifest(sourceC);
+    const releaseA = stageFrontendRelease({
+      sourcePath: sourceA,
+      releasesRoot,
+      releaseId: "20260818T120000Z-aaaaaaaaaaaa",
+      expectedTreeSha256: manifestA.treeSha256,
+    });
+    const planB = buildFrontendCompatibilityPlan({
+      sourceManifest: manifestB,
+      previousSourceManifest: manifestA,
+    });
+    const releaseB = stageFrontendRelease({
+      sourcePath: sourceB,
+      releasesRoot,
+      releaseId: "20260818T120100Z-bbbbbbbbbbbb",
+      expectedTreeSha256: planB.finalManifest.treeSha256,
+      compatibilitySourcePath: releaseA.releasePath,
+      compatibilityPlan: planB,
+    });
+
+    expect(fs.readFileSync(path.join(releaseB.releasePath, "_next/static/chunks/worker-a.js"), "utf8"))
+      .toBe("self.worker-a=true;");
+    expect(fs.readFileSync(path.join(releaseB.releasePath, "_next/static/chunks/worker-b.js"), "utf8"))
+      .toBe("self.worker-b=true;");
+    expect(fs.readFileSync(path.join(releaseB.releasePath, "index.html"), "utf8")).toBe("<html>B</html>");
+
+    const planC = buildFrontendCompatibilityPlan({
+      sourceManifest: manifestC,
+      previousSourceManifest: manifestB,
+    });
+    const releaseC = stageFrontendRelease({
+      sourcePath: sourceC,
+      releasesRoot,
+      releaseId: "20260818T120200Z-cccccccccccc",
+      expectedTreeSha256: planC.finalManifest.treeSha256,
+      compatibilitySourcePath: releaseB.releasePath,
+      compatibilityPlan: planC,
+    });
+
+    expect(fs.existsSync(path.join(releaseC.releasePath, "_next/static/chunks/worker-a.js"))).toBe(false);
+    expect(fs.existsSync(path.join(releaseC.releasePath, "_next/static/chunks/worker-b.js"))).toBe(true);
+    expect(fs.existsSync(path.join(releaseC.releasePath, "_next/static/chunks/worker-c.js"))).toBe(true);
   });
 
   it("atomically switches current symlink and leaves it unchanged on rename failure", () => {

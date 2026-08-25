@@ -5,11 +5,14 @@ import {
   assertReleaseTransition,
   assertManagedRelativePath,
   assertSafeEvidence,
+  buildFrontendCompatibilityPlan,
   canonicalJson,
   compareUtf8Bytes,
   sha256Text,
   sha256Value,
   redactSensitiveText,
+  validateFrontendCompatibilityPlan,
+  validateFrontendTreeManifest,
   validateReleaseManifest,
 } from "./release-bundle.mjs";
 
@@ -38,6 +41,15 @@ const parseJsonLine = (output, field) => {
     }
   }
   throw new Error(`${field} did not return JSON evidence.`);
+};
+
+const parseSealedReleaseManifestOutput = (output, field = "release manifest") => {
+  const lines = String(output ?? "").trim().split(/\r?\n/);
+  if (lines.length < 2) throw new Error(`${field} read-back is incomplete.`);
+  const digest = lines.pop();
+  const manifest = validateReleaseManifest(JSON.parse(lines.join("\n")));
+  if (digest !== sha256Value(manifest)) throw new Error(`${field} digest read-back failed.`);
+  return manifest;
 };
 
 const parseKeyValueOutput = (output, field) => {
@@ -514,6 +526,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
   const resolved = normalizeProductionConfig(config);
   const inventoryByRelease = new Map();
   const frontendManifestByRelease = new Map();
+  const targetFrontendPlanByRelease = new Map();
   const lockByOperation = new Map();
   const rollbackContextByRelease = new Map();
   const maintenanceImageByRelease = new Map();
@@ -531,6 +544,117 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
       "runtime",
       "docker-compose.prod.yml",
     );
+  const readOptionalReleaseManifest = (releaseId) => {
+    const exactReleaseId = assertReleaseId(releaseId);
+    const releasePath = bundlePath(exactReleaseId);
+    const missingMarker = "GANTT_BB_RELEASE_MANIFEST_MISSING";
+    const manifestPath = path.posix.join(releasePath, "manifest.json");
+    const digestPath = path.posix.join(releasePath, "manifest.sha256");
+    const result = runRemote(
+      [
+        "set -eu",
+        `task_release=${quoteShellValue(releasePath)}`,
+        "if test -L \"$task_release\"; then exit 41; fi",
+        `if test ! -e \"$task_release\"; then printf '%s\\n' ${quoteShellValue(missingMarker)}; exit 0; fi`,
+        "test -d \"$task_release\"",
+        `test -f ${quoteShellValue(manifestPath)}`,
+        `test ! -L ${quoteShellValue(manifestPath)}`,
+        `test -f ${quoteShellValue(digestPath)}`,
+        `test ! -L ${quoteShellValue(digestPath)}`,
+        `cat ${quoteShellValue(manifestPath)}`,
+        `cat ${quoteShellValue(digestPath)}`,
+      ].join("; "),
+      false,
+    );
+    if (result.status !== undefined && result.status !== 0) {
+      throw new Error("Previous release manifest read failed.");
+    }
+    if (String(result.stdout ?? "").trim() === missingMarker) return null;
+    const manifest = parseSealedReleaseManifestOutput(result.stdout, "previous release manifest");
+    if (manifest.releaseId !== exactReleaseId) {
+      throw new Error("Previous release manifest ID drifted from the active release.");
+    }
+    return manifest;
+  };
+
+  const readVerifiedBootstrapReceipt = ({ releaseId, inventory, activeManifest }) => {
+    const exactReleaseId = assertReleaseId(releaseId);
+    const receiptsRoot = path.posix.join(resolved.rollbackRoot, "bootstrap", "receipts");
+    const missingMarker = "GANTT_BB_BOOTSTRAP_RECEIPTS_MISSING";
+    const result = runRemote(
+      [
+        "set -eu",
+        `task_receipts=${quoteShellValue(receiptsRoot)}`,
+        `if test ! -d "$task_receipts"; then printf '%s\\n' ${quoteShellValue(missingMarker)}; exit 0; fi`,
+        "test ! -L \"$task_receipts\"",
+        "find \"$task_receipts\" -mindepth 1 -maxdepth 1 -type f -name '*.json' -exec cat {} \\;",
+      ].join("; "),
+      false,
+    );
+    if (result.status !== undefined && result.status !== 0) {
+      throw new Error("Frontend bootstrap receipt read failed.");
+    }
+    if (String(result.stdout ?? "").trim() === missingMarker) return null;
+    const candidates = [];
+    for (const line of String(result.stdout ?? "").split(/\r?\n/).filter(Boolean)) {
+      let stored;
+      try {
+        stored = JSON.parse(line);
+      } catch {
+        throw new Error("Frontend bootstrap receipt evidence is unreadable.");
+      }
+      if (stored?.releaseId !== exactReleaseId) continue;
+      const { receiptSha256, ...receipt } = stored;
+      if (!/^[0-9a-f]{64}$/.test(receiptSha256 ?? "") || sha256Value(receipt) !== receiptSha256) {
+        throw new Error("Frontend bootstrap receipt digest drifted.");
+      }
+      if (
+        receipt.schemaVersion === "gantt-bb-frontend-bootstrap-receipt/v1"
+        && receipt.result === "bootstrapped"
+      ) {
+        candidates.push(receipt);
+      }
+    }
+    if (candidates.length === 0) return null;
+    if (candidates.length !== 1) {
+      throw new Error("Frontend bootstrap receipt is ambiguous for the active release.");
+    }
+    const receipt = candidates[0];
+    const expectedLegacyRollbackPath = path.posix.join(
+      resolved.frontendReleasesRoot,
+      `${exactReleaseId}.legacy-active`,
+    );
+    const fields = [
+      ["currentReleaseId", "currentReleaseId"],
+      ["backendImageRef", "backendImageRef"],
+      ["backendImageId", "backendImageId"],
+      ["backendRevision", "backendRevision"],
+      ["frontendResolvedPath", "frontendResolvedPath"],
+      ["frontendTreeSha256", "frontendTreeSha256"],
+      ["databaseSha256", "databaseSha256"],
+      ["databaseManifestSha256", "databaseManifestSha256"],
+      ["appliedMigrationsSha256", "appliedMigrationsSha256"],
+    ];
+    const drifted = fields.filter(([receiptField, inventoryField]) => (
+      receipt.after?.[receiptField] !== inventory[inventoryField]
+    ));
+    if (
+      receipt.after?.frontendLegacy !== false
+      || receipt.after?.frontendTreeSha256 !== activeManifest.treeSha256
+      || receipt.legacyRollbackPath !== expectedLegacyRollbackPath
+      || drifted.length > 0
+    ) {
+      throw new Error(
+        `Frontend bootstrap receipt/runtime drift detected: ${[
+          ...(receipt.after?.frontendLegacy === false ? [] : ["frontendLegacy"]),
+          ...(receipt.after?.frontendTreeSha256 === activeManifest.treeSha256 ? [] : ["activeManifest"]),
+          ...(receipt.legacyRollbackPath === expectedLegacyRollbackPath ? [] : ["legacyRollbackPath"]),
+          ...drifted.map(([field]) => field),
+        ].join(", ")}.`,
+      );
+    }
+    return receipt;
+  };
 
   const acquireLock = (lockInput) => {
     const lock = { ...lockInput, pid: process.pid };
@@ -788,12 +912,34 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     if (!frontendManifest || frontendManifest.treeSha256 !== inventory.frontendTreeSha256) {
       throw new Error("Frontend inventory manifest drifted before capture.");
     }
-    const manifestPath = path.posix.join(bundlePreparingPath(releaseId), "frontend", "tree-manifest.json");
+    const targetContext = targetFrontendPlanByRelease.get(releaseId) ?? null;
+    if (targetContext && targetContext.previousReleaseId !== inventory.currentReleaseId) {
+      throw new Error("Frontend compatibility plan drifted from the captured active release.");
+    }
+    const frontendDir = path.posix.join(bundlePreparingPath(releaseId), "frontend");
+    const writes = [
+      buildExclusiveBase64Write({
+        filePath: path.posix.join(frontendDir, "tree-manifest.json"),
+        contents: `${canonicalJson(frontendManifest)}\n`,
+      }),
+      ...(targetContext
+        ? [
+            buildExclusiveBase64Write({
+              filePath: path.posix.join(frontendDir, "target-source-tree-manifest.json"),
+              contents: `${canonicalJson(targetContext.sourceManifest)}\n`,
+            }),
+            buildExclusiveBase64Write({
+              filePath: path.posix.join(frontendDir, "target-compatibility-plan.json"),
+              contents: `${canonicalJson(targetContext.plan)}\n`,
+            }),
+          ]
+        : []),
+    ];
     runRemote(
       [
         "set -eu",
         "umask 077",
-        buildExclusiveBase64Write({ filePath: manifestPath, contents: `${canonicalJson(frontendManifest)}\n` }),
+        ...writes,
       ].join("; "),
       true,
     );
@@ -802,6 +948,86 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
       frontendPath: inventory.frontendPath,
       frontendTreeSha256: inventory.frontendTreeSha256,
     };
+  };
+
+  const prepareTargetFrontendPlan = ({ releaseId, inventory, sourceManifest }) => {
+    assertReleaseId(releaseId);
+    if (inventoryByRelease.get(releaseId) !== inventory) {
+      throw new Error("Frontend compatibility planning requires the exact inspected runtime inventory.");
+    }
+    const source = validateFrontendTreeManifest(sourceManifest, "sourceManifest");
+    const activeManifest = frontendManifestByRelease.get(releaseId);
+    if (!activeManifest || activeManifest.treeSha256 !== inventory.frontendTreeSha256) {
+      throw new Error("Active frontend manifest drifted before compatibility planning.");
+    }
+    const previousManifest = readOptionalReleaseManifest(inventory.currentReleaseId);
+    let previousSource;
+    if (!previousManifest) {
+      const bootstrapReceipt = readVerifiedBootstrapReceipt({
+        releaseId: inventory.currentReleaseId,
+        inventory,
+        activeManifest,
+      });
+      if (!bootstrapReceipt) {
+        throw new Error(
+          "A sealed previous release manifest or exact successful bootstrap receipt is required " +
+            "for frontend compatibility planning.",
+        );
+      }
+      previousSource = activeManifest;
+    } else {
+      if (previousManifest.target.frontendTreeSha256 !== activeManifest.treeSha256) {
+        throw new Error("Active frontend tree drifted from the sealed previous release.");
+      }
+      const previousSourcePath = path.posix.join(
+        bundlePath(inventory.currentReleaseId),
+        "frontend",
+        "target-source-tree-manifest.json",
+      );
+      const missingMarker = "GANTT_BB_SOURCE_MANIFEST_MISSING";
+      const previousSourceRead = runRemote(
+        [
+          "set -eu",
+          `task_source=${quoteShellValue(previousSourcePath)}`,
+          "if test -L \"$task_source\"; then exit 41; fi",
+          `if test ! -e \"$task_source\"; then printf '%s\\n' ${quoteShellValue(missingMarker)}; exit 0; fi`,
+          "test -f \"$task_source\"",
+          "cat \"$task_source\"",
+        ].join("; "),
+        false,
+      );
+      if (previousSourceRead.status !== undefined && previousSourceRead.status !== 0) {
+        throw new Error("Previous frontend source manifest read failed.");
+      }
+      const sourceMissing = String(previousSourceRead.stdout ?? "").trim() === missingMarker;
+      if (sourceMissing) {
+        if (previousManifest.target.frontendSourceTreeSha256) {
+          throw new Error("Sealed previous frontend source manifest is missing.");
+        }
+        previousSource = activeManifest;
+      } else {
+        if (!previousManifest.target.frontendSourceTreeSha256) {
+          throw new Error("Previous frontend source manifest is not bound to a sealed release.");
+        }
+        previousSource = validateFrontendTreeManifest(
+          parseJsonLine(previousSourceRead.stdout, "previous frontend source manifest"),
+          "previousSourceManifest",
+        );
+        if (previousSource.treeSha256 !== previousManifest.target.frontendSourceTreeSha256) {
+          throw new Error("Previous frontend source manifest drifted from the sealed release.");
+        }
+      }
+    }
+    const plan = buildFrontendCompatibilityPlan({
+      sourceManifest: source,
+      previousSourceManifest: previousSource,
+    });
+    targetFrontendPlanByRelease.set(releaseId, {
+      plan,
+      previousReleaseId: inventory.currentReleaseId,
+      sourceManifest: source,
+    });
+    return plan;
   };
 
   const getFrontendBootstrapPlan = ({ releaseId, inventory }) => {
@@ -996,11 +1222,8 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
         `cat ${quoteShellValue(path.posix.join(releasePath, "manifest.sha256"))}`,
       false,
     ).stdout;
-    const lines = String(manifestOutput).trim().split(/\r?\n/);
-    if (lines.length < 2) throw new Error("Release manifest read-back is incomplete.");
-    const digest = lines.pop();
-    const manifest = validateReleaseManifest(JSON.parse(lines.join("\n")));
-    if (digest !== sha256Value(manifest)) throw new Error("Release manifest digest read-back failed.");
+    const manifest = parseSealedReleaseManifestOutput(manifestOutput);
+    if (manifest.releaseId !== releaseId) throw new Error("Release manifest ID read-back failed.");
     return manifest;
   };
 
@@ -1459,7 +1682,12 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     return { releaseId, targetPath, frontendTreeSha256 };
   };
 
-  const stageTargetFrontend = ({ releaseId, sourcePath, expectedTreeSha256 }) => {
+  const stageTargetFrontend = ({
+    releaseId,
+    sourcePath,
+    sourceManifest = /** @type {unknown | undefined} */ (undefined),
+    expectedTreeSha256,
+  }) => {
     assertReleaseId(releaseId);
     assertSha256(expectedTreeSha256, "expectedTreeSha256");
     if (typeof sourcePath !== "string" || !path.isAbsolute(sourcePath)) {
@@ -1475,38 +1703,74 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     }
     const releasePath = path.posix.join(resolved.frontendReleasesRoot, releaseId);
     const stagingPath = `${releasePath}.staging`;
-    runRemote(
-      [
-        "set -eu",
-        `install -d -m 755 ${quoteShellValue(resolved.frontendReleasesRoot)}`,
-        `test ! -e ${quoteShellValue(releasePath)}`,
-        `test ! -e ${quoteShellValue(stagingPath)}`,
-        `install -d -m 755 ${quoteShellValue(stagingPath)}`,
-      ].join("; "),
-      true,
-    );
-    const rsyncBinary = runtime.fileExists?.("/opt/homebrew/bin/rsync")
-      ? "/opt/homebrew/bin/rsync"
-      : "rsync";
-    runtime.runLocal({
-      command: rsyncBinary,
-      commandArgs: [
-        "-avz",
-        "--delete",
-        "-e",
-        `ssh -i ${quoteShellValue(config.sshKey)}`,
-        `${sourcePath.replace(/\/$/, "")}/`,
-        `${config.sshUser}@${config.sshHost}:${stagingPath}/`,
-      ],
-      mutating: true,
-    });
-    const stagedManifest = parseFrontendDigestOutput(
-      runRemote(buildRemoteFrontendDigestCommand(stagingPath), false).stdout,
-    );
-    if (stagedManifest.treeSha256 !== expectedTreeSha256) {
-      throw new Error(
-        `Frontend staging digest mismatch: expected=${expectedTreeSha256}, actual=${stagedManifest.treeSha256}.`,
-      );
+    let compatibilityContext = null;
+    const hasPreparedCompatibilityPlan = targetFrontendPlanByRelease.has(releaseId);
+    if (sourceManifest !== undefined || hasPreparedCompatibilityPlan) {
+      const manifest = getManifest(releaseId);
+      if (manifest.target.frontendSourceTreeSha256) {
+        const sourceManifestPath = path.posix.join(
+          bundlePath(releaseId),
+          "frontend",
+          "target-source-tree-manifest.json",
+        );
+        const planPath = path.posix.join(
+          bundlePath(releaseId),
+          "frontend",
+          "target-compatibility-plan.json",
+        );
+        const storedSource = validateFrontendTreeManifest(
+          parseJsonLine(
+            runRemote(
+              `test -f ${quoteShellValue(sourceManifestPath)} && test ! -L ${quoteShellValue(sourceManifestPath)} && ` +
+                `cat ${quoteShellValue(sourceManifestPath)}`,
+              false,
+            ).stdout,
+            "target frontend source manifest",
+          ),
+          "storedSourceManifest",
+        );
+        const storedPlan = validateFrontendCompatibilityPlan(
+          parseJsonLine(
+            runRemote(
+              `test -f ${quoteShellValue(planPath)} && test ! -L ${quoteShellValue(planPath)} && ` +
+                `cat ${quoteShellValue(planPath)}`,
+              false,
+            ).stdout,
+            "target frontend compatibility plan",
+          ),
+        );
+        if (
+          storedSource.treeSha256 !== manifest.target.frontendSourceTreeSha256
+          || storedPlan.planSha256 !== manifest.target.frontendCompatibilityPlanSha256
+        ) {
+          throw new Error("Frontend source/compatibility evidence drifted from the sealed release.");
+        }
+        compatibilityContext = {
+          plan: storedPlan,
+          previousReleaseId: manifest.previous.releaseId,
+          storedSource,
+        };
+      } else if (sourceManifest !== undefined) {
+        const source = validateFrontendTreeManifest(sourceManifest, "sourceManifest");
+        if (
+          source.treeSha256 !== manifest.target.frontendTreeSha256
+          || source.treeSha256 !== expectedTreeSha256
+        ) {
+          throw new Error("Legacy frontend staging source digest drifted from the sealed release.");
+        }
+      }
+    }
+    if (compatibilityContext) {
+      const source = validateFrontendTreeManifest(sourceManifest, "sourceManifest");
+      const plan = validateFrontendCompatibilityPlan(compatibilityContext.plan);
+      if (
+        source.treeSha256 !== compatibilityContext.storedSource.treeSha256
+        || source.treeSha256 !== plan.sourceTreeSha256
+        || plan.finalManifest.treeSha256 !== expectedTreeSha256
+      ) {
+        throw new Error("Frontend staging source/final digest drifted from the compatibility plan.");
+      }
+      compatibilityContext = { ...compatibilityContext, plan };
     }
     const targetManifestPath = path.posix.join(
       bundlePath(releaseId),
@@ -1516,30 +1780,106 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     runRemote(
       [
         "set -eu",
-        buildExclusiveBase64Write({
-          filePath: targetManifestPath,
-          contents: `${canonicalJson(stagedManifest)}\n`,
-        }),
-        `mv ${quoteShellValue(stagingPath)} ${quoteShellValue(releasePath)}`,
-        `test -d ${quoteShellValue(releasePath)}`,
+        `test ! -e ${quoteShellValue(releasePath)}`,
+        `test ! -e ${quoteShellValue(stagingPath)}`,
+        `test ! -e ${quoteShellValue(targetManifestPath)}`,
       ].join("; "),
-      true,
+      false,
     );
-    runRemote(
-      buildAtomicFrontendSwitchCommand({
-        currentPath: resolved.frontendCurrentPath,
-        targetPath: releasePath,
-        tempPath: `${resolved.frontendCurrentPath}.next-${releaseId}`,
-      }),
-      true,
-    );
-    return {
-      releaseId,
-      releasePath,
-      frontendPath: assertManagedRelativePath(path.posix.relative(resolved.frontendManagedRoot, releasePath)),
-      frontendTreeSha256: stagedManifest.treeSha256,
-      fileCount: stagedManifest.files.length,
-    };
+    try {
+      runRemote(
+        [
+          "set -eu",
+          `install -d -m 755 ${quoteShellValue(resolved.frontendReleasesRoot)}`,
+          `install -d -m 755 ${quoteShellValue(stagingPath)}`,
+        ].join("; "),
+        true,
+      );
+      const rsyncBinary = runtime.fileExists?.("/opt/homebrew/bin/rsync")
+        ? "/opt/homebrew/bin/rsync"
+        : "rsync";
+      runtime.runLocal({
+        command: rsyncBinary,
+        commandArgs: [
+          "-avz",
+          "--delete",
+          "-e",
+          `ssh -i ${quoteShellValue(config.sshKey)}`,
+          `${sourcePath.replace(/\/$/, "")}/`,
+          `${config.sshUser}@${config.sshHost}:${stagingPath}/`,
+        ],
+        mutating: true,
+      });
+      if (compatibilityContext?.plan.compatibilityFiles.length > 0) {
+        const previousReleasePath = path.posix.join(
+          resolved.frontendReleasesRoot,
+          assertReleaseId(compatibilityContext.previousReleaseId),
+        );
+        const copyCommands = compatibilityContext.plan.compatibilityFiles.flatMap((file) => {
+          const sourceFile = path.posix.join(previousReleasePath, file.path);
+          const targetFile = path.posix.join(stagingPath, file.path);
+          return [
+            `test -f ${quoteShellValue(sourceFile)}`,
+            `test ! -L ${quoteShellValue(sourceFile)}`,
+            `test ! -e ${quoteShellValue(targetFile)}`,
+            `install -d -m 755 ${quoteShellValue(path.posix.dirname(targetFile))}`,
+            `cp -p -- ${quoteShellValue(sourceFile)} ${quoteShellValue(targetFile)}`,
+          ];
+        });
+        runRemote(["set -eu", ...copyCommands].join("; "), true);
+      }
+      const stagedManifest = parseFrontendDigestOutput(
+        runRemote(buildRemoteFrontendDigestCommand(stagingPath), false).stdout,
+      );
+      if (stagedManifest.treeSha256 !== expectedTreeSha256) {
+        throw new Error(
+          `Frontend staging digest mismatch: expected=${expectedTreeSha256}, actual=${stagedManifest.treeSha256}.`,
+        );
+      }
+      runRemote(
+        [
+          "set -eu",
+          buildExclusiveBase64Write({
+            filePath: targetManifestPath,
+            contents: `${canonicalJson(stagedManifest)}\n`,
+          }),
+          `mv ${quoteShellValue(stagingPath)} ${quoteShellValue(releasePath)}`,
+          `test -d ${quoteShellValue(releasePath)}`,
+        ].join("; "),
+        true,
+      );
+      runRemote(
+        buildAtomicFrontendSwitchCommand({
+          currentPath: resolved.frontendCurrentPath,
+          targetPath: releasePath,
+          tempPath: `${resolved.frontendCurrentPath}.next-${releaseId}`,
+        }),
+        true,
+      );
+      return {
+        releaseId,
+        releasePath,
+        frontendPath: assertManagedRelativePath(path.posix.relative(resolved.frontendManagedRoot, releasePath)),
+        frontendTreeSha256: stagedManifest.treeSha256,
+        fileCount: stagedManifest.files.length,
+      };
+    } catch (error) {
+      try {
+        runRemote(
+          `set -eu; if test ! -e ${quoteShellValue(releasePath)}; then ` +
+            `rm -rf -- ${quoteShellValue(stagingPath)}; ` +
+            `rm -f -- ${quoteShellValue(targetManifestPath)}; fi`,
+          true,
+        );
+      } catch (cleanupError) {
+        if (error && typeof error === "object") {
+          error.frontendStagingCleanupError = redactSensitiveText(
+            cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+          );
+        }
+      }
+      throw error;
+    }
   };
 
   const readBack = ({ manifest, preview }) => {
@@ -2429,6 +2769,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
     markPrepareFailed,
     listRetentionBundles,
     prepareRestoreCandidate,
+    prepareTargetFrontendPlan,
     preflightRetentionDelete,
     readBack,
     readBackRetention,

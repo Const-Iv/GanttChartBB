@@ -166,7 +166,7 @@ npm run build
 
 ### 2) Загрузка и активация
 
-Не запускайте rsync вручную. `deploy:agent` отправляет `out/` только в `/srv/gant/releases/frontend/<release-id>.staging`, проверяет server-side tree digest, переименовывает staging в immutable release directory и переключает `/srv/gant/frontend` через temporary symlink + atomic rename. Direct `rsync --delete` в active path запрещён.
+Не запускайте rsync вручную. `deploy:agent` отправляет `out/` только в `/srv/gant/releases/frontend/<release-id>.staging`, добавляет недостающие `_next/static/**` файлы непосредственно предыдущего исходного build, проверяет итоговый server-side tree digest, переименовывает staging в immutable release directory и переключает `/srv/gant/frontend` через temporary symlink + atomic rename. Source build, compatibility plan и final tree имеют отдельные sealed digests; compatibility-only файлы старше одного релиза дальше не переносятся. Direct `rsync --delete` в active path запрещён.
 
 ### 3) Сервер: отдать статику
 
@@ -185,6 +185,11 @@ location ^~ /gant/api/ {
   proxy_pass http://127.0.0.1:4000/gant/api/;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# Static assets никогда не должны попадать в SPA fallback: отсутствующий JS/CSS = 404, не index.html.
+location ^~ /gant/_next/static/ {
+  alias /srv/gant/frontend/_next/static/;
 }
 
 # Любые подпапки проектов должны возвращать /gant/index.html

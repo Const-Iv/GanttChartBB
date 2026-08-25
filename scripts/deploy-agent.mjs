@@ -807,7 +807,8 @@ const runStep2 = (runtime) => {
   runtime.releaseController.stageTargetFrontend({
     releaseId: runtime.releaseId,
     sourcePath: outPath,
-    expectedTreeSha256: runtime.frontendManifest.treeSha256,
+    sourceManifest: runtime.frontendManifest,
+    expectedTreeSha256: runtime.frontendTargetTreeSha256,
   });
 
   runtime.runLocal({
@@ -851,6 +852,7 @@ const prepareReleaseForPipeline = (runtime) => {
         targetSha: runtime.releaseSha,
         frontendTreeSha256: runtime.frontendManifest.treeSha256,
       });
+      runtime.frontendTargetTreeSha256 = resumed.target.frontendTreeSha256;
       if (imageArtifact) {
         if (
           !runtime.args.dryRun
@@ -884,9 +886,11 @@ const prepareReleaseForPipeline = (runtime) => {
         backendImageId: staged.imageId,
         backendArchiveSha256: staged.archiveSha256,
         frontendTreeSha256: runtime.frontendManifest.treeSha256,
+        frontendSourceManifest: runtime.frontendManifest,
         publicBuildEnvSha256: null,
       },
     });
+    runtime.frontendTargetTreeSha256 = prepared.target.frontendTreeSha256;
     runtime.releaseId = prepared.releaseId;
     runtime.args.releaseId = prepared.releaseId;
     if (prepared.status === "migration_required") {
