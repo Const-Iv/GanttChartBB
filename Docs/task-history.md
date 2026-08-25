@@ -37778,6 +37778,39 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-105223-16e5-bag-dat-dev-all.log
 - prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
 
+### TRIZ_APPLIED — 2026-08-25 18:17:54
+- status: applied
+- reasons: historical_recurrence
+- summary: historical_recurrence: timezone boundary was fixed at shared Moscow-date seam; existing exact task HEAD is adopted by verified Git/QA state without synthetic commit
+
+### QA_ATTEMPT #3 — 2026-08-25 18:18:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 18:19:03
+- qa_status: PASS
+- commit_sha: 1fb984eb308ffa0b0008e316db587152301585cb
+- commit_message: Ver. 6.77 fix: align reporting calendar with GMT+3 | билд прошел
+- changed_files: src/lib/reportingCalendar.test.ts, src/lib/reportingCalendar.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/scenarioIterationOptimizer.ts
+- commit_range: ba76150fb8b54dcc4a0d628ea9889123d7b57e60..1fb984eb308ffa0b0008e316db587152301585cb
+- commit_count: 1
+- commit_source: existing_task_head
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 18:19:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-105223-16e5-bag-dat
+- merge_commit_sha: fb431f0146229142627c9e618ce23a3afc780db4
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-105223-16e5 -->
 
 ## Task 20260825-110730-2357 — Оптимизировать checkpoint оптимизатора
@@ -38108,6 +38141,15 @@
 - status: SUCCESS
 - source_branch: codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
 - merge_commit_sha: af8ae278e627df1b4937f2e842bfcc96d8398041
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-25 18:16:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 52537b5004d217ea8da34350da6e75923d38c802
+- autocommit_applied: true
+- autocommit_sha: 52537b5004d217ea8da34350da6e75923d38c802
 - reason: -
 - resume_command: -
 

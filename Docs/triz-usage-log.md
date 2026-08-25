@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 18:17:54 — TRIZ_APPLIED
+- Task ID: 20260825-105223-16e5
+- Branch: codex/20260825-105223-16e5-bag-dat
+- Title: баг дат
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: historical_recurrence: timezone boundary was fixed at shared Moscow-date seam; existing exact task HEAD is adopted by verified Git/QA state without synthetic commit
+- Details: {"applied_at":"2026-08-25 18:17:54"}
+
+## 2026-08-25 16:14:07 — TRIZ_TRIGGER
+- Task ID: 20260825-105223-16e5
+- Branch: codex/20260825-105223-16e5-bag-dat
+- Title: баг дат
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["reportingcalendartest","reportingcalendar","scenarios","optimizertest","optimizer","scenarioiterationoptimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-08-25 16:23:10 — TRIZ_APPLIED
+- Task ID: 20260825-105223-16e5
+- Branch: codex/20260825-105223-16e5-bag-dat
+- Title: баг дат
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделено browser-local представление и бизнес-календарь: отчётные и сценарные даты проходят только через канонические GMT+3 helpers; инвариант закреплён unit- и browser-матрицей пяти TZ.
+- Details: {"applied_at":"2026-08-25 16:23:10"}
+
 ## 2026-08-25 18:14:35 — TRIZ_APPLIED
 - Task ID: 20260825-165928-c977
 - Branch: codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
