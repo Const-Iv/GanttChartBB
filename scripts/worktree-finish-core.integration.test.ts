@@ -978,6 +978,13 @@ describe("worktree-finish-core main normalization integration", () => {
       cleanupStatus: "kept",
     }, null, 2));
 
+    fs.writeFileSync(path.join(localRepo, "UNRELATED.md"), "later unrelated main change\n");
+    runCommand(localRepo, "git", ["add", "UNRELATED.md"]);
+    runCommand(localRepo, "git", ["commit", "-m", "advance main outside task paths"]);
+    runCommand(localRepo, "git", ["push", "origin", "main"]);
+    const currentMainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    expect(currentMainSha).not.toBe(publishedMainSha);
+
     fs.mkdirSync(stubBin, { recursive: true });
     fs.writeFileSync(
       path.join(stubBin, "npm"),
@@ -1046,7 +1053,8 @@ describe("worktree-finish-core main normalization integration", () => {
     ))).toBe(false);
     expect(fs.existsSync(taskWorktree)).toBe(false);
     expect(spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: localRepo }).status).not.toBe(0);
-    expect(runCommand(localRepo, "git", ["rev-parse", "HEAD"])).toBe(publishedMainSha);
-    expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(publishedMainSha);
+    expect(state.mainPublishCommitSha).toBe(publishedMainSha);
+    expect(runCommand(localRepo, "git", ["rev-parse", "HEAD"])).toBe(currentMainSha);
+    expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(currentMainSha);
   }, 15_000);
 });

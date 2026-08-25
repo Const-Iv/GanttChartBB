@@ -137,6 +137,62 @@ describe("proveComposedCleanMerge", () => {
     expect(comparison.mismatchedPaths).toEqual(["shared.txt"]);
   });
 
+  it("rejects active replacement refs before direct blob comparison", () => {
+    const value = fixture();
+    git(value.root, ["replace", value.taskCommitSha, value.acceptedMainSha]);
+    expect(() => compareDirectTaskBlobs({
+      repoRoot: value.root,
+      state: value.state,
+      currentMainCommitish: value.acceptedMainSha,
+    })).toThrow(/active Git replacement refs/);
+  });
+
+  it("rejects a rewritten current main even when task entries match", () => {
+    const value = fixture({ compose: false });
+    const acceptedTree = git(value.root, ["rev-parse", `${value.acceptedMainSha}^{tree}`]);
+    const rewrittenMainSha = git(value.root, ["commit-tree", acceptedTree, "-m", "rewritten root"]);
+    expect(() => compareDirectTaskBlobs({
+      repoRoot: value.root,
+      state: value.state,
+      currentMainCommitish: rewrittenMainSha,
+    })).toThrow(/Current-main accepted lineage gap/);
+  });
+
+  it("reports task entries missing from the recorded accepted main", () => {
+    const value = fixture({ compose: false });
+    value.state.mainPublishCommitSha = value.preMergeMainSha;
+    const comparison = compareDirectTaskBlobs({
+      repoRoot: value.root,
+      state: value.state,
+      currentMainCommitish: value.acceptedMainSha,
+    });
+    expect(comparison.mismatchedPaths).toEqual(["shared.txt", "task-two.txt", "task.txt"]);
+  });
+
+  it("rejects a tree entry whose referenced blob object is unavailable", () => {
+    const value = fixture({ compose: false });
+    const blobSha = git(value.root, ["rev-parse", `${value.taskCommitSha}:task.txt`]);
+    fs.unlinkSync(path.join(value.root, ".git", "objects", blobSha.slice(0, 2), blobSha.slice(2)));
+    expect(() => compareDirectTaskBlobs({
+      repoRoot: value.root,
+      state: value.state,
+      currentMainCommitish: value.acceptedMainSha,
+    })).toThrow(/git cat-file -t .* failed/);
+  });
+
+  it("reports a task path whose executable mode changed with identical blob bytes", () => {
+    const value = fixture({ compose: false });
+    git(value.root, ["update-index", "--chmod=+x", "task.txt"]);
+    git(value.root, ["commit", "-m", "change task path mode"]);
+    const currentMainSha = git(value.root, ["rev-parse", "HEAD"]);
+    const comparison = compareDirectTaskBlobs({
+      repoRoot: value.root,
+      state: value.state,
+      currentMainCommitish: currentMainSha,
+    });
+    expect(comparison.mismatchedPaths).toEqual(["task.txt"]);
+  });
+
   it("rejects reversed merge parents", () => {
     const value = fixture();
     const tree = git(value.root, ["rev-parse", `${value.mergeCommitSha}^{tree}`]);
@@ -186,7 +242,20 @@ describe("proveComposedCleanMerge", () => {
       state: value.state,
       mergeCommitish: value.mergeCommitSha,
       currentMainCommitish: currentMainSha,
-    })).toThrow(/does not preserve the composed merge blob/);
+    })).toThrow(/does not preserve the composed merge tree entry/);
+  });
+
+  it("rejects a later mode-only mutation of a composed task path", () => {
+    const value = fixture();
+    git(value.root, ["update-index", "--chmod=+x", "task.txt"]);
+    git(value.root, ["commit", "-m", "change task path mode"]);
+    const currentMainSha = git(value.root, ["rev-parse", "HEAD"]);
+    expect(() => proveComposedCleanMerge({
+      repoRoot: value.root,
+      state: value.state,
+      mergeCommitish: value.mergeCommitSha,
+      currentMainCommitish: currentMainSha,
+    })).toThrow(/does not preserve the composed merge tree entry/);
   });
 
   it("rejects a clean merge that has no genuinely composed task path", () => {

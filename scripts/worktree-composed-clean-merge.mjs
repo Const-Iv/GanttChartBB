@@ -61,6 +61,22 @@ const objectAt = (repoRoot, commitSha, filePath) => {
   return objectSha;
 };
 
+const treeEntryAt = (repoRoot, commitSha, filePath) => {
+  const result = runGit(repoRoot, ["--literal-pathspecs", "ls-tree", "-z", commitSha, "--", filePath]);
+  if (!result.stdout) return null;
+  const rawEntry = result.stdout.split("\0")[0] ?? "";
+  const tabIndex = rawEntry.indexOf("\t");
+  if (tabIndex < 0 || rawEntry.slice(tabIndex + 1) !== filePath) {
+    throw new Error(`Direct task comparison could not parse the exact Git tree entry for ${JSON.stringify(filePath)}.`);
+  }
+  const [mode, objectType, objectSha] = rawEntry.slice(0, tabIndex).split(" ");
+  const resolvedObjectType = runGit(repoRoot, ["cat-file", "-t", objectSha]).stdout.trim();
+  if (objectType !== "blob" || resolvedObjectType !== "blob") {
+    throw new Error(`Direct task comparison requires ${filePath} at ${commitSha} to resolve to a Git blob, found ${objectType}.`);
+  }
+  return `${mode} ${objectSha}`;
+};
+
 const requireBlobAt = (repoRoot, commitSha, filePath, label) => {
   const blobSha = objectAt(repoRoot, commitSha, filePath);
   if (!blobSha) {
@@ -168,10 +184,11 @@ export const proveComposedCleanMerge = ({ repoRoot, state, mergeCommitish, curre
     const preMergeBlob = objectAt(repoRoot, preMergeMainSha, filePath);
     const taskBlob = requireBlobAt(repoRoot, taskCommitSha, filePath, "task tip");
     const mergeBlob = requireBlobAt(repoRoot, mergeCommitSha, filePath, "merge");
-    const acceptedBlob = requireBlobAt(repoRoot, acceptedMainSha, filePath, "accepted main");
-    const currentBlob = requireBlobAt(repoRoot, currentMainSha, filePath, "current main");
-    if (acceptedBlob !== mergeBlob || currentBlob !== mergeBlob) {
-      throw new Error(`Current main does not preserve the composed merge blob for ${filePath}.`);
+    const mergeEntry = treeEntryAt(repoRoot, mergeCommitSha, filePath);
+    const acceptedEntry = treeEntryAt(repoRoot, acceptedMainSha, filePath);
+    const currentEntry = treeEntryAt(repoRoot, currentMainSha, filePath);
+    if (!mergeEntry || acceptedEntry !== mergeEntry || currentEntry !== mergeEntry) {
+      throw new Error(`Current main does not preserve the composed merge tree entry for ${filePath}.`);
     }
     if (preMergeBlob !== baseBlob && mergeBlob !== taskBlob) composedPaths.push(filePath);
   }
@@ -199,13 +216,18 @@ export const proveComposedCleanMerge = ({ repoRoot, state, mergeCommitish, curre
 };
 
 export const compareDirectTaskBlobs = ({ repoRoot, state, currentMainCommitish }) => {
+  assertUnmodifiedGitObjectGraph(repoRoot);
   const startedSha = assertExactCommit(repoRoot, state.startedSha, "startedSha");
   const taskCommitSha = assertExactCommit(repoRoot, state.commitSha, "task commit");
+  const acceptedMainSha = assertExactCommit(repoRoot, state.mainPublishCommitSha, "accepted main");
   const currentMainSha = assertExactCommit(repoRoot, currentMainCommitish, "current main");
+  assertFirstParentAncestor(repoRoot, acceptedMainSha, currentMainSha, "Current-main accepted lineage gap");
   const taskPaths = changedPaths(repoRoot, startedSha, taskCommitSha);
-  const mismatchedPaths = taskPaths.filter((filePath) => (
-    objectAt(repoRoot, taskCommitSha, filePath) !== objectAt(repoRoot, currentMainSha, filePath)
-  ));
+  const mismatchedPaths = taskPaths.filter((filePath) => {
+    const taskEntry = treeEntryAt(repoRoot, taskCommitSha, filePath);
+    return taskEntry !== treeEntryAt(repoRoot, acceptedMainSha, filePath) ||
+      taskEntry !== treeEntryAt(repoRoot, currentMainSha, filePath);
+  });
   return { startedSha, taskCommitSha, currentMainSha, taskPaths, mismatchedPaths };
 };
 
