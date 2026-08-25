@@ -5,6 +5,10 @@ import { spawnSync } from "node:child_process";
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  assertComposedSuccessorSafetyState,
+  assertComposedSuccessorTaskWorktreeExact,
+  buildCleanupLifecycleSnapshot,
+  buildComposedSuccessorSafetyState,
   buildLocalMergeResumeCommand,
   canReuseQaCheckpoint,
   classifyQaFailure,
@@ -17,6 +21,7 @@ import {
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   readFinishProfile,
+  refreshCleanupStateAfterLock,
   reopenKeptCleanupDecision,
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
@@ -24,7 +29,9 @@ import {
   restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
   validateSuccessorCleanupArgs,
+  withComposedSuccessorCleanupBoundary,
 } from "./worktree-finish-core.mjs";
+import { sha256Json } from "./worktree-reconciliation-contracts.mjs";
 
 const tempRoots: string[] = [];
 
@@ -243,6 +250,7 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.branch).toBe("codex/20260224-010101-abcd-test");
     expect(parsed.taskId).toBe("20260224-010101-abcd");
     expect(parsed.successorCommit).toBe("abc123");
+    expect(parsed.composedSuccessors).toEqual([]);
     expect(parsed.composedMerge).toBeNull();
     expect(parsed.continuePublished).toBe(true);
     expect(parsed.resolveConflicts).toBe("resume");
@@ -327,6 +335,7 @@ describe("worktree-finish-core helpers", () => {
     const source = fs.readFileSync(path.resolve(process.cwd(), "scripts", "worktree-finish-core.mjs"), "utf8");
     const functionSections = [
       ["const prepareSuccessorCleanup =", "const runExactAcceptance ="],
+      ["const prepareComposedSuccessorCleanup =", "const prepareRewrittenSuccessorCleanup ="],
       ["const prepareRewrittenSuccessorCleanup =", "const finalizeSuccessorCleanup ="],
       ["const prepareStandardCleanup =", "const finalizeStandardCleanup ="],
     ];
@@ -339,6 +348,18 @@ describe("worktree-finish-core helpers", () => {
       expect(section).toContain("prepareFinishProfileInventory({");
       expect(section).not.toContain("prepareLocalOnlyInventory({");
     }
+  });
+
+  it("replaces a stale cleanup recovery mode before sealing rewritten successor evidence", () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), "scripts", "worktree-finish-core.mjs"), "utf8");
+    const start = source.indexOf("const prepareRewrittenSuccessorCleanup =");
+    const end = source.indexOf("const finalizeSuccessorCleanup =", start);
+    const section = source.slice(start, end);
+    const modeAssignment = section.indexOf('state.cleanupRecoveryMode = "rewritten_successor_lineage";');
+    const stateSave = section.indexOf("saveState(statePath, state);");
+
+    expect(modeAssignment).toBeGreaterThanOrEqual(0);
+    expect(modeAssignment).toBeLessThan(stateSave);
   });
 
   it("keeps rewritten successor lineage manifest-only and mutually exclusive", () => {
@@ -370,6 +391,35 @@ describe("worktree-finish-core helpers", () => {
     expect(() => validateSuccessorCleanupArgs({ ...parsed, cleanup: "1" })).toThrow(/proof-only/);
     expect(() => validateSuccessorCleanupArgs({ ...parsed, taskId: null })).toThrow(/exact --task-id/);
     expect(() => validateSuccessorCleanupArgs({ ...parsed, successorCommit: "b".repeat(40) })).toThrow(/cannot be combined/);
+    expect(() => validateSuccessorCleanupArgs({
+      ...parsed,
+      composedSuccessors: ["b".repeat(40)],
+    })).toThrow(/cannot be combined/);
+  });
+
+  it("keeps composed successor recovery explicit, ordered, and cleanup-only", () => {
+    const parsed = parseArgs([
+      "--task-id",
+      "task-a",
+      "--cleanup-only",
+      "--composed-successor",
+      "a".repeat(40),
+      "--composed-successor",
+      "b".repeat(40),
+      "--cleanup",
+      "1",
+      "--preserve-local-only",
+      "backend/data/gantt-bb.sqlite",
+    ]);
+    expect(parsed.composedSuccessors).toEqual(["a".repeat(40), "b".repeat(40)]);
+    expect(validateSuccessorCleanupArgs(parsed)).toBe("yes");
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, cleanup: "no" })).toThrow(/cleanup-only/);
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, taskId: null })).toThrow(/exact --task-id/);
+    expect(() => validateSuccessorCleanupArgs({ ...parsed, cleanupOnly: false })).toThrow(/task:cleanup entrypoint/);
+    expect(() => validateSuccessorCleanupArgs({
+      ...parsed,
+      successorCommit: "c".repeat(40),
+    })).toThrow(/exactly one successor cleanup mode/);
   });
 
   it("parses cleanup-only as an explicit boolean entrypoint", () => {
@@ -417,6 +467,65 @@ describe("worktree-finish-core helpers", () => {
     expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, cleanupStatus: "passed" })).toBe(false);
     expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, postCleanupVerificationStatus: null })).toBe(false);
     expect(isFailedPostCleanupVerificationRetryCandidate({ ...retryable, localOnlyInventoryStatus: "failed" })).toBe(false);
+    expect(isFailedPostCleanupVerificationRetryCandidate({
+      cleanupRecoveryMode: "composed_successor_lineage",
+      cleanupStatus: "removal_in_progress",
+      cleanupRemovalStatus: "in_progress",
+      pendingCleanupDecision: false,
+      localOnlyInventoryStatus: "passed",
+    })).toBe(true);
+    expect(isFailedPostCleanupVerificationRetryCandidate({
+      cleanupRecoveryMode: "successor_commit",
+      cleanupStatus: "removal_in_progress",
+      cleanupRemovalStatus: "in_progress",
+      pendingCleanupDecision: false,
+      localOnlyInventoryStatus: "passed",
+    })).toBe(false);
+    expect(isFailedPostCleanupVerificationRetryCandidate({
+      cleanupRecoveryMode: "composed_successor_lineage",
+      cleanupStatus: "finalizing",
+      cleanupRemovalStatus: "passed",
+      postCleanupVerificationStatus: "finalizing",
+      pendingCleanupDecision: false,
+      localOnlyInventoryStatus: "passed",
+    })).toBe(true);
+    expect(isFailedPostCleanupVerificationRetryCandidate({
+      cleanupRecoveryMode: "rewritten_successor_lineage",
+      cleanupStatus: "finalizing",
+      cleanupRemovalStatus: "passed",
+      postCleanupVerificationStatus: "finalizing",
+      pendingCleanupDecision: false,
+      localOnlyInventoryStatus: "passed",
+    })).toBe(false);
+  });
+
+  it("blocks a stale cleanup decision after acquiring the pipeline lock", () => {
+    const stateRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-cleanup-state-lock-"));
+    tempRoots.push(stateRoot);
+    const statePath = path.join(stateRoot, "task.json");
+    const pendingState = {
+      taskId: "task-lock",
+      branch: "codex/task-lock",
+      worktreePath: "/tmp/task-lock",
+      commitSha: "a".repeat(40),
+      mainPublishStatus: "done",
+      pendingCleanupDecision: true,
+      cleanupStatus: "pending",
+    };
+    fs.writeFileSync(statePath, JSON.stringify(pendingState, null, 2));
+    const expectedLifecycleDigest = sha256Json(buildCleanupLifecycleSnapshot(pendingState));
+    fs.writeFileSync(statePath, JSON.stringify({
+      ...pendingState,
+      pendingCleanupDecision: false,
+      cleanupStatus: "kept",
+    }, null, 2));
+
+    expect(() => refreshCleanupStateAfterLock({
+      state: pendingState,
+      statePath,
+      expectedLifecycleDigest,
+    })).toThrow(/lifecycle changed while waiting/);
+    expect(pendingState.cleanupStatus).toBe("pending");
   });
 
   it("routes failed post-cleanup retry before any removal call", () => {
@@ -426,6 +535,121 @@ describe("worktree-finish-core helpers", () => {
     const section = source.slice(start, end);
     expect(section.indexOf("if (failedPostCleanupRetry)")).toBeGreaterThanOrEqual(0);
     expect(section.indexOf("if (failedPostCleanupRetry)")).toBeLessThan(section.indexOf("performCleanup({"));
+  });
+
+  it("blocks cleanup when sealed lifecycle or proof metadata drifts before removal", () => {
+    const state = {
+      cleanupRecoveryMode: "composed_successor_lineage",
+      taskId: "task-a",
+      branch: "codex/task-a",
+      worktreePath: "/tmp/task-a",
+      startedSha: "a".repeat(40),
+      commitSha: "b".repeat(40),
+      localMainMergeStatus: "done",
+      localMainMergeCommitSha: "c".repeat(40),
+      mainPublishStatus: "done",
+      mainPublishCommitSha: "d".repeat(40),
+      pendingCleanupDecision: true,
+      cleanupStatus: "pending",
+      composedSuccessorLineageStatus: "passed",
+      composedSuccessorLineageProofPath: "/tmp/proof.json",
+      composedSuccessorLineageProofSha256: "e".repeat(64),
+      composedSuccessorLineageProofDigest: "f".repeat(64),
+      composedSuccessorLineageMainSha: "1".repeat(40),
+      composedSuccessorMergeShas: ["2".repeat(40)],
+      composedSuccessorVerificationMode: "historical_recorded_merge_with_managed_successors",
+      mainVerificationStatus: "passed",
+      mainVerificationSha: "1".repeat(40),
+      localOnlyInventoryStatus: "passed",
+      localOnlyInventoryPath: "/tmp/inventory.json",
+      localOnlyInventoryFingerprint: "3".repeat(64),
+      preCleanupVerificationStatus: "passed",
+    };
+    const safetySeal = buildComposedSuccessorSafetyState(state);
+    const safetyDigest = sha256Json(safetySeal);
+    const sealedState = {
+      ...state,
+      composedSuccessorSafetyStateSeal: safetySeal,
+      composedSuccessorSafetyStateDigest: safetyDigest,
+    };
+    const evidence = { stateSafetyDigest: safetyDigest };
+
+    expect(assertComposedSuccessorSafetyState({
+      diskState: sealedState,
+      evidence,
+      allowRemovedRetry: false,
+    })).toEqual(safetySeal);
+    expect(() => assertComposedSuccessorSafetyState({
+      diskState: { ...sealedState, pendingCleanupDecision: false, cleanupStatus: "kept" },
+      evidence,
+      allowRemovedRetry: false,
+    })).toThrow(/lifecycle or proof state drifted/);
+    expect(() => assertComposedSuccessorSafetyState({
+      diskState: { ...sealedState, composedSuccessorLineageProofDigest: "4".repeat(64) },
+      evidence,
+      allowRemovedRetry: false,
+    })).toThrow(/lifecycle or proof state drifted/);
+
+    expect(assertComposedSuccessorSafetyState({
+      diskState: {
+        ...sealedState,
+        pendingCleanupDecision: false,
+        cleanupStatus: "failed",
+        postCleanupVerificationStatus: "failed",
+      },
+      evidence,
+      allowRemovedRetry: true,
+    })).toEqual(safetySeal);
+  });
+
+  it("blocks removal when the exact task worktree becomes dirty after proof", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-composed-dirty-race-"));
+    tempRoots.push(repoRoot);
+    runCommand(repoRoot, "git", ["init", "-b", "main"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.test"]);
+    fs.writeFileSync(path.join(repoRoot, "tracked.txt"), "base\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "base"]);
+    const branch = "codex/task-race";
+    const taskWorktree = path.join(repoRoot, "task-worktree");
+    runCommand(repoRoot, "git", ["worktree", "add", "-b", branch, taskWorktree, "main"]);
+    const commitSha = spawnSync("git", ["rev-parse", "HEAD"], {
+      cwd: taskWorktree,
+      encoding: "utf8",
+    }).stdout.trim();
+    const state = { branch, worktreePath: taskWorktree, commitSha };
+    const staleWorktree = path.join(repoRoot, "stale-worktree");
+    runCommand(repoRoot, "git", ["worktree", "add", "-b", "codex/stale-race", staleWorktree, "main"]);
+    fs.rmSync(staleWorktree, { recursive: true, force: true });
+
+    expect(() => assertComposedSuccessorTaskWorktreeExact({ controlRoot: repoRoot, state })).not.toThrow();
+    fs.writeFileSync(path.join(taskWorktree, "tracked.txt"), "dirty\n", "utf8");
+    expect(() => assertComposedSuccessorTaskWorktreeExact({ controlRoot: repoRoot, state }))
+      .toThrow(/became dirty/);
+    expect(() => removeTaskWorktreeForCleanup({ controlRoot: repoRoot, worktreePath: taskWorktree }))
+      .toThrow(/Refusing forced worktree cleanup/);
+    expect(fs.existsSync(taskWorktree)).toBe(true);
+  });
+
+  it("keeps revalidation, removal, and finalization inside the pipeline mutation lock", () => {
+    const commonDir = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-composed-boundary-"));
+    tempRoots.push(commonDir);
+    const lockPath = path.join(commonDir, "codex-task-pipeline", "locks", "main-publish.lock");
+    const stages: string[] = [];
+
+    withComposedSuccessorCleanupBoundary({
+      commonDir,
+      state: { taskId: "task-boundary", branch: "codex/task-boundary" },
+    }, () => {
+      expect(fs.existsSync(lockPath)).toBe(true);
+      stages.push("revalidate");
+      stages.push("remove");
+      stages.push("finalize");
+    });
+
+    expect(stages).toEqual(["revalidate", "remove", "finalize"]);
+    expect(fs.existsSync(lockPath)).toBe(false);
   });
 
   it("resolves a single pending cleanup state from main", () => {

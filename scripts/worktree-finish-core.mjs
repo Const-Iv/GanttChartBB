@@ -57,6 +57,9 @@ import { proveRewrittenSuccessorLineage } from "./worktree-rewritten-successor-l
 import {
   compareDirectTaskBlobs,
   proveComposedCleanMerge,
+  proveComposedSuccessorLineage,
+  proveHistoricalRecordedTaskMerge,
+  readCanonicalRuntimeHistoryEvents,
   resolveComposedProofArtifactPath,
   sha256Bytes,
   validateSealedComposedProof,
@@ -134,6 +137,7 @@ const parseArgs = (argv) => {
     successorCommit: null,
     successorLineage: null,
     composedMerge: null,
+    composedSuccessors: [],
     cleanupOnly: false,
     continuePublished: false,
     resolveConflicts: null,
@@ -180,6 +184,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--composed-merge") {
       parsed.composedMerge = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--composed-successor") {
+      parsed.composedSuccessors.push(argv[i + 1] ?? "");
       i += 1;
       continue;
     }
@@ -259,6 +268,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-commit <sha> --cleanup 1 --preserve-local-only <path>");
   console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --successor-lineage <ignored-manifest.json> --cleanup 1 --preserve-local-only <path>");
   console.log("  node scripts/worktree-finish-core.mjs --task-id <id> --composed-merge <sha>");
+  console.log("  npm run task:cleanup -- --task-id <id> --composed-successor <merge-sha> [--composed-successor <merge-sha> ...] --cleanup 1");
   console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
@@ -346,16 +356,30 @@ const loadTaskStateRecords = (commonDir) => {
     .filter(Boolean);
 };
 
+const normalizeWorktreePath = (worktreePath) => {
+  const suffix = [];
+  let existingPath = path.resolve(worktreePath);
+  while (!fs.existsSync(existingPath)) {
+    const parentPath = path.dirname(existingPath);
+    if (parentPath === existingPath) {
+      return path.resolve(worktreePath);
+    }
+    suffix.unshift(path.basename(existingPath));
+    existingPath = parentPath;
+  }
+  return path.join(fs.realpathSync(existingPath), ...suffix);
+};
+
 const listRegisteredWorktreePaths = (controlRoot) => {
   const result = runCommand("git", ["worktree", "list", "--porcelain"], { cwd: controlRoot });
   return result.stdout
     .split(/\r?\n/)
     .filter((line) => line.startsWith("worktree "))
-    .map((line) => path.resolve(line.slice("worktree ".length).trim()));
+    .map((line) => normalizeWorktreePath(line.slice("worktree ".length).trim()));
 };
 
 const isWorktreeRegistered = ({ controlRoot, worktreePath }) => {
-  const normalizedWorktreePath = path.resolve(worktreePath);
+  const normalizedWorktreePath = normalizeWorktreePath(worktreePath);
   return listRegisteredWorktreePaths(controlRoot).includes(normalizedWorktreePath);
 };
 
@@ -490,12 +514,20 @@ const normalizeCleanupDecision = (value) => {
 
 const validateSuccessorCleanupArgs = (args) => {
   const cleanup = normalizeCleanupDecision(args.cleanup);
-  const successorMode = Boolean(args.successorCommit || args.successorLineage);
+  const composedSuccessors = Array.isArray(args.composedSuccessors) ? args.composedSuccessors : [];
+  const cleanupModes = [
+    Boolean(args.successorCommit),
+    Boolean(args.successorLineage),
+    composedSuccessors.length > 0,
+  ].filter(Boolean).length;
+  const successorMode = cleanupModes > 0;
   if (cleanup && cleanup !== "yes" && cleanup !== "no") {
     throw new Error(`Неподдерживаемое значение --cleanup: ${cleanup}. Ожидается 1, 2, yes или no.`);
   }
-  if (args.successorCommit && args.successorLineage) {
-    throw new Error("Use exactly one successor cleanup mode: --successor-commit or --successor-lineage.");
+  if (cleanupModes > 1) {
+    throw new Error(
+      "Use exactly one successor cleanup mode: --successor-commit, --successor-lineage, or --composed-successor.",
+    );
   }
   if (args.composedMerge && successorMode) {
     throw new Error("--composed-merge cannot be combined with successor cleanup modes.");
@@ -512,6 +544,12 @@ const validateSuccessorCleanupArgs = (args) => {
   if (args.successorLineage && cleanup !== "yes") {
     throw new Error("--successor-lineage is cleanup-only and requires --cleanup 1 (or yes).");
   }
+  if (composedSuccessors.length > 0 && cleanup !== "yes") {
+    throw new Error("--composed-successor is cleanup-only and requires --cleanup 1 (or yes).");
+  }
+  if (composedSuccessors.length > 0 && !args.cleanupOnly) {
+    throw new Error("--composed-successor is available only through the task:cleanup entrypoint.");
+  }
   if (successorMode && !args.taskId) {
     throw new Error("Successor cleanup requires exact --task-id.");
   }
@@ -520,6 +558,9 @@ const validateSuccessorCleanupArgs = (args) => {
   }
   if (args.preserveLocalOnly.some((entry) => !String(entry).trim())) {
     throw new Error("--preserve-local-only requires one relative path per flag.");
+  }
+  if (composedSuccessors.some((entry) => !String(entry).trim())) {
+    throw new Error("--composed-successor requires one exact merge SHA per flag.");
   }
   return cleanup;
 };
@@ -656,6 +697,7 @@ const prepareSuccessorCleanup = ({
   fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
 
   const recordedAt = toIsoDateTime(new Date());
+  state.cleanupRecoveryMode = "successor_commit";
   const previousProof = resolvePreviousSuccessorProof(state);
   if (previousProof && (!Array.isArray(state.successorLineageProofs) || state.successorLineageProofs.length === 0)) {
     state.successorLineageProofs = [previousProof];
@@ -856,6 +898,376 @@ const prepareComposedMergeProof = ({ repoRoot, commonDir, state, statePath, merg
   return { proof, artifactPath, artifactSha256 };
 };
 
+const buildComposedSuccessorSafetyState = (state) => ({
+  version: 1,
+  cleanupRecoveryMode: state.cleanupRecoveryMode,
+  taskId: state.taskId,
+  branch: state.branch,
+  worktreePath: state.worktreePath,
+  startedSha: state.startedSha,
+  commitSha: state.commitSha,
+  localMainMergeStatus: state.localMainMergeStatus,
+  localMainMergeCommitSha: state.localMainMergeCommitSha,
+  mainPublishStatus: state.mainPublishStatus,
+  mainPublishCommitSha: state.mainPublishCommitSha,
+  pendingCleanupDecision: state.pendingCleanupDecision,
+  cleanupStatus: state.cleanupStatus,
+  composedSuccessorLineageStatus: state.composedSuccessorLineageStatus,
+  composedSuccessorLineageProofPath: state.composedSuccessorLineageProofPath,
+  composedSuccessorLineageProofSha256: state.composedSuccessorLineageProofSha256,
+  composedSuccessorLineageProofDigest: state.composedSuccessorLineageProofDigest,
+  composedSuccessorLineageMainSha: state.composedSuccessorLineageMainSha,
+  composedSuccessorMergeShas: state.composedSuccessorMergeShas,
+  composedSuccessorVerificationMode: state.composedSuccessorVerificationMode,
+  mainVerificationStatus: state.mainVerificationStatus,
+  mainVerificationSha: state.mainVerificationSha,
+  localOnlyInventoryStatus: state.localOnlyInventoryStatus,
+  localOnlyInventoryPath: state.localOnlyInventoryPath,
+  localOnlyInventoryFingerprint: state.localOnlyInventoryFingerprint,
+  preCleanupVerificationStatus: state.preCleanupVerificationStatus,
+});
+
+const assertComposedSuccessorSafetyState = ({ diskState, evidence, allowRemovedRetry }) => {
+  const safetySeal = diskState.composedSuccessorSafetyStateSeal;
+  const safetyDigest = diskState.composedSuccessorSafetyStateDigest;
+  if (
+    !safetySeal ||
+    safetyDigest !== evidence.stateSafetyDigest ||
+    sha256Json(safetySeal) !== safetyDigest ||
+    diskState.cleanupRecoveryMode !== "composed_successor_lineage"
+  ) {
+    throw new Error("Composed successor cleanup safety-state seal changed after proof; removal is blocked.");
+  }
+  const currentSafety = buildComposedSuccessorSafetyState(diskState);
+  const comparableSafety = allowRemovedRetry
+    ? {
+        ...currentSafety,
+        pendingCleanupDecision: safetySeal.pendingCleanupDecision,
+        cleanupStatus: safetySeal.cleanupStatus,
+      }
+    : currentSafety;
+  if (sha256Json(comparableSafety) !== safetyDigest) {
+    throw new Error("Composed successor cleanup lifecycle or proof state drifted after sealing.");
+  }
+  if (allowRemovedRetry) {
+    const failedPostCleanup =
+      diskState.cleanupStatus === "failed" &&
+      diskState.postCleanupVerificationStatus === "failed" &&
+      diskState.pendingCleanupDecision === false &&
+      diskState.localOnlyInventoryStatus === "passed";
+    const interruptedRemoval =
+      diskState.cleanupStatus === "removal_in_progress" &&
+      diskState.cleanupRemovalStatus === "in_progress" &&
+      diskState.pendingCleanupDecision === false &&
+      diskState.localOnlyInventoryStatus === "passed";
+    const finalizingPostCleanup =
+      diskState.cleanupStatus === "finalizing" &&
+      diskState.cleanupRemovalStatus === "passed" &&
+      diskState.postCleanupVerificationStatus === "finalizing" &&
+      diskState.pendingCleanupDecision === false &&
+      diskState.localOnlyInventoryStatus === "passed";
+    if (!failedPostCleanup && !interruptedRemoval && !finalizingPostCleanup) {
+      throw new Error("Composed successor retry requires the exact failed post-cleanup lifecycle state.");
+    }
+  } else if (diskState.pendingCleanupDecision !== true || diskState.cleanupStatus !== "pending") {
+    throw new Error("Composed successor cleanup owner decision changed after proof; removal is blocked.");
+  }
+  return safetySeal;
+};
+
+const assertComposedSuccessorTaskWorktreeExact = ({ controlRoot, state }) => {
+  if (
+    !fs.existsSync(state.worktreePath) ||
+    !isWorktreeRegistered({ controlRoot, worktreePath: state.worktreePath })
+  ) {
+    throw new Error("Composed successor cleanup exact task worktree disappeared before removal.");
+  }
+  ensureWorkingTreeClean({
+    repoRoot: state.worktreePath,
+    contextLabel: "Composed successor cleanup task worktree became dirty after proof; removal is blocked.",
+  });
+  if (
+    getCurrentBranch(state.worktreePath) !== state.branch ||
+    getHeadSha(state.worktreePath) !== state.commitSha
+  ) {
+    throw new Error("Composed successor cleanup task branch or HEAD changed after proof; removal is blocked.");
+  }
+};
+
+const prepareComposedSuccessorCleanup = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  successorMerges,
+  preserveLocalOnly,
+}) => {
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (getCurrentBranch(controlRoot) !== "main") {
+    throw new Error(`Composed successor cleanup must run from canonical main: ${controlRoot}`);
+  }
+  if (!state.commitSha || state.mainPublishStatus !== "done" || !state.pendingCleanupDecision) {
+    throw new Error("Composed successor cleanup requires a published task with pending owner cleanup decision.");
+  }
+  if (!fs.existsSync(state.worktreePath)) {
+    throw new Error(`Composed successor cleanup requires the exact task worktree: ${state.worktreePath}`);
+  }
+  ensureWorkingTreeClean({
+    repoRoot: controlRoot,
+    contextLabel: "Composed successor cleanup blocked by dirty canonical main.",
+  });
+  ensureWorkingTreeClean({
+    repoRoot: state.worktreePath,
+    contextLabel: "Composed successor cleanup blocked by dirty task worktree.",
+  });
+  if (getHeadSha(state.worktreePath) !== state.commitSha || getCurrentBranch(state.worktreePath) !== state.branch) {
+    throw new Error("Composed successor cleanup task worktree does not match recorded branch and commitSha.");
+  }
+
+  stopPreviewServer(state);
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const mainSha = getHeadSha(controlRoot);
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
+  if (mainSha !== originMainSha) {
+    throw new Error(`Composed successor cleanup requires main == origin/main: ${mainSha} != ${originMainSha}`);
+  }
+
+  const rootProof = proveHistoricalRecordedTaskMerge({
+    repoRoot: controlRoot,
+    commonDir,
+    state,
+    currentMainCommitish: mainSha,
+  });
+  const proof = proveComposedSuccessorLineage({
+    repoRoot: controlRoot,
+    commonDir,
+    state,
+    rootProof,
+    successorMergeCommitishes: successorMerges,
+    currentMainCommitish: mainSha,
+  });
+  const acceptanceCommands = runExactAcceptance({
+    root: controlRoot,
+    expectedSha: mainSha,
+    includeSmoke: state.previewStatus === "prepared" || Boolean(state.previewFrontendUrl),
+    label: "Canonical main",
+  });
+  const { inventory, preservePaths, profilePath } = prepareFinishProfileInventory({
+    controlRoot,
+    state,
+    extraPreservePaths: preserveLocalOnly,
+  });
+  const verification = runSuccessorFinishVerification({
+    controlRoot,
+    commonDir,
+    state,
+    phase: "preCleanup",
+    mainSha,
+    verificationMode: proof.proofMethod,
+  });
+
+  const artifactDir = path.join(commonDir, "codex-task-pipeline", "artifacts", state.taskId);
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const artifactPath = path.join(
+    artifactDir,
+    `composed-successor-lineage-${mainSha}-${proof.proofDigest.slice(0, 12)}.json`,
+  );
+  const artifactRaw = Buffer.from(`${JSON.stringify({
+    version: 1,
+    taskId: state.taskId,
+    branch: state.branch,
+    proof,
+    acceptanceCommands,
+    inventoryFingerprint: inventory.fingerprint,
+    runtimeSourcePaths: verification.runtimeSourcePaths,
+  }, null, 2)}\n`, "utf8");
+  if (fs.existsSync(artifactPath)) {
+    const existing = fs.readFileSync(artifactPath);
+    if (!existing.equals(artifactRaw)) {
+      throw new Error(`Refusing to overwrite a different composed successor artifact: ${artifactPath}`);
+    }
+  } else {
+    fs.writeFileSync(artifactPath, artifactRaw, { flag: "wx" });
+  }
+  const artifactSha256 = sha256Bytes(artifactRaw);
+  const inventoryPath = path.join(artifactDir, "composed-successor-cleanup-local-only-inventory.json");
+  fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`, "utf8");
+
+  const recordedAt = toIsoDateTime(new Date());
+  state.cleanupRecoveryMode = "composed_successor_lineage";
+  state.composedSuccessorLineageStatus = "passed";
+  state.composedSuccessorLineageProofPath = artifactPath;
+  state.composedSuccessorLineageProofSha256 = artifactSha256;
+  state.composedSuccessorLineageProofDigest = proof.proofDigest;
+  state.composedSuccessorLineageMainSha = mainSha;
+  state.composedSuccessorMergeShas = proof.successors.map((entry) => entry.mergeCommitSha);
+  state.composedSuccessorVerificationMode = proof.proofMethod;
+  state.mainVerificationStatus = "passed";
+  state.mainVerificationSha = mainSha;
+  state.mainVerificationAt = recordedAt;
+  state.localOnlyInventoryStatus = "passed";
+  state.localOnlyInventoryFingerprint = inventory.fingerprint;
+  state.localOnlyInventoryPath = inventoryPath;
+  state.localOnlyBackupRoot = inventory.backupRoot;
+  state.finishProfilePath = profilePath;
+  state.preCleanupVerificationStatus = "passed";
+  state.preCleanupVerificationAt = recordedAt;
+  state.composedSuccessorSafetyStateSeal = buildComposedSuccessorSafetyState(state);
+  state.composedSuccessorSafetyStateDigest = sha256Json(state.composedSuccessorSafetyStateSeal);
+  saveState(statePath, state);
+
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "COMPOSED_SUCCESSOR_LINEAGE",
+    eventTimestamp: recordedAt,
+    fields: {
+      status: "passed",
+      mode: proof.proofMethod,
+      root_proof_digest: proof.rootProofDigest,
+      successor_merge_shas: proof.successors.map((entry) => entry.mergeCommitSha),
+      successor_task_ids: proof.successors.map((entry) => entry.taskId),
+      main_sha: mainSha,
+      proof_digest: proof.proofDigest,
+      artifact_sha256: artifactSha256,
+      artifact_path: artifactPath,
+      state_safety_digest: state.composedSuccessorSafetyStateDigest,
+      acceptance_commands: acceptanceCommands,
+      inventory_path: inventoryPath,
+      preserved_paths: preservePaths,
+      runtime_source_paths: verification.runtimeSourcePaths,
+    },
+  });
+  return {
+    controlRoot,
+    mainSha,
+    inventory,
+    verificationMode: proof.proofMethod,
+    proofDigest: proof.proofDigest,
+    successorMerges: proof.successors.map((entry) => entry.mergeCommitSha),
+    artifactPath,
+    artifactSha256,
+    statePath,
+    stateSafetyDigest: state.composedSuccessorSafetyStateDigest,
+  };
+};
+
+const assertRemoteTaskBranchExact = ({ controlRoot, state, label }) => {
+  const remoteBranch = runCommand(
+    "git",
+    ["ls-remote", "--heads", "origin", `refs/heads/${state.branch}`],
+    { cwd: controlRoot },
+  ).stdout.trim();
+  const remoteBranchSha = remoteBranch.split(/\s+/)[0] ?? "";
+  if (remoteBranchSha !== state.commitSha) {
+    throw new Error(`${label} requires the preserved exact remote task branch.`);
+  }
+  return remoteBranchSha;
+};
+
+const revalidateComposedSuccessorCleanup = ({
+  controlRoot,
+  commonDir,
+  state,
+  evidence,
+  allowRemovedRetry = false,
+}) => {
+  ensureWorkingTreeClean({
+    repoRoot: controlRoot,
+    contextLabel: "Composed successor cleanup main became dirty after proof; removal is blocked.",
+  });
+  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  const mainSha = getHeadSha(controlRoot);
+  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
+  if (mainSha !== evidence.mainSha || originMainSha !== evidence.mainSha) {
+    throw new Error("Composed successor cleanup main changed after proof; removal is blocked.");
+  }
+  const expectedStatePath = path.join(
+    commonDir,
+    "codex-task-pipeline",
+    "tasks",
+    `${encodeURIComponent(state.branch)}.json`,
+  );
+  if (
+    !evidence.statePath ||
+    path.resolve(evidence.statePath) !== path.resolve(expectedStatePath) ||
+    !fs.existsSync(expectedStatePath)
+  ) {
+    throw new Error("Composed successor cleanup requires the exact canonical task state path.");
+  }
+  let diskState;
+  try {
+    diskState = JSON.parse(fs.readFileSync(expectedStatePath, "utf8"));
+  } catch (error) {
+    throw new Error(`Composed successor cleanup task state is unreadable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  assertComposedSuccessorSafetyState({ diskState, evidence, allowRemovedRetry });
+  const safetyDigest = diskState.composedSuccessorSafetyStateDigest;
+  const rootProof = proveHistoricalRecordedTaskMerge({
+    repoRoot: controlRoot,
+    commonDir,
+    state: diskState,
+    currentMainCommitish: mainSha,
+  });
+  const proof = proveComposedSuccessorLineage({
+    repoRoot: controlRoot,
+    commonDir,
+    state: diskState,
+    rootProof,
+    successorMergeCommitishes: evidence.successorMerges,
+    currentMainCommitish: mainSha,
+  });
+  if (proof.proofDigest !== evidence.proofDigest) {
+    throw new Error("Composed successor cleanup state/history changed after proof; removal is blocked.");
+  }
+  if (!fs.existsSync(evidence.artifactPath)) {
+    throw new Error(`Composed successor cleanup artifact is missing: ${evidence.artifactPath}`);
+  }
+  const artifactRaw = fs.readFileSync(evidence.artifactPath);
+  const artifact = JSON.parse(artifactRaw.toString("utf8"));
+  if (
+    sha256Bytes(artifactRaw) !== evidence.artifactSha256 ||
+    diskState.composedSuccessorLineageProofPath !== evidence.artifactPath ||
+    diskState.composedSuccessorLineageProofSha256 !== evidence.artifactSha256 ||
+    diskState.composedSuccessorLineageProofDigest !== evidence.proofDigest ||
+    artifact?.proof?.proofDigest !== evidence.proofDigest
+  ) {
+    throw new Error("Composed successor cleanup artifact/state seal changed after proof; removal is blocked.");
+  }
+  const matchingHistoryEvent = readCanonicalRuntimeHistoryEvents(commonDir, diskState.taskId).find((event) => (
+    event.taskId === diskState.taskId &&
+    event.branch === diskState.branch &&
+    path.resolve(event.worktreePath) === path.resolve(diskState.worktreePath) &&
+    event.startedSha === diskState.startedSha &&
+    event.eventName === "COMPOSED_SUCCESSOR_LINEAGE" &&
+    event.fields?.status === "passed" &&
+    event.fields?.mode === diskState.composedSuccessorVerificationMode &&
+    event.fields?.main_sha === evidence.mainSha &&
+    event.fields?.proof_digest === evidence.proofDigest &&
+    event.fields?.artifact_sha256 === evidence.artifactSha256 &&
+    event.fields?.artifact_path === evidence.artifactPath &&
+    event.fields?.state_safety_digest === safetyDigest &&
+    JSON.stringify(event.fields?.successor_merge_shas) === JSON.stringify(evidence.successorMerges)
+  ));
+  if (!matchingHistoryEvent) {
+    throw new Error("Composed successor cleanup lacks the exact sealed runtime-history event.");
+  }
+  assertRemoteTaskBranchExact({
+    controlRoot,
+    state: diskState,
+    label: "Composed successor pre-removal verification",
+  });
+  if (!allowRemovedRetry) {
+    assertComposedSuccessorTaskWorktreeExact({ controlRoot, state: diskState });
+  }
+};
+
 const prepareRewrittenSuccessorCleanup = ({
   repoRoot,
   commonDir,
@@ -926,6 +1338,7 @@ const prepareRewrittenSuccessorCleanup = ({
   }, null, 2)}\n`);
 
   const recordedAt = toIsoDateTime(new Date());
+  state.cleanupRecoveryMode = "rewritten_successor_lineage";
   state.supersessionMode = proof.proofMethod;
   state.supersessionStatus = proof.result;
   state.supersessionVerifiedAt = recordedAt;
@@ -1028,12 +1441,23 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
       mainSha: evidence.mainSha,
       verificationMode: evidence.verificationMode,
     });
-    state.cleanupStatus = "passed";
+    assertRemoteTaskBranchExact({
+      controlRoot: evidence.controlRoot,
+      state,
+      label: "Post-cleanup verification",
+    });
+    const crashRecoverableFinalization = [
+      "successor_commit",
+      "composed_successor_lineage",
+    ].includes(state.cleanupRecoveryMode);
+    state.cleanupStatus = crashRecoverableFinalization ? "finalizing" : state.cleanupStatus;
     state.cleanupRemovalStatus = "passed";
     state.localOnlyInventoryStatus = "passed";
-    state.postCleanupVerificationStatus = "passed";
+    state.postCleanupVerificationStatus = crashRecoverableFinalization ? "finalizing" : state.postCleanupVerificationStatus;
     state.postCleanupVerificationAt = toIsoDateTime(new Date());
-    saveState(statePath, state);
+    if (crashRecoverableFinalization) {
+      saveState(statePath, state);
+    }
     appendTaskHistoryEvent({
       repoRoot: evidence.controlRoot,
       taskId: state.taskId,
@@ -1052,6 +1476,9 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
         local_only_fingerprint: evidence.inventory.fingerprint,
       },
     });
+    state.cleanupStatus = "passed";
+    state.postCleanupVerificationStatus = "passed";
+    saveState(statePath, state);
   } catch (error) {
     state.cleanupStatus = "failed";
     state.postCleanupVerificationStatus = "failed";
@@ -1061,10 +1488,25 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
 };
 
 const isFailedPostCleanupVerificationRetryCandidate = (state) =>
-  state?.cleanupStatus === "failed" &&
-  state?.postCleanupVerificationStatus === "failed" &&
-  state?.pendingCleanupDecision === false &&
-  state?.localOnlyInventoryStatus === "passed";
+  (
+    state?.cleanupStatus === "failed" &&
+    state?.postCleanupVerificationStatus === "failed" &&
+    state?.pendingCleanupDecision === false &&
+    state?.localOnlyInventoryStatus === "passed"
+  ) || (
+    state?.cleanupRecoveryMode === "composed_successor_lineage" &&
+    state?.cleanupStatus === "removal_in_progress" &&
+    state?.cleanupRemovalStatus === "in_progress" &&
+    state?.pendingCleanupDecision === false &&
+    state?.localOnlyInventoryStatus === "passed"
+  ) || (
+    ["successor_commit", "composed_successor_lineage"].includes(state?.cleanupRecoveryMode) &&
+    state?.cleanupStatus === "finalizing" &&
+    state?.cleanupRemovalStatus === "passed" &&
+    state?.postCleanupVerificationStatus === "finalizing" &&
+    state?.pendingCleanupDecision === false &&
+    state?.localOnlyInventoryStatus === "passed"
+  );
 
 const prepareFailedPostCleanupVerificationRetry = ({
   repoRoot,
@@ -1072,10 +1514,11 @@ const prepareFailedPostCleanupVerificationRetry = ({
   state,
   statePath,
   successorCommit,
+  composedSuccessors = [],
   preserveLocalOnly,
 }) => {
   if (!isFailedPostCleanupVerificationRetryCandidate(state)) {
-    throw new Error("Post-cleanup verification retry requires an exact failed post-cleanup state.");
+    throw new Error("Post-cleanup verification retry requires an exact failed or interrupted removal state.");
   }
   if (preserveLocalOnly.length > 0) {
     throw new Error("Post-cleanup verification retry cannot change --preserve-local-only after removal.");
@@ -1092,35 +1535,128 @@ const prepareFailedPostCleanupVerificationRetry = ({
   runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
   const mainSha = getHeadSha(controlRoot);
   const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
-  const requestedSuccessorSha = runCommand("git", ["rev-parse", `${successorCommit}^{commit}`], {
-    cwd: controlRoot,
-  }).stdout.trim();
-  if (mainSha !== originMainSha || requestedSuccessorSha !== mainSha) {
-    throw new Error("Post-cleanup verification retry requires --successor-commit == main == origin/main.");
-  }
-  if (!state.successorCommitSha) {
-    throw new Error("Post-cleanup verification retry requires the recorded successor commit.");
-  }
-  const recordedSuccessorIsAncestor = runCommand(
-    "git",
-    ["merge-base", "--is-ancestor", state.successorCommitSha, mainSha],
-    { cwd: controlRoot, allowFailure: true },
-  ).status === 0;
-  if (!recordedSuccessorIsAncestor) {
-    throw new Error("Recorded successor is not an ancestor of current canonical main.");
+  if (mainSha !== originMainSha) {
+    throw new Error("Post-cleanup verification retry requires main == origin/main.");
   }
 
-  const branchStillExists = runCommand("git", ["show-ref", "--verify", `refs/heads/${state.branch}`], {
+  const composedRetry = composedSuccessors.length > 0;
+  if (composedRetry) {
+    if (
+      !Array.isArray(state.composedSuccessorMergeShas) ||
+      composedSuccessors.length !== state.composedSuccessorMergeShas.length ||
+      composedSuccessors.some((value, index) => value !== state.composedSuccessorMergeShas[index])
+    ) {
+      throw new Error("Post-cleanup verification retry requires the exact recorded ordered --composed-successor list.");
+    }
+    if (mainSha !== state.composedSuccessorLineageMainSha) {
+      throw new Error("Post-cleanup verification retry requires the exact composed-successor sealed main.");
+    }
+    revalidateComposedSuccessorCleanup({
+      controlRoot,
+      commonDir,
+      state,
+      evidence: {
+        mainSha,
+        successorMerges: composedSuccessors,
+        proofDigest: state.composedSuccessorLineageProofDigest,
+        artifactPath: state.composedSuccessorLineageProofPath,
+        artifactSha256: state.composedSuccessorLineageProofSha256,
+        statePath,
+        stateSafetyDigest: state.composedSuccessorSafetyStateDigest,
+      },
+      allowRemovedRetry: true,
+    });
+  } else {
+    const requestedSuccessorSha = runCommand("git", ["rev-parse", `${successorCommit}^{commit}`], {
+      cwd: controlRoot,
+    }).stdout.trim();
+    if (requestedSuccessorSha !== mainSha) {
+      throw new Error("Post-cleanup verification retry requires --successor-commit == main == origin/main.");
+    }
+    if (!state.successorCommitSha) {
+      throw new Error("Post-cleanup verification retry requires the recorded successor commit.");
+    }
+    const recordedSuccessorIsAncestor = runCommand(
+      "git",
+      ["merge-base", "--is-ancestor", state.successorCommitSha, mainSha],
+      { cwd: controlRoot, allowFailure: true },
+    ).status === 0;
+    if (!recordedSuccessorIsAncestor) {
+      throw new Error("Recorded successor is not an ancestor of current canonical main.");
+    }
+  }
+
+  const interruptedRemoval = state.cleanupStatus === "removal_in_progress";
+  if (interruptedRemoval && fs.existsSync(state.worktreePath)) {
+    try {
+      verifyLocalOnlySnapshotBeforeRemoval({ repoRoot: controlRoot, state, statePath });
+      assertComposedSuccessorTaskWorktreeExact({ controlRoot, state });
+      removeTaskWorktreeForCleanup({
+        controlRoot,
+        worktreePath: state.worktreePath,
+        allowForce: false,
+      });
+    } catch (error) {
+      state.cleanupStatus = "pending";
+      state.cleanupRemovalStatus = "blocked";
+      state.pendingCleanupDecision = true;
+      state.cleanupRemovalBlockedAt = toIsoDateTime(new Date());
+      saveState(statePath, state);
+      appendTaskHistoryEvent({
+        repoRoot: controlRoot,
+        taskId: state.taskId,
+        title: state.title,
+        branch: state.branch,
+        worktreePath: state.worktreePath,
+        createdAt: state.createdAt,
+        baseRef: state.baseRef,
+        startedSha: state.startedSha,
+        eventName: "CLEANUP_REMOVAL_RECOVERY_BLOCKED",
+        eventTimestamp: state.cleanupRemovalBlockedAt,
+        fields: {
+          status: "blocked",
+          reason: error instanceof Error ? error.message : String(error),
+        },
+      });
+      throw error;
+    }
+  }
+  let worktreeStillRegistered = isWorktreeRegistered({ controlRoot, worktreePath: state.worktreePath });
+  if (interruptedRemoval && !fs.existsSync(state.worktreePath) && worktreeStillRegistered) {
+    runCommand("git", ["worktree", "prune", "--expire", "now"], { cwd: controlRoot, stdio: "inherit" });
+    worktreeStillRegistered = isWorktreeRegistered({ controlRoot, worktreePath: state.worktreePath });
+  }
+  let branchStillExists = runCommand("git", ["show-ref", "--verify", `refs/heads/${state.branch}`], {
     cwd: controlRoot,
     allowFailure: true,
   }).status === 0;
+  if (interruptedRemoval && !fs.existsSync(state.worktreePath) && !worktreeStillRegistered && branchStillExists) {
+    const localBranchSha = runCommand("git", ["rev-parse", `refs/heads/${state.branch}`], {
+      cwd: controlRoot,
+    }).stdout.trim();
+    if (localBranchSha !== state.commitSha) {
+      throw new Error("Interrupted cleanup local task branch no longer matches the sealed task commit.");
+    }
+    runCommand("git", ["branch", "-D", state.branch], { cwd: controlRoot, stdio: "inherit" });
+    branchStillExists = false;
+  }
   const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
     worktreePath: state.worktreePath,
     taskId: state.taskId,
   });
   if (
+    interruptedRemoval &&
+    !fs.existsSync(state.worktreePath) &&
+    !worktreeStillRegistered &&
+    !branchStillExists &&
+    isManagedContainer &&
+    fs.existsSync(containerPath)
+  ) {
+    removeTaskWorktreeContainer({ worktreePath: state.worktreePath, taskId: state.taskId });
+  }
+  if (
     fs.existsSync(state.worktreePath) ||
-    isWorktreeRegistered({ controlRoot, worktreePath: state.worktreePath }) ||
+    worktreeStillRegistered ||
     branchStillExists ||
     (isManagedContainer && fs.existsSync(containerPath))
   ) {
@@ -1132,7 +1668,9 @@ const prepareFailedPostCleanupVerificationRetry = ({
     "codex-task-pipeline",
     "artifacts",
     state.taskId,
-    "successor-cleanup-local-only-inventory.json",
+    composedRetry
+      ? "composed-successor-cleanup-local-only-inventory.json"
+      : "successor-cleanup-local-only-inventory.json",
   );
   if (!state.localOnlyInventoryPath || path.resolve(state.localOnlyInventoryPath) !== path.resolve(expectedInventoryPath)) {
     throw new Error("Post-cleanup verification retry requires the exact sealed inventory path.");
@@ -1165,6 +1703,27 @@ const prepareFailedPostCleanupVerificationRetry = ({
   }
 
   const retriedAt = toIsoDateTime(new Date());
+  if (interruptedRemoval) {
+    state.cleanupRemovalStatus = "passed";
+    state.cleanupRemovalRecoveredAt = retriedAt;
+    appendTaskHistoryEvent({
+      repoRoot: controlRoot,
+      taskId: state.taskId,
+      title: state.title,
+      branch: state.branch,
+      worktreePath: state.worktreePath,
+      createdAt: state.createdAt,
+      baseRef: state.baseRef,
+      startedSha: state.startedSha,
+      eventName: "CLEANUP_REMOVAL_RECOVER",
+      eventTimestamp: retriedAt,
+      fields: {
+        status: "passed",
+        main_sha: mainSha,
+        remote_branch_sha: remoteBranchSha,
+      },
+    });
+  }
   state.postCleanupVerificationRetryAt = retriedAt;
   state.postCleanupVerificationRetryMainSha = mainSha;
   saveState(statePath, state);
@@ -1180,7 +1739,8 @@ const prepareFailedPostCleanupVerificationRetry = ({
     eventName: "POST_CLEANUP_VERIFY_RETRY",
     eventTimestamp: retriedAt,
     fields: {
-      previous_successor_commit: state.successorCommitSha,
+      previous_successor_commit: composedRetry ? null : state.successorCommitSha,
+      composed_successor_merges: composedRetry ? composedSuccessors : [],
       main_sha: mainSha,
       local_only_fingerprint: inventory.fingerprint,
       remote_branch_sha: remoteBranchSha,
@@ -1190,7 +1750,9 @@ const prepareFailedPostCleanupVerificationRetry = ({
     controlRoot,
     mainSha,
     inventory,
-    verificationMode: state.equivalenceMode ?? state.supersessionMode ?? "explicit_successor_ancestry_and_acceptance",
+    verificationMode: composedRetry
+      ? state.composedSuccessorVerificationMode
+      : state.equivalenceMode ?? state.supersessionMode ?? "explicit_successor_ancestry_and_acceptance",
   };
 };
 
@@ -1427,6 +1989,43 @@ const reopenKeptCleanupDecision = ({ repoRoot, state, statePath }) => {
   return true;
 };
 
+const buildCleanupLifecycleSnapshot = (state) => ({
+  taskId: state.taskId ?? null,
+  branch: state.branch ?? null,
+  worktreePath: state.worktreePath ?? null,
+  commitSha: state.commitSha ?? null,
+  mainPublishStatus: state.mainPublishStatus ?? null,
+  mainPublishCommitSha: state.mainPublishCommitSha ?? null,
+  pendingCleanupDecision: state.pendingCleanupDecision ?? null,
+  cleanupStatus: state.cleanupStatus ?? null,
+  cleanupRemovalStatus: state.cleanupRemovalStatus ?? null,
+  cleanupRecoveryMode: state.cleanupRecoveryMode ?? null,
+  postCleanupVerificationStatus: state.postCleanupVerificationStatus ?? null,
+  localOnlyInventoryStatus: state.localOnlyInventoryStatus ?? null,
+  localOnlyInventoryPath: state.localOnlyInventoryPath ?? null,
+  localOnlyInventoryFingerprint: state.localOnlyInventoryFingerprint ?? null,
+  successorCommitSha: state.successorCommitSha ?? null,
+  composedSuccessorLineageStatus: state.composedSuccessorLineageStatus ?? null,
+  composedSuccessorLineageProofDigest: state.composedSuccessorLineageProofDigest ?? null,
+  composedSuccessorLineageProofSha256: state.composedSuccessorLineageProofSha256 ?? null,
+  composedSuccessorLineageMainSha: state.composedSuccessorLineageMainSha ?? null,
+  composedSuccessorMergeShas: state.composedSuccessorMergeShas ?? null,
+  composedSuccessorSafetyStateDigest: state.composedSuccessorSafetyStateDigest ?? null,
+});
+
+const refreshCleanupStateAfterLock = ({ state, statePath, expectedLifecycleDigest }) => {
+  const diskState = loadState(statePath);
+  if (!diskState || sha256Json(buildCleanupLifecycleSnapshot(diskState)) !== expectedLifecycleDigest) {
+    throw new Error("Task cleanup lifecycle changed while waiting for the pipeline lock; rerun the exact command.");
+  }
+  for (const key of Object.keys(state)) {
+    delete state[key];
+  }
+  Object.assign(state, diskState);
+  ensureStateDefaults(state);
+  return state;
+};
+
 const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
   const controlRoot = resolveControlRoot(repoRoot, state);
   if (!args.taskId || args.taskId !== state.taskId) {
@@ -1456,21 +2055,47 @@ const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
     ].join("\n"));
     return;
   }
+  const expectedLifecycleDigest = sha256Json(buildCleanupLifecycleSnapshot(state));
   if (failedPostCleanupRetry) {
-    if (args.cleanup !== "yes" || !args.successorCommit) {
+    const retryModeCount = [Boolean(args.successorCommit), args.composedSuccessors.length > 0].filter(Boolean).length;
+    const sealedRecoveryMode = state.cleanupRecoveryMode ?? (
+      state.composedSuccessorLineageStatus === "passed"
+        ? "composed_successor_lineage"
+        : state.successorCommitSha
+          ? "successor_commit"
+          : null
+    );
+    const requestedRecoveryMode = args.composedSuccessors.length > 0
+      ? "composed_successor_lineage"
+      : args.successorCommit
+        ? "successor_commit"
+        : null;
+    if (
+      args.cleanup !== "yes" ||
+      retryModeCount !== 1 ||
+      !sealedRecoveryMode ||
+      requestedRecoveryMode !== sealedRecoveryMode
+    ) {
       throw new Error(
-        "Failed post-cleanup verification retry requires --cleanup 1 and exact --successor-commit.",
+        "Failed post-cleanup verification retry requires --cleanup 1 and the exact sealed recovery mode.",
       );
     }
-    const retryEvidence = prepareFailedPostCleanupVerificationRetry({
-      repoRoot,
-      commonDir,
-      state,
-      statePath,
-      successorCommit: args.successorCommit,
-      preserveLocalOnly: args.preserveLocalOnly,
+    withComposedSuccessorCleanupBoundary({ commonDir, state }, () => {
+      refreshCleanupStateAfterLock({ state, statePath, expectedLifecycleDigest });
+      if (!isFailedPostCleanupVerificationRetryCandidate(state)) {
+        throw new Error("Post-cleanup retry lifecycle changed while waiting for the pipeline lock.");
+      }
+      const retryEvidence = prepareFailedPostCleanupVerificationRetry({
+        repoRoot,
+        commonDir,
+        state,
+        statePath,
+        successorCommit: args.successorCommit,
+        composedSuccessors: args.composedSuccessors,
+        preserveLocalOnly: args.preserveLocalOnly,
+      });
+      finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: retryEvidence });
     });
-    finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: retryEvidence });
     console.log("[worktree-finish-core] POST_CLEANUP_VERIFY retry completed.");
     return;
   }
@@ -1478,30 +2103,60 @@ const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
     console.log(`[worktree-finish-core] Task ${state.taskId} is already kept.`);
     return;
   }
-  if (args.cleanup === "yes") {
-    reopenKeptCleanupDecision({ repoRoot: controlRoot, state, statePath });
-  }
-
-  const successorEvidence = args.successorCommit
-    ? prepareSuccessorCleanup({
-        repoRoot,
-        commonDir,
-        state,
-        statePath,
-        successorCommit: args.successorCommit,
-        preserveLocalOnly: args.preserveLocalOnly,
-      })
-    : null;
-  const standardCleanupEvidence = !successorEvidence && args.cleanup === "yes"
-    ? prepareStandardCleanup({ repoRoot, commonDir, state, statePath })
-    : null;
-  performCleanup({ repoRoot, state, statePath, cleanupDecision: args.cleanup });
-  if (successorEvidence && args.cleanup === "yes") {
-    finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: successorEvidence });
-  }
-  if (standardCleanupEvidence) {
-    finalizeStandardCleanup({ commonDir, state, statePath, evidence: standardCleanupEvidence });
-  }
+  const cleanupAndFinalize = () => {
+    refreshCleanupStateAfterLock({ state, statePath, expectedLifecycleDigest });
+    if (!state.pendingCleanupDecision && state.cleanupStatus !== "kept") {
+      throw new Error("Task cleanup decision changed while waiting for the pipeline lock; rerun the exact command.");
+    }
+    if (args.cleanup === "yes") {
+      reopenKeptCleanupDecision({ repoRoot: controlRoot, state, statePath });
+    }
+    const composedSuccessorEvidence = args.composedSuccessors.length > 0
+      ? prepareComposedSuccessorCleanup({
+          repoRoot,
+          commonDir,
+          state,
+          statePath,
+          successorMerges: args.composedSuccessors,
+          preserveLocalOnly: args.preserveLocalOnly,
+        })
+      : null;
+    const successorEvidence = !composedSuccessorEvidence && args.successorCommit
+      ? prepareSuccessorCleanup({
+          repoRoot,
+          commonDir,
+          state,
+          statePath,
+          successorCommit: args.successorCommit,
+          preserveLocalOnly: args.preserveLocalOnly,
+        })
+      : null;
+    const standardCleanupEvidence = !composedSuccessorEvidence && !successorEvidence && args.cleanup === "yes"
+      ? prepareStandardCleanup({ repoRoot, commonDir, state, statePath })
+      : null;
+    const lineageEvidence = composedSuccessorEvidence ?? successorEvidence;
+    performCleanup({
+      repoRoot,
+      state,
+      statePath,
+      cleanupDecision: args.cleanup,
+      preRemovalGuard: composedSuccessorEvidence
+        ? () => revalidateComposedSuccessorCleanup({
+            controlRoot,
+            commonDir,
+            state,
+            evidence: composedSuccessorEvidence,
+          })
+        : null,
+    });
+    if (lineageEvidence && args.cleanup === "yes") {
+      finalizeSuccessorCleanup({ commonDir, state, statePath, evidence: lineageEvidence });
+    }
+    if (standardCleanupEvidence) {
+      finalizeStandardCleanup({ commonDir, state, statePath, evidence: standardCleanupEvidence });
+    }
+  };
+  withComposedSuccessorCleanupBoundary({ commonDir, state }, cleanupAndFinalize);
   console.log("[worktree-finish-core] CLEANUP completed.");
 };
 
@@ -3301,6 +3956,10 @@ const withMainPublishLock = ({ commonDir, state }, callback) => {
   }
 };
 
+const withComposedSuccessorCleanupBoundary = ({ commonDir, state }, callback) => {
+  return withMainPublishLock({ commonDir, state }, callback);
+};
+
 const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
   if (state.localMainMergeStatus === "done") {
     return;
@@ -3723,7 +4382,7 @@ const performMainMergeAndPublish = ({ repoRoot, commonDir, state, statePath }) =
   });
 };
 
-const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
+const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath, allowForce = true }) => {
   const normalizedWorktreePath = path.resolve(worktreePath);
   const worktreeExists = fs.existsSync(normalizedWorktreePath);
   let forced = false;
@@ -3759,6 +4418,19 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
       directPathRemoval,
       registrationMissing,
     };
+  }
+
+  if (!allowForce) {
+    throw new Error(`Refusing forced worktree cleanup for guarded removal: ${normalizedWorktreePath}`);
+  }
+
+  if (
+    isWorktreeRegistered({ controlRoot, worktreePath: normalizedWorktreePath }) &&
+    getWorkingTreeStatus(normalizedWorktreePath).trim()
+  ) {
+    throw new Error(
+      `Refusing forced worktree cleanup because the task worktree became dirty: ${normalizedWorktreePath}`,
+    );
   }
 
   const forceRemoveResult = runCommand(
@@ -3860,7 +4532,7 @@ const verifyLocalOnlySnapshotBeforeRemoval = ({ repoRoot, state, statePath }) =>
   });
 };
 
-const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
+const performCleanup = ({ repoRoot, state, statePath, cleanupDecision, preRemovalGuard = null }) => {
   if (cleanupDecision !== "yes" && cleanupDecision !== "no") {
     requestCleanupDecision(state, statePath);
   }
@@ -3913,6 +4585,31 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
 
   const controlRoot = resolveControlRoot(repoRoot, state);
   verifyLocalOnlySnapshotBeforeRemoval({ repoRoot: controlRoot, state, statePath });
+  if (preRemovalGuard) preRemovalGuard();
+  if (preRemovalGuard) {
+    state.cleanupStatus = "removal_in_progress";
+    state.cleanupRemovalStatus = "in_progress";
+    state.pendingCleanupDecision = false;
+    state.cleanupRemovalStartedAt = toIsoDateTime(new Date());
+    saveState(statePath, state);
+    appendTaskHistoryEvent({
+      repoRoot: controlRoot,
+      taskId: state.taskId,
+      title: state.title,
+      branch: state.branch,
+      worktreePath: state.worktreePath,
+      createdAt: state.createdAt,
+      baseRef: state.baseRef,
+      startedSha: state.startedSha,
+      eventName: "CLEANUP_REMOVAL_BEGIN",
+      eventTimestamp: state.cleanupRemovalStartedAt,
+      fields: {
+        status: "in_progress",
+        main_sha: getHeadSha(controlRoot),
+        proof_digest: state.composedSuccessorLineageProofDigest,
+      },
+    });
+  }
   if (process.cwd().startsWith(state.worktreePath) && fs.existsSync(controlRoot)) {
     process.chdir(controlRoot);
   }
@@ -3920,6 +4617,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   const worktreeCleanup = removeTaskWorktreeForCleanup({
     controlRoot,
     worktreePath: state.worktreePath,
+    allowForce: !preRemovalGuard,
   });
 
   let branchForce = false;
@@ -3939,7 +4637,8 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   });
   const orphanContainerCleanup = pruneEmptyManagedTaskContainers();
 
-  state.cleanupStatus = "done";
+  state.cleanupStatus = preRemovalGuard ? "removal_in_progress" : "done";
+  state.cleanupRemovalStatus = preRemovalGuard ? "in_progress" : state.cleanupRemovalStatus;
   state.pendingCleanupDecision = false;
   state.finishedAt = toIsoDateTime(new Date());
   saveState(statePath, state);
@@ -4311,6 +5010,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 }
 
 export {
+  assertComposedSuccessorSafetyState,
+  assertComposedSuccessorTaskWorktreeExact,
+  buildCleanupLifecycleSnapshot,
+  buildComposedSuccessorSafetyState,
   buildLocalMergeResumeCommand,
   canReuseQaCheckpoint,
   classifyQaFailure,
@@ -4327,6 +5030,7 @@ export {
   performLocalMainMerge,
   pullMainWithTaskHistoryNormalization,
   readFinishProfile,
+  refreshCleanupStateAfterLock,
   isFailedPostCleanupVerificationRetryCandidate,
   reopenKeptCleanupDecision,
   removeTaskWorktreeForCleanup,
@@ -4338,5 +5042,6 @@ export {
   restoreGeneratedDependencyArtifacts,
   shouldRunTaskQaPhase,
   validateSuccessorCleanupArgs,
+  withComposedSuccessorCleanupBoundary,
   run,
 };

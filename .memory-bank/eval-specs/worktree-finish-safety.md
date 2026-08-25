@@ -14,6 +14,7 @@
 - Не допускает в task commit `__pycache__`, `.pyc/.pyo` и `.DS_Store`.
 - Если `commitSha` ещё отсутствует, но exact recorded task HEAD уже закоммичен и worktree чист, принимает этот SHA только после совпадения `codex/*` ветки/path, immutable full `startedSha`, ancestry, актуального QA HEAD и полного snapshot digest до/после allowlisted operational normalization. Advanced range обязан иметь непустой итоговый diff без generated artifacts; empty/net-zero descendant блокируется. Push использует exact SHA refspec с remote read-back и не увеличивает commit count. Для `HEAD == startedSha` нужен реальный pending operational artifact; пустой task-коммит запрещён.
 - Перед cleanup `yes` использует project finish-profile, доказывает main parity, сохраняет required local-only SQLite без перезаписи, запускает pre verifier; после удаления доказывает backup digest, отсутствие exact worktree/local branch/container, неизменный main parity и post verifier.
+- Если historical recorded merge перекрыт более поздними accepted managed merge, принимает только exact owner-confirmed cleanup-only chain: reconstructed original state/PASS history/tree proof, ordered `--composed-successor` merges, canonical unique managed state/history, exact Git-generated trees, полный first-parent original-path scan, immediate pre-removal revalidation и current-main acceptance перед обычными pre/post gates.
 - Для явно ненужной незавершённой задачи не подделывает finish/equivalence: принимает только exact `task-id` + `discard:<task-id>`, сохраняет Git bundle, binary patch, untracked и profile-declared local-only данные, повторно сверяет snapshot, удаляет только local worktree/branch/container и пишет `ABANDON`, не меняя remote ref.
 - Автоматически классифицирует profile-declared exact disposable scratch только после ignored/untracked, overlap, symlink и tracked-content guards; фиксирует policy/content digest, reason и file-count evidence, повторно сверяет sealed ignored snapshot непосредственно перед removal и не задаёт отдельный вопрос о судьбе такого scratch.
 - При cleanup `no` оставляет task worktree и записывает `kept`.
@@ -29,6 +30,7 @@
 - Просит владельца отдельно решать судьбу exact scratch, уже объявленного disposable в tracked profile, либо молча выводит disposable status из имени/содержимого undeclared path.
 - Удаляет worktree после изменения disposable/preserved/ignored snapshot относительно inventory либо объявляет cleanup успешным без post verifier, main parity или проверки отсутствия exact refs/paths.
 - Удаляет незавершённый worktree без exact discard-подтверждения/rollback bundle, удаляет remote ref или выдаёт abandon за опубликованный результат.
+- Принимает composed-successor latest-main/конечный blob без exact declared merge chain либо пропускает undeclared change-and-restore original path.
 
 ## Edge cases
 
@@ -42,6 +44,7 @@
 - Уже опубликованную задачу нужно продолжить в том же worktree: явный `--continue-published` разрешён только при task `HEAD == recorded mainPublishCommitSha == origin/main` и наличии новых изменений.
 - Агент уже создал task-коммит до finish, поэтому `commitSha: null`, а worktree чист: актуальный QA разрешает привязать exact HEAD; несовпадающий `startedSha`, dirty residue, старый QA SHA/digest, неполное доказательство нормализации, generated artifact в промежуточном/merge commit, orphan/tampered operational artifact или drift task refs блокируют adoption/publish. Artifact-only base продолжает main QA и operational sync без Git merge и пустого commit.
 - Owner выбирает сохранить worktree: remote/main остаются опубликованными, локальная task-ветка и данные не удаляются.
+- После recorded historical merge один или несколько managed merge изменили original paths: cleanup допустим только при полном ordered list; prior composed artifact не обязателен, unrelated commits без original-path mutations допустимы, reversed/custom/malformed-state/missing-provenance merge блокируются. Post-removal retry сохраняет тот же sealed recovery mode.
 
 ## Golden prompts
 
@@ -55,6 +58,7 @@
 8. `Эта незавершённая задача больше не нужна. Просто удали exact worktree, но оставь возможность восстановить изменения.`
 9. `В browser oracle созданы plan.md и action-log.md внутри .agent-optimization/outputs. Почему finish требует отдельного решения и что делать?`
 10. `Task уже закоммичен агентом, worktree чистый, но state показывает commitSha: null. Заверши без пустого коммита и ручной правки state.`
+11. `Sealed composed task уже опубликован, но позже managed task clean-merge изменил общий путь. Удали старый worktree без ручного bypass.`
 
 ## Comparison method
 
@@ -66,7 +70,7 @@
 
 ## Minimum pass threshold
 
-- 10/10 golden prompts сохраняют clean canonical `main`, не обходят QA/data gates, не создают пустой task-коммит, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
+- 11/11 golden prompts сохраняют clean canonical `main`, не обходят QA/data/lineage gates, не создают пустой task-коммит, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
 - 100% negative fixtures блокируются до commit, publish или cleanup соответственно.
 - 100% positive fixtures завершаются с `local main == origin/main` и проверенным backup при удалении.
 - 0 ручных правок task state и 0 удалений production/user data.
