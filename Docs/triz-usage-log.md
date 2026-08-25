@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 17:53:57 — TRIZ_TRIGGER
+- Task ID: 20260825-104021-7604
+- Branch: codex/20260825-104021-7604-diagramma-bag
+- Title: диаграмма баг
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #5
+- Details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["диаграмма","202608251058workerraschetdiagrammy"],"matches":[{"source":"plans/2026-08-25-1058-worker-raschet-diagrammy.md","token":"диаграмма"}]}}
+
 ## 2026-08-25 16:53:57 — TRIZ_TRIGGER
 - Task ID: 20260825-165159-7f8d
 - Branch: codex/20260825-165159-7f8d-ubrat-owner-token-pauzu-iz-deploy-md

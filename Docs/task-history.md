@@ -37567,6 +37567,121 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-08-25 16:58:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-25 16:58:38
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, DEPLOY.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/release-agent.mjs, scripts/release-agent.test.ts, scripts/release-bundle.mjs, scripts/release-bundle.test.ts, scripts/release-production-adapter.mjs, scripts/release-production-adapter.test.ts, plans/2026-08-25-1058-worker-raschet-diagrammy.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["диаграмма","coderules","deploy","deployagent","deployagenttest","releaseagent","releaseagenttest","releasebundle","releasebundletest","releaseproductionadapter","releaseproductionadaptertest","202608251058workerraschetdiagrammy"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"deploy"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"deploy"},{"source":"plans/2026-05-05-1204-linear-orchestrator.md","token":"deploy"},{"source":"plans/2026-05-27-1153-openai-codex-rules-audit.md","token":"deploy"},{"source":"plans/2026-07-23-1633-connect-time-doctor-api.md","token":"deploy"}]}}
+
+### QA_CHECKPOINT — 2026-08-25 16:58:38
+- status: PASS
+- head_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- qa_last_pass_at: 2026-08-25 16:58:38
+
+### PREVIEW_READY — 2026-08-25 16:58:39
+- source: qa_cycle
+- status: RUNNING
+- pid: 73032
+- frontend_url: http://127.0.0.1:3467/gant
+- backend_url: http://127.0.0.1:4467/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-104021-7604-diagramma-bag-dev-all.log
+- prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+
+### QA_ATTEMPT #2 — 2026-08-25 17:39:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-08-25 17:39:33
+- status: PASS
+- head_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- qa_last_pass_at: 2026-08-25 17:39:33
+
+### PREVIEW_READY — 2026-08-25 17:39:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 73032
+- frontend_url: http://127.0.0.1:3467/gant
+- backend_url: http://127.0.0.1:4467/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-104021-7604-diagramma-bag-dev-all.log
+- prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+
+### QA_ATTEMPT #3 — 2026-08-25 17:51:25
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_ATTEMPT #4 — 2026-08-25 17:52:59
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: e74f3e17d893fa23
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### TRIZ_TRIGGER — 2026-08-25 17:53:57
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: plans/2026-08-25-1058-worker-raschet-diagrammy.md
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["диаграмма","202608251058workerraschetdiagrammy"],"matches":[{"source":"plans/2026-08-25-1058-worker-raschet-diagrammy.md","token":"диаграмма"}]}}
+
+### QA_ATTEMPT #5 — 2026-08-25 17:53:57
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 35674f186bf380ba
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #6 — 2026-08-25 17:55:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 17:55:09
+- qa_status: PASS
+- commit_sha: 34cd8cb8c12a0d566e9201beede60042ad39e006
+- commit_message: Ver. 6.82 docs: update task documentation and logs | билд прошел
+- changed_files: plans/2026-08-25-1058-worker-raschet-diagrammy.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 17:55:34
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-104021-7604-diagramma-bag
+- merge_commit_sha: 6dad4c0baf5dd3ed82994a9ec818f525841d47f9
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-104021-7604 -->
 
 ## Task 20260825-105223-16e5 — баг дат
@@ -37816,6 +37931,21 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-08-25 17:46:54
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-25 17:54:47
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/assignments/assignmentFactSafety.test.ts, src/lib/assignments/assignmentFactSafety.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-08-25-1629-time-doctor-assignee-replacement.md, src/app/design-review/time-doctor-assignee-replacement/, src/lib/design-review/timeDoctorAssigneeReplacementReview.test.ts, src/lib/design-review/timeDoctorAssigneeReplacementReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","pagebudgetuitest","assignments","assignmentfactsafetytest","assignmentfactsafety","import","timedoctorimportplannertest","timedoctorimportplanner","periodplanning","applyperiodplan","calculateperiodplanpreviewtest","prsmokespec","202608251629timedoctorassigneereplacement","designreview","timedoctorassigneereplacement","timedoctorassigneereplacementreviewtest","timedoctorassigneereplacementreview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"assignments"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"assignments"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"}]}}
+
 <!-- /TASK:20260825-160633-3d36 -->
 
 ## Task 20260825-165159-7f8d — Убрать owner-token паузу из DEPLOY.md
@@ -37875,4 +38005,41 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-25 16:54:58
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ee43183cb62c486872a19a5bea0c81e36aaddbcd
+- autocommit_applied: true
+- autocommit_sha: ee43183cb62c486872a19a5bea0c81e36aaddbcd
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-165159-7f8d -->
+
+## Task 20260825-165928-c977 — Безопасное принятие существующего task-коммита
+<!-- TASK:20260825-165928-c977 -->
+- Task ID: `20260825-165928-c977`
+- Title: Безопасное принятие существующего task-коммита
+- Branch: `codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-165928-c977/gantt-bb-bezopasnoe-prinyatie-suschestvuyuschego-task-kom`
+- Created At: 2026-08-25 16:59:29
+- Base Ref: `origin/main`
+- Start SHA: `ee43183cb62c486872a19a5bea0c81e36aaddbcd`
+
+### START — 2026-08-25 16:59:29
+- task_id: 20260825-165928-c977
+- title: Безопасное принятие существующего task-коммита
+- branch: codex/20260825-165928-c977-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-165928-c977/gantt-bb-bezopasnoe-prinyatie-suschestvuyuschego-task-kom
+- base_ref: origin/main
+- start_sha: ee43183cb62c486872a19a5bea0c81e36aaddbcd
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Безопасное принятие существующего task-коммита Задача пользователя: Добавить в canonical conveyor безопасн...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260825-165928-c977 -->
