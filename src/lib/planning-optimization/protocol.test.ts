@@ -107,6 +107,7 @@ describe("planning optimization protocol", () => {
     });
     expect(result.selectedByMode).toEqual({ duration: "fast", budget: "cheap", balance: "cheap" });
     expect(result.receipt.frontierIds).toEqual(["baseline", "cheap", "fast"]);
+    expect(result.receipt.checkpoint).not.toHaveProperty("problemInput");
   });
 
   it("resumes the same candidate without resetting its continuation or run counters", () => {
