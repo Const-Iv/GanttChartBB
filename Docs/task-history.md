@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-08-18 21:40:59
+- Created At: 2026-08-25 08:26:29
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1760,6 +1760,13 @@
 ### DB_PROD_MIGRATE — 2026-08-18 21:40:59
 - label: first-production-rollback-rollout-fix
 - backup_path: /data/backups/first-production-rollback-rollout-fix-2026-08-18T18-39-12-006Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-08-25 08:26:29
+- label: local-ba76150fb8b5
+- backup_path: /data/backups/local-ba76150fb8b5-2026-08-25T05-25-59-090Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -36487,6 +36494,24 @@
 - reason: -
 - resume_command: -
 
+### QA_ATTEMPT #4 — 2026-08-25 10:56:58
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #5 — 2026-08-25 10:58:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -37066,6 +37091,49 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-08-24 19:21:04
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 08921a505899ccac5b0fb578fde719fd8290370b
+- successor_commit: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- task_patch_id: 4968cda2b0c6307d455705570aebdae446878e1b
+- ancestry_digest: b90e916af1388e2fea41b9f50b639a2387735232e89136e8c20a26dfd60818eb
+- proof_sha256: 4f2dc15fb63a28cac2368763f7a57c7f215452999b1d78b5f4a58958a85e06b8
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-155744-0598/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 19:21:04
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-155744-0598/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: e0d017fe4a0387960ddf794fd073994debde3a531add6f120e5ff4f3b3b9b518
+
+### CLEANUP — 2026-08-24 19:21:09
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 19:21:09
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 08921a505899ccac5b0fb578fde719fd8290370b
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 19:21:12
+- status: passed
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: e0d017fe4a0387960ddf794fd073994debde3a531add6f120e5ff4f3b3b9b518
+
 <!-- /TASK:20260824-155744-0598 -->
 
 ## Task 20260824-162323-25f1 — Исправить зависание period replans contract teardown
@@ -37133,6 +37201,49 @@
 - autocommit_sha: 9a95dd1f9ceddccd0d04c78437c9e196961277b1
 - reason: -
 - resume_command: -
+
+### MAIN_EQUIVALENCE — 2026-08-24 19:31:08
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: 100f69d98c9a327121f38087447c0353e0bdcf8f
+- successor_commit: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- task_patch_id: 966309d9331a95239a8486c7dddf43da39cac1f5
+- ancestry_digest: 8b91916292a5363bb24cb05167fe8d7b0a23854d5085b1b5b00efd72d9d8b2bf
+- proof_sha256: b1d5a6ff84ad65f35ede105f2717ac07a0f4e4e319ecd0e52429d77d8f7bbf67
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-162323-25f1/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 19:31:08
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-162323-25f1/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 6b5248500a4f06f8f7e215e467c86672a9f5f04ebac276c0302d61599f76ae00
+
+### CLEANUP — 2026-08-24 19:31:12
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 19:31:12
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 100f69d98c9a327121f38087447c0353e0bdcf8f
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 19:31:15
+- status: passed
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 6b5248500a4f06f8f7e215e467c86672a9f5f04ebac276c0302d61599f76ae00
 
 <!-- /TASK:20260824-162323-25f1 -->
 
@@ -37207,6 +37318,49 @@
 - reason: -
 - resume_command: -
 
+### MAIN_EQUIVALENCE — 2026-08-24 19:40:38
+- mode: explicit_successor_ancestry_and_acceptance
+- task_commit: ce10b29682a7c2a8b182dca65f860d2cb71f46f2
+- successor_commit: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- task_patch_id: bc0406831c54f3ec952406858b06eb40bac70e7b
+- ancestry_digest: a167d06fc17df32f8b0b6d2cd2fda7bce20846cebf3d929a7d121bb2e630d8ef
+- proof_sha256: 1b96e8e79b8793854d773a050adbe703d45d2d500962da00af70abac6868add6
+- previous_proof_sha256: -
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-162811-e605/successor-cleanup-local-only-inventory.json
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 19:40:38
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-162811-e605/successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: d820f7fbbabe9416d8b19759d150af38c1a5bc80dea67dcd18f6b3c9062ffc76
+
+### CLEANUP — 2026-08-24 19:40:41
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 19:40:41
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: ce10b29682a7c2a8b182dca65f860d2cb71f46f2
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 19:40:44
+- status: passed
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: d820f7fbbabe9416d8b19759d150af38c1a5bc80dea67dcd18f6b3c9062ffc76
+
 <!-- /TASK:20260824-162811-e605 -->
 
 ## Task 20260824-182848-4515 — Исправить tracked Playwright screenshot residue
@@ -37271,4 +37425,250 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-24 19:11:30
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- autocommit_applied: true
+- autocommit_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-24 19:41:12
+- status: passed
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- local_only_fingerprint: a4852bbc93f099079ddf57d16dab727c24060a00a485ec7046c1831d89c55a79
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-24 19:41:12
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260824-182848-4515/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: a4852bbc93f099079ddf57d16dab727c24060a00a485ec7046c1831d89c55a79
+
+### CLEANUP — 2026-08-24 19:41:15
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-24 19:41:15
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: a5fec379e086f51c727181c9f032e207698eb639
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-24 19:41:17
+- status: passed
+- main_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- local_only_fingerprint: a4852bbc93f099079ddf57d16dab727c24060a00a485ec7046c1831d89c55a79
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260824-182848-4515 -->
+
+## Task 20260825-083459-f5bc — Автономный локальный деплой без token-паузы
+<!-- TASK:20260825-083459-f5bc -->
+- Task ID: `20260825-083459-f5bc`
+- Title: Автономный локальный деплой без token-паузы
+- Branch: `codex/20260825-083459-f5bc-avtonomnyy-lokalnyy-deploy-bez-token-pauzy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-083459-f5bc/gantt-bb-avtonomnyy-lokalnyy-deploy-bez-token-pauzy`
+- Created At: 2026-08-25 08:34:59
+- Base Ref: `origin/main`
+- Start SHA: `ba76150fb8b54dcc4a0d628ea9889123d7b57e60`
+
+### START — 2026-08-25 08:34:59
+- task_id: 20260825-083459-f5bc
+- title: Автономный локальный деплой без token-паузы
+- branch: codex/20260825-083459-f5bc-avtonomnyy-lokalnyy-deploy-bez-token-pauzy
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-083459-f5bc/gantt-bb-avtonomnyy-lokalnyy-deploy-bez-token-pauzy
+- base_ref: origin/main
+- start_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Автономный локальный деплой без token-паузы Задача пользователя: Обновить project-local gantt-local-deploy...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260825-083459-f5bc -->
+
+## Task 20260825-104021-7604 — диаграмма баг
+<!-- TASK:20260825-104021-7604 -->
+- Task ID: `20260825-104021-7604`
+- Title: диаграмма баг
+- Branch: `codex/20260825-104021-7604-diagramma-bag`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-104021-7604/gantt-bb-diagramma-bag`
+- Created At: 2026-08-25 10:40:22
+- Base Ref: `origin/main`
+- Start SHA: `ba76150fb8b54dcc4a0d628ea9889123d7b57e60`
+
+### START — 2026-08-25 10:40:22
+- task_id: 20260825-104021-7604
+- title: диаграмма баг
+- branch: codex/20260825-104021-7604-diagramma-bag
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-104021-7604/gantt-bb-diagramma-bag
+- base_ref: origin/main
+- start_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) диаграмма баг
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260825-104021-7604 -->
+
+## Task 20260825-105223-16e5 — баг дат
+<!-- TASK:20260825-105223-16e5 -->
+- Task ID: `20260825-105223-16e5`
+- Title: баг дат
+- Branch: `codex/20260825-105223-16e5-bag-dat`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-105223-16e5/gantt-bb-bag-dat`
+- Created At: 2026-08-25 10:52:24
+- Base Ref: `origin/main`
+- Start SHA: `ba76150fb8b54dcc4a0d628ea9889123d7b57e60`
+
+### START — 2026-08-25 10:52:24
+- task_id: 20260825-105223-16e5
+- title: баг дат
+- branch: codex/20260825-105223-16e5-bag-dat
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-105223-16e5/gantt-bb-bag-dat
+- base_ref: origin/main
+- start_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) баг дат
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260825-105223-16e5 -->
+
+## Task 20260825-110730-2357 — Оптимизировать checkpoint оптимизатора
+<!-- TASK:20260825-110730-2357 -->
+- Task ID: `20260825-110730-2357`
+- Title: Оптимизировать checkpoint оптимизатора
+- Branch: `codex/20260825-110730-2357-optimizirovat-checkpoint-optimizatora`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-110730-2357/gantt-bb-optimizirovat-checkpoint-optimizatora`
+- Created At: 2026-08-25 11:07:31
+- Base Ref: `origin/main`
+- Start SHA: `ba76150fb8b54dcc4a0d628ea9889123d7b57e60`
+
+### START — 2026-08-25 11:07:31
+- task_id: 20260825-110730-2357
+- title: Оптимизировать checkpoint оптимизатора
+- branch: codex/20260825-110730-2357-optimizirovat-checkpoint-optimizatora
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-110730-2357/gantt-bb-optimizirovat-checkpoint-optimizatora
+- base_ref: origin/main
+- start_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Оптимизировать checkpoint оптимизатора Задача пользователя: Оптимизировать сохранение planning optimizer c...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-25 11:17:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-25 11:27:06
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/tests/contracts/planning-optimization-runs.test.mjs, src/lib/api.ts, src/lib/planning-optimization/api.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/types.ts, src/lib/planning-optimization/api.test.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["оптимизировать","checkpoint","оптимизатора","contracts","planningoptimizationrunstest","planningoptimization","protocoltest","protocol","types","apitest"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"оптимизировать"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_CHECKPOINT — 2026-08-25 11:27:06
+- status: PASS
+- head_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- qa_last_pass_at: 2026-08-25 11:27:06
+
+### PREVIEW_READY — 2026-08-25 11:27:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 53596
+- frontend_url: http://127.0.0.1:3445/gant
+- backend_url: http://127.0.0.1:4445/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-110730-2357-optimizirovat-checkpoint-optimizatora-dev-all.log
+- prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+
+### TRIZ_APPLIED — 2026-08-25 16:07:59
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разрешено противоречие между полным безопасным resume и лимитом публичного ingress: логический checkpoint сохранён полностью, транспорт сжат gzip, неиспользуемый problemInput удалён, вложенная копия checkpoint исключена; single-writer, resume и Apply-контракты закреплены тестами.
+
+### QA_ATTEMPT #2 — 2026-08-25 16:08:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 16:08:57
+- qa_status: PASS
+- commit_sha: 9ccfc0808db3414d3a35a427c354817a081f5de3
+- commit_message: Ver. 6.77 feat: implement task scope changes | билд прошел
+- changed_files: backend/tests/contracts/planning-optimization-runs.test.mjs, src/lib/api.ts, src/lib/planning-optimization/api.test.ts, src/lib/planning-optimization/api.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 16:08:59
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-110730-2357-optimizirovat-checkpoint-optimizatora
+- merge_commit_sha: 7efc3d52411cb34fe75b8d10f8ec83c3b96cdaab
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260825-110730-2357 -->
+
+## Task 20260825-160633-3d36 — баг импорт имя
+<!-- TASK:20260825-160633-3d36 -->
+- Task ID: `20260825-160633-3d36`
+- Title: баг импорт имя
+- Branch: `codex/20260825-160633-3d36-bag-import-imya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260825-160633-3d36/gantt-bb-bag-import-imya`
+- Created At: 2026-08-25 16:06:33
+- Base Ref: `origin/main`
+- Start SHA: `ba76150fb8b54dcc4a0d628ea9889123d7b57e60`
+
+### START — 2026-08-25 16:06:33
+- task_id: 20260825-160633-3d36
+- title: баг импорт имя
+- branch: codex/20260825-160633-3d36-bag-import-imya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260825-160633-3d36/gantt-bb-bag-import-imya
+- base_ref: origin/main
+- start_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) баг импорт имя
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260825-160633-3d36 -->

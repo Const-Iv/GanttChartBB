@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 11:27:06 — TRIZ_TRIGGER
+- Task ID: 20260825-110730-2357
+- Branch: codex/20260825-110730-2357-optimizirovat-checkpoint-optimizatora
+- Title: Оптимизировать checkpoint оптимизатора
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["оптимизировать","checkpoint","оптимизатора","contracts","planningoptimizationrunstest","planningoptimization","protocoltest","protocol","types","apitest"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"оптимизировать"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+## 2026-08-25 16:07:59 — TRIZ_APPLIED
+- Task ID: 20260825-110730-2357
+- Branch: codex/20260825-110730-2357-optimizirovat-checkpoint-optimizatora
+- Title: Оптимизировать checkpoint оптимизатора
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разрешено противоречие между полным безопасным resume и лимитом публичного ingress: логический checkpoint сохранён полностью, транспорт сжат gzip, неиспользуемый problemInput удалён, вложенная копия checkpoint исключена; single-writer, resume и Apply-контракты закреплены тестами.
+- Details: {"applied_at":"2026-08-25 16:07:59"}
+
 ## 2026-08-24 19:09:19 — TRIZ_APPLIED
 - Task ID: 20260824-182848-4515
 - Branch: codex/20260824-182848-4515-ispravit-tracked-playwright-screenshot-residue
