@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +8,8 @@ import path from "node:path";
 import {
   compareDirectTaskBlobs,
   proveComposedCleanMerge,
+  proveComposedSuccessorLineage,
+  proveHistoricalRecordedTaskMerge,
   resolveComposedProofArtifactPath,
   sha256Bytes,
   validateSealedComposedProof,
@@ -21,6 +24,43 @@ const commit = (root: string, message: string) => {
   return git(root, ["rev-parse", "HEAD"]);
 };
 
+const stableStringify = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right));
+    return `{${entries.map(([key, currentValue]) => `${JSON.stringify(key)}:${stableStringify(currentValue)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+};
+
+const runtimeEvent = (
+  state: Record<string, unknown>,
+  eventName: string,
+  fields: Record<string, unknown>,
+) => {
+  const eventTimestamp = "2026-08-25 12:00:00";
+  const eventId = createHash("sha1").update([
+    state.taskId,
+    eventName,
+    eventTimestamp,
+    stableStringify(fields),
+  ].join("|")).digest("hex");
+  return {
+    schemaVersion: 1,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName,
+    eventTimestamp,
+    fields,
+    eventId,
+  };
+};
+
 const fixture = ({ compose = true, secondTaskCommit = true } = {}) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-composed-proof-"));
   cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -31,7 +71,8 @@ const fixture = ({ compose = true, secondTaskCommit = true } = {}) => {
   fs.writeFileSync(path.join(root, "task.txt"), "base\n", "utf8");
   const startedSha = commit(root, "base");
 
-  git(root, ["switch", "-c", "task"]);
+  const branch = "codex/original-task";
+  git(root, ["switch", "-c", branch]);
   fs.writeFileSync(path.join(root, "shared.txt"), "one\ntwo\ntask-three\n", "utf8");
   fs.writeFileSync(path.join(root, "task.txt"), "task\n", "utf8");
   commit(root, "task change");
@@ -48,13 +89,17 @@ const fixture = ({ compose = true, secondTaskCommit = true } = {}) => {
     fs.writeFileSync(path.join(root, "main-only.txt"), "main\n", "utf8");
   }
   const preMergeMainSha = commit(root, "parallel main");
-  git(root, ["merge", "--no-ff", "task", "-m", "merge task"]);
+  git(root, ["merge", "--no-ff", branch, "-m", "merge task"]);
   const mergeCommitSha = git(root, ["rev-parse", "HEAD"]);
   fs.writeFileSync(path.join(root, "after.txt"), "unrelated\n", "utf8");
   const acceptedMainSha = commit(root, "published metadata");
   const state = {
     taskId: "task-proof",
-    branch: "task",
+    title: "Original task proof",
+    branch,
+    worktreePath: path.join(root, "original-task-worktree"),
+    createdAt: "2026-08-25 10:00:00",
+    baseRef: "origin/main",
     startedSha,
     commitSha: taskCommitSha,
     localMainMergeStatus: "done",
@@ -62,11 +107,41 @@ const fixture = ({ compose = true, secondTaskCommit = true } = {}) => {
     mainPublishStatus: "done",
     mainPublishCommitSha: acceptedMainSha,
   };
-  return { root, state, startedSha, taskCommitSha, preMergeMainSha, mergeCommitSha, acceptedMainSha };
+  const commonDir = path.join(root, ".git");
+  const statePath = path.join(
+    commonDir,
+    "codex-task-pipeline",
+    "tasks",
+    `${encodeURIComponent(branch)}.json`,
+  );
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+  const eventsPath = path.join(commonDir, "codex-task-pipeline", "history", "events.ndjson");
+  fs.mkdirSync(path.dirname(eventsPath), { recursive: true });
+  fs.writeFileSync(eventsPath, [
+    runtimeEvent(state, "COMMIT_PUSH", { commit_sha: taskCommitSha, qa_status: "PASS" }),
+    runtimeEvent(state, "MERGE_MAIN", { merge_commit_sha: mergeCommitSha, status: "SUCCESS" }),
+    runtimeEvent(state, "PUSH_MAIN", {
+      commit_sha: acceptedMainSha,
+      status: "SUCCESS",
+      qa_status: "PASS",
+    }),
+  ].map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8");
+  return {
+    root,
+    commonDir,
+    statePath,
+    state,
+    startedSha,
+    taskCommitSha,
+    preMergeMainSha,
+    mergeCommitSha,
+    acceptedMainSha,
+  };
 };
 
 const sealProof = (value: ReturnType<typeof fixture>) => {
-  const commonDir = path.join(value.root, ".git");
+  const commonDir = value.commonDir;
   const proof = proveComposedCleanMerge({
     repoRoot: value.root,
     state: value.state,
@@ -87,24 +162,109 @@ const sealProof = (value: ReturnType<typeof fixture>) => {
   const eventsPath = path.join(commonDir, "codex-task-pipeline", "history", "events.ndjson");
   fs.mkdirSync(path.dirname(eventsPath), { recursive: true });
   const events = [
-    {
-      taskId: value.state.taskId,
-      eventName: "COMPOSED_MERGE_PROOF",
-      fields: {
+    runtimeEvent(value.state, "COMPOSED_MERGE_PROOF", {
         merge_sha: proof.mergeCommitSha,
         main_sha: proof.currentMainSha,
         proof_digest: proof.proofDigest,
         artifact_sha256: artifactSha256,
-      },
-    },
-    {
-      taskId: value.state.taskId,
-      eventName: "MAIN_VERIFY",
-      fields: { status: "passed", mode: proof.proofMethod, main_sha: proof.currentMainSha },
-    },
+    }),
+    runtimeEvent(value.state, "MAIN_VERIFY", {
+      status: "passed",
+      mode: proof.proofMethod,
+      main_sha: proof.currentMainSha,
+    }),
   ];
-  fs.writeFileSync(eventsPath, `${events.map((event) => JSON.stringify(event)).join("\n")}\n`, "utf8");
+  fs.appendFileSync(eventsPath, `${events.map((event) => JSON.stringify(event)).join("\n")}\n`, "utf8");
   return { commonDir, proof, artifactPath };
+};
+
+const addManagedSuccessor = (
+  value: ReturnType<typeof fixture>,
+  { customTree = false, reversedParents = false, name = "one" } = {},
+) => {
+  const startedSha = git(value.root, ["rev-parse", "HEAD"]);
+  const successorBranch = `codex/successor-${name}`;
+  git(value.root, ["switch", "-c", successorBranch]);
+  fs.writeFileSync(path.join(value.root, "task.txt"), `accepted successor ${name}\n`, "utf8");
+  const successorCommitSha = commit(value.root, `successor task change ${name}`);
+  git(value.root, ["switch", "main"]);
+  fs.writeFileSync(path.join(value.root, `before-successor-${name}.txt`), `parallel main ${name}\n`, "utf8");
+  const successorPreMergeMainSha = commit(value.root, `main before successor ${name}`);
+  if (customTree) {
+    git(value.root, ["merge", "--no-ff", "--no-commit", successorBranch]);
+    fs.writeFileSync(path.join(value.root, "task.txt"), "custom merge result\n", "utf8");
+    git(value.root, ["add", "task.txt"]);
+    git(value.root, ["commit", "-m", "custom successor merge"]);
+  } else if (reversedParents) {
+    const generatedTree = git(value.root, [
+      "merge-tree",
+      "--write-tree",
+      successorPreMergeMainSha,
+      successorCommitSha,
+    ]).split("\n")[0];
+    const reversedMerge = git(value.root, [
+      "commit-tree",
+      generatedTree,
+      "-p",
+      successorCommitSha,
+      "-p",
+      successorPreMergeMainSha,
+      "-m",
+      "reversed successor merge",
+    ]);
+    git(value.root, ["reset", "--hard", reversedMerge]);
+  } else {
+    git(value.root, ["merge", "--no-ff", successorBranch, "-m", "merge successor"]);
+  }
+  const successorMergeSha = git(value.root, ["rev-parse", "HEAD"]);
+  fs.writeFileSync(path.join(value.root, `successor-published-${name}.txt`), `accepted ${name}\n`, "utf8");
+  const successorAcceptedMainSha = commit(value.root, `successor publication evidence ${name}`);
+
+  const successorState = {
+    taskId: `successor-proof-${name}`,
+    title: `Successor proof ${name}`,
+    branch: successorBranch,
+    worktreePath: path.join(value.root, `successor-worktree-${name}`),
+    createdAt: "2026-08-25 11:00:00",
+    baseRef: "origin/main",
+    startedSha,
+    commitSha: successorCommitSha,
+    localMainMergeStatus: "done",
+    localMainMergeCommitSha: successorMergeSha,
+    mainPublishStatus: "done",
+    mainPublishCommitSha: successorAcceptedMainSha,
+  };
+  const commonDir = value.commonDir;
+  const statePath = path.join(
+    commonDir,
+    "codex-task-pipeline",
+    "tasks",
+    `${encodeURIComponent(successorState.branch)}.json`,
+  );
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, `${JSON.stringify(successorState, null, 2)}\n`, "utf8");
+  const eventsPath = path.join(commonDir, "codex-task-pipeline", "history", "events.ndjson");
+  fs.appendFileSync(eventsPath, [
+    runtimeEvent(successorState, "COMMIT_PUSH", { commit_sha: successorCommitSha, qa_status: "PASS" }),
+    runtimeEvent(successorState, "MERGE_MAIN", {
+      merge_commit_sha: successorMergeSha,
+      status: "SUCCESS",
+    }),
+    runtimeEvent(successorState, "PUSH_MAIN", {
+      commit_sha: successorAcceptedMainSha,
+      status: "SUCCESS",
+      qa_status: "PASS",
+    }),
+  ].map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8");
+  return {
+    commonDir,
+    statePath,
+    successorState,
+    successorCommitSha,
+    successorPreMergeMainSha,
+    successorMergeSha,
+    successorAcceptedMainSha,
+  };
 };
 
 afterEach(() => {
@@ -237,5 +397,295 @@ describe("proveComposedCleanMerge", () => {
       state: value.state,
       currentMainCommitish: value.acceptedMainSha,
     })).toThrow(/runtime-history/);
+  });
+
+  it("proves a strict multi-commit historical recorded merge without a prior composed artifact", () => {
+    const value = fixture({ compose: false });
+    const proof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: value.acceptedMainSha,
+    });
+
+    expect(proof.status).toBe("historical_recorded_task_merge_verified");
+    expect(proof.taskRangeCommitShas).toHaveLength(2);
+    expect(proof.generatedTreeSha).toBe(proof.mergeTreeSha);
+    expect(proof.runtimeProvenance.publish.qaStatus).toBe("PASS");
+  });
+
+  it("rejects a historical recorded merge without exact PASS runtime provenance", () => {
+    const value = fixture({ compose: false });
+    fs.writeFileSync(
+      path.join(value.commonDir, "codex-task-pipeline", "history", "events.ndjson"),
+      "",
+      "utf8",
+    );
+    expect(() => proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: value.acceptedMainSha,
+    })).toThrow(/PASS commit\/merge\/publish runtime provenance/);
+  });
+
+  it("rejects hand-written minimal provenance that is not a canonical conveyor event", () => {
+    const value = fixture({ compose: false });
+    const eventsPath = path.join(value.commonDir, "codex-task-pipeline", "history", "events.ndjson");
+    fs.appendFileSync(eventsPath, `${JSON.stringify({
+      taskId: value.state.taskId,
+      eventName: "COMMIT_PUSH",
+      fields: { commit_sha: value.taskCommitSha, qa_status: "PASS" },
+    })}\n`, "utf8");
+    expect(() => proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: value.acceptedMainSha,
+    })).toThrow(/not a canonical conveyor record/);
+  });
+
+  it("accepts an ordered recorded successor merge after an unsealed historical task merge", () => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value);
+    fs.writeFileSync(path.join(value.root, "later-unrelated.txt"), "unrelated\n", "utf8");
+    const currentMainSha = commit(value.root, "later unrelated main");
+
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: currentMainSha,
+    });
+    const proof = proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: currentMainSha,
+    });
+
+    expect(proof.status).toBe("composed_successor_lineage_verified");
+    expect(proof.successors).toHaveLength(1);
+    expect(proof.successors[0].taskId).toBe(successor.successorState.taskId);
+    expect(proof.successors[0].changedOriginalPaths).toEqual(["task.txt"]);
+    expect(proof.currentMainSha).toBe(currentMainSha);
+  });
+
+  it("rejects an undeclared later mutation even when the final blob is restored", () => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value);
+    const acceptedBlob = fs.readFileSync(path.join(value.root, "task.txt"), "utf8");
+    fs.writeFileSync(path.join(value.root, "task.txt"), "undeclared mutation\n", "utf8");
+    commit(value.root, "undeclared mutation");
+    fs.writeFileSync(path.join(value.root, "task.txt"), acceptedBlob, "utf8");
+    const currentMainSha = commit(value.root, "restore accepted blob");
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: currentMainSha,
+    });
+
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: currentMainSha,
+    })).toThrow(/undeclared original task-path mutation/);
+  });
+
+  it("rejects a successor merge without matching managed runtime provenance", () => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value);
+    const eventsPath = path.join(successor.commonDir, "codex-task-pipeline", "history", "events.ndjson");
+    const retainedEvents = fs.readFileSync(eventsPath, "utf8")
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .filter((line) => JSON.parse(line).taskId !== successor.successorState.taskId);
+    fs.writeFileSync(eventsPath, `${retainedEvents.join("\n")}\n`, "utf8");
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    });
+
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    })).toThrow(/runtime provenance/);
+  });
+
+  it("proves two managed successor merges only in complete first-parent order", () => {
+    const value = fixture({ compose: false });
+    const first = addManagedSuccessor(value, { name: "first" });
+    const second = addManagedSuccessor(value, { name: "second" });
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: second.successorAcceptedMainSha,
+    });
+    const proof = proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [first.successorMergeSha, second.successorMergeSha],
+      currentMainCommitish: second.successorAcceptedMainSha,
+    });
+
+    expect(proof.successors.map((entry: { taskId: string }) => entry.taskId)).toEqual([
+      first.successorState.taskId,
+      second.successorState.taskId,
+    ]);
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [second.successorMergeSha, first.successorMergeSha],
+      currentMainCommitish: second.successorAcceptedMainSha,
+    })).toThrow(/first-parent order/);
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [second.successorMergeSha],
+      currentMainCommitish: second.successorAcceptedMainSha,
+    })).toThrow(/undeclared original task-path mutation/);
+  }, 15_000);
+
+  it("rejects drifted successor publication state and malformed registry records", () => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value);
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    });
+    const driftedState = {
+      ...successor.successorState,
+      mainPublishCommitSha: successor.successorMergeSha,
+    };
+    fs.writeFileSync(successor.statePath, `${JSON.stringify(driftedState, null, 2)}\n`, "utf8");
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    })).toThrow(/runtime provenance/);
+
+    fs.writeFileSync(successor.statePath, `${JSON.stringify(successor.successorState, null, 2)}\n`, "utf8");
+    const tasksDir = path.dirname(successor.statePath);
+    fs.writeFileSync(path.join(tasksDir, "malformed.json"), "{not-json", "utf8");
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    })).toThrow(/Unreadable managed task state/);
+  });
+
+  it("rejects non-canonical or colliding managed successor identity", () => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value);
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    });
+    const tasksDir = path.dirname(successor.statePath);
+    const collidingBranch = "codex/colliding-successor";
+    fs.writeFileSync(
+      path.join(tasksDir, `${encodeURIComponent(collidingBranch)}.json`),
+      `${JSON.stringify({
+        ...successor.successorState,
+        branch: collidingBranch,
+        localMainMergeCommitSha: value.mergeCommitSha,
+      }, null, 2)}\n`,
+      "utf8",
+    );
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    })).toThrow(/taskId.*not unique/i);
+  });
+
+  it("rejects symlink aliases of the same managed worktree, including a missing leaf", () => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value);
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    });
+    const aliasRoot = path.join(value.root, "worktree-alias-root");
+    fs.symlinkSync(value.root, aliasRoot, "dir");
+    const aliasBranch = "codex/symlink-alias-successor";
+    const tasksDir = path.dirname(successor.statePath);
+    fs.writeFileSync(
+      path.join(tasksDir, `${encodeURIComponent(aliasBranch)}.json`),
+      `${JSON.stringify({
+        ...successor.successorState,
+        taskId: "symlink-alias-successor",
+        branch: aliasBranch,
+        worktreePath: path.join(aliasRoot, path.basename(successor.successorState.worktreePath)),
+        localMainMergeCommitSha: "f".repeat(40),
+      }, null, 2)}\n`,
+      "utf8",
+    );
+
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    })).toThrow(/worktreePath.*not unique/i);
+  });
+
+  it.each([
+    [{ customTree: true }, /exact Git-generated merge tree/],
+    [{ reversedParents: true }, /undeclared original task-path mutation|pre-merge main first.*task tip second/],
+  ])("rejects an invalid managed successor merge %#", (options, expected) => {
+    const value = fixture({ compose: false });
+    const successor = addManagedSuccessor(value, options);
+    const rootProof = proveHistoricalRecordedTaskMerge({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    });
+
+    expect(() => proveComposedSuccessorLineage({
+      repoRoot: value.root,
+      commonDir: value.commonDir,
+      state: value.state,
+      rootProof,
+      successorMergeCommitishes: [successor.successorMergeSha],
+      currentMainCommitish: successor.successorAcceptedMainSha,
+    })).toThrow(expected);
   });
 });

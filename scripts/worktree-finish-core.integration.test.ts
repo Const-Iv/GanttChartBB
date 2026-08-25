@@ -23,6 +23,42 @@ import {
 
 const tempRoots: string[] = [];
 
+const stableStringify = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right));
+    return `{${entries.map(([key, currentValue]) => `${JSON.stringify(key)}:${stableStringify(currentValue)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+};
+
+const runtimeEvent = (
+  state: Record<string, unknown>,
+  eventName: string,
+  fields: Record<string, unknown>,
+) => {
+  const eventTimestamp = "2026-08-25 12:00:00";
+  return {
+    schemaVersion: 1,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName,
+    eventTimestamp,
+    fields,
+    eventId: crypto.createHash("sha1").update([
+      state.taskId,
+      eventName,
+      eventTimestamp,
+      stableStringify(fields),
+    ].join("|")).digest("hex"),
+  };
+};
+
 const runCommand = (cwd: string, command: string, args: string[]) => {
   const result = spawnSync(command, args, {
     cwd,
@@ -1049,4 +1085,387 @@ describe("worktree-finish-core main normalization integration", () => {
     expect(runCommand(localRepo, "git", ["rev-parse", "HEAD"])).toBe(publishedMainSha);
     expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(publishedMainSha);
   }, 15_000);
+
+  it("cleans an unsealed historical recorded task through explicitly declared managed successor merges", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-composed-successor-"));
+    tempRoots.push(sandboxRoot);
+    const bareRepo = path.join(sandboxRoot, "origin.git");
+    const localRepo = path.join(sandboxRoot, "local");
+    const taskWorktree = path.join(sandboxRoot, "original-task");
+    const successorWorktree = path.join(sandboxRoot, "successor-task");
+    const secondSuccessorWorktree = path.join(sandboxRoot, "second-successor-task");
+    const stubBin = path.join(sandboxRoot, "bin");
+    const branch = "codex/original-composed";
+    const successorBranch = "codex/managed-successor";
+    const secondSuccessorBranch = "codex/managed-successor-two";
+    const taskId = "original-composed";
+    const successorTaskId = "managed-successor";
+    const secondSuccessorTaskId = "managed-successor-two";
+    const postFailureMarker = path.join(sandboxRoot, "post-verification-failed-once");
+    const finishScript = path.resolve(process.cwd(), "scripts", "worktree-finish-core.mjs");
+
+    runCommand(sandboxRoot, "git", ["init", "--bare", bareRepo]);
+    runCommand(sandboxRoot, "git", ["clone", bareRepo, localRepo]);
+    runCommand(localRepo, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(localRepo, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(localRepo, "git", ["checkout", "-b", "main"]);
+    fs.mkdirSync(path.join(localRepo, ".memory-bank"), { recursive: true });
+    fs.writeFileSync(
+      path.join(localRepo, ".gitignore"),
+      "backend/data/\n_bmad-output/\n.agent-optimization/outputs/\nruntime/preserved-worktree-artifacts/\n",
+    );
+    fs.writeFileSync(
+      path.join(localRepo, ".memory-bank", "finish-profile.json"),
+      JSON.stringify({
+        version: 1,
+        localOnlyPaths: [{ path: "backend/data/gantt-bb.sqlite", required: true, exact: true }],
+        disposableLocalOnlyPaths: [],
+      }),
+    );
+    fs.writeFileSync(path.join(localRepo, "shared.txt"), "one\ntwo\nthree\n");
+    fs.writeFileSync(path.join(localRepo, "task.txt"), "base\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "base"]);
+    runCommand(localRepo, "git", ["push", "-u", "origin", "main"]);
+    const startedSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+
+    runCommand(localRepo, "git", ["worktree", "add", "-b", branch, taskWorktree, "main"]);
+    fs.writeFileSync(path.join(taskWorktree, "shared.txt"), "one\ntwo\ntask-three\n");
+    fs.writeFileSync(path.join(taskWorktree, "task.txt"), "task\n");
+    runCommand(taskWorktree, "git", ["commit", "-am", "original task"]);
+    fs.writeFileSync(path.join(taskWorktree, "task-two.txt"), "second\n");
+    runCommand(taskWorktree, "git", ["add", "."]);
+    runCommand(taskWorktree, "git", ["commit", "-m", "original follow-up"]);
+    const taskCommitSha = runCommand(taskWorktree, "git", ["rev-parse", "HEAD"]);
+    runCommand(taskWorktree, "git", ["push", "-u", "origin", branch]);
+    fs.mkdirSync(path.join(taskWorktree, "backend", "data"), { recursive: true });
+    fs.writeFileSync(path.join(taskWorktree, "backend", "data", "gantt-bb.sqlite"), "task-local-db");
+
+    fs.writeFileSync(path.join(localRepo, "main-only.txt"), "parallel main\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "parallel main"]);
+    runCommand(localRepo, "git", ["merge", "--no-ff", branch, "-m", "merge original task"]);
+    const rootMergeSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    fs.writeFileSync(path.join(localRepo, "root-published.txt"), "accepted\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "root publication evidence"]);
+    const rootAcceptedMainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    runCommand(localRepo, "git", ["push", "origin", "main"]);
+
+    const rawCommonDir = runCommand(localRepo, "git", ["rev-parse", "--git-common-dir"]);
+    const commonDir = path.isAbsolute(rawCommonDir) ? rawCommonDir : path.resolve(localRepo, rawCommonDir);
+    const statePath = path.join(commonDir, "codex-task-pipeline", "tasks", `${encodeURIComponent(branch)}.json`);
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    const originalState = {
+      taskId,
+      title: "Original composed task",
+      branch,
+      worktreePath: taskWorktree,
+      originRepoRoot: localRepo,
+      createdAt: "2026-08-25 10:00:00",
+      baseRef: "origin/main",
+      startedSha,
+      commitSha: taskCommitSha,
+      pushStatus: "ok",
+      qaAttempts: [],
+      qaFinalStatus: "pass",
+      localMainMergeStatus: "done",
+      localMainMergeCommitSha: rootMergeSha,
+      mainMergeStatus: "done",
+      mainPublishStatus: "done",
+      mainPublishCommitSha: rootAcceptedMainSha,
+      pendingCleanupDecision: true,
+      cleanupStatus: "pending",
+    };
+    fs.writeFileSync(statePath, JSON.stringify(originalState, null, 2));
+
+    const historyPath = path.join(commonDir, "codex-task-pipeline", "history", "events.ndjson");
+    fs.mkdirSync(path.dirname(historyPath), { recursive: true });
+    fs.writeFileSync(historyPath, [
+      runtimeEvent(originalState, "COMMIT_PUSH", { commit_sha: taskCommitSha, qa_status: "PASS" }),
+      runtimeEvent(originalState, "MERGE_MAIN", { merge_commit_sha: rootMergeSha, status: "SUCCESS" }),
+      runtimeEvent(originalState, "PUSH_MAIN", {
+        commit_sha: rootAcceptedMainSha,
+        status: "SUCCESS",
+        qa_status: "PASS",
+      }),
+    ].map((event) => JSON.stringify(event)).join("\n") + "\n");
+
+    fs.mkdirSync(stubBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(stubBin, "npm"),
+      `#!/bin/sh
+case "$*" in
+  *task:finish:verify:post*)
+    if [ ! -f "${postFailureMarker}" ]; then
+      touch "${postFailureMarker}"
+      echo '{"status":"failed","runtimeSourcePaths":["${localRepo}"],"blocked":["forced post failure"]}'
+      exit 1
+    fi
+    ;;
+esac
+echo '{"status":"passed","runtimeSourcePaths":["${localRepo}"],"blocked":[]}'
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    const finishEnv = { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ""}` };
+    runCommand(localRepo, "git", ["worktree", "add", "-b", successorBranch, successorWorktree, rootAcceptedMainSha]);
+    fs.writeFileSync(path.join(successorWorktree, "task.txt"), "accepted successor\n");
+    runCommand(successorWorktree, "git", ["commit", "-am", "managed successor"]);
+    const successorCommitSha = runCommand(successorWorktree, "git", ["rev-parse", "HEAD"]);
+    runCommand(successorWorktree, "git", ["push", "-u", "origin", successorBranch]);
+    fs.writeFileSync(path.join(localRepo, "before-successor.txt"), "parallel\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "main before successor"]);
+    runCommand(localRepo, "git", ["merge", "--no-ff", successorBranch, "-m", "merge successor"]);
+    const successorMergeSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    fs.writeFileSync(path.join(localRepo, "successor-published.txt"), "accepted\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "successor publication evidence"]);
+    const firstAcceptedMainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    runCommand(localRepo, "git", ["push", "origin", "main"]);
+
+    runCommand(localRepo, "git", [
+      "worktree",
+      "add",
+      "-b",
+      secondSuccessorBranch,
+      secondSuccessorWorktree,
+      firstAcceptedMainSha,
+    ]);
+    fs.writeFileSync(path.join(secondSuccessorWorktree, "task.txt"), "accepted second successor\n");
+    runCommand(secondSuccessorWorktree, "git", ["commit", "-am", "managed successor two"]);
+    const secondSuccessorCommitSha = runCommand(secondSuccessorWorktree, "git", ["rev-parse", "HEAD"]);
+    runCommand(secondSuccessorWorktree, "git", ["push", "-u", "origin", secondSuccessorBranch]);
+    fs.writeFileSync(path.join(localRepo, "before-successor-two.txt"), "parallel two\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "main before successor two"]);
+    runCommand(localRepo, "git", ["merge", "--no-ff", secondSuccessorBranch, "-m", "merge successor two"]);
+    const secondSuccessorMergeSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    fs.writeFileSync(path.join(localRepo, "successor-two-published.txt"), "accepted\n");
+    runCommand(localRepo, "git", ["add", "."]);
+    runCommand(localRepo, "git", ["commit", "-m", "successor two publication evidence"]);
+    const currentMainSha = runCommand(localRepo, "git", ["rev-parse", "HEAD"]);
+    runCommand(localRepo, "git", ["push", "origin", "main"]);
+
+    const successorStatePath = path.join(
+      commonDir,
+      "codex-task-pipeline",
+      "tasks",
+      `${encodeURIComponent(successorBranch)}.json`,
+    );
+    const successorState = {
+      taskId: successorTaskId,
+      title: "Managed successor",
+      branch: successorBranch,
+      worktreePath: successorWorktree,
+      createdAt: "2026-08-25 11:00:00",
+      baseRef: "origin/main",
+      startedSha: rootAcceptedMainSha,
+      commitSha: successorCommitSha,
+      localMainMergeStatus: "done",
+      localMainMergeCommitSha: successorMergeSha,
+      mainPublishStatus: "done",
+      mainPublishCommitSha: firstAcceptedMainSha,
+    };
+    fs.writeFileSync(successorStatePath, JSON.stringify(successorState, null, 2));
+    fs.appendFileSync(historyPath, [
+      runtimeEvent(successorState, "COMMIT_PUSH", { commit_sha: successorCommitSha, qa_status: "PASS" }),
+      runtimeEvent(successorState, "MERGE_MAIN", {
+        merge_commit_sha: successorMergeSha,
+        status: "SUCCESS",
+      }),
+      runtimeEvent(successorState, "PUSH_MAIN", {
+        commit_sha: firstAcceptedMainSha,
+        status: "SUCCESS",
+        qa_status: "PASS",
+      }),
+    ].map((event) => JSON.stringify(event)).join("\n") + "\n");
+
+    const secondSuccessorStatePath = path.join(
+      commonDir,
+      "codex-task-pipeline",
+      "tasks",
+      `${encodeURIComponent(secondSuccessorBranch)}.json`,
+    );
+    const secondSuccessorState = {
+      taskId: secondSuccessorTaskId,
+      title: "Managed successor two",
+      branch: secondSuccessorBranch,
+      worktreePath: secondSuccessorWorktree,
+      createdAt: "2026-08-25 12:00:00",
+      baseRef: "origin/main",
+      startedSha: firstAcceptedMainSha,
+      commitSha: secondSuccessorCommitSha,
+      localMainMergeStatus: "done",
+      localMainMergeCommitSha: secondSuccessorMergeSha,
+      mainPublishStatus: "done",
+      mainPublishCommitSha: currentMainSha,
+    };
+    fs.writeFileSync(secondSuccessorStatePath, JSON.stringify(secondSuccessorState, null, 2));
+    fs.appendFileSync(historyPath, [
+      runtimeEvent(secondSuccessorState, "COMMIT_PUSH", {
+        commit_sha: secondSuccessorCommitSha,
+        qa_status: "PASS",
+      }),
+      runtimeEvent(secondSuccessorState, "MERGE_MAIN", {
+        merge_commit_sha: secondSuccessorMergeSha,
+        status: "SUCCESS",
+      }),
+      runtimeEvent(secondSuccessorState, "PUSH_MAIN", {
+        commit_sha: currentMainSha,
+        status: "SUCCESS",
+        qa_status: "PASS",
+      }),
+    ].map((event) => JSON.stringify(event)).join("\n") + "\n");
+
+    const cleanupArgs = [
+      finishScript,
+      "--cleanup-only",
+      "--task-id",
+      taskId,
+      "--composed-successor",
+      successorMergeSha,
+      "--composed-successor",
+      secondSuccessorMergeSha,
+      "--cleanup",
+      "1",
+    ];
+    const incompleteCleanup = spawnSync(process.execPath, cleanupArgs.slice(0, -4).concat(["--cleanup", "1"]), {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(incompleteCleanup.status).not.toBe(0);
+
+    const reversedCleanupArgs = [
+      finishScript,
+      "--cleanup-only",
+      "--task-id",
+      taskId,
+      "--composed-successor",
+      secondSuccessorMergeSha,
+      "--composed-successor",
+      successorMergeSha,
+      "--cleanup",
+      "1",
+    ];
+    const reversedCleanup = spawnSync(process.execPath, reversedCleanupArgs, {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(reversedCleanup.status).not.toBe(0);
+
+    const firstCleanup = spawnSync(process.execPath, cleanupArgs, {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(firstCleanup.status).not.toBe(0);
+    const failedState = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(failedState.cleanupStatus).toBe("failed");
+    expect(failedState.postCleanupVerificationStatus).toBe("failed");
+    expect(fs.existsSync(taskWorktree)).toBe(false);
+
+    const switchedModeRetry = spawnSync(process.execPath, [
+      finishScript,
+      "--cleanup-only",
+      "--task-id",
+      taskId,
+      "--successor-commit",
+      currentMainSha,
+      "--cleanup",
+      "1",
+    ], {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(switchedModeRetry.status).not.toBe(0);
+    expect(switchedModeRetry.stderr).toMatch(/exact sealed recovery mode/);
+
+    fs.writeFileSync(statePath, JSON.stringify({
+      ...failedState,
+      composedSuccessorLineageProofDigest: "f".repeat(64),
+    }, null, 2));
+    const driftedStateRetry = spawnSync(process.execPath, cleanupArgs, {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(driftedStateRetry.status).not.toBe(0);
+    expect(driftedStateRetry.stderr).toMatch(/state drifted|seal changed/);
+    fs.writeFileSync(statePath, JSON.stringify(failedState, null, 2));
+
+    const sealedHistory = fs.readFileSync(historyPath, "utf8");
+    const withoutLineageEvent = sealedHistory
+      .split(/\r?\n/)
+      .filter((line) => !line.includes('"eventName":"COMPOSED_SUCCESSOR_LINEAGE"'))
+      .join("\n");
+    fs.writeFileSync(historyPath, `${withoutLineageEvent}\n`);
+    const missingHistoryRetry = spawnSync(process.execPath, cleanupArgs, {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(missingHistoryRetry.status).not.toBe(0);
+    expect(missingHistoryRetry.stderr).toMatch(/sealed runtime-history event/);
+    fs.writeFileSync(historyPath, sealedHistory);
+
+    runCommand(localRepo, "git", ["worktree", "add", "-b", branch, taskWorktree, taskCommitSha]);
+    fs.mkdirSync(path.join(taskWorktree, "backend", "data"), { recursive: true });
+    fs.writeFileSync(path.join(taskWorktree, "backend", "data", "gantt-bb.sqlite"), "task-local-db");
+    fs.writeFileSync(statePath, JSON.stringify({
+      ...failedState,
+      cleanupStatus: "removal_in_progress",
+      cleanupRemovalStatus: "in_progress",
+      postCleanupVerificationStatus: null,
+      pendingCleanupDecision: false,
+    }, null, 2));
+
+    const cleanupRetry = spawnSync(process.execPath, cleanupArgs, {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(cleanupRetry.status, cleanupRetry.stderr).toBe(0);
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.cleanupStatus).toBe("passed");
+    expect(state.cleanupRemovalRecoveredAt).toBeTruthy();
+    expect(state.composedSuccessorLineageStatus).toBe("passed");
+    expect(state.composedSuccessorMergeShas).toEqual([successorMergeSha, secondSuccessorMergeSha]);
+    expect(fs.existsSync(state.composedSuccessorLineageProofPath)).toBe(true);
+    expect(fs.existsSync(taskWorktree)).toBe(false);
+    expect(spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: localRepo }).status)
+      .not.toBe(0);
+    expect(runCommand(bareRepo, "git", ["rev-parse", `refs/heads/${branch}`])).toBe(taskCommitSha);
+    expect(runCommand(localRepo, "git", ["rev-parse", "HEAD"])).toBe(currentMainSha);
+    expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(currentMainSha);
+
+    fs.writeFileSync(statePath, JSON.stringify({
+      ...state,
+      cleanupStatus: "finalizing",
+      cleanupRemovalStatus: "passed",
+      postCleanupVerificationStatus: "finalizing",
+      pendingCleanupDecision: false,
+    }, null, 2));
+    const finalizingRetry = spawnSync(process.execPath, cleanupArgs, {
+      cwd: localRepo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: finishEnv,
+    });
+    expect(finalizingRetry.status, finalizingRetry.stderr).toBe(0);
+    expect(JSON.parse(fs.readFileSync(statePath, "utf8")).cleanupStatus).toBe("passed");
+  }, 30_000);
 });
