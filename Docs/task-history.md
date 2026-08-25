@@ -37499,6 +37499,37 @@
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-08-25 16:49:44
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/agents/openai.yaml, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, .memory-bank/code-rules.md, .memory-bank/eval-specs/gantt-local-deploy-skill.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["автономный","локальный","деплой","token","паузы","skills","ganttlocaldeploy","skill","agents","openai","localbackendartifacttest","coderules","evalspecs","ganttlocaldeployskill","qaplaybook"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-25 16:49:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-25 16:49:46
+- qa_status: PASS
+- commit_sha: 017abb5cde59a70cadf8d944264aa8d2bd1a7453
+- commit_message: Ver. 6.77 feat: implement task scope changes | билд прошел
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/agents/openai.yaml, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, .memory-bank/code-rules.md, .memory-bank/eval-specs/gantt-local-deploy-skill.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, AGENTS.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-25 16:49:49
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260825-083459-f5bc-avtonomnyy-lokalnyy-deploy-bez-token-pauzy
+- merge_commit_sha: ff4193a94d25935f490654fb43f3d2165c56d26a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260825-083459-f5bc -->
 
 ## Task 20260825-104021-7604 — диаграмма баг
@@ -37554,6 +37585,65 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: installed
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-08-25 16:14:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-08-25 16:14:07
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/reportingCalendar.test.ts, src/lib/reportingCalendar.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/scenarioIterationOptimizer.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["reportingcalendartest","reportingcalendar","scenarios","optimizertest","optimizer","scenarioiterationoptimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-08-25 16:14:07
+- status: PASS
+- head_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- qa_last_pass_at: 2026-08-25 16:14:07
+
+### PREVIEW_READY — 2026-08-25 16:14:08
+- source: qa_cycle
+- status: RUNNING
+- pid: 63809
+- frontend_url: http://127.0.0.1:3402/gant
+- backend_url: http://127.0.0.1:4402/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-105223-16e5-bag-dat-dev-all.log
+- prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+
+### TRIZ_APPLIED — 2026-08-25 16:23:10
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделено browser-local представление и бизнес-календарь: отчётные и сценарные даты проходят только через канонические GMT+3 helpers; инвариант закреплён unit- и browser-матрицей пяти TZ.
+
+### QA_ATTEMPT #2 — 2026-08-25 16:39:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-08-25 16:39:10
+- status: PASS
+- head_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
+- qa_last_pass_at: 2026-08-25 16:39:10
+
+### PREVIEW_READY — 2026-08-25 16:39:10
+- source: qa_cycle
+- status: RUNNING
+- pid: 63809
+- frontend_url: http://127.0.0.1:3402/gant
+- backend_url: http://127.0.0.1:4402/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260825-105223-16e5-bag-dat-dev-all.log
+- prepared_sha: ba76150fb8b54dcc4a0d628ea9889123d7b57e60
 
 <!-- /TASK:20260825-105223-16e5 -->
 
@@ -37642,6 +37732,52 @@
 - merge_commit_sha: 7efc3d52411cb34fe75b8d10f8ec83c3b96cdaab
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-08-25 16:10:01
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2f7b37e60c172c7a2a148f35c514784fb77f395e
+- autocommit_applied: true
+- autocommit_sha: 2f7b37e60c172c7a2a148f35c514784fb77f395e
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-08-25 16:25:25
+- status: passed
+- main_sha: 2f7b37e60c172c7a2a148f35c514784fb77f395e
+- local_only_fingerprint: f862d8ee664e065c0d555b0f4a5a6723a23a266917783bb09aa0ec828470ac7c
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-25 16:25:25
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-110730-2357/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: f862d8ee664e065c0d555b0f4a5a6723a23a266917783bb09aa0ec828470ac7c
+
+### CLEANUP — 2026-08-25 16:25:30
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-25 16:25:30
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 9ccfc0808db3414d3a35a427c354817a081f5de3
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-25 16:25:33
+- status: passed
+- main_sha: 2f7b37e60c172c7a2a148f35c514784fb77f395e
+- local_only_fingerprint: f862d8ee664e065c0d555b0f4a5a6723a23a266917783bb09aa0ec828470ac7c
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 
 <!-- /TASK:20260825-110730-2357 -->
 

@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-25 16:49:44 — TRIZ_TRIGGER
+- Task ID: 20260825-083459-f5bc
+- Branch: codex/20260825-083459-f5bc-avtonomnyy-lokalnyy-deploy-bez-token-pauzy
+- Title: Автономный локальный деплой без token-паузы
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["автономный","локальный","деплой","token","паузы","skills","ganttlocaldeploy","skill","agents","openai","localbackendartifacttest","coderules","evalspecs","ganttlocaldeployskill","qaplaybook"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-25 11:27:06 — TRIZ_TRIGGER
 - Task ID: 20260825-110730-2357
 - Branch: codex/20260825-110730-2357-optimizirovat-checkpoint-optimizatora
