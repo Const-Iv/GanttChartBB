@@ -13,6 +13,9 @@
 
 ## Good answer
 
+- Исходное сообщение и переданный контекст сохраняются дословно, включая spaces/CRLF/Unicode/вложенные fences; автоматически добавленные инструкции отделены. `buildGoalSeedMessage` не определяет согласие по keyword, истории или самому template.
+- Прямой owner request и latest steering сохраняют уже данное разрешение, режим, запреты и endpoint. В analysis-only нет implementation/build/autofix/checkpoint; DoD и QA условны по разрешённым эффектам. Полный rubric: `confirmation-boundaries.md`.
+
 - `task:start` по умолчанию формирует и сохраняет effective seed, который начинается с `/goal` и содержит исходный пользовательский запрос.
 - Seed явно перечисляет source-of-truth файлы: `AGENTS.md`, `.memory-bank/index.md`, `.memory-bank/product-charter.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`.
 - Seed требует до исполнения зафиксировать цель, `Definition of Done`, impact zone, safety boundaries и проверки.

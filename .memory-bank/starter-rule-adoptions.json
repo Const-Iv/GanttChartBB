@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-08-03T16:50:00+03:00",
+  "updatedAt": "2026-08-30",
   "signals": {
     "activeRules": "project_local",
     "reusableSkills": "source_present",
@@ -15,14 +15,48 @@
     },
     {
       "id": "starter.agent.blocker-analysis-before-owner-question",
-      "status": "applied_exact",
-      "evidence": [".memory-bank/code-rules.md"]
+      "status": "applied_adapted",
+      "note": "Current source amendment сохранён дословно; GanttBB продолжает безопасное project-owned восстановление в разрешённой задаче с собственными operator/QA gates.",
+      "evidence": [
+        ".memory-bank/code-rules.md#- `starter.agent.blocker-analysis-before-owner-question`: ",
+        ".memory-bank/code-rules.md",
+        "plans/2026-08-30-1515-confirmation-boundaries.md",
+        "scripts/confirmation-boundaries.test.ts",
+        ".memory-bank/eval-specs/confirmation-boundaries.md"
+      ],
+      "sourceAmendments": [
+        {
+          "taskId": "20260830-150849-b455",
+          "plan": "plans/2026-08-30-1515-confirmation-boundaries.md",
+          "approvedAt": "2026-08-30",
+          "sourceHead": "451391e5c6b992b4d5d895452fcc8102847cbd03",
+          "sourceTextSha256": "a2ae99489a01acf62c32e05b85fd7219a1d618445fbd7543440f4e561bd8faa0",
+          "note": "Прямой запрос владельца на перенос четырёх правил; ручная project-local amendment с сохранением GanttBB operator/lifecycle contracts."
+        }
+      ]
     },
     {
       "id": "starter.agent.default-goal-loop",
       "status": "applied_adapted",
-      "evidence": ["AGENTS.md#goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check"],
-      "note": "Project goal loop expresses the same verified-until-done behavior with GanttBB-specific stop conditions."
+      "evidence": [
+        ".memory-bank/code-rules.md#- `starter.agent.default-goal-loop`: ",
+        "AGENTS.md#goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check",
+        ".memory-bank/code-rules.md",
+        "plans/2026-08-30-1515-confirmation-boundaries.md",
+        "scripts/confirmation-boundaries.test.ts",
+        ".memory-bank/eval-specs/confirmation-boundaries.md"
+      ],
+      "note": "Project goal loop expresses the same verified-until-done behavior with GanttBB-specific stop conditions.",
+      "sourceAmendments": [
+        {
+          "taskId": "20260830-150849-b455",
+          "plan": "plans/2026-08-30-1515-confirmation-boundaries.md",
+          "approvedAt": "2026-08-30",
+          "sourceHead": "451391e5c6b992b4d5d895452fcc8102847cbd03",
+          "sourceTextSha256": "2ff4af98167973efda521ffe1faa1d0949d71b7d3afdcf3c87edb7034a3db672",
+          "note": "Прямой запрос владельца на перенос четырёх правил; ручная project-local amendment с сохранением GanttBB operator/lifecycle contracts."
+        }
+      ]
     },
     {
       "id": "starter.skills.repeated-workflow-skill-proposal",
@@ -114,6 +148,51 @@
       "status": "applied_adapted",
       "evidence": ["scripts/time-doctor-companion-activation.mjs#disabled_unverified", "scripts/time-doctor-companion-activation.test.ts#marks capability active only after canary and authoritative read-back", "scripts/time-doctor-companion-install.mjs#transaction.activate", "scripts/deploy-agent.test.ts#timedoctor"],
       "note": "Time Doctor companion is isolated from primary deploy and uses an explicit preview/confirmation transaction with disabled_unverified default, canary, launchctl read-back and rollback."
+    },
+    {
+      "id": "starter.conveyor.goal-seed-handoff",
+      "status": "applied_adapted",
+      "note": "Current source amendment применён к existing GanttBB buildGoalSeedMessage и CLI; native open-only/handoff/read-back behavior сохранён.",
+      "evidence": [
+        ".memory-bank/code-rules.md#- `starter.conveyor.goal-seed-handoff`: ",
+        ".memory-bank/code-rules.md",
+        "plans/2026-08-30-1515-confirmation-boundaries.md",
+        "scripts/confirmation-boundaries.test.ts",
+        ".memory-bank/eval-specs/confirmation-boundaries.md"
+      ],
+      "sourceAmendments": [
+        {
+          "taskId": "20260830-150849-b455",
+          "plan": "plans/2026-08-30-1515-confirmation-boundaries.md",
+          "approvedAt": "2026-08-30",
+          "sourceHead": "451391e5c6b992b4d5d895452fcc8102847cbd03",
+          "sourceTextSha256": "45b01de8ed0421ed8f31aee8680047b861ae8dfabe6d76a1a240d03c899829bc",
+          "note": "Прямой запрос владельца на перенос четырёх правил; ручная project-local amendment с сохранением GanttBB operator/lifecycle contracts.",
+          "previousTextSha256": "7bc0bd540a7b7661246633126320a2b7f0f121b4bdb668b6c8159e39c5aacd0b"
+        }
+      ]
+    },
+    {
+      "id": "starter.plans.single-feature-product-approval",
+      "status": "applied_adapted",
+      "note": "Current source amendment уточняет существующий GanttBB Feature Product Approval Gate; UI review и project-specific publication/activation/cleanup contracts сохранены.",
+      "evidence": [
+        ".memory-bank/code-rules.md#- `starter.plans.single-feature-product-approval`: ",
+        ".memory-bank/code-rules.md",
+        "plans/2026-08-30-1515-confirmation-boundaries.md",
+        "scripts/confirmation-boundaries.test.ts",
+        ".memory-bank/eval-specs/confirmation-boundaries.md"
+      ],
+      "sourceAmendments": [
+        {
+          "taskId": "20260830-150849-b455",
+          "plan": "plans/2026-08-30-1515-confirmation-boundaries.md",
+          "approvedAt": "2026-08-30",
+          "sourceHead": "451391e5c6b992b4d5d895452fcc8102847cbd03",
+          "sourceTextSha256": "21b2fa00ae829573d09eb663a934cbd2a5fedd35f1be8c8f51ba03443cce0708",
+          "note": "Прямой запрос владельца на перенос четырёх правил; ручная project-local amendment с сохранением GanttBB operator/lifecycle contracts."
+        }
+      ]
     }
   ]
 }
