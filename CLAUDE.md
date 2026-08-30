@@ -12,6 +12,8 @@ These instructions apply only to the `gantt-bb` project directory.
 
 ## Shared Knowledge Base
 
+Связанный результат сохраняет разговор и папку. После публикации до edits использовать project-owned `task:continue`; immutable cycles и historical-id mutation/cleanup blockers описаны в `.memory-bank/workspace-cycles.md`. Старый `--continue-published` не сбрасывает evidence.
+
 This project uses `.memory-bank/` as the shared knowledge store for all AI agents (Codex, Claude Code, Cursor).
 
 Before planning or coding, read `.memory-bank/index.md` and load only the relevant files per the routing matrix:

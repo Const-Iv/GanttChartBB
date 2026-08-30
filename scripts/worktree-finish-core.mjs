@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { withWorkspaceMutation } from "./workspace-cycles.mjs";
+import { acquireLifecycleLock, assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -25,7 +27,7 @@ import {
 } from "./worktree-doc-conflicts.mjs";
 import {
   ensurePreviewDefaults,
-  isProcessRunning,
+
   parsePreviewRuntimeInfoFromLog,
   stopPreviewServer,
 } from "./worktree-preview-utils.mjs";
@@ -87,9 +89,9 @@ const EXIT_NEEDS_QA_DECISION = 30;
 const EXIT_QA_BLOCKED = 32;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
 const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
-const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
-const MAIN_PUBLISH_LOCK_POLL_MS = 500;
-const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
+
+
+
 const QA_BASELINE_REGISTRY_PATH = "Docs/qa-baseline.md";
 const GENERATED_DEPENDENCY_ARTIFACT_DIRS = ["backend/node_modules"];
 const ALLOW_GENERATED_DEPENDENCY_REMOVAL_ENV = "GANTTBB_ALLOW_GENERATED_DEPENDENCY_REMOVAL";
@@ -312,6 +314,7 @@ const resolveTaskStatesDir = (commonDir) => {
 };
 
 const loadState = (statePath) => {
+  assertSafeTaskStatePath(statePath);
   if (!fs.existsSync(statePath)) {
     return null;
   }
@@ -320,6 +323,7 @@ const loadState = (statePath) => {
 };
 
 const saveState = (statePath, state) => {
+  assertSafeTaskStatePath(statePath);
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
   fs.writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
 };
@@ -334,6 +338,7 @@ const getHeadSha = (repoRoot) => {
 
 const loadTaskStateRecords = (commonDir) => {
   const tasksDir = resolveTaskStatesDir(commonDir);
+  assertSafeTaskStateDirectory(tasksDir);
   if (!fs.existsSync(tasksDir)) {
     return [];
   }
@@ -1418,7 +1423,7 @@ const finalizeSuccessorCleanup = ({ commonDir, state, statePath, evidence }) => 
     }).status === 0;
     const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
       worktreePath: state.worktreePath,
-      taskId: state.taskId,
+      taskId: state.workspaceId ?? state.taskId,
     });
     if (fs.existsSync(state.worktreePath) || worktreeStillRegistered || branchStillExists || (isManagedContainer && fs.existsSync(containerPath))) {
       throw new Error("Exact worktree, local branch or managed task root remains after cleanup.");
@@ -1642,7 +1647,7 @@ const prepareFailedPostCleanupVerificationRetry = ({
   }
   const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
     worktreePath: state.worktreePath,
-    taskId: state.taskId,
+    taskId: state.workspaceId ?? state.taskId,
   });
   if (
     interruptedRemoval &&
@@ -1652,7 +1657,7 @@ const prepareFailedPostCleanupVerificationRetry = ({
     isManagedContainer &&
     fs.existsSync(containerPath)
   ) {
-    removeTaskWorktreeContainer({ worktreePath: state.worktreePath, taskId: state.taskId });
+    removeTaskWorktreeContainer({ worktreePath: state.worktreePath, taskId: state.workspaceId ?? state.taskId });
   }
   if (
     fs.existsSync(state.worktreePath) ||
@@ -1905,7 +1910,7 @@ const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
     }
     const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
       worktreePath: state.worktreePath,
-      taskId: state.taskId,
+      taskId: state.workspaceId ?? state.taskId,
     });
     if (isManagedContainer && fs.existsSync(containerPath)) {
       throw new Error(`Managed task container still exists after cleanup: ${containerPath}`);
@@ -3108,97 +3113,11 @@ const resetFailedPublishForNewHead = ({ state, headSha, commitMessage }) => {
   return previousCommitSha;
 };
 
-const beginPublishedContinuation = ({ repoRoot, state, statePath, requested }) => {
+const beginPublishedContinuation = ({ requested }) => {
   if (!requested) return false;
-  if (
-    state.mainPublishStatus !== "done"
-    || !state.pendingCleanupDecision
-    || !state.commitSha
-    || !state.mainPublishCommitSha
-  ) {
-    throw new Error("--continue-published доступен только для опубликованной задачи, ожидающей cleanup.");
-  }
-  if (path.resolve(repoRoot) !== path.resolve(state.worktreePath) || getCurrentBranch(repoRoot) !== state.branch) {
-    throw new Error("--continue-published должен запускаться из exact task worktree и recorded task branch.");
-  }
-  const headSha = getHeadSha(repoRoot);
-  if (headSha !== state.mainPublishCommitSha) {
-    throw new Error("--continue-published требует task HEAD, равный последнему опубликованному main SHA.");
-  }
-  if (!getWorkingTreeStatus(repoRoot).trim()) {
-    throw new Error("--continue-published не найдено новых изменений для продолжения задачи.");
-  }
-  runCommand("git", ["fetch", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
-  const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: repoRoot }).stdout.trim();
-  if (originMainSha !== headSha) {
-    throw new Error("--continue-published остановлен: task HEAD уже не совпадает с актуальным origin/main.");
-  }
-
-  state.publishedContinuations.push({
-    previousCommitSha: state.commitSha,
-    previousMainPublishCommitSha: state.mainPublishCommitSha,
-    previousStartedSha: state.startedSha,
-    continuedFromSha: headSha,
-    startedAt: toIsoDateTime(new Date()),
-  });
-  if (!state.initialStartedSha) {
-    state.initialStartedSha = state.startedSha;
-  }
-  state.startedSha = headSha;
-  state.commitSha = null;
-  state.commitMessage = null;
-  state.commitSource = null;
-  state.pushStatus = null;
-  state.pendingCleanupDecision = false;
-  state.cleanupStatus = null;
-  state.finishedAt = null;
-  state.qaFinalStatus = null;
-  state.pendingQaDecision = false;
-  state.qaLastPassSha = null;
-  state.qaLastPassAt = null;
-  state.qaLastPassSnapshotDigest = null;
-  state.mainMergeStatus = null;
-  state.mainMergeCommitSha = null;
-  state.mainMergedAt = null;
-  state.localMainMergeStatus = null;
-  state.localMainMergeCommitSha = null;
-  state.localMainMergedAt = null;
-  state.mainPublishStatus = null;
-  state.mainPublishCommitSha = null;
-  state.mainPublishedAt = null;
-  state.mainPublishQaStatus = null;
-  state.mainAutoCommitSha = null;
-  state.mainAutoCommitAt = null;
-  state.mainAutoCommitArtifactHashes = {};
-  state.operationalSyncStatus = "none";
-  state.operationalSyncedAt = null;
-  state.operationalArtifactHashes = {};
-  state.operationalCaptureBaseline = null;
-  state.operationalCapturePhase = null;
-  state.conflictResolutionStatus = null;
-  state.conflictResolutionMainSha = null;
-  state.conflictResolutionOriginalTaskSha = null;
-  state.conflictResolutionHeadSha = null;
-  state.conflictResolutionFiles = [];
-  saveState(statePath, state);
-  appendTaskHistoryEvent({
-    repoRoot,
-    taskId: state.taskId,
-    title: state.title,
-    branch: state.branch,
-    worktreePath: state.worktreePath,
-    createdAt: state.createdAt,
-    baseRef: state.baseRef,
-    startedSha: state.startedSha,
-    eventName: "PUBLISHED_CONTINUATION",
-    eventTimestamp: toIsoDateTime(new Date()),
-    fields: {
-      previous_commit_sha: state.publishedContinuations.at(-1).previousCommitSha,
-      continued_from_sha: headSha,
-    },
-  });
-  return true;
+  throw new Error("--continue-published no longer resets published evidence. Use task:continue -- --title <request> before edits; preserve existing dirty changes.");
 };
+
 
 const startTaskConflictResolution = ({ state, statePath, mainSha, conflictFiles }) => {
   const taskRoot = path.resolve(state.worktreePath);
@@ -3843,117 +3762,9 @@ const requestMainPublishRetry = ({ state, statePath }) => {
   process.exit(EXIT_NEEDS_MAIN_PUBLISH_RETRY);
 };
 
-const sleepSync = (ms) => {
-  const buffer = new SharedArrayBuffer(4);
-  const view = new Int32Array(buffer);
-  Atomics.wait(view, 0, 0, ms);
-};
-
-const resolveMainPublishLockPath = (commonDir) => {
-  return path.join(commonDir, "codex-task-pipeline", "locks", "main-publish.lock");
-};
-
-const readMainPublishLockMeta = (lockPath) => {
-  try {
-    const raw = fs.readFileSync(lockPath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-};
-
-const cleanupStaleMainPublishLock = (lockPath) => {
-  if (!fs.existsSync(lockPath)) {
-    return true;
-  }
-
-  let lockStat = null;
-  try {
-    lockStat = fs.statSync(lockPath);
-  } catch {
-    return true;
-  }
-
-  const lockMeta = readMainPublishLockMeta(lockPath);
-  const lockPid = Number.isInteger(lockMeta?.pid) ? lockMeta.pid : null;
-  const ageMs = Date.now() - lockStat.mtimeMs;
-
-  const lockProcessAlive = lockPid ? isProcessRunning(lockPid) : false;
-  const shouldDelete = lockPid !== null ? !lockProcessAlive : ageMs >= MAIN_PUBLISH_LOCK_STALE_MS;
-  if (!shouldDelete) {
-    return false;
-  }
-
-  try {
-    fs.unlinkSync(lockPath);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const acquireMainPublishLock = ({ commonDir, state }) => {
-  const lockPath = resolveMainPublishLockPath(commonDir);
-  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-
-  const startedAt = Date.now();
-  while (true) {
-    try {
-      const fd = fs.openSync(lockPath, "wx");
-      const payload = {
-        pid: process.pid,
-        taskId: state.taskId,
-        branch: state.branch,
-        acquiredAt: toIsoDateTime(new Date()),
-      };
-      fs.writeFileSync(fd, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-      fs.closeSync(fd);
-      return lockPath;
-    } catch (error) {
-      if (error?.code !== "EEXIST") {
-        throw error;
-      }
-
-      const staleLockRemoved = cleanupStaleMainPublishLock(lockPath);
-      if (staleLockRemoved) {
-        continue;
-      }
-
-      if (Date.now() - startedAt >= MAIN_PUBLISH_LOCK_WAIT_MS) {
-        const lockMeta = readMainPublishLockMeta(lockPath);
-        const lockOwner = lockMeta?.taskId ? `${lockMeta.taskId}` : "unknown";
-        throw new Error(
-          `Не удалось получить lock публикации main (owner: ${lockOwner}). Повторите: ${buildMainPublishResumeCommand()}`,
-        );
-      }
-
-      sleepSync(MAIN_PUBLISH_LOCK_POLL_MS);
-    }
-  }
-};
-
-const releaseMainPublishLock = (lockPath) => {
-  if (!lockPath) {
-    return;
-  }
-  try {
-    fs.unlinkSync(lockPath);
-  } catch {
-    // Ignore lock release failures.
-  }
-};
-
-const withMainPublishLock = ({ commonDir, state }, callback) => {
-  const lockPath = acquireMainPublishLock({ commonDir, state });
-  try {
-    return callback();
-  } finally {
-    releaseMainPublishLock(lockPath);
-  }
+const withMainPublishLock = ({ commonDir }, callback) => {
+  const release = acquireLifecycleLock(commonDir, "main-publish");
+  try { return callback(); } finally { release(); }
 };
 
 const withComposedSuccessorCleanupBoundary = ({ commonDir, state }, callback) => {
@@ -4633,7 +4444,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision, preRemova
 
   const containerCleanup = removeTaskWorktreeContainer({
     worktreePath: state.worktreePath,
-    taskId: state.taskId,
+    taskId: state.workspaceId ?? state.taskId,
   });
   const orphanContainerCleanup = pruneEmptyManagedTaskContainers();
 
@@ -4701,6 +4512,7 @@ const run = () => {
   if (args.resolveConflicts && args.resolveConflicts !== "resume") {
     throw new Error(`Неподдерживаемое значение --resolve-conflicts: ${args.resolveConflicts}. Ожидается resume.`);
   }
+  beginPublishedContinuation({ requested: args.continuePublished });
   args.cleanup = validateSuccessorCleanupArgs(args);
   if (args.cleanupOnly && (
     args.decision ||
@@ -4729,11 +4541,12 @@ const run = () => {
     cleanupOnly: args.cleanupOnly,
   });
   const { statePath } = resolvedTask;
-  const state = args.successorLineage ? loadState(statePath) : resolvedTask.state;
+  const state = loadState(statePath);
   if (!state) {
     console.error(`[worktree-finish-core] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
   }
+  return withWorkspaceMutation(commonDir, state, () => {
   if (args.cleanupOnly) {
     ensureStateDefaults(state);
     runCleanupOnly({ repoRoot, commonDir, state, statePath, args });
@@ -4997,6 +4810,7 @@ const run = () => {
   }
 
   console.log("[worktree-finish-core] FINISH completed.");
+  }, { fresh: true });
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
