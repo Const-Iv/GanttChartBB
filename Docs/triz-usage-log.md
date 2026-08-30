@@ -2,6 +2,25 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-30 18:10:22 — TRIZ_TRIGGER
+- Task ID: 20260830-150849-b455
+- Branch: codex/20260830-150849-b455-granitsy-podtverzhdeniy
+- Title: Границы подтверждений
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["границы","подтверждений","coderules","evalspecs","goalseed","projectcontext","qaplaybook","starterruleadoptions","starterruleregistry","agents","claude","readme","template","worktreestart","worktreestarttest","confirmationboundaries","202608301515confirmationboundaries","confirmationboundariestest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"подтверждений"}]}}
+
+## 2026-08-30 — TRIZ_APPLIED: границы подтверждений
+
+- Task ID: `20260830-150849-b455`.
+- Trigger: `historical_recurrence`; related source `plans/2026-07-20-goal-seed-staged-handoff-rules.md`.
+- Противоречие: самодостаточный handoff помогает продолжать задачу, но не должен создавать разрешение из шаблона или терять исходные ограничения.
+- ИКР: существующий parser/generator сохраняет literal input, а режим и границы берутся из прямого owner request без новой подсистемы.
+- Принципы: разделение по структуре (source/generated instructions), разделение по условию (QA только для разрешённого режима), предварительная проверка (exact operator limits/read-back).
+- Результат: исправлен shared seam; 32 focused tests и native QA PASS. UI prompt, продуктовые правила, SQLite/domain/lifecycle implementation не менялись.
+- Fallback/долг: повторяемое поведение агента не измерялось; existing пустой QA-created SQLite artifact сохранён, его удаление не входит в перенос правил.
+
 ## 2026-08-30 16:10:00 — TRIZ_APPLIED
 
 - Task ID: 20260830-154635-d350

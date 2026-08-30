@@ -1,5 +1,43 @@
 # QA implementation log
 
+## 2026-08-30 — GanttBB: закрытие reviewer findings в literal-input передаче
+
+- Task: `20260830-150849-b455`, plan `plans/2026-08-30-1515-confirmation-boundaries.md`. Только approved raw-input seam; новых режимов, runtime или publication нет.
+- Root cause: truthy retry guard терял explicit empty seed; flags/read-back принимали пустой raw seed за отправленное сообщение; JSON escaping в shell-команде повреждал CRLF и исполнял вложенные подстановки.
+- Shared fix: отсутствие seed отличается от пустого значения; единый nonempty effective-seed predicate используется для передачи, flags и read-back; existing shell formatter применяет POSIX single quotes с literal apostrophe escaping. Goal Seed и существующие lifecycle операции не расширены.
+- Test-first: `empty-input-red.log` — 2 FAIL / 36 PASS, `empty-input-targeted.log` — 38/38 PASS. Затем `retry-literal-red.log` — 3 FAIL / 40 PASS, `retry-literal-targeted.log` — 43/43 PASS. Реальные parser/retry exports + stub npm проверяют empty, CRLF, apostrophe, fences, Unicode, backticks/`$()` через `/bin/sh` и `/bin/zsh`; mock Codex/open и отдельная fixture DB исключают ложный started для пустого first message. Реальный task:start, Codex и DB пользователя не вызывались.
+- Final native QA: `tmp/confirmation-boundaries/qa-agent-literal-final.log`, summary `qa-agent-literal-final-summary.json`, PASS `2026-08-30T12:44:21.747Z`; 1795 passed / 7 skipped tests, 275 passed / 4 skipped files; lint initial/typecheck/tests/build PASS. Native lint-fix/recheck SKIP после clean lint; новых пропусков нет.
+- Scope/read-back: прежние 39 registry и 16 adoption records вне selected, charter, UI/DB/domain, manifests/locks и main остаются неизменными. Уже раскрытый ignored 0-byte `backend/data/gantt-bb.sqlite` сохранён по распоряжению root; его existing QA provenance не исправляется. Agent trials/live — NOT VERIFIED.
+- Откат: восстановить только task-owned diff после root решения; реального runtime rollback не требуется. Final fingerprint и source review принадлежат root; commit/push/publication/cleanup не выполнялись.
+
+## 2026-08-30 — Confirmation boundaries: final adoption evidence correction
+
+- Task: `20260830-150849-b455`; root review found three selected `applied_adapted` records without `file#fragment`. Exact source validator `scripts/rule-share.mjs:417–421` also requires a nonempty note.
+- Test-first: `tmp/confirmation-boundaries/adoption-red.log` — 3 FAIL / 14 PASS for missing anchors; `adoption-note-red.log` — 3 FAIL / 14 PASS for missing notes. Added guards resolve every selected anchor to a real local file and literal fragment and require nonempty notes.
+- Fix: four exact canonical `file#fragment` entries plus notes for blocker/seed/single-feature; existing Goal-loop anchor matched and stayed intact. Other registry39/adoptions16 records remain unchanged.
+- Final focused: 36/36 PASS. Native `npm run qa:agent`: PASS at `2026-08-30T12:31:49.088Z`, 1788 passed / 7 skipped, 275 passed / 4 skipped files; lint initial/typecheck/tests/build PASS, native lint-fix/recheck SKIP after clean lint. Logs: `tmp/confirmation-boundaries/adoption-targeted.log`, `qa-agent-final.log`, `qa-agent-final-summary.json`.
+- Manual rubric remains 15/15, critical failures 0; agent trials/live NOT VERIFIED. Existing empty ignored SQLite preserved as instructed; no scope expansion to its implementation, dependencies, runtime or cleanup. Shared operational evidence uses native capture, no commit/publication.
+
+## 2026-08-30 — Четыре правила границ подтверждений в GanttBB
+
+### Scope, STAR и shared seam
+
+- Task: `20260830-150849-b455`, source `new-project-starter@451391e5c6b992b4d5d895452fcc8102847cbd03`; локальная реализация прямо разрешена текущим owner request. Только blocker-analysis, default-goal-loop, goal-seed-handoff, single-feature-product-approval; global scan остаётся `needs_review`.
+- Situation: existing Goal Seed обрезал literal request через `trim()` и добавлял unconditional implementation/QA; CLI пустой ввод заменял title. Existing feature approval уже покрывал техническую декомпозицию.
+- Action: исправлены только existing parser/generator и четыре canonical amendments; literal block с более длинной fence отделён от generated instructions, analysis-only/scope/endpoint и unknown-effect/operator limits сохраняются.
+- Result: baseline 19/19 PASS, test-first RED 13/13, focused GREEN 32/32; native `npm run qa:agent` PASS, `1784 passed / 7 skipped` в `275 passed / 4 skipped` files. Lint initial, typecheck, tests, build PASS; native runner пропустил lint-fix/recheck после clean lint, pipeline не менялся.
+- Defect class: wrapper подменяет literal input и authority. Systemic fix: `scripts/worktree-start.mjs`, existing CLI -> generator -> URL path, без нового classifier/control plane.
+- Manual rubric E1–E15: 15/15 PASS, critical failures 0. Это ручная проверка решений и правил; agent trials/live/измеренное сокращение вопросов NOT VERIFIED.
+- Evidence: `tmp/confirmation-boundaries/{baseline,red,targeted,qa-agent}.log`, `qa-agent-summary.json`, `unchanged-boundaries.json`, `local-artifacts.json`; план `plans/2026-08-30-1515-confirmation-boundaries.md`.
+
+### Границы, артефакты и откат
+
+- Product charter, UI/data rules, design-review implementationPrompt, DB/domain/runtime/lifecycle source, dependency manifests/locks и все unrelated registry/adoption records byte-identical к task base. Frontend/backend preview и рабочая/main DB не использовались.
+- Native tests создали ignored `backend/data/gantt-bb.sqlite` размером 0 bytes. Pre-QA файла не было; birth/mtime `2026-08-30T15:22:20+0300`. Read-only chain: `scripts/db-cli-maintenance.test.ts:203` вызывает `prepare-restore` без `--db-path`; helper не задаёт `DB_PATH`, `backend/src/db-cli.js` импортирует `db`, а `backend/src/db.js:40–41` открывает default path. Syscall trace не выполнялся; это code-based attribution, не live trace. Файл сохранён по указанию root, без cleanup; таблиц и открытых handles нет. Это отдельный existing QA isolation debt, не изменение этой задачи.
+- Shared operational snapshots передаются через native capture; direct main/commit/push/publication/activation/cleanup не выполнялись. Existing backend locked audit low advisory не исправлялся.
+- Откат: восстановить только source diff текущей задачи из base после root review, не трогая чужие изменения; runtime rollback не требуется. Unknown residue не скрывался и не удалялся.
+- Codex applicability и Standing Orders: PASS; правила есть в AGENTS и canonical memory-bank, mirrors не являются единственным источником; placeholder, secret output и unauthorized deletion отсутствуют.
+
 ## 2026-08-30 — Постоянная папка и immutable cycles
 
 - STAR: существующий `--continue-published` обнулял старую QA/publication identity; цель — связанные исправления без новой папки и без потери evidence. Решение — новая branch-keyed запись цикла, общий workspaceId, immutable receipt и shared lifecycle guards. Продуктовые UI/API/SQLite не изменяются.

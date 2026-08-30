@@ -120,6 +120,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -128,6 +129,22 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-30
+  - Context: Reviewer проверил literal-input передачу task `20260830-150849-b455`, включая explicit empty raw seed и retry после preflight.
+  - Root cause pattern: Пустое значение смешивалось с отсутствием и отправкой; JSON escaping ошибочно использовался как shell quoting.
+  - Prevention rule: Сохранять raw input дословно, отдельно определять возможность передачи nonempty effective seed; retry quote должен сохранять literal bytes и не исполнять подстановки. Пустой first message не доказывает started turn.
+  - Verification check: Real exports + stub npm в POSIX shell и zsh, mock open/fixture DB; final focused 43/43, native QA 1795 passed / 7 skipped, без live Codex/task:start.
+
+- 2026-08-30 — Adoption evidence must match its native validator
+  - Context: root review found selected `applied_adapted` records with plain file paths but no resolvable fragment or explanatory note.
+  - Prevention rule: before declaring project-local adoption, verify status-specific native metadata: nonempty note and at least one project-local `file#fragment`; resolve every fragment against actual file contents while preserving unrelated records.
+  - Verification check: RED missing anchors/notes, final focused 36/36 and native QA 1788 passed / 7 skipped; current source evidence in `tmp/confirmation-boundaries/qa-agent-final-summary.json`. This is metadata proof, not global rule-share readiness or live behavior.
+
+- 2026-08-30 — Goal Seed и границы подтверждения
+  - Context: перенесены только четыре source amendments из `new-project-starter@451391e5c6b992b4d5d895452fcc8102847cbd03`.
+  - Prevention rule: сохранять уже данное разрешение и literal request; history/template не создают authority. Analysis-only не разрешает implementation/build/autofix/checkpoint, а локальная подготовка и project-owned recovery идут без повторного согласования подготовки с продолжением исходной задачи. Exact preview/digest/expiry/idempotency, message/attempt budgets, uncertain write/process и отдельные publication/activation/cleanup gates сохраняются.
+  - Verification check: `scripts/confirmation-boundaries.test.ts` и `scripts/worktree-start.test.ts` — 32/32 PASS; canonical contract в `.memory-bank/code-rules.md`, manual rubric E1–E15 отдельно от agent trials. При handoff применять текущие canonical sources, а не исторические операционные записи о preview/auto-send.
 
 - 2026-08-30
   - Context: Один worktree продолжался через reset прежнего QA/publication state, а historical selectors могли адресовать ту же папку.
@@ -1227,6 +1244,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1235,6 +1253,11 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-30 — Локальная реализация границ подтверждений, task `20260830-150849-b455`.
+  - Changed: existing Goal Seed parser/generator сохраняет raw spaces/CRLF/Unicode/пустой input/nested fences; четыре canonical rule/adoption amendments сохраняют source provenance, product identity и текущие operator contracts.
+  - Evidence: focused 32/32, native QA 1784 passed / 7 skipped, manual rubric 15/15. Публикация, live behavior и agent trials не проверены.
+  - Follow-up: native DB CLI test оставил ignored нулевой `backend/data/gantt-bb.sqlite`; root уведомлён, hash/path сохранены, файл не удалялся. Unrelated registry/dependency/runtime debt не исправлялся.
 
 - 2026-08-30
   - Task: Постоянная рабочая папка и отдельные циклы публикации.

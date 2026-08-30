@@ -38658,6 +38658,67 @@
 - reasons: historical_recurrence
 - details: {"relatedPlan":"plans/2026-07-20-goal-seed-staged-handoff-rules.md","currentPlan":"plans/2026-08-30-1515-confirmation-boundaries.md","result":"literal source/generated instructions separation; mode-conditional QA; exact operator limits preserved"}
 
+### TRIZ_TRIGGER — 2026-08-30 18:10:22
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/eval-specs/goal-seed.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md, plans/_template.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts, .memory-bank/eval-specs/confirmation-boundaries.md, plans/2026-08-30-1515-confirmation-boundaries.md, scripts/confirmation-boundaries.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["границы","подтверждений","coderules","evalspecs","goalseed","projectcontext","qaplaybook","starterruleadoptions","starterruleregistry","agents","claude","readme","template","worktreestart","worktreestarttest","confirmationboundaries","202608301515confirmationboundaries","confirmationboundariestest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"подтверждений"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-30 18:10:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-30 18:10:26
+- qa_status: PASS
+- commit_sha: 9d9c8a3f367f57073af3f65a28422b6231124c6d
+- commit_message: Ver. 6.82 feat: implement task scope changes | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/eval-specs/confirmation-boundaries.md, .memory-bank/eval-specs/goal-seed.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md, plans/2026-08-30-1515-confirmation-boundaries.md, plans/_template.md, scripts/confirmation-boundaries.test.ts, scripts/worktree-start.mjs, scripts/worktree-start.test.ts
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-08-30 18:10:29
+- main_sha: 4e648688ed60f3c3ac022090003379f4b55c92ad
+- task_sha: 9d9c8a3f367f57073af3f65a28422b6231124c6d
+- conflict_files: .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, CLAUDE.md
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-08-30 18:10:29
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20260830-150849-b455-granitsy-podtverzhdeniy
+- merge_commit_sha: -
+- reason: Конфликты .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, CLAUDE.md подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #2 — 2026-08-30 18:12:54
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-08-30 18:12:57
+- original_task_sha: 9d9c8a3f367f57073af3f65a28422b6231124c6d
+- resolved_task_sha: b69cb0fc8b3fa24bfe6a070d5b6e157e20d86f9a
+- merged_main_sha: 4e648688ed60f3c3ac022090003379f4b55c92ad
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-08-30 18:13:01
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260830-150849-b455-granitsy-podtverzhdeniy
+- merge_commit_sha: a83fd21664b7727c54528d4705b0f96ed7a667ba
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260830-150849-b455 -->
 
 ## Task 20260830-154635-d350 — Постоянная рабочая папка и циклы публикации
@@ -38714,6 +38775,15 @@
 - status: SUCCESS
 - source_branch: codex/20260830-154635-d350-postoyannaya-rabochaya-papka-i-tsikly-publikatsi
 - merge_commit_sha: 75108f34e57cb50ede1b7ace1992c6a1be9c4a98
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-30 16:42:45
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4e648688ed60f3c3ac022090003379f4b55c92ad
+- autocommit_applied: true
+- autocommit_sha: 4e648688ed60f3c3ac022090003379f4b55c92ad
 - reason: -
 - resume_command: -
 
