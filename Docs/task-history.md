@@ -36512,6 +36512,39 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #6 — 2026-08-26 15:41:39
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-08-26 15:48:44
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PlanningOptimizationWorkspace.test.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/page.tsx, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/planning-optimization/frontier.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/types.ts, src/lib/scenarios/optimizer.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-08-25-1812-planning-optimization-card-clarity.md, plans/2026-08-26-1403-planning-optimization-cards-implementation.md, src/app/_components/MetricHelpTooltip.test.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/design-review/planning-optimization-cards/, src/lib/design-review/planningOptimizationCardsReview.test.ts, src/lib/design-review/planningOptimizationCardsReview.ts, src/lib/period-planning/projectPlanComparison.test.ts, src/lib/period-planning/projectPlanComparison.ts, src/lib/planning-optimization/cardPresentation.test.ts, src/lib/planning-optimization/cardPresentation.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан","components","periodplanningpreviewdialogtest","periodplanningpreviewdialog","planningoptimizationworkspacetest","planningoptimizationworkspace","periodplanning","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","causalanalysis","planningoptimization","frontier","protocoltest","protocol","types","scenarios","optimizer","prsmokespec","202608251812planningoptimizationcardclarity","202608261403planningoptimizationcardsimplementation","metrichelptooltiptest","metrichelptooltip","designreview","planningoptimizationcards","planningoptimizationcardsreviewtest","planningoptimizationcardsreview","projectplancomparisontest","projectplancomparison","cardpresentationtest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"}]}}
+
+### QA_ATTEMPT #7 — 2026-08-26 17:34:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #8 — 2026-08-26 19:40:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -37691,6 +37724,57 @@
 - reason: -
 - resume_command: -
 
+### COMPOSED_SUCCESSOR_LINEAGE — 2026-08-25 20:34:02
+- status: passed
+- mode: historical_recorded_merge_with_managed_successors
+- root_proof_digest: 07b01fcbf60c695e13525b59e9e01ad0d85dafdd9e58920a0e0abdfd39489d32
+- successor_merge_shas: af8ae278e627df1b4937f2e842bfcc96d8398041, 3a30f7c46e7244e6e702eed8a4daebdc122fbe8a
+- successor_task_ids: 20260825-165928-c977, 20260825-184647-4ed7
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- proof_digest: d203f4347cb9f85030f28602a58048570793d4a25019de7f6d26b16ee03b9de3
+- artifact_sha256: 298b199566997d475bd0fddf4895ce827a1fe73ee8cfe067834ea1a74ae91540
+- artifact_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-104021-7604/composed-successor-lineage-e678e8bae0aa3f7d5296fa515723b21e2424de02-d203f4347cb9.json
+- state_safety_digest: 4d7e02c587f1d2d2139e26ea43d93b0db0545cf6f9c86f70d5ed012049555328
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-104021-7604/composed-successor-cleanup-local-only-inventory.json
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-25 20:34:02
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-104021-7604/composed-successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: 99927249ea4bec7d8195e7cf94a7a6b0952d20cc762a7a0d5f19cf6a9a806761
+
+### CLEANUP_REMOVAL_BEGIN — 2026-08-25 20:34:07
+- status: in_progress
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- proof_digest: d203f4347cb9f85030f28602a58048570793d4a25019de7f6d26b16ee03b9de3
+
+### CLEANUP — 2026-08-25 20:34:12
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-25 20:34:12
+- qa_attempts: 6
+- qa_final_status: pass
+- commit_sha: 34cd8cb8c12a0d566e9201beede60042ad39e006
+- cleanup_status: removal_in_progress
+
+### POST_CLEANUP_VERIFY — 2026-08-25 20:34:15
+- status: passed
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: 99927249ea4bec7d8195e7cf94a7a6b0952d20cc762a7a0d5f19cf6a9a806761
+
 <!-- /TASK:20260825-104021-7604 -->
 
 ## Task 20260825-105223-16e5 — баг дат
@@ -38334,6 +38418,71 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-08-25 20:23:29
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- autocommit_applied: true
+- autocommit_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- reason: -
+- resume_command: -
+
+### COMPOSED_MERGE_PROOF — 2026-08-25 21:26:16
+- status: passed
+- mode: historical_composed_clean_merge
+- merge_sha: 3a30f7c46e7244e6e702eed8a4daebdc122fbe8a
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- proof_digest: 74b1eaab68203e9d565468443df75fcf76e95c46099891834903f13b239185b0
+- artifact_sha256: df86de2b24cfd0c27631184f9a59758ca0648e289281516f39a73b880ab1d695
+- artifact_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-184647-4ed7/composed-clean-merge-proof.json
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- composed_paths: scripts/worktree-composed-clean-merge.mjs, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-184647-4ed7/composed-clean-merge-local-only-inventory.json
+- preserved_paths: backend/data/gantt-bb.sqlite
+
+### MAIN_VERIFY — 2026-08-25 21:26:16
+- status: passed
+- mode: historical_composed_clean_merge
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### PRE_CLEANUP_VERIFY — 2026-08-25 21:26:27
+- status: passed
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- local_only_fingerprint: 40225c74b8442de137908cbbe3bfabcbb3c9fcc03c42aeaad954df805adf7a83
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-25 21:26:27
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-184647-4ed7/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: 40225c74b8442de137908cbbe3bfabcbb3c9fcc03c42aeaad954df805adf7a83
+
+### CLEANUP — 2026-08-25 21:26:31
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-25 21:26:31
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: c8c15166f64427deee0ac039bf8926b81af389f8
+- cleanup_status: done
+
+### POST_CLEANUP_VERIFY — 2026-08-25 21:26:34
+- status: passed
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- local_only_fingerprint: 40225c74b8442de137908cbbe3bfabcbb3c9fcc03c42aeaad954df805adf7a83
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260825-184647-4ed7 -->
 
 ## Task 20260825-190847-24e7 — исправить cleanup direct-blob guard
@@ -38420,4 +38569,152 @@
 - reason: -
 - resume_command: -
 
+### COMPOSED_SUCCESSOR_LINEAGE — 2026-08-25 21:14:22
+- status: passed
+- mode: historical_recorded_merge_with_managed_successors
+- root_proof_digest: be2dcdf9022022aa83dde4cd205eee7b1808ba9c3ec99cbe7410e90bd888f0a1
+- successor_merge_shas: 3a30f7c46e7244e6e702eed8a4daebdc122fbe8a
+- successor_task_ids: 20260825-184647-4ed7
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- proof_digest: 7baf005a4b3453b61a9c826f14e6028f77a2862c5d74555cc4157f1dc8abea78
+- artifact_sha256: 1cf151dbc86a27e81b7b6ee5664b4de8d1eab227c89ecdb60dee2f6e5440e781
+- artifact_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-190847-24e7/composed-successor-lineage-e678e8bae0aa3f7d5296fa515723b21e2424de02-7baf005a4b34.json
+- state_safety_digest: ae9790e7e2faa0e386f6f4ce181e27a318770989bc254ca1ad4f94dceb11f9e6
+- acceptance_commands: npm run qa:agent, npm run qa:smoke:pr
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-190847-24e7/composed-successor-cleanup-local-only-inventory.json
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-08-25 21:14:23
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260825-190847-24e7/composed-successor-cleanup-local-only-inventory.json
+- local_only_fingerprint: e35fc0d972712263962c49a14dbcbe718cb9c68eadbc0e4a99ba4fcc38ab1427
+
+### CLEANUP_REMOVAL_BEGIN — 2026-08-25 21:14:26
+- status: in_progress
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- proof_digest: 7baf005a4b3453b61a9c826f14e6028f77a2862c5d74555cc4157f1dc8abea78
+
+### CLEANUP — 2026-08-25 21:14:30
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-08-25 21:14:31
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 983644fc5c4a9af014ceae27ca1d93d59f8729c5
+- cleanup_status: removal_in_progress
+
+### POST_CLEANUP_VERIFY — 2026-08-25 21:14:34
+- status: passed
+- main_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- local_only_fingerprint: e35fc0d972712263962c49a14dbcbe718cb9c68eadbc0e4a99ba4fcc38ab1427
+
 <!-- /TASK:20260825-190847-24e7 -->
+
+## Task 20260830-150849-b455 — Границы подтверждений
+<!-- TASK:20260830-150849-b455 -->
+- Task ID: `20260830-150849-b455`
+- Title: Границы подтверждений
+- Branch: `codex/20260830-150849-b455-granitsy-podtverzhdeniy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260830-150849-b455/gantt-bb-granitsy-podtverzhdeniy`
+- Created At: 2026-08-30 15:08:50
+- Base Ref: `origin/main`
+- Start SHA: `e678e8bae0aa3f7d5296fa515723b21e2424de02`
+
+### START — 2026-08-30 15:08:50
+- task_id: 20260830-150849-b455
+- title: Границы подтверждений
+- branch: codex/20260830-150849-b455-granitsy-podtverzhdeniy
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260830-150849-b455/gantt-bb-granitsy-podtverzhdeniy
+- base_ref: origin/main
+- start_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- seed_message_preview: /goal Выполни задачу GanttBB до проверяемого результата. Название задачи: Границы подтверждений Задача пользователя: По прямому запросу владельца применить четыре согласованных пра...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-30 15:27:20
+- status: applied
+- reasons: historical_recurrence
+- details: {"relatedPlan":"plans/2026-07-20-goal-seed-staged-handoff-rules.md","currentPlan":"plans/2026-08-30-1515-confirmation-boundaries.md","result":"literal source/generated instructions separation; mode-conditional QA; exact operator limits preserved"}
+
+### TRIZ_APPLIED — 2026-08-30 15:27:20
+- status: applied
+- reasons: historical_recurrence
+- details: {"relatedPlan":"plans/2026-07-20-goal-seed-staged-handoff-rules.md","currentPlan":"plans/2026-08-30-1515-confirmation-boundaries.md","result":"literal source/generated instructions separation; mode-conditional QA; exact operator limits preserved"}
+
+<!-- /TASK:20260830-150849-b455 -->
+
+## Task 20260830-154635-d350 — Постоянная рабочая папка и циклы публикации
+<!-- TASK:20260830-154635-d350 -->
+- Task ID: `20260830-154635-d350`
+- Title: Постоянная рабочая папка и циклы публикации
+- Branch: `codex/20260830-154635-d350-postoyannaya-rabochaya-papka-i-tsikly-publikatsi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260830-154635-d350/gantt-bb-postoyannaya-rabochaya-papka-i-tsikly-publikatsi`
+- Created At: 2026-08-30 15:46:36
+- Base Ref: `origin/main`
+- Start SHA: `e678e8bae0aa3f7d5296fa515723b21e2424de02`
+
+### START — 2026-08-30 15:46:36
+- task_id: 20260830-154635-d350
+- title: Постоянная рабочая папка и циклы публикации
+- branch: codex/20260830-154635-d350-postoyannaya-rabochaya-papka-i-tsikly-publikatsi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260830-154635-d350/gantt-bb-postoyannaya-rabochaya-papka-i-tsikly-publikatsi
+- base_ref: origin/main
+- start_sha: e678e8bae0aa3f7d5296fa515723b21e2424de02
+- seed_message_preview: Применить и подключить только одобренное правило starter.conveyor.stable-workspace-cycles из starter d6df527101b42833a08a5b51e534aa0f3179f69c. Один результат сохраняет разговор и п...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-08-30 16:41:06
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, package.json, scripts/worktree-abandon.mjs, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-merge-main.mjs, scripts/worktree-operational-docs.mjs, scripts/worktree-qa-agent.mjs, scripts/worktree-reconcile.mjs, scripts/worktree-start.mjs, .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, plans/2026-08-30-1550-workspace-cycles.md, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts, scripts/workspace-lock.mjs, scripts/worktree-continue.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["постоянная","рабочая","папка","циклы","публикации","coderules","evalspecs","worktreefinishsafety","projectcontext","qaplaybook","starterruleadoptions","agents","claude","codexmemory","qaimplementationlog","trizusagelog","package","worktreeabandon","worktreefinishcoreintegrationtest","worktreefinishcore","worktreemergemain","worktreeoperationaldocs","worktreeqaagent","worktreereconcile","worktreestart","workspacecycles","202608301550workspacecycles","workspacecyclestest","workspacelock","worktreecontinue"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-08-30 16:41:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-08-30 16:41:10
+- qa_status: PASS
+- commit_sha: a85914fa1106892ef6a5e9baad2d918c520ac351
+- commit_message: Ver. 6.82 feat: implement task scope changes | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/eval-specs/worktree-finish-safety.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-adoptions.json, .memory-bank/workspace-cycles.md, AGENTS.md, CLAUDE.md, package.json, plans/2026-08-30-1550-workspace-cycles.md, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts, scripts/workspace-lock.mjs, scripts/worktree-abandon.mjs, scripts/worktree-continue.mjs, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-merge-main.mjs, scripts/worktree-operational-docs.mjs, scripts/worktree-qa-agent.mjs, scripts/worktree-reconcile.mjs, scripts/worktree-start.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-08-30 16:41:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260830-154635-d350-postoyannaya-rabochaya-papka-i-tsikly-publikatsi
+- merge_commit_sha: 75108f34e57cb50ede1b7ace1992c6a1be9c4a98
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260830-154635-d350 -->

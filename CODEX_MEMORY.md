@@ -119,6 +119,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -127,6 +128,11 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-08-30
+  - Context: Один worktree продолжался через reset прежнего QA/publication state, а historical selectors могли адресовать ту же папку.
+  - Prevention rule: Разделять workspaceId и publication taskId; до новых edits использовать task:continue, сохранять immutable raw state/history/artifact receipt и проверять owner под lifecycle lock до любой mutation. Pending next-state drift проверять до checkout, не после.
+  - Verification check: scripts/workspace-cycles.test.ts проверяет multiple cycles, retry, raw evidence drift, ignored collisions и stale-id CLI guards; full qa:agent остаётся отдельным gate.
 
 - 2026-08-25
   - Context: Published multi-commit task без prior composed artifact застряла на cleanup после того, как более поздняя managed-задача законно изменила один original task path через clean merge.
@@ -1220,6 +1226,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1228,6 +1235,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-30
+  - Task: Постоянная рабочая папка и отдельные циклы публикации.
+  - Decision: Native task:continue сохраняет папку/разговор, создаёт отдельные taskId/branch/evidence и immutable receipt; старый --continue-published отклоняется без reset.
+  - Impact: Только conveyor/governance; Gantt UI/API/SQLite/runtime не меняются. Canonical contract: .memory-bank/workspace-cycles.md.
+  - Follow-up: Publication/root integration и cleanup остаются отдельными gates; private/local-only данные не переносились.
 
 - 2026-08-24
   - Task: Убрать tracked Playwright screenshot residue оптимизатора, который блокировал штатный worktree cleanup.

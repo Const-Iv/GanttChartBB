@@ -2,6 +2,25 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-30 16:10:00 — TRIZ_APPLIED
+
+- Task ID: 20260830-154635-d350
+- Title: постоянная папка и циклы публикации
+- Trigger: historical_recurrence — existing `beginPublishedContinuation`, `plans/2026-08-03-gantt-subagent-adoption-parity.md`, post-commit recovery tests/log.
+- Противоречие: папка должна продолжаться, но доказательства принятого результата должны оставаться неизменными. OZ/OT: публикация -> следующая связанная правка.
+- ИКР: использовать ту же папку и native Git/state/history без копирования окружения или потери прошлого evidence.
+- Battle route: разделение во времени (циклы), в структуре (workspace identity отдельно от task identity), предварительное действие (atomic receipt до checkout) и посредник (общий lifecycle guard/lock). Альтернатива mutable reset отклонена: сохраняла папку ценой evidence; новая папка отклонена в unchanged scope: переносила контекст без необходимости.
+- Проверка: 19/19 isolated cycle regression cases PASS, включая raw evidence drift, retry, locks и stale-id CLI. Полный QA — отдельный обязательный gate, не заменён ТРИЗ-анализом. Риск: устаревшие selectors/partial retries; guards fail-closed. Fallback: сохранить dirty/legacy state и диагностировать, без автоматического reset/migration. Runtime-history дописывает native conveyor при последующем owner-authorized finish; в этой bounded implementation common state не менялся.
+
+## 2026-08-30 16:41:06 — TRIZ_TRIGGER
+- Task ID: 20260830-154635-d350
+- Branch: codex/20260830-154635-d350-postoyannaya-rabochaya-papka-i-tsikly-publikatsi
+- Title: Постоянная рабочая папка и циклы публикации
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["постоянная","рабочая","папка","циклы","публикации","coderules","evalspecs","worktreefinishsafety","projectcontext","qaplaybook","starterruleadoptions","agents","claude","codexmemory","qaimplementationlog","trizusagelog","package","worktreeabandon","worktreefinishcoreintegrationtest","worktreefinishcore","worktreemergemain","worktreeoperationaldocs","worktreeqaagent","worktreereconcile","worktreestart","workspacecycles","202608301550workspacecycles","workspacecyclestest","workspacelock","worktreecontinue"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-08-25 20:20:49 — TRIZ_APPLIED
 - Task ID: 20260825-184647-4ed7
 - Branch: codex/20260825-184647-4ed7-composed-successor-cleanup-recovery
