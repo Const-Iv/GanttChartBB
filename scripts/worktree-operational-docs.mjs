@@ -2,6 +2,8 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { withWorkspaceMutation } from "./workspace-cycles.mjs";
+import { assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -269,6 +271,7 @@ const resolveStatePath = (commonDir, branch) => {
 };
 
 const loadState = (statePath) => {
+  assertSafeTaskStatePath(statePath);
   if (!fs.existsSync(statePath)) {
     return null;
   }
@@ -276,6 +279,7 @@ const loadState = (statePath) => {
 };
 
 const saveState = (statePath, state) => {
+  assertSafeTaskStatePath(statePath);
   fs.writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
 };
 
@@ -712,7 +716,7 @@ export const assertPostCommitReconciliationClean = (result) => {
  * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null; assertInputSnapshot?: (() => void) | null }} params
  * @returns {{ artifactHashes: Record<string, string>; normalizedFiles: string[]; hasArtifacts: boolean; baselineRef: string; capturePhase: "pre_commit" | "post_commit" }}
  */
-export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath = null, assertInputSnapshot = null }) => {
+const captureOperationalDocsUnlocked = ({ repoRoot, commonDir, state, statePath = null, assertInputSnapshot = null }) => {
   ensureOperationalDocsStateDefaults(state);
   assertOperationalArtifactIntegrity({ commonDir, state });
   assertInputSnapshot?.();
@@ -885,7 +889,7 @@ export const captureOperationalDocs = ({ repoRoot, commonDir, state, statePath =
  * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null }} params
  * @returns {{ reconciled: boolean; normalizedFiles: string[]; blockingFiles: string[]; hasPendingArtifacts: boolean }}
  */
-export const reconcilePostCommitOperationalResidue = ({ repoRoot, commonDir, state, statePath = null }) => {
+const reconcilePostCommitOperationalResidueUnlocked = ({ repoRoot, commonDir, state, statePath = null }) => {
   ensureOperationalDocsStateDefaults(state);
   if (typeof state.commitSha !== "string" || state.commitSha.trim().length === 0) {
     return {
@@ -933,7 +937,7 @@ export const reconcilePostCommitOperationalResidue = ({ repoRoot, commonDir, sta
  * @param {{ repoRoot: string; commonDir: string; state: Record<string, any>; statePath?: string | null }} params
  * @returns {{ changedFiles: string[]; synced: boolean }}
  */
-export const syncOperationalDocs = ({ repoRoot, commonDir, state, statePath = null }) => {
+const syncOperationalDocsUnlocked = ({ repoRoot, commonDir, state, statePath = null }) => {
   ensureOperationalDocsStateDefaults(state);
   if (state.operationalSyncStatus === OPERATIONAL_SYNC_STATUS.SYNCED) {
     return {
@@ -1066,6 +1070,7 @@ const resolveTaskStateFromSelectors = ({ currentRepoRoot, selectors }) => {
   }
 
   const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+  assertSafeTaskStateDirectory(tasksDir);
   const stateFiles = fs.existsSync(tasksDir)
     ? fs.readdirSync(tasksDir).filter((fileName) => fileName.endsWith(".json"))
     : [];
@@ -1151,6 +1156,10 @@ const createNormalizationCommit = ({ repoRoot, state }) => {
   return commitMessage;
 };
 
+export const captureOperationalDocs = (input) => withWorkspaceMutation(input.commonDir, input.state, () => captureOperationalDocsUnlocked(input), { checkCheckout: false });
+export const reconcilePostCommitOperationalResidue = (input) => withWorkspaceMutation(input.commonDir, input.state, () => reconcilePostCommitOperationalResidueUnlocked(input), { checkCheckout: false });
+export const syncOperationalDocs = (input) => withWorkspaceMutation(input.commonDir, input.state, () => syncOperationalDocsUnlocked(input), { checkCheckout: false });
+
 const runCli = () => {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.command) {
@@ -1188,6 +1197,7 @@ const runCli = () => {
         branch: args.branch,
       },
     });
+    return withWorkspaceMutation(resolved.commonDir, resolved.state, () => {
     const result = captureOperationalDocs({
       repoRoot: resolved.repoRoot,
       commonDir: resolved.commonDir,
@@ -1203,7 +1213,7 @@ const runCli = () => {
       repoRoot: resolved.repoRoot,
       normalizationCommit: commitMessage,
     }, null, 2));
-    return;
+    }, { fresh: true });
   }
 
   throw new Error(`Неизвестная команда: ${args.command}`);

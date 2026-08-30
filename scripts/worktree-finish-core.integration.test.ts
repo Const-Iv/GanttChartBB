@@ -584,16 +584,13 @@ describe("worktree-finish-core main normalization integration", () => {
     };
     fs.writeFileSync(statePath, JSON.stringify(state));
 
-    expect(beginPublishedContinuation({ repoRoot: taskWorktree, state, statePath, requested: true })).toBe(true);
-    expect(state.commitSha).toBeNull();
-    expect(state.commitSource).toBeNull();
-    expect(state.mainPublishStatus).toBeNull();
-    expect(state.pendingCleanupDecision).toBe(false);
-    expect(state.publishedContinuations).toHaveLength(1);
-    expect(state.publishedContinuations[0]?.continuedFromSha).toBe(publishedMainSha);
-    expect(state.startedSha).toBe(publishedMainSha);
-    expect(state.initialStartedSha).toBe(oldTaskSha);
-    expect(state.operationalSyncStatus).toBe("none");
+    const before = fs.readFileSync(statePath, "utf8");
+    expect(() => beginPublishedContinuation({ requested: true })).toThrow(/task:continue/);
+    expect(fs.readFileSync(statePath, "utf8")).toBe(before);
+    expect(state.commitSha).toBe(oldTaskSha);
+    expect(state.mainPublishStatus).toBe("done");
+    expect(state.publishedContinuations).toEqual([]);
+    expect(fs.readFileSync(path.join(taskWorktree, "continuation.txt"), "utf8")).toBe("continued\n");
   });
 
   it("prepares code conflicts in the task worktree and leaves main clean", () => {

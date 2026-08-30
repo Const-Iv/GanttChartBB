@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { withWorkspaceMutation } from "./workspace-cycles.mjs";
+import { acquireLifecycleLock, assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -29,9 +31,9 @@ import {
 } from "./worktree-operational-docs.mjs";
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 
-const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
-const MAIN_PUBLISH_LOCK_POLL_MS = 500;
-const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
+
+
+
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -171,134 +173,9 @@ const pullMainWithTaskHistoryNormalization = ({ repoRoot, commonDir }) => {
   runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
 };
 
-const sleepSync = (ms) => {
-  const buffer = new SharedArrayBuffer(4);
-  const view = new Int32Array(buffer);
-  Atomics.wait(view, 0, 0, ms);
-};
-
-const resolveMainPublishLockPath = (commonDir) => {
-  return path.join(commonDir, "codex-task-pipeline", "locks", "main-publish.lock");
-};
-
-const readMainPublishLockMeta = (lockPath) => {
-  try {
-    const raw = fs.readFileSync(lockPath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-};
-
-const isProcessRunning = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const cleanupStaleMainPublishLock = (lockPath) => {
-  if (!fs.existsSync(lockPath)) {
-    return true;
-  }
-
-  let stat = null;
-  try {
-    stat = fs.statSync(lockPath);
-  } catch {
-    return true;
-  }
-
-  const meta = readMainPublishLockMeta(lockPath);
-  const lockPid = Number.isInteger(meta?.pid) ? meta.pid : null;
-  const ageMs = Date.now() - stat.mtimeMs;
-
-  let shouldDelete = false;
-  if (lockPid !== null) {
-    shouldDelete = !isProcessRunning(lockPid);
-  } else {
-    shouldDelete = ageMs >= MAIN_PUBLISH_LOCK_STALE_MS;
-  }
-
-  if (!shouldDelete) {
-    return false;
-  }
-
-  try {
-    fs.unlinkSync(lockPath);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const acquireMainPublishLock = ({ commonDir, state }) => {
-  const lockPath = resolveMainPublishLockPath(commonDir);
-  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-
-  const startedAt = Date.now();
-  while (true) {
-    try {
-      const fd = fs.openSync(lockPath, "wx");
-      const payload = {
-        pid: process.pid,
-        taskId: state.taskId,
-        branch: state.branch,
-        acquiredAt: toIsoDateTime(new Date()),
-      };
-      fs.writeFileSync(fd, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-      fs.closeSync(fd);
-      return lockPath;
-    } catch (error) {
-      if (error?.code !== "EEXIST") {
-        throw error;
-      }
-
-      const staleLockRemoved = cleanupStaleMainPublishLock(lockPath);
-      if (staleLockRemoved) {
-        continue;
-      }
-
-      if (Date.now() - startedAt >= MAIN_PUBLISH_LOCK_WAIT_MS) {
-        const lockMeta = readMainPublishLockMeta(lockPath);
-        const ownerTask = lockMeta?.taskId ? `${lockMeta.taskId}` : "unknown";
-        throw new Error(
-          `Не удалось получить lock публикации main (owner: ${ownerTask}). Повторите команду merge позже.`,
-        );
-      }
-
-      sleepSync(MAIN_PUBLISH_LOCK_POLL_MS);
-    }
-  }
-};
-
-const releaseMainPublishLock = (lockPath) => {
-  if (!lockPath) {
-    return;
-  }
-  try {
-    fs.unlinkSync(lockPath);
-  } catch {
-    // Ignore lock release failures.
-  }
-};
-
-const withMainPublishLock = ({ commonDir, state }, callback) => {
-  const lockPath = acquireMainPublishLock({ commonDir, state });
-  try {
-    return callback();
-  } finally {
-    releaseMainPublishLock(lockPath);
-  }
+const withMainPublishLock = ({ commonDir }, callback) => {
+  const release = acquireLifecycleLock(commonDir, "main-publish");
+  try { return callback(); } finally { release(); }
 };
 
 const ensureStateDefaults = (state) => {
@@ -366,16 +243,19 @@ const ensureStateDefaults = (state) => {
 };
 
 const loadState = (statePath) => {
+  assertSafeTaskStatePath(statePath);
   const raw = fs.readFileSync(statePath, "utf8");
   const parsed = JSON.parse(raw);
-  return ensureStateDefaults(parsed);
+  return parsed;
 };
 
 const saveState = (statePath, state) => {
+  assertSafeTaskStatePath(statePath);
   fs.writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
 };
 
 const listStateFiles = (tasksDir) => {
+  assertSafeTaskStateDirectory(tasksDir);
   if (!fs.existsSync(tasksDir)) {
     return [];
   }
@@ -766,6 +646,8 @@ const run = () => {
   const target = pickMergeTarget(entries, args);
   const state = target.state;
   const statePath = target.statePath;
+  return withWorkspaceMutation(commonDir, state, () => {
+  ensureStateDefaults(state);
   const resumeCommand = buildResumeCommand({
     taskId: args.taskId || state.taskId,
     branch: args.branch || null,
@@ -1035,6 +917,7 @@ const run = () => {
     console.error(`[worktree-merge-main] Retry command: ${String(retry)}`);
     process.exit(1);
   }
+  }, { fresh: true });
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

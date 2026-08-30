@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { withWorkspaceMutation } from "./workspace-cycles.mjs";
+import { assertSafeTaskStatePath } from "./workspace-lock.mjs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -95,6 +97,7 @@ const resolveStatePath = (commonDir, branch) => {
 };
 
 const loadState = (statePath) => {
+  assertSafeTaskStatePath(statePath);
   if (!fs.existsSync(statePath)) {
     return null;
   }
@@ -103,6 +106,7 @@ const loadState = (statePath) => {
 };
 
 const saveState = (statePath, state) => {
+  assertSafeTaskStatePath(statePath);
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
   fs.writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
 };
@@ -340,6 +344,7 @@ const run = () => {
     console.error(`[worktree-qa-agent] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
   }
+  return withWorkspaceMutation(commonDir, state, () => {
   ensureStateDefaults(state);
   const changedFiles = getChangedFiles(repoRoot);
 
@@ -529,6 +534,7 @@ const run = () => {
   }
 
   console.log("[worktree-qa-agent] QA checkpoint saved.");
+  }, { writable: true, fresh: true });
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1,12 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-08-03T16:50:00+03:00",
+  "updatedAt": "2026-08-30T16:10:00+03:00",
   "signals": {
     "activeRules": "project_local",
     "reusableSkills": "source_present",
     "starterReference": "absent"
   },
   "rules": [
+    {
+      "id": "starter.conveyor.stable-workspace-cycles",
+      "status": "applied_adapted",
+      "evidence": [".memory-bank/workspace-cycles.md", "scripts/workspace-cycles.mjs", "scripts/workspace-lock.mjs", "scripts/workspace-cycles.test.ts", ".memory-bank/eval-specs/workspace-cycles.md"],
+      "note": "Owner approved 2026-08-30. Adapted source d6df527101b42833a08a5b51e534aa0f3179f69c to native Gantt branch-keyed state and ordered QA/COMMIT_PUSH/MERGE_MAIN/PUSH_MAIN proof; runtime and other starter rules unchanged."
+    },
     {
       "id": "starter.ai-behavior.eval-spec-required",
       "status": "applied_adapted",

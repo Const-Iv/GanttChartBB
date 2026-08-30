@@ -25,6 +25,8 @@
 
 ## Common Commands (run in repository root)
 
+- `npm run task:continue -- --title "<связанное исправление>" [--task-id <published-id>] [--preflight-json]`: новый immutable cycle в прежней clean managed папке без нового чата; source/QA/runtime/cleanup gates описаны в `workspace-cycles.md`.
+
 - Install: `npm ci`
 - Frontend dev: `npm run dev`
 - Backend dev: `npm run backend:dev`

@@ -861,6 +861,8 @@ const run = async () => {
   );
   const statePayload = {
     taskId,
+    workspaceId: taskId,
+    cycleNumber: 1,
     title: args.title,
     seedMessage: effectiveSeedMessage,
     seedMessageSource: args.seedMessage,

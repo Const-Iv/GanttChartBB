@@ -46,6 +46,8 @@ If any stage is non-recoverable:
 
 ## Default Goal Loop QA
 
+- Циклы одной папки проверяются независимо: закрытый cycle не принимает новый task QA. До post-publication edits использовать `task:continue`, затем обычный QA нового цикла; старые evidence не переиспользуются. Native continuation и retry guards: `workspace-cycles.md`, deterministic regression: `scripts/workspace-cycles.test.ts`. Процессные изменения не требуют запуска frontend/backend preview.
+
 - For executable tasks, QA is iterative by default: define `Definition of Done`, run the closest relevant check after each logical change batch, inspect the result, fix the next blocker, and rerun until the done criteria pass or a stop condition is reached.
 - Stop conditions are: high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
 - For code-changing tasks, the final loop iteration must include a full `npm run qa:agent` pass before status `done`, commit, finish, merge, or publish.
