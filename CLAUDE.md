@@ -14,6 +14,8 @@ These instructions apply only to the `gantt-bb` project directory.
 
 - Сохранять уже данное разрешение со ссылкой на прямое сообщение владельца: результат, этап, объекты, среда, эффекты, запреты и конечная точка. В analysis-only допустимы только чтение и отдельно разрешённый документ; QA/build/autofix/checkpoint не расширяют режим. Разрешённые диагностика, локальная подготовка и project-owned безопасное восстановление выполняются без повторного согласования подготовки, после проверки агент продолжает исходную задачу. Новый scope/риск/внешний или разрушительный эффект требует отдельного решения; exact preview/digest/expiry/idempotency/read-back, budgets и publication/activation/cleanup gates сохраняются. Неизвестные процессы не изменяются, запись с неизвестным исходом не повторяется. Canonical contract и eval: `.memory-bank/code-rules.md`, `.memory-bank/eval-specs/confirmation-boundaries.md`.
 
+Связанный результат сохраняет разговор и папку. После публикации до edits использовать project-owned `task:continue`; immutable cycles и historical-id mutation/cleanup blockers описаны в `.memory-bank/workspace-cycles.md`. Старый `--continue-published` не сбрасывает evidence.
+
 This project uses `.memory-bank/` as the shared knowledge store for all AI agents (Codex, Claude Code, Cursor).
 
 Before planning or coding, read `.memory-bank/index.md` and load only the relevant files per the routing matrix:

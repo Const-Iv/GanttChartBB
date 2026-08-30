@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { withWorkspaceMutation } from "./workspace-cycles.mjs";
+import { assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -42,15 +44,23 @@ const parseArgs = (argv) => {
 
 const loadExactState = ({ commonDir, taskId }) => {
   const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+  assertSafeTaskStateDirectory(tasksDir);
   const matches = fs.readdirSync(tasksDir)
     .filter((name) => name.endsWith(".json"))
-    .map((name) => ({ statePath: path.join(tasksDir, name), state: JSON.parse(fs.readFileSync(path.join(tasksDir, name), "utf8")) }))
+    .map((name) => {
+      const statePath = path.join(tasksDir, name);
+      assertSafeTaskStatePath(statePath);
+      return { statePath, state: JSON.parse(fs.readFileSync(statePath, "utf8")) };
+    })
     .filter(({ state }) => state.taskId === taskId);
   if (matches.length !== 1) throw new Error(`Expected one exact task state for ${taskId}; found ${matches.length}.`);
   return matches[0];
 };
 
-const writeState = (statePath, state) => fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+const writeState = (statePath, state) => {
+  assertSafeTaskStatePath(statePath);
+  fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+};
 
 const parseLastJsonObject = (output) => {
   const lines = String(output ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -74,9 +84,11 @@ export const executeReconciliation = ({ args, repoRoot = resolveRepoRoot() }) =>
   if (run("git", ["status", "--porcelain"], repoRoot).stdout.trim()) {
     throw new Error("Reconciliation requires a clean canonical main worktree.");
   }
-  run("git", ["fetch", "origin", "main"], repoRoot, { inherit: true });
+
   const commonDir = resolveGitCommonDir(repoRoot);
   const { statePath, state } = loadExactState({ commonDir, taskId: args.taskId });
+  return withWorkspaceMutation(commonDir, state, () => {
+  run("git", ["fetch", "origin", "main"], repoRoot, { inherit: true });
   const events = readTaskRuntimeEvents({ commonDir, taskId: args.taskId });
   const now = toIsoDateTime(new Date());
 
@@ -189,6 +201,7 @@ export const executeReconciliation = ({ args, repoRoot = resolveRepoRoot() }) =>
     },
   });
   return { mode: args.mode, status: "passed", proof: record };
+  }, { fresh: true });
 };
 
 if (path.resolve(process.argv[1] || "") === fileURLToPath(import.meta.url)) {

@@ -41,6 +41,7 @@
     "quality:gate": "npm run qa:agent",
     "bmad:sync": "node scripts/bmad-sync.mjs",
     "bmad:update": "npx bmad-method install --directory . --action quick-update --yes && npm run bmad:sync",
+    "task:continue": "node scripts/worktree-continue.mjs",
     "task:start": "node scripts/worktree-start.mjs",
     "task:test": "node scripts/task-test.mjs",
     "task:qa:agent": "node scripts/worktree-qa-agent.mjs",

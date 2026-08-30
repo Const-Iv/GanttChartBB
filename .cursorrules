@@ -2,6 +2,8 @@
 
 Этот файл поддерживается только для совместимости с Cursor.
 
+Связанные исправления сохраняют разговор и папку: до публикации текущий цикл, после неё `task:continue` до edits. Canonical contract: `.memory-bank/workspace-cycles.md`; historical task id не разрешает mutation/cleanup папки следующего цикла.
+
 Обязательные правила проекта (source of truth) находятся в:
 - `AGENTS.md` — для Codex
 - `CLAUDE.md` — для Claude Code

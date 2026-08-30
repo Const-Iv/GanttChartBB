@@ -184,6 +184,8 @@ In Codex collaboration mode `Default`, a tracked plan file remains optional unle
 
 ## Chat Conveyor Commands (Default Mode)
 
+- Один согласованный результат сохраняет основной разговор и папку. Связанные исправления до публикации продолжаются в текущем цикле, после публикации — через `npm run task:continue -- --title "<запрос>"` до новых правок. Правила immutable cycles, native evidence, retry и historical-id guards: `.memory-bank/workspace-cycles.md`. Новая папка — только для независимого результата/явной изоляции. Этот route не разрешает runtime activation или cleanup.
+
 In Codex collaboration mode `Default`, the assistant must support command-style requests in chat with semantic matching:
 
 - Start task command: `Создай новый worktree "<Тело задачи>"`.

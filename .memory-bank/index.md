@@ -55,6 +55,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 ## Routing Matrix
 
+Для связанных исправлений после публикации и выбора текущего цикла обязательно прочитать `workspace-cycles.md`; agent rubric находится в `eval-specs/workspace-cycles.md`. Старый taskId не разрешает менять или удалять папку нового цикла.
+
 | Task Type | Required Reads | Optional Reads | Output Expectation |
 | --- | --- | --- | --- |
 | New feature (UI) | `product-charter.md`, `project-context.md`, `code-rules.md`, `eval-specs/product-feature-planning.md` | `architecture-map.md`, `qa-playbook.md`, `eval-specs/interface-skills-routing.md` | Approve the feature-level product plan first; then run interactive UI design-review where applicable and autonomously implement with browser evidence; do not create a PM handoff unless the owner explicitly invokes `$gantt-feature-handoff` |

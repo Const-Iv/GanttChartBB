@@ -2,6 +2,8 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { withWorkspaceMutation } from "./workspace-cycles.mjs";
+import { assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -130,15 +132,21 @@ const readFinishProfilePreservePaths = (controlRoot, worktreePath) => {
 
 const loadExactTaskState = ({ commonDir, taskId }) => {
   const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+  assertSafeTaskStateDirectory(tasksDir);
   const matches = fs.readdirSync(tasksDir)
     .filter((name) => name.endsWith(".json"))
-    .map((name) => ({ statePath: path.join(tasksDir, name), state: JSON.parse(fs.readFileSync(path.join(tasksDir, name), "utf8")) }))
+    .map((name) => {
+      const statePath = path.join(tasksDir, name);
+      assertSafeTaskStatePath(statePath);
+      return { statePath, state: JSON.parse(fs.readFileSync(statePath, "utf8")) };
+    })
     .filter(({ state }) => state.taskId === taskId);
   if (matches.length !== 1) throw new Error(`Expected one exact task state for ${taskId}; found ${matches.length}.`);
   return matches[0];
 };
 
 const saveState = (statePath, state) => {
+  assertSafeTaskStatePath(statePath);
   const temporaryPath = `${statePath}.tmp-${process.pid}`;
   fs.writeFileSync(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
   fs.renameSync(temporaryPath, statePath);
@@ -257,7 +265,7 @@ const removeExactTask = ({ controlRoot, state, managedWorktreesRoot }) => {
   git(controlRoot, ["branch", "-D", state.branch]);
   const containerCleanup = removeTaskWorktreeContainer({
     worktreePath: state.worktreePath,
-    taskId: state.taskId,
+    taskId: state.workspaceId ?? state.taskId,
     worktreesRoot: managedWorktreesRoot,
   });
   return { containerCleanup };
@@ -284,6 +292,7 @@ export const executeAbandon = ({ args, repoRoot = resolveRepoRoot(), managedWork
   const mainSha = git(controlRoot, ["rev-parse", "HEAD"]).stdout.trim();
   const commonDir = resolveGitCommonDir(controlRoot);
   const { statePath, state } = loadExactTaskState({ commonDir, taskId });
+  return withWorkspaceMutation(commonDir, state, () => {
   if (state.originRepoRoot && canonicalExistingPath(state.originRepoRoot) !== controlRoot) {
     throw new Error(`Task ${taskId} belongs to another canonical repository: ${state.originRepoRoot}`);
   }
@@ -293,7 +302,7 @@ export const executeAbandon = ({ args, repoRoot = resolveRepoRoot(), managedWork
   const worktreePath = canonicalExistingPath(state.worktreePath ?? "");
   const canonicalManagedRoot = managedWorktreesRoot ? canonicalExistingPath(managedWorktreesRoot) : undefined;
   state.worktreePath = worktreePath;
-  const managed = resolveTaskWorktreeContainerPath({ worktreePath, taskId, worktreesRoot: canonicalManagedRoot });
+  const managed = resolveTaskWorktreeContainerPath({ worktreePath, taskId: state.workspaceId ?? taskId, worktreesRoot: canonicalManagedRoot });
   if (!managed.isManagedContainer) throw new Error(`Task worktree is outside the exact managed container: ${worktreePath}`);
   if (!fs.existsSync(worktreePath) || !listRegisteredWorktrees(controlRoot).includes(worktreePath)) {
     throw new Error(`Exact managed worktree is missing or unregistered: ${worktreePath}`);
@@ -383,6 +392,7 @@ export const executeAbandon = ({ args, repoRoot = resolveRepoRoot(), managedWork
     saveState(statePath, state);
     throw error;
   }
+  }, { fresh: true });
 };
 
 if (path.resolve(process.argv[1] || "") === fileURLToPath(import.meta.url)) {
