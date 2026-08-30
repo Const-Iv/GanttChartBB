@@ -213,7 +213,7 @@ describe("worktree-start db bootstrap helpers", () => {
     });
 
     expect(command).toBe(
-      'npm run task:start -- --title "Цвет дедлайна" --seed-message "Подробный seed" --no-copy-main-db --no-open --no-new-chat --no-seed-message --no-goal-seed',
+      "npm run task:start -- --title 'Цвет дедлайна' --seed-message 'Подробный seed' --no-copy-main-db --no-open --no-new-chat --no-seed-message --no-goal-seed",
     );
     expect(command).not.toContain("--allow-dirty");
   });
@@ -347,6 +347,61 @@ describe("worktree-start db bootstrap helpers", () => {
       } else {
         process.env.CODEX_HOME = previousCodexHome;
       }
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("does not claim an empty raw seed was prefilled or sent even when an empty thread exists", async () => {
+    const tempRoot = makeTempDir("worktree-start-empty-seed-");
+    const fakeBin = path.join(tempRoot, "bin");
+    const fakeCodexHome = path.join(tempRoot, "codex-home");
+    const worktreePath = path.join(tempRoot, "repo-task");
+    const openUrlPath = path.join(tempRoot, "opened-url");
+    const previousPath = process.env.PATH;
+    const previousCodexHome = process.env.CODEX_HOME;
+    const previousOpenUrlPath = process.env.GANTTBB_TEST_OPEN_URL_PATH;
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.mkdirSync(fakeCodexHome, { recursive: true });
+    fs.mkdirSync(worktreePath, { recursive: true });
+    fs.writeFileSync(path.join(fakeBin, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(fakeBin, "open"), '#!/bin/sh\nprintf "%s" "$1" > "$GANTTBB_TEST_OPEN_URL_PATH"\n', { mode: 0o755 });
+
+    try {
+      const now = Date.now();
+      const sql = "create table threads (id text, archived integer, source text, cwd text, created_at_ms integer, created_at integer, first_user_message text); " +
+        `insert into threads values ('empty-thread', 0, 'vscode', '${worktreePath.replace(/'/g, "''")}', ${now}, ${Math.floor(now / 1000)}, '');`;
+      const fixture = spawnSync("sqlite3", [path.join(fakeCodexHome, "state_1.sqlite"), sql], { encoding: "utf8" });
+      expect(fixture.status, fixture.stderr).toBe(0);
+      process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
+      process.env.CODEX_HOME = fakeCodexHome;
+      process.env.GANTTBB_TEST_OPEN_URL_PATH = openUrlPath;
+      const seedMessage = resolveTaskSeedMessage({ title: "Raw empty", seedMessage: "", goalSeed: false });
+      expect(seedMessage).toBe("");
+      const result = await openCodexDesktop({ worktreePath, requestNewChat: true, sendSeedMessage: true, seedMessage });
+
+      expect(result.workspaceOpened).toBe(true);
+      expect(result.seedMessageRequested).toBe(false);
+      expect(result.composerPrefilled).toBe(false);
+      expect(result.seedMessageAttempted).toBe(false);
+      expect(result.manualSendRequired).toBe(false);
+      expect(result.threadCreated).toBe(false);
+      expect(result.turnStarted).toBe(false);
+      expect(result.seedMessageSent).toBe(false);
+      expect(result.openedChat).toBe(false);
+      expect(result.openThreadId).toBeNull();
+      expect(result.openStatus).toBe("unverified");
+      expect(result.handoffStatus).toBe("workspace_opened");
+      if (process.platform === "darwin") {
+        expect(result.composerOpened).toBe(true);
+        expect(new URL(fs.readFileSync(openUrlPath, "utf8")).searchParams.has("prompt")).toBe(false);
+      }
+    } finally {
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+      if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = previousCodexHome;
+      if (previousOpenUrlPath === undefined) delete process.env.GANTTBB_TEST_OPEN_URL_PATH;
+      else process.env.GANTTBB_TEST_OPEN_URL_PATH = previousOpenUrlPath;
       fs.rmSync(tempRoot, { recursive: true, force: true });
     }
   });

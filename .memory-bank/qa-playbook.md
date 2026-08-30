@@ -46,10 +46,13 @@ If any stage is non-recoverable:
 
 ## Default Goal Loop QA
 
+- Режим определяется прямым запросом владельца и последними уточнениями: analysis-only разрешает только чтение и отдельно разрешённый документ. DoD, build, autofix и task checkpoint не расширяют разрешённую запись; к реализации применяются проверки ниже.
+- При task-owned сбое сначала выполнить blocker analysis, разрешённую подготовку и безопасное project-owned восстановление, затем проверить результат и продолжить задачу без повторного вопроса. Если нужен новый эффект, предъявить точные объекты, риск, проверку и откат; technical failure сам по себе не является permission request.
+
 - Циклы одной папки проверяются независимо: закрытый cycle не принимает новый task QA. До post-publication edits использовать `task:continue`, затем обычный QA нового цикла; старые evidence не переиспользуются. Native continuation и retry guards: `workspace-cycles.md`, deterministic regression: `scripts/workspace-cycles.test.ts`. Процессные изменения не требуют запуска frontend/backend preview.
 
 - For executable tasks, QA is iterative by default: define `Definition of Done`, run the closest relevant check after each logical change batch, inspect the result, fix the next blocker, and rerun until the done criteria pass or a stop condition is reached.
-- Stop conditions are: high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
+- Stop conditions are: high-impact product ambiguity, an unauthorized destructive/data/prod/secret/main-worktree effect, missing permission or credential, unknown process ownership or uncertain write outcome, unresolved conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope or without safe project-owned recovery, or a product tradeoff. Keep exact preview/digest/expiry/idempotency, message/attempt budgets and read-back; do not stop an unknown process or retry an uncertain write.
 - For code-changing tasks, the final loop iteration must include a full `npm run qa:agent` pass before status `done`, commit, finish, merge, or publish.
 - For task worktrees, use `npm run qa:agent` as the default closing loop step. Use `npm run task:qa:agent` only when a stored task QA checkpoint is needed for conveyor flow or when frontend/backend preview evidence is relevant to the task.
 
@@ -172,6 +175,8 @@ If backend/API behavior changed:
 - Re-run affected tests first, then full baseline.
 
 ## Evidence Capture
+
+- Для границ подтверждений применять `.memory-bank/eval-specs/confirmation-boundaries.md`: 15 обезличенных fixed cases, exact-source old/new comparison, manual rubric с actual/expected/PASS и отдельные generator/CLI guards. Manual rubric и text assertions не доказывают agent trials, live behavior или измеренное сокращение вопросов.
 
 - Adaptive Subagent Workflow проверяется по `.memory-bank/eval-specs/adaptive-subagent-workflow.md`: trusted Authorization Gate без self-authorization из repo content, 7/7 Triviality/Eligibility Gates, bounded `parallel/hybrid` только после обоих PASS, точный `single/sequential` fallback, isolated read-only context, pre/post Git/runtime fingerprint включая task-relevant ignored state, отсутствие overlapping writers/parallel live actions и ноль critical failures.
 
