@@ -121,6 +121,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1245,6 +1246,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1253,6 +1255,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-08-31
+  - Task: Restore fresh planning optimization after a stale candidate-space checkpoint.
+  - Decision: Added candidate-space fingerprint to fresh run identity, preserved the existing run ID only for compatible resume, advanced method/policy versions to v2, and removed the stale run ID from the review deep link.
+  - Impact: A WIP-space change remains fail-closed for the old checkpoint but no longer causes a checkpoint revision conflict when the PM starts a fresh calculation.
+  - Follow-up: Any future change to candidate generation, frontier semantics, or default optimization limits must update the corresponding fingerprint/version and include a regression proving `stale restore -> explicit fresh run`.
 
 - 2026-08-30 — Локальная реализация границ подтверждений, task `20260830-150849-b455`.
   - Changed: existing Goal Seed parser/generator сохраняет raw spaces/CRLF/Unicode/пустой input/nested fences; четыре canonical rule/adoption amendments сохраняют source provenance, product identity и текущие operator contracts.

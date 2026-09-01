@@ -1,5 +1,14 @@
 # QA implementation log
 
+## 2026-08-31 — Stale planning checkpoint blocks fresh WIP calculation
+
+- Situation: deep link `planning-6aa0d906a22693d65e206b7a` reached the current project revision but failed candidate-space compatibility after automatic WIP changed to 1–15.
+- Root cause: fresh run identity used only project/input fingerprint, so the new candidate space aliased the historical server row and a save from revision `0` received `409 revision conflict`; the review link also hardcoded the stale run.
+- Fix: candidate-space-aware fresh run ID, compatible-checkpoint ID preservation, method/policy v2, clean review link with `tab=planning` and no `optimizationRunId`.
+- Guards: red/green protocol and review-link regression, consumer suite `10 files / 73 tests`, standalone typecheck, full `qa:agent` `274 files / 1717 tests`, production build.
+- Browser: exact local worktree runtime; review link opened `?tab=planning&planningOptimization=period`, stale alert absent, build action visible, console errors `0`; project/SQLite data unchanged.
+- Codex applicability: no process/git/QA rule changed; mandatory sources remain in `AGENTS.md` / `.memory-bank/*`.
+
 ## 2026-08-30 — GanttBB: закрытие reviewer findings в literal-input передаче
 
 - Task: `20260830-150849-b455`, plan `plans/2026-08-30-1515-confirmation-boundaries.md`. Только approved raw-input seam; новых режимов, runtime или publication нет.

@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-08-31 18:12:00 — TRIZ_TRIGGER
+- Task ID: 20260821-111528-63a7
+- Branch: codex/20260821-111528-63a7-avtoplan
+- Title: stale planning checkpoint recovery
+- Status: required
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Исторический 409 от детерминированного run ID повторился после изменения candidate space и пересёк core identity с UI deep link.
+- Details: Старый checkpoint должен оставаться fail-closed, но явный свежий расчёт обязан сохраняться отдельно.
+
+## 2026-08-31 18:12:00 — TRIZ_APPLIED
+- Task ID: 20260821-111528-63a7
+- Branch: codex/20260821-111528-63a7-avtoplan
+- Title: stale planning checkpoint recovery
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Separation by condition: совместимый resume сохраняет исторический run ID, новое пространство кандидатов получает отдельный детерминированный ID.
+- Details: Method/policy v2 и чистый planning deep link закрывают повторение без изменения старой строки или ослабления stale guard.
+
+## 2026-08-26 15:48:44 — TRIZ_TRIGGER
+- Task ID: 20260821-111528-63a7
+- Branch: codex/20260821-111528-63a7-avtoplan
+- Title: автоплан
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан","components","periodplanningpreviewdialogtest","periodplanningpreviewdialog","planningoptimizationworkspacetest","planningoptimizationworkspace","periodplanning","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","causalanalysis","planningoptimization","frontier","protocoltest","protocol","types","scenarios","optimizer","prsmokespec","202608251812planningoptimizationcardclarity","202608261403planningoptimizationcardsimplementation","metrichelptooltiptest","metrichelptooltip","designreview","planningoptimizationcards","planningoptimizationcardsreviewtest","planningoptimizationcardsreview","projectplancomparisontest","projectplancomparison","cardpresentationtest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"}]}}
+
 ## 2026-08-30 18:10:22 — TRIZ_TRIGGER
 - Task ID: 20260830-150849-b455
 - Branch: codex/20260830-150849-b455-granitsy-podtverzhdeniy

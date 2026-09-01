@@ -36545,6 +36545,51 @@
 - ui_smoke_exit_code: 0
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #9 — 2026-08-31 16:12:41
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #10 — 2026-08-31 16:26:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #11 — 2026-08-31 16:35:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #12 — 2026-09-01 17:36:21
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### MERGE_MAIN — 2026-09-01 18:15:59
+- mode: manual-publish
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260821-111528-63a7-avtoplan
+- source_ref: origin/main
+- merge_commit_sha: 7ad01a7b78e5e43fa781d867e2763569485f56c3
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -38716,6 +38761,15 @@
 - status: SUCCESS
 - source_branch: codex/20260830-150849-b455-granitsy-podtverzhdeniy
 - merge_commit_sha: a83fd21664b7727c54528d4705b0f96ed7a667ba
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-08-30 18:14:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7ad01a7b78e5e43fa781d867e2763569485f56c3
+- autocommit_applied: true
+- autocommit_sha: 7ad01a7b78e5e43fa781d867e2763569485f56c3
 - reason: -
 - resume_command: -
 
