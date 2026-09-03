@@ -36590,6 +36590,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-09-01 18:17:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- autocommit_applied: true
+- autocommit_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -38842,3 +38851,207 @@
 - resume_command: -
 
 <!-- /TASK:20260830-154635-d350 -->
+
+## Task 20260901-181909-c43d — Исправление period replan с сохранением истории импорта
+<!-- TASK:20260901-181909-c43d -->
+- Task ID: `20260901-181909-c43d`
+- Title: Исправление period replan с сохранением истории импорта
+- Branch: `codex/20260901-181909-c43d-avtoplan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260821-111528-63a7/gantt-bb-avtoplan`
+- Created At: 2026-09-01 18:19:09
+- Base Ref: `main`
+- Start SHA: `7dde83f5c583ba9050df72dd83877f70a503d159`
+
+### CYCLE_START — 2026-09-01 18:19:09
+- workspace_id: 20260821-111528-63a7
+- previous_task_id: 20260821-111528-63a7
+- cycle_number: 2
+- receipt_digest: cdc9828db32b23017e981f62de8dde1e7a8e9011addb0788cf01310b0b9f696e
+- base_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #1 — 2026-09-01 18:23:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-09-01 18:32:44
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/routes/periodReplans.js, backend/src/routes/scenarios.js, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/planning-optimization-runs.test.mjs, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PlanningOptimizationWorkspace.test.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/perf/planningOptimization.performance.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/types.ts, src/lib/planning-optimization/frontier.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/types.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json, plans/2026-08-25-1812-planning-optimization-card-clarity.md, plans/2026-08-26-1403-planning-optimization-cards-implementation.md, plans/2026-08-31-1405-planning-optimization-progress-clarity.md, plans/2026-09-01-1611-period-replan-import-history-preservation.md, src/app/_components/MetricHelpTooltip.test.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/design-review/period-replan-import-history/, src/app/design-review/planning-optimization-cards/, src/app/design-review/planning-optimization-progress/, src/lib/design-review/periodReplanImportHistoryReview.test.ts, src/lib/design-review/periodReplanImportHistoryReview.ts, src/lib/design-review/planningOptimizationCardsReview.test.ts, src/lib/design-review/planningOptimizationCardsReview.ts, src/lib/design-review/planningOptimizationProgressReview.test.ts, src/lib/design-review/planningOptimizationProgressReview.ts, src/lib/period-planning/projectPlanComparison.test.ts, src/lib/period-planning/projectPlanComparison.ts, src/lib/planning-optimization/cardPresentation.test.ts, src/lib/planning-optimization/cardPresentation.ts, src/lib/planning-optimization/limits.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["исправление","period","replan","сохранением","истории","импорта","routes","periodreplans","scenarios","contracts","periodreplanstest","planningoptimizationrunstest","components","periodplanningpaneltest","periodplanningpanel","periodplanningpreviewdialogtest","periodplanningpreviewdialog","planningoptimizationworkspacetest","planningoptimizationworkspace","pagessotpresentationtest","apihttpmethodfallbacktest","planningoptimizationperformancetest","periodplanning","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","causalanalysis","types","planningoptimization","frontier"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"исправление"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-09-01 18:32:44
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-01 18:32:44
+
+### PREVIEW_READY — 2026-09-01 18:32:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 4985
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #2 — 2026-09-02 15:08:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-02 15:17:23
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-02 15:17:23
+
+### PREVIEW_READY — 2026-09-02 15:17:24
+- source: qa_cycle
+- status: RUNNING
+- pid: 55361
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #3 — 2026-09-02 15:23:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-02 15:32:11
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-02 15:32:11
+
+### PREVIEW_READY — 2026-09-02 15:32:11
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #4 — 2026-09-02 16:12:48
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #5 — 2026-09-02 16:15:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #6 — 2026-09-02 16:19:29
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-02 16:28:20
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-02 16:28:20
+
+### PREVIEW_READY — 2026-09-02 16:28:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+<!-- /TASK:20260901-181909-c43d -->
+
+## Task 20260903-112747-c08d — Исправить Browserslist security advisory
+<!-- TASK:20260903-112747-c08d -->
+- Task ID: `20260903-112747-c08d`
+- Title: Исправить Browserslist security advisory
+- Branch: `codex/20260903-112747-c08d-ispravit-browserslist-security-advisory`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260903-112747-c08d/gantt-bb-ispravit-browserslist-security-advisory`
+- Created At: 2026-09-03 11:27:48
+- Base Ref: `origin/main`
+- Start SHA: `7dde83f5c583ba9050df72dd83877f70a503d159`
+
+### START — 2026-09-03 11:27:48
+- task_id: 20260903-112747-c08d
+- title: Исправить Browserslist security advisory
+- branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260903-112747-c08d/gantt-bb-ispravit-browserslist-security-advisory
+- base_ref: origin/main
+- start_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- seed_message_preview: /goal Название задачи: Исправить Browserslist security advisory Переданное исходное сообщение (дословно): ``` Прямое поручение владельца: «исправляй» к «уязвимостей зависимости» и ...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-09-03 11:50:44
+- status: required
+- reasons: historical_recurrence
+- summary: Повтор класса dependency advisory drift после js-yaml/nanoid: безопасность без широкого обновления graph.
+- endpoint: READY_FOR_PUBLICATION
+
+### TRIZ_APPLIED — 2026-09-03 11:50:44
+- status: applied
+- reasons: historical_recurrence
+- summary: Локальное качество и обратная связь: browserslist 4.28.7 + обязательный mapping 2.10.44, строгий audit сохранён, clean install и полный QA PASS; runtime/publication не выполнялись.
+- endpoint: READY_FOR_PUBLICATION
+
+### QA_ATTEMPT #1 — 2026-09-03 14:05:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-03 14:05:06
+- qa_status: PASS
+- commit_sha: 601ca18222d51c04b7b9ab2eec2b48c652956e87
+- commit_message: Ver. 6.85 fix: patch vulnerable browserslist dependency | билд прошел
+- changed_files: package-lock.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-03 14:05:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- merge_commit_sha: 9d3448c6deddf504d034f4dad814586941caa1da
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260903-112747-c08d -->

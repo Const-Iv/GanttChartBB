@@ -1,5 +1,19 @@
 # QA implementation log
 
+## 2026-09-03 — Browserslist security patch, готовность к публикации
+
+- Task: `20260903-112747-c08d`; baseline `7dde83f5c583ba9050df72dd83877f70a503d159`. Прямое разрешение: «исправляй» к уязвимостям зависимости и solve-loop. Endpoint: READY_FOR_PUBLICATION; commit/push/merge/deploy/runtime activation и cleanup не разрешены.
+- Связь с charter: безопасная разработка GanttBB без изменения продукта и пользовательских данных. Situation: scheduled QA остановился на advisories GHSA-c83g-rgw3-j3cx / GHSA-73wf-gq98-2v4g в Browserslist 4.28.6. Task: снять high findings без ослабления gate и широкого обновления graph.
+- Action: только root package-lock.json — Browserslist 4.28.7 и обязательный baseline-browser-mapping 2.10.44. Manifest, overrides, security gate, продуктовый код и остальные package nodes неизменны. Ровно 9 additions / 9 deletions.
+- Systemic invariant: воспроизводимый общий lockfile и действующий full-root audit с dev dependencies. Registry parity проверяет version/tarball/integrity/dependencies/bin/engines/license; npm ci и npm ls PASS. Existing security unit guard PASS 1/1; qa:security PASS, high=0/critical=0, secret scan PASS. Baseline имел high=1; moderate root/backend остаются вне согласованных двух advisory, исключения не добавлены.
+- qa:nightly PASS, 08:31:22–08:33:05 UTC: E2E 5 PASS / 1 existing conditional skip (segment drag/drop без segment-enabled seed); contracts 238 PASS; coverage 68 PASS и все thresholds PASS; critical perf 7 frontend + 3 backend PASS. Browser URL http://127.0.0.1:56745; backend 56755. Изолированный runner сам убрал QA DB/sidecars и завершил runtime, порты больше не слушают. Пользовательская SQLite не копировалась; task-local пустой DB-файл сохранён.
+- Independent BMAD review: blind, edge, acceptance — no findings; Git/runtime fingerprints до/после идентичны. Evidence: `_bmad-output/implementation-artifacts/review-evidence.json`.
+- Closing attempt 1: qa:agent FAIL на трёх timing tests; lint/typecheck PASS, build SKIP. Digest 8cc99c3f338f2de3. Изолированный serial rerun трёх файлов без source edits: 154/154 PASS. 14 CPU дают 13 default workers, load average 15.52/26.49/19.86; contention подтверждён контролируемым повтором, а не изменением лимитов.
+- Closing attempt 2: `VITEST_MAX_WORKERS=1 npm run qa:agent` PASS, 08:43:32–08:48:04 UTC; lint/typecheck/build PASS, tests 1849 PASS / 7 existing skips. Набор тестов, assertions и timeouts неизменны. Полные logs и machine summaries обоих запусков сохранены в task-local `_bmad-output/implementation-artifacts/`.
+- Post-QA exact snapshot: `70ae9d711c6c309d5b2b89db233d9aae83ec63bda43427e53d11da444bfc9c26`, совпадает с pre-QA; git diff --check PASS. Отдельный постоянный preview не требуется для dependency-only diff; nightly содержит реальную браузерную проверку. Локальный PASS не является доказательством исправленного remote nightly до публикации и remote run.
+- TRIZ: historical_recurrence, предыдущие js-yaml/nanoid fixes. Противоречие безопасность/стабильность graph снято локальным patched update и обратной связью через clean install + QA. Fallback на уязвимую версию не допускается.
+- Rollback: baseline SHA и baseline fingerprint сохранены; отмена только exact task-owned patch отдельным решением. Main и пользовательские данные не изменены. Codex applicability: governance/agent behavior не менялись, новые правила отсутствуют, `.cursorrules` не стала единственным источником; Eval spec не применим. Operational docs captured штатным механизмом перед публикацией.
+
 ## 2026-08-31 — Stale planning checkpoint blocks fresh WIP calculation
 
 - Situation: deep link `planning-6aa0d906a22693d65e206b7a` reached the current project revision but failed candidate-space compatibility after automatic WIP changed to 1–15.

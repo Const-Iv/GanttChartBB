@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-03 11:50:44 — TRIZ_TRIGGER
+- Task ID: 20260903-112747-c08d
+- Branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- Title: Исправить Browserslist security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Повтор класса dependency advisory drift после js-yaml/nanoid: безопасность без широкого обновления graph.
+- Details: {"scope":"package-lock.json; no commit/push/merge/deploy","qa":"nightly PASS; VITEST_MAX_WORKERS=1 qa:agent PASS","snapshot":"70ae9d711c6c309d5b2b89db233d9aae83ec63bda43427e53d11da444bfc9c26"}
+
+## 2026-09-03 11:50:44 — TRIZ_APPLIED
+- Task ID: 20260903-112747-c08d
+- Branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- Title: Исправить Browserslist security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Локальное качество и обратная связь: browserslist 4.28.7 + обязательный mapping 2.10.44, строгий audit сохранён, clean install и полный QA PASS; runtime/publication не выполнялись.
+- Details: {"scope":"package-lock.json; no commit/push/merge/deploy","qa":"nightly PASS; VITEST_MAX_WORKERS=1 qa:agent PASS","snapshot":"70ae9d711c6c309d5b2b89db233d9aae83ec63bda43427e53d11da444bfc9c26"}
+
 ## 2026-08-31 18:12:00 — TRIZ_TRIGGER
 - Task ID: 20260821-111528-63a7
 - Branch: codex/20260821-111528-63a7-avtoplan
