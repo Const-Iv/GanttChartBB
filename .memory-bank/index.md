@@ -21,6 +21,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `plans/_feature_template.md` is the canonical feature-level product-plan contract: charter, problem, JTBD, hypothesis, feature Job Stories/capabilities, scenarios, scope, risks, acceptance criteria, metrics and one product approval before agent-owned task orchestration.
 
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+`nightly-local-automation.md` describes the pinned local Nightly runner, exact snapshot evidence, missed-run reporting and activation draft; `eval-specs/nightly-local-automation.md` guards the scheduled-agent behavior and staged GitHub fallback transition.
 `eval-specs/confirmation-boundaries.md` проверяет сохранение прямого разрешения и исходного текста, самостоятельную подготовку, analysis-only и exact operator limits; manual rubric не заменяет agent trials.
 `eval-specs/bug-report-format.md` checks that bugfix intake uses the canonical colleague bug report format, separates facts from hypotheses, and does not reintroduce removed required fields.
 `eval-specs/codex-operating-playbook.md` checks that OpenAI Codex practices are applied as a thin operating layer, not as a competing source of truth for QA, preview, conveyor, or data safety.

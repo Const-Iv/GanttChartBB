@@ -1,0 +1,28 @@
+{
+  "platform": "darwin-arm64",
+  "node": "22.23.2",
+  "npm": "10.9.8",
+  "tools": [
+    {
+      "name": "actionlint",
+      "version": "1.7.11",
+      "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.11/actionlint_1.7.11_darwin_arm64.tar.gz",
+      "sha256": "a21ba7366d8329e7223faee0ed69eb13da27fe8acabb356bb7eb0b7f1e1cb6d8",
+      "member": "actionlint"
+    },
+    {
+      "name": "shellcheck",
+      "version": "0.11.0",
+      "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.gz",
+      "sha256": "339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f",
+      "member": "shellcheck-v0.11.0/shellcheck"
+    },
+    {
+      "name": "zizmor",
+      "version": "1.30.0",
+      "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.30.0/zizmor-aarch64-apple-darwin.tar.gz",
+      "sha256": "c9c5d83730efb86f2cd71b487605c00a4d63903e4f9458485ed5eac3b1924ab1",
+      "member": "zizmor"
+    }
+  ]
+}

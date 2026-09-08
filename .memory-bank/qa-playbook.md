@@ -271,6 +271,8 @@ Do not escalate style-only, naming-only, formatting-only, or comment-only feedba
 
 ## Nightly QA Gate
 
+- Локальный Codex runner: `npm run qa:nightly:local`; точный контракт, pinned provisioning, изоляция, формат evidence и draft существующей автоматизации — `nightly-local-automation.md`. Scheduled запуск требует чистого свежего canonical main; кандидат из `codex/*` проверяется отдельно и не входит в серию ночных PASS. GitHub schedule сохраняется до трёх последовательных подтверждённых локальных ночей и отдельного переключения; `workflow_dispatch` сохраняется всегда. Eval: `eval-specs/nightly-local-automation.md`.
+
 Mandatory order for nightly pipeline:
 
 1. `npm run qa:e2e:nightly`
