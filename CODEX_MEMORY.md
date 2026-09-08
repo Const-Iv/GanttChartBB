@@ -122,6 +122,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1247,6 +1248,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1255,6 +1257,8 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-09-08 — Local QA Nightly candidate: repo-owned exact export, pinned workflow tools and seven fail-closed gates; canonical contract and activation draft in `.memory-bank/nightly-local-automation.md`. Candidate PASS is never scheduled evidence; publication, automation activation and GitHub schedule retirement remain separate gates. QA exports may contain transient reports, while source and exported tracked files must stay unchanged. Final proof belongs to exact-digest runtime reports.
 
 - 2026-08-31
   - Task: Restore fresh planning optimization after a stale candidate-space checkpoint.

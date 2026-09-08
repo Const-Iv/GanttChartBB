@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-08T11:44:36.862Z — TRIZ_TRIGGER
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: required
+- Reasons: historical_recurrence
+- Summary: historical_recurrence: prior Nightly isolation and dependency recovery
+- Details: Copying, spatial separation and preliminary action; verification by focused guards and exact candidate oracle.
+
+## 2026-09-08T11:44:36.904Z — TRIZ_APPLIED
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Exact source export isolates QA mutations; pinned preflight preserves strict gates; GitHub fallback remains
+- Details: Copying, spatial separation and preliminary action; verification by focused guards and exact candidate oracle.
+
+## 2026-09-08 15:46:20 — TRIZ_APPLIED
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: applied
+- Reasons: -
+- Summary: Exact source export separates QA mutations from main; pinned preflight keeps all gates strict; GitHub remains the fallback until three confirmed local nights
+- Details: {"applied_at":"2026-09-08 15:46:20"}
+
+## 2026-09-08 15:48:04 — TRIZ_TRIGGER
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","nightly","codex","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","package","evalspecs","nightlylocalautomation","202609081742localqanightly","nightlytools","qanightlylocal","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
 ## 2026-09-03 11:50:44 — TRIZ_TRIGGER
 - Task ID: 20260903-112747-c08d
 - Branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory

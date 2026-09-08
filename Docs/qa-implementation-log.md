@@ -1,5 +1,12 @@
 # QA implementation log
 
+## 2026-09-08 — Локальный QA Nightly: подготовка кандидата
+
+- Scope: governance/ops/QA scripts, существующий worktree 20260908-142733-24c1; без публикации/активации и без UI изменений.
+- Проверки: baseline 24/24, новые guards 20/20; первый полный qa:agent PASS. Заключительный qa:agent и полный candidate oracle обязательны; точное evidence — в Git runtime nightly-local/run-*/report.json.
+- Codex applicability: новый контракт находится в `.memory-bank/nightly-local-automation.md`, ссылка в QA playbook/index, applicable Eval создан; обязательных правил только в `.cursorrules` не добавлено.
+- Реальный scheduled runtime и повторяемое agent behavior ещё NOT VERIFIED; ручной oracle не заменяет три ночи.
+
 ## 2026-09-03 — Browserslist security patch, готовность к публикации
 
 - Task: `20260903-112747-c08d`; baseline `7dde83f5c583ba9050df72dd83877f70a503d159`. Прямое разрешение: «исправляй» к уязвимостям зависимости и solve-loop. Endpoint: READY_FOR_PUBLICATION; commit/push/merge/deploy/runtime activation и cleanup не разрешены.
