@@ -33,6 +33,8 @@ Lint policy:
 - lint errors block the gate.
 
 Performance baseline guard is not part of `qa:agent`; run it only via explicit `npm run qa:perf:critical`.
+
+The shared Vitest functional-completion timeout is 30 seconds: real Git/process integration fixtures must not inherit the short library default. The full conveyor recovery scenario has an explicit 60-second timeout. These bounded completion limits do not replace or relax explicit performance assertions, performance baselines, test coverage, or required QA stages.
 - Critical coverage gate must derive its seed tests from a per-target manifest; when a shared critical seam gains regression coverage through another test file, update that manifest in the same task instead of relying on a stale hardcoded list.
 - Performance baselines may be environment-specific; resolve overrides by runtime profile (`process.platform` + `process.arch`, plus `-gha` on GitHub Actions) instead of forcing one workstation baseline onto every CI runner.
 - Performance guard measurements must be stable: use multi-batch median-of-medians, log actual medians/allowed threshold per target, retry only a small `retryable` breach once inside the explicit perf gate, and upload the JSON artifact from `PERF_ARTIFACT_PATH` in CI.
