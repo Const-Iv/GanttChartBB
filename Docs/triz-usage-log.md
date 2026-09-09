@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-09 10:27:44 — TRIZ_TRIGGER
+- Task ID: 20260909-095734-e497
+- Branch: codex/20260909-095734-e497-save-otchet
+- Title: save отчет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчет","202609091045weeklysaverecovery","public","designreview","weeklysave","weeklysavereviewtest","weeklysavereview"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+## 2026-09-09 11:30:44 — TRIZ_APPLIED
+- Task ID: 20260909-095734-e497
+- Branch: codex/20260909-095734-e497-save-otchet
+- Title: save отчет
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделено отсутствие неудачного повтора и ненулевая попытка: свежая ожидающая запись продолжает отправку без обхода задержек и остановки при конфликте. До правки воспроизведены остановка очереди и потеря отправки после retry; после правки unit и browser/API read-back PASS.
+- Details: {"applied_at":"2026-09-09 11:30:44"}
+
 ## 2026-09-08T11:44:36.862Z — TRIZ_TRIGGER
 - Task ID: 20260908-142733-24c1
 - Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex

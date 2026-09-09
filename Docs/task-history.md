@@ -39250,6 +39250,124 @@
 - ui_smoke_exit_code: 1
 - ui_smoke_reason: relevant_changes
 
+### QA_ATTEMPT #22 — 2026-09-08 15:52:54
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-08 16:03:07
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-08 16:03:07
+
+### PREVIEW_READY — 2026-09-08 16:03:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### TRIZ_TRIGGER — 2026-09-09T09:03:53.925Z
+- status: required
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Constraint provenance: separate movable planning anchors from strict external obligations; exact legacy cohort with revision and rollback checks.
+
+### TRIZ_APPLIED — 2026-09-09T09:03:53.925Z
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Constraint provenance: separate movable planning anchors from strict external obligations; exact legacy cohort with revision and rollback checks.
+
+### QA_ATTEMPT #23 — 2026-09-09 12:30:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-09 12:40:31
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-09 12:40:31
+
+### PREVIEW_READY — 2026-09-09 12:40:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #24 — 2026-09-09 12:46:34
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #25 — 2026-09-09 12:49:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-09 13:00:01
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-09 13:00:01
+
+### PREVIEW_READY — 2026-09-09 13:00:02
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #26 — 2026-09-09 15:44:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #27 — 2026-09-09 16:07:38
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #28 — 2026-09-09 16:30:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
 <!-- /TASK:20260901-181909-c43d -->
 
 ## Task 20260903-112747-c08d — Исправить Browserslist security advisory
@@ -39396,4 +39514,192 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-09-08 15:50:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: bca9a0228d1b8373e402d0fecd591a5184650314
+- autocommit_applied: true
+- autocommit_sha: bca9a0228d1b8373e402d0fecd591a5184650314
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260908-142733-24c1 -->
+
+## Task 20260909-095734-e497 — save отчет
+<!-- TASK:20260909-095734-e497 -->
+- Task ID: `20260909-095734-e497`
+- Title: save отчет
+- Branch: `codex/20260909-095734-e497-save-otchet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260909-095734-e497/gantt-bb-save-otchet`
+- Created At: 2026-09-09 09:57:35
+- Base Ref: `origin/main`
+- Start SHA: `bca9a0228d1b8373e402d0fecd591a5184650314`
+
+### START — 2026-09-09 09:57:35
+- task_id: 20260909-095734-e497
+- title: save отчет
+- branch: codex/20260909-095734-e497-save-otchet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260909-095734-e497/gantt-bb-save-otchet
+- base_ref: origin/main
+- start_sha: bca9a0228d1b8373e402d0fecd591a5184650314
+- seed_message_preview: @worktree-create save отчет
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-09-09 10:27:44
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-09-09 10:27:44
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-09-09-1045-weekly-save-recovery.md, public/design-review/, src/app/design-review/weekly-save/, src/lib/design-review/weeklySaveReview.test.ts, src/lib/design-review/weeklySaveReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчет","202609091045weeklysaverecovery","public","designreview","weeklysave","weeklysavereviewtest","weeklysavereview"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+### TRIZ_APPLIED — 2026-09-09 11:30:44
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделено отсутствие неудачного повтора и ненулевая попытка: свежая ожидающая запись продолжает отправку без обхода задержек и остановки при конфликте. До правки воспроизведены остановка очереди и потеря отправки после retry; после правки unit и browser/API read-back PASS.
+
+### QA_ATTEMPT #2 — 2026-09-09 11:31:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- failure_class: infra_blocker
+- failure_fingerprint: 06c6c32109fbb6e9
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #3 — 2026-09-09 11:39:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-09 11:39:07
+- qa_status: PASS
+- commit_sha: d8c83f64ae878cd8ec74e60f4ea372e0a90eb0c5
+- commit_message: Ver. 6.89 fix: Продолжить очередь автосохранения после успешного запроса | билд прошел
+- changed_files: plans/2026-09-09-1100-weekly-autosave-queue.md, src/app/page.autosave.test.ts, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-09 11:39:10
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260909-095734-e497-save-otchet
+- merge_commit_sha: 3426a6e6a99f867041de7db7c2a30daea04e1124
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-09 11:47:03
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-09 11:53:01
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-09 12:01:57
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #4 — 2026-09-09 15:46:52
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 9744a338333b9b54
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### TRIZ_TRIGGER — 2026-09-09 15:54:43
+- status: applied
+- reasons: qa_repeat_stage
+- changed_files: -
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчет"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+### QA_ATTEMPT #5 — 2026-09-09 15:54:43
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 8cc99c3f338f2de3
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### TRIZ_TRIGGER — 2026-09-09 16:02:41
+- status: applied
+- reasons: qa_chunk_exhausted
+- changed_files: -
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["отчет"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+### QA_ATTEMPT #6 — 2026-09-09 16:02:41
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 4e4227fcabed9743
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #7 — 2026-09-09 16:39:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-09 16:39:03
+- qa_status: PASS
+- commit_sha: 53a113a6f6a2e194b30838484f9e35c4ff120f35
+- previous_commit_sha: d8c83f64ae878cd8ec74e60f4ea372e0a90eb0c5
+- commit_message: Ver. 6.91 fix: Задать общий лимит завершения функциональных проверок | билд прошел
+- changed_files: .memory-bank/qa-playbook.md, plans/2026-09-09-1100-weekly-autosave-queue.md, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.integration.test.ts, vitest.config.ts
+- push_status: ok
+- resume_reason: linear task head after failed local-main QA
+
+### MERGE_MAIN — 2026-09-09 16:39:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260909-095734-e497-save-otchet
+- merge_commit_sha: 1f5e9f54a82c0037068b5933d23f0c2fb7512e98
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260909-095734-e497 -->
