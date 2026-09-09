@@ -271,7 +271,9 @@ afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.();
 });
 
-describe("proveComposedCleanMerge", () => {
+// These integration cases create real Git histories and run multiple Git processes.
+// Bound completion without treating host contention as a correctness failure.
+describe("proveComposedCleanMerge", { timeout: 30_000 }, () => {
   it("proves an exact Git-generated merge with a strict multi-commit task range", () => {
     const value = fixture();
     const proof = proveComposedCleanMerge({
