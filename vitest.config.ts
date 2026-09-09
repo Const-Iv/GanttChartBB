@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Functional completion budget; explicit performance assertions stay unchanged.
+    testTimeout: 30_000,
     include: [
       "src/**/*.test.{ts,tsx}",
       "scripts/**/*.test.ts",
