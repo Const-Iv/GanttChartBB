@@ -90,7 +90,7 @@ export const slugifyTaskTitle = (title, maxLength = 48, fallback = "task") => {
 
 export const encodeBranchName = (branchName) => encodeURIComponent(branchName);
 const MANAGED_TASK_CONTAINER_ID_PATTERN = /^\d{8}-\d{6}-[a-f0-9]{4}$/i;
-const TASK_CONTAINER_METADATA_ENTRY_PATTERN = /^(?:\.DS_Store|\.localized|Icon\r|\._.+)$/u;
+export const TASK_CONTAINER_METADATA_ENTRY_PATTERN = /^(?:\.DS_Store|\.localized|Icon\r|\._.+)$/u;
 
 export const resolveManagedWorktreesRoot = () => {
   return path.join(os.homedir(), ".codex", "worktrees");

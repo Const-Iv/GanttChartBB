@@ -1,5 +1,7 @@
 # QA Playbook
 
+Configured GanttBB `processCleanup.command` uses [process-cleanup.md](process-cleanup.md): full native readiness before delete, shared process preview/release verification, outside runner/status, exact local-only cleanup and preserved runtime/test SQLite. The legacy cleanup choice is not a bypass. Full app inventory/archive/continuation is not required. Contract and agent evidence: [eval-specs/process-cleanup.md](eval-specs/process-cleanup.md).
+
 ## Agent QA Gate (Mandatory)
 
 This file is the source of truth for QA, smoke, preview, browser oracle, isolated runner, and cleanup evidence. `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/superpowers-routing.md`, and `.memory-bank/codex-operating-playbook.md` may summarize when QA applies, but should not duplicate detailed smoke steps or create a competing QA gate.

@@ -196,7 +196,7 @@ export const withWorkspaceMutation = (commonDir, state, callback, { writable = f
   } finally { release(); }
 };
 
-const assertPublishedEvidence = (commonDir, state, mainRoot) => {
+export const assertPublishedEvidence = (commonDir, state, mainRoot) => {
   if (state.mainPublishStatus !== "done" || state.mainPublishQaStatus !== "pass" || state.qaFinalStatus !== "pass" ||
     state.pushStatus !== "ok" || state.localMainMergeStatus !== "done" || !state.commitSha || !state.mainPublishCommitSha ||
     !state.qaLastPassSha || !/^[a-f0-9]{64}$/.test(state.qaLastPassSnapshotDigest ?? "") ||

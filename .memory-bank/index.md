@@ -49,6 +49,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 ## Retrieval Rules
 
+Для cleanup через `processCleanup.command` читать `process-cleanup.md` и `eval-specs/process-cleanup.md`: внешний runner, exact readiness, SQLite, native pre/post и read-back снаружи source; без inventory чатов.
+
 1. Always read this file first.
 2. Load only the files needed for the current task (usually 1-3 files).
 3. Prefer targeted reads over loading the whole memory bank.

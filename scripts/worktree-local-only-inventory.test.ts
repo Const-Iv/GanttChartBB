@@ -41,6 +41,15 @@ afterEach(() => {
 });
 
 describe("prepareLocalOnlyInventory", () => {
+  it("blocks a symlinked backup parent before copying outside canonical main", () => {
+    const fixture = createRepo();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-backup-outside-")); roots.push(outside);
+    fs.symlinkSync(outside, path.join(fixture.main, "runtime"));
+    expect(() => prepareLocalOnlyInventory({ taskId: "symlink-backup", worktreePath: fixture.root,
+      mainWorktreePath: fixture.main, preservePaths: ["backend/data"] })).toThrow(/symlink/i);
+    expect(fs.readdirSync(outside)).toEqual([]);
+  });
+
   it("preserves declared local state without copying generated dependency output", () => {
     const fixture = createRepo();
     const inventory = prepareLocalOnlyInventory({
