@@ -571,6 +571,11 @@ const validateSuccessorCleanupArgs = (args) => {
 };
 
 const parseLastJsonObject = (output) => {
+  const text = String(output ?? "");
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] !== "{") continue;
+    try { return JSON.parse(text.slice(index)); } catch { /* Skip log prefixes. */ }
+  }
   const lines = String(output ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     try {
@@ -1788,7 +1793,7 @@ const readFinishProfile = (repoRoot) => {
   };
 };
 
-const prepareFinishProfileInventory = ({ controlRoot, state, extraPreservePaths = [] }) => {
+const prepareFinishProfileInventory = ({ controlRoot, state, extraPreservePaths = [], preview = false }) => {
   const profileEvidence = readFinishProfile(controlRoot);
   const profilePreservePaths = profileEvidence.profile.localOnlyPaths
     .filter((entry) => entry.required || fs.existsSync(path.join(state.worktreePath, entry.path)))
@@ -1799,6 +1804,7 @@ const prepareFinishProfileInventory = ({ controlRoot, state, extraPreservePaths 
     worktreePath: state.worktreePath,
     mainWorktreePath: controlRoot,
     preservePaths,
+    preview,
     disposableDeclarations: profileEvidence.disposableDeclarations,
     disposablePolicySource: {
       path: path.relative(controlRoot, profileEvidence.profilePath).replaceAll("\\", "/"),
@@ -1808,7 +1814,7 @@ const prepareFinishProfileInventory = ({ controlRoot, state, extraPreservePaths 
   return { ...profileEvidence, inventory, preservePaths };
 };
 
-const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
+const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath, fetchRemote = true }) => {
   const controlRoot = resolveControlRoot(repoRoot, state);
   if (getCurrentBranch(controlRoot) !== "main") {
     throw new Error(`Cleanup must use canonical main worktree: ${controlRoot}`);
@@ -1824,7 +1830,7 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
   if (getHeadSha(state.worktreePath) !== state.commitSha || getCurrentBranch(state.worktreePath) !== state.branch) {
     throw new Error("Cleanup task worktree does not match recorded branch and commitSha.");
   }
-  runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  if (fetchRemote) runCommand("git", ["fetch", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
   const mainSha = getHeadSha(controlRoot);
   const originMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim();
   if (mainSha !== originMainSha) {
@@ -1890,7 +1896,7 @@ const prepareStandardCleanup = ({ repoRoot, commonDir, state, statePath }) => {
       runtime_source_paths: verification.runtimeSourcePaths,
     },
   });
-  return { controlRoot, mainSha, inventory, verificationMode };
+  return { controlRoot, mainSha, inventory, verificationMode, fetchRemote };
 };
 
 const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
@@ -1919,7 +1925,7 @@ const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
     if (backupFailures.length > 0) {
       throw new Error(`Preserved local-only verification failed: ${backupFailures.join("; ")}`);
     }
-    runCommand("git", ["fetch", "origin", "main"], { cwd: evidence.controlRoot, stdio: "inherit" });
+    if (evidence.fetchRemote !== false) runCommand("git", ["fetch", "origin", "main"], { cwd: evidence.controlRoot, stdio: "inherit" });
     const postMainSha = getHeadSha(evidence.controlRoot);
     const postOriginMainSha = runCommand("git", ["rev-parse", "origin/main"], { cwd: evidence.controlRoot }).stdout.trim();
     if (postMainSha !== evidence.mainSha || postOriginMainSha !== evidence.mainSha) {
@@ -1933,6 +1939,7 @@ const finalizeStandardCleanup = ({ commonDir, state, statePath, evidence }) => {
       mainSha: evidence.mainSha,
       verificationMode: evidence.verificationMode,
     });
+    if (evidence.postVerificationGuard) evidence.postVerificationGuard();
     state.cleanupStatus = "passed";
     state.cleanupRemovalStatus = "passed";
     state.postCleanupVerificationStatus = "passed";
@@ -2052,13 +2059,23 @@ const runCleanupOnly = ({ repoRoot, commonDir, state, statePath, args }) => {
     );
   }
   if (!args.cleanup) {
-    console.log([
-      `Cleanup candidate verified for task ${state.taskId}.`,
-      "1. Удалить",
-      "2. Оставить",
-      `Resume: npm run task:cleanup -- --task-id ${state.taskId} --cleanup 1|2`,
-    ].join("\n"));
+    const route = readFinishProfile(controlRoot).profile.processCleanup;
+    if (route?.version === 1 && JSON.stringify(route.command) === JSON.stringify(["node", "scripts/worktree-process-cleanup.mjs"])) {
+      const result = runCommand(process.execPath, [path.join(controlRoot, route.command[1]),
+        "--source-worktree", state.worktreePath, "--preflight-json"], { cwd: controlRoot, allowFailure: true });
+      const packet = parseLastJsonObject(result.stdout);
+      if (!packet) throw new Error("Native cleanup readiness returned no structured result.");
+      console.log(JSON.stringify(packet));
+    } else {
+      console.log(JSON.stringify({ schemaVersion: 1, disposition: "blocked", deleteEligible: false,
+        repository: { status: "blocked" }, blockers: [{ code: "process_cleanup_capability_missing",
+          reason: "Cleanup readiness is NOT VERIFIED: publish the GanttBB processCleanup adapter before offering deletion." }] }));
+    }
     return;
+  }
+  if (args.cleanup === "yes" && !args.successorCommit && args.composedSuccessors.length === 0 &&
+      readFinishProfile(controlRoot).profile.processCleanup) {
+    throw new Error("Configured processCleanup requires external runner preview/confirm/status before ordinary cleanup.");
   }
   const expectedLifecycleDigest = sha256Json(buildCleanupLifecycleSnapshot(state));
   if (failedPostCleanupRetry) {
@@ -4193,7 +4210,7 @@ const performMainMergeAndPublish = ({ repoRoot, commonDir, state, statePath }) =
   });
 };
 
-const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath, allowForce = true }) => {
+const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath, allowForce = true, exactOnly = false, preRemovalGuard = null }) => {
   const normalizedWorktreePath = path.resolve(worktreePath);
   const worktreeExists = fs.existsSync(normalizedWorktreePath);
   let forced = false;
@@ -4202,6 +4219,7 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath, allowForce = 
   let registrationMissing = false;
 
   if (!worktreeExists) {
+    if (exactOnly) throw new Error("Exact cleanup source disappeared; inspect the existing receipt without replay.");
     runCommand("git", ["worktree", "prune", "--expire", "now"], {
       cwd: controlRoot,
       stdio: "inherit",
@@ -4244,6 +4262,10 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath, allowForce = 
     );
   }
 
+  if (exactOnly && !isWorktreeRegistered({ controlRoot, worktreePath: normalizedWorktreePath })) {
+    throw new Error("Exact cleanup registration disappeared; no manual removal or global prune is allowed.");
+  }
+  if (preRemovalGuard) preRemovalGuard();
   const forceRemoveResult = runCommand(
     "git",
     ["worktree", "remove", "--force", normalizedWorktreePath],
@@ -4259,6 +4281,8 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath, allowForce = 
       registrationMissing,
     };
   }
+
+  if (exactOnly) throw new Error("Exact Git worktree removal failed; inspect its outcome without fallback deletion.");
 
   if (!fs.existsSync(normalizedWorktreePath)) {
     runCommand("git", ["worktree", "prune", "--expire", "now"], {
@@ -4343,12 +4367,12 @@ const verifyLocalOnlySnapshotBeforeRemoval = ({ repoRoot, state, statePath }) =>
   });
 };
 
-const performCleanup = ({ repoRoot, state, statePath, cleanupDecision, preRemovalGuard = null }) => {
+const performCleanup = ({ repoRoot, state, statePath, cleanupDecision, preRemovalGuard = null, processReleased = false }) => {
   if (cleanupDecision !== "yes" && cleanupDecision !== "no") {
     requestCleanupDecision(state, statePath);
   }
 
-  stopPreviewServer(state);
+  if (!processReleased) stopPreviewServer(state);
 
   if (cleanupDecision === "no") {
     state.cleanupStatus = "kept";
@@ -4428,7 +4452,9 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision, preRemova
   const worktreeCleanup = removeTaskWorktreeForCleanup({
     controlRoot,
     worktreePath: state.worktreePath,
-    allowForce: !preRemovalGuard,
+    allowForce: processReleased || !preRemovalGuard,
+    exactOnly: processReleased,
+    preRemovalGuard: processReleased ? preRemovalGuard : null,
   });
 
   let branchForce = false;
@@ -4446,7 +4472,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision, preRemova
     worktreePath: state.worktreePath,
     taskId: state.workspaceId ?? state.taskId,
   });
-  const orphanContainerCleanup = pruneEmptyManagedTaskContainers();
+  const orphanContainerCleanup = processReleased ? { removedTaskIds: [] } : pruneEmptyManagedTaskContainers();
 
   state.cleanupStatus = preRemovalGuard ? "removal_in_progress" : "done";
   state.cleanupRemovalStatus = preRemovalGuard ? "in_progress" : state.cleanupRemovalStatus;
@@ -4824,6 +4850,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 }
 
 export {
+  parseLastJsonObject,
+  prepareFinishProfileInventory,
+  prepareStandardCleanup,
+  finalizeStandardCleanup,
+  performCleanup,
   assertComposedSuccessorSafetyState,
   assertComposedSuccessorTaskWorktreeExact,
   buildCleanupLifecycleSnapshot,
