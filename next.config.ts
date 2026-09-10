@@ -50,6 +50,7 @@ export const createNextConfig = (
   options: { runGitHead?: GitHeadBuildIdRunner } = {},
 ): NextConfig => ({
   /* config options here */
+  agentRules: false,
   reactCompiler: isProductionBuild,
   output: isQaProductionRuntime ? undefined : "export",
   allowedDevOrigins: ["127.0.0.1"],
