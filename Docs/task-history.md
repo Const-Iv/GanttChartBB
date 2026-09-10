@@ -39368,6 +39368,39 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
+### QA_ATTEMPT #29 — 2026-09-09 16:40:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-09 16:51:24
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-09 16:51:24
+
+### PREVIEW_READY — 2026-09-09 16:51:25
+- source: qa_cycle
+- status: RUNNING
+- pid: 54603
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #30 — 2026-09-10 10:22:18
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
 <!-- /TASK:20260901-181909-c43d -->
 
 ## Task 20260903-112747-c08d — Исправить Browserslist security advisory
@@ -39702,4 +39735,194 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-09-09 16:43:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- autocommit_applied: true
+- autocommit_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260909-095734-e497 -->
+
+## Task 20260910-091920-cd4b — Исправить QA security зависимости
+<!-- TASK:20260910-091920-cd4b -->
+- Task ID: `20260910-091920-cd4b`
+- Title: Исправить QA security зависимости
+- Branch: `codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260910-091920-cd4b/gantt-bb-ispravit-qa-security-zavisimosti`
+- Created At: 2026-09-10 09:19:20
+- Base Ref: `origin/main`
+- Start SHA: `49d6a19176704ae4cda62d0641150d0cd3f5be1e`
+
+### START — 2026-09-10 09:19:20
+- task_id: 20260910-091920-cd4b
+- title: Исправить QA security зависимости
+- branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260910-091920-cd4b/gantt-bb-ispravit-qa-security-zavisimosti
+- base_ref: origin/main
+- start_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- seed_message_preview: /goal Название задачи: Исправить QA security зависимости Переданное исходное сообщение (дословно): ``` Прямой запрос владельца: «делай». Он относится к отдельной задаче, предложенн...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-09-10 09:31:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-09-10 09:31:50
+- status: required
+- reasons: historical_recurrence
+- changed_files: package-lock.json, package.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","security","зависимости","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"зависимости"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"зависимости"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"зависимости"}]}}
+
+### QA_CHECKPOINT — 2026-09-10 09:31:50
+- status: PASS
+- head_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- qa_last_pass_at: 2026-09-10 09:31:50
+
+### PREVIEW_READY — 2026-09-10 09:31:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 41908
+- frontend_url: http://127.0.0.1:3328/gant
+- backend_url: http://127.0.0.1:4328/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260910-091920-cd4b-ispravit-qa-security-zavisimosti-dev-all.log
+- prepared_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+
+### QA_ATTEMPT #2 — 2026-09-10 09:58:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #3 — 2026-09-10 10:00:12
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-09-10 10:00:12
+- status: PASS
+- head_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- qa_last_pass_at: 2026-09-10 10:00:12
+
+### PREVIEW_READY — 2026-09-10 10:00:13
+- source: qa_cycle
+- status: RUNNING
+- pid: 41908
+- frontend_url: http://127.0.0.1:3328/gant
+- backend_url: http://127.0.0.1:4328/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260910-091920-cd4b-ispravit-qa-security-zavisimosti-dev-all.log
+- prepared_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+
+### TRIZ_APPLIED — 2026-09-10 10:06:08
+- status: applied
+- reasons: historical_recurrence
+- summary: historical_recurrence: безопасность зависимостей без усложнения graph; штатный Next 16.3.4 требует исправленный Sharp 0.35.4 вместо устаревшего parent-scoped override; точечные обновления и clean install, exact npm ls, security, candidate Nightly и agent QA подтверждают результат. Автогенерация AGENTS отключена согласованным agentRules:false. Backend moderate остаются отдельным долгом.
+
+### QA_ATTEMPT #4 — 2026-09-10 10:08:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-10 10:08:11
+- qa_status: PASS
+- commit_sha: cfa641c3508966810b73617285117d9af2c2f5aa
+- commit_message: Ver. 6.93 fix: обновить уязвимые зависимости и отключить генерацию agent rules | билд прошел
+- changed_files: next.config.ts, package-lock.json, package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-10 10:08:14
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
+- merge_commit_sha: e3c03311ce9709b65ef740152a3755c6462086bb
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-10 10:08:40
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-10 10:13:13
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-10 10:18:08
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+<!-- /TASK:20260910-091920-cd4b -->
+
+## Task 20260910-094948-1f18 — Исправить очистку worktree GanttBB
+<!-- TASK:20260910-094948-1f18 -->
+- Task ID: `20260910-094948-1f18`
+- Title: Исправить очистку worktree GanttBB
+- Branch: `codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260910-094948-1f18/gantt-bb-ispravit-ochistku-worktree-ganttbb`
+- Created At: 2026-09-10 09:49:49
+- Base Ref: `origin/main`
+- Start SHA: `49d6a19176704ae4cda62d0641150d0cd3f5be1e`
+
+### START — 2026-09-10 09:49:49
+- task_id: 20260910-094948-1f18
+- title: Исправить очистку worktree GanttBB
+- branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260910-094948-1f18/gantt-bb-ispravit-ochistku-worktree-ganttbb
+- base_ref: origin/main
+- start_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- seed_message_preview: /goal Название задачи: Исправить очистку worktree GanttBB Переданное исходное сообщение (дословно): ``` Прямые сообщения владельца в исходном разговоре: «почему [$worktree-cleanup]...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-09-10 10:15:00
+- status: APPLIED
+- reasons: historical_recurrence
+- summary: Внешний runner и receipt остаются вне source; native адаптер сохраняет проверки публикации, процессов, SQLite и runtime. Полная readiness до удаления, без inventory чатов.
+
+<!-- /TASK:20260910-094948-1f18 -->

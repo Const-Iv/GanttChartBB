@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-10 10:06:08 — TRIZ_APPLIED
+- Task ID: 20260910-091920-cd4b
+- Branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
+- Title: Исправить QA security зависимости
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: historical_recurrence: безопасность зависимостей без усложнения graph; штатный Next 16.3.4 требует исправленный Sharp 0.35.4 вместо устаревшего parent-scoped override; точечные обновления и clean install, exact npm ls, security, candidate Nightly и agent QA подтверждают результат. Автогенерация AGENTS отключена согласованным agentRules:false. Backend moderate остаются отдельным долгом.
+- Details: {"applied_at":"2026-09-10 10:06:08"}
+
 ## 2026-09-09 10:27:44 — TRIZ_TRIGGER
 - Task ID: 20260909-095734-e497
 - Branch: codex/20260909-095734-e497-save-otchet
