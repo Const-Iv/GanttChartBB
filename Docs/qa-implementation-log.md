@@ -1,5 +1,14 @@
 # QA implementation log
 
+## 2026-09-10 — GanttBB external process cleanup
+
+- Task: 20260910-094948-1f18; scope scripts/core/governance/ops, endpoint READY_FOR_PUBLICATION.
+- Baseline: 64 PASS. Native/local-only: 27 PASS; native/container: 21 PASS. Full qa:agent: lint/typecheck/tests/build PASS, 1880 tests passed and 7 skipped; contracts 238 PASS.
+- Первые два default-parallel QA остановились только на прежнем Time Doctor timing assertion (123 и 213 мс при пороге 120). Изолированный тест PASS; финальный полный QA с поддерживаемым VITEST_MAX_WORKERS=1 PASS без изменения тестов/порогов.
+- Реальный внешний runner проверен на disposable Git/SQLite fixtures, включая source cwd, удаление exact managed container, unknown process, данные/history/digest/identity blockers и read-only repeat status. Fixture cleanup PASS.
+- Exact candidate и machine summary: process-cleanup-ready.json в Git-common artifacts текущей задачи. Native task:qa checkpoint неприменим для non-runtime scope, поскольку запускает приложение; дополнительный checkpoint не подделывался.
+- Codex applicability PASS: .memory-bank/process-cleanup.md, qa-playbook/index и eval-specs/process-cleanup.md. Agent trials NOT VERIFIED. Main, исходная задача отчёта и реальные данные не менялись; commit/publish/install/live cleanup не выполнялись.
+
 ## 2026-09-08 — Локальный QA Nightly: подготовка кандидата
 
 - Scope: governance/ops/QA scripts, существующий worktree 20260908-142733-24c1; без публикации/активации и без UI изменений.

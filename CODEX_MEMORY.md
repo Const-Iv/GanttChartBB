@@ -123,6 +123,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -131,6 +132,11 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-09-10 — Полная readiness очистки GanttBB
+  - Context: published state показывал выбор удаления до process/data/runtime readiness; отсутствовал native processCleanup adapter.
+  - Prevention rule: использовать внешний runner и shared verifier, полную structured readiness до confirm, повторные process/data/container guards и terminal read-back снаружи source. Не заменять это inventory чатов или legacy fallback.
+  - Verification check: disposable preview-confirm-status, SQLite bytes, unchanged remote refs, unknown process/private data/history/identity/digest/container guards; полный qa:agent. Timing failures перепроверять с контролируемым параллелизмом, не менять пороги ради PASS.
 
 - 2026-08-30
   - Context: Reviewer проверил literal-input передачу task `20260830-150849-b455`, включая explicit empty raw seed и retry после preflight.
@@ -1249,6 +1255,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1257,6 +1264,8 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-09-10 — GanttBB process cleanup adapter подготовлен до READY_FOR_PUBLICATION: существующий внешний runner, project-owned data/runtime guards и native receipt; normal pending cycle, без app inventory. Полный QA PASS с VITEST_MAX_WORKERS=1 (1880 tests, 7 skipped), contracts 238 PASS. Публикация, установка, runtime activation и настоящая очистка не выполнялись; agent trials NOT VERIFIED.
 
 - 2026-09-08 — Local QA Nightly candidate: repo-owned exact export, pinned workflow tools and seven fail-closed gates; canonical contract and activation draft in `.memory-bank/nightly-local-automation.md`. Candidate PASS is never scheduled evidence; publication, automation activation and GitHub schedule retirement remain separate gates. QA exports may contain transient reports, while source and exported tracked files must stay unchanged. Final proof belongs to exact-digest runtime reports.
 

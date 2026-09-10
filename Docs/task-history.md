@@ -39401,6 +39401,24 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
+### QA_ATTEMPT #31 — 2026-09-10 10:32:45
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #32 — 2026-09-10 10:54:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
 <!-- /TASK:20260901-181909-c43d -->
 
 ## Task 20260903-112747-c08d — Исправить Browserslist security advisory
@@ -39892,6 +39910,15 @@
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### PUSH_MAIN — 2026-09-10 10:25:56
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4e2aeba531e561a76fbcee8e1c7997333dd0fede
+- autocommit_applied: true
+- autocommit_sha: 4e2aeba531e561a76fbcee8e1c7997333dd0fede
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260910-091920-cd4b -->
 
 ## Task 20260910-094948-1f18 — Исправить очистку worktree GanttBB
@@ -39924,5 +39951,36 @@
 - status: APPLIED
 - reasons: historical_recurrence
 - summary: Внешний runner и receipt остаются вне source; native адаптер сохраняет проверки публикации, процессов, SQLite и runtime. Полная readiness до удаления, без inventory чатов.
+
+### TRIZ_TRIGGER — 2026-09-10 10:46:22
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/finish-profile.json, .memory-bank/index.md, .memory-bank/qa-playbook.md, scripts/workspace-cycles.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-task-utils.mjs, .memory-bank/eval-specs/process-cleanup.md, .memory-bank/process-cleanup.md, plans/2026-09-10-0955-process-cleanup.md, scripts/worktree-process-cleanup.mjs, scripts/worktree-process-cleanup.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","очистку","worktree","ganttbb","finishprofile","qaplaybook","workspacecycles","worktreefinishcore","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreetaskutils","evalspecs","processcleanup","202609100955processcleanup","worktreeprocesscleanup","worktreeprocesscleanuptest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"worktree"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-10 10:46:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-10 10:46:26
+- qa_status: PASS
+- commit_sha: 4c8f1efaa9f6f35e7aac24098d7fb07eb9142321
+- commit_message: Ver. 6.93 fix: guard worktree cleanup with external process release and native evidence | билд прошел
+- changed_files: .memory-bank/eval-specs/process-cleanup.md, .memory-bank/finish-profile.json, .memory-bank/index.md, .memory-bank/process-cleanup.md, .memory-bank/qa-playbook.md, plans/2026-09-10-0955-process-cleanup.md, scripts/workspace-cycles.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-process-cleanup.mjs, scripts/worktree-process-cleanup.test.ts, scripts/worktree-task-utils.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-10 10:46:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- merge_commit_sha: 867e5ca6ab251f61db19f2ad98dc9f51e6502741
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260910-094948-1f18 -->

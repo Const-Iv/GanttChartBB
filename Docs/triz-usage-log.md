@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-10 10:46:22 — TRIZ_TRIGGER
+- Task ID: 20260910-094948-1f18
+- Branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- Title: Исправить очистку worktree GanttBB
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","очистку","worktree","ganttbb","finishprofile","qaplaybook","workspacecycles","worktreefinishcore","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreetaskutils","evalspecs","processcleanup","202609100955processcleanup","worktreeprocesscleanup","worktreeprocesscleanuptest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"worktree"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
+## 2026-09-10 10:15:00 — TRIZ_APPLIED
+- Task ID: 20260910-094948-1f18
+- Branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- Title: Исправить очистку worktree GanttBB
+- Status: APPLIED
+- Reasons: historical_recurrence
+- Summary: Внешний runner и receipt остаются вне source; native адаптер сохраняет проверки публикации, процессов, SQLite и runtime. Полная readiness до удаления, без inventory чатов.
+- Details: {"plan":"plans/2026-09-10-0955-process-cleanup.md","principles":["separation in space","preliminary action","intermediary"],"verification":"external disposable preview-confirm-status PASS; native/local-only targeted 27 PASS; full QA retry pending"}
+
 ## 2026-09-10 10:06:08 — TRIZ_APPLIED
 - Task ID: 20260910-091920-cd4b
 - Branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
