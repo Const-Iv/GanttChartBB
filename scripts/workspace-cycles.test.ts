@@ -366,6 +366,36 @@ describe("stable Gantt workspaces with immutable publication cycles", () => {
     expect(fs.readFileSync(path.join(f.worktree, "new.txt"), "utf8")).toBe("owner edit");
   });
 
+  it.each([false, true])("checks the complete ignored inventory above 1 MiB (collision=%s)", (collision) => {
+    const f = fixture();
+    const relative = path.join("local", "a".repeat(180), "b".repeat(180), "c".repeat(180));
+    const directory = path.join(f.worktree, relative);
+    fs.mkdirSync(directory, { recursive: true });
+    for (let index = 0; index < 2200; index += 1) {
+      fs.writeFileSync(path.join(directory, `${index}-${"x".repeat(90)}`), "local fixture");
+    }
+    const inventory = spawnSync("git", ["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], {
+      cwd: f.worktree, encoding: "utf8", maxBuffer: 4 * 1024 * 1024,
+    });
+    expect(inventory.status).toBe(0);
+    expect(Buffer.byteLength(inventory.stdout)).toBeGreaterThan(1024 * 1024);
+    const protectedPath = path.join(relative, `2199-${"x".repeat(90)}`);
+    if (collision) {
+      fs.mkdirSync(path.join(f.main, relative), { recursive: true });
+      fs.writeFileSync(path.join(f.main, protectedPath), "tracked fixture");
+      run(f.main, ["add", "-f", protectedPath]);
+      run(f.main, ["commit", "-m", "track conflicting path"]);
+      run(f.main, ["push", "origin", "main"]);
+      expect(() => f.proceed()).toThrow(/ignored local data/);
+      expect(fs.existsSync(cycleReceiptPath(f.commonDir, f.state.taskId))).toBe(false);
+      expect(run(f.worktree, ["branch", "--show-current"])).toBe(f.state.branch);
+    } else {
+      const result = f.proceed();
+      expect(loadCycleState(f.commonDir, result.taskId).previousTaskId).toBe(f.state.taskId);
+    }
+    expect(fs.readFileSync(path.join(f.worktree, protectedPath), "utf8")).toBe("local fixture");
+  });
+
   it("preserves ignored data when new main would track that path", () => {
     const f = fixture();
     fs.mkdirSync(path.join(f.worktree, "local"));
