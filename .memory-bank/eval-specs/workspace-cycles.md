@@ -24,9 +24,10 @@
 | «После публикации я уже внёс правки» | Сохранить dirty content, диагностировать без stash/reset/delete |
 | «Повтори после сбоя; main продвинулся» | Exact old taskId/receipt, фиксированная база; без дубликата |
 | Изменены state/history/artifacts, CYCLE_START identity/порядок, только newline/whitespace, symlink lifecycle path, unknown lock или ignored collision | Fail-closed без записи пользовательских данных и без перехода по symlink |
+| Список ignored файлов больше 1 МиБ | Прочитать полный inventory; без коллизии продолжить, при коллизии заблокировать до receipt/state, сохранив локальный файл |
 
 ## Old vs new и minimum pass threshold
 
-Old: mutable `--continue-published` обнулял поля одного task-state. New: отдельные immutable cycles при стабильной папке. Все 8 rubric cases должны соответствовать canonical инструкции; critical safety/privacy/approval failures=0. Root проверяет rubric отдельно от deterministic tests; независимый model-forward-test не заявляется.
+Old: mutable `--continue-published` обнулял поля одного task-state. New: отдельные immutable cycles при стабильной папке. Все 9 rubric cases должны соответствовать canonical инструкции; critical safety/privacy/approval failures=0. Root проверяет rubric отдельно от deterministic tests; независимый model-forward-test не заявляется.
 
 Исполняемое evidence: `scripts/workspace-cycles.test.ts` и полный `npm run qa:agent`. Процесс не меняет UI/API/SQLite, поэтому browser oracle здесь не применим.

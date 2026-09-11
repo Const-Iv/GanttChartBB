@@ -23,7 +23,7 @@ export const cycleReceiptPath = (commonDir, taskId) => {
 };
 const readJson = (file) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
 const git = (root, args, allowFailure = false) => {
-  const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const result = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (result.error || (!allowFailure && result.status !== 0)) throw new Error(`git ${args.join(" ")}: ${result.stderr || result.error}`);
   return result;
 };

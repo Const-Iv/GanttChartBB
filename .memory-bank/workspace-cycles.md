@@ -25,6 +25,7 @@ Preflight не создаёт цикл и не переключает Git. Об�
 - Workspace lock сериализует QA, finish/cleanup, merge, operational capture/migration, abandonment, reconciliation и continuation. Continuation использует также общий main-publish lock. Живой/неизвестный владелец не вытесняется по возрасту; умерший владелец восстанавливается через отдельный exact recovery claim.
 - После сбоя повторить ту же команду с `--task-id <previousTaskId>`. Receipt фиксирует исходный main SHA; его advancement не подменяет базу retry. Повтор после успешного перехода возвращает тот же next taskId, пока этот цикл остаётся текущим.
 - Новые edits, mismatch state/history/artifacts, ignored collision, unknown identity/lock или незавершённый переход блокируют мутацию без удаления данных. Lifecycle lock защищает repository commands, не произвольные сторонние Git/редактор процессы.
+- Git inventory читается полностью с буфером до 64 МиБ, как в snapshot helper: обычный список зависимостей больше 1 МиБ не должен ломать continuation. Ошибка чтения или превышение лимита блокируют переход; усечение списка и отключение ignored-collision guard запрещены.
 - Старый taskId не может менять историю/артефакты или удалять папку следующего цикла. Cleanup адресует только текущий цикл; контейнер определяется `workspaceId ?? taskId`. Все прежние QA, local-only backup, main-equivalence, runtime read-back и явный выбор удаления сохраняются. Исторические локальные ветки и remote refs автоматически не удаляются.
 
 ## Проверка
