@@ -124,6 +124,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -132,6 +133,8 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-09-11 — Полный Git inventory при continuation: `spawnSync` с буфером по умолчанию 1 МиБ давал ENOBUFS на чистой опубликованной задаче с 1,8 МБ ignored-путей. В workspace-cycles используется 64 МиБ, как в snapshot helper; ошибка чтения остаётся блокирующей. Regression проверяет большой inventory с коллизией и без неё, сохранность файла и отсутствие receipt при отказе. Обход continuation и усечение списка запрещены.
 
 - 2026-09-10 — Полная readiness очистки GanttBB
   - Context: published state показывал выбор удаления до process/data/runtime readiness; отсутствовал native processCleanup adapter.
@@ -1209,6 +1212,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

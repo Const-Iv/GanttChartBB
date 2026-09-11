@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-11 10:10:05 — TRIZ_APPLIED
+- Task ID: 20260911-100508-bffc
+- Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- Title: Исправить буфер Git при продолжении задачи
+- Status: applied
+- Reasons: -
+- Summary: Противоречие: требуется полный ignored inventory для защиты данных, но стандартный буфер обрывает чтение. Применен существующий в snapshot helper ограниченный буфер 64 МиБ; усечение и обход guard исключены. Большой inventory с коллизией и без проверен детерминированно.
+- Details: {"applied_at":"2026-09-11 10:10:05"}
+
+## 2026-09-11 10:12:06 — TRIZ_TRIGGER
+- Task ID: 20260911-100508-bffc
+- Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- Title: Исправить буфер Git при продолжении задачи
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","буфер","продолжении","evalspecs","workspacecycles","codexmemory","trizusagelog","workspacecyclestest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"исправить"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"исправить"}]}}
+
+## 2026-09-11 10:13:14 — TRIZ_APPLIED
+- Task ID: 20260911-100508-bffc
+- Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- Title: Исправить буфер Git при продолжении задачи
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Полный inventory необходим для защиты ignored данных. Увеличен ограниченный буфер по существующему snapshot helper без усечения; collision guard сохранен и проверен.
+- Details: {"applied_at":"2026-09-11 10:13:14"}
+
 ## 2026-09-10 10:46:22 — TRIZ_TRIGGER
 - Task ID: 20260910-094948-1f18
 - Branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb

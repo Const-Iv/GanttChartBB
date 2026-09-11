@@ -39419,6 +39419,96 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
+### QA_ATTEMPT #33 — 2026-09-10 11:06:31
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #34 — 2026-09-10 11:13:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-10 11:24:34
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-10 11:24:34
+
+### PREVIEW_READY — 2026-09-10 11:24:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 83882
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #35 — 2026-09-10 11:33:47
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #36 — 2026-09-10 11:50:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-10 12:01:22
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-10 12:01:22
+
+### PREVIEW_READY — 2026-09-10 12:01:23
+- source: qa_cycle
+- status: RUNNING
+- pid: 19807
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #37 — 2026-09-11 09:41:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-11 09:52:09
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-11 09:52:09
+
+### PREVIEW_READY — 2026-09-11 09:52:09
+- source: qa_cycle
+- status: RUNNING
+- pid: 95547
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
 <!-- /TASK:20260901-181909-c43d -->
 
 ## Task 20260903-112747-c08d — Исправить Browserslist security advisory
@@ -39983,4 +40073,133 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-09-10 10:56:06
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- autocommit_applied: true
+- autocommit_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-09-10 11:10:54
+- status: passed
+- main_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- local_only_fingerprint: eba8952cf32f8a65d8c21d2e5aee04295e6c0cfb5d5774f20bbd5bca5a196e1e
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-09-10 11:10:56
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260910-094948-1f18/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: eba8952cf32f8a65d8c21d2e5aee04295e6c0cfb5d5774f20bbd5bca5a196e1e
+
+### CLEANUP_REMOVAL_BEGIN — 2026-09-10 11:10:58
+- status: in_progress
+- main_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+
+### CLEANUP — 2026-09-10 11:11:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-09-10 11:11:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4c8f1efaa9f6f35e7aac24098d7fb07eb9142321
+- cleanup_status: removal_in_progress
+
+### POST_CLEANUP_VERIFY — 2026-09-10 11:11:06
+- status: passed
+- main_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- local_only_fingerprint: eba8952cf32f8a65d8c21d2e5aee04295e6c0cfb5d5774f20bbd5bca5a196e1e
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
 <!-- /TASK:20260910-094948-1f18 -->
+
+## Task 20260911-100508-bffc — Исправить буфер Git при продолжении задачи
+<!-- TASK:20260911-100508-bffc -->
+- Task ID: `20260911-100508-bffc`
+- Title: Исправить буфер Git при продолжении задачи
+- Branch: `codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260911-100508-bffc/gantt-bb-ispravit-bufer-git-pri-prodolzhenii-zadachi`
+- Created At: 2026-09-11 10:05:09
+- Base Ref: `origin/main`
+- Start SHA: `d2fb73ab2c74cba5897e3f6f3e0b579407f125ad`
+
+### START — 2026-09-11 10:05:09
+- task_id: 20260911-100508-bffc
+- title: Исправить буфер Git при продолжении задачи
+- branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260911-100508-bffc/gantt-bb-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- base_ref: origin/main
+- start_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- seed_message_preview: /goal Название задачи: Исправить буфер Git при продолжении задачи Переданное исходное сообщение (дословно): ``` Владелец ответил «делай» на предложение: создать отдельный worktree ...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-09-11 10:10:05
+- status: applied
+- reasons: -
+- summary: Противоречие: требуется полный ignored inventory для защиты данных, но стандартный буфер обрывает чтение. Применен существующий в snapshot helper ограниченный буфер 64 МиБ; усечение и обход guard исключены. Большой inventory с коллизией и без проверен детерминированно.
+
+### TRIZ_TRIGGER — 2026-09-11 10:12:06
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, CODEX_MEMORY.md, Docs/triz-usage-log.md, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","буфер","продолжении","evalspecs","workspacecycles","codexmemory","trizusagelog","workspacecyclestest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"исправить"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"исправить"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-11 10:12:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-09-11 10:13:14
+- status: applied
+- reasons: historical_recurrence
+- summary: Полный inventory необходим для защиты ignored данных. Увеличен ограниченный буфер по существующему snapshot helper без усечения; collision guard сохранен и проверен.
+
+### QA_ATTEMPT #2 — 2026-09-11 10:14:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-11 10:14:43
+- qa_status: PASS
+- commit_sha: 128403c9d50bbe6a88317567006b355a0c88a4cb
+- commit_message: Ver. 6.95 fix: handle large Git inventories during workspace continuation | билд прошел
+- changed_files: .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-11 10:14:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- merge_commit_sha: ed501b6db462676619ec679e0c0643caa361d81d
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260911-100508-bffc -->
