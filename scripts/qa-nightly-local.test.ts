@@ -61,7 +61,7 @@ describe("mandatory gates", () => {
     const workflow = fs.readFileSync(".github/workflows/qa-nightly.yml", "utf8");
     const offsets = stages.slice(2).map((stage: string) => workflow.indexOf(`run: npm run ${stage}`));
     expect(offsets.every((offset: number, i: number) => offset >= 0 && (!i || offset > offsets[i - 1]))).toBe(true);
-    expect(workflow).toContain("schedule:");
+    expect(workflow).not.toMatch(/^  schedule:/m);
     expect(workflow).toContain("workflow_dispatch:");
   });
   it("runs every gate exactly once in order", () => {
