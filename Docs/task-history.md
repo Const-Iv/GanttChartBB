@@ -40202,4 +40202,68 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-09-11 10:16:16
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: fdeabfbf7e1e25735cda5565f7d6f621b511b45e
+- autocommit_applied: true
+- autocommit_sha: fdeabfbf7e1e25735cda5565f7d6f621b511b45e
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260911-100508-bffc -->
+
+## Task 20260911-101656-b5c0 — Перевести GitHub QA Nightly в ручной режим
+<!-- TASK:20260911-101656-b5c0 -->
+- Task ID: `20260911-101656-b5c0`
+- Title: Перевести GitHub QA Nightly в ручной режим
+- Branch: `codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260908-142733-24c1/gantt-bb-lokalnyy-qa-nightly-v-codex`
+- Created At: 2026-09-11 10:16:56
+- Base Ref: `main`
+- Start SHA: `fdeabfbf7e1e25735cda5565f7d6f621b511b45e`
+
+### CYCLE_START — 2026-09-11 10:16:56
+- workspace_id: 20260908-142733-24c1
+- previous_task_id: 20260908-142733-24c1
+- cycle_number: 2
+- receipt_digest: ad3fb6c039b4b739235e42d378957b6941bb02d0bf74832f958d66f97da53c71
+- base_sha: fdeabfbf7e1e25735cda5565f7d6f621b511b45e
+
+### TRIZ_APPLIED — 2026-09-11 10:17:56
+- status: applied
+- reasons: -
+- summary: Разделены исправность проверки и качество проверяемого кода: настоящий QA FAIL сохраняет отрицательный результат и подтверждает срабатывание проверки. Три своевременных завершенных scheduled запуска проверены; manual dispatch и строгие gates сохранены.
+
+### TRIZ_TRIGGER — 2026-09-11 10:19:52
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .github/workflows/qa-nightly.yml, .memory-bank/eval-specs/nightly-local-automation.md, .memory-bank/nightly-local-automation.md, .memory-bank/qa-playbook.md, Docs/triz-usage-log.md, scripts/qa-nightly-local.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["перевести","github","nightly","ручной","режим","workflows","qanightly","evalspecs","nightlylocalautomation","qaplaybook","trizusagelog","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"перевести"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"режим"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"режим"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"режим"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-11 10:19:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-11 10:19:55
+- qa_status: PASS
+- commit_sha: c38663a21678096755fbd80c6b1631ca4727c981
+- commit_message: Ver. 6.97 chore: switch QA Nightly to the verified local schedule | билд прошел
+- changed_files: .github/workflows/qa-nightly.yml, .memory-bank/eval-specs/nightly-local-automation.md, .memory-bank/nightly-local-automation.md, .memory-bank/qa-playbook.md, scripts/qa-nightly-local.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-11 10:19:58
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
+- merge_commit_sha: 7921e5ac91cbec23f52f9e38beb7f25a511bc13f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260911-101656-b5c0 -->

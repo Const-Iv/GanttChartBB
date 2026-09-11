@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-11 10:17:56 — TRIZ_APPLIED
+- Task ID: 20260911-101656-b5c0
+- Branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
+- Title: Перевести GitHub QA Nightly в ручной режим
+- Status: applied
+- Reasons: -
+- Summary: Разделены исправность проверки и качество проверяемого кода: настоящий QA FAIL сохраняет отрицательный результат и подтверждает срабатывание проверки. Три своевременных завершенных scheduled запуска проверены; manual dispatch и строгие gates сохранены.
+- Details: {"applied_at":"2026-09-11 10:17:56"}
+
+## 2026-09-11 10:19:52 — TRIZ_TRIGGER
+- Task ID: 20260911-101656-b5c0
+- Branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
+- Title: Перевести GitHub QA Nightly в ручной режим
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["перевести","github","nightly","ручной","режим","workflows","qanightly","evalspecs","nightlylocalautomation","qaplaybook","trizusagelog","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"перевести"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"режим"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"режим"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"режим"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"}]}}
+
 ## 2026-09-11 10:10:05 — TRIZ_APPLIED
 - Task ID: 20260911-100508-bffc
 - Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
