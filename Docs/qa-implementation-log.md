@@ -1,5 +1,13 @@
 # QA implementation log
 
+## 2026-09-24 — Точное доверие Codex перед открытием worktree
+
+- Task: `20260924-173154-c32c`; план `plans/2026-09-24-codex-worktree-trust.md`. Перенесён accepted helper starter `90ed5fc`; GanttBB сохраняет ownership до config mutation и trust receipt/history до прежнего open route.
+- Baseline: 43 PASS; targeted regression: 54 PASS. Версионированная exact-path запись и read-back, explicit untrusted/idempotency, RPC failure, unmanaged path, no-open и bounded child проверены временными fixtures; пользовательский config и реальные данные не менялись.
+- `npm run qa:agent` PASS; machine summary `2026-09-24T14:37:57.893Z`, журнал `/tmp/gantt-worktree-trust-qa.log`. Lint/typecheck/tests/build PASS, 1893 теста PASS / 7 существующих SKIP; lint recovery SKIP после успешного initial lint. Scoped script lint и `git diff --check` PASS.
+- Codex applicability PASS: `.memory-bank/code-rules.md`. Реальное отсутствие trust prompt в Desktop NOT VERIFIED; приложение не открывалось. Commit/publication/activation/cleanup не выполнялись. Откат — отмена точного source diff без удаления существующих trust records.
+- Root review: source-string ordering guard заменён runtime integration с настоящим `worktree-start.mjs` в disposable Git/home: ownership при RPC write, receipt/history перед fake open, exact target, open-only/native и rejection fallback. Targeted 54/54 PASS, scoped lint/typecheck PASS; `/tmp/gantt-worktree-trust-runtime-targeted.log`. Изменён только тест; прежний полный QA относится к неизменённой реализации.
+
 ## 2026-09-10 — GanttBB external process cleanup
 
 - Task: 20260910-094948-1f18; scope scripts/core/governance/ops, endpoint READY_FOR_PUBLICATION.

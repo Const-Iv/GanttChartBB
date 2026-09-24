@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-24 18:35:11 — TRIZ_TRIGGER
+- Task ID: 20260924-173154-c32c
+- Branch: codex/20260924-173154-c32c-doverie-codex-k-novym-worktree
+- Title: Доверие Codex к новым worktree
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["доверие","codex","новым","worktree"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
 ## 2026-09-11 10:17:56 — TRIZ_APPLIED
 - Task ID: 20260911-101656-b5c0
 - Branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
