@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { prepareWorktreeTrust } from "./lib/codex-worktree-trust.mjs";
 import {
   buildTaskWorktreePath,
   createTaskId,
@@ -958,6 +959,8 @@ const run = async () => {
     trizLastAppliedAt: null,
     trizLastSummary: null,
     finishedAt: null,
+    trustStatus: "pending",
+    trustDiagnostics: "Trust preparation not completed.",
   };
 
   const statePath = saveTaskState(commonDir, branch, statePayload);
@@ -1017,6 +1020,24 @@ const run = async () => {
     );
   }
 
+  // Ownership is durable before config mutation; trust read-back is durable before open.
+  const trustResult = await prepareWorktreeTrust(repoRoot, worktreePath, getCodexHome(), !args.open);
+  Object.assign(statePayload, trustResult);
+  saveTaskState(commonDir, branch, statePayload);
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId,
+    title: args.title,
+    branch,
+    worktreePath,
+    createdAt,
+    baseRef: args.baseRef,
+    startedSha,
+    eventName: "CODEX_WORKTREE_TRUST",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: trustResult,
+  });
+
   const openInfo = args.open
     ? await openCodexDesktop({
       worktreePath,
@@ -1055,6 +1076,7 @@ const run = async () => {
         historyPath,
         dbBootstrap,
         openInfo,
+        ...trustResult,
         openAttempted: openInfo.openAttempted,
         openStatus: openInfo.openStatus,
         openedChat: openInfo.openedChat,
