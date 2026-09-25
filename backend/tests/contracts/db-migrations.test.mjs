@@ -167,6 +167,11 @@ const createPreRetentionDbWithSavedStates = () => {
       archived_at TEXT,
       updated_at TEXT
     );
+    CREATE TABLE tasks (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
     CREATE TABLE saved_states (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL,

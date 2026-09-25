@@ -3,11 +3,17 @@ const path = require("path");
 const { createHash } = require("crypto");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
+const { assertTaskWorkMetadata } = require("./lib/taskWorkPersistence");
+const { hasActualWork, startTaskWithActual } = require("./lib/taskActualStatus");
+const { isDeepStrictEqual } = require("node:util");
 const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require("./periodPlans");
 const { buildPmPlanManifest, isTaskComplete } = require("./pmKpi");
 const { buildManualPmPlanReview } = require("./manualPmPlan");
 const { buildResourceOperationPlan } = require("./resourceSafety");
 const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
+const { assertPeriodPlanCertificate, snapshotHash: periodCertificateSnapshotHash,
+  snapshotIdentity: periodCertificateSnapshotIdentity } = require("./lib/periodPlanCertificate");
+const { assertPeriodCandidateEvidence } = require("./lib/periodCandidateEvidence");
 const {
   assertResourceRatesUniqueByCalendarDay,
   normalizeResourceRatesByCalendarDay,
@@ -29,7 +35,6 @@ const {
 
 const {
   normalizePlannedDailyHours: normalizeSharedPlannedDailyHours,
-  resolveTaskLoadModel,
 } = taskLoadModel;
 
 const DATA_DIR = path.join(__dirname, "..", "data");
@@ -153,76 +158,8 @@ const canonicalizeJsonValue = (value) => {
 const buildCanonicalHash = (value) =>
   createHash("sha256").update(JSON.stringify(canonicalizeJsonValue(value))).digest("hex");
 
-const sortForPlanningHash = (items, getKey) =>
-  (Array.isArray(items) ? items : [])
-    .map((item) => canonicalizeJsonValue(item))
-    .sort((left, right) => String(getKey(left)).localeCompare(String(getKey(right))));
-
-const buildPeriodPlanningStateHash = (snapshot) => buildCanonicalHash({
-  projectStartDate: snapshot?.projectStartDate ?? null,
-  planningPolicy: normalizeProjectPlanningPolicy(snapshot?.planningPolicy),
-  groups: sortForPlanningHash((snapshot?.groups || []).map((group) => ({
-    id: group?.id ?? null,
-    name: group?.name ?? null,
-    order: group?.order ?? null,
-  })), (group) => group.id),
-  workNorms: sortForPlanningHash(snapshot?.workNorms, (norm) => norm.id || norm.taskTypeId),
-  resources: sortForPlanningHash((snapshot?.resources || []).map((resource) => ({
-    id: resource?.id ?? null,
-    maxUnits: resource?.maxUnits ?? null,
-    hourlyRate: resource?.hourlyRate ?? null,
-    isActive: resource?.isActive !== false,
-  })), (resource) => resource.id),
-  resourceRates: sortForPlanningHash(snapshot?.resourceRates, (entry) => `${entry.resourceId}:${entry.effectiveDate}:${entry.id}`),
-  resourceLoads: sortForPlanningHash(snapshot?.resourceLoads, (entry) => `${entry.resourceId}:${entry.effectiveDate}:${entry.id}`),
-  serviceExpenses: sortForPlanningHash(snapshot?.serviceExpenses, (expense) => `${expense.date}:${expense.id}`),
-  assignments: sortForPlanningHash((snapshot?.assignments || []).map((assignment) => ({
-    taskId: assignment?.taskId ?? null,
-    resourceId: assignment?.resourceId ?? null,
-    units: assignment?.units ?? null,
-    actualHours: assignment?.actualHours ?? 0,
-    actualDaily: assignment?.actualDaily ?? null,
-  })), (assignment) => `${assignment.taskId}:${assignment.resourceId}`),
-  resourceCalendars: sortForPlanningHash(snapshot?.resourceCalendars, (calendar) => calendar.resourceId),
-  tasksData: sortForPlanningHash((snapshot?.tasksData || []).map((task) => ({
-    id: task?.id ?? null,
-    name: task?.name ?? null,
-    startDate: task?.startDate ?? null,
-    duration: task?.duration ?? null,
-    dependencies: task?.dependencies ?? [],
-    status: task?.status ?? null,
-    groupId: task?.groupId ?? null,
-    parentId: task?.parentId ?? null,
-    isParent: task?.isParent === true,
-    isMilestone: task?.isMilestone === true,
-    order: task?.order ?? null,
-    taskTypeId: task?.taskTypeId ?? null,
-    workUnits: task?.workUnits ?? null,
-    work: task?.work ?? null,
-    assignedResources: task?.assignedResources ?? [],
-    constraintType: task?.constraintType ?? null,
-    constraintDate: task?.constraintDate ?? null,
-    progress: task?.progress ?? 0,
-    actualStart: task?.actualStart ?? null,
-    actualFinish: task?.actualFinish ?? null,
-    breakDates: task?.breakDates ?? [],
-    manualWorkingDates: task?.manualWorkingDates ?? [],
-    plannedDailyHours: task?.plannedDailyHours ?? {},
-    segments: (task?.segments || []).map((segment) => ({
-      id: segment?.id ?? null,
-      startDate: segment?.startDate ?? null,
-      duration: segment?.duration ?? null,
-      status: segment?.status ?? "todo",
-      loadHours: segment?.loadHours ?? null,
-    })),
-    earlyStart: task?.earlyStart ?? null,
-    earlyFinish: task?.earlyFinish ?? null,
-    lateStart: task?.lateStart ?? null,
-    lateFinish: task?.lateFinish ?? null,
-    float: task?.float ?? null,
-    isCritical: task?.isCritical === true,
-  })), (task) => task.id),
-});
+const { periodPlanningStateIdentity } = require("./lib/periodPlanningStateIdentity");
+const buildPeriodPlanningStateHash = (snapshot) => buildCanonicalHash(periodPlanningStateIdentity(snapshot));
 
 const formatJsonFieldContext = (context = {}) => {
   const location = context.table && context.field
@@ -649,7 +586,7 @@ const normalizeSegmentStatus = (value) => {
   return "todo";
 };
 
-const roundSegmentMetric = (value) => Math.round(value * 10) / 10;
+const roundSegmentMetric = (value) => value;
 
 const normalizeSegmentMetricValue = (value) => {
   if (value === null || value === undefined || value === "") return undefined;
@@ -705,36 +642,6 @@ const buildTaskWorkingDatesForSegments = (taskLike) => {
   return dates;
 };
 
-const getTaskWorkingDateKeys = (taskLike) =>
-  buildTaskWorkingDatesForSegments(taskLike).map((date) => formatDateKey(date));
-
-const getSegmentWorkingDateKeys = (taskLike, segment) => {
-  const startDate = segment?.startDate ? normalizeProjectDate(segment.startDate) : null;
-  if (!startDate || Number.isNaN(startDate.getTime())) return [];
-
-  const duration = Math.max(1, Math.floor(Number(segment.duration) || 1));
-  const manualSet = new Set(Array.isArray(taskLike.manualWorkingDates) ? taskLike.manualWorkingDates : []);
-  const allowWeekend = !isWorkingDay(startDate);
-  let cursor = new Date(startDate);
-  const keys = [];
-  let safety = 0;
-
-  while (keys.length < duration && safety < 20000) {
-    safety += 1;
-    const dateKey = formatDateKey(cursor);
-    const weekend = !isWorkingDay(cursor);
-    if (!weekend || allowWeekend || manualSet.has(dateKey)) {
-      if (weekend && allowWeekend) {
-        manualSet.add(dateKey);
-      }
-      keys.push(dateKey);
-    }
-    cursor = addProjectCalendarDays(cursor, 1);
-  }
-
-  return keys;
-};
-
 const buildSegmentsFromWorkingDates = (taskId, workingDates) => {
   if (!Array.isArray(workingDates) || workingDates.length === 0) return [];
   const segments = [];
@@ -786,44 +693,7 @@ const distributeSegmentStatusesByProgress = (segments, progress) => {
   });
 };
 
-const distributeSegmentMetricByDuration = (segments, totalValue, fieldName) => {
-  const normalizedTotal = normalizeSegmentMetricValue(totalValue);
-  if (normalizedTotal === undefined || !Array.isArray(segments) || segments.length === 0) {
-    return segments;
-  }
-  const hasExplicitValue = segments.some(
-    (segment) => normalizeSegmentMetricValue(segment[fieldName]) !== undefined
-  );
-  if (hasExplicitValue) return segments;
-  const totalDuration = segments.reduce(
-    (sum, segment) => sum + Math.max(1, Math.floor(Number(segment.duration) || 1)),
-    0
-  );
-  if (totalDuration <= 0) return segments;
-
-  let distributed = 0;
-  return segments.map((segment, index) => {
-    const duration = Math.max(1, Math.floor(Number(segment.duration) || 1));
-    const isLast = index === segments.length - 1;
-    const rawValue = isLast
-      ? normalizedTotal - distributed
-      : roundSegmentMetric((normalizedTotal * duration) / totalDuration);
-    const value = roundSegmentMetric(Math.max(0, rawValue));
-    distributed = roundSegmentMetric(distributed + value);
-    return {
-      ...segment,
-      [fieldName]: value,
-    };
-  });
-};
-
-const hydrateSegmentsWithTaskMetrics = (segments, task) => {
-  const withLoadHours = distributeSegmentMetricByDuration(segments, task?.work, "loadHours");
-  return distributeSegmentMetricByDuration(withLoadHours, task?.workUnits, "unitCount");
-};
-
-const normalizeSegmentsPayload = (task, options = {}) => {
-  const includeLegacyMetrics = options.includeLegacyMetrics === true;
+const normalizeSegmentsPayload = (task) => {
   const inputSegments = Array.isArray(task.segments) ? task.segments : null;
   if (inputSegments && inputSegments.length > 0) {
     const normalized = inputSegments.map((segment, index) => ({
@@ -831,8 +701,9 @@ const normalizeSegmentsPayload = (task, options = {}) => {
       startDate: normalizeDateString(segment.startDate),
       duration: Math.max(1, Math.floor(Number(segment.duration) || 1)),
       status: normalizeSegmentStatus(segment.status),
-      loadHours: includeLegacyMetrics ? normalizeSegmentMetricValue(segment.loadHours) : undefined,
-      unitCount: includeLegacyMetrics ? normalizeSegmentMetricValue(segment.unitCount) : undefined,
+      loadHours: normalizeSegmentMetricValue(segment.loadHours),
+      unitCount: normalizeSegmentMetricValue(segment.unitCount),
+      remainingHours: normalizeSegmentMetricValue(segment.remainingHours),
     }));
     const hasExplicitStatus = inputSegments.some(
       (segment) => segment && typeof segment.status === "string"
@@ -840,13 +711,13 @@ const normalizeSegmentsPayload = (task, options = {}) => {
     const withStatuses = hasExplicitStatus
       ? normalized
       : distributeSegmentStatusesByProgress(normalized, task.progress ?? 0);
-    return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
+    return withStatuses;
   }
   const workingDates = buildTaskWorkingDatesForSegments(task);
   const fallback = buildSegmentsFromWorkingDates(task.id, workingDates);
   if (fallback.length > 0) {
     const withStatuses = distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
-    return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
+    return withStatuses;
   }
   const single = [
     {
@@ -857,52 +728,7 @@ const normalizeSegmentsPayload = (task, options = {}) => {
     },
   ];
   const withStatuses = distributeSegmentStatusesByProgress(single, task.progress ?? 0);
-  return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
-};
-
-const stripLoadedSegmentMetrics = (segments) =>
-  segments.map((segment) => ({
-    id: segment.id,
-    startDate: segment.startDate,
-    duration: segment.duration,
-    status: segment.status,
-    loadHours: undefined,
-    unitCount: undefined,
-  }));
-
-const normalizeLoadedTaskLoad = ({
-  task,
-  norm,
-  plannedDailyHours,
-  segments,
-  fallbackWork,
-  fallbackWorkUnits,
-}) => {
-  const loadModel = resolveTaskLoadModel(
-    {
-      ...task,
-      plannedDailyHours,
-      segments,
-      work: fallbackWork,
-      workUnits: fallbackWorkUnits,
-    },
-    {
-      norm: norm ?? null,
-      getWorkingDateKeys: getTaskWorkingDateKeys,
-      getSegmentWorkingDateKeys,
-    }
-  );
-
-  return {
-    work: norm
-      ? loadModel.totalHours || undefined
-      : fallbackWork ?? (loadModel.totalHours > 0 ? loadModel.totalHours : undefined),
-    workUnits: norm
-      ? loadModel.totalUnits ?? fallbackWorkUnits ?? undefined
-      : fallbackWorkUnits ?? undefined,
-    plannedDailyHours:
-      plannedDailyHours ?? (loadModel.source === "legacySegments" ? loadModel.dailyHoursByDate : undefined),
-  };
+  return withStatuses;
 };
 
 const GROUP_PERSISTENCE_COLUMNS = ["name", "color", "is_collapsed", "order_index"];
@@ -931,6 +757,11 @@ const TASK_PERSISTENCE_COLUMNS = [
   "task_type_id",
   "work_units",
   "work",
+  "work_plan",
+  "planning_history",
+  "constraint_metadata",
+  "remaining_hours",
+  "remaining_units",
   "assigned_resources",
   "constraint_type",
   "constraint_date",
@@ -951,6 +782,7 @@ const TASK_PERSISTENCE_COLUMNS = [
 const TASK_COLLAPSE_COLUMN_INDEX = TASK_PERSISTENCE_COLUMNS.indexOf("is_collapsed");
 
 const buildTaskPersistenceValues = (task) => {
+  assertTaskWorkMetadata(task);
   const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
   const normalizedSegments = normalizeSegmentsPayload(task);
   return [
@@ -969,6 +801,11 @@ const buildTaskPersistenceValues = (task) => {
     task.taskTypeId ?? null,
     task.workUnits ?? null,
     task.work ?? null,
+    toJson(task.workPlan ?? null, null),
+    toJson(task.planningHistory ?? null, null),
+    toJson(task.constraintMetadata ?? null, null),
+    task.remainingHours ?? null,
+    task.remainingUnits ?? null,
     toJson(task.assignedResources ?? [], []),
     task.constraintType ?? null,
     normalizeDateString(task.constraintDate),
@@ -2101,6 +1938,13 @@ const applyPlanningOptimizationRunsMigration = () => {
   `);
 };
 
+const applyTaskWorkPlanningMigration = () => {
+  const columns = new Set(db.prepare("PRAGMA table_info(tasks)").all().map(column => column.name));
+  for (const [name, type] of [["work_plan", "TEXT"], ["remaining_hours", "REAL"], ["remaining_units", "REAL"]]) {
+    if (!columns.has(name)) db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
+  }
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -2236,6 +2080,29 @@ const MIGRATIONS = [
     id: "20260824_planning_optimization_runs",
     description: "Persist one resumable planning optimization checkpoint and final receipt per run",
     apply: applyPlanningOptimizationRunsMigration,
+  },
+  {
+    id: "20260907_task_work_planning",
+    description: "Persist task estimate origin, norm snapshot and independent remaining work",
+    apply: applyTaskWorkPlanningMigration,
+  },
+  {
+    id: "20260908_task_planning_history",
+    description: "Preserve planning before-images and exact historical decisions without rewriting task data",
+    apply: () => {
+      if (!db.prepare("PRAGMA table_info(tasks)").all().some(column => column.name === "planning_history")) {
+        db.exec("ALTER TABLE tasks ADD COLUMN planning_history TEXT");
+      }
+    },
+  },
+  {
+    id: "20260909_task_constraint_metadata",
+    description: "Preserve planning anchor and external constraint provenance",
+    apply: () => {
+      if (!db.prepare("PRAGMA table_info(tasks)").all().some(column => column.name === "constraint_metadata")) {
+        db.exec("ALTER TABLE tasks ADD COLUMN constraint_metadata TEXT");
+      }
+    },
   },
 ];
 
@@ -3056,7 +2923,27 @@ const normalizePeriodApprovalInput = (input) => {
   };
 };
 
-const comparePeriodPlanCandidate = (input, projectId) => {
+const PERIOD_REPLAN_OWNED_PROJECT_STATE_FIELDS = Object.freeze([
+  "tasksData",
+  "assignments",
+  "resourceCalendars",
+  "planningPolicy",
+]);
+
+const materializePeriodReplanProjectState = (savedProjectState, candidateProjectState) => {
+  const materializedState = { ...savedProjectState };
+  PERIOD_REPLAN_OWNED_PROJECT_STATE_FIELDS.forEach((field) => {
+    if (!Object.prototype.hasOwnProperty.call(candidateProjectState, field)) {
+      const error = new Error(`Period replan candidate is missing ${field}.`);
+      error.code = "PERIOD_REPLAN_INVALID_CANDIDATE";
+      throw error;
+    }
+    materializedState[field] = candidateProjectState[field];
+  });
+  return materializedState;
+};
+
+const buildPeriodPlanCandidateComparisonContext = (input, projectId) => {
   if (!isProjectSnapshotPayload(input?.beforeSnapshot) || !isProjectSnapshotPayload(input?.afterProjectState)) {
     throw new Error("Invalid period plan comparison snapshot payload.");
   }
@@ -3074,6 +2961,7 @@ const comparePeriodPlanCandidate = (input, projectId) => {
   const savedProjectState = loadProjectState(resolvedProjectId);
   if (!isProjectSnapshotPayload(savedProjectState)) throw new Error("Project was not found.");
   const sourceStateHash = buildPeriodPlanningStateHash(savedProjectState);
+  const candidateProjectState = materializePeriodReplanProjectState(savedProjectState, input.afterProjectState);
   const { scope, range } = normalizePeriodApprovalInput(input);
   const correctVersion = resolveCorrectPmPlanVersion(
     resolvedProjectId,
@@ -3089,7 +2977,7 @@ const comparePeriodPlanCandidate = (input, projectId) => {
   const baselineSnapshot = baselineRecord?.state || savedProjectState;
   const comparison = buildPeriodPlanSnapshotComparison({
     baselineSnapshot,
-    candidateSnapshot: input.afterProjectState,
+    candidateSnapshot: candidateProjectState,
     range,
   });
   const baseline = correctVersion
@@ -3111,7 +2999,7 @@ const comparePeriodPlanCandidate = (input, projectId) => {
         approvedAt: null,
         effectiveFrom: null,
       };
-  const candidateStateHash = buildPeriodPlanningStateHash(input.afterProjectState);
+  const candidateStateHash = buildPeriodPlanningStateHash(candidateProjectState);
   const comparisonHash = buildCanonicalHash({
     formulaVersion: comparison.formulaVersion,
     previewHash: String(input.previewHash || ""),
@@ -3122,16 +3010,22 @@ const comparePeriodPlanCandidate = (input, projectId) => {
     comparison,
   });
   return {
-    formulaVersion: comparison.formulaVersion,
-    previewHash: String(input.previewHash || ""),
-    sourceProjectRevision: expectedProjectRevision,
-    baseline,
-    sourceStateHash,
-    candidateStateHash,
-    comparisonHash,
-    comparison,
+    candidateProjectState,
+    comparisonResult: {
+      formulaVersion: comparison.formulaVersion,
+      previewHash: String(input.previewHash || ""),
+      sourceProjectRevision: expectedProjectRevision,
+      baseline,
+      sourceStateHash,
+      candidateStateHash,
+      comparisonHash,
+      comparison,
+    },
   };
 };
+
+const comparePeriodPlanCandidate = (input, projectId) =>
+  buildPeriodPlanCandidateComparisonContext(input, projectId).comparisonResult;
 
 const insertApprovedCorrectPmPlanVersion = ({
   versionId,
@@ -3780,10 +3674,15 @@ const mapPeriodReplanRow = (row, projectId) => ({
   rolledBackAt: row.rolled_back_at ?? null,
 });
 
-const listPeriodReplans = (projectId) => {
+const listPeriodReplans = (projectId, { summaryOnly = false } = {}) => {
   const resolvedProjectId = resolveProjectId(projectId);
+  const columns = summaryOnly
+    ? `id, created_at, applied_by, period_kind, period_label, start_date, end_date,
+       freeze_mode, freeze_boundary, budget_total, old_deadline, new_deadline, preview_hash,
+       '[]' AS warnings_json, '{}' AS summary_json, status, rolled_back_at`
+    : "*";
   return db
-    .prepare("SELECT * FROM period_replans WHERE project_id = ? ORDER BY created_at DESC, id DESC")
+    .prepare(`SELECT ${columns} FROM period_replans WHERE project_id = ? ORDER BY created_at DESC, id DESC`)
     .all(resolvedProjectId)
     .map((row) => mapPeriodReplanRow(row, resolvedProjectId));
 };
@@ -3836,13 +3735,12 @@ const assertPlanningOptimizationReceiptIsApplicable = (receipt, projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const projectRevision = Number(receipt.projectRevision);
   const checkpointRevision = Number(receipt.checkpoint.projectRevision);
-  const isComplete =
-    receipt.executionState === "complete" &&
-    receipt.validity === "complete_valid" &&
-    receipt.completeness === "complete" &&
-    receipt.checkpoint.executionState === "complete" &&
-    receipt.checkpoint.validity === "complete_valid" &&
-    receipt.checkpoint.completeness === "complete";
+  const hasUsableCheckedResult =
+    ["partial_valid", "complete_valid"].includes(receipt.validity) &&
+    ["partial_valid", "complete_valid"].includes(receipt.checkpoint.validity) &&
+    receipt.executionState !== "stale" && receipt.checkpoint.executionState !== "stale" &&
+    Array.isArray(receipt.checkpoint.evaluations) &&
+    receipt.checkpoint.evaluations.some(item => item.valid && !item.needsContinuation);
   const identitiesMatch =
     String(receipt.projectId || "") === resolvedProjectId &&
     String(receipt.checkpoint.projectId || "") === resolvedProjectId &&
@@ -3853,7 +3751,7 @@ const assertPlanningOptimizationReceiptIsApplicable = (receipt, projectId) => {
     String(receipt.inputFingerprint || "") !== "" &&
     String(receipt.checkpoint.inputFingerprint || "") === String(receipt.inputFingerprint) &&
     String(receipt.semanticResultHash || "") !== "";
-  if (!isComplete || !identitiesMatch) {
+  if (!hasUsableCheckedResult || !identitiesMatch) {
     throw new Error("Period planning optimization result is incomplete or invalid.");
   }
   const currentProjectRevision = getProjectStateMetadata(resolvedProjectId).projectRevision;
@@ -3871,7 +3769,6 @@ const applyPeriodReplan = (input, projectId) => {
     throw new Error("Invalid period replan snapshot payload.");
   }
   assertPeriodReplanManifestIsApplicable(input);
-  assertProjectWritable(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const approval = isPlainObject(input.approval) ? input.approval : null;
   const idempotencyKey = approval ? String(approval.idempotencyKey || "").trim() : "";
@@ -3881,31 +3778,29 @@ const applyPeriodReplan = (input, projectId) => {
   const id = approval
     ? `period-replan-approval-${buildCanonicalHash(idempotencyKey).slice(0, 24)}`
     : input.id || `period-replan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const existingApproval = approval ? loadPeriodReplan(id, resolvedProjectId) : null;
+  const requestHash = buildCanonicalHash(input);
+  const existingApproval = loadPeriodReplan(id, resolvedProjectId);
   if (existingApproval) {
-    const existingKey = existingApproval.summary?.approval?.idempotencyKey;
-    if (existingKey === idempotencyKey && existingApproval.previewHash === String(input.previewHash || "")) {
-      const appliedProjectRevision = Number(
-        existingApproval.summary?.appliedProjectRevision ??
-        (Number.isInteger(existingApproval.summary?.comparison?.sourceProjectRevision)
-          ? existingApproval.summary.comparison.sourceProjectRevision + 1
-          : NaN)
-      );
-      const currentProjectRevision = getProjectStateMetadata(resolvedProjectId).projectRevision;
-      if (!Number.isInteger(appliedProjectRevision) || currentProjectRevision !== appliedProjectRevision) {
-        throw new Error("Period planning source is stale. Reload the project before continuing.");
-      }
+    const receipt = existingApproval.summary?.applyReceipt;
+    if (receipt?.version === "period-operation-v1" && receipt.requestHash === requestHash) {
       return {
         ...existingApproval,
-        projectRevision: appliedProjectRevision,
+        terminalReceipt: receipt,
+        projectRevision: receipt.resultingProjectRevision,
+        currentProjectRevision: getProjectStateMetadata(resolvedProjectId).projectRevision,
+        replayed: true,
       };
     }
-    throw new Error("Period plan approval idempotency key is already used by another preview.");
+    const error = new Error("Period plan operation key is already used by another request or an unverified legacy operation.");
+    error.code = "PERIOD_REPLAN_IDEMPOTENCY_CONFLICT";
+    throw error;
   }
-  const optimizationReceipt = approval
-    ? assertPlanningOptimizationReceiptIsApplicable(input.optimizationReceipt, resolvedProjectId)
+  assertProjectWritable(resolvedProjectId);
+  const optimizationReceipt = assertPlanningOptimizationReceiptIsApplicable(input.optimizationReceipt, resolvedProjectId);
+  const comparisonContext = approval
+    ? buildPeriodPlanCandidateComparisonContext(input, resolvedProjectId)
     : null;
-  const comparisonResult = approval ? comparePeriodPlanCandidate(input, resolvedProjectId) : null;
+  const comparisonResult = comparisonContext?.comparisonResult ?? null;
   const sourceProjectState = loadProjectState(resolvedProjectId);
   if (!isProjectSnapshotPayload(sourceProjectState)) {
     throw new Error("Project was not found.");
@@ -3916,6 +3811,22 @@ const applyPeriodReplan = (input, projectId) => {
   ) {
     throw new Error("Period planning source is stale. Save or reload the project and build preview again.");
   }
+  const candidateProjectState = comparisonContext?.candidateProjectState ??
+    materializePeriodReplanProjectState(sourceProjectState, input.afterProjectState);
+  const sourceRevision = getProjectStateMetadata(resolvedProjectId).projectRevision;
+  const certificate = assertPeriodPlanCertificate({ source: sourceProjectState, candidate: candidateProjectState,
+    request: input.manifest?.request, certificate: input.manifest?.certificate,
+    activeBlockLimitPerResource: candidateProjectState.planningPolicy?.activeBlockLimitPerResource,
+    projectRevision: sourceRevision });
+  if (input.startDate !== input.manifest.request.range.startDate || input.endDate !== input.manifest.request.range.endDate
+    || input.freezeMode !== input.manifest.request.freezeMode || input.freezeBoundary !== input.manifest.request.freezeBoundary) {
+    const error = new Error("Period plan request does not match its certificate.");
+    error.code = "PERIOD_REPLAN_CERTIFICATE_MISMATCH";
+    throw error;
+  }
+  const candidateEvidence = assertPeriodCandidateEvidence({ source: sourceProjectState, candidate: candidateProjectState,
+    request: input.manifest.request, receipt: optimizationReceipt,
+    candidateId: input.manifest.candidateEvidence?.candidateId, evidence: input.manifest.candidateEvidence });
   if (approval) {
     const requestedComparisonHash = String(approval.comparisonHash || "").trim();
     if (!requestedComparisonHash || requestedComparisonHash !== comparisonResult.comparisonHash) {
@@ -3938,10 +3849,18 @@ const applyPeriodReplan = (input, projectId) => {
     afterVersionId,
     baselineVersionId,
     manifest: isPlainObject(input.manifest) ? input.manifest : null,
+    certificate,
+    rawSourceHash: buildCanonicalHash(sourceProjectState),
+    candidateEvidence,
     optimizationReceipt,
     comparison: comparisonResult || (isPlainObject(input.summary?.comparison) ? input.summary.comparison : null),
   };
   const transaction = db.transaction(() => {
+    if (getProjectStateMetadata(resolvedProjectId).projectRevision !== sourceRevision) {
+      const error = new Error("Period planning source is stale. Recalculate the plan.");
+      error.code = "PERIOD_REPLAN_STALE";
+      throw error;
+    }
     createPeriodReplanVersion({
       id: beforeVersionId,
       projectId: resolvedProjectId,
@@ -3955,7 +3874,7 @@ const applyPeriodReplan = (input, projectId) => {
     createPeriodReplanVersion({
       id: afterVersionId,
       projectId: resolvedProjectId,
-      snapshot: input.afterProjectState,
+      snapshot: candidateProjectState,
       input,
       source: "period_replan_after",
       versionKind: "after_replan",
@@ -3989,14 +3908,24 @@ const applyPeriodReplan = (input, projectId) => {
       toJson(summary, {}),
       toJson(sourceProjectState, {})
     );
-    const saveResult = saveProjectState(input.afterProjectState, resolvedProjectId);
+    const saveResult = saveProjectState(candidateProjectState, resolvedProjectId);
+    const readBack = loadProjectState(resolvedProjectId);
+    if (periodCertificateSnapshotHash(readBack) !== certificate.candidateHash) {
+      const error = new Error("Saved period plan differs from the certified preview.");
+      error.code = "PERIOD_REPLAN_READBACK_MISMATCH";
+      const expected = periodCertificateSnapshotIdentity(candidateProjectState);
+      const actual = periodCertificateSnapshotIdentity(readBack);
+      error.violations = Object.keys(expected).filter((field) => buildCanonicalHash(expected[field]) !== buildCanonicalHash(actual[field]))
+        .map((field) => ({ code: "readback_field_mismatch", taskId: null, field }));
+      throw error;
+    }
     summary.appliedProjectRevision = saveResult.projectRevision;
     if (approval) {
       summary.approval = {
         ...insertApprovedCorrectPeriodPmPlan({
           id,
           projectId: resolvedProjectId,
-          snapshot: input.afterProjectState,
+          snapshot: candidateProjectState,
           input,
           comparisonResult,
           createdAt,
@@ -4004,6 +3933,10 @@ const applyPeriodReplan = (input, projectId) => {
         idempotencyKey,
       };
     }
+    summary.applyReceipt = { version: "period-operation-v1", operation: "apply", operationId: id,
+      idempotencyKey: idempotencyKey || id, requestHash, completedAt: createdAt,
+      resultingProjectRevision: saveResult.projectRevision, resultingSnapshotHash: certificate.candidateHash,
+      versionId: afterVersionId, assignmentId: summary.approval?.assignmentId ?? null };
     db.prepare(`
       UPDATE period_replans SET summary_json = ? WHERE project_id = ? AND id = ?
     `).run(toJson(summary, {}), resolvedProjectId, id);
@@ -4012,53 +3945,121 @@ const applyPeriodReplan = (input, projectId) => {
   return {
     ...loadPeriodReplan(id, resolvedProjectId),
     projectRevision: getProjectStateMetadata(resolvedProjectId).projectRevision,
+    currentProjectRevision: getProjectStateMetadata(resolvedProjectId).projectRevision,
+    terminalReceipt: summary.applyReceipt,
+    replayed: false,
   };
 };
 
-const rollbackPeriodReplan = (id, projectId) => {
+const periodRollbackError = (code, message) => Object.assign(new Error(message), { code });
+
+const getPeriodReplanRollbackContext = (id, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db.prepare("SELECT * FROM period_replans WHERE project_id = ? AND id = ?").get(resolvedProjectId, id);
+  if (!row) throw periodRollbackError("PERIOD_REPLAN_NOT_FOUND", "Period replan not found.");
+  const beforeSnapshot = parseCriticalJsonField(row.before_snapshot_json, null, {
+    table: "period_replans", field: "before_snapshot_json", projectId: resolvedProjectId, rowId: id });
+  const summary = parseCriticalJsonField(row.summary_json, {}, {
+    table: "period_replans", field: "summary_json", projectId: resolvedProjectId, rowId: id });
+  if (!isProjectSnapshotPayload(beforeSnapshot) || !isPlainObject(summary)) {
+    throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_SNAPSHOT_INVALID", "Invalid period replan rollback snapshot.");
+  }
+  const beforeSnapshotHash = buildCanonicalHash(beforeSnapshot);
+  if (!summary.rawSourceHash || summary.rawSourceHash !== beforeSnapshotHash || summary.applyReceipt?.version !== "period-operation-v1") {
+    throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_UNVERIFIED", "Rollback source is missing or differs from its recorded hash.");
+  }
+  const beforeVersion = loadPeriodPlanVersion(summary.beforeVersionId, resolvedProjectId);
+  if (!isProjectSnapshotPayload(beforeVersion?.payload?.snapshot) ||
+    periodCertificateSnapshotHash(beforeVersion.payload.snapshot) !== periodCertificateSnapshotHash(beforeSnapshot)) {
+    throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_VERSION_MISSING", "Previous period plan version is unavailable or differs from the rollback snapshot.");
+  }
+  assertProjectWritable(resolvedProjectId);
+  if (row.status !== "applied" || getLatestActivePeriodReplanId(resolvedProjectId) !== id) {
+    throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_NOT_LATEST", "Only latest active period replan can be rolled back.");
+  }
+  const projectRevision = getProjectStateMetadata(resolvedProjectId).projectRevision;
+  if (!Number.isInteger(summary.appliedProjectRevision) || projectRevision !== summary.appliedProjectRevision ||
+    periodCertificateSnapshotHash(loadProjectState(resolvedProjectId)) !== summary.applyReceipt.resultingSnapshotHash) {
+    throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_STALE", "Project changed after period replan. Reload before rollback.");
+  }
+  const approval = isPlainObject(summary.approval) ? summary.approval : null;
+  const comparisonBaseline = isPlainObject(summary.comparison?.baseline) ? summary.comparison.baseline : null;
+  let currentAssignmentId = null;
+  if (approval?.assignmentId) {
+    const version = loadPmPlanVersion(approval.versionId, resolvedProjectId);
+    if (!version) throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_VERSION_MISSING", "Approved period plan version is unavailable for rollback.");
+    const active = db.prepare(`SELECT id FROM pm_plan_correct_assignments
+      WHERE project_id = ? AND scope_kind = ? AND scope_key = ? AND replaced_at IS NULL`)
+      .get(resolvedProjectId, version.scopeKind, version.scopeKey);
+    currentAssignmentId = active?.id ?? null;
+    if (currentAssignmentId !== approval.assignmentId) {
+      throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_STALE", "Correct period plan changed after approval. Reload before rollback.");
+    }
+    if (comparisonBaseline?.assignmentId) {
+      const prior = db.prepare(`SELECT * FROM pm_plan_correct_assignments
+        WHERE project_id = ? AND id = ? AND scope_kind = ? AND scope_key = ?`)
+        .get(resolvedProjectId, comparisonBaseline.assignmentId, version.scopeKind, version.scopeKey);
+      if (!prior || !loadPmPlanVersion(prior.version_id, resolvedProjectId)) {
+        throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_VERSION_MISSING", "Previous correct period plan assignment or version is unavailable for rollback.");
+      }
+    }
+  }
+  return { row, beforeSnapshot, beforeSnapshotHash, summary, projectRevision, currentAssignmentId };
+};
+
+const getPeriodReplanRollbackAvailability = (id, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  try {
+    const context = getPeriodReplanRollbackContext(id, resolvedProjectId);
+    return { projectId: resolvedProjectId, replanId: id, canRollback: true, reason: null, reasonCode: null,
+      expectedProjectRevision: context.projectRevision, currentAssignmentId: context.currentAssignmentId,
+      beforeSnapshotHash: context.beforeSnapshotHash,
+      previousAssignmentId: context.summary.comparison?.baseline?.assignmentId ?? null,
+      previousDeadline: context.row.old_deadline, appliedAt: context.row.created_at };
+  } catch (error) {
+    return { projectId: resolvedProjectId, replanId: id, canRollback: false,
+      reason: error.message, reasonCode: error.code || "PERIOD_REPLAN_ROLLBACK_UNAVAILABLE",
+      expectedProjectRevision: getProjectStateMetadata(resolvedProjectId).projectRevision,
+      currentAssignmentId: null, beforeSnapshotHash: null, previousAssignmentId: null, previousDeadline: null, appliedAt: null };
+  }
+};
+
+const rollbackPeriodReplan = (id, projectId, input) => {
   if (!id) {
     throw new Error("Missing period replan id.");
   }
-  assertProjectWritable(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
-  const latestActiveId = getLatestActivePeriodReplanId(resolvedProjectId);
-  if (latestActiveId !== id) {
-    throw new Error("Only latest active period replan can be rolled back.");
+  const idempotencyKey = String(input?.idempotencyKey || "").trim();
+  if (!isPlainObject(input) || !idempotencyKey || idempotencyKey.length > 160 ||
+    !Number.isInteger(input.expectedProjectRevision) || typeof input.beforeSnapshotHash !== "string" || !input.beforeSnapshotHash) {
+    throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_REQUEST_REQUIRED", "Rollback requires an operation key, expected revision and source snapshot hash.");
   }
-  const row = db
-    .prepare("SELECT * FROM period_replans WHERE project_id = ? AND id = ?")
-    .get(resolvedProjectId, id);
-  if (!row) {
-    throw new Error("Period replan not found.");
+  const requestHash = buildCanonicalHash(input);
+  const existing = loadPeriodReplan(id, resolvedProjectId);
+  const terminal = existing?.summary?.rollbackReceipt;
+  if (terminal) {
+    if (terminal.version !== "period-operation-v1" || terminal.requestHash !== requestHash) {
+      throw periodRollbackError("PERIOD_REPLAN_IDEMPOTENCY_CONFLICT", "Rollback operation was already completed with another request.");
+    }
+    return { ...existing, terminalReceipt: terminal, projectRevision: terminal.resultingProjectRevision,
+      currentProjectRevision: getProjectStateMetadata(resolvedProjectId).projectRevision, replayed: true };
   }
-  const beforeSnapshot = parseCriticalJsonField(row.before_snapshot_json, null, {
-    table: "period_replans",
-    field: "before_snapshot_json",
-    projectId: resolvedProjectId,
-    rowId: id,
-  });
-  if (!isProjectSnapshotPayload(beforeSnapshot)) {
-    throw new Error("Invalid period replan rollback snapshot.");
-  }
+  const context = getPeriodReplanRollbackContext(id, resolvedProjectId);
+  const assertIntentMatches = (checked) => {
+    if (checked.projectRevision !== input.expectedProjectRevision || checked.beforeSnapshotHash !== input.beforeSnapshotHash ||
+      (Object.hasOwn(input, "expectedAssignmentId") && (input.expectedAssignmentId ?? null) !== checked.currentAssignmentId)) {
+      throw periodRollbackError("PERIOD_REPLAN_ROLLBACK_STALE", "Rollback confirmation no longer matches the current operation.");
+    }
+  };
+  assertIntentMatches(context);
+  const { beforeSnapshot, summary } = context;
   const rolledBackAt = new Date().toISOString();
-  const summary = parseCriticalJsonField(row.summary_json, {}, {
-    table: "period_replans",
-    field: "summary_json",
-    projectId: resolvedProjectId,
-    rowId: id,
-  });
   const approval = isPlainObject(summary.approval) ? summary.approval : null;
   const comparisonBaseline = isPlainObject(summary.comparison?.baseline)
     ? summary.comparison.baseline
     : null;
-  const appliedProjectRevision = Number(summary.appliedProjectRevision);
-  if (
-    Number.isInteger(appliedProjectRevision) &&
-    getProjectStateMetadata(resolvedProjectId).projectRevision !== appliedProjectRevision
-  ) {
-    throw new Error("Project changed after period replan. Reload before rollback.");
-  }
   const transaction = db.transaction(() => {
+    assertIntentMatches(getPeriodReplanRollbackContext(id, resolvedProjectId));
     if (approval?.assignmentId) {
       const approvedVersion = loadPmPlanVersion(approval.versionId, resolvedProjectId);
       if (!approvedVersion) {
@@ -4094,15 +4095,46 @@ const rollbackPeriodReplan = (id, projectId) => {
         }
       }
     }
-    saveProjectState(beforeSnapshot, resolvedProjectId);
+    const saved = saveProjectState(beforeSnapshot, resolvedProjectId);
+    const resultingSnapshotHash = periodCertificateSnapshotHash(loadProjectState(resolvedProjectId));
+    if (resultingSnapshotHash !== periodCertificateSnapshotHash(beforeSnapshot)) {
+      throw periodRollbackError("PERIOD_REPLAN_READBACK_MISMATCH", "Restored period plan differs from the recorded source snapshot.");
+    }
+    summary.rollbackReceipt = { version: "period-operation-v1", operation: "rollback", operationId: id,
+      idempotencyKey, requestHash, completedAt: rolledBackAt, resultingProjectRevision: saved.projectRevision,
+      resultingSnapshotHash, beforeSnapshotHash: context.beforeSnapshotHash,
+      versionId: summary.beforeVersionId, assignmentId: comparisonBaseline?.assignmentId ?? null };
     db.prepare(`
       UPDATE period_replans
-      SET status = 'rolled_back', rolled_back_at = ?
+      SET status = 'rolled_back', rolled_back_at = ?, summary_json = ?
       WHERE project_id = ? AND id = ?
-    `).run(rolledBackAt, resolvedProjectId, id);
+    `).run(rolledBackAt, toJson(summary, {}), resolvedProjectId, id);
   });
   transaction();
-  return loadPeriodReplan(id, resolvedProjectId);
+  return { ...loadPeriodReplan(id, resolvedProjectId), terminalReceipt: summary.rollbackReceipt,
+    projectRevision: summary.rollbackReceipt.resultingProjectRevision,
+    currentProjectRevision: getProjectStateMetadata(resolvedProjectId).projectRevision, replayed: false };
+};
+
+const getPeriodReplanOperationResult = (id, operation, projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  if (operation !== "apply" && operation !== "rollback") {
+    throw periodRollbackError("PERIOD_REPLAN_OPERATION_INVALID", "Unknown period plan operation.");
+  }
+  const item = loadPeriodReplan(id, resolvedProjectId);
+  const receipt = item?.summary?.[operation === "apply" ? "applyReceipt" : "rollbackReceipt"];
+  if (!receipt || receipt.version !== "period-operation-v1") {
+    throw periodRollbackError("PERIOD_REPLAN_OPERATION_UNVERIFIED", "A verified terminal receipt is not available.");
+  }
+  const currentProjectRevision = getProjectStateMetadata(resolvedProjectId).projectRevision;
+  const historical = currentProjectRevision !== receipt.resultingProjectRevision;
+  const snapshot = historical ? loadPeriodPlanVersion(receipt.versionId, resolvedProjectId)?.payload?.snapshot
+    : loadProjectState(resolvedProjectId);
+  if (!isProjectSnapshotPayload(snapshot) || periodCertificateSnapshotHash(snapshot) !== receipt.resultingSnapshotHash) {
+    throw periodRollbackError("PERIOD_REPLAN_READBACK_MISMATCH", "The recorded period operation result is unavailable or has changed.");
+  }
+  return { projectId: resolvedProjectId, replanId: id, terminalReceipt: receipt, snapshot,
+    projectRevision: receipt.resultingProjectRevision, currentProjectRevision, historical };
 };
 
 const clearProjectData = (projectId) => {
@@ -4154,7 +4186,8 @@ const saveProjectState = (state, projectId, principal) => {
   const reportingTimezone = normalizeProjectReportingTimezone(statePayload.reportingTimezone);
   const planningPolicy = normalizeProjectPlanningPolicy(statePayload.planningPolicy);
 
-  const tasks = Array.isArray(statePayload.tasksData) ? statePayload.tasksData : [];
+  let tasks = Array.isArray(statePayload.tasksData) ? statePayload.tasksData : [];
+  tasks.forEach(assertTaskWorkMetadata);
   const groups = Array.isArray(statePayload.groups) ? statePayload.groups : [];
   const roles = Array.isArray(statePayload.roles) ? statePayload.roles : [];
   const taskTypes = Array.isArray(statePayload.taskTypes) ? statePayload.taskTypes : [];
@@ -4190,6 +4223,15 @@ const saveProjectState = (state, projectId, principal) => {
     FROM tasks WHERE project_id = ?
   `).all(resolvedProjectId);
   const previousCompletionByTaskId = new Map(previousCompletionRows.map((row) => [row.id, row]));
+  const previousFacts = new Map(db.prepare(`SELECT task_id, resource_id, actual_hours, actual_daily
+    FROM assignments WHERE project_id = ?`).all(resolvedProjectId)
+    .map(row => [JSON.stringify([row.task_id, row.resource_id]), row]));
+  const changedPositiveFactIds = new Set(assignments.filter(row => {
+    const previous = previousFacts.get(JSON.stringify([row.taskId, row.resourceId]));
+    return hasActualWork(row) && (!previous || previous.actual_hours !== (row.actualHours ?? null)
+      || !isDeepStrictEqual(JSON.parse(previous.actual_daily || '{}'), row.actualDaily || {}));
+  }).map(row => row.taskId));
+  tasks = tasks.map(task => startTaskWithActual(task, changedPositiveFactIds.has(task.id)));
   const completionEventSource = String(state?.write?.source || "state_save");
   const completionChangeId = typeof state?.write?.changeId === "string" ? state.write.changeId : null;
   const completionTimestamp = new Date().toISOString();
@@ -4635,6 +4677,11 @@ const saveProjectState = (state, projectId, principal) => {
         task_type_id,
         work_units,
         work,
+        work_plan,
+        planning_history,
+        constraint_metadata,
+        remaining_hours,
+        remaining_units,
         assigned_resources,
         constraint_type,
         constraint_date,
@@ -4652,7 +4699,7 @@ const saveProjectState = (state, projectId, principal) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     tasks.forEach((task) => {
       const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
@@ -4675,6 +4722,11 @@ const saveProjectState = (state, projectId, principal) => {
         task.taskTypeId ?? null,
         task.workUnits ?? null,
         task.work ?? null,
+        toJson(task.workPlan ?? null, null),
+        toJson(task.planningHistory ?? null, null),
+    toJson(task.constraintMetadata ?? null, null),
+        task.remainingHours ?? null,
+        task.remainingUnits ?? null,
         toJson(task.assignedResources ?? [], []),
         task.constraintType ?? null,
         normalizeDateString(task.constraintDate),
@@ -6050,6 +6102,11 @@ const applyProjectChanges = (payload, projectId, principal) => {
         task_type_id,
         work_units,
         work,
+        work_plan,
+        planning_history,
+        constraint_metadata,
+        remaining_hours,
+        remaining_units,
         assigned_resources,
         constraint_type,
         constraint_date,
@@ -6067,7 +6124,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -6087,6 +6144,11 @@ const applyProjectChanges = (payload, projectId, principal) => {
         task_type_id = excluded.task_type_id,
         work_units = excluded.work_units,
         work = excluded.work,
+        work_plan = excluded.work_plan,
+        planning_history = excluded.planning_history,
+        constraint_metadata = excluded.constraint_metadata,
+        remaining_hours = excluded.remaining_hours,
+        remaining_units = excluded.remaining_units,
         assigned_resources = excluded.assigned_resources,
         constraint_type = excluded.constraint_type,
         constraint_date = excluded.constraint_date,
@@ -6136,6 +6198,22 @@ const applyProjectChanges = (payload, projectId, principal) => {
         principalKey,
         writeTimestamp
       );
+    }
+
+    // Reconcile only explicit task/fact writes, never GET or unrelated view saves.
+    const actualStatusTaskIds = new Set([
+      ...taskUpserts.filter(task => previousTaskCompletionById.get(task.id)?.status !== task.status).map(task => task.id),
+      ...(assignmentsPatch.upsert || []).filter(hasActualWork).map(row => row.taskId),
+    ]);
+    const startWrittenTask = db.prepare(`UPDATE tasks SET status = 'in-progress'
+      WHERE project_id = ? AND id = ? AND status = 'todo' AND is_parent = 0`);
+    const readTaskFacts = db.prepare(`SELECT actual_hours AS actualHours, actual_daily AS actualDaily
+      FROM assignments WHERE project_id = ? AND task_id = ?`);
+    for (const taskId of actualStatusTaskIds) {
+      const hasFact = readTaskFacts.all(resolvedProjectId, taskId).some(row => hasActualWork({
+        actualHours: row.actualHours, actualDaily: JSON.parse(row.actualDaily || '{}'),
+      }));
+      if (hasFact) startWrittenTask.run(resolvedProjectId, taskId);
     }
 
     if (pendingImportApply) {
@@ -6349,7 +6427,6 @@ const loadProjectScheduleSection = (context) => {
       taskTypeId: row.task_type_id,
       minutesPerUnit: row.minutes_per_unit,
     }));
-    const workNormByTaskTypeId = new Map(workNorms.map((norm) => [norm.taskTypeId, norm]));
     const resources = resourceRows.map((row) => ({
       id: row.id,
       firstName: row.first_name,
@@ -6444,23 +6521,8 @@ const loadProjectScheduleSection = (context) => {
         }),
         work: row.work,
         workUnits: row.work_units,
-      }, { includeLegacyMetrics: true });
-      const taskNorm = row.task_type_id ? workNormByTaskTypeId.get(row.task_type_id) ?? null : null;
-      const normalizedLoad = normalizeLoadedTaskLoad({
-        task: {
-          id: row.id,
-          startDate: row.start_date,
-          duration: row.duration,
-          breakDates,
-          manualWorkingDates,
-        },
-        norm: taskNorm,
-        plannedDailyHours,
-        segments: rawSegments,
-        fallbackWork: row.work ?? undefined,
-        fallbackWorkUnits: row.work_units ?? undefined,
       });
-      const segments = stripLoadedSegmentMetrics(rawSegments);
+      const segments = rawSegments;
       return {
         id: row.id,
         name: row.name,
@@ -6481,14 +6543,25 @@ const loadProjectScheduleSection = (context) => {
         level: row.level,
         order: row.order_index,
         taskTypeId: row.task_type_id ?? null,
-        workUnits: normalizedLoad.workUnits,
-        work: normalizedLoad.work,
+        workUnits: row.work_units ?? undefined,
+        work: row.work ?? undefined,
+        workPlan: parseCriticalJsonField(row.work_plan, null, {
+          table: "tasks", field: "work_plan", projectId: resolvedProjectId, rowId: row.id,
+        }) ?? undefined,
+        planningHistory: parseCriticalJsonField(row.planning_history, null, {
+          table: "tasks", field: "planning_history", projectId: resolvedProjectId, rowId: row.id,
+        }) ?? undefined,
+        remainingHours: row.remaining_hours ?? undefined,
+        remainingUnits: row.remaining_units ?? undefined,
         assignedResources: parseCriticalJsonField(row.assigned_resources, [], {
           table: "tasks",
           field: "assigned_resources",
           projectId: resolvedProjectId,
           rowId: row.id,
         }),
+        constraintMetadata: parseCriticalJsonField(row.constraint_metadata, null, {
+          table: "tasks", field: "constraint_metadata", projectId: resolvedProjectId, rowId: row.id,
+        }) ?? undefined,
         constraintType: row.constraint_type ?? undefined,
         constraintDate: row.constraint_date ?? null,
         progress: row.progress ?? 0,
@@ -6496,7 +6569,7 @@ const loadProjectScheduleSection = (context) => {
         actualFinish: row.actual_finish ?? null,
         breakDates,
         manualWorkingDates,
-        plannedDailyHours: normalizePlannedDailyHoursPayload(normalizedLoad.plannedDailyHours),
+        plannedDailyHours,
         segments,
         earlyStart: row.early_start ?? undefined,
         earlyFinish: row.early_finish ?? undefined,
@@ -7903,40 +7976,94 @@ const getScenario = (id, projectId, options = {}) => {
 };
 
 // catalog больше не сохраняется - сценарии используют каталог проекта
-const createScenario = (name, lines, startDate, _catalog, projectId, calculatedSchedule, planningConstraint) => {
+const createScenarioWithRevision = (
+  name,
+  lines,
+  startDate,
+  _catalog,
+  projectId,
+  calculatedSchedule,
+  planningConstraint,
+  expectedProjectRevision,
+) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
-  assertProjectWritable(projectId);
-  touchProjectUpdatedAt(projectId);
-  const id = `scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
-  db.prepare(`
-    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id,
-    resolvedProjectId,
-    String(name),
-    normalizeDateString(startDate),
-    toJson(null, null), // catalog не сохраняется
-    toJson(lines || [], []),
-    createdAt,
-    toJson(calculatedSchedule ?? null, null),
-    toJson(planningConstraint ?? null, null)
-  );
-  return {
-    id,
-    name: String(name),
-    startDate: normalizeDateString(startDate),
-    catalog: null,
-    lines: lines || [],
-    createdAt,
-    calculatedSchedule: calculatedSchedule ?? null,
-    planningConstraint: planningConstraint ?? null,
-  };
+  const hasExpectedRevision = expectedProjectRevision !== undefined;
+  const normalizedExpectedRevision = hasExpectedRevision ? expectedProjectRevision : null;
+  if (
+    hasExpectedRevision &&
+    (typeof normalizedExpectedRevision !== "number" ||
+      !Number.isInteger(normalizedExpectedRevision) ||
+      normalizedExpectedRevision < 0)
+  ) {
+    const error = new Error("Scenario creation requires a valid project revision.");
+    error.code = "INVALID_PROJECT_REVISION";
+    throw error;
+  }
+
+  const transaction = db.transaction(() => {
+    assertProjectWritable(resolvedProjectId);
+    const id = `scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const createdAt = new Date().toISOString();
+    if (normalizedExpectedRevision === null) {
+      touchProjectUpdatedAt(resolvedProjectId);
+    } else {
+      const updated = db.prepare(`
+        UPDATE projects
+        SET updated_at = ?, business_revision = business_revision + 1
+        WHERE id = ? AND business_revision = ? AND archived_at IS NULL
+      `).run(createdAt, resolvedProjectId, normalizedExpectedRevision);
+      if (updated.changes !== 1) {
+        const current = db.prepare(
+          "SELECT business_revision FROM projects WHERE id = ?"
+        ).get(resolvedProjectId);
+        const error = new Error(
+          "Project changed after optimization. Recalculate before creating a scenario."
+        );
+        error.code = "PROJECT_REVISION_CONFLICT";
+        error.currentProjectRevision = current
+          ? Number(current.business_revision ?? 0)
+          : null;
+        throw error;
+      }
+    }
+    db.prepare(`
+      INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      resolvedProjectId,
+      String(name),
+      normalizeDateString(startDate),
+      toJson(null, null), // catalog не сохраняется
+      toJson(lines || [], []),
+      createdAt,
+      toJson(calculatedSchedule ?? null, null),
+      toJson(planningConstraint ?? null, null)
+    );
+    const revisionRow = db.prepare(
+      "SELECT business_revision FROM projects WHERE id = ?"
+    ).get(resolvedProjectId);
+    return {
+      scenario: {
+        id,
+        name: String(name),
+        startDate: normalizeDateString(startDate),
+        catalog: null,
+        lines: lines || [],
+        createdAt,
+        calculatedSchedule: calculatedSchedule ?? null,
+        planningConstraint: planningConstraint ?? null,
+      },
+      projectRevision: Number(revisionRow?.business_revision ?? 0),
+    };
+  });
+  return transaction();
 };
+
+const createScenario = (...args) => createScenarioWithRevision(...args).scenario;
 
 // catalog больше не сохраняется - сценарии используют каталог проекта
 const updateScenario = (id, name, lines, startDate, _catalog, projectId, calculatedSchedule, planningConstraint) => {
@@ -8111,7 +8238,9 @@ const savePlanningOptimizationCheckpoint = (input, projectId) => {
       Number(receipt.projectRevision) !== projectRevision ||
       receipt.inputFingerprint !== input.inputFingerprint ||
       receipt.executionState !== "complete" ||
-      receipt.validity !== "complete_valid" ||
+      receipt.executionState !== input.executionState ||
+      !["complete_valid", "invalid"].includes(receipt.validity) ||
+      receipt.validity !== input.validity ||
       receipt.completeness !== "complete" ||
       typeof receipt.semanticResultHash !== "string" || !receipt.semanticResultHash
     ) {
@@ -8327,6 +8456,7 @@ module.exports = {
   listScenarios,
   getScenario,
   createScenario,
+  createScenarioWithRevision,
   updateScenario,
   updateScenarioSchedule,
   deleteScenario,
@@ -8369,4 +8499,6 @@ module.exports = {
   comparePeriodPlanCandidate,
   applyPeriodReplan,
   rollbackPeriodReplan,
+  getPeriodReplanRollbackAvailability,
+  getPeriodReplanOperationResult,
 };

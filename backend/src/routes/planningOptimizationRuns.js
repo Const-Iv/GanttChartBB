@@ -1,4 +1,5 @@
 const express = require("express");
+const { decodePlanningPayload } = require("../lib/planningProofTransport");
 const {
   getPlanningOptimizationRun,
   savePlanningOptimizationCheckpoint,
@@ -30,7 +31,7 @@ router.get("/:runId", (req, res) => {
 router.put("/:runId/checkpoint", (req, res) => {
   try {
     const item = savePlanningOptimizationCheckpoint(
-      { ...req.body, runId: req.params.runId },
+      { ...decodePlanningPayload(req.body), runId: req.params.runId },
       req.query.projectId,
     );
     return res.json({ item });

@@ -36,6 +36,10 @@ describe("resolveGitHeadBuildId", () => {
 });
 
 describe("createNextConfig", () => {
+  it("preserves project-owned agent instructions during development", () => {
+    expect(createNextConfig().agentRules).toBe(false);
+  });
+
   it("wires generateBuildId through the validated injected git reader", async () => {
     const config = createNextConfig({
       runGitHead: () => "abcdef1234567890abcdef1234567890abcdef12",

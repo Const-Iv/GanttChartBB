@@ -1,17 +1,7 @@
-import {
-  buildTaskScheduleFromSegments,
-  calculateTaskProgressFromSegments,
-  deriveTaskStatusFromProgress,
-  normalizeTaskSegments,
-  shiftSegmentsByDays,
-} from "@/lib/gantt/segments";
-import { addCalendarDays, formatDateKey, parseDateKey } from "@/lib/schedule/dates";
-import type { Task } from "@/lib/types";
-
-const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
-
-const shiftDateKeys = (items: string[] | undefined, deltaDays: number) =>
-  items?.map((key) => formatDateKey(addCalendarDays(parseDateKey(key), deltaDays))).sort();
+import { moveTaskSchedule } from "@/lib/schedule/taskScheduleMove";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
+import { addCalendarDays } from "@/lib/schedule/dates";
+import type { Task, TaskAssignment, WorkNorm } from "@/lib/types";
 
 const buildChildrenByParentId = (tasks: Task[]) => {
   const childrenByParentId = new Map<string, Task[]>();
@@ -113,48 +103,27 @@ export const shiftTasksByCalendarDays = (
   tasks: Task[],
   taskIds: Set<string>,
   deltaDays: number,
-  options?: { pinStart?: boolean }
+  options?: { pinStart?: boolean; assignments?: TaskAssignment[]; workNorms?: WorkNorm[] }
 ): Task[] => {
   if (deltaDays === 0 || taskIds.size === 0) return tasks;
 
+  const actualByTask = new Map<string, number[]>();
+  for (const assignment of options?.assignments ?? []) {
+    const values = actualByTask.get(assignment.taskId) ?? [];
+    values.push(Math.max(assignment.actualHours ?? 0, workEstimate.sumWorkHours(Object.values(assignment.actualDaily ?? {}))));
+    actualByTask.set(assignment.taskId, values);
+  }
+  const norms = new Map((options?.workNorms ?? []).map(norm => [norm.taskTypeId, norm]));
   return tasks.map((task) => {
-    if (!taskIds.has(task.id) || task.isParent) return task;
-
-    const nextConstraintDate = task.constraintDate
-      ? addCalendarDays(new Date(task.constraintDate), deltaDays)
-      : task.constraintDate;
-
-    if (task.segments && task.segments.length > 0) {
-      const normalizedSegments = normalizeTaskSegments(task.id, task.segments, createSegmentId);
-      const shiftedSegments = shiftSegmentsByDays(normalizedSegments, deltaDays);
-      const schedule = buildTaskScheduleFromSegments(
-        shiftedSegments,
-        shiftDateKeys(task.manualWorkingDates, deltaDays)
-      );
-      const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
-
-      return {
-        ...task,
-        startDate: schedule.startDate,
-        duration: schedule.duration,
-        breakDates: schedule.breakDates,
-        manualWorkingDates: schedule.manualWorkingDates,
-        segments: schedule.segments,
-        progress: nextProgress,
-        status: deriveTaskStatusFromProgress(nextProgress),
-        constraintType: options?.pinStart ? "MSO" : task.constraintType,
-        constraintDate: options?.pinStart ? new Date(schedule.startDate) : nextConstraintDate,
-      };
-    }
-
-    const nextStartDate = addCalendarDays(task.startDate, deltaDays);
-    return {
-      ...task,
-      startDate: nextStartDate,
-      breakDates: shiftDateKeys(task.breakDates, deltaDays),
-      manualWorkingDates: shiftDateKeys(task.manualWorkingDates, deltaDays),
+    if (!taskIds.has(task.id) || task.isParent || task.status === "done") return task;
+    const moved = moveTaskSchedule(task, addCalendarDays(task.startDate, deltaDays), options?.assignments ? {
+      actualHours: workEstimate.sumWorkHours(actualByTask.get(task.id) ?? []), norm: norms.get(task.taskTypeId ?? ""),
+    } : undefined);
+    if (moved === task) return task;
+    return { ...moved,
       constraintType: options?.pinStart ? "MSO" : task.constraintType,
-      constraintDate: options?.pinStart ? new Date(nextStartDate) : nextConstraintDate,
+      constraintDate: options?.pinStart ? new Date(moved.startDate) : task.constraintDate
+        ? addCalendarDays(new Date(task.constraintDate), deltaDays) : task.constraintDate,
     };
   });
 };

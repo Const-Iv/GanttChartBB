@@ -1,39 +1,26 @@
+import constraintPolicy from "../../../backend/src/lib/taskConstraintPolicy";
 import type { PeriodPlanningProjectSlice } from "@/lib/period-planning/projectSliceAdapter";
-import {
-  deriveActualHoursFromDaily,
-  hasAssignmentActualFact,
-} from "@/lib/assignments/assignmentFactSafety";
+import { reconcilePeriodWork } from "./workLedger";
 import { createProjectPlanningPolicyFromPeriodReplan } from "@/lib/projectPlanningPolicy";
 import {
-  addProjectCalendarDays,
+  buildSegmentsFromWorkingDates,
+  buildTaskScheduleFromSegments,
+  collectSegmentWorkingDates,
+} from "@/lib/gantt/segments";
+import { buildScenarioTransferTaskWindow } from "@/lib/scenarios/transferUnits";
+import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
+import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
+import {
   formatProjectDateKey,
-  getProjectCalendarDayDiff,
-  parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, ScenarioCalculatedSlot, Task, TaskSegment } from "@/lib/types";
+import planningHistory from "../../../backend/src/lib/taskPlanningHistory";
 
 export type ApplyPeriodPlanResult =
   | { ok: true; snapshot: ProjectSnapshot; changedTaskIds: string[] }
   | { ok: false; reason: string };
 
-const parseDateKey = parseProjectDateKey;
-
 const formatDateKey = formatProjectDateKey;
-
-const addDays = (date: Date, days: number): Date =>
-  addProjectCalendarDays(date, days) ?? date;
-
-const getDurationDays = (startDate: Date, endDate: Date): number =>
-  Math.max(1, getProjectCalendarDayDiff(startDate, endDate) + 1);
-
-const getTaskWorkHours = (task: Task): number => {
-  if (typeof task.work === "number" && Number.isFinite(task.work)) return Math.max(0, task.work);
-  if (typeof task.workUnits === "number" && Number.isFinite(task.workUnits)) return Math.max(0, task.workUnits);
-  return (task.segments ?? []).reduce(
-    (sum, segment) => sum + (typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours) ? Math.max(0, segment.loadHours) : 0),
-    0
-  );
-};
 
 const cloneTask = (task: Task): Task => ({
   ...task,
@@ -59,88 +46,8 @@ const cloneTask = (task: Task): Task => ({
 const getSlotByLineId = (schedule: ScenarioCalculatedSchedule): Map<string, ScenarioCalculatedSlot> =>
   new Map(schedule.slots.map((slot) => [slot.lineId, slot]));
 
-const buildSegmentFromSlot = (taskId: string, slot: ScenarioCalculatedSlot): TaskSegment => {
-  const startDate = parseDateKey(slot.startDate);
-  const endDate = parseDateKey(slot.endDate);
-  return {
-    id: `period-plan-${taskId}-${slot.startDate}`,
-    startDate,
-    duration: getDurationDays(startDate, endDate),
-    status: "todo",
-    loadHours: slot.totalHours,
-  };
-};
-
-const keepPastSegments = (task: Task, freezeBoundary: string): TaskSegment[] => {
-  const boundary = parseDateKey(freezeBoundary).getTime();
-  if (task.segments?.length) {
-    return task.segments.flatMap((segment) => {
-      const duration = Math.max(1, Math.round(segment.duration || 1));
-      const loadHours = typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours)
-        ? Math.max(0, segment.loadHours)
-        : 0;
-      const dailyHours = loadHours / duration;
-      let daysBeforeBoundary = 0;
-      for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
-        if (addDays(segment.startDate, dayIndex).getTime() < boundary) {
-          daysBeforeBoundary += 1;
-        }
-      }
-      if (daysBeforeBoundary <= 0) return [];
-      return [{
-        ...segment,
-        duration: daysBeforeBoundary,
-        loadHours: dailyHours * daysBeforeBoundary,
-      }];
-    });
-  }
-
-  const duration = Math.max(1, Math.round(task.duration || 1));
-  const dailyHours = getTaskWorkHours(task) / duration;
-  let daysBeforeBoundary = 0;
-  for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
-    if (addDays(task.startDate, dayIndex).getTime() < boundary) {
-      daysBeforeBoundary += 1;
-    }
-  }
-  if (daysBeforeBoundary <= 0) return [];
-  return [{
-    id: `period-plan-fixed-${task.id}-${formatDateKey(task.startDate)}`,
-    startDate: new Date(task.startDate),
-    duration: daysBeforeBoundary,
-    status: task.status === "done" ? "done" : task.status === "in-progress" ? "in-progress" : "todo",
-    loadHours: dailyHours * daysBeforeBoundary,
-  }];
-};
-
-const keepPastPlannedDailyHours = (task: Task, freezeBoundary: string): Record<string, number> => {
-  if (!task.plannedDailyHours || Object.keys(task.plannedDailyHours).length === 0) {
-    const fromSegments: Record<string, number> = {};
-    const segments = task.segments?.length ? task.segments : keepPastSegments(task, freezeBoundary);
-    const boundary = parseDateKey(freezeBoundary).getTime();
-    segments.forEach((segment) => {
-      const duration = Math.max(1, Math.round(segment.duration || 1));
-      const loadHours = typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours)
-        ? Math.max(0, segment.loadHours)
-        : 0;
-      const dailyHours = loadHours / duration;
-      for (let dayIndex = 0; dayIndex < duration; dayIndex += 1) {
-        const day = addDays(segment.startDate, dayIndex);
-        if (day.getTime() < boundary) {
-          fromSegments[formatDateKey(day)] = (fromSegments[formatDateKey(day)] ?? 0) + dailyHours;
-        }
-      }
-    });
-    return fromSegments;
-  }
-  const result: Record<string, number> = {};
-  Object.entries(task.plannedDailyHours ?? {}).forEach(([dateKey, hours]) => {
-    if (parseDateKey(dateKey).getTime() < parseDateKey(freezeBoundary).getTime()) {
-      result[dateKey] = hours;
-    }
-  });
-  return result;
-};
+const getSegmentDates = (segment: TaskSegment, manualWorkingDates?: string[]): Date[] =>
+  collectSegmentWorkingDates(segment, new Set(manualWorkingDates), !isWorkingDay(segment.startDate));
 
 export const applyPeriodPlanScheduleToSnapshot = ({
   snapshot,
@@ -156,9 +63,21 @@ export const applyPeriodPlanScheduleToSnapshot = ({
   activeBlockLimitPerResource?: number | null;
 }): ApplyPeriodPlanResult => {
   const slotsByLineId = getSlotByLineId(schedule);
+  const remainingSources = new Map(slice.workLedger.entries.map(entry => [entry.taskId, entry.remainingSource]));
+  const taskIndexById = new Map(snapshot.tasksData.map((task, index) => [task.id, index]));
+  const resourceByLineId = new Map(slice.lines.map((line) => [line.id, line.assignments?.[0]?.resourceId]));
+  const assignmentsByTask = new Map<string, ProjectSnapshot["assignments"]>();
+  for (const assignment of snapshot.assignments) {
+    const assignments = assignmentsByTask.get(assignment.taskId) ?? [];
+    assignments.push(assignment);
+    assignmentsByTask.set(assignment.taskId, assignments);
+  }
   const plannedTaskIdSet = new Set(slice.taskMap.map(item => item.taskId));
   if (plannedTaskIdSet.size !== slice.taskMap.length) {
     return { ok: false, reason: "План периода содержит одну задачу несколько раз и не применён." };
+  }
+  if (slotsByLineId.size !== schedule.slots.length || schedule.slots.length !== slice.taskMap.length) {
+    return { ok: false, reason: "Набор слотов не совпадает с переносимыми работами." };
   }
   const seenAssignmentKeys = new Set<string>();
   for (const assignment of snapshot.assignments) {
@@ -180,81 +99,78 @@ export const applyPeriodPlanScheduleToSnapshot = ({
     if (!slot) {
       return { ok: false, reason: `Нет расчетного слота для задачи ${item.taskId}.` };
     }
-    const taskIndex = nextTasks.findIndex((task) => task.id === item.taskId);
-    if (taskIndex < 0) {
+    const taskIndex = taskIndexById.get(item.taskId);
+    if (taskIndex === undefined) {
       return { ok: false, reason: `Задача ${item.taskId} не найдена перед применением.` };
     }
     const current = nextTasks[taskIndex];
-    const nextStart = parseDateKey(slot.startDate);
-    const nextEnd = parseDateKey(slot.endDate);
-    const plannedDailyHours = item.scope === "remainder"
-      ? {
-          ...keepPastPlannedDailyHours(current, freezeBoundary),
-          ...slot.hoursPerDay,
-        }
-      : { ...slot.hoursPerDay };
-    const segments = item.scope === "remainder"
-      ? [...keepPastSegments(current, freezeBoundary), buildSegmentFromSlot(item.taskId, slot)]
-      : [buildSegmentFromSlot(item.taskId, slot)];
-    nextTasks[taskIndex] = {
+    const assignments = assignmentsByTask.get(item.taskId) ?? [];
+    if (slot.resourceId !== resourceByLineId.get(item.lineId)
+      || !assignments.some((assignment) => assignment.resourceId === slot.resourceId)) {
+      return { ok: false, reason: `Перепланирование не может менять назначения задачи ${item.taskId}.` };
+    }
+    const futureWindow = buildScenarioTransferTaskWindow(slot)!;
+    const futureSegments = buildSegmentsFromWorkingDates(
+      current.id,
+      getTaskWorkingDates({ ...current, ...futureWindow }),
+      (taskId, index) => `period-plan-${taskId}-${slot.startDate}-${index}`,
+    ).map((segment) => ({
+      ...segment,
+      ...(remainingSources.get(current.id) === "segments" ? {
+        remainingHours: getSegmentDates(segment, futureWindow.manualWorkingDates)
+          .reduce((sum, date) => sum + (slot.hoursPerDay[formatDateKey(date)] ?? 0), 0),
+      } : {}),
+      loadHours: getSegmentDates(segment, futureWindow.manualWorkingDates)
+        .reduce((sum, date) => sum + (slot.hoursPerDay[formatDateKey(date)] ?? 0), 0),
+    }));
+    const completedSegments = current.segments?.filter(segment => segment.status === "done") ?? [];
+    const plannedDailyHours = { ...slot.hoursPerDay };
+    const window = buildTaskScheduleFromSegments(
+      [...completedSegments, ...futureSegments],
+      [...(current.manualWorkingDates ?? []).filter(date => completedSegments.some(segment => getSegmentDates(segment, current.manualWorkingDates).some(day => formatDateKey(day) === date))), ...futureWindow.manualWorkingDates],
+    );
+    nextTasks[taskIndex] = syncTaskToCanonicalSchedule({
       ...current,
-      startDate: nextStart,
-      duration: getDurationDays(nextStart, nextEnd),
+      planningHistory: planningHistory.captureTaskPlanningHistory(current, freezeBoundary),
+      ...window,
+      // ASAP already supports a saved leveling anchor. Keep manual constraints
+      // distinct so a later replan does not mistake this result for a user lock.
+      constraintType: constraintPolicy.periodConstraintType(current) as Task["constraintType"],
+      constraintDate: constraintPolicy.periodConstraintType(current) === "ASAP"
+        ? new Date(window.startDate) : current.constraintDate,
+      earlyStart: undefined,
+      earlyFinish: undefined,
+      lateStart: undefined,
+      lateFinish: undefined,
+      float: undefined,
+      isCritical: false,
       plannedDailyHours,
-      segments,
-      assignedResources: slot.resourceId ? [slot.resourceId] : current.assignedResources,
-    };
+      assignedResources: current.assignedResources,
+    }).task;
     changedTaskIds.push(item.taskId);
   }
 
-  const changedTaskIdSet = new Set(changedTaskIds);
-  const currentResourceIdByTaskId = new Map(
-    slice.taskMap.flatMap(item => {
-      const resourceId = slotsByLineId.get(item.lineId)?.resourceId;
-      return resourceId ? [[item.taskId, resourceId] as const] : [];
-    })
-  );
-  const nextAssignments = snapshot.assignments
-    .flatMap(assignment => {
-      if (!changedTaskIdSet.has(assignment.taskId)) return [assignment];
-      const currentResourceId = currentResourceIdByTaskId.get(assignment.taskId);
-      if (!currentResourceId) return [assignment];
-      if (assignment.resourceId === currentResourceId) return [];
-      return hasAssignmentActualFact(assignment)
-        ? [{ ...assignment, units: 0 }]
-        : [];
-    })
-    .concat(
-      slice.taskMap.flatMap((item) => {
-        const slot = slotsByLineId.get(item.lineId);
-        if (!slot?.resourceId) return [];
-        const existingAssignment = snapshot.assignments.find(
-          assignment => assignment.taskId === item.taskId && assignment.resourceId === slot.resourceId
-        );
-        return [{
-          ...existingAssignment,
-          taskId: item.taskId,
-          resourceId: slot.resourceId,
-          units: 100,
-          actualHours:
-            existingAssignment?.actualHours ??
-            deriveActualHoursFromDaily(existingAssignment?.actualDaily),
-        }];
-      })
-    );
+  const nextAssignments = snapshot.assignments.map((assignment) => ({ ...assignment }));
+
+  const candidate: ProjectSnapshot = {
+    ...snapshot,
+    tasksData: nextTasks,
+    assignments: nextAssignments,
+    resourceCalendars: slice.catalog.resourceCalendars,
+    planningPolicy: activeBlockLimitPerResource == null
+      ? snapshot.planningPolicy
+      : createProjectPlanningPolicyFromPeriodReplan(activeBlockLimitPerResource),
+  };
+  const reconciliation = reconcilePeriodWork({ source: snapshot, candidate, request: slice.request });
+  if (!reconciliation.consistent) {
+    const first = reconciliation.violations[0];
+    return { ok: false, reason: `Сверка работ не пройдена: ${first.code}${first.taskId ? ` (${first.taskId})` : ""}.` };
+  }
 
   return {
     ok: true,
     changedTaskIds,
-    snapshot: {
-      ...snapshot,
-      tasksData: nextTasks,
-      assignments: nextAssignments,
-      resourceCalendars: slice.catalog.resourceCalendars,
-      planningPolicy: activeBlockLimitPerResource == null
-        ? snapshot.planningPolicy
-        : createProjectPlanningPolicyFromPeriodReplan(activeBlockLimitPerResource),
-    },
+    snapshot: candidate,
   };
 };
 

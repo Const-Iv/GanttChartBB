@@ -7,6 +7,8 @@ import type {
   PlanningOptimizationCheckpoint,
   PlanningOptimizationReceipt,
 } from "@/lib/planning-optimization/types";
+import { planningReceiptWithoutCheckpoint } from "./receiptTransport";
+import proofTransport from "../../../backend/src/lib/planningProofTransport";
 
 export type StoredPlanningOptimizationRun<TResult = unknown, TContinuation = unknown> = {
   projectId: string;
@@ -48,7 +50,8 @@ const parseRunResponse = async <TResult, TContinuation>(
   return {
     ...payload.item,
     receipt: payload.item.receipt
-      ? { ...payload.item.receipt, checkpoint: payload.item.checkpoint }
+      ? { ...payload.item.receipt, checkpoint: payload.item.checkpoint,
+          periodExplanations: payload.item.receipt.periodExplanations ?? payload.item.checkpoint.periodExplanations }
       : null,
   };
 };
@@ -73,9 +76,8 @@ export const savePlanningOptimizationCheckpoint = async <TResult, TContinuation>
   writerLeaseSeconds?: number;
 }): Promise<StoredPlanningOptimizationRun<TResult, TContinuation>> => {
   const { receipt } = params;
-  const { checkpoint: checkpointInReceipt, ...storedReceipt } = receipt;
-  void checkpointInReceipt;
-  const serializedBody = JSON.stringify({
+  const storedReceipt = planningReceiptWithoutCheckpoint(receipt);
+  const serializedBody = JSON.stringify(proofTransport.encodePlanningPayload({
     writerId: params.writerId,
     writerLeaseSeconds: params.writerLeaseSeconds,
     expectedCheckpointRevision: params.expectedCheckpointRevision,
@@ -89,7 +91,7 @@ export const savePlanningOptimizationCheckpoint = async <TResult, TContinuation>
     completeness: receipt.completeness,
     checkpoint: receipt.checkpoint,
     receipt: receipt.completeness === "complete" ? storedReceipt : null,
-  });
+  }));
   const requestBody = await prepareCompressedJsonRequestBody(serializedBody);
   const headers = new Headers({ "content-type": "application/json" });
   if (requestBody.contentEncoding) {

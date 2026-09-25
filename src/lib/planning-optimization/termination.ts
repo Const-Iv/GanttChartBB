@@ -8,7 +8,7 @@ export const hasMeasurablePlanningProgress = (progress: PlanningProgressVector):
   progress.errorsAfter < progress.errorsBefore ||
   progress.movedSlots > 0 ||
   progress.finishDeltaDays < 0 ||
-  progress.costDelta < -0.01 ||
+  (progress.costDelta !== null && progress.costDelta < -0.01) ||
   progress.frontierDelta > 0;
 
 export const classifyPlanningTermination = (params: {

@@ -14,6 +14,7 @@ const {
   initDb,
   saveProjectState,
   getProjectStateMetadata,
+  listScenarios,
   getPlanningOptimizationRun,
   savePlanningOptimizationCheckpoint,
   releasePlanningOptimizationWriter,
@@ -95,6 +96,38 @@ after(() => {
 });
 
 describe("planning optimization checkpoint store", () => {
+  it("persists a completed search without valid candidates through both API mounts", async () => {
+    const projectRevision = getProjectStateMetadata(projectId).projectRevision;
+    for (const mount of ["/api", "/gant/api"]) {
+      const id = `no-valid-${mount === "/api" ? "api" : "gant"}`;
+      const input = buildCheckpointInput({ projectRevision, runId: id, completeness: "complete" });
+      input.validity = input.checkpoint.validity = input.receipt.validity = "invalid";
+      const response = await fetch(`${baseUrl}${mount}/planning-optimization-runs/${id}/checkpoint?projectId=${projectId}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+      });
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      const saved = getPlanningOptimizationRun(id, projectId);
+      assert.equal(saved.receipt.validity, "invalid");
+      assert.equal(saved.receipt.completeness, "complete");
+      assert.deepEqual(saved.receipt, input.receipt);
+      const loaded = await fetch(`${baseUrl}${mount}/planning-optimization-runs/${id}?projectId=${projectId}`);
+      assert.deepEqual((await loaded.json()).item.receipt, input.receipt);
+    }
+    assert.equal(getProjectStateMetadata(projectId).projectRevision, projectRevision);
+  });
+
+  it("rejects incomplete or mismatched final validity without persisting a run", () => {
+    for (const validity of ["partial_valid", "stale", "unknown", "invalid"]) {
+      const input = buildCheckpointInput({ projectRevision: getProjectStateMetadata(projectId).projectRevision,
+        runId: `rejected-final-${validity}`, completeness: "complete" });
+      input.receipt.validity = validity;
+      if (validity !== "invalid") input.validity = input.checkpoint.validity = validity;
+      assert.throws(() => savePlanningOptimizationCheckpoint(input, projectId), error => error.code === "OPTIMIZATION_INVALID");
+      assert.equal(getPlanningOptimizationRun(input.runId, projectId), null);
+    }
+  });
+
   it("persists one checkpoint without changing the project business revision", () => {
     const beforeRevision = getProjectStateMetadata(projectId).projectRevision;
     const saved = savePlanningOptimizationCheckpoint(
@@ -203,5 +236,85 @@ describe("planning optimization checkpoint store", () => {
       () => savePlanningOptimizationCheckpoint(invalid, projectId),
       (error) => error.code === "OPTIMIZATION_INVALID",
     );
+  });
+
+  it("creates an optimized scenario only at the expected project revision", async () => {
+    const currentRevision = getProjectStateMetadata(projectId).projectRevision;
+    const response = await fetch(`${baseUrl}/api/scenarios?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Atomic optimized scenario",
+        lines: [],
+        startDate: "2026-08-24",
+        expectedProjectRevision: currentRevision,
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    const payload = await response.json();
+    assert.equal(payload.projectRevision, currentRevision + 1);
+    assert.equal(getProjectStateMetadata(projectId).projectRevision, payload.projectRevision);
+    assert.equal(listScenarios(projectId).length, 1);
+
+    const nextResponse = await fetch(`${baseUrl}/api/scenarios?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Next atomic scenario",
+        lines: [],
+        startDate: "2026-08-24",
+        expectedProjectRevision: payload.projectRevision,
+      }),
+    });
+    const nextPayload = await nextResponse.json();
+    assert.equal(nextResponse.status, 201);
+    assert.equal(nextPayload.projectRevision, payload.projectRevision + 1);
+    assert.equal(listScenarios(projectId).length, 2);
+  });
+
+  it("rejects a stale optimized scenario atomically after an external write", async () => {
+    const receiptRevision = getProjectStateMetadata(projectId).projectRevision;
+    saveProjectState({ ...baseState, projectName: "Changed in another tab" }, projectId);
+    const revisionAfterExternalWrite = getProjectStateMetadata(projectId).projectRevision;
+    const scenarioCountBefore = listScenarios(projectId).length;
+    const response = await fetch(`${baseUrl}/api/scenarios?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Must not be created",
+        lines: [],
+        startDate: "2026-08-24",
+        expectedProjectRevision: receiptRevision,
+      }),
+    });
+    const payload = await response.json();
+
+    assert.equal(response.status, 409);
+    assert.equal(payload.code, "PROJECT_REVISION_CONFLICT");
+    assert.equal(listScenarios(projectId).length, scenarioCountBefore);
+    assert.equal(getProjectStateMetadata(projectId).projectRevision, revisionAfterExternalWrite);
+  });
+
+  it("rejects non-numeric revision tokens without changing scenarios or revision", async () => {
+    const revisionBefore = getProjectStateMetadata(projectId).projectRevision;
+    const scenarioCountBefore = listScenarios(projectId).length;
+    for (const expectedProjectRevision of [null, false, "7", ""]) {
+      const response = await fetch(`${baseUrl}/api/scenarios?projectId=${projectId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Invalid CAS token",
+          lines: [],
+          startDate: "2026-08-24",
+          expectedProjectRevision,
+        }),
+      });
+      const payload = await response.json();
+      assert.equal(response.status, 400);
+      assert.equal(payload.code, "INVALID_PROJECT_REVISION");
+    }
+    assert.equal(listScenarios(projectId).length, scenarioCountBefore);
+    assert.equal(getProjectStateMetadata(projectId).projectRevision, revisionBefore);
   });
 });

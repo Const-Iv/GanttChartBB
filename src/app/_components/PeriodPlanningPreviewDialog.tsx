@@ -3,23 +3,41 @@
 import { AlertTriangle, ArrowLeft, Check, Loader2 } from "lucide-react";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import PlanningDataIssues, { defaultPlanningDataListState, type PlanningDataListState } from "./PlanningDataIssues";
+import type { PlanningDataTarget } from "@/lib/period-planning/dataIssueNavigation";
+
 import PeriodPlanningDecisionCockpit, {
   type PeriodPlanningDecisionUiState,
 } from "@/app/_components/PeriodPlanningDecisionCockpit";
 import PlanningOptimizationWorkspace, {
   type PlanningOptimizationCard,
   type PlanningOptimizationIssueRow,
+  type PlanningOptimizationLimitNotice,
 } from "@/app/_components/PlanningOptimizationWorkspace";
-import type { PlanningOptimizationMode } from "@/lib/planning-optimization/types";
+import type {
+  PlanningOptimizationMode,
+  PlanningOptimizationReceipt,
+} from "@/lib/planning-optimization/types";
 import type { PeriodPlanApprovalPreview } from "@/lib/api";
 import {
   buildPeriodPlanningGanttComparison,
   type PeriodPlanningGanttComparison,
 } from "@/lib/period-planning/decisionCockpit";
+import { PERIOD_PLANNING_AUTOMATIC_WIP_MAX } from "@/lib/planning-optimization/limits";
+import { buildPreparedPeriodGanttComparison } from "@/lib/period-planning/preparedPeriodSelection";
+import { roundProjectPlanMoney } from "@/lib/period-planning/projectPlanComparison";
 import type { PeriodPlanningPreview, PeriodPlanningRequest } from "@/lib/period-planning/types";
+import {
+  getProjectCalendarDayDiff,
+  parseProjectDateKey,
+} from "@/lib/schedule/projectTimeZone";
 import type { ProjectSnapshot } from "@/lib/types";
 
 type PeriodPlanningPreviewDialogProps = {
+  onOpenDataIssue?: (target: PlanningDataTarget) => void;
+  onRecheckData?: () => void;
+  dataRecheckDisabled?: boolean;
+  dataRecheckStatus?: string;
   open: boolean;
   suspended?: boolean;
   snapshot: ProjectSnapshot;
@@ -42,11 +60,19 @@ type PeriodPlanningPreviewDialogProps = {
   onOptimizationStop?: () => void;
 };
 
+import { getPeriodSearchProgress } from "@/lib/planning-optimization/periodSearchProgress";
+
+export const countCheckedAutomaticWip = (
+  receipt: PeriodPlanningPreview["optimizationReceipt"],
+  automaticWipTotal: number,
+): number => getPeriodSearchProgress(receipt, automaticWipTotal).completeWip;
+
 export type PeriodPlanningPreviewUiState = PeriodPlanningDecisionUiState & {
   previewDialogOpen: boolean;
   comparisonMode: boolean;
   versionName: string;
   approvalReason: string;
+  dataList?: PlanningDataListState;
   previewBodyScrollTop: number;
 };
 
@@ -66,10 +92,80 @@ export const createDefaultPeriodPlanningPreviewUiState = (
 });
 
 type ApprovalStatus = "ready" | "warning" | "blocked";
+const USE_UNIFIED_OPTIMIZATION_WORKSPACE = true;
 
 const formatDateLabel = (value: string): string => {
   const [year, month, day] = value.split("-").map(Number);
   return new Date(year, month - 1, day).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+};
+
+const finiteOrNull = (value: number | null | undefined): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const getDateDeltaDays = (
+  baseline: string | null | undefined,
+  candidate: string | null | undefined,
+): number | null => {
+  if (!baseline || !candidate) return null;
+  const baselineDate = parseProjectDateKey(baseline);
+  const candidateDate = parseProjectDateKey(candidate);
+  if (Number.isNaN(baselineDate.getTime()) || Number.isNaN(candidateDate.getTime())) {
+    return null;
+  }
+  return getProjectCalendarDayDiff(baselineDate, candidateDate);
+};
+
+const getMoneyDelta = (
+  baseline: number | null,
+  candidate: number | null,
+): number | null => baseline === null || candidate === null
+  ? null
+  : roundProjectPlanMoney(candidate - baseline);
+
+const getCandidateWipValues = (
+  candidateId: string,
+  activeBlockLimitPerResource?: number,
+): number[] => {
+  if (typeof activeBlockLimitPerResource === "number" && Number.isFinite(activeBlockLimitPerResource)) {
+    return [activeBlockLimitPerResource];
+  }
+  const match = candidateId.match(/^period-wip-(\d+)$/);
+  return match ? [Number(match[1])] : [];
+};
+
+type PeriodOptimizationManualSelection = {
+  runId: string;
+  checkpointRevision: number;
+  mode: PlanningOptimizationMode;
+  candidateId: string;
+};
+
+export const resolvePeriodOptimizationSelection = ({
+  manualSelection,
+  receipt,
+  mode,
+  materializedCandidateId,
+}: {
+  manualSelection: PeriodOptimizationManualSelection | null;
+  receipt: PlanningOptimizationReceipt | null;
+  mode: PlanningOptimizationMode;
+  materializedCandidateId: string | null;
+}): string => {
+  const runId = receipt?.runId ?? "no-run";
+  const checkpointRevision = receipt?.checkpoint.checkpointRevision ?? 0;
+  const manualSelectionIsCurrent = Boolean(
+    manualSelection &&
+    manualSelection.runId === runId &&
+    manualSelection.mode === mode &&
+    (
+      manualSelection.checkpointRevision === checkpointRevision ||
+      manualSelection.candidateId === "baseline" ||
+      manualSelection.candidateId === materializedCandidateId
+    ),
+  );
+  if (manualSelectionIsCurrent && manualSelection) return manualSelection.candidateId;
+  if (receipt?.periodExplanations && materializedCandidateId) return materializedCandidateId;
+  return receipt?.selectedByMode?.[mode] ?? "baseline";
 };
 
 export const resolvePeriodPlanningApprovalStatus = ({
@@ -103,6 +199,7 @@ export default function PeriodPlanningPreviewDialog({
   isApproving = false,
   onClose,
   onApprove,
+  onOpenDataIssue, onRecheckData, dataRecheckDisabled = false, dataRecheckStatus,
   onOpenGanttComparison,
   uiState,
   onUiStateChange,
@@ -118,8 +215,16 @@ export default function PeriodPlanningPreviewDialog({
     () => createDefaultPeriodPlanningPreviewUiState(request),
   );
   const [approvalError, setApprovalError] = useState<string | null>(null);
-  const [optimizationMode, setOptimizationMode] = useState<PlanningOptimizationMode>("balance");
-  const [selectedOptimizationCardId, setSelectedOptimizationCardId] = useState("period-current-policy");
+  const [optimizationMode, setOptimizationMode] = useState<PlanningOptimizationMode>(() => {
+    const saved = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("optimizationMode");
+    return saved === "duration" || saved === "budget" ? saved : "balance";
+  });
+  const [manualOptimizationSelection, setManualOptimizationSelection] =
+    useState<PeriodOptimizationManualSelection | null>(() => {
+      const candidateId = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("optimizationCandidateId");
+      return candidateId && preview.optimizationReceipt ? { candidateId, mode: optimizationMode,
+        runId: preview.optimizationReceipt.runId, checkpointRevision: preview.optimizationReceipt.checkpoint.checkpointRevision } : null;
+    });
   const [optimizationDraftSaved, setOptimizationDraftSaved] = useState(false);
   const resolvedUiState = uiState ?? fallbackUiState;
   const updateUiState = useCallback((patch: Partial<PeriodPlanningPreviewUiState>) => {
@@ -143,7 +248,7 @@ export default function PeriodPlanningPreviewDialog({
   }, [isApproving, onClose]);
 
   useEffect(() => {
-    if (!open || suspended) return undefined;
+    if (!open || suspended || USE_UNIFIED_OPTIMIZATION_WORKSPACE) return undefined;
     if (!previouslyFocusedElementRef.current) {
       previouslyFocusedElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
@@ -229,57 +334,213 @@ export default function PeriodPlanningPreviewDialog({
   if (!open) return null;
 
   const optimizationReceipt = preview.optimizationReceipt ?? null;
+  const automaticWipTotal = Math.min(
+    PERIOD_PLANNING_AUTOMATIC_WIP_MAX,
+    Math.max(1, preview.calculationLineCount),
+  );
+  const activeOptimizationEvaluation = optimizationReceipt?.activeCandidateId
+    ? optimizationReceipt.checkpoint.evaluations.find((evaluation) =>
+        evaluation.candidateId === optimizationReceipt.activeCandidateId) ?? null
+    : null;
+  const activeRepairDiagnostics = activeOptimizationEvaluation?.result.schedule.repairDiagnostics ?? null;
+  const activeCompactionDiagnostics = activeOptimizationEvaluation?.result.schedule.iterationDiagnostics ?? null;
+  const activeWip = activeOptimizationEvaluation?.result.activeBlockLimitPerResource;
+  const activeRepairEvidence = activeOptimizationEvaluation?.result.unfixableErrors
+    .map((error) => error.message)
+    .find((evidence) => evidence.trim().length > 0) ?? null;
+  const optimizationLimitNotice: PlanningOptimizationLimitNotice | null =
+    typeof activeWip === "number" && (
+      activeRepairDiagnostics?.capWasPauseReason || activeCompactionDiagnostics?.capWasPauseReason
+    )
+      ? {
+          candidateLabel: `WIP ${activeWip}`,
+          repair: activeRepairDiagnostics?.capWasPauseReason
+            ? {
+                checksUsed: activeRepairDiagnostics.attemptsUsed,
+                checksLimit: activeRepairDiagnostics.attemptsLimit,
+                evidence: activeRepairEvidence,
+              }
+            : null,
+          compaction: activeCompactionDiagnostics?.capWasPauseReason
+            ? {
+                passesUsed: activeCompactionDiagnostics.passesUsed,
+                passesLimit: activeCompactionDiagnostics.passesLimit,
+              }
+            : null,
+        }
+      : null;
+  const checkedAutomaticWipCount = countCheckedAutomaticWip(
+    optimizationReceipt,
+    automaticWipTotal,
+  );
+  const optimizationReceiptIsStale = Boolean(
+    previewIsStale ||
+    optimizationReceipt?.executionState === "stale" ||
+    optimizationReceipt?.validity === "stale"
+  );
   const optimizationEvaluations = optimizationReceipt?.checkpoint.evaluations ?? [];
+  const baselineEvaluation = optimizationEvaluations.find(
+    (evaluation) => evaluation.candidateId === "baseline",
+  ) ?? null;
+  const baselineDeadline = preview.oldDeadline;
+  const baselineProjectPlannedCost = finiteOrNull(
+    baselineEvaluation?.metrics.projectPlannedCost ??
+      preview.projectCostComparison?.previousTotalCost,
+  );
+  const baselineFullCost = optimizationReceipt?.comparisonBaselines?.publishedBaseline.financials.forecastAtCompletion?.totalCost ?? null;
+  const baselineDurationDelta = getDateDeltaDays(request.freezeBoundary, baselineDeadline);
+  const periodBudgetLimit = request.budgetRows.length === 1 &&
+    request.budgetRows.every((row) => Number.isFinite(row.budget))
+    ? roundProjectPlanMoney(request.budgetRows.reduce((sum, row) => sum + row.budget, 0))
+    : null;
+  const getCandidateStatus = (valid: boolean, candidateId = preview.optimizationCandidateId): PlanningOptimizationCard["status"] => {
+    if (optimizationReceiptIsStale) return "stale";
+    if (!valid) return "invalid";
+    const cache = optimizationReceipt?.periodExplanations;
+    if (cache && candidateId) {
+      const evaluation = optimizationEvaluations.find(item => item.candidateId === candidateId);
+      return !evaluation?.needsContinuation && cache.explanations[cache.candidates[candidateId]]?.status === "ready" ? "ready" : "partial";
+    }
+    if (
+      optimizationReceipt?.executionState === "complete" &&
+      optimizationReceipt.validity === "complete_valid" &&
+      optimizationReceipt.completeness === "complete"
+    ) {
+      return "ready";
+    }
+    return "partial";
+  };
   const optimizationCards: PlanningOptimizationCard[] = [
     {
       id: "baseline",
+      sourceCandidateIds: ["baseline"],
+      roles: ["current"],
       label: "Текущий план",
-      summary: "Текущий Gantt до пересчёта будущей части.",
-      durationDays: Math.max(0, preview.calculationLineCount),
-      totalBudget: approvalPreview?.comparison.baselinePlannedCost ?? 0,
-      finishDate: approvalPreview?.comparison.baselineDeadline ?? preview.oldDeadline ?? request.range.endDate,
-      changeCount: 0,
-      isCurrent: true,
-      isPareto: optimizationReceipt?.frontierIds.includes("baseline") ?? true,
+      summary: optimizationReceipt?.comparisonBaselines
+        ? optimizationReceipt.comparisonBaselines.publishedBaseline.validation.valid
+          ? "Исходный план проходит проверку новых условий. Используется как основа сравнения."
+          : "Исходный план не проходит проверку новых условий. Сохранён для сравнения."
+        : "Будущая часть проекта без нового пересчёта. Используется как основа для всех сравнений.",
+      finishDate: baselineDeadline ?? null,
+      finishDeltaDays: baselineDeadline ? 0 : null,
+      money: {
+        forecastAtCompletion: baselineFullCost,
+        forecastAtCompletionDelta: baselineFullCost == null ? null : 0,
+        projectPlannedCost: baselineProjectPlannedCost,
+        projectPlannedCostDelta: baselineProjectPlannedCost === null ? null : 0,
+        remainingScopeCost: null,
+        periodBudgetLimit,
+      },
+      status: "baseline",
+      details: {
+        durationDays: baselineDurationDelta === null
+          ? null
+          : Math.max(1, baselineDurationDelta + 1),
+        hardErrorCount: 0,
+        wipValues: [],
+        changeCount: 0,
+      },
       risk: [],
       contribution: [],
     },
-    ...optimizationEvaluations.filter(evaluation => evaluation.candidateId !== "baseline").map(evaluation => ({
-    id: evaluation.candidateId,
-    label: evaluation.candidateId === "period-current-policy"
-        ? "План по выбранным ограничениям"
-        : `План с WIP ${evaluation.candidateId.replace("period-wip-", "")}`,
-    summary: "Полностью пересчитанный незавершённый хвост; fixed past не изменяется.",
-    durationDays: evaluation.metrics.durationDays,
-    totalBudget: evaluation.metrics.totalBudget,
-    finishDate: evaluation.metrics.finishDate,
-    changeCount: preview.taskChanges.length,
-    isCurrent: false,
-    isPareto: optimizationReceipt?.frontierIds.includes(evaluation.candidateId) ?? false,
-    risk: evaluation.risk,
-    contribution: evaluation.contribution,
-  })),
+    ...optimizationEvaluations
+      .filter((evaluation) => evaluation.candidateId !== "baseline")
+      .map((evaluation): PlanningOptimizationCard => {
+        const projectPlannedCost = finiteOrNull(evaluation.metrics.projectPlannedCost);
+        const wipValues = getCandidateWipValues(
+          evaluation.candidateId,
+          evaluation.result.activeBlockLimitPerResource,
+        );
+        return {
+          id: evaluation.candidateId,
+          semanticKey: evaluation.semanticStateHash || evaluation.candidateId,
+          sourceCandidateIds: [evaluation.candidateId],
+          roles: [],
+          label: evaluation.candidateId === "period-current-policy"
+            ? "План по выбранным ограничениям"
+            : wipValues.length > 0
+              ? `План с WIP ${wipValues.join(", ")}`
+              : evaluation.candidateId,
+          summary: `Прошлое до ${formatDateLabel(request.freezeBoundary)} не меняется. Пересчитаны ${preview.calculationLineCount} незавершённых задач.`,
+          finishDate: evaluation.metrics.finishDate || null,
+          finishDeltaDays: getDateDeltaDays(
+            baselineDeadline,
+            evaluation.metrics.finishDate,
+          ),
+          money: {
+            forecastAtCompletion: evaluation.metrics.forecastAtCompletion ?? null,
+            forecastAtCompletionDelta: getMoneyDelta(baselineFullCost, evaluation.metrics.forecastAtCompletion ?? null),
+            projectPlannedCost,
+            projectPlannedCostDelta: getMoneyDelta(
+              baselineProjectPlannedCost,
+              projectPlannedCost,
+            ),
+            remainingScopeCost: finiteOrNull(evaluation.metrics.totalBudget),
+            periodBudgetLimit,
+          },
+          status: getCandidateStatus(evaluation.valid, evaluation.candidateId),
+          details: {
+            durationDays: finiteOrNull(evaluation.metrics.durationDays),
+            hardErrorCount: evaluation.result.unfixableErrors.length,
+            wipValues,
+            changeCount: evaluation.candidateId === preview.optimizationCandidateId
+              ? preview.taskChanges.length
+              : null,
+          },
+          risk: evaluation.risk,
+          contribution: evaluation.contribution,
+        };
+      }),
   ];
   if (optimizationCards.length === 1) {
+    const fallbackProjectPlannedCost = finiteOrNull(
+      preview.projectCostComparison?.nextTotalCost,
+    );
+    const fallbackId = preview.optimizationCandidateId ?? "period-preview-candidate";
     optimizationCards.push(
       {
-        id: "period-current-policy",
+        id: fallbackId,
+        sourceCandidateIds: [fallbackId],
+        roles: [],
         label: "План по выбранным ограничениям",
-        summary: "Пересчитанный незавершённый хвост; fixed past не изменяется.",
-        durationDays: preview.calculationIterationCount ?? 0,
-        totalBudget: preview.budgetDiagnostics.reduce((sum, item) => sum + item.totalCost, 0),
-        finishDate: preview.newDeadline ?? request.range.endDate,
-        changeCount: preview.taskChanges.length,
-        isCurrent: false,
-        isPareto: true,
+        summary: `Прошлое до ${formatDateLabel(request.freezeBoundary)} не меняется. Пересчитаны ${preview.calculationLineCount} незавершённых задач.`,
+        finishDate: preview.newDeadline,
+        finishDeltaDays: getDateDeltaDays(baselineDeadline, preview.newDeadline),
+        money: {
+          projectPlannedCost: fallbackProjectPlannedCost,
+          projectPlannedCostDelta: getMoneyDelta(
+            baselineProjectPlannedCost,
+            fallbackProjectPlannedCost,
+          ),
+          remainingScopeCost: null,
+          periodBudgetLimit,
+        },
+        status: getCandidateStatus(preview.blockingErrors.length === 0),
+        details: {
+          durationDays: null,
+          hardErrorCount: preview.blockingErrors.length,
+          wipValues: typeof request.activeBlockLimitPerResource === "number"
+            ? [request.activeBlockLimitPerResource]
+            : [],
+          changeCount: preview.taskChanges.length,
+        },
         risk: [],
         contribution: [],
       },
     );
   }
+  const currentOptimizationRunId = optimizationReceipt?.runId ?? "no-run";
+  const currentOptimizationCheckpointRevision =
+    optimizationReceipt?.checkpoint.checkpointRevision ?? 0;
+  const effectiveSelectedCardId = resolvePeriodOptimizationSelection({
+    manualSelection: manualOptimizationSelection,
+    receipt: optimizationReceipt,
+    mode: optimizationMode,
+    materializedCandidateId: preview.optimizationCandidateId ?? null,
+  });
   const selectedOptimizationEvaluation = optimizationEvaluations.find(
-    evaluation => evaluation.candidateId === selectedOptimizationCardId
-  ) ?? optimizationEvaluations.find(evaluation => evaluation.candidateId === "period-current-policy") ?? null;
+    evaluation => evaluation.candidateId === effectiveSelectedCardId
+  ) ?? null;
   const optimizationDiagnostics = selectedOptimizationEvaluation?.diagnostics ??
     optimizationEvaluations.flatMap(evaluation => evaluation.diagnostics);
   const diagnosticIds = new Set(optimizationDiagnostics.flatMap(item => item.affectedObjectIds));
@@ -294,25 +555,23 @@ export default function PeriodPlanningPreviewDialog({
       blocked: diagnosticIds.has(lineId) || preview.blockingErrors.some(error => error.lineId === lineId),
     };
   });
-  const externalApplyBlockedReason = previewIsStale
+  const externalApplyBlockedReason = optimizationReceiptIsStale
     ? "Входные данные изменились. Перестройте расчёт."
     : preview.applyBlockedReason
       ? preview.applyBlockedReason
-      : !approvalPreview
+      : !approvalPreview && !optimizationReceipt?.periodExplanations
         ? "Сравнение с baseline недоступно. Это не означает, что изменений нет."
-        : selectedOptimizationCardId !== preview.optimizationCandidateId
-          ? "Выбран другой вариант. Дождитесь пересчёта Preview для него."
+        : effectiveSelectedCardId === "baseline"
+          ? "Текущий план показан для сравнения. Выберите рассчитанный вариант."
+        : effectiveSelectedCardId !== preview.optimizationCandidateId
+          ? "Этот вариант ещё не подготовлен к применению."
         : isApproving
           ? "Применение уже выполняется."
           : null;
-  const selectedModeCardId = optimizationReceipt?.checkpoint.evaluations.some(
-    evaluation => evaluation.candidateId === optimizationReceipt.checkpoint.activeCandidateId
-  )
-    ? optimizationReceipt.checkpoint.activeCandidateId
-    : optimizationReceipt?.frontierIds.find(id => id !== "baseline") ?? "period-current-policy";
-  const useUnifiedOptimizationWorkspace: boolean = true;
-  if (useUnifiedOptimizationWorkspace) {
-    const ganttComparison = buildPeriodPlanningGanttComparison({ approvalPreview, request });
+  if (USE_UNIFIED_OPTIMIZATION_WORKSPACE) {
+    const dataIssueCount = preview.dataIssues?.filter(issue => issue.severity !== "warning").length ?? 0;
+    const dataSummary = dataIssueCount ? `Нужно уточнить параметров: ${dataIssueCount}. Откройте запись в перечне.` : null;
+    const ganttComparison = buildPreparedPeriodGanttComparison(preview, request) ?? buildPeriodPlanningGanttComparison({ approvalPreview, request });
     return (
       <div
         hidden={suspended}
@@ -320,47 +579,70 @@ export default function PeriodPlanningPreviewDialog({
         data-testid="period-planning-preview-dialog"
       >
         <PlanningOptimizationWorkspace
+          dataIssueContent={preview.dataIssues && preview.dataIssues.length > 0 ? <PlanningDataIssues
+            active={!suspended} issues={preview.dataIssues} snapshot={snapshot} state={resolvedUiState.dataList ?? defaultPlanningDataListState}
+            onChange={dataList => updateUiState({ dataList })} onOpen={onOpenDataIssue} onRecheck={onRecheckData}
+            disabled={dataRecheckDisabled || optimizationBusy} status={dataRecheckStatus} /> : null}
           title={request.range.label}
           sourceLabel="Планирование периода"
+          periodPlanning
+          noRemainingWork={preview.calculationLineCount === 0 && preview.warnings.length === 0}
           mode={optimizationMode}
           cards={optimizationCards}
-          selectedCardId={selectedOptimizationCardId || selectedModeCardId || "baseline"}
+          selectedCardId={effectiveSelectedCardId}
           issues={optimizationIssues}
           diagnostics={optimizationDiagnostics}
           receipt={optimizationReceipt}
+          periodSourceSnapshot={snapshot}
           loading={optimizationBusy}
+          active={!suspended}
+          stale={optimizationReceiptIsStale}
+          contextSummary={`Пересчёт начинается ${formatDateLabel(request.freezeBoundary)}. Проверяются все ${snapshot.tasksData.filter(task => !task.isParent && task.status !== "done").length} незавершённых задач; для ${preview.calculationLineCount} определена работа для нового плана. Сравнение вариантов ниже — с текущим планом, а не с первоначальным обещанием.`}
           error={approvalError}
+          dataNotices={preview.dataIssues ? (preview.otherWarnings ?? []) : preview.warnings}
+          completedBlocks={checkedAutomaticWipCount}
+          automaticWipMax={automaticWipTotal}
+          continuationMode="automatic"
+          limitNotice={optimizationLimitNotice}
           autoContinue={optimizationAutoContinue}
           draftSaved={externalOptimizationDraftSaved || optimizationDraftSaved}
-          externalApplyBlockedReason={externalApplyBlockedReason}
+          externalApplyBlockedReason={dataSummary && !optimizationReceiptIsStale ? dataSummary : externalApplyBlockedReason}
           secondaryAction={ganttComparison ? {
             label: "Открыть сравнение на Gantt",
-            detail: previewIsStale ? "Preview устарел — перестройте его перед сравнением" : "Readonly-сравнение текущего и нового плана",
-            disabled: previewIsStale,
+            detail: optimizationReceiptIsStale ? "Preview устарел — перестройте его перед сравнением"
+              : effectiveSelectedCardId === "baseline" ? "Выберите рассчитанный вариант для сравнения с текущим планом" : "Readonly-сравнение текущего и нового плана",
+            disabled: optimizationReceiptIsStale || effectiveSelectedCardId === "baseline",
             testId: "period-planning-open-gantt-comparison",
             onClick: () => onOpenGanttComparison?.(ganttComparison),
           } : null}
           onClose={onClose}
           onModeChange={nextMode => {
+            if (isApproving || nextMode === optimizationMode) return;
             setOptimizationMode(nextMode);
-            const frontier = optimizationReceipt?.checkpoint.evaluations.filter(evaluation =>
-              optimizationReceipt.frontierIds.includes(evaluation.candidateId) && evaluation.candidateId !== "baseline"
-            ) ?? [];
-            const nextId = [...frontier].sort((left, right) =>
-              nextMode === "duration"
-                ? left.metrics.durationDays - right.metrics.durationDays || left.candidateId.localeCompare(right.candidateId)
-                : nextMode === "budget"
-                  ? left.metrics.totalBudget - right.metrics.totalBudget || left.candidateId.localeCompare(right.candidateId)
-                  : left.metrics.balanceScore - right.metrics.balanceScore || left.candidateId.localeCompare(right.candidateId)
-            )[0]?.candidateId ?? null;
-            if (nextId) {
-              setSelectedOptimizationCardId(nextId);
-              onOptimizationCandidateSelect?.(nextId);
-            }
+            const url = new URL(window.location.href);
+            url.searchParams.set("optimizationMode", nextMode);
+            window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+            setManualOptimizationSelection({
+              runId: currentOptimizationRunId,
+              checkpointRevision: currentOptimizationCheckpointRevision,
+              mode: nextMode,
+              candidateId: effectiveSelectedCardId,
+            });
+            onOptimizationCandidateSelect?.(effectiveSelectedCardId);
           }}
           onSelectCard={candidateId => {
-            setSelectedOptimizationCardId(candidateId);
-            if (candidateId !== "baseline") onOptimizationCandidateSelect?.(candidateId);
+            if (isApproving) return;
+            if (candidateId === effectiveSelectedCardId) {
+              onOptimizationCandidateSelect?.(candidateId);
+              return;
+            }
+            setManualOptimizationSelection({
+              runId: currentOptimizationRunId,
+              checkpointRevision: currentOptimizationCheckpointRevision,
+              mode: optimizationMode,
+              candidateId,
+            });
+            onOptimizationCandidateSelect?.(candidateId);
           }}
           onStart={() => undefined}
           onContinue={() => onOptimizationContinue?.()}

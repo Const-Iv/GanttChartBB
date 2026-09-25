@@ -133,13 +133,15 @@ describe("gantt/epicChainMove", () => {
     expect(shifted.manualWorkingDates).toEqual(["2026-05-12"]);
   });
 
-  it("shifts segment start dates and rebuilds the task schedule from moved segments", () => {
+  it("moves pending segments while preserving completed dates and confirmed progress", () => {
     const [shifted] = shiftTasksByCalendarDays(
       [
         createTask({
           id: "task-a1",
           name: "Task A1",
           startDate: date("2026-05-04"),
+          progress: 50,
+          status: "in-progress",
           segments: [
             {
               id: "segment-a",
@@ -160,13 +162,14 @@ describe("gantt/epicChainMove", () => {
       3
     );
 
-    expect(formatDateKey(shifted.startDate)).toBe("2026-05-07");
+    expect(formatDateKey(shifted.startDate)).toBe("2026-05-04");
     expect(shifted.duration).toBe(4);
     expect(shifted.progress).toBe(50);
     expect(shifted.status).toBe("in-progress");
     expect(shifted.segments?.[0]?.startDate ? formatDateKey(shifted.segments[0].startDate) : null).toBe(
-      "2026-05-07"
+      "2026-05-04"
     );
+    expect(formatDateKey(shifted.segments![1].startDate)).toBe("2026-05-11");
   });
 
   it("can pin shifted task starts for manual epic moves", () => {

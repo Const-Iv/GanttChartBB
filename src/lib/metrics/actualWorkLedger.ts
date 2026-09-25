@@ -3,6 +3,7 @@ import {
   isProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import type { Resource, Task, TaskAssignment } from "@/lib/types";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 
 export type ActualWorkLedgerReason = "budgeted" | "parent-task" | "missing-task" | "missing-resource";
 
@@ -29,7 +30,7 @@ export type ActualWorkLedger = {
   completeness: "complete" | "partial" | "missing";
 };
 
-const toSeconds = (hours: number) => Math.max(0, Math.round(hours * 60 * 60));
+const toSeconds = (hours: number) => Math.max(0, hours * 60 * 60);
 
 export const getCountableActualDailyEntries = (
   actualDaily: Record<string, number> | null | undefined
@@ -85,10 +86,10 @@ export const buildActualWorkLedger = ({
             provenance: "actualDaily",
           });
         });
-      return;
     }
 
-    const seconds = Number.isFinite(assignment.actualHours) ? toSeconds(assignment.actualHours || 0) : 0;
+    const datedHours = workEstimate.sumWorkHours(getCountableActualDailyEntries(daily).map(([, hours]) => hours));
+    const seconds = Number.isFinite(assignment.actualHours) ? toSeconds(Math.max(0, assignment.actualHours - datedHours)) : 0;
     if (seconds <= 0) return;
     entries.push({
       taskId: assignment.taskId,

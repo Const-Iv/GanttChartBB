@@ -4,7 +4,9 @@ import type {
   Task,
   TaskAssignment,
   TaskSegment,
+  WorkNorm,
 } from "@/lib/types";
+import { setNormTaskPlan } from "@/lib/schedule/taskWorkPlanning";
 
 export type EpicCreationMode = "template" | "duplicate";
 
@@ -65,6 +67,7 @@ type MaterializeEpicCreationParams = {
   assignments: TaskAssignment[];
   resources: Resource[];
   projectStartDate: Date;
+  workNorms?: WorkNorm[];
   createId?: (kind: "epic" | "task" | "segment", sourceId: string | null, index: number) => string;
 };
 
@@ -133,6 +136,7 @@ const clonePlanSegments = (
     id: createId?.("segment", segment.id, index) ?? `segment-${Date.now()}-${sourceTaskId}-${index}`,
     startDate: new Date(segment.startDate),
     status: "todo" as const,
+    remainingHours: undefined,
   }));
 
 const collectDescendants = (sourceEpic: Task, tasks: Task[]) => {
@@ -358,6 +362,7 @@ export const materializeEpicCreation = ({
   assignments,
   resources,
   projectStartDate,
+  workNorms = [],
   createId = defaultCreateId,
 }: MaterializeEpicCreationParams): EpicCreationResult => {
   if (!draft.lessonNumber) throw new Error("Введите номер урока.");
@@ -483,6 +488,8 @@ export const materializeEpicCreation = ({
           assignedResources: source.isParent || !taskDraft.resourceId ? [] : [taskDraft.resourceId],
           constraintDate: cloneDate(source.constraintDate),
           progress: 0,
+          remainingHours: undefined,
+          remainingUnits: undefined,
           actualStart: null,
           actualFinish: null,
           breakDates: source.breakDates ? [...source.breakDates] : [],
@@ -515,7 +522,8 @@ export const materializeEpicCreation = ({
           breakDates: [],
         };
     previousTemplateTaskId = id;
-    return created;
+    const norm = workNorms.find(norm => norm.taskTypeId === created.taskTypeId);
+    return norm && source?.workPlan?.source !== "manual" ? setNormTaskPlan(created, norm) : created;
   });
 
   const createdTasks = [epicTask, ...createdChildren];

@@ -331,11 +331,20 @@ describe("proveComposedCleanMerge", () => {
 
   it("rejects a tree entry whose referenced blob object is unavailable", () => {
     const value = fixture({ compose: false });
+    git(value.root, ["repack", "-ad"]);
     const blobSha = git(value.root, ["rev-parse", `${value.taskCommitSha}:task.txt`]);
-    fs.unlinkSync(path.join(value.root, ".git", "objects", blobSha.slice(0, 2), blobSha.slice(2)));
+    const missingBlobSha = "f".repeat(40);
+    expect(() => git(value.root, ["cat-file", "-e", missingBlobSha])).toThrow();
+    const entries = git(value.root, ["ls-tree", value.taskCommitSha]);
+    const missingTree = execFileSync("git", ["mktree", "--missing"], {
+      cwd: value.root,
+      encoding: "utf8",
+      input: `${entries.replace(`${blobSha}\ttask.txt`, `${missingBlobSha}\ttask.txt`)}\n`,
+    }).trim();
+    const missingCommit = git(value.root, ["commit-tree", missingTree, "-p", value.taskCommitSha, "-m", "missing blob fixture"]);
     expect(() => compareDirectTaskBlobs({
       repoRoot: value.root,
-      state: value.state,
+      state: { ...value.state, commitSha: missingCommit },
       currentMainCommitish: value.acceptedMainSha,
     })).toThrow(/git cat-file -t .* failed/);
   });

@@ -240,6 +240,16 @@ describe("period planning draft storage", () => {
     expect(getPeriodPlanningDraftStorageKey("   ")).toBeNull();
   });
 
+  it("preserves issue list position and rejects malformed optional list state without losing the draft", () => {
+    const draft = createDraft();
+    draft.ui.dataList = { search: "Остаток", limit: 60, collapsed: ["task:one"], scrollTop: 120 };
+    expect(normalizePeriodPlanningDraft(JSON.parse(JSON.stringify(draft)), draft.projectId)?.ui.dataList).toEqual(draft.ui.dataList);
+    const invalid = { ...draft, ui: { ...draft.ui, dataList: { ...draft.ui.dataList, limit: -1 } } };
+    const restored = normalizePeriodPlanningDraft(invalid, draft.projectId);
+    expect(restored).not.toBeNull();
+    expect(restored?.ui.dataList).toBeUndefined();
+  });
+
   it("roundtrips one compact project-local capsule and UI patching", () => {
     const draft = createDraft();
     const storage = new Map<string, string>();

@@ -48,7 +48,11 @@
     "tmp/qa-next-runs/local-full/types/**/*.ts",
     "tmp/qa-next-runs/local-full/dev/types/**/*.ts",
     "tmp/qa-next-runs/local-avtoplan/types/**/*.ts",
-    "tmp/qa-next-runs/local-avtoplan/dev/types/**/*.ts"
+    "tmp/qa-next-runs/local-avtoplan/dev/types/**/*.ts",
+    "tmp/qa-next-runs/local-owner/types/**/*.ts",
+    "tmp/qa-next-runs/local-owner/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260901-181909-c43d-avtoplan/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260901-181909-c43d-avtoplan/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

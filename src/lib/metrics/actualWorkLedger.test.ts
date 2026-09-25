@@ -68,10 +68,10 @@ describe("actual work ledger", () => {
     });
 
     expect(ledger.totals).toEqual({
-      allSeconds: 8_100,
+      allSeconds: 351_900,
       datedSeconds: 5_400,
-      undatedSeconds: 2_700,
-      budgetedSeconds: 5_400,
+      undatedSeconds: 346_500,
+      budgetedSeconds: 349_200,
       unbudgetedSeconds: 2_700,
     });
     expect(ledger.totals.allSeconds).toBe(

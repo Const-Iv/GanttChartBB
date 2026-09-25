@@ -3,11 +3,13 @@ import {
   buildTaskScheduleFromSegments,
   collectSegmentWorkingDates,
   distributeSegmentStatusesByProgress,
+  distributeSegmentMetricTotalByDuration,
   normalizeSegmentMetricValue,
   normalizeTaskSegments,
 } from "@/lib/gantt/segments";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import type { Task, TaskSegment } from "@/lib/types";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 
 const createDefaultSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
 
@@ -30,39 +32,10 @@ const toDateKey = (date: Date) => formatDateKey(date);
 
 const clampProgress = (progress: number) => Math.max(0, Math.min(100, Math.round(progress || 0)));
 
-const roundOneDecimal = (value: number) => Math.round(value * 10) / 10;
-
 const getSegmentMetricTotal = (segments: TaskSegment[], field: "loadHours" | "unitCount") => {
-  let hasValue = false;
-  const total = segments.reduce((sum, segment) => {
-    const value = normalizeSegmentMetricValue(segment[field]);
-    if (value === undefined) return sum;
-    hasValue = true;
-    return sum + value;
-  }, 0);
-  if (!hasValue) return undefined;
-  return roundOneDecimal(total);
-};
-
-const distributeMetricByDuration = (
-  segments: TaskSegment[],
-  field: "loadHours" | "unitCount",
-  totalValue: number
-) => {
-  if (segments.length === 0) return segments;
-  const totalDuration = segments.reduce((sum, segment) => sum + Math.max(1, Math.floor(segment.duration || 1)), 0);
-  if (totalDuration <= 0) return segments;
-
-  let allocated = 0;
-  return segments.map((segment, index) => {
-    const duration = Math.max(1, Math.floor(segment.duration || 1));
-    const isLast = index === segments.length - 1;
-    const value = isLast
-      ? roundOneDecimal(totalValue - allocated)
-      : roundOneDecimal((totalValue * duration) / totalDuration);
-    allocated = roundOneDecimal(allocated + value);
-    return { ...segment, [field]: value };
-  });
+  const values = segments.map(segment => normalizeSegmentMetricValue(segment[field]))
+    .filter((value): value is number => value !== undefined);
+  return values.length ? workEstimate.sumWorkHours(values) : undefined;
 };
 
 const getSegmentWorkingDateKeys = (segments: TaskSegment[], manualWorkingDates: string[] | undefined) => {
@@ -103,10 +76,17 @@ const buildCanonicalSegments = (
 
   let next = withStatuses;
   if (totalLoadHours !== undefined) {
-    next = distributeMetricByDuration(next, "loadHours", totalLoadHours);
+    next = distributeSegmentMetricTotalByDuration(next, "loadHours", totalLoadHours);
   }
   if (totalUnitCount !== undefined) {
-    next = distributeMetricByDuration(next, "unitCount", totalUnitCount);
+    next = distributeSegmentMetricTotalByDuration(next, "unitCount", totalUnitCount);
+  }
+  if (normalizedSource.length && normalizedSource.every(segment => workEstimate.isHours(segment.remainingHours))) {
+    const shares = workEstimate.distributeWorkHours(
+      workEstimate.sumWorkHours(normalizedSource.map(segment => segment.remainingHours!)),
+      next.map(segment => segment.duration),
+    );
+    next = next.map((segment, index) => ({ ...segment, remainingHours: shares[index] }));
   }
   return next;
 };
@@ -156,7 +136,7 @@ export const isTaskCanonicalScheduleConsistent = (taskInput: Task) => {
 };
 
 export const syncTaskToCanonicalSchedule = (taskInput: Task): TaskCanonicalSyncResult => {
-  if (taskInput.isParent) {
+  if (taskInput.isParent || taskInput.status === "done") {
     return { task: taskInput, wasAdjusted: false, reason: null };
   }
 
@@ -185,6 +165,11 @@ export const syncTaskToCanonicalSchedule = (taskInput: Task): TaskCanonicalSyncR
   const normalizedSegments = task.segments
     ? normalizeTaskSegments(task.id, task.segments, createDefaultSegmentId)
     : [];
+
+  if (reason !== null && normalizedSegments.some(segment => segment.status === "done")) {
+    return { task: { ...task, ...buildTaskScheduleFromSegments(normalizedSegments, task.manualWorkingDates) },
+      wasAdjusted: true, reason };
+  }
 
   if (reason === null) {
     const normalizedTask: Task = {

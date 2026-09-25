@@ -1,6 +1,17 @@
+import { buildPeriodBudgetDiagnostics } from "./periodBudget";
+import { describeWorkIssue } from "./workDiagnostics";
+import { createPeriodPlanCertificate } from "./certificate";
+import { createPeriodCandidateEvidence } from "./candidateEvidence";
 import { applyPeriodPlanScheduleToSnapshot } from "@/lib/period-planning/applyPeriodPlan";
-import { calculatePeriodPlanScenarioSchedule } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
-import { buildPeriodPlanningCausalAnalysis } from "@/lib/period-planning/causalAnalysis";
+import { calculatePeriodPlanScenarioSchedule, type PeriodPlanningScenarioScheduleResult } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
+import { readPeriodPlanningCausalAnalysis } from "./readCandidateExplanation";
+import { getPeriodPlanningTaskEndDateKey } from "@/lib/period-planning/freezePolicy";
+import {
+  buildProjectPlanCostComparison,
+  getProjectPlanDeadline,
+  roundProjectPlanMoney,
+  type ProjectPlanCostComparison,
+} from "@/lib/period-planning/projectPlanComparison";
 import type {
   PeriodPlanningDeadlineDriver,
   PeriodPlanningDeadlineExplanation,
@@ -12,20 +23,13 @@ import type {
   PeriodPlanningRequest,
   PeriodPlanningTaskChange,
 } from "@/lib/period-planning/types";
-import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
-import { buildPeriodPlanReport } from "@/lib/reports/periodReports";
-import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
-import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, Task } from "@/lib/types";
 import type { PlanningOptimizationCheckpoint, PlanningScheduleContinuation } from "@/lib/planning-optimization/types";
 import {
-  addProjectCalendarDays,
-  formatProjectDateKey,
   getProjectCalendarDayDiff,
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 
-const AVERAGE_MONTH_DAYS = 30.4375;
 const hashString = (value: string): string => {
   let hash = 0;
   for (let index = 0; index < value.length; index += 1) {
@@ -34,20 +38,16 @@ const hashString = (value: string): string => {
   return Math.abs(hash).toString(36);
 };
 
+export const buildPeriodPlanningPreviewHash = (request: PeriodPlanningRequest, schedule: ScenarioCalculatedSchedule) =>
+  hashString(JSON.stringify({ request, inputHash: schedule.inputHash, slots: schedule.slots }));
+
 const parseDateKey = parseProjectDateKey;
-
-const isDateInRange = (dateKey: string, startDate: string, endDate: string): boolean => {
-  const time = parseDateKey(dateKey).getTime();
-  return time >= parseDateKey(startDate).getTime() && time <= parseDateKey(endDate).getTime();
-};
-
-const formatDateKey = formatProjectDateKey;
 
 const getDateDeltaDays = (fromDateKey: string, toDateKey: string): number =>
   getProjectCalendarDayDiff(parseDateKey(fromDateKey), parseDateKey(toDateKey));
 
-const formatBudgetAmount = (value: number): string =>
-  new Intl.NumberFormat("en-US", {
+const formatBudgetAmount = (value: number | null): string =>
+  value === null || !Number.isFinite(value) ? "—" : new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,
@@ -59,12 +59,6 @@ const formatWorkHours = (value: number): string =>
     minimumFractionDigits: 0,
     maximumFractionDigits: 1,
   }).format(Number.isFinite(value) ? Math.max(0, value) : 0)} ч`;
-
-const getTaskEndDateKey = (task: Task): string => {
-  const start = new Date(task.startDate);
-  const end = addProjectCalendarDays(start, Math.max(1, task.duration || 1) - 1) ?? start;
-  return formatDateKey(end);
-};
 
 const getResourceDisplayName = (snapshot: ProjectSnapshot, resourceId: string | null | undefined): string | null => {
   if (!resourceId) return null;
@@ -92,59 +86,16 @@ const getTaskResourceName = ({
   return getResourceDisplayName(snapshot, slotResourceId ?? assignedResourceId ?? assignmentResourceId);
 };
 
-const buildPeriodBudgetDiagnostics = ({
-  snapshot,
-  request,
-  schedule,
-}: {
-  snapshot: ProjectSnapshot;
-  request: PeriodPlanningRequest;
-  schedule: ScenarioCalculatedSchedule;
-}) => {
-  const monthlyServiceBase = calculateMonthlyServiceBase(snapshot.serviceExpenses);
-  return request.budgetRows.map((row) => {
-    const laborCost = schedule.slots.reduce((sum, slot) => {
-      if (!slot.resourceId) return sum;
-      return sum + Object.entries(slot.hoursPerDay).reduce((slotSum, [dateKey, hours]) => {
-        if (!isDateInRange(dateKey, row.startDate, row.endDate)) return slotSum;
-        const rate = getEffectiveRateForDate(slot.resourceId ?? "", parseDateKey(dateKey), snapshot.resourceRates, snapshot.resources);
-        return slotSum + Number(hours) * rate;
-      }, 0);
-    }, 0);
-    const dayCount = getCalendarDaySpanInclusive(parseDateKey(row.startDate), parseDateKey(row.endDate));
-    const serviceCost = (monthlyServiceBase * dayCount) / AVERAGE_MONTH_DAYS;
-    const totalCost = laborCost + serviceCost;
-    return {
-      id: row.id,
-      label: row.label,
-      startDate: row.startDate,
-      endDate: row.endDate,
-      budgetLimit: row.budget,
-      laborCost,
-      serviceCost,
-      totalCost,
-      remainingBudget: roundPeriodPlanningMoney(row.budget - totalCost),
-    };
-  });
-};
+export const roundPeriodPlanningMoney = roundProjectPlanMoney;
 
-export const roundPeriodPlanningMoney = (value: number): number => {
-  if (!Number.isFinite(value)) return value;
-  const scaledMagnitude = Math.abs(value) * 100;
-  const roundedMagnitude = Math.round(
-    scaledMagnitude + Number.EPSILON * Math.max(1, scaledMagnitude) * 4
-  ) / 100;
-  return value < 0 ? -roundedMagnitude : roundedMagnitude;
-};
-
-export const hasPeriodPlanningMoneyDeficit = (remainingBudget: number): boolean =>
-  !Number.isFinite(remainingBudget) || roundPeriodPlanningMoney(remainingBudget) < 0;
+export const hasPeriodPlanningMoneyDeficit = (remainingBudget: number | null): boolean =>
+  remainingBudget === null || !Number.isFinite(remainingBudget) || roundPeriodPlanningMoney(remainingBudget) < 0;
 
 const createBudgetDeficitBlocker = (diagnostic: PeriodPlanningBudgetDiagnostic): string => {
   if (
     !Number.isFinite(diagnostic.budgetLimit) ||
     !Number.isFinite(diagnostic.totalCost) ||
-    !Number.isFinite(diagnostic.remainingBudget)
+    diagnostic.remainingBudget === null || !Number.isFinite(diagnostic.remainingBudget)
   ) {
     return `Бюджет ${diagnostic.label} не удалось корректно рассчитать. Это жесткое ограничение и блокирует применение.`;
   }
@@ -186,7 +137,7 @@ const getBudgetDeficitDecisionDetail = (diagnostic: PeriodPlanningBudgetDiagnost
   if (
     !Number.isFinite(diagnostic.budgetLimit) ||
     !Number.isFinite(diagnostic.totalCost) ||
-    !Number.isFinite(diagnostic.remainingBudget)
+    diagnostic.remainingBudget === null || !Number.isFinite(diagnostic.remainingBudget)
   ) {
     return `${diagnostic.label}: прогноз бюджета содержит некорректное числовое значение.`;
   }
@@ -212,13 +163,7 @@ const createUnplannedWorkBlocker = (schedule: ScenarioCalculatedSchedule): strin
   ].join(" ");
 };
 
-type ProjectBudgetDecisionSummary = {
-  previousTotalCost: number;
-  nextTotalCost: number;
-  deltaTotalCost: number;
-};
-
-const getProjectBudgetDecisionDetail = (summary: ProjectBudgetDecisionSummary | null): string => {
+const getProjectBudgetDecisionDetail = (summary: ProjectPlanCostComparison | null): string => {
   if (!summary) return "Проект: общий прогноз бюджета недоступен для этого preview.";
   const deltaPrefix = summary.deltaTotalCost > 0 ? "+" : "";
   return `Проект: было ${formatBudgetAmount(summary.previousTotalCost)}, станет ${formatBudgetAmount(summary.nextTotalCost)}, изменение ${deltaPrefix}${formatBudgetAmount(summary.deltaTotalCost)}.`;
@@ -226,7 +171,7 @@ const getProjectBudgetDecisionDetail = (summary: ProjectBudgetDecisionSummary | 
 
 const getBudgetDecisionDetail = (
   budgetDiagnostics: PeriodPlanningBudgetDiagnostic[],
-  projectBudgetSummary: ProjectBudgetDecisionSummary | null,
+  projectBudgetSummary: ProjectPlanCostComparison | null,
   totalBudgetDeficit: number
 ): string => {
   const projectDetail = getProjectBudgetDecisionDetail(projectBudgetSummary);
@@ -236,14 +181,14 @@ const getBudgetDecisionDetail = (
     return `Общий бюджет выбранного периода превышен на ${formatBudgetAmount(totalBudgetDeficit)}. ${projectDetail}`;
   }
   if (deficits.length === 0) return `Прогноз укладывается в заданные бюджетные лимиты. ${projectDetail}`;
-  const largestDeficit = [...deficits].sort((left, right) => left.remainingBudget - right.remainingBudget)[0];
+  const largestDeficit = [...deficits].sort((left, right) => (left.remainingBudget ?? -Infinity) - (right.remainingBudget ?? -Infinity))[0];
   const prefix = deficits.length === 1
     ? "1 период с превышением."
     : `${formatPeriodCount(deficits.length)} с превышением; максимальное превышение ниже.`;
   return `${prefix} ${getBudgetDeficitDecisionDetail(largestDeficit)} ${projectDetail}`;
 };
 
-const buildDecisionReview = ({
+export const buildDecisionReview = ({
   deadlineExplanation,
   budgetDiagnostics,
   projectBudgetSummary,
@@ -253,7 +198,7 @@ const buildDecisionReview = ({
 }: {
   deadlineExplanation: PeriodPlanningDeadlineExplanation;
   budgetDiagnostics: PeriodPlanningBudgetDiagnostic[];
-  projectBudgetSummary: ProjectBudgetDecisionSummary | null;
+  projectBudgetSummary: ProjectPlanCostComparison | null;
   taskChanges: PeriodPlanningTaskChange[];
   calculationMode: PeriodPlanningCalculationMode;
   totalBudgetDeficit?: number;
@@ -289,61 +234,6 @@ const buildDecisionReview = ({
       },
     ],
   };
-};
-
-const buildProjectPlanCost = ({
-  snapshot,
-  deadline,
-}: {
-  snapshot: ProjectSnapshot;
-  deadline: string | null;
-}): number | null => {
-  if (!deadline) return null;
-  const projectStartDate = new Date(snapshot.projectStartDate);
-  if (Number.isNaN(projectStartDate.getTime())) return null;
-  return buildPeriodPlanReport({
-    baseline: snapshot,
-    range: {
-      id: "period-planning-project-total",
-      kind: "quarter",
-      label: "Весь проект",
-      startDate: projectStartDate,
-      endDate: parseDateKey(deadline),
-    },
-  }).summary.plannedCost;
-};
-
-const buildProjectBudgetDecisionSummary = ({
-  previousSnapshot,
-  nextSnapshot,
-  oldDeadline,
-  newDeadline,
-}: {
-  previousSnapshot: ProjectSnapshot;
-  nextSnapshot: ProjectSnapshot | null;
-  oldDeadline: string | null;
-  newDeadline: string | null;
-}): ProjectBudgetDecisionSummary | null => {
-  if (!nextSnapshot) return null;
-  const previousTotalCost = buildProjectPlanCost({ snapshot: previousSnapshot, deadline: oldDeadline });
-  const nextTotalCost = buildProjectPlanCost({ snapshot: nextSnapshot, deadline: newDeadline });
-  if (previousTotalCost === null || nextTotalCost === null) return null;
-  return {
-    previousTotalCost,
-    nextTotalCost,
-    deltaTotalCost: Number((nextTotalCost - previousTotalCost).toFixed(2)),
-  };
-};
-
-const getDeadline = (snapshot: ProjectSnapshot): string | null => {
-  const dates = snapshot.tasksData
-    .filter((task) => !task.isParent)
-    .map((task) => parseDateKey(getTaskEndDateKey(task)))
-    .filter((date) => !Number.isNaN(date.getTime()))
-    .sort((a, b) => b.getTime() - a.getTime());
-  const date = dates[0];
-  if (!date) return null;
-  return formatDateKey(date);
 };
 
 const getTaskStatusLabel = (status: PeriodPlanningTaskChange["taskStatus"]): string => {
@@ -394,7 +284,7 @@ const createDeadlineDriver = (change: PeriodPlanningTaskChange): PeriodPlanningD
   };
 };
 
-const buildDeadlineExplanation = ({
+export const buildDeadlineExplanation = ({
   oldDeadline,
   newDeadline,
   taskChanges,
@@ -478,6 +368,17 @@ export const calculatePeriodPlanPreview = ({
     selectedCandidateId,
     inspectCheckpointOnly,
   });
+  return buildPeriodPlanPreview({ snapshot, request, projectRevision, calculation });
+};
+
+// Also used before application of an already checked selection. This path does
+// not enumerate candidates or run explanation controls.
+export const buildPeriodPlanPreview = ({ snapshot, request, projectRevision, calculation }: {
+  snapshot: ProjectSnapshot;
+  request: PeriodPlanningRequest;
+  projectRevision?: number;
+  calculation: PeriodPlanningScenarioScheduleResult;
+}): PeriodPlanningPreview => {
   const {
     slice,
     result,
@@ -486,14 +387,24 @@ export const calculatePeriodPlanPreview = ({
     optimizationReceipt,
     selectedCandidateId: optimizationCandidateId,
   } = calculation;
+  const dataIssues = [...slice.workLedger.issues, ...(calculation.dataIssues ?? []),
+    ...(result?.financials?.issues ?? []).map(issue => ({ ...issue, severity: "warning" as const }))];
+  const externalLineIds = new Set(snapshot.tasksData.filter(task => task.constraintMetadata?.kind === "external")
+    .map(task => `period-task-${task.id}`));
+  const constraintNotices = [...new Set(optimizationReceipt?.checkpoint.evaluations
+      .flatMap(evaluation => evaluation.result.unfixableErrors)
+      .filter(error => error.type === "constraint_violation" && error.details.expectedDate && externalLineIds.has(error.lineId))
+      .map(error => error.message) ?? [])];
   const emptyPreview = (reason: string): PeriodPlanningPreview => {
-    const oldDeadline = getDeadline(snapshot);
+    const oldDeadline = getProjectPlanDeadline(snapshot);
     const deadlineExplanation = buildDeadlineExplanation({
       oldDeadline,
       newDeadline: null,
       taskChanges: [],
     });
     return {
+      dataIssues,
+      otherWarnings: dataIssues.some(issue => issue.severity !== "warning") ? [] : constraintNotices.length ? constraintNotices : [reason],
       previewHash: hashString(JSON.stringify({ request, reason })),
       oldDeadline,
       newDeadline: null,
@@ -508,10 +419,11 @@ export const calculatePeriodPlanPreview = ({
         taskChanges: [],
         calculationMode,
       }),
+      projectCostComparison: null,
       budgetDiagnostics: [],
       bottleneck: null,
       recommendations: [],
-      warnings: [],
+      warnings: calculation.blockedReason ? [reason] : [],
       taskChanges: [],
       application: null,
       applyAllowed: false,
@@ -522,12 +434,14 @@ export const calculatePeriodPlanPreview = ({
     };
   };
 
+  if (calculation.blockedReason) return emptyPreview(calculation.blockedReason);
+
   if (slice.lines.length === 0) {
     return emptyPreview("Нет будущих задач для пересчета в выбранном периоде.");
   }
 
   if (!result) {
-    return emptyPreview("Scenario engine не вернул расписание для выбранного среза.");
+    return emptyPreview(calculation.blockedReason ?? "Scenario engine не вернул расписание для выбранного среза.");
   }
 
   const dryRun = applyPeriodPlanScheduleToSnapshot({
@@ -545,32 +459,12 @@ export const calculatePeriodPlanPreview = ({
     : dryRun.ok
       ? null
       : `Нельзя применить: ${dryRun.reason}`;
-  const budgetDiagnostics = buildPeriodBudgetDiagnostics({ snapshot, request, schedule: result.schedule });
-  const requestBudgetTotal = request.budgetRows.reduce((sum, row) => sum + row.budget, 0);
-  const forecastTotalCost = budgetDiagnostics.reduce((sum, diagnostic) => sum + diagnostic.totalCost, 0);
+  const budgetDiagnostics = buildPeriodBudgetDiagnostics({ source: snapshot, snapshot: dryRun.ok ? dryRun.snapshot : snapshot, request });
   const budgetWarnings = budgetDiagnostics
     .filter((diagnostic) => hasPeriodPlanningMoneyDeficit(diagnostic.remainingBudget))
     .map(createBudgetDeficitBlocker);
-  let budgetBlockedReason = budgetWarnings[0] ?? null;
-  const totalBudgetDeficit = roundPeriodPlanningMoney(forecastTotalCost - requestBudgetTotal);
-  if (requestBudgetTotal > 0 && Number.isFinite(totalBudgetDeficit) && totalBudgetDeficit > 0) {
-    const totalBudgetWarning = [
-      `Общий бюджет выбранного периода превышен на ${formatBudgetAmount(totalBudgetDeficit)}:`,
-      `общий лимит ${formatBudgetAmount(requestBudgetTotal)},`,
-      `прогноз ${formatBudgetAmount(forecastTotalCost)}.`,
-      "Это жесткое ограничение и блокирует применение.",
-    ].join(" ");
-    budgetWarnings.push(totalBudgetWarning);
-    budgetBlockedReason = budgetBlockedReason ?? totalBudgetWarning;
-  }
-  if (!budgetBlockedReason) {
-    const zeroOrNegativeBudgetDeficit = budgetDiagnostics.find(
-      (diagnostic) => diagnostic.budgetLimit <= 0 && roundPeriodPlanningMoney(diagnostic.totalCost) > 0
-    );
-    if (zeroOrNegativeBudgetDeficit) {
-      budgetBlockedReason = createBudgetDeficitBlocker(zeroOrNegativeBudgetDeficit);
-    }
-  }
+  // Overlapping limits apply independently; their costs must never be summed.
+  const budgetBlockedReason = budgetWarnings[0] ?? null;
   const unplannedWorkBlockedReason = createUnplannedWorkBlocker(result.schedule);
   const calculationWarnings =
     calculationMode === "large_slice"
@@ -583,7 +477,7 @@ export const calculatePeriodPlanPreview = ({
       taskId: item.taskId,
       taskName: task?.name ?? item.taskId,
       previousStartDate: task ? task.startDate.toISOString().slice(0, 10) : null,
-      previousEndDate: task ? getTaskEndDateKey(task) : null,
+      previousEndDate: task ? getPeriodPlanningTaskEndDateKey(task) : null,
       nextStartDate: slot?.startDate ?? null,
       nextEndDate: slot?.endDate ?? null,
       scope: item.scope,
@@ -598,21 +492,23 @@ export const calculatePeriodPlanPreview = ({
       reason: item.scope === "remainder" ? "Пересчитан остаток" : "Пересчитана задача целиком",
     };
   });
-  const oldDeadline = getDeadline(snapshot);
-  const newDeadline = result.schedule.forecastFinish;
+  const oldDeadline = getProjectPlanDeadline(snapshot);
+  const newDeadline = dryRun.ok
+    ? getProjectPlanDeadline(dryRun.snapshot) ?? result.schedule.forecastFinish
+    : result.schedule.forecastFinish;
   const deadlineExplanation = buildDeadlineExplanation({
     oldDeadline,
     newDeadline,
     taskChanges,
   });
   const nextSnapshot = dryRun.ok ? dryRun.snapshot : null;
-  const projectBudgetSummary = buildProjectBudgetDecisionSummary({
+  const projectBudgetSummary = buildProjectPlanCostComparison({
     previousSnapshot: snapshot,
     nextSnapshot,
     oldDeadline,
     newDeadline,
   });
-  const previewHash = hashString(JSON.stringify({ request, inputHash: result.schedule.inputHash, slots: result.schedule.slots }));
+  const previewHash = buildPeriodPlanningPreviewHash(request, result.schedule);
   const scheduleHash = hashString(JSON.stringify(result.schedule));
   const manifest: PeriodPlanningPreviewManifest = {
     previewHash,
@@ -621,16 +517,35 @@ export const calculatePeriodPlanPreview = ({
     scheduleHash,
     budgetConstraints: budgetDiagnostics,
     generatedAt: new Date().toISOString(),
+    certificate: dryRun.ok ? createPeriodPlanCertificate({ source: snapshot, candidate: dryRun.snapshot, request,
+      activeBlockLimitPerResource, projectRevision: projectRevision ?? 0 }) : undefined,
+    candidateEvidence: dryRun.ok && optimizationReceipt && optimizationCandidateId
+      ? createPeriodCandidateEvidence({ source: snapshot, candidate: dryRun.snapshot, request,
+        receipt: optimizationReceipt, candidateId: optimizationCandidateId }) : undefined,
   };
+  const selectedEvaluation = optimizationReceipt?.checkpoint.evaluations.find(item => item.candidateId === optimizationCandidateId);
   const protocolBlockedReason = optimizationReceipt && (
-    optimizationReceipt.validity !== "complete_valid" ||
-    optimizationReceipt.completeness !== "complete" ||
-    optimizationReceipt.executionState !== "complete"
+    !["partial_valid", "complete_valid"].includes(optimizationReceipt.validity) ||
+    optimizationReceipt.executionState === "stale" || !selectedEvaluation?.valid || selectedEvaluation.needsContinuation
   )
-    ? "Нельзя применить: расчёт ещё не завершён полностью или его результат недействителен."
+    ? "Нельзя применить: выбранный результат не завершён или недействителен."
     : null;
+  const comparisonBlockedReason = projectBudgetSummary
+    ? null
+    : "Нельзя применить: не удалось получить сопоставимую стоимость всего проекта.";
+  const explanationCache = optimizationReceipt?.periodExplanations;
+  const candidateExplanation = explanationCache && optimizationCandidateId
+    ? explanationCache.explanations[explanationCache.candidates[optimizationCandidateId]] : undefined;
+  const explanationBlockedReason = candidateExplanation?.status === "ready" ? null
+    : "Нельзя применить: контрольные сравнения и сверка причин этого варианта не подтверждены.";
   const resolvedApplyBlockedReason =
-    applyBlockedReason ?? unplannedWorkBlockedReason ?? budgetBlockedReason ?? protocolBlockedReason;
+    applyBlockedReason ??
+    (manifest.certificate?.validation.valid ? null : "Нельзя применить: независимая проверка результата не пройдена.") ??
+    unplannedWorkBlockedReason ??
+    budgetBlockedReason ??
+    explanationBlockedReason ??
+    protocolBlockedReason ??
+    comparisonBlockedReason;
   const applyAllowed = !resolvedApplyBlockedReason;
   const application = applyAllowed && dryRun.ok
     ? {
@@ -639,12 +554,7 @@ export const calculatePeriodPlanPreview = ({
         manifest,
       }
     : null;
-  const causalAnalysis = buildPeriodPlanningCausalAnalysis({
-    snapshot,
-    request,
-    proposalSnapshot: dryRun.ok ? dryRun.snapshot : null,
-    proposalDeadline: newDeadline,
-  });
+  const causalAnalysis = readPeriodPlanningCausalAnalysis(explanationCache, optimizationCandidateId);
 
   return {
     previewHash,
@@ -660,12 +570,17 @@ export const calculatePeriodPlanPreview = ({
       projectBudgetSummary,
       taskChanges,
       calculationMode,
-      totalBudgetDeficit,
     }),
+    dataIssues,
+    otherWarnings: [...calculationWarnings, ...(unfixableErrors.length > 0 ? constraintNotices : []),
+      ...(result.schedule.planningWarnings ?? []), ...(!constraintNotices.length && unplannedWorkBlockedReason ? [unplannedWorkBlockedReason] : []), ...budgetWarnings],
+    projectCostComparison: projectBudgetSummary,
     budgetDiagnostics,
     bottleneck: result.schedule.optimizationDiagnostics?.bottlenecks[0]?.message ?? null,
     recommendations: result.schedule.optimizationDiagnostics?.recommendations.map((item) => item.message) ?? [],
     warnings: [
+      ...slice.workLedger.issues.filter(issue => issue.severity === "warning").map(issue => describeWorkIssue(issue, snapshot)),
+      ...(result.financials?.issues ?? []).map(issue => describeWorkIssue(issue, snapshot)),
       ...calculationWarnings,
       ...(result.schedule.planningWarnings ?? []),
       ...(unplannedWorkBlockedReason ? [unplannedWorkBlockedReason] : []),

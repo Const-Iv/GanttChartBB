@@ -64,6 +64,30 @@ const createIds = () => {
 };
 
 describe("epic creation", () => {
+  it.each([
+    { minutes: 2, stored: 0.7, manual: false },
+    { minutes: 35, stored: 0.6, manual: false },
+    { minutes: 2, stored: 0.7, manual: true },
+  ])("copies legacy estimates from the norm while preserving explicit manual plans: %j", ({ minutes, stored, manual }) => {
+    const epic = task({ id: "epic-source", parentId: null, isParent: true, level: 0 });
+    const child = task({ id: "child", workUnits: 1, work: stored,
+      workPlan: manual ? { source: "manual" } : undefined });
+    const original = structuredClone(child);
+    const draft = buildDuplicateEpicCreationDraft({ sourceEpic: epic, tasks: [epic, child], assignments: [], lessonNumber: "4.1.5" });
+    const norm = { id: "norm", taskTypeId: "type-a", unitCount: 1, unitName: "item", minutesPerUnit: minutes };
+    const result = materializeEpicCreation({ draft, tasks: [epic, child], assignments: [], resources: [resource("inactive")],
+      projectStartDate: new Date("2026-07-01T00:00:00.000Z"), createId: createIds(), workNorms: [norm] });
+    const copied = result.createdTasks[1];
+    expect(copied.work).toBe(manual ? stored : minutes / 60);
+    expect(copied.workPlan).toEqual(manual ? { source: "manual" }
+      : { source: "norm", norm: { id: norm.id, minutesPerUnit: minutes, unitCount: 1 } });
+    if (!manual) {
+      expect(copied.segments?.[0].loadHours).toBeCloseTo(minutes / 60, 8);
+      expect(copied.plannedDailyHours?.["2026-07-01"]).toBeCloseTo(minutes / 60, 8);
+    }
+    expect(child).toEqual(original);
+  });
+
   it("replaces only a canonical leading lesson token and preserves arbitrary later digits", () => {
     expect(replaceLeadingLessonNumber("4.1.4 Монтаж 16:9, версия 2026", "4.1.5"))
       .toBe("4.1.5 Монтаж 16:9, версия 2026");

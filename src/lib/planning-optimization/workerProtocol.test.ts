@@ -71,7 +71,12 @@ describe("planning optimization worker protocol", () => {
     expect(response.result.optimizationReceipt?.semanticResultHash).toBe(
       direct.optimizationReceipt?.semanticResultHash
     );
-    expect(response.result.taskChanges).toEqual(direct.taskChanges);
+    const facts = (changes: typeof direct.taskChanges) => changes.map(({ reason, scheduleChange, ...row }) => { void reason; void scheduleChange; return row; });
+    expect(facts(response.result.taskChanges)).toEqual(facts(direct.taskChanges));
+    expect(response.result.taskChanges[0].reason).toBe("Распределение сохранено");
+    expect(response.result.previewHash).toBe(direct.previewHash);
+    expect(response.result.application).toBeNull();
+    expect(response.candidates?.[response.result.optimizationCandidateId!]).toBe(response.result);
     expect(progress).toEqual([0, 1, 2]);
   });
 });

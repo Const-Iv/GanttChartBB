@@ -1,25 +1,14 @@
 import type { Resource, Task, TaskAssignment } from "@/lib/types";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 import {
   buildActualWorkLedger,
   getCountableActualDailyEntries,
 } from "@/lib/metrics/actualWorkLedger";
 import { normalizeProjectDate, parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
-const roundHoursValue = (value: number, precision = 4) => {
-  const factor = 10 ** precision;
-  return Math.round(value * factor) / factor;
-};
-
 export const getAssignmentActualHours = (assignment: Pick<TaskAssignment, "actualHours" | "actualDaily">) => {
-  const actualDaily = assignment.actualDaily;
-  if (actualDaily && Object.keys(actualDaily).length > 0) {
-    return roundHoursValue(
-      getCountableActualDailyEntries(actualDaily).reduce((sum, [, value]) => sum + value, 0),
-      4
-    );
-  }
-
-  return Number.isFinite(assignment.actualHours) ? assignment.actualHours || 0 : 0;
+  return Math.max(workEstimate.isHours(assignment.actualHours) ? assignment.actualHours : 0,
+    workEstimate.sumWorkHours(getCountableActualDailyEntries(assignment.actualDaily).map(([, hours]) => hours)));
 };
 
 const parseDateKey = parseProjectDateKey;
@@ -36,12 +25,8 @@ export const getAssignmentActualHoursUntil = (
 ) => {
   const actualDaily = assignment.actualDaily;
   if (actualDaily && Object.keys(actualDaily).length > 0) {
-    return roundHoursValue(
-      getCountableActualDailyEntries(actualDaily).reduce((sum, [dateKey, value]) => {
-        return isOnOrBeforeDate(parseDateKey(dateKey), cutoffDate) ? sum + value : sum;
-      }, 0),
-      4
-    );
+    return workEstimate.sumWorkHours(getCountableActualDailyEntries(actualDaily)
+      .filter(([dateKey]) => isOnOrBeforeDate(parseDateKey(dateKey), cutoffDate)).map(([, hours]) => hours));
   }
 
   if (fallbackDate && !isOnOrBeforeDate(fallbackDate, cutoffDate)) return 0;
@@ -164,8 +149,8 @@ export const collectBudgetActualFactDiagnostics = ({
     }));
 
   return {
-    countableHours: roundHoursValue(ledger.totals.budgetedSeconds / 3600, 8),
-    unbudgetedHours: roundHoursValue(ledger.totals.unbudgetedSeconds / 3600, 8),
+    countableHours: ledger.totals.budgetedSeconds / 3600,
+    unbudgetedHours: ledger.totals.unbudgetedSeconds / 3600,
     unbudgetedFacts,
   };
 };

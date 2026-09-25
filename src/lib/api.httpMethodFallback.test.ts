@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  applyPeriodReplan,
+  getPeriodReplanRollbackAvailability,
+  rollbackPeriodReplan,
   createScenario,
+  createScenarioAtProjectRevision,
   createProject,
   deleteProject,
   applyPreflightedProjectWorkspaceText,
@@ -209,6 +213,47 @@ describe("api method fallback", () => {
     });
   });
 
+  it("preserves the structured period-replan error code for UI recovery", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      error: "Reversible import history cannot be changed by a full project save.",
+      code: "IMPORT_HISTORY_PROTECTED",
+    }, 409));
+    const snapshot = createInitialSnapshot();
+
+    await expect(applyPeriodReplan({
+      periodKind: "custom",
+      rangeId: "current-week",
+      periodLabel: "Current week",
+      startDate: "2026-05-18",
+      endDate: "2026-05-24",
+      freezeMode: "boundary",
+      freezeBoundary: "2026-05-18",
+      budgetTotal: 0,
+      oldDeadline: null,
+      newDeadline: null,
+      previewHash: "preview-hash",
+      warnings: [],
+      summary: {},
+      beforeSnapshot: snapshot,
+      afterProjectState: snapshot,
+    }, "project-period-error")).rejects.toMatchObject({
+      name: "PeriodReplanClientError",
+      status: 409,
+      code: "IMPORT_HISTORY_PROTECTED",
+      message: "Reversible import history cannot be changed by a full project save.",
+    });
+  });
+
+  it("explains a stale rollback in Russian both before and after confirmation", async () => {
+    const code = "PERIOD_REPLAN_ROLLBACK_STALE";
+    fetchMock.mockResolvedValueOnce(jsonResponse({ item: { canRollback: false, reasonCode: code, reason: "Project changed after period replan." } }));
+    expect((await getPeriodReplanRollbackAvailability("op", "p")).reason).toBe("После применения проект изменился. Новые данные сохранены; отмена недоступна.");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code, error: "Project changed after period replan. Reload before rollback." }, 409));
+    await expect(rollbackPeriodReplan("op", "p", { idempotencyKey: "same", expectedProjectRevision: 2, beforeSnapshotHash: "hash" }))
+      .rejects.toMatchObject({ status: 409, code, message: "После применения проект изменился. Новые данные сохранены; отмена недоступна." });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("sends full state save with persisted viewState payload", async () => {
     fetchMock.mockImplementationOnce(async (_url, init) => {
       const requestBody = JSON.parse(String(init?.body));
@@ -335,6 +380,58 @@ describe("api method fallback", () => {
     expect(created?.name).toBe("Черновик · только этот браузер · Offline plan");
     expect(listed).toHaveLength(1);
     expect(listed[0].name).toBe("Черновик · только этот браузер · Offline plan");
+  });
+
+  it("does not create a local draft when atomic scenario creation reports a stale project", async () => {
+    const localItems = new Map<string, string>();
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => localItems.get(key) ?? null,
+        setItem: (key: string, value: string) => localItems.set(key, value),
+      },
+    });
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      error: "Project changed after optimization.",
+      code: "PROJECT_REVISION_CONFLICT",
+    }, 409));
+
+    await expect(createScenarioAtProjectRevision(
+      "Stale optimized plan",
+      [],
+      null,
+      null,
+      "project-stale",
+      null,
+      null,
+      7,
+    )).rejects.toMatchObject({
+      name: "ProjectWriteError",
+      status: 409,
+      code: "PROJECT_REVISION_CONFLICT",
+    });
+    expect(localItems.size).toBe(0);
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.expectedProjectRevision).toBe(7);
+  });
+
+  it("rejects invalid atomic revision numbers before sending a scenario request", async () => {
+    for (const expectedProjectRevision of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5]) {
+      await expect(createScenarioAtProjectRevision(
+        "Invalid revision",
+        [],
+        null,
+        null,
+        "project-invalid-revision",
+        null,
+        null,
+        expectedProjectRevision,
+      )).rejects.toMatchObject({
+        status: 400,
+        code: "INVALID_PROJECT_REVISION",
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("preflights and applies the exact raw workspace text with one source hash", async () => {

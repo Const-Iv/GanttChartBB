@@ -346,8 +346,8 @@ describe("resourceAllocation", () => {
       work: 2,
       manualWorkingDates: ["2026-03-21"],
       plannedDailyHours: {
-        "2026-03-09": 1,
-        "2026-03-10": 1,
+        "2026-03-20": 1,
+        "2026-03-21": 1,
       },
     });
     const assignments: TaskAssignment[] = [
@@ -464,7 +464,7 @@ describe("resourceAllocation", () => {
     expect(result.spilloverByTaskId.get(task.id)).toBeCloseTo(1, 6);
   });
 
-  it("prioritizes plannedDailyHours over segments/work and remaps profile to current task window", () => {
+  it("preserves planned profile dates independently of the current task window", () => {
     const resources: Resource[] = [
       {
         id: "res-1",
@@ -485,7 +485,7 @@ describe("resourceAllocation", () => {
       duration: 2,
       work: 9, // must be ignored in favor of explicit planned profile
       plannedDailyHours: {
-        // Dates from scenario slot are historical; allocation must follow current task window (25/26).
+        // Recorded dates remain bound to their hours.
         "2026-03-09": 1,
         "2026-03-10": 0.5,
       },
@@ -525,15 +525,15 @@ describe("resourceAllocation", () => {
     });
 
     const load = result.resourceLoadMap.get("res-1") || {};
-    expect(load["2026-02-25"]).toBeCloseTo(1, 6);
-    expect(load["2026-02-26"]).toBeCloseTo(0.5, 6);
+    expect(load["2026-03-09"]).toBeCloseTo(1, 6);
+    expect(load["2026-03-10"]).toBeCloseTo(0.5, 6);
     expect(result.spilloverByTaskId.size).toBe(0);
     const taskLoad = result.taskResourceLoadMap.get(task.id)?.get("res-1") || {};
-    expect(taskLoad["2026-02-25"]).toBeCloseTo(1, 6);
-    expect(taskLoad["2026-02-26"]).toBeCloseTo(0.5, 6);
+    expect(taskLoad["2026-03-09"]).toBeCloseTo(1, 6);
+    expect(taskLoad["2026-03-10"]).toBeCloseTo(0.5, 6);
   });
 
-  it("writes spillover when plannedDailyHours has more days than current task window", () => {
+  it("preserves the full profile horizon outside the task window", () => {
     const resources: Resource[] = [
       {
         id: "res-1",
@@ -577,7 +577,8 @@ describe("resourceAllocation", () => {
     });
 
     const load = result.resourceLoadMap.get("res-1") || {};
-    expect(load["2026-02-25"]).toBeCloseTo(0.8, 6);
-    expect(result.spilloverByTaskId.get(task.id)).toBeCloseTo(0.6, 6);
+    expect(load["2026-03-09"]).toBeCloseTo(0.8, 6);
+    expect(load["2026-03-10"]).toBeCloseTo(0.6, 6);
+    expect(result.spilloverByTaskId.size).toBe(0);
   });
 });

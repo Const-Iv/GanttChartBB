@@ -19,6 +19,7 @@ import {
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { getScenarioLineTotalHours } from "@/lib/scenarios/lineMath";
 import { runPlanningOptimization } from "@/lib/planning-optimization/protocol";
+import { PLANNING_COMPACTION_PASSES_PER_CANDIDATE } from "@/lib/planning-optimization/limits";
 import { buildSemanticHash, stableSerialize } from "@/lib/planning-optimization/stableHash";
 import { getEffectiveWipValues } from "@/lib/planning-optimization/leverRegistry";
 import {
@@ -1282,7 +1283,7 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
         repairAttemptsUsed,
         repairAttemptsLimit: alternative.calculatedSchedule.repairDiagnostics?.attemptsLimit ?? 50,
         compactionPassesUsed,
-        compactionPassesLimit: 8,
+        compactionPassesLimit: PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
       },
       progress: {
         version: 1,
@@ -1404,11 +1405,11 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
   const cheapestId = protocolResult.selectedByMode.budget;
   const fastestId = protocolResult.selectedByMode.duration;
   const balancedId = protocolResult.selectedByMode.balance;
-  const cheapest = alternativesByProtocolId.get(cheapestId) ?? null;
-  const fastest = alternativesByProtocolId.get(fastestId) ?? null;
-  const balanced = alternativesByProtocolId.get(balancedId) ?? null;
+  const cheapest = cheapestId ? alternativesByProtocolId.get(cheapestId) ?? null : null;
+  const fastest = fastestId ? alternativesByProtocolId.get(fastestId) ?? null : null;
+  const balanced = balancedId ? alternativesByProtocolId.get(balancedId) ?? null : null;
   const selectedId = protocolResult.selectedByMode[params.mode];
-  const selectedCandidate = alternativesByProtocolId.get(selectedId) ?? null;
+  const selectedCandidate = selectedId ? alternativesByProtocolId.get(selectedId) ?? null : null;
 
   const improved = Boolean(selectedCandidate);
 

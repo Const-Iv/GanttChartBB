@@ -50,6 +50,8 @@ export const createNextConfig = (
   options: { runGitHead?: GitHeadBuildIdRunner } = {},
 ): NextConfig => ({
   /* config options here */
+  // Project-owned instructions must not be rewritten by the development server.
+  agentRules: false,
   reactCompiler: isProductionBuild,
   output: isQaProductionRuntime ? undefined : "export",
   allowedDevOrigins: ["127.0.0.1"],

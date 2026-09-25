@@ -1,3 +1,4 @@
+import { planningAnchor } from "@/lib/schedule/taskConstraintPolicy";
 import { buildTaskScheduleFromSegments } from "@/lib/gantt/segments";
 import type { Task, TaskAssignment, TaskSegment } from "@/lib/types";
 import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
@@ -122,8 +123,7 @@ export const normalizeTimeDoctorActualTaskSchedule = (task: Task): Task => {
     breakDates: schedule.breakDates,
     manualWorkingDates: schedule.manualWorkingDates,
     segments: schedule.segments,
-    constraintType: "MSO",
-    constraintDate: new Date(schedule.startDate),
+    ...planningAnchor(task, new Date(schedule.startDate), "time_doctor_actual"),
     actualStart,
     actualFinish: task.actualFinish === null ? null : actualFinish,
   };
@@ -134,6 +134,13 @@ export const applyTimeDoctorActualSegments = (
   actualDaily: Record<string, number>,
   options?: { preserveNullActualFinish?: boolean }
 ): Task => {
+  // A replan already owns the future load and completed segment history.
+  // Import refreshes actual dates without replacing that schedule with facts.
+  if (task.status !== "done" && task.planningHistory?.activeFrom) {
+    return applyTimeDoctorActualWindow(task, Object.entries(actualDaily)
+      .filter(([date, hours]) => isDateKey(date) && Number.isFinite(hours) && hours > 0)
+      .map(([date]) => date), options);
+  }
   const segmentStatus: TaskSegment["status"] = task.status === "done" ? "done" : "in-progress";
   const segments = buildTimeDoctorActualSegments(task.id, actualDaily).map(segment => ({
     ...segment,
@@ -157,8 +164,7 @@ export const applyTimeDoctorActualSegments = (
     breakDates: schedule.breakDates,
     manualWorkingDates: schedule.manualWorkingDates,
     segments: schedule.segments,
-    constraintType: "MSO",
-    constraintDate: new Date(schedule.startDate),
+    ...planningAnchor(task, new Date(schedule.startDate), "time_doctor_actual"),
     actualStart,
     actualFinish: options?.preserveNullActualFinish ? null : actualFinish,
   };

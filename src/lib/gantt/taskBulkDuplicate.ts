@@ -1,10 +1,12 @@
-import type { Task, TaskAssignment, TaskSegment } from "@/lib/types";
+import type { Task, TaskAssignment, TaskSegment, WorkNorm } from "@/lib/types";
+import { setNormTaskPlan } from "@/lib/schedule/taskWorkPlanning";
 
 type DuplicateLeafTaskParams = {
   sourceTask: Task;
   tasks: Task[];
   assignments: TaskAssignment[];
   resourceIds: string[];
+  workNorms?: WorkNorm[];
   createTaskId?: (resourceId: string, index: number) => string;
 };
 
@@ -24,6 +26,8 @@ const cloneSegments = (segments?: TaskSegment[]) =>
   segments?.map((segment) => ({
     ...segment,
     startDate: new Date(segment.startDate),
+    status: "todo" as const,
+    remainingHours: undefined,
   }));
 
 const dedupeResourceIds = (resourceIds: string[]) => {
@@ -91,6 +95,8 @@ const buildClonedLeafTask = ({
   taskTypeId: sourceTask.taskTypeId ?? null,
   workUnits: sourceTask.workUnits,
   work: sourceTask.work,
+  planningHistory: undefined,
+  workPlan: sourceTask.workPlan ? structuredClone(sourceTask.workPlan) : undefined,
   assignedResources: [resourceId],
   constraintType: sourceTask.constraintType,
   constraintDate: cloneDate(sourceTask.constraintDate),
@@ -108,6 +114,7 @@ export const duplicateLeafTaskForResources = ({
   tasks,
   assignments,
   resourceIds,
+  workNorms = [],
   createTaskId,
 }: DuplicateLeafTaskParams): DuplicateLeafTaskResult => {
   if (sourceTask.isParent) {
@@ -133,14 +140,17 @@ export const duplicateLeafTaskForResources = ({
   const nextSiblingOrder = resolveNextSiblingOrder(tasks, sourceTask);
   const clonedOrders = buildInsertedOrders(sourceTask.order, nextSiblingOrder, uniqueResourceIds.length);
 
-  const clonedTasks = uniqueResourceIds.map((resourceId, index) =>
-    buildClonedLeafTask({
+  const norm = workNorms.find(candidate => candidate.taskTypeId === sourceTask.taskTypeId);
+  const clonedTasks = uniqueResourceIds.map((resourceId, index) => {
+    const cloned = buildClonedLeafTask({
       sourceTask,
       resourceId,
       order: clonedOrders[index] ?? sourceTask.order + index + 1,
       taskId: createTaskId ? createTaskId(resourceId, index) : `task-${Date.now()}-${index}-${resourceId}`,
-    })
-  );
+    });
+    return norm && !cloned.isMilestone && cloned.workPlan?.source !== "manual"
+      ? setNormTaskPlan(cloned, norm) : cloned;
+  });
 
   const clonedAssignments = clonedTasks.map((task, index) => ({
     taskId: task.id,

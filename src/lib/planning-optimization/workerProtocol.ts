@@ -1,4 +1,6 @@
-import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
+import { buildPeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
+import { calculatePeriodPlanScenarioSchedule } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
+import { materializePreparedPeriodCandidate, preparePeriodCandidateViews, type PreparedPeriodCandidates } from "@/lib/period-planning/preparedPeriodSelection";
 import type { PeriodPlanningPreview, PeriodPlanningRequest } from "@/lib/period-planning/types";
 import {
   optimizeScenarioTeam,
@@ -10,6 +12,15 @@ import type { PlanningOptimizationCheckpoint } from "@/lib/planning-optimization
 import type { PlanningScheduleContinuation } from "@/lib/planning-optimization/types";
 
 export type PlanningOptimizationWorkerRequest =
+  | {
+      type: "prepare-period-application";
+      requestId: string;
+      inputFingerprint: string;
+      snapshot: ProjectSnapshot;
+      request: PeriodPlanningRequest;
+      receipt: NonNullable<PeriodPlanningPreview["optimizationReceipt"]>;
+      candidateId: string;
+    }
   | {
       type: "run-scenario";
       requestId: string;
@@ -50,6 +61,7 @@ export type PlanningOptimizationWorkerResult =
       requestId: string;
       inputFingerprint: string;
       result: PeriodPlanningPreview;
+      candidates?: PreparedPeriodCandidates;
     }
   | {
       type: "error";
@@ -80,6 +92,10 @@ export const processPlanningOptimizationWorkerRequest = (
   });
   try {
     progress(0, 2, "normalization");
+    if (request.type === "prepare-period-application") {
+      return { type: "period-result", requestId: request.requestId, inputFingerprint: request.inputFingerprint,
+        result: materializePreparedPeriodCandidate(request) };
+    }
     if (request.type === "run-scenario") {
       progress(1, 2, "candidate-evaluation");
       const result = optimizeScenarioTeam(request.params);
@@ -92,7 +108,7 @@ export const processPlanningOptimizationWorkerRequest = (
       };
     }
     progress(1, 2, "candidate-evaluation");
-    const result = calculatePeriodPlanPreview({
+    const calculation = calculatePeriodPlanScenarioSchedule({
       snapshot: request.snapshot,
       request: request.request,
       projectId: request.projectId,
@@ -101,12 +117,21 @@ export const processPlanningOptimizationWorkerRequest = (
       selectedCandidateId: request.selectedCandidateId,
       inspectCheckpointOnly: request.inspectCheckpointOnly,
     });
+    const candidates = preparePeriodCandidateViews({ snapshot: request.snapshot, request: request.request, preview: {
+      optimizationReceipt: calculation.optimizationReceipt, calculationMode: calculation.calculationMode,
+      calculationLineCount: calculation.slice.lines.length,
+      calculationIterationCount: calculation.result?.schedule.iterationDiagnostics?.iterations.length ?? null,
+    } });
+    const result = (calculation.selectedCandidateId ? candidates[calculation.selectedCandidateId] : null)
+      ?? Object.values(candidates)[0]
+      ?? buildPeriodPlanPreview({ snapshot: request.snapshot, request: request.request, projectRevision: request.projectRevision, calculation });
     progress(2, 2, "frontier");
     return {
       type: "period-result",
       requestId: request.requestId,
       inputFingerprint: request.inputFingerprint,
       result,
+      candidates,
     };
   } catch (error) {
     return {

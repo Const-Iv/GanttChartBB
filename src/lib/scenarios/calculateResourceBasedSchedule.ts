@@ -1,3 +1,4 @@
+import workHours from "../../../backend/src/lib/taskWorkEstimate";
 import type {
   Resource,
   AdministrativeWorkloadNorm,
@@ -546,7 +547,7 @@ export const calculateResourceBasedSchedule = (
     const dayAlreadyUsed = state.remainingHoursInDay < currentDayCapacity;
     
     // КРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: Если осталось 0 часов в дне, переходим на следующий день
-    if (state.remainingHoursInDay <= 0.001 && remainingTaskHours > 0.001) {
+    if (state.remainingHoursInDay <= 0 && remainingTaskHours > 0) {
       const baseNext = addDays(state.currentDate, 1);
       const nextDay = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
       state.currentDate = nextDay;
@@ -565,7 +566,7 @@ export const calculateResourceBasedSchedule = (
     let taskEndDate = state.currentDate;
     
     // Теперь распределяем часы
-    while (remainingTaskHours > 0.001) {
+    while (remainingTaskHours > 0) {
       const calendarAtCurrent = getCalendarAt(state.currentDate);
       const dailyCapacityAtCurrent = Math.max(0, calendarAtCurrent.workingHoursPerDay);
       if (dailyCapacityAtCurrent <= 0) {
@@ -584,16 +585,17 @@ export const calculateResourceBasedSchedule = (
       
       const hoursToAssign = Math.min(remainingTaskHours, state.remainingHoursInDay);
       
-      if (hoursToAssign > 0.001) {
+      if (hoursToAssign > 0) {
         const dateKey = formatDateKey(state.currentDate);
         hoursPerDay[dateKey] = (hoursPerDay[dateKey] || 0) + hoursToAssign;
         remainingTaskHours -= hoursToAssign;
+        if (workHours.sameHours(unit.totalHours, unit.totalHours - remainingTaskHours)) remainingTaskHours = 0;
         state.remainingHoursInDay -= hoursToAssign;
         taskEndDate = state.currentDate;
       }
       
       // Если день заполнен и ещё есть часы - переходим на следующий день
-      if (state.remainingHoursInDay <= 0.001 && remainingTaskHours > 0.001) {
+      if (state.remainingHoursInDay <= 0 && remainingTaskHours > 0) {
         const baseNext = addDays(state.currentDate, 1);
         const nextDay = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
         state.currentDate = nextDay;
@@ -604,7 +606,7 @@ export const calculateResourceBasedSchedule = (
     // Обновляем состояние ресурса
     // Если задача заняла несколько дней или остались незаполненные часы в последнем дне
     const taskSpansMultipleDays = Object.keys(hoursPerDay).length > 1;
-    if (taskSpansMultipleDays || state.remainingHoursInDay <= 0.001) {
+    if (taskSpansMultipleDays || state.remainingHoursInDay <= 0) {
       // Задача завершена, ресурс может начать новую задачу
       state.currentTaskKey = null;
     } else {

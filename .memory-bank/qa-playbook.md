@@ -19,6 +19,7 @@ Dependency preflight (mandatory before stage run):
 - `qa:agent` must validate both root QA dependencies and backend runtime dependencies before running tests, because the full test suite includes backend contracts and SQLite helpers.
 - do not scope this seam only to `qa:agent`: fresh task worktrees must reuse the same root/backend preflight in `task:start`, and manual targeted vitest reruns must use `npm run task:test -- ...` so missing deps are recovered before failure triage.
 - QA/lint config must ignore local nested worktree artifacts (for this repo: `.claude/worktrees/**` plus sibling local-only files mirrored in `.gitignore`), otherwise `qa:agent` can fail on non-project copies instead of the active workspace.
+- ESLint also excludes generated task preview bundles (`.next-qa-preview-*/**`); their generated JavaScript is not application source.
 
 Gate order is fixed and must not be reordered:
 - `lint`

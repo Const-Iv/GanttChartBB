@@ -110,49 +110,50 @@ after(() => {
 });
 
 describe("DB task load canonicalization", () => {
-  it("migrates legacy segment metrics into plannedDailyHours on load and strips active segment metrics", () => {
+  it("preserves legacy planning inputs and segment metrics without inventing a task estimate on load", () => {
     const state = loadProjectState(projectId);
     const task = state.tasksData.find((item) => item.id === "task-legacy");
 
     assert(task);
-    assert.equal(task.work, 8);
+    assert.equal(task.work, undefined);
     assert.equal(task.workUnits, 5);
-    assert.deepEqual(task.plannedDailyHours, {
-      "2026-03-11": 3,
-      "2026-03-12": 5,
-    });
-    assert.equal(task.segments[0].loadHours, undefined);
-    assert.equal(task.segments[0].unitCount, undefined);
-    assert.equal(task.segments[1].loadHours, undefined);
-    assert.equal(task.segments[1].unitCount, undefined);
+    assert.equal(task.plannedDailyHours, undefined);
+    assert.equal(task.workPlan, undefined);
+    assert.equal(task.segments[0].loadHours, 3);
+    assert.equal(task.segments[0].unitCount, 2);
+    assert.equal(task.segments[1].loadHours, 5);
+    assert.equal(task.segments[1].unitCount, 3);
   });
 
-  it("persists the canonical form back without writing new segment metrics", () => {
+  it("round trips the saved input without erasing segment metrics or creating a new profile", () => {
     const loaded = loadProjectState(projectId);
     saveProjectState(loaded, projectId);
 
     const db = new Database(dbPath, { readonly: true });
     const row = db
-      .prepare("SELECT planned_daily_hours, segments FROM tasks WHERE project_id = ? AND id = ?")
+      .prepare("SELECT work, work_units, planned_daily_hours, segments FROM tasks WHERE project_id = ? AND id = ?")
       .get(projectId, "task-legacy");
     db.close();
 
-    assert.deepEqual(JSON.parse(row.planned_daily_hours), {
-      "2026-03-11": 3,
-      "2026-03-12": 5,
-    });
+    assert.equal(row.work, null);
+    assert.equal(row.work_units, 5);
+    assert.deepEqual(JSON.parse(row.planned_daily_hours), {});
     assert.deepEqual(JSON.parse(row.segments), [
       {
         id: "segment-1",
         startDate: "2026-03-11T00:00:00.000Z",
         duration: 1,
         status: "todo",
+        loadHours: 3,
+        unitCount: 2,
       },
       {
         id: "segment-2",
         startDate: "2026-03-12T00:00:00.000Z",
         duration: 1,
         status: "todo",
+        loadHours: 5,
+        unitCount: 3,
       },
     ]);
   });

@@ -286,4 +286,14 @@ describe("owner-facing SSOT presentation contract", () => {
     expect(projectsLink).toContain('aria-label="Все проекты"');
     expect(projectsLink).not.toContain("window.location.href");
   });
+
+  it("invalidates a completed scenario optimization after local or server project drift", () => {
+    const pageSource = readSource("src/app/page.tsx");
+
+    expect(pageSource).toContain("const scenarioOptimizerHasProjectDrift = Boolean(receipt && (");
+    expect(pageSource).toContain('workspaceSaveStatus !== "saved" ||');
+    expect(pageSource).toContain("receipt.projectRevision !== projectRevisionRef.current");
+    expect(pageSource).toContain("stale={scenarioOptimizerIsStale}");
+    expect(pageSource).toContain("externalApplyBlockedReason={scenarioOptimizerIsStale");
+  });
 });

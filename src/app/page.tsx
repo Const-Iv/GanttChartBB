@@ -1,5 +1,6 @@
 "use client";
 
+import { planningAnchor } from "@/lib/schedule/taskConstraintPolicy";
 import {
   Plus,
   Minus,
@@ -121,6 +122,7 @@ import {
   listScenarios,
   getScenario,
   createScenario,
+  createScenarioAtProjectRevision,
   updateScenario,
   deleteScenario,
   cloneScenario,
@@ -300,6 +302,8 @@ import TimeDoctorImportDecisionTable, {
 import TimeDoctorProgressForecastPanel from "@/app/_components/TimeDoctorProgressForecastPanel";
 import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
 import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
+import { roundProjectPlanMoney } from "@/lib/period-planning/projectPlanComparison";
+import { isPlanningOptimizationReceiptStale } from "@/lib/planning-optimization/cardPresentation";
 import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -444,7 +448,12 @@ import {
 } from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
-import { formatWorkHours, parseWorkHoursInput } from "@/lib/workHoursFormat";
+import { formatWorkHours, formatWorkDuration, formatWorkHoursInput, parseWorkHoursInput } from "@/lib/workHoursFormat";
+import { setManualTaskPlan, setNormTaskPlan, snapshotTaskNorm, segmentRemainingHours, attributeSegmentActuals, setTaskSegmentPlan } from "@/lib/schedule/taskWorkPlanning";
+import { resolvePlanningRateEntry, type PlanningDataTarget } from "@/lib/period-planning/dataIssueNavigation";
+import { TaskWorkFields } from "./_components/TaskWorkFields";
+import workArithmetic from "../../backend/src/lib/taskWorkEstimate";
+import { moveTaskSchedule } from "@/lib/schedule/taskScheduleMove";
 import type { RecalculateProjectResult } from "@/lib/schedule/recalculateProject";
 import { isProjectMetricEnvelopeFresh } from "@/lib/schedule/projectMetricEnvelope";
 import {
@@ -1055,6 +1064,7 @@ type ScenarioOptimizerDialogState = {
   result: ScenarioOptimizationResult | null;
   selectedCandidateId: string | null;
   error: string | null;
+  externalStale?: boolean;
 };
 
 type ScenarioEpicRoleAssignmentPrompt = {
@@ -1101,7 +1111,6 @@ const GANTT_TIMELINE_SCALE_OPTIONS: Array<{ value: GanttTimelineScale; label: st
   { value: "quarter", label: "Кварталы" },
 ];
 const {
-  calculateTaskWorkUnitsFromHours: calculateTaskWorkUnitsFromHoursModel,
   resolveDefaultTaskWorkUnits: resolveDefaultTaskWorkUnitsModel,
   resolveTaskLoadModel: resolveTaskLoadModelModel,
 } = taskLoadModel;
@@ -1197,7 +1206,6 @@ const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
 };
-const roundWorkHoursToMinute = (value: number) => Math.round(value * 60) / 60;
 
 const getAutomaticActualDateKey = (task: Task, assignment: TaskAssignment | null | undefined) => {
   const datedKeys = Object.keys(assignment?.actualDaily ?? {}).filter((dateKey) => /^\d{4}-\d{2}-\d{2}$/u.test(dateKey));
@@ -1376,10 +1384,6 @@ const buildDefaultWorkNorms = () => DEFAULT_WORK_NORMS.map(norm => ({ ...norm })
 
 const buildDefaultEpicTemplates = () => cloneEpicTemplates(DEFAULT_EPIC_TEMPLATES);
 
-const calculateWorkHoursFromNorm = (task: Task, norm: WorkNorm | null) => {
-  return calculateTaskWorkHoursFromNormModel(task, norm);
-};
-
 const mergeTaskTypes = (current: TaskType[]) => {
   const next = current.map(taskType => ({
     ...taskType,
@@ -1420,20 +1424,6 @@ const mergeEpicTemplates = (current: EpicTemplate[]) => {
     }
   });
   return next;
-};
-
-const lockCompletedTasksWork = (taskList: Task[], norms: WorkNorm[]) => {
-  const normByTypeId = new Map(norms.map(norm => [norm.taskTypeId, norm]));
-  return taskList.map(task => {
-    if (task.status !== "done") return task;
-    if (typeof task.work === "number" && task.work > 0) return task;
-    const norm = task.taskTypeId ? normByTypeId.get(task.taskTypeId) ?? null : null;
-    const work = calculateWorkHoursFromNorm(task, norm);
-    if (work > 0) {
-      return { ...task, work };
-    }
-    return task;
-  });
 };
 
 const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
@@ -1601,23 +1591,7 @@ const distributeSegmentMetricByDuration = (
   const normalizedTotal = normalizeSegmentMetricInput(totalValue);
   if (normalizedTotal === undefined || segments.length === 0) return segments;
   if (hasSegmentMetric(segments, field)) return segments;
-  const getSafeDuration = (value: number) => Math.max(1, Math.floor(value || 1));
-  const totalDuration = segments.reduce((sum, segment) => sum + getSafeDuration(segment.duration), 0);
-  if (totalDuration <= 0) return segments;
-  let distributed = 0;
-  return segments.map((segment, index) => {
-    const duration = getSafeDuration(segment.duration);
-    const isLast = index === segments.length - 1;
-    const raw = isLast
-      ? normalizedTotal - distributed
-      : roundTo((normalizedTotal * duration) / totalDuration, 1);
-    const value = roundTo(Math.max(0, raw), 1);
-    distributed = roundTo(distributed + value, 1);
-    if (field === "loadHours") {
-      return { ...segment, loadHours: value };
-    }
-    return { ...segment, unitCount: value };
-  });
+  return distributeSegmentMetricTotalByDurationModel(segments, field, normalizedTotal);
 };
 
 const distributeSegmentMetricAcrossAllSegments = (
@@ -1626,25 +1600,7 @@ const distributeSegmentMetricAcrossAllSegments = (
   field: "loadHours" | "unitCount"
 ) => distributeSegmentMetricTotalByDurationModel(segments, field, totalValue);
 
-const getNormHoursForUnits = (unitCount: number | undefined, norm: WorkNorm | null) => {
-  if (!norm) return undefined;
-  const normalizedUnits = normalizeSegmentMetricInput(unitCount);
-  if (normalizedUnits === undefined) return undefined;
-  return roundTo(
-    calculateTaskWorkHoursFromNormModel(
-      { workUnits: normalizedUnits, work: undefined },
-      norm
-    ),
-    1
-  );
-};
 
-const getNormUnitsForHours = (loadHours: number | undefined, norm: WorkNorm | null) => {
-  if (!norm || norm.minutesPerUnit <= 0) return undefined;
-  const normalizedHours = normalizeSegmentMetricInput(loadHours);
-  if (normalizedHours === undefined) return undefined;
-  return calculateTaskWorkUnitsFromHoursModel(normalizedHours, norm);
-};
 
 const normalizeDragStartDate = (
   date: Date,
@@ -2741,6 +2697,9 @@ function ProjectApp() {
   // State для popup нарушений зависимостей
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
   const violationsPopupRef = useRef<HTMLDivElement>(null);
+  const [planningDataTarget, setPlanningDataTarget] = useState<PlanningDataTarget | null>(null);
+  const [planningDataNavigationError, setPlanningDataNavigationError] = useState<string | null>(null);
+  const planningDataReturnRef = useRef<{ dictTab: DictTab; expandedResourceId: string | null; history: { resourceId: string; type: "load" | "rate" | "payment" } | null; rateDraft?: { rate: string; date: string } } | null>(null);
   const [taskPopupOpenId, setTaskPopupOpenId] = useState<string | null>(null);
   const taskPopupRef = useRef<HTMLDivElement>(null);
   const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
@@ -3129,6 +3088,8 @@ function ProjectApp() {
     projectName,
   ]);
   const createSnapshotRef = useRef(createSnapshot);
+  // Planning must bind to the persisted inputs, including unchanged parent rows.
+  const currentSnapshotForPlanning = useMemo(() => createSnapshot(), [createSnapshot]);
   const createPersistedViewStateRef = useRef<() => PersistedProjectViewState>(() => currentPersistedViewState);
   const createAutosaveViewStateRef = useRef<() => PersistedProjectViewState>(() => currentAutosaveViewState);
 
@@ -3657,7 +3618,7 @@ function ProjectApp() {
     const epicTemplatesNext = shouldApplyDefaults
       ? mergeEpicTemplates(snapshot.epicTemplates ?? [])
       : cloneEpicTemplates(snapshot.epicTemplates ?? []);
-    const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext).map(task => {
+    const tasksDataNext = snapshot.tasksData.map(task => {
       const synced = syncTaskToCanonicalSchedule(normalizeTimeDoctorActualTaskSchedule(task));
       return synced.task;
     });
@@ -6161,7 +6122,7 @@ function ProjectApp() {
     if (!dialog?.result) return null;
     if (dialog.selectedCandidateId) {
       return (
-        dialog.result.frontier.candidates.find(candidate => candidate.id === dialog.selectedCandidateId) ?? null
+        dialog.result.frontier.alternatives.find(candidate => candidate.id === dialog.selectedCandidateId) ?? null
       );
     }
     return dialog.result.selectedCandidate;
@@ -6172,7 +6133,7 @@ function ProjectApp() {
     candidateId: string | null
   ): ScenarioWhatIfAlternative | null => {
     if (!dialog?.result || !candidateId) return null;
-    return dialog.result.frontier.candidates.find(candidate => candidate.id === candidateId) ?? null;
+    return dialog.result.frontier.alternatives.find(candidate => candidate.id === candidateId) ?? null;
   };
 
   const closeScenarioOptimizerDialog = () => {
@@ -6212,6 +6173,7 @@ function ProjectApp() {
       result: null,
       selectedCandidateId: null,
       error: null,
+      externalStale: false,
     });
     if (typeof window !== "undefined") {
       const nextUrl = new URL(window.location.href);
@@ -6331,6 +6293,7 @@ function ProjectApp() {
               result: optimization,
               selectedCandidateId: optimization.selectedCandidate?.id ?? null,
               error: null,
+              externalStale: false,
             } : prev);
             if (typeof window !== "undefined") {
               const nextUrl = new URL(window.location.href);
@@ -6386,6 +6349,7 @@ function ProjectApp() {
       result: null,
       selectedCandidateId: null,
       error: null,
+      externalStale: false,
     });
     void (async () => {
       try {
@@ -6527,6 +6491,7 @@ function ProjectApp() {
           receipt.executionState !== "complete" ||
           receipt.validity !== "complete_valid" ||
           receipt.completeness !== "complete" ||
+          workspaceSaveStatus !== "saved" ||
           receipt.projectId !== projectId ||
           receipt.projectRevision !== projectRevisionRef.current ||
           !selectedEvaluation?.valid ||
@@ -6554,7 +6519,7 @@ function ProjectApp() {
         const createdScenarioName = `${targetScenario.name} / ${optimizationResult.label}`;
         setScenarioOptimizerLoading(true);
         try {
-          const createdScenario = await createScenario(
+          const creation = await createScenarioAtProjectRevision(
             createdScenarioName,
             optimizationResult.lines,
             optimizationResult.startDate,
@@ -6574,11 +6539,11 @@ function ProjectApp() {
                 candidateId: optimizationResult.id,
               },
             },
-            optimizationResult.planningConstraint
+            optimizationResult.planningConstraint,
+            receipt.projectRevision,
           );
-          if (!createdScenario) {
-            throw new Error("Не удалось скопировать вариант в сценарии.");
-          }
+          const createdScenario = creation.scenario;
+          projectRevisionRef.current = creation.projectRevision;
 
           const nextSelectedIds = [targetScenario.id, createdScenario.id];
           setSelectedScenarioIds(nextSelectedIds);
@@ -6590,12 +6555,19 @@ function ProjectApp() {
           });
           closeScenarioOptimizerDialog();
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Не удалось скопировать вариант оптимизатора.";
+          const revisionConflict = error instanceof ProjectWriteError &&
+            error.code === "PROJECT_REVISION_CONFLICT";
+          const message = revisionConflict
+            ? "Проект изменился после расчёта. Пересчитайте варианты перед применением."
+            : error instanceof Error
+              ? error.message
+              : "Не удалось скопировать вариант оптимизатора.";
           setScenarioOptimizerDialog(prev =>
             prev
               ? {
                   ...prev,
                   error: message,
+                  externalStale: revisionConflict || prev.externalStale,
                 }
               : prev
           );
@@ -7193,6 +7165,8 @@ function ProjectApp() {
           taskTypeId: taskType?.id ?? null,
           workUnits: line.isMilestone ? undefined : resolvedWorkUnits,
           work: line.isMilestone ? undefined : hoursPerUnit,
+          workPlan: line.isMilestone ? undefined : line.customHoursPerUnit != null
+            ? { source: "manual" } : norm ? snapshotTaskNorm(norm) : undefined,
           assignedResources: effectiveResourceId ? [effectiveResourceId] : [],
           constraintType: "ASAP",
           constraintDate: useCalculatedDate ? new Date(taskStartDate) : null,
@@ -9559,7 +9533,7 @@ function ProjectApp() {
       { workUnits, work: fallbackWork },
       norm
     );
-    return roundTo(Math.max(0, hours), 1);
+    return Math.max(0, hours);
   };
 
   const getTaskLoadModel = useCallback((task: Task) =>
@@ -9589,104 +9563,13 @@ function ProjectApp() {
       loadHours: normalizeSegmentMetricInput(segment.loadHours),
       unitCount: normalizeSegmentMetricInput(segment.unitCount),
     }));
-    const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
     const taskLoadModel = getTaskLoadModel(task);
-    const taskHours = taskLoadModel.totalHours;
-    const taskUnits = taskLoadModel.totalUnits;
-
-    if (!norm) {
-      const hasPartialLoadHours =
-        hasSegmentMetric(normalizedSegments, "loadHours") &&
-        normalizedSegments.some(
-          (segment) => normalizeSegmentMetricInput(segment.loadHours) === undefined
-        ) &&
-        normalizeSegmentMetricInput(taskHours) !== undefined;
-      const hasPartialUnitCount =
-        hasSegmentMetric(normalizedSegments, "unitCount") &&
-        normalizedSegments.some(
-          (segment) => normalizeSegmentMetricInput(segment.unitCount) === undefined
-        ) &&
-        normalizeSegmentMetricInput(taskUnits) !== undefined;
-
-      if (metricMode === "redistribute") {
-        let next = distributeSegmentMetricAcrossAllSegments(normalizedSegments, taskHours, "loadHours");
-        const normalizedTaskUnits = normalizeSegmentMetricInput(taskUnits);
-        if (normalizedTaskUnits !== undefined) {
-          next = distributeSegmentMetricAcrossAllSegments(next, normalizedTaskUnits, "unitCount");
-        }
-        return next;
-      }
-      if (hasPartialLoadHours || hasPartialUnitCount) {
-        let next: TaskSegment[] = normalizedSegments;
-        if (normalizeSegmentMetricInput(taskHours) !== undefined) {
-          next = distributeSegmentMetricAcrossAllSegments(next, taskHours, "loadHours");
-        }
-        if (normalizeSegmentMetricInput(taskUnits) !== undefined) {
-          next = distributeSegmentMetricAcrossAllSegments(next, taskUnits, "unitCount");
-        }
-        return next;
-      }
-      return hydrateSegmentMetricsFromTask(task, normalizedSegments);
+    if (metricMode === "redistribute" && !normalizedSegments.some(segment => segment.status === "done")) {
+      const withHours = distributeSegmentMetricAcrossAllSegments(normalizedSegments, taskLoadModel.totalHours, "loadHours");
+      return distributeSegmentMetricAcrossAllSegments(withHours, taskLoadModel.totalUnits, "unitCount");
     }
-
-    if (metricMode === "redistribute") {
-      const redistributedUnits = distributeSegmentMetricAcrossAllSegments(
-        normalizedSegments,
-        taskUnits,
-        "unitCount"
-      );
-      return redistributedUnits.map((segment) => ({
-        ...segment,
-        loadHours: getNormHoursForUnits(segment.unitCount, norm),
-      }));
-    }
-
-    const hasExplicitUnits = normalizedSegments.some(
-      (segment) => normalizeSegmentMetricInput(segment.unitCount) !== undefined
-    );
-    const hasExplicitHours = normalizedSegments.some(
-      (segment) => normalizeSegmentMetricInput(segment.loadHours) !== undefined
-    );
-    const hasMissingUnits = normalizedSegments.some(
-      (segment) => normalizeSegmentMetricInput(segment.unitCount) === undefined
-    );
-
-    if (!hasExplicitUnits && !hasExplicitHours) {
-      const hydratedUnits = distributeSegmentMetricAcrossAllSegments(
-        normalizedSegments,
-        taskUnits,
-        "unitCount"
-      );
-      return hydratedUnits.map((segment) => ({
-        ...segment,
-        loadHours: getNormHoursForUnits(segment.unitCount, norm),
-      }));
-    }
-
-    if (!hasExplicitUnits && hasExplicitHours) {
-      return normalizedSegments.map((segment) => ({
-        ...segment,
-        unitCount: getNormUnitsForHours(segment.loadHours, norm),
-      }));
-    }
-
-    if (hasMissingUnits && normalizeSegmentMetricInput(taskUnits) !== undefined) {
-      const redistributedUnits = distributeSegmentMetricAcrossAllSegments(
-        normalizedSegments,
-        taskUnits,
-        "unitCount"
-      );
-      return redistributedUnits.map((segment) => ({
-        ...segment,
-        loadHours: getNormHoursForUnits(segment.unitCount, norm),
-      }));
-    }
-
-    return normalizedSegments.map((segment) => ({
-      ...segment,
-      loadHours: getNormHoursForUnits(segment.unitCount, norm),
-    }));
-  }, [getTaskLoadModel, getWorkNormForTaskType, hydrateSegmentMetricsFromTask]);
+    return hydrateSegmentMetricsFromTask(task, normalizedSegments);
+  }, [getTaskLoadModel, hydrateSegmentMetricsFromTask]);
 
   const applyTaskMetricTotals = useCallback((
     task: Task,
@@ -9817,6 +9700,88 @@ function ProjectApp() {
     [resources]
   );
 
+  const handleOpenPlanningDataIssue = useCallback((target: PlanningDataTarget) => {
+    planningDataReturnRef.current = { dictTab, expandedResourceId, history: resourceHistoryOpen, rateDraft: target.kind === "rate" ? rateDrafts[target.id] : undefined };
+    setPlanningDataNavigationError(null);
+    setPeriodPlanningPreviewParked(true);
+    setPlanningDataTarget(target);
+    if (target.kind === "task") {
+      setActiveTab("gantt");
+      setTaskPopupOpenId(target.id);
+    } else if (target.kind === "norm") {
+      setDictTab("taskTypes");
+      setActiveTab("dict");
+    } else if (target.kind === "service") {
+      setDictTab("services");
+      setActiveTab("services");
+    } else {
+      setDictTab("team");
+      setActiveTab("team");
+      const entry = resolvePlanningRateEntry(resourceRates, target.id, target.date);
+      setExpandedResourceId(entry ? null : target.id);
+      setResourceHistoryOpen(entry ? { resourceId: target.id, type: "rate" } : null);
+      if (!entry) setRateDrafts(previous => ({ ...previous, [target.id]: { rate: "", date: formatShortDateWithYear(parseProjectDateKey(target.date)) } }));
+    }
+  }, [dictTab, expandedResourceId, resourceHistoryOpen, rateDrafts, resourceRates, setActiveTab, setDictTab, setExpandedResourceId]);
+
+  const handleReturnToPlanningData = useCallback(() => {
+    setTaskPopupOpenId(null);
+    setPlanningDataTarget(null);
+    setPlanningDataNavigationError(null);
+    if (planningDataReturnRef.current) {
+      setDictTab(planningDataReturnRef.current.dictTab);
+      setExpandedResourceId(planningDataReturnRef.current.expandedResourceId);
+      setResourceHistoryOpen(planningDataReturnRef.current.history);
+      const draft = planningDataReturnRef.current.rateDraft;
+      if (planningDataTarget?.kind === "rate" && draft) setRateDrafts(previous => ({ ...previous, [planningDataTarget.id]: draft }));
+    }
+    setActiveTab("planning");
+  }, [setActiveTab, setDictTab, setExpandedResourceId, planningDataTarget]);
+
+  useEffect(() => { setPlanningDataTarget(null); setPlanningDataNavigationError(null); }, [projectId]);
+  const planningDataRateEntryId = useMemo(() => planningDataTarget?.kind === "rate"
+    ? resolvePlanningRateEntry(resourceRates, planningDataTarget.id, planningDataTarget.date)?.id ?? null : null, [resourceRates, planningDataTarget]);
+
+  const planningDataServiceExists = planningDataTarget?.kind !== "service" || serviceExpenses.some(item => item.id === planningDataTarget.id);
+  useEffect(() => {
+    if (!planningDataTarget || activeTab === "planning") return;
+    const target = planningDataTarget;
+    let highlighted: HTMLElement | null = null;
+    const locate = () => {
+      const selector = target.kind === "task" ? `[data-testid="task-drawer"][data-task-id="${CSS.escape(target.id)}"] [data-planning-field="${target.field}"]`
+        : target.kind === "norm" ? `[data-planning-norm="${CSS.escape(target.id)}"] [title="Минут на единицу"]`
+        : target.kind === "service" ? planningDataServiceExists ? `[data-planning-service="${CSS.escape(target.id)}"]` : `[data-planning-service-context]`
+        : planningDataRateEntryId ? `[data-planning-rate="${CSS.escape(planningDataRateEntryId)}"] [data-planning-rate-value]` : `[id="team-editor-${CSS.escape(target.id)}"] [aria-label="Редактор ставки"]`;
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element || !element.getClientRects().length) return false;
+      highlighted = element;
+      element.setAttribute("data-planning-highlight", "true");
+      element.scrollIntoView({ block: "center", inline: "center" });
+      const focus = element.matches(":disabled") ? element.closest<HTMLElement>('[data-planning-field="work"]') ?? element
+        : element.matches("input, select, button, [data-planning-field], [data-planning-service], [data-planning-service-context]") ? element : element.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), button:not(:disabled)") ?? element;
+      focus.focus();
+      return true;
+    };
+    const observer = new MutationObserver(() => { if (locate()) { observer.disconnect(); window.clearTimeout(timeout); } });
+    const timeout = window.setTimeout(() => {
+      observer.disconnect();
+      if (!highlighted) setPlanningDataNavigationError("Запись или поле больше недоступны. Вернитесь к вопросам и повторите проверку.");
+    }, 5000);
+    observer.observe(document.body, { childList: true, subtree: true });
+    if (locate()) { observer.disconnect(); window.clearTimeout(timeout); }
+    return () => { observer.disconnect(); window.clearTimeout(timeout); highlighted?.removeAttribute("data-planning-highlight"); };
+  }, [planningDataTarget, activeTab, planningDataRateEntryId, planningDataServiceExists]);
+
+  const planningDataTaskIds = useMemo(() => {
+    const ids = new Set<string>();
+    let task = planningDataTarget?.kind === "task" ? rawTaskById.get(planningDataTarget.id) : undefined;
+    while (task && !ids.has(task.id)) {
+      ids.add(task.id);
+      task = task.parentId ? rawTaskById.get(task.parentId) : undefined;
+    }
+    return ids;
+  }, [planningDataTarget, rawTaskById]);
+
   const resourceCalcComplexityScore = useMemo(
     () => tasksData.length * Math.max(1, assignments.length),
     [assignments.length, tasksData.length]
@@ -9835,10 +9800,9 @@ function ProjectApp() {
   );
 
   const getTaskActualHours = useCallback((taskId: string, list: TaskAssignment[] = assignments) => {
-    const total = list
+    return workArithmetic.sumWorkHours(list
       .filter(assignment => assignment.taskId === taskId)
-      .reduce((sum, assignment) => sum + getAssignmentActualHours(assignment), 0);
-    return roundHoursValue(total, 4);
+      .map(getAssignmentActualHours));
   }, [assignments, getAssignmentActualHours]);
 
   const getTaskWorkHours = useCallback((task: Task) => {
@@ -10182,6 +10146,15 @@ function ProjectApp() {
 
   const taskViewFilteredTasks = useMemo(() => {
     if (!shouldBuildProjectTimeline) return [];
+    if (planningDataTaskIds.size) {
+      const selected = tasks.filter(task => planningDataTaskIds.has(task.id));
+      const found = new Set(selected.map(task => task.id));
+      for (const id of planningDataTaskIds) {
+        const task = rawTaskById.get(id);
+        if (!found.has(id) && task) selected.push(task);
+      }
+      return selected.map(task => ({ ...task, isCollapsed: false }));
+    }
     return filterTasksForGantt(tasks, assignmentsByTaskIdMap, {
       selectedGroupIds: taskViewSelectedGroupIdsForFilter,
       selectedResourceIds: taskViewSelectedResourceIdsForFilter,
@@ -10190,6 +10163,8 @@ function ProjectApp() {
     });
   }, [
     assignmentsByTaskIdMap,
+    planningDataTaskIds,
+    rawTaskById,
     taskViewIncludeUnassignedForFilter,
     taskViewSelectedGroupIdsForFilter,
     taskViewSelectedResourceIdsForFilter,
@@ -10310,6 +10285,7 @@ function ProjectApp() {
   }, [taskViewFilteredTasks]);
 
   const ganttRenderableGroups = useMemo(() => {
+    if (planningDataTaskIds.size) return groups.filter(group => taskViewFilteredTasks.some(task => task.groupId === group.id)).map(group => ({ ...group, isCollapsed: false }));
     return buildRenderableGanttGroups({
       groups,
       tasks,
@@ -10317,7 +10293,7 @@ function ProjectApp() {
       selectedGroupIds: ganttGroupFilterIds,
       implicitAll: ganttGroupFilterImplicitAll,
     });
-  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
+  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds, planningDataTaskIds, taskViewFilteredTasks]);
 
   const ganttGroupedRowModel = useMemo(
     () => buildGroupedGanttRowModel({
@@ -11118,7 +11094,7 @@ function ProjectApp() {
     if (!task) return;
     const segments = getTaskSegments(task);
     const targetSegment = segments[segmentIndex];
-    if (!targetSegment) return;
+    if (!targetSegment || targetSegment.status === "done" || task.status === "done") return;
 
     if (updates.startDate) {
       const moveResult = buildSegmentsAfterMove(task, segments, segmentIndex, updates.startDate, true);
@@ -11171,14 +11147,14 @@ function ProjectApp() {
 
   const removeTaskSegment = (taskId: string, segmentIndex: number) => {
     const task = tasksData.find(item => item.id === taskId);
-    if (!task) return;
+    if (!task || task.status === "done" || getTaskSegments(task)[segmentIndex]?.status === "done") return;
     const nextSegments = removeTaskSegmentModel(getTaskSegments(task), segmentIndex);
     updateTaskSegments(taskId, nextSegments, { metricMode: "redistribute" });
   };
 
   const updateTaskSegmentDuration = (taskId: string, segmentIndex: number, duration: number) => {
     const task = tasksData.find(item => item.id === taskId);
-    if (!task) return;
+    if (!task || task.status === "done" || getTaskSegments(task)[segmentIndex]?.status === "done") return;
     const nextSegments = buildSegmentsAfterDurationChangeModel({
       manualWorkingDates: task.manualWorkingDates ?? [],
       segments: getTaskSegments(task),
@@ -11235,8 +11211,13 @@ function ProjectApp() {
   ) => {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
-        if (task.id !== taskId) return task;
-        const next = { ...task, ...changes };
+        if (task.id !== taskId || task.status === "done") return task;
+        const moved = changes.startDate ? moveTaskSchedule(task, changes.startDate, { actualHours: getTaskActualHours(task.id),
+          norm: workNorms.find(norm => norm.taskTypeId === task.taskTypeId) }) : task;
+        if (changes.startDate && moved === task && changes.startDate.getTime() !== task.startDate.getTime()) return task;
+        const next = { ...moved, ...changes,
+          ...(changes.startDate ? planningAnchor(task, changes.startDate, "task_move") : {}),
+        };
         if (changes.breakDates) {
           next.breakDates = normalizeBreakDates(changes.breakDates);
         }
@@ -11246,7 +11227,7 @@ function ProjectApp() {
         return syncTaskToCanonicalSchedule(next).task;
       })
     );
-  }, [setTasksData]);
+  }, [setTasksData, getTaskActualHours, workNorms]);
 
   const updateTaskSegments = useCallback((
     taskId: string,
@@ -11267,7 +11248,7 @@ function ProjectApp() {
           task.manualWorkingDates
         );
         const nextStartConstraint = deriveSegmentEditStartConstraint(task, schedule.startDate);
-        let nextProgress = calculateTaskProgressFromSegments(schedule.segments);
+        const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
         const nextTaskDraft: Task = {
           ...task,
           segments: schedule.segments,
@@ -11281,23 +11262,13 @@ function ProjectApp() {
           ? nextTaskLoadModel.totalUnits
           : normalizeSegmentMetricInput(task.workUnits);
 
-        // Hours priority: if task has actual hours, compute progress from hours
-        const planHrs = getTaskWorkHours({
-          ...nextTaskDraft,
-          work: nextWork,
-          workUnits: nextWorkUnits,
-        });
-        const actualHrs = planHrs > 0 ? getTaskActualHours(task.id) : 0;
-        if (actualHrs > 0 && planHrs > 0) {
-          nextProgress = normalizeProgressValue((actualHrs / planHrs) * 100);
-        }
-
         return {
           ...task,
           startDate: schedule.startDate,
           duration: schedule.duration,
           breakDates: schedule.breakDates,
           manualWorkingDates: schedule.manualWorkingDates,
+          constraintMetadata: nextStartConstraint.constraintMetadata,
           constraintType: nextStartConstraint.constraintType,
           constraintDate: nextStartConstraint.constraintDate,
           segments: schedule.segments,
@@ -11309,9 +11280,7 @@ function ProjectApp() {
       })
     );
   }, [
-    getTaskActualHours,
     getTaskLoadModel,
-    getTaskWorkHours,
     getWorkNormForTaskType,
     setTasksData,
     syncSegmentMetricsWithTask,
@@ -11328,14 +11297,6 @@ function ProjectApp() {
     }
     updateTaskTiming(taskId, changes);
   }, [updateTaskSegments, updateTaskTiming]);
-
-  const updateTaskSegmentsByProgress = (taskId: string, progress: number) => {
-    const task = tasksData.find((item) => item.id === taskId);
-    if (!task) return;
-    const segments = getTaskSegments(task);
-    const nextSegments = distributeSegmentStatusesByProgress(segments, progress);
-    updateTaskSegments(taskId, nextSegments);
-  };
 
   const getDragPreview = useCallback((
     task: Task,
@@ -11445,8 +11406,8 @@ function ProjectApp() {
 
   const shiftTasksByDelta = useCallback((taskIds: Set<string>, deltaDays: number) => {
     if (deltaDays === 0 || taskIds.size === 0) return;
-    setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, taskIds, deltaDays));
-  }, [setTasksData]);
+    setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, taskIds, deltaDays, { assignments, workNorms }));
+  }, [setTasksData, assignments, workNorms]);
 
   const pinTasksToCurrentStartDates = useCallback((taskIds: Set<string>) => {
     if (taskIds.size === 0) return;
@@ -11478,9 +11439,9 @@ function ProjectApp() {
       return false;
     }
 
-    setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, epicLeafTaskIds, deltaDays, { pinStart: true }));
+    setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, epicLeafTaskIds, deltaDays, { pinStart: true, assignments, workNorms }));
     return true;
-  }, [getCalendarDayDiff, setTasksData, tasks, tasksData]);
+  }, [getCalendarDayDiff, setTasksData, tasks, tasksData, assignments, workNorms]);
 
   const applyTaskTimingChange = useCallback((
     taskId: string,
@@ -11584,9 +11545,9 @@ function ProjectApp() {
       const epicLeafTaskIds = new Set(chainMovePrompt.epicLeafTaskIds ?? []);
       const successorTaskIds = new Set(chainMovePrompt.successorTaskIds ?? []);
       setTasksData(prevTasks => {
-        let shiftedTasks = shiftTasksByCalendarDays(prevTasks, epicLeafTaskIds, deltaDays, { pinStart: true });
+        let shiftedTasks = shiftTasksByCalendarDays(prevTasks, epicLeafTaskIds, deltaDays, { pinStart: true, assignments, workNorms });
         if (applyChain && successorTaskIds.size > 0) {
-          shiftedTasks = shiftTasksByCalendarDays(shiftedTasks, successorTaskIds, deltaDays);
+          shiftedTasks = shiftTasksByCalendarDays(shiftedTasks, successorTaskIds, deltaDays, { assignments, workNorms });
         }
         return applyChain
           ? shiftedTasks
@@ -11606,6 +11567,8 @@ function ProjectApp() {
     }
     setChainMovePrompt(null);
   }, [
+    assignments,
+    workNorms,
     applyPendingTaskTimingChange,
     chainMovePrompt,
     getSuccessorIds,
@@ -11624,7 +11587,7 @@ function ProjectApp() {
         const nextWorkUnits = norm
           ? resolveDefaultTaskWorkUnitsModel(taskType, norm)
           : undefined;
-        const nextWork = norm
+        const nextWork = task.workPlan?.source === "manual" ? task.work : norm
           ? getTaskNormDerivedHours(taskTypeId, nextWorkUnits, task.work)
           : getTaskWorkHours(task);
         const shouldAutoAssign =
@@ -11634,6 +11597,7 @@ function ProjectApp() {
         const nextTask: Task = {
           ...task,
           taskTypeId,
+          workPlan: task.workPlan?.source === "manual" ? task.workPlan : norm ? snapshotTaskNorm(norm) : null,
           workUnits: nextWorkUnits,
           work: nextWork,
           assignedResources: shouldAutoAssign ? [defaultResource.id] : task.assignedResources,
@@ -11656,31 +11620,16 @@ function ProjectApp() {
   };
 
   const updateTaskWorkUnits = (taskId: string, value: number) => {
-    const units = Math.max(0.1, roundTo(value, 1));
+    if (!Number.isFinite(value) || value < 0) return;
+    const units = value;
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
           ? (() => {
               const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
-              const nextWork = norm
-                ? getTaskNormDerivedHours(task.taskTypeId ?? null, units, task.work)
-                : task.work;
-              return applyTaskMetricTotals(
-                task,
-                norm ? { workUnits: units, work: nextWork } : { workUnits: units }
-              );
+              const next = { ...task, workUnits: units };
+              return norm && task.workPlan?.source !== "manual" ? setNormTaskPlan(next, norm) : next;
             })()
-          : task
-      )
-    );
-  };
-
-  const updateTaskWorkHours = (taskId: string, value: number) => {
-    const hours = Math.max(0, roundWorkHoursToMinute(value));
-    setTasksData(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId
-          ? applyTaskMetricTotals(task, { work: hours })
           : task
       )
     );
@@ -11692,10 +11641,14 @@ function ProjectApp() {
     return !task.isParent && workHours > 0 && hasAssignments;
   }, [getTaskAssignments, getTaskWorkHours]);
 
+  const updateTaskWorkHours = (taskId: string, value: number) => {
+    setTasksData(previous => previous.map(task => task.id === taskId ? setManualTaskPlan(task, value) : task));
+  };
+
   const updateTaskAutoDuration = useCallback((taskId: string, targetDuration: number) => {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
-        if (task.id !== taskId) return task;
+        if (task.id !== taskId || task.status === "done" || task.segments?.some(segment => segment.status === "done")) return task;
         const applySingleSegment = (next: Task) => {
           if (task.segments && task.segments.length === 1) {
             return {
@@ -11716,7 +11669,7 @@ function ProjectApp() {
           return applySingleSegment({ ...task, duration: targetDuration });
         }
         const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
-        if (norm) {
+        if (norm && task.workPlan?.source !== "manual") {
           const unitsPerDay = (dailyCapacity * 60) / norm.minutesPerUnit;
           const minUnits = Math.max(1, Math.floor((targetDuration - 1) * unitsPerDay) + 1);
           const maxUnits = Math.max(1, Math.floor(targetDuration * unitsPerDay));
@@ -11725,20 +11678,15 @@ function ProjectApp() {
             maxUnits >= minUnits
               ? Math.min(Math.max(currentUnits, minUnits), maxUnits)
               : maxUnits;
-          return applySingleSegment({ ...task, workUnits: units, duration: targetDuration });
+          return applySingleSegment(setNormTaskPlan({ ...task, workUnits: units, duration: targetDuration }, norm));
         }
-        const epsilon = 0.01;
-        const targetHours = Math.max(0.1, targetDuration * dailyCapacity - epsilon);
-        const hours = Math.round(targetHours * 10) / 10;
-        return applyTaskMetricTotals(applySingleSegment({ ...task, work: hours, duration: targetDuration }), {
-          work: hours,
-        });
+        return applySingleSegment(setManualTaskPlan({ ...task, duration: targetDuration }, targetDuration * dailyCapacity));
       })
     );
-  }, [applyTaskMetricTotals, getTaskDailyCapacityHours, getWorkNormForTaskType, setTasksData]);
+  }, [getTaskDailyCapacityHours, getWorkNormForTaskType, setTasksData]);
 
   const adjustTaskDurationByDelta = (task: Task, delta: number, isAutoDuration: boolean) => {
-    if (delta === 0) return;
+    if (delta === 0 || task.status === "done" || task.segments?.some(segment => segment.status === "done")) return;
     const nextDuration = Math.max(1, task.duration + delta);
     if (!isAutoDuration) {
       applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
@@ -11750,7 +11698,7 @@ function ProjectApp() {
       return;
     }
     const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
-    if (norm) {
+    if (norm && task.workPlan?.source !== "manual") {
       const unitsPerHour = 60 / norm.minutesPerUnit;
       const minUnits = Math.max(1, Math.floor((nextDuration - 1) * dailyCapacity * unitsPerHour) + 1);
       const maxUnits = Math.max(1, Math.floor(nextDuration * dailyCapacity * unitsPerHour));
@@ -11763,13 +11711,7 @@ function ProjectApp() {
       }
       updateTaskWorkUnits(task.id, units);
     } else {
-      const epsilon = 0.01;
-      const targetHours =
-        delta < 0
-          ? Math.max(0.1, nextDuration * dailyCapacity - epsilon)
-          : nextDuration * dailyCapacity;
-      const hours = Math.round(targetHours * 10) / 10;
-      updateTaskWorkHours(task.id, hours);
+      updateTaskWorkHours(task.id, nextDuration * dailyCapacity);
     }
     applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
   };
@@ -11862,7 +11804,7 @@ function ProjectApp() {
   };
 
   const updateAssignmentActualHours = (taskId: string, resourceId: string, value: number, dateKey?: string) => {
-    const actualHours = Math.max(0, roundWorkHoursToMinute(value));
+    const actualHours = Math.max(0, value);
     const task = tasksData.find(item => item.id === taskId);
     const assignment = assignments.find(item => item.taskId === taskId && item.resourceId === resourceId);
     if (!task || !assignment) return;
@@ -11888,12 +11830,6 @@ function ProjectApp() {
         assignment.taskId === taskId && assignment.resourceId === resourceId
           ? { ...assignment, actualHours: derivedActualHours, actualDaily }
           : assignment
-      );
-      setTasksData(prevTasks =>
-        prevTasks.map(task => {
-          if (task.id !== taskId) return task;
-          return applyAutoProgressFromActual(task, nextAssignments);
-        })
       );
       return nextAssignments;
     });
@@ -11983,6 +11919,7 @@ function ProjectApp() {
       sourceTask,
       tasks: tasksData,
       assignments,
+      workNorms,
       resourceIds: validResourceIds,
       createTaskId: (resourceId, index) => `task-duplicate-${baseId}-${index}-${resourceId}`,
     });
@@ -12254,6 +12191,7 @@ function ProjectApp() {
         assignments,
         resources,
         projectStartDate,
+        workNorms,
         createId: (kind) => {
           const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
           return `${kind}-${randomId}`;
@@ -12487,7 +12425,7 @@ function ProjectApp() {
     if (!draft) return;
     const parsed = parseWorkHoursInput(draft.load);
     if (parsed === null) return;
-    const maxUnits = Math.max(0, roundWorkHoursToMinute(parsed));
+    const maxUnits = Math.max(0, parsed);
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
     if (isCrewEntryBackdatedForNew(resourceId, "load", effectiveDate)) {
       setCrewHistoryConfirm({
@@ -13516,7 +13454,9 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
-          ? { ...task, constraintType, constraintDate }
+          ? { ...task, constraintType, constraintDate, constraintMetadata: ["ASAP", "ALAP"].includes(constraintType) ? null : task.constraintMetadata?.kind === "external" ? task.constraintMetadata : {
+            version: 1 as const, kind: "external" as const, origin: "constraint_editor", reason: "Явно заданное ограничение в карточке задачи",
+          } }
           : task
       )
     );
@@ -13593,42 +13533,6 @@ function ProjectApp() {
     return Math.max(0, Math.min(100, rounded));
   };
 
-  const applyAutoProgressFromActual = (task: Task, list: TaskAssignment[]) => {
-    if (task.isParent) return task;
-    if (task.status === "done") return task;
-    const planHours = getTaskWorkHours(task);
-    if (planHours <= 0) return task;
-    const actualHours = getTaskActualHours(task.id, list);
-    const rawProgress = (actualHours / planHours) * 100;
-    // Cap at 95% — only user can mark done (via checkbox or toggle)
-    const progress = rawProgress >= 97.5 ? 95 : normalizeProgressValue(rawProgress);
-    const newStatus: Task["status"] = progress === 0 ? "todo" : "in-progress";
-
-    const nextTask: Task = {
-      ...task,
-      progress,
-      status: newStatus,
-      work: task.work,
-    };
-    if (task.segments && task.segments.length > 0) {
-      const normalizedSegments = normalizeTaskSegments(task.id, task.segments);
-      const segmentsByProgress = distributeSegmentStatusesByProgress(normalizedSegments, progress);
-      const schedule = buildTaskScheduleFromSegments(segmentsByProgress, task.manualWorkingDates);
-      // Keep hours-based progress instead of recalculating from segments
-      return {
-        ...nextTask,
-        startDate: schedule.startDate,
-        duration: schedule.duration,
-        breakDates: schedule.breakDates,
-        manualWorkingDates: schedule.manualWorkingDates,
-        segments: schedule.segments,
-        progress,
-        status: deriveTaskStatusFromProgress(progress),
-      };
-    }
-    return nextTask;
-  };
-
   const roundProgressUpToStep = (progress: number, step: number) => {
     if (!Number.isFinite(progress)) return 0;
     const rounded = Math.ceil(progress / step) * step;
@@ -13652,34 +13556,15 @@ function ProjectApp() {
     const task = tasksData.find(item => item.id === taskId);
     if (!task) return;
 
-    const segments = getTaskSegments(task);
-
-    // Hours priority: bypass segment quantization when actual hours exist
-    const planHrs = getTaskWorkHours(task);
-    const actualHrs = planHrs > 0 ? getTaskActualHours(task.id) : 0;
-    const hasActualHours = actualHrs > 0 && planHrs > 0;
-
-    if (segments.length > 0 && !hasActualHours) {
-      // No actual hours — old behavior via segments
-      updateTaskSegmentsByProgress(taskId, validProgress);
-      return;
-    }
-
-    // Has actual hours OR no segments — direct progress update
     setTasksData(prevTasks =>
       prevTasks.map(t => {
         if (t.id !== taskId) return t;
 
         const newStatus = deriveTaskStatusFromProgress(validProgress);
-        const norm = getWorkNormForTaskType(t.taskTypeId);
-        const lockedWork =
-          newStatus === "done" ? calculateWorkHoursFromNorm(t, norm ?? null) : (t.work ?? 0);
-
         const updatedTask: Task = {
           ...t,
           progress: validProgress,
           status: newStatus,
-          work: newStatus === "done" && lockedWork > 0 ? lockedWork : t.work,
         };
 
         // Sync segment visuals if segments exist
@@ -13703,13 +13588,8 @@ function ProjectApp() {
 
   const toggleTaskStatus = (task: Task) => {
     if (task.isParent) return;
-    const actualHours = getTaskActualHours(task.id);
     if (task.status === "done") {
-      const plannedHours = getTaskWorkHours(task);
-      const computedProgress =
-        plannedHours > 0 ? normalizeProgressValue((actualHours / plannedHours) * 100) : 0;
-      const safeProgress = computedProgress >= 100 ? 95 : computedProgress;
-      updateProgress(task.id, safeProgress);
+      updateProgress(task.id, 0);
       setTasksData(prevTasks =>
         prevTasks.map(item =>
           item.id === task.id
@@ -13727,11 +13607,8 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(item => {
         if (item.id !== task.id) return item;
-        const norm = getWorkNormForTaskType(item.taskTypeId);
-        const lockedWork = calculateWorkHoursFromNorm(item, norm ?? null);
         return {
           ...item,
-          work: lockedWork > 0 ? lockedWork : item.work,
           actualFinish: new Date(),
         };
       })
@@ -14941,6 +14818,13 @@ function ProjectApp() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         closeTaskPopup();
+        if (planningDataTarget) window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="planning-data-return"]')?.focus());
+      }
+      if (event.key === "Tab" && planningDataTarget && taskPopupRef.current?.contains(document.activeElement)) {
+        const controls = Array.from(taskPopupRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')).filter(item => item.getClientRects().length > 0);
+        const first = controls[0]; const last = controls.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -14949,7 +14833,7 @@ function ProjectApp() {
       document.removeEventListener("mousedown", handleClickOutside);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [taskPopupOpenId]);
+  }, [taskPopupOpenId, planningDataTarget]);
 
   const getPointerDayIndexRef = useRef<(clientX: number, timelineLeft: number) => number>(() => 0);
   const getDateFromDayIndexRef = useRef<(dayIndex: number) => Date>(() => new Date(projectStartDate));
@@ -16238,7 +16122,7 @@ function ProjectApp() {
   };
 
   const formatWorkHoursInputValue = useCallback((hours: number | null | undefined) => {
-    return hours === null || hours === undefined || !Number.isFinite(hours) ? "" : formatWorkHours(hours);
+    return formatWorkHoursInput(hours);
   }, []);
 
   const roundScenarioNumber = (value: number) => roundHoursValue(value, 1);
@@ -19096,6 +18980,7 @@ function ProjectApp() {
         })
       : getTaskWorkingDates(task);
     const taskSegments = getTaskRenderSegments(task, activeSegments, manualWorkingDatesForRender);
+    const segmentActuals = taskPopupOpenId === task.id ? attributeSegmentActuals(baseSegments, taskAssignments, task.manualWorkingDates) : null;
     const taskRangeLabel =
       taskWorkingDates.length > 0
         ? `${formatShortDate(taskWorkingDates[0])}–${formatShortDate(taskWorkingDates[taskWorkingDates.length - 1])}`
@@ -19426,6 +19311,9 @@ function ProjectApp() {
                 >
                 <div
                   ref={taskPopupRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`Задача ${task.name}`}
                   data-testid="task-drawer"
                   data-task-id={task.id}
                   onMouseDown={stopMouseDown}
@@ -19551,7 +19439,7 @@ function ProjectApp() {
                           </div>
                         )}
                         <span className="inline-flex items-center h-6 px-1.5 rounded-md bg-surface-muted text-[9px] text-brand-black/60">
-                          {taskWorkHours > 0 ? `${formatHoursValue(taskWorkHours)} ч` : "0:00 ч"}
+                          {formatWorkDuration(taskWorkHours)}
                         </span>
                       </div>
                       <div className="text-[9px] leading-relaxed text-brand-black/45">
@@ -19705,7 +19593,7 @@ function ProjectApp() {
                     </div>
 
                     {/* Segments */}
-                    <div className="space-y-2">
+                    <div data-planning-field="segments" tabIndex={-1} className="space-y-2">
                       <div className="flex items-center justify-between gap-3">
                         <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">
                           Сегменты
@@ -19721,7 +19609,7 @@ function ProjectApp() {
                         </button>
                       </div>
                       <div className="text-[9px] leading-relaxed text-brand-black/45">
-                        Справа в строке сегмента выбирается его статус. Поля ниже: старт это дата начала сегмента, длительность это число рабочих дней, часы это ручной объем часов сегмента, единицы это объем работ сегмента в единицах норматива.
+                        План сегмента задаёт объём работы. Факт показывает затраченное время, остаток — сколько работы ещё предстоит. Завершённые сегменты сохраняют свои даты и план.
                       </div>
                       <div className="space-y-2">
                         {baseSegments.map((segment, index) => (
@@ -19795,6 +19683,7 @@ function ProjectApp() {
                                   min="1"
                                   step="1"
                                   title="Длительность сегмента"
+                                  disabled={segment.status === "done"}
                                   value={segment.duration}
                                   onChange={(event) => {
                                     const parsed = Number.parseInt(event.target.value, 10);
@@ -19804,11 +19693,41 @@ function ProjectApp() {
                                 />
                               </div>
                               <div className="space-y-1">
-                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Часы</div>
-                                <div className="flex h-8 w-full items-center rounded-md border border-brand-gray bg-surface-muted px-2 text-[10px] text-brand-black/70">
-                                  {segment.loadHours !== undefined && segment.loadHours !== null
-                                    ? formatHoursValue(segment.loadHours)
-                                    : "—"}
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">План сегмента</div>
+                                <input aria-label={`План сегмента ${index + 1}`} disabled={segment.status === "done"}
+                                  key={`${segment.id}:plan:${segment.loadHours}`} defaultValue={formatWorkHoursInput(segment.loadHours)}
+                                  className="h-8 w-full rounded-md border border-brand-gray px-2 text-[10px] focus:outline-2 focus:outline-brand-yellow disabled:bg-surface-muted"
+                                  onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                                  onBlur={event => {
+                                    const amount = parseWorkHoursInput(event.currentTarget.value);
+                                    if (amount === null || amount < 0 || amount === segment.loadHours) { event.currentTarget.value = formatWorkHoursInput(segment.loadHours); return; }
+                                    const next = setTaskSegmentPlan(task, baseSegments, index, amount);
+                                    if (next === task) { event.currentTarget.value = formatWorkHoursInput(segment.loadHours); return; }
+                                    setTasksData(previous => previous.map(item => item.id === task.id ? next : item));
+                                  }} />
+                                <span className="text-[10px] text-brand-black/60">{formatWorkHours(segment.loadHours)}</span>
+                              </div>
+                              <div className="space-y-1">
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Осталось по сегменту</div>
+                                <input aria-label={`Осталось по сегменту ${index + 1}`} disabled={segment.status === "done"}
+                                  key={`${segment.id}:remaining:${segment.remainingHours}`} defaultValue={formatWorkHoursInput(segment.remainingHours)}
+                                  placeholder="Ч:ММ или часы"
+                                  className="h-8 w-full rounded-md border border-brand-gray px-2 text-[10px] focus:outline-2 focus:outline-brand-yellow disabled:bg-surface-muted"
+                                  onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                                  onBlur={event => {
+                                    const raw = event.currentTarget.value.trim();
+                                    const value = parseWorkHoursInput(raw);
+                                    if (raw && (value === null || value < 0)) { event.currentTarget.value = formatWorkHoursInput(segment.remainingHours); return; }
+                                    setTasksData(previous => previous.map(item => item.id === task.id
+                                      ? { ...item, remainingHours: null, remainingUnits: null, segments: baseSegments.map((row, position) =>
+                                          position === index ? { ...row, remainingHours: value ?? undefined } : row) } : item));
+                                  }} />
+                                <span className="text-[10px] text-brand-black/60">{formatWorkHours(segmentRemainingHours(segment))}</span>
+                              </div>
+                              <div className="space-y-1">
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Факт сегмента</div>
+                                <div className="flex h-8 items-center rounded-md border border-brand-gray bg-surface-muted px-2 text-[10px]">
+                                  {formatWorkHours(segmentActuals?.hoursBySegment.get(segment.id))}
                                 </div>
                               </div>
                               <div className="space-y-1">
@@ -19902,52 +19821,14 @@ function ProjectApp() {
                       )}
                     </div>
 
-                    {/* Plan / Fact */}
-                    <div className="space-y-1.5">
-                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">План / Факт</div>
+                    <TaskWorkFields task={task} norm={taskNorm ?? null} actualHours={getTaskActualHours(task.id)} unallocatedActualHours={segmentActuals?.unallocatedHours}
+                      onChange={next => setTasksData(previous => previous.map(item => item.id === task.id ? next : item))} />
+                    <div data-planning-field="actual" tabIndex={-1} className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Даты плана и факта</div>
                       <div className="grid grid-cols-[auto_1fr_1fr] gap-x-2 gap-y-1 items-center text-[10px]">
                         <span className="text-brand-black/40" />
                         <span className="text-brand-black/50 font-semibold text-center">План</span>
                         <span className="text-brand-black/50 font-semibold text-center">Факт</span>
-
-                        <span className="text-brand-black/50">Часы</span>
-                        {taskNorm ? (
-                          <div
-                            className="flex h-6 w-full items-center justify-center rounded-md border border-brand-gray bg-surface-muted px-1 text-[10px] text-brand-black/70"
-                            title="Плановые часы рассчитываются по нормативу"
-                          >
-                            {task.work !== undefined && task.work !== null ? formatHoursValue(task.work) : "0:00"}
-                          </div>
-                        ) : (
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            defaultValue={formatWorkHoursInputValue(task.work)}
-                            key={`task-plan-hours-${task.id}-${task.work ?? ""}`}
-                            onBlur={(e) => {
-                              const parsed = parseWorkHoursInput(e.target.value);
-                              if (parsed === null) {
-                                e.target.value = formatWorkHoursInputValue(task.work);
-                                return;
-                              }
-                              updateTaskWorkHours(task.id, parsed);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                (e.target as HTMLInputElement).blur();
-                              }
-                            }}
-                            onMouseDown={stopMouseDown}
-                            className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
-                            title="Плановые часы"
-                          />
-                        )}
-                        <div
-                          className="flex h-6 w-full items-center justify-center rounded-md border border-orange-300 bg-orange-50/50 px-1 text-[10px] text-brand-black"
-                          title="Агрегат actualHours вычисляется из датированных фактов"
-                        >
-                          {formatWorkHoursInputValue(getTaskActualHours(task.id))}
-                        </div>
 
                         <span className="text-brand-black/50">Дата факта</span>
                         <div className="h-6" />
@@ -21139,7 +21020,7 @@ function ProjectApp() {
                       const barActualHrs = barPlanHrs > 0 ? getTaskActualHours(task.id, assignments) : 0;
                       return barPlanHrs > 0 && barActualHrs > 0 ? (
                         <span className="text-[9px] text-brand-black/50 whitespace-nowrap">
-                          {formatHoursValue(barActualHrs)}/{formatHoursValue(barPlanHrs)} ч
+                          {formatHoursValue(barActualHrs)}/{formatWorkDuration(barPlanHrs)}
                         </span>
                       ) : null;
                     })()}
@@ -21853,11 +21734,11 @@ function ProjectApp() {
         <div className="flex min-w-0 items-center justify-end gap-2">
           {showPlanFactSummary && (
             <div className="truncate whitespace-nowrap text-[10px] text-brand-black/60">
-              <span>План {formatHoursValue(planHrs)} ч</span>
-              <span className="mx-1.5">Факт {formatHoursValue(factHrs)} ч</span>
+              <span>План {formatWorkDuration(planHrs)}</span>
+              <span className="mx-1.5">Факт {formatWorkDuration(factHrs)}</span>
               <span className={delta > 0 ? "text-red-600 font-medium" : delta < 0 ? "text-green-600 font-medium" : "text-brand-black/60"}>
                 Δ {delta > 0 ? "+" : ""}
-                {formatHoursValue(delta)} ч
+                {formatWorkDuration(delta)}
               </span>
             </div>
           )}
@@ -22329,6 +22210,11 @@ function ProjectApp() {
   return (
     <div className="flex h-screen flex-col bg-white overflow-hidden" data-testid="project-app-ready">
       <div className="contents bb-design-scope" data-testid="project-app-shell">
+      {planningDataTarget && activeTab !== "planning" && <div className="order-[25] flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs" role="status">
+        <span>{planningDataNavigationError ?? (planningDataTarget.kind === "rate" ? `Уточните ставку на ${planningDataTarget.date}. Если строки нет, задайте новую ставку с этой датой.` : "Исправление данных расчёта · сохранённые фильтры восстановятся после возврата")}</span>
+        <button type="button" data-testid="planning-data-return" onClick={handleReturnToPlanningData} className="min-h-9 rounded border border-brand-gray bg-white px-3 focus-visible:outline-2 focus-visible:outline-brand-black">Вернуться к вопросам</button>
+      </div>}
+      <style>{'[data-planning-highlight="true"] { outline: 3px solid #ffcf00; outline-offset: 3px; }'}</style>
       {/* Top Application Header */}
       <header
         key="project-header"
@@ -23820,56 +23706,143 @@ function ProjectApp() {
       {scenarioOptimizerDialog && (() => {
         const result = scenarioOptimizerDialog.result;
         const receipt = result?.optimizationReceipt ?? null;
+        const scenarioOptimizerHasProjectDrift = Boolean(receipt && (
+          scenarioOptimizerDialog.externalStale ||
+          workspaceSaveStatus !== "saved" ||
+          receipt.projectRevision !== projectRevisionRef.current
+        ));
+        const scenarioOptimizerIsStale = isPlanningOptimizationReceiptStale(
+          receipt,
+          scenarioOptimizerHasProjectDrift,
+        );
         const evaluationsById = new Map(
           (receipt?.checkpoint.evaluations ?? []).map(evaluation => [evaluation.candidateId, evaluation])
         );
+        const toFiniteMetric = (value: number | null | undefined): number | null =>
+          typeof value === "number" && Number.isFinite(value) ? value : null;
+        const toFinishDate = (value: Date | string): string => {
+          const normalized = normalizeProjectDate(value);
+          return normalized ? formatProjectDateInput(normalized) : String(value);
+        };
+        const getFinishDelta = (baseline: string, candidate: string): number | null => {
+          const baselineDate = parseProjectDateKey(baseline);
+          const candidateDate = parseProjectDateKey(candidate);
+          return Number.isNaN(baselineDate.getTime()) || Number.isNaN(candidateDate.getTime())
+            ? null
+            : getProjectCalendarDayDiff(baselineDate, candidateDate);
+        };
+        const getScenarioCardStatus = (valid: boolean): PlanningOptimizationCard["status"] => {
+          if (scenarioOptimizerIsStale) return "stale";
+          if (!valid || receipt?.validity === "invalid") return "invalid";
+          if (
+            receipt?.executionState === "complete" &&
+            receipt.validity === "complete_valid" &&
+            receipt.completeness === "complete"
+          ) {
+            return "ready";
+          }
+          return "partial";
+        };
         const cards: PlanningOptimizationCard[] = result
-          ? [
-              {
+          ? (() => {
+              const baselineFinishDate = toFinishDate(result.before.finishDate);
+              const baselineCost = toFiniteMetric(result.before.totalBudget);
+              return [{
                 id: "baseline",
+                sourceCandidateIds: ["baseline"],
+                roles: ["current"],
                 label: "Текущий план",
-                summary: "Исходный сценарий до изменений оптимизатора.",
-                durationDays: result.before.durationDays,
-                totalBudget: result.before.totalBudget,
-                finishDate: result.before.finishDate instanceof Date
-                  ? result.before.finishDate.toISOString()
-                  : String(result.before.finishDate),
-                changeCount: 0,
-                isCurrent: true,
-                isPareto: receipt?.frontierIds.includes("baseline") ?? true,
+                summary: "Текущий сценарий без нового пересчёта. Используется как основа для всех сравнений.",
+                finishDate: baselineFinishDate,
+                finishDeltaDays: 0,
+                money: {
+                  projectPlannedCost: baselineCost,
+                  projectPlannedCostDelta: baselineCost === null ? null : 0,
+                  remainingScopeCost: null,
+                  periodBudgetLimit: null,
+                },
+                status: "baseline",
+                details: {
+                  durationDays: toFiniteMetric(result.before.durationDays),
+                  hardErrorCount: 0,
+                  wipValues: [],
+                  changeCount: 0,
+                },
                 risk: evaluationsById.get("baseline")?.risk ?? [],
                 contribution: evaluationsById.get("baseline")?.contribution ?? [],
               },
-              ...result.frontier.candidates.map(candidate => ({
-                id: candidate.id,
-                label: candidate.label,
-                summary: candidate.summary,
-                durationDays: candidate.row.durationDays,
-                totalBudget: candidate.row.totalBudget,
-                finishDate: candidate.row.finishDate instanceof Date
-                  ? candidate.row.finishDate.toISOString()
-                  : String(candidate.row.finishDate),
-                changeCount: candidate.changes.length,
-                isCurrent: false,
-                isPareto: candidate.isParetoOptimal,
-                risk: evaluationsById.get(candidate.id)?.risk ?? [],
-                contribution: evaluationsById.get(candidate.id)?.contribution ?? [],
-              })),
-            ]
+              ...result.frontier.alternatives.map((candidate): PlanningOptimizationCard => {
+                const evaluation = evaluationsById.get(candidate.id);
+                const candidateCost = toFiniteMetric(candidate.row.totalBudget);
+                const candidateFinishDate = toFinishDate(candidate.row.finishDate);
+                const hardBlockerValue = evaluation?.risk.find(
+                  (item) => item.code === "hard_blockers",
+                )?.value;
+                return {
+                  id: candidate.id,
+                  sourceCandidateIds: [candidate.id],
+                  roles: [],
+                  label: candidate.label,
+                  summary: candidate.summary,
+                  finishDate: candidateFinishDate,
+                  finishDeltaDays: getFinishDelta(baselineFinishDate, candidateFinishDate),
+                  money: {
+                    projectPlannedCost: candidateCost,
+                    projectPlannedCostDelta: baselineCost === null || candidateCost === null
+                      ? null
+                      : roundProjectPlanMoney(candidateCost - baselineCost),
+                    remainingScopeCost: null,
+                    periodBudgetLimit: null,
+                  },
+                  status: getScenarioCardStatus(evaluation?.valid ?? true),
+                  details: {
+                    durationDays: toFiniteMetric(candidate.row.durationDays),
+                    hardErrorCount: typeof hardBlockerValue === "number"
+                      ? hardBlockerValue
+                      : evaluation?.valid
+                        ? 0
+                        : null,
+                    wipValues: [],
+                    changeCount: candidate.changes.length,
+                  },
+                  risk: evaluation?.risk ?? [],
+                  contribution: evaluation?.contribution ?? [],
+                };
+              })];
+            })()
           : [{
               id: "baseline",
+              sourceCandidateIds: ["baseline"],
+              roles: ["current"],
               label: "Текущий план",
               summary: "Исходный сценарий. Метрики появятся после запуска расчёта.",
-              durationDays: comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.durationDays ?? 0,
-              totalBudget: comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.totalBudget ?? 0,
-              finishDate: String(comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.finishDate ?? ""),
-              changeCount: 0,
-              isCurrent: true,
-              isPareto: true,
+              finishDate: comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.finishDate
+                ? toFinishDate(comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)!.finishDate)
+                : null,
+              finishDeltaDays: null,
+              money: {
+                projectPlannedCost: toFiniteMetric(
+                  comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.totalBudget,
+                ),
+                projectPlannedCostDelta: null,
+                remainingScopeCost: null,
+                periodBudgetLimit: null,
+              },
+              status: "baseline",
+              details: {
+                durationDays: toFiniteMetric(
+                  comparisonRows.find(row => row.scenarioId === scenarioOptimizerDialog.scenarioId)?.durationDays,
+                ),
+                hardErrorCount: null,
+                wipValues: [],
+                changeCount: 0,
+              },
               risk: [],
               contribution: [],
             }];
-        const selectedCardId = scenarioOptimizerDialog.selectedCandidateId ?? "baseline";
+        const selectedCardId = scenarioOptimizerDialog.selectedCandidateId ??
+          receipt?.selectedByMode?.[scenarioOptimizerDialog.mode] ??
+          "baseline";
         const selectedEvaluation = evaluationsById.get(selectedCardId) ?? null;
         const diagnostics = selectedEvaluation?.diagnostics ??
           [...evaluationsById.values()].flatMap(evaluation => evaluation.diagnostics);
@@ -23896,14 +23869,18 @@ function ProjectApp() {
             diagnostics={diagnostics}
             receipt={receipt}
             loading={scenarioOptimizerLoading}
+            stale={scenarioOptimizerIsStale}
             error={scenarioOptimizerDialog.error}
             completedBlocks={scenarioOptimizerProgress.completed}
             totalBlocks={scenarioOptimizerProgress.total}
             autoContinue={scenarioOptimizerAutoContinue}
             draftSaved={scenarioOptimizerDraftSaved}
+            externalApplyBlockedReason={scenarioOptimizerIsStale
+              ? "Проект изменился после расчёта. Пересчитайте варианты перед применением."
+              : null}
             onClose={closeScenarioOptimizerDialog}
             onModeChange={selectScenarioOptimizerMode}
-            onSelectCard={id => setScenarioOptimizerDialog(prev => prev ? { ...prev, selectedCandidateId: id === "baseline" ? null : id } : prev)}
+            onSelectCard={id => setScenarioOptimizerDialog(prev => prev ? { ...prev, selectedCandidateId: id } : prev)}
             onStart={runScenarioOptimizer}
             onContinue={runScenarioOptimizer}
             onAutoContinueChange={setScenarioOptimizerAutoContinue}
@@ -26030,7 +26007,7 @@ function ProjectApp() {
                   const norm = getWorkNormForTaskType(taskType.id);
 
                   return (
-                    <div key={taskType.id} className="border border-brand-gray rounded p-2 mb-2">
+                    <div key={taskType.id} data-planning-norm={taskType.id} className="border border-brand-gray rounded p-2 mb-2">
                       <div className="flex items-center gap-2">
                         <ResponsiveInput
                           type="text"
@@ -27274,7 +27251,7 @@ function ProjectApp() {
                                                           return;
                                                         }
                                                         requestCrewEntryUpdate("load", resource.id, entry.id, {
-                                                          maxUnits: Math.max(0, roundWorkHoursToMinute(parsed)),
+                                                          maxUnits: Math.max(0, parsed),
                                                         });
                                                       }}
                                                       onKeyDown={(e) => {
@@ -27358,7 +27335,7 @@ function ProjectApp() {
                                                 entry.effectiveDate
                                               );
                                               return (
-                                                <tr key={entry.id}>
+                                                <tr key={entry.id} data-planning-rate={entry.id}>
                                                   <td className="px-2 py-1">
                                                     <InlineDatePicker
                                                       value={entry.effectiveDate}
@@ -27379,6 +27356,8 @@ function ProjectApp() {
                                                     <ResponsiveInput
                                                       type="text"
                                                       inputMode="decimal"
+                                                      data-planning-rate-value="true"
+                                                      aria-label="Ставка за час"
                                                       value={formatDecimalInput(entry.hourlyRate ?? null, 2)}
                                                       onChange={(e) => {
                                                         const parsed = parseLocaleNumber(e.target.value);
@@ -27583,11 +27562,12 @@ function ProjectApp() {
               ))}
             </div>
 
-            <div className="flex items-center justify-between gap-4">
+            <div data-planning-service-context tabIndex={-1} className="flex items-center justify-between gap-4">
               <h3 className="text-sm font-semibold text-brand-black">Сервисы</h3>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  data-planning-service-add="plan"
                   onClick={() => addServiceExpense("plan")}
                   className="px-3 py-1.5 text-[10px] rounded-md border border-brand-black/60 text-brand-black hover:bg-brand-black/10"
                 >
@@ -27648,7 +27628,7 @@ function ProjectApp() {
                     </thead>
                     <tbody>
                       {serviceExpensesByKind.plan.map(expense => (
-                        <tr key={expense.id} className="border-b border-brand-gray/60">
+                        <tr key={expense.id} data-planning-service={expense.id} tabIndex={-1} className="border-b border-brand-gray/60">
                           <td className="px-3 py-2">
                             <ResponsiveInput
                               type="text"
@@ -27729,7 +27709,7 @@ function ProjectApp() {
                     </thead>
                     <tbody>
                       {serviceExpensesByKind.actual.map(expense => (
-                        <tr key={expense.id} className="border-b border-brand-gray/60">
+                        <tr key={expense.id} data-planning-service={expense.id} tabIndex={-1} className="border-b border-brand-gray/60">
                           <td className="px-3 py-2">
                             <ResponsiveInput
                               type="text"
@@ -28521,7 +28501,7 @@ function ProjectApp() {
           <PeriodPlanningPanel
             key={projectId ?? "period-planning-without-project"}
             projectId={projectId}
-            snapshot={currentSnapshotForAnalytics}
+            snapshot={currentSnapshotForPlanning}
             reportingPeriods={canonicalReportingPeriods}
             onSnapshotApplied={applySnapshot}
             disabled={isProjectArchived}
@@ -28529,6 +28509,7 @@ function ProjectApp() {
             workspaceSaveStatus={workspaceSaveStatus}
             calculationStatus={projectCalculationState.status}
             onGanttComparisonReady={handlePeriodPlanningGanttComparisonReady}
+            onOpenDataIssue={handleOpenPlanningDataIssue}
             onOpenGanttComparison={handleOpenPeriodPlanningGanttComparison}
             suspended={activeTab !== "planning"}
             onComparisonSessionChange={handlePeriodPlanningComparisonSessionChange}
@@ -31228,7 +31209,7 @@ function ProjectApp() {
                                     e.target.value = formatWorkHoursInputValue(effectiveAssigneeLoadHours);
                                     return;
                                   }
-                                  const nextLoad = Math.max(0, roundWorkHoursToMinute(parsed));
+                                  const nextLoad = Math.max(0, parsed);
                                   // Обновляем загрузку в каталоге (единый источник данных)
                                   upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
                                 }}
@@ -31308,7 +31289,7 @@ function ProjectApp() {
                                   }
                                   const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
                                   updateScenarioLine(line.id, {
-                                    customHoursPerUnit: Math.max(0, roundWorkHoursToMinute(parsed)),
+                                    customHoursPerUnit: Math.max(0, parsed),
                                     units: nextUnits,
                                   });
                                 }}
@@ -31687,7 +31668,7 @@ function ProjectApp() {
                                                   e.target.value = formatWorkHoursInputValue(effectiveAssigneeLoadHours);
                                                   return;
                                                 }
-                                                const nextLoad = Math.max(0, roundWorkHoursToMinute(parsed));
+                                                const nextLoad = Math.max(0, parsed);
                                                 // Обновляем загрузку в каталоге (единый источник данных)
                                                 upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
                                               }}
@@ -31767,7 +31748,7 @@ function ProjectApp() {
                                                 }
                                                 const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
                                                 updateScenarioLine(line.id, {
-                                                  customHoursPerUnit: Math.max(0, roundWorkHoursToMinute(parsed)),
+                                                  customHoursPerUnit: Math.max(0, parsed),
                                                   units: nextUnits,
                                                 });
                                               }}
@@ -33260,7 +33241,7 @@ function ProjectApp() {
                         (candidate) => candidate.groupId === group.id
                       );
                       const allRows = groupRowModel?.rows ?? [];
-                      const virtualGroup = ganttGroupedVirtualGroups.get(group.id);
+                      const virtualGroup = planningDataTaskIds.size ? { rows: allRows, startIndex: 0, endIndex: allRows.length, topSpacerHeight: 0, bottomSpacerHeight: 0 } : ganttGroupedVirtualGroups.get(group.id);
                       const rows = virtualGroup?.rows ?? [];
                       
                       return (

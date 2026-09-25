@@ -251,7 +251,8 @@ describe("period plan versions API", () => {
     assert.equal(dayPlan.status, 201);
     assert.equal(dayPlan.body.item.label, "Daily План 03.03.26");
     assert.match(dayPlan.body.item.markdown, /# Daily План 03\.03\.26/);
-    assert.equal(dayPlan.body.item.payload.summary.plannedHours, 4);
+    assert.equal(dayPlan.body.item.payload.summary.plannedHours, 9);
+    assert.match(dayPlan.body.item.markdown, /Shifted task profile/);
     assert.equal(dayPlan.body.item.payload.range.startDate, "2026-03-03T12:00:00.000Z");
     assert.equal(dayPlan.body.item.payload.range.endDate, "2026-03-03T12:00:00.000Z");
 
@@ -262,8 +263,8 @@ describe("period plan versions API", () => {
     });
     assert.equal(shiftedDayPlan.status, 201);
     assert.equal(shiftedDayPlan.body.item.label, "Daily План 11.03.26");
-    assert.equal(shiftedDayPlan.body.item.payload.summary.plannedHours, 5);
-    assert.match(shiftedDayPlan.body.item.markdown, /Shifted task profile/);
+    assert.equal(shiftedDayPlan.body.item.payload.summary.plannedHours, 0);
+    assert.doesNotMatch(shiftedDayPlan.body.item.markdown, /Shifted task profile/);
 
     const quarterPlan = await fetchJson("/api/period-plans/generate?projectId=qa-period-plans", {
       method: "POST",

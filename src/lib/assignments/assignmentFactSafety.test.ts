@@ -17,10 +17,10 @@ describe("assignment fact safety", () => {
     expect(canRemoveAssignment({ taskId: "t", resourceId: "r", units: 100, actualHours: 0 })).toBe(true);
   });
 
-  it("derives and normalizes dated hours at second precision", () => {
+  it("preserves the recorded precision of dated facts", () => {
     expect(deriveActualHoursFromDaily({ "2026-08-01": 1, "2026-08-02": 0.5 })).toBe(1.5);
     expect(normalizeActualDaily({ "2026-08-01": 1.234567, bad: 3, "2026-08-02": 0 })).toEqual({
-      "2026-08-01": 1.2344444444444445,
+      "2026-08-01": 1.234567,
     });
   });
 

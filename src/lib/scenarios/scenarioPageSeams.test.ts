@@ -416,6 +416,7 @@ describe("scenarioPageSeams", () => {
     expect(result?.schedule.iterationDiagnostics).toMatchObject({
       selectedIteration: 1,
       stopReason: "single_pass",
+      passesLimit: 10,
     });
     expect(result?.schedule.iterationDiagnostics?.iterations).toHaveLength(1);
   });

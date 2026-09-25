@@ -7,9 +7,13 @@ const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const padDatePart = (value) => String(value).padStart(2, "0");
+const dateKeyPartsCache = new Map();
 
 const parseDateKeyParts = (dateKey) => {
-  const match = DATE_KEY_RE.exec(String(dateKey || ""));
+  const key = String(dateKey || "");
+  const cached = dateKeyPartsCache.get(key);
+  if (cached) return cached;
+  const match = DATE_KEY_RE.exec(key);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -20,7 +24,10 @@ const parseDateKeyParts = (dateKey) => {
     || validation.getUTCMonth() !== month - 1
     || validation.getUTCDate() !== day
   ) return null;
-  return { year, month, day };
+  const parts = { year, month, day };
+  if (dateKeyPartsCache.size >= 2048) dateKeyPartsCache.clear();
+  dateKeyPartsCache.set(key, parts);
+  return parts;
 };
 
 const isProjectDateKey = (value) => Boolean(parseDateKeyParts(value));
