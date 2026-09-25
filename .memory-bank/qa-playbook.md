@@ -1,5 +1,7 @@
 # QA Playbook
 
+Configured GanttBB `processCleanup.command` uses [process-cleanup.md](process-cleanup.md): full native readiness before delete, shared process preview/release verification, outside runner/status, exact local-only cleanup and preserved runtime/test SQLite. The legacy cleanup choice is not a bypass. Full app inventory/archive/continuation is not required. Contract and agent evidence: [eval-specs/process-cleanup.md](eval-specs/process-cleanup.md).
+
 ## Agent QA Gate (Mandatory)
 
 This file is the source of truth for QA, smoke, preview, browser oracle, isolated runner, and cleanup evidence. `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/superpowers-routing.md`, and `.memory-bank/codex-operating-playbook.md` may summarize when QA applies, but should not duplicate detailed smoke steps or create a competing QA gate.
@@ -34,6 +36,8 @@ Lint policy:
 - lint errors block the gate.
 
 Performance baseline guard is not part of `qa:agent`; run it only via explicit `npm run qa:perf:critical`.
+
+The shared Vitest functional-completion timeout is 30 seconds: real Git/process integration fixtures must not inherit the short library default. The full conveyor recovery scenario has an explicit 60-second timeout. These bounded completion limits do not replace or relax explicit performance assertions, performance baselines, test coverage, or required QA stages.
 - Critical coverage gate must derive its seed tests from a per-target manifest; when a shared critical seam gains regression coverage through another test file, update that manifest in the same task instead of relying on a stale hardcoded list.
 - Performance baselines may be environment-specific; resolve overrides by runtime profile (`process.platform` + `process.arch`, plus `-gha` on GitHub Actions) instead of forcing one workstation baseline onto every CI runner.
 - Performance guard measurements must be stable: use multi-batch median-of-medians, log actual medians/allowed threshold per target, retry only a small `retryable` breach once inside the explicit perf gate, and upload the JSON artifact from `PERF_ARTIFACT_PATH` in CI.
@@ -271,6 +275,8 @@ When Codex code review is enabled for this repository, treat only the following 
 Do not escalate style-only, naming-only, formatting-only, or comment-only feedback as high-priority. If no high-priority issues are found, prefer a short no-findings review summary.
 
 ## Nightly QA Gate
+
+- Локальный Codex runner: `npm run qa:nightly:local`; точный контракт, pinned provisioning, изоляция, формат evidence и draft существующей автоматизации — `nightly-local-automation.md`. Scheduled запуск требует чистого свежего canonical main; кандидат из `codex/*` проверяется отдельно и не входит в серию ночных PASS. С 2026-09-11 ежедневный запуск выполняет локальная автоматизация; GitHub workflow сохраняет только `workflow_dispatch`. Три своевременных завершённых scheduled запуска PASS → security FAIL → PASS подтверждены и переход разрешён владельцем. Найденная QA-проблема остаётся FAIL и не означает поломку проверки; infrastructure/INCOMPLETE требуют отдельной диагностики. Eval: `eval-specs/nightly-local-automation.md`.
 
 Mandatory order for nightly pipeline:
 

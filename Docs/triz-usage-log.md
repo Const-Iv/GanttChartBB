@@ -2,6 +2,159 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-24 18:35:11 — TRIZ_TRIGGER
+- Task ID: 20260924-173154-c32c
+- Branch: codex/20260924-173154-c32c-doverie-codex-k-novym-worktree
+- Title: Доверие Codex к новым worktree
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["доверие","codex","новым","worktree"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+## 2026-09-11 10:17:56 — TRIZ_APPLIED
+- Task ID: 20260911-101656-b5c0
+- Branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
+- Title: Перевести GitHub QA Nightly в ручной режим
+- Status: applied
+- Reasons: -
+- Summary: Разделены исправность проверки и качество проверяемого кода: настоящий QA FAIL сохраняет отрицательный результат и подтверждает срабатывание проверки. Три своевременных завершенных scheduled запуска проверены; manual dispatch и строгие gates сохранены.
+- Details: {"applied_at":"2026-09-11 10:17:56"}
+
+## 2026-09-11 10:19:52 — TRIZ_TRIGGER
+- Task ID: 20260911-101656-b5c0
+- Branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
+- Title: Перевести GitHub QA Nightly в ручной режим
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["перевести","github","nightly","ручной","режим","workflows","qanightly","evalspecs","nightlylocalautomation","qaplaybook","trizusagelog","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"перевести"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"режим"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"режим"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"режим"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"}]}}
+
+## 2026-09-11 10:10:05 — TRIZ_APPLIED
+- Task ID: 20260911-100508-bffc
+- Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- Title: Исправить буфер Git при продолжении задачи
+- Status: applied
+- Reasons: -
+- Summary: Противоречие: требуется полный ignored inventory для защиты данных, но стандартный буфер обрывает чтение. Применен существующий в snapshot helper ограниченный буфер 64 МиБ; усечение и обход guard исключены. Большой inventory с коллизией и без проверен детерминированно.
+- Details: {"applied_at":"2026-09-11 10:10:05"}
+
+## 2026-09-11 10:12:06 — TRIZ_TRIGGER
+- Task ID: 20260911-100508-bffc
+- Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- Title: Исправить буфер Git при продолжении задачи
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","буфер","продолжении","evalspecs","workspacecycles","codexmemory","trizusagelog","workspacecyclestest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"исправить"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"исправить"}]}}
+
+## 2026-09-11 10:13:14 — TRIZ_APPLIED
+- Task ID: 20260911-100508-bffc
+- Branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- Title: Исправить буфер Git при продолжении задачи
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Полный inventory необходим для защиты ignored данных. Увеличен ограниченный буфер по существующему snapshot helper без усечения; collision guard сохранен и проверен.
+- Details: {"applied_at":"2026-09-11 10:13:14"}
+
+## 2026-09-10 10:46:22 — TRIZ_TRIGGER
+- Task ID: 20260910-094948-1f18
+- Branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- Title: Исправить очистку worktree GanttBB
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","очистку","worktree","ganttbb","finishprofile","qaplaybook","workspacecycles","worktreefinishcore","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreetaskutils","evalspecs","processcleanup","202609100955processcleanup","worktreeprocesscleanup","worktreeprocesscleanuptest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"worktree"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
+## 2026-09-10 10:15:00 — TRIZ_APPLIED
+- Task ID: 20260910-094948-1f18
+- Branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- Title: Исправить очистку worktree GanttBB
+- Status: APPLIED
+- Reasons: historical_recurrence
+- Summary: Внешний runner и receipt остаются вне source; native адаптер сохраняет проверки публикации, процессов, SQLite и runtime. Полная readiness до удаления, без inventory чатов.
+- Details: {"plan":"plans/2026-09-10-0955-process-cleanup.md","principles":["separation in space","preliminary action","intermediary"],"verification":"external disposable preview-confirm-status PASS; native/local-only targeted 27 PASS; full QA retry pending"}
+
+## 2026-09-10 10:06:08 — TRIZ_APPLIED
+- Task ID: 20260910-091920-cd4b
+- Branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
+- Title: Исправить QA security зависимости
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: historical_recurrence: безопасность зависимостей без усложнения graph; штатный Next 16.3.4 требует исправленный Sharp 0.35.4 вместо устаревшего parent-scoped override; точечные обновления и clean install, exact npm ls, security, candidate Nightly и agent QA подтверждают результат. Автогенерация AGENTS отключена согласованным agentRules:false. Backend moderate остаются отдельным долгом.
+- Details: {"applied_at":"2026-09-10 10:06:08"}
+
+## 2026-09-09 10:27:44 — TRIZ_TRIGGER
+- Task ID: 20260909-095734-e497
+- Branch: codex/20260909-095734-e497-save-otchet
+- Title: save отчет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчет","202609091045weeklysaverecovery","public","designreview","weeklysave","weeklysavereviewtest","weeklysavereview"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+## 2026-09-09 11:30:44 — TRIZ_APPLIED
+- Task ID: 20260909-095734-e497
+- Branch: codex/20260909-095734-e497-save-otchet
+- Title: save отчет
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделено отсутствие неудачного повтора и ненулевая попытка: свежая ожидающая запись продолжает отправку без обхода задержек и остановки при конфликте. До правки воспроизведены остановка очереди и потеря отправки после retry; после правки unit и browser/API read-back PASS.
+- Details: {"applied_at":"2026-09-09 11:30:44"}
+
+## 2026-09-08T11:44:36.862Z — TRIZ_TRIGGER
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: required
+- Reasons: historical_recurrence
+- Summary: historical_recurrence: prior Nightly isolation and dependency recovery
+- Details: Copying, spatial separation and preliminary action; verification by focused guards and exact candidate oracle.
+
+## 2026-09-08T11:44:36.904Z — TRIZ_APPLIED
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Exact source export isolates QA mutations; pinned preflight preserves strict gates; GitHub fallback remains
+- Details: Copying, spatial separation and preliminary action; verification by focused guards and exact candidate oracle.
+
+## 2026-09-08 15:46:20 — TRIZ_APPLIED
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: applied
+- Reasons: -
+- Summary: Exact source export separates QA mutations from main; pinned preflight keeps all gates strict; GitHub remains the fallback until three confirmed local nights
+- Details: {"applied_at":"2026-09-08 15:46:20"}
+
+## 2026-09-08 15:48:04 — TRIZ_TRIGGER
+- Task ID: 20260908-142733-24c1
+- Branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- Title: Локальный QA Nightly в Codex
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","nightly","codex","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","package","evalspecs","nightlylocalautomation","202609081742localqanightly","nightlytools","qanightlylocal","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+## 2026-09-03 11:50:44 — TRIZ_TRIGGER
+- Task ID: 20260903-112747-c08d
+- Branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- Title: Исправить Browserslist security advisory
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Повтор класса dependency advisory drift после js-yaml/nanoid: безопасность без широкого обновления graph.
+- Details: {"scope":"package-lock.json; no commit/push/merge/deploy","qa":"nightly PASS; VITEST_MAX_WORKERS=1 qa:agent PASS","snapshot":"70ae9d711c6c309d5b2b89db233d9aae83ec63bda43427e53d11da444bfc9c26"}
+
+## 2026-09-03 11:50:44 — TRIZ_APPLIED
+- Task ID: 20260903-112747-c08d
+- Branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- Title: Исправить Browserslist security advisory
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Локальное качество и обратная связь: browserslist 4.28.7 + обязательный mapping 2.10.44, строгий audit сохранён, clean install и полный QA PASS; runtime/publication не выполнялись.
+- Details: {"scope":"package-lock.json; no commit/push/merge/deploy","qa":"nightly PASS; VITEST_MAX_WORKERS=1 qa:agent PASS","snapshot":"70ae9d711c6c309d5b2b89db233d9aae83ec63bda43427e53d11da444bfc9c26"}
+
 ## 2026-08-31 18:12:00 — TRIZ_TRIGGER
 - Task ID: 20260821-111528-63a7
 - Branch: codex/20260821-111528-63a7-avtoplan

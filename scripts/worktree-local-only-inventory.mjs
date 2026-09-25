@@ -186,7 +186,7 @@ const buildManifest = (sourcePath) => {
   };
 };
 
-const copyPreservedPath = ({ worktreePath, backupRoot, relativePath }) => {
+const copyPreservedPath = ({ worktreePath, backupRoot, relativePath, preview = false }) => {
   const sourcePath = path.resolve(worktreePath, relativePath);
   const destinationPath = path.resolve(backupRoot, relativePath);
   if (!sourcePath.startsWith(`${path.resolve(worktreePath)}${path.sep}`)) {
@@ -206,12 +206,12 @@ const copyPreservedPath = ({ worktreePath, backupRoot, relativePath }) => {
     if (destinationManifest.digest !== sourceManifest.digest) {
       throw new Error(`Local-only backup already exists with different content: ${relativePath}`);
     }
-  } else {
+  } else if (!preview) {
     fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
     fs.cpSync(sourcePath, destinationPath, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
     copied = true;
   }
-  const destinationManifest = buildManifest(destinationPath);
+  const destinationManifest = preview && !fs.existsSync(destinationPath) ? sourceManifest : buildManifest(destinationPath);
   if (destinationManifest.digest !== sourceManifest.digest) {
     throw new Error(`Local-only backup verification failed: ${relativePath}`);
   }
@@ -251,6 +251,7 @@ export const prepareLocalOnlyInventory = ({
   preservePaths = [],
   disposableDeclarations = [],
   disposablePolicySource = null,
+  preview = false,
 }) => {
   const normalizedPreservePaths = [...new Set(preservePaths.map(normalizeRelativePath))].sort();
   const normalizedDisposableDeclarations = validateDisposableLocalOnlyDeclarations(
@@ -309,6 +310,7 @@ export const prepareLocalOnlyInventory = ({
     worktreePath,
     backupRoot,
     relativePath,
+    preview,
   }));
   const fingerprintPayload = {
     taskId,

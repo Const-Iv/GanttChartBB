@@ -36590,6 +36590,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-09-01 18:17:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- autocommit_applied: true
+- autocommit_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260821-111528-63a7 -->
 
 ## Task 20260824-110846-86ab — Исправить ложный QA-блокер локального деплоя
@@ -38842,3 +38851,1658 @@
 - resume_command: -
 
 <!-- /TASK:20260830-154635-d350 -->
+
+## Task 20260901-181909-c43d — Исправление period replan с сохранением истории импорта
+<!-- TASK:20260901-181909-c43d -->
+- Task ID: `20260901-181909-c43d`
+- Title: Исправление period replan с сохранением истории импорта
+- Branch: `codex/20260901-181909-c43d-avtoplan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260821-111528-63a7/gantt-bb-avtoplan`
+- Created At: 2026-09-22T08:17:50.090Z
+- Base Ref: `origin/main`
+- Start SHA: `-`
+
+### CYCLE_START — 2026-09-01 18:19:09
+- workspace_id: 20260821-111528-63a7
+- previous_task_id: 20260821-111528-63a7
+- cycle_number: 2
+- receipt_digest: cdc9828db32b23017e981f62de8dde1e7a8e9011addb0788cf01310b0b9f696e
+- base_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #1 — 2026-09-01 18:23:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-09-01 18:32:44
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/routes/periodReplans.js, backend/src/routes/scenarios.js, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/planning-optimization-runs.test.mjs, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PlanningOptimizationWorkspace.test.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/perf/planningOptimization.performance.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/types.ts, src/lib/planning-optimization/frontier.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/types.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json, plans/2026-08-25-1812-planning-optimization-card-clarity.md, plans/2026-08-26-1403-planning-optimization-cards-implementation.md, plans/2026-08-31-1405-planning-optimization-progress-clarity.md, plans/2026-09-01-1611-period-replan-import-history-preservation.md, src/app/_components/MetricHelpTooltip.test.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/design-review/period-replan-import-history/, src/app/design-review/planning-optimization-cards/, src/app/design-review/planning-optimization-progress/, src/lib/design-review/periodReplanImportHistoryReview.test.ts, src/lib/design-review/periodReplanImportHistoryReview.ts, src/lib/design-review/planningOptimizationCardsReview.test.ts, src/lib/design-review/planningOptimizationCardsReview.ts, src/lib/design-review/planningOptimizationProgressReview.test.ts, src/lib/design-review/planningOptimizationProgressReview.ts, src/lib/period-planning/projectPlanComparison.test.ts, src/lib/period-planning/projectPlanComparison.ts, src/lib/planning-optimization/cardPresentation.test.ts, src/lib/planning-optimization/cardPresentation.ts, src/lib/planning-optimization/limits.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["исправление","period","replan","сохранением","истории","импорта","routes","periodreplans","scenarios","contracts","periodreplanstest","planningoptimizationrunstest","components","periodplanningpaneltest","periodplanningpanel","periodplanningpreviewdialogtest","periodplanningpreviewdialog","planningoptimizationworkspacetest","planningoptimizationworkspace","pagessotpresentationtest","apihttpmethodfallbacktest","planningoptimizationperformancetest","periodplanning","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","causalanalysis","types","planningoptimization","frontier"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"исправление"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-09-01 18:32:44
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-01 18:32:44
+
+### PREVIEW_READY — 2026-09-01 18:32:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 4985
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #2 — 2026-09-02 15:08:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-02 15:17:23
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-02 15:17:23
+
+### PREVIEW_READY — 2026-09-02 15:17:24
+- source: qa_cycle
+- status: RUNNING
+- pid: 55361
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #3 — 2026-09-02 15:23:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-02 15:32:11
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-02 15:32:11
+
+### PREVIEW_READY — 2026-09-02 15:32:11
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #4 — 2026-09-02 16:12:48
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #5 — 2026-09-02 16:15:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #6 — 2026-09-02 16:19:29
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-02 16:28:20
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-02 16:28:20
+
+### PREVIEW_READY — 2026-09-02 16:28:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #7 — 2026-09-03 14:32:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #8 — 2026-09-03 14:41:54
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #9 — 2026-09-03 14:46:07
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #10 — 2026-09-03 17:37:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-03 17:46:28
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-03 17:46:28
+
+### PREVIEW_READY — 2026-09-03 17:46:29
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #11 — 2026-09-04 16:11:21
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #12 — 2026-09-04 17:35:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-04 17:45:09
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-04 17:45:09
+
+### PREVIEW_READY — 2026-09-04 17:45:09
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #13 — 2026-09-07 12:38:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-07 12:48:51
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-07 12:48:51
+
+### PREVIEW_READY — 2026-09-07 12:48:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #14 — 2026-09-07 12:52:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-07 13:02:15
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-07 13:02:15
+
+### PREVIEW_READY — 2026-09-07 13:02:15
+- source: qa_cycle
+- status: RUNNING
+- pid: 25064
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #15 — 2026-09-08 10:22:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #16 — 2026-09-08 10:28:13
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-09-08 10:28:14
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: .memory-bank/eval-specs/feature-handoff-standard.md, .memory-bank/eval-specs/interface-skills-routing.md, .memory-bank/feature-handoff-standard.md, .memory-bank/index.md, .memory-bank/templates/ganttbb-feature-pm-handoff-template.md, .memory-bank/ui-design-code.md, AGENTS.md, backend/src/db.js, backend/src/lib/projectTimeZone.js, backend/src/lib/resourceCapacity.js, backend/src/lib/taskLoadModel.js, backend/src/periodPlans.js, backend/src/routes/crossWorkload.js, backend/src/routes/periodReplans.js, backend/src/routes/scenarios.js, backend/src/routes/state.js, backend/tests/contracts/cross-workload-planned-load.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-task-load-canonicalization.test.mjs, backend/tests/contracts/period-plans.test.mjs, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/planning-optimization-runs.test.mjs, backend/tests/contracts/resource-capacity.test.mjs, package-lock.json, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PlanningOptimizationWorkspace.test.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/administrativeWorkload.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/assignments/assignmentFactSafety.test.ts, src/lib/assignments/assignmentFactSafety.ts, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/gantt/epicChainMove.test.ts, src/lib/gantt/epicChainMove.ts, src/lib/gantt/epicCreation.test.ts, src/lib/gantt/epicCreation.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/metrics/actualWorkLedger.test.ts, src/lib/metrics/actualWorkLedger.ts, src/lib/perf/planningOptimization.performance.test.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/availabilityDrafts.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/freezePolicy.test.ts, src/lib/period-planning/freezePolicy.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/projectSliceAdapter.ts, src/lib/period-planning/types.ts, src/lib/planning-optimization/api.test.ts, src/lib/planning-optimization/api.ts, src/lib/planning-optimization/frontier.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/stableHash.ts, src/lib/planning-optimization/termination.ts, src/lib/planning-optimization/types.ts, src/lib/planning-optimization/workerProtocol.test.ts, src/lib/planning-optimization/workerProtocol.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dates.test.ts, src/lib/schedule/projectTimeZone.test.ts, src/lib/schedule/projectTimeZone.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceAllocation.test.ts, src/lib/schedule/resourceAllocation.ts, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/taskCanonical.ts, src/lib/schedule/taskLoadModel.test.ts, src/lib/schedule/taskWorkHours.test.ts, src/lib/schedule/taskWorkHours.ts, src/lib/types.ts, src/lib/workHoursFormat.test.ts, src/lib/workHoursFormat.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json, backend/src/lib/administrativeWorkloadModel.js, backend/src/lib/periodAbsenceEvidence.js, backend/src/lib/periodAvailability.js, backend/src/lib/periodCandidateEvidence.js, backend/src/lib/periodCheckedCandidates.js, backend/src/lib/periodControlConflict.js, backend/src/lib/periodCosts.js, backend/src/lib/periodExplanationMaterialization.js, backend/src/lib/periodExplanationVerification.js, backend/src/lib/periodForecast.js, backend/src/lib/periodJointEffects.js, backend/src/lib/periodObjectives.js, backend/src/lib/periodPlanCertificate.js, backend/src/lib/periodPlanValidation.js, backend/src/lib/periodPlanVerification.js, backend/src/lib/periodPlanningStateIdentity.js, backend/src/lib/periodPricing.js, backend/src/lib/periodSearchObjectives.js, backend/src/lib/periodWorkLedger.js, backend/src/lib/plannedAssignmentAllocation.js, backend/src/lib/stableHash.js, backend/src/lib/taskWorkEstimate.js, backend/src/lib/taskWorkPersistence.js, backend/src/lib/workHoursFormat.js, backend/tests/contracts/period-replanning-large-result.test.mjs, backend/tests/contracts/period-work-ledger.test.mjs, backend/tests/contracts/task-work-estimate.test.mjs, backend/tests/contracts/task-work-persistence.test.mjs, backend/tests/helpers/, output/playwright/pm-guide-20260908/, plans/2026-08-25-1812-planning-optimization-card-clarity.md, plans/2026-08-26-1403-planning-optimization-cards-implementation.md, plans/2026-08-31-1405-planning-optimization-progress-clarity.md, plans/2026-09-01-1611-period-replan-import-history-preservation.md, plans/2026-09-03-0920-planning-explanations.md, plans/2026-09-03-1200-trustworthy-period-replanning.md, plans/2026-09-07-1045-work-estimates-and-display.md, src/app/_components/MetricHelpTooltip.test.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/_components/PeriodCandidateDetails.test.tsx, src/app/_components/PeriodCandidateDetails.tsx, src/app/_components/PeriodPlanRollbackDialog.tsx, src/app/_components/TaskWorkFields.tsx, src/app/design-review/period-plan-rollback/, src/app/design-review/planning-explanations/, src/app/design-review/planning-optimization-cards/, src/app/design-review/planning-optimization-progress/, src/app/design-review/trustworthy-period-replanning/, src/app/design-review/work-estimates/, src/lib/design-review/periodPlanRollbackReview.test.ts, src/lib/design-review/periodPlanRollbackReview.ts, src/lib/design-review/planningExplanationReview.test.ts, src/lib/design-review/planningExplanationReview.ts, src/lib/design-review/planningOptimizationCardsReview.test.ts, src/lib/design-review/planningOptimizationCardsReview.ts, src/lib/design-review/planningOptimizationProgressReview.test.ts, src/lib/design-review/planningOptimizationProgressReview.ts, src/lib/design-review/trustworthyPeriodReview.test.ts, src/lib/design-review/trustworthyPeriodReview.ts, src/lib/design-review/workEstimatesReview.test.ts, src/lib/design-review/workEstimatesReview.ts, src/lib/perf/periodReplanningFull.performance.test.ts, src/lib/perf/preparedPeriodSelection.performance.test.ts, src/lib/period-planning/candidateEvidence.ts, src/lib/period-planning/candidateExplanations.test.ts, src/lib/period-planning/candidateExplanations.ts, src/lib/period-planning/certificate.test.ts, src/lib/period-planning/certificate.ts, src/lib/period-planning/comparisonBaselines.ts, src/lib/period-planning/explanationEvidence.ts, src/lib/period-planning/operationReadback.test.ts, src/lib/period-planning/operationReadback.ts, src/lib/period-planning/periodBudget.test.ts, src/lib/period-planning/periodBudget.ts, src/lib/period-planning/periodCosts.ts, src/lib/period-planning/periodForecast.test.ts, src/lib/period-planning/periodForecast.ts, src/lib/period-planning/periodPlanScheduleConsistency.test.ts, src/lib/period-planning/placePeriodQueue.test.ts, src/lib/period-planning/placePeriodQueue.ts, src/lib/period-planning/preparedPeriodSelection.test.ts, src/lib/period-planning/preparedPeriodSelection.ts, src/lib/period-planning/projectPlanComparison.test.ts, src/lib/period-planning/projectPlanComparison.ts, src/lib/period-planning/queueSearch.test.ts, src/lib/period-planning/queueSearch.ts, src/lib/period-planning/readCandidateExplanation.ts, src/lib/period-planning/schedulingPrimitives.ts, src/lib/period-planning/testHelpers/, src/lib/period-planning/validatePeriodPlan.test.ts, src/lib/period-planning/validatePeriodPlan.ts, src/lib/period-planning/workDiagnostics.ts, src/lib/period-planning/workLedger.test.ts, src/lib/period-planning/workLedger.ts, src/lib/planning-optimization/cardPresentation.test.ts, src/lib/planning-optimization/cardPresentation.ts, src/lib/planning-optimization/limits.ts, src/lib/planning-optimization/periodObjectives.test.ts, src/lib/planning-optimization/periodObjectives.ts, src/lib/planning-optimization/periodSearchQuality.ts, src/lib/planning-optimization/receiptTransport.ts, src/lib/planning-optimization/stableHash.test.ts, src/lib/schedule/plannedAssignmentAllocation.ts, src/lib/schedule/taskScheduleMove.test.ts, src/lib/schedule/taskScheduleMove.ts, src/lib/schedule/taskWorkPlanning.test.ts, src/lib/schedule/taskWorkPlanning.ts, tests/e2e/work-estimates.spec.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправление","period","replan","сохранением","истории","импорта","evalspecs","featurehandoffstandard","interfaceskillsrouting","templates","ganttbbfeaturepmhandofftemplate","uidesigncode","agents","projecttimezone","resourcecapacity","taskloadmodel","periodplans","routes","crossworkload","periodreplans","scenarios","state","contracts","crossworkloadplannedloadtest","dbmigrationstest","dbtaskloadcanonicalizationtest","periodplanstest","periodreplanstest","planningoptimizationrunstest","resourcecapacitytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"исправление"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"}]}}
+
+### QA_ATTEMPT #17 — 2026-09-08 10:33:26
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-08 10:43:07
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-08 10:43:07
+
+### PREVIEW_READY — 2026-09-08 10:43:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #18 — 2026-09-08 10:51:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-08 11:00:46
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-08 11:00:46
+
+### PREVIEW_READY — 2026-09-08 11:00:46
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #19 — 2026-09-08 11:07:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-08 11:17:34
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-08 11:17:34
+
+### PREVIEW_READY — 2026-09-08 11:17:34
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #20 — 2026-09-08 12:20:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-08 12:30:48
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-08 12:30:48
+
+### PREVIEW_READY — 2026-09-08 12:30:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #21 — 2026-09-08 15:38:18
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #22 — 2026-09-08 15:52:54
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-08 16:03:07
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-08 16:03:07
+
+### PREVIEW_READY — 2026-09-08 16:03:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### TRIZ_TRIGGER — 2026-09-09T09:03:53.925Z
+- status: required
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Constraint provenance: separate movable planning anchors from strict external obligations; exact legacy cohort with revision and rollback checks.
+
+### TRIZ_APPLIED — 2026-09-09T09:03:53.925Z
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Constraint provenance: separate movable planning anchors from strict external obligations; exact legacy cohort with revision and rollback checks.
+
+### QA_ATTEMPT #23 — 2026-09-09 12:30:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-09 12:40:31
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-09 12:40:31
+
+### PREVIEW_READY — 2026-09-09 12:40:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #24 — 2026-09-09 12:46:34
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #25 — 2026-09-09 12:49:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-09 13:00:01
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-09 13:00:01
+
+### PREVIEW_READY — 2026-09-09 13:00:02
+- source: qa_cycle
+- status: RUNNING
+- pid: 55271
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #26 — 2026-09-09 15:44:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #27 — 2026-09-09 16:07:38
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #28 — 2026-09-09 16:30:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #29 — 2026-09-09 16:40:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-09 16:51:24
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-09 16:51:24
+
+### PREVIEW_READY — 2026-09-09 16:51:25
+- source: qa_cycle
+- status: RUNNING
+- pid: 54603
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #30 — 2026-09-10 10:22:18
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #31 — 2026-09-10 10:32:45
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #32 — 2026-09-10 10:54:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #33 — 2026-09-10 11:06:31
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #34 — 2026-09-10 11:13:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-10 11:24:34
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-10 11:24:34
+
+### PREVIEW_READY — 2026-09-10 11:24:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 83882
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #35 — 2026-09-10 11:33:47
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #36 — 2026-09-10 11:50:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-10 12:01:22
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-10 12:01:22
+
+### PREVIEW_READY — 2026-09-10 12:01:23
+- source: qa_cycle
+- status: RUNNING
+- pid: 19807
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #37 — 2026-09-11 09:41:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-11 09:52:09
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-11 09:52:09
+
+### PREVIEW_READY — 2026-09-11 09:52:09
+- source: qa_cycle
+- status: RUNNING
+- pid: 95547
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #38 — 2026-09-11 10:54:11
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #39 — 2026-09-11 11:02:42
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #40 — 2026-09-11 11:19:01
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #41 — 2026-09-11 12:24:47
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-11 12:38:55
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-11 12:38:55
+
+### PREVIEW_READY — 2026-09-11 12:38:55
+- source: qa_cycle
+- status: RUNNING
+- pid: 95547
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #42 — 2026-09-15 10:47:51
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #43 — 2026-09-15 10:52:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-15 11:05:59
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-15 11:05:59
+
+### PREVIEW_READY — 2026-09-15 11:05:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 41786
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_ATTEMPT #44 — 2026-09-21 12:01:30
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #45 — 2026-09-21 12:04:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-21 12:15:09
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-21 12:15:09
+
+### PREVIEW_READY — 2026-09-21 12:15:10
+- source: qa_cycle
+- status: RUNNING
+- pid: 42453
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### TRIZ_APPLIED — 2026-09-21T09:17:04.649Z
+- scope: checkpoint-restart-20260921
+- reason: historical_recurrence
+- summary: Checkpoint restart: separate fresh attempt identity from deterministic input/result identity; resume keeps stored runId. Evidence: tmp/checkpoint-restart-20260921/triage.md.
+
+### QA_ATTEMPT #46 — 2026-09-21 13:15:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-21 13:26:37
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-21 13:26:37
+
+### PREVIEW_READY — 2026-09-21 13:26:37
+- source: qa_cycle
+- status: RUNNING
+- pid: 42453
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### TRIZ_TRIGGER — 2026-09-21T10:38:26.933Z
+- reasons: historical_recurrence, cross_module_conflict, qa_repeat_stage
+- scope: planning-search-progress-20260921
+- evidence: tmp/plan-progress-20260921/implementation-triage.md
+- qa_evidence: Two full parallel QA runs timed out in the unchanged workspace-cycles test; isolated 54/54 passed. Final QA uses supported VITEST_MAX_WORKERS=1 without changing test timeouts.
+
+### TRIZ_APPLIED — 2026-09-21T10:38:26.933Z
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Разделены полный план поиска, завершённые проверки, допустимые результаты и полностью завершённые группы WIP; контрольные варианты и продолжения не позволяют преждевременные 100%.
+- evidence: tmp/plan-progress-20260921/implementation-triage.md
+- scope: planning-search-progress-20260921
+
+### TRIZ_TRIGGER — 2026-09-22T08:17:50.034Z
+- status: required
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Разделение допустимости, причин для проверенной очереди и оптимума. Сохранённые контрольные состояния плюс независимая граница часов и общий расчёт стоимости.
+- details: {"plan":"plans/2026-09-22-1024-planning-reasons-review.md","scope":"UI and explanation helper; scheduler unchanged"}
+
+### TRIZ_APPLIED — 2026-09-22T08:17:50.090Z
+- status: applied
+- reasons: historical_recurrence, cross_module_conflict
+- summary: Разделение допустимости, причин для проверенной очереди и оптимума. Сохранённые контрольные состояния плюс независимая граница часов и общий расчёт стоимости.
+- details: {"plan":"plans/2026-09-22-1024-planning-reasons-review.md","scope":"UI and explanation helper; scheduler unchanged"}
+
+<!-- /TASK:20260901-181909-c43d -->
+
+## Task 20260903-112747-c08d — Исправить Browserslist security advisory
+<!-- TASK:20260903-112747-c08d -->
+- Task ID: `20260903-112747-c08d`
+- Title: Исправить Browserslist security advisory
+- Branch: `codex/20260903-112747-c08d-ispravit-browserslist-security-advisory`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260903-112747-c08d/gantt-bb-ispravit-browserslist-security-advisory`
+- Created At: 2026-09-03 11:27:48
+- Base Ref: `origin/main`
+- Start SHA: `7dde83f5c583ba9050df72dd83877f70a503d159`
+
+### START — 2026-09-03 11:27:48
+- task_id: 20260903-112747-c08d
+- title: Исправить Browserslist security advisory
+- branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260903-112747-c08d/gantt-bb-ispravit-browserslist-security-advisory
+- base_ref: origin/main
+- start_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- seed_message_preview: /goal Название задачи: Исправить Browserslist security advisory Переданное исходное сообщение (дословно): ``` Прямое поручение владельца: «исправляй» к «уязвимостей зависимости» и ...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-09-03 11:50:44
+- status: required
+- reasons: historical_recurrence
+- summary: Повтор класса dependency advisory drift после js-yaml/nanoid: безопасность без широкого обновления graph.
+- endpoint: READY_FOR_PUBLICATION
+
+### TRIZ_APPLIED — 2026-09-03 11:50:44
+- status: applied
+- reasons: historical_recurrence
+- summary: Локальное качество и обратная связь: browserslist 4.28.7 + обязательный mapping 2.10.44, строгий audit сохранён, clean install и полный QA PASS; runtime/publication не выполнялись.
+- endpoint: READY_FOR_PUBLICATION
+
+### QA_ATTEMPT #1 — 2026-09-03 14:05:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-03 14:05:06
+- qa_status: PASS
+- commit_sha: 601ca18222d51c04b7b9ab2eec2b48c652956e87
+- commit_message: Ver. 6.85 fix: patch vulnerable browserslist dependency | билд прошел
+- changed_files: package-lock.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-03 14:05:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260903-112747-c08d-ispravit-browserslist-security-advisory
+- merge_commit_sha: 9d3448c6deddf504d034f4dad814586941caa1da
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-03 14:09:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 09540f4b5ef7b61aa02df7dd8ec84af177fd649a
+- autocommit_applied: true
+- autocommit_sha: 09540f4b5ef7b61aa02df7dd8ec84af177fd649a
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260903-112747-c08d -->
+
+## Task 20260908-142733-24c1 — Локальный QA Nightly в Codex
+<!-- TASK:20260908-142733-24c1 -->
+- Task ID: `20260908-142733-24c1`
+- Title: Локальный QA Nightly в Codex
+- Branch: `codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260908-142733-24c1/gantt-bb-lokalnyy-qa-nightly-v-codex`
+- Created At: 2026-09-08 14:27:33
+- Base Ref: `origin/main`
+- Start SHA: `09540f4b5ef7b61aa02df7dd8ec84af177fd649a`
+
+### START — 2026-09-08 14:27:33
+- task_id: 20260908-142733-24c1
+- title: Локальный QA Nightly в Codex
+- branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260908-142733-24c1/gantt-bb-lokalnyy-qa-nightly-v-codex
+- base_ref: origin/main
+- start_sha: 09540f4b5ef7b61aa02df7dd8ec84af177fd649a
+- seed_message_preview: /goal Название задачи: Локальный QA Nightly в Codex Переданное исходное сообщение (дословно): ``` Прямые сообщения владельца: 1. «а можем перевести этот процесс с гитхаба сюда в ко...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-09-08 14:44:36
+- summary: historical_recurrence: prior Nightly isolation and dependency recovery
+- plan: plans/2026-09-08-1742-local-qa-nightly.md
+
+### TRIZ_APPLIED — 2026-09-08 14:44:36
+- summary: Exact source export isolates QA mutations; pinned preflight preserves strict gates; GitHub fallback remains
+- plan: plans/2026-09-08-1742-local-qa-nightly.md
+
+### TRIZ_APPLIED — 2026-09-08 15:46:20
+- status: applied
+- reasons: -
+- summary: Exact source export separates QA mutations from main; pinned preflight keeps all gates strict; GitHub remains the fallback until three confirmed local nights
+
+### TRIZ_TRIGGER — 2026-09-08 15:48:04
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/index.md, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, package.json, .memory-bank/eval-specs/nightly-local-automation.md, .memory-bank/nightly-local-automation.md, plans/2026-09-08-1742-local-qa-nightly.md, scripts/nightly-tools.json, scripts/nightly-tools.mjs, scripts/qa-nightly-local.mjs, scripts/qa-nightly-local.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["локальный","nightly","codex","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","package","evalspecs","nightlylocalautomation","202609081742localqanightly","nightlytools","qanightlylocal","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-08 15:48:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-08 15:48:07
+- qa_status: PASS
+- commit_sha: 4c13415a0d22745b3d080570ec6f8f8299f24918
+- commit_message: Ver. 6.87 feat: add isolated local Nightly QA runner | билд прошел
+- changed_files: .memory-bank/eval-specs/nightly-local-automation.md, .memory-bank/index.md, .memory-bank/nightly-local-automation.md, .memory-bank/qa-playbook.md, package.json, plans/2026-09-08-1742-local-qa-nightly.md, scripts/nightly-tools.json, scripts/nightly-tools.mjs, scripts/qa-nightly-local.mjs, scripts/qa-nightly-local.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-08 15:48:10
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260908-142733-24c1-lokalnyy-qa-nightly-v-codex
+- merge_commit_sha: af1d1f41b2c102baefa1452f724b61263da7c475
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-08 15:50:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: bca9a0228d1b8373e402d0fecd591a5184650314
+- autocommit_applied: true
+- autocommit_sha: bca9a0228d1b8373e402d0fecd591a5184650314
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260908-142733-24c1 -->
+
+## Task 20260909-095734-e497 — save отчет
+<!-- TASK:20260909-095734-e497 -->
+- Task ID: `20260909-095734-e497`
+- Title: save отчет
+- Branch: `codex/20260909-095734-e497-save-otchet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260909-095734-e497/gantt-bb-save-otchet`
+- Created At: 2026-09-09 09:57:35
+- Base Ref: `origin/main`
+- Start SHA: `bca9a0228d1b8373e402d0fecd591a5184650314`
+
+### START — 2026-09-09 09:57:35
+- task_id: 20260909-095734-e497
+- title: save отчет
+- branch: codex/20260909-095734-e497-save-otchet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260909-095734-e497/gantt-bb-save-otchet
+- base_ref: origin/main
+- start_sha: bca9a0228d1b8373e402d0fecd591a5184650314
+- seed_message_preview: @worktree-create save отчет
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-09-09 10:27:44
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-09-09 10:27:44
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-09-09-1045-weekly-save-recovery.md, public/design-review/, src/app/design-review/weekly-save/, src/lib/design-review/weeklySaveReview.test.ts, src/lib/design-review/weeklySaveReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчет","202609091045weeklysaverecovery","public","designreview","weeklysave","weeklysavereviewtest","weeklysavereview"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+### TRIZ_APPLIED — 2026-09-09 11:30:44
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделено отсутствие неудачного повтора и ненулевая попытка: свежая ожидающая запись продолжает отправку без обхода задержек и остановки при конфликте. До правки воспроизведены остановка очереди и потеря отправки после retry; после правки unit и browser/API read-back PASS.
+
+### QA_ATTEMPT #2 — 2026-09-09 11:31:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- failure_class: infra_blocker
+- failure_fingerprint: 06c6c32109fbb6e9
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #3 — 2026-09-09 11:39:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-09 11:39:07
+- qa_status: PASS
+- commit_sha: d8c83f64ae878cd8ec74e60f4ea372e0a90eb0c5
+- commit_message: Ver. 6.89 fix: Продолжить очередь автосохранения после успешного запроса | билд прошел
+- changed_files: plans/2026-09-09-1100-weekly-autosave-queue.md, src/app/page.autosave.test.ts, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-09 11:39:10
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260909-095734-e497-save-otchet
+- merge_commit_sha: 3426a6e6a99f867041de7db7c2a30daea04e1124
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-09 11:47:03
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-09 11:53:01
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-09 12:01:57
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #4 — 2026-09-09 15:46:52
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 9744a338333b9b54
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### TRIZ_TRIGGER — 2026-09-09 15:54:43
+- status: applied
+- reasons: qa_repeat_stage
+- changed_files: -
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчет"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+### QA_ATTEMPT #5 — 2026-09-09 15:54:43
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 8cc99c3f338f2de3
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### TRIZ_TRIGGER — 2026-09-09 16:02:41
+- status: applied
+- reasons: qa_chunk_exhausted
+- changed_files: -
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["отчет"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"отчет"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"отчет"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"отчет"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"отчет"},{"source":"plans/2026-05-13-1320-payment-reconciliation-td-summary.md","token":"отчет"}]}}
+
+### QA_ATTEMPT #6 — 2026-09-09 16:02:41
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 4e4227fcabed9743
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #7 — 2026-09-09 16:39:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-09 16:39:03
+- qa_status: PASS
+- commit_sha: 53a113a6f6a2e194b30838484f9e35c4ff120f35
+- previous_commit_sha: d8c83f64ae878cd8ec74e60f4ea372e0a90eb0c5
+- commit_message: Ver. 6.91 fix: Задать общий лимит завершения функциональных проверок | билд прошел
+- changed_files: .memory-bank/qa-playbook.md, plans/2026-09-09-1100-weekly-autosave-queue.md, scripts/worktree-composed-clean-merge.test.ts, scripts/worktree-finish-core.integration.test.ts, vitest.config.ts
+- push_status: ok
+- resume_reason: linear task head after failed local-main QA
+
+### MERGE_MAIN — 2026-09-09 16:39:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260909-095734-e497-save-otchet
+- merge_commit_sha: 1f5e9f54a82c0037068b5933d23f0c2fb7512e98
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-09 16:43:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- autocommit_applied: true
+- autocommit_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260909-095734-e497 -->
+
+## Task 20260910-091920-cd4b — Исправить QA security зависимости
+<!-- TASK:20260910-091920-cd4b -->
+- Task ID: `20260910-091920-cd4b`
+- Title: Исправить QA security зависимости
+- Branch: `codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260910-091920-cd4b/gantt-bb-ispravit-qa-security-zavisimosti`
+- Created At: 2026-09-10 09:19:20
+- Base Ref: `origin/main`
+- Start SHA: `49d6a19176704ae4cda62d0641150d0cd3f5be1e`
+
+### START — 2026-09-10 09:19:20
+- task_id: 20260910-091920-cd4b
+- title: Исправить QA security зависимости
+- branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260910-091920-cd4b/gantt-bb-ispravit-qa-security-zavisimosti
+- base_ref: origin/main
+- start_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- seed_message_preview: /goal Название задачи: Исправить QA security зависимости Переданное исходное сообщение (дословно): ``` Прямой запрос владельца: «делай». Он относится к отдельной задаче, предложенн...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-09-10 09:31:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-09-10 09:31:50
+- status: required
+- reasons: historical_recurrence
+- changed_files: package-lock.json, package.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","security","зависимости","packagelock","package"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"зависимости"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"зависимости"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"зависимости"}]}}
+
+### QA_CHECKPOINT — 2026-09-10 09:31:50
+- status: PASS
+- head_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- qa_last_pass_at: 2026-09-10 09:31:50
+
+### PREVIEW_READY — 2026-09-10 09:31:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 41908
+- frontend_url: http://127.0.0.1:3328/gant
+- backend_url: http://127.0.0.1:4328/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260910-091920-cd4b-ispravit-qa-security-zavisimosti-dev-all.log
+- prepared_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+
+### QA_ATTEMPT #2 — 2026-09-10 09:58:14
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #3 — 2026-09-10 10:00:12
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-09-10 10:00:12
+- status: PASS
+- head_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- qa_last_pass_at: 2026-09-10 10:00:12
+
+### PREVIEW_READY — 2026-09-10 10:00:13
+- source: qa_cycle
+- status: RUNNING
+- pid: 41908
+- frontend_url: http://127.0.0.1:3328/gant
+- backend_url: http://127.0.0.1:4328/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260910-091920-cd4b-ispravit-qa-security-zavisimosti-dev-all.log
+- prepared_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+
+### TRIZ_APPLIED — 2026-09-10 10:06:08
+- status: applied
+- reasons: historical_recurrence
+- summary: historical_recurrence: безопасность зависимостей без усложнения graph; штатный Next 16.3.4 требует исправленный Sharp 0.35.4 вместо устаревшего parent-scoped override; точечные обновления и clean install, exact npm ls, security, candidate Nightly и agent QA подтверждают результат. Автогенерация AGENTS отключена согласованным agentRules:false. Backend moderate остаются отдельным долгом.
+
+### QA_ATTEMPT #4 — 2026-09-10 10:08:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-10 10:08:11
+- qa_status: PASS
+- commit_sha: cfa641c3508966810b73617285117d9af2c2f5aa
+- commit_message: Ver. 6.93 fix: обновить уязвимые зависимости и отключить генерацию agent rules | билд прошел
+- changed_files: next.config.ts, package-lock.json, package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-10 10:08:14
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260910-091920-cd4b-ispravit-qa-security-zavisimosti
+- merge_commit_sha: e3c03311ce9709b65ef740152a3755c6462086bb
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-10 10:08:40
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-10 10:13:13
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-10 10:18:08
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-09-10 10:25:56
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4e2aeba531e561a76fbcee8e1c7997333dd0fede
+- autocommit_applied: true
+- autocommit_sha: 4e2aeba531e561a76fbcee8e1c7997333dd0fede
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260910-091920-cd4b -->
+
+## Task 20260910-094948-1f18 — Исправить очистку worktree GanttBB
+<!-- TASK:20260910-094948-1f18 -->
+- Task ID: `20260910-094948-1f18`
+- Title: Исправить очистку worktree GanttBB
+- Branch: `codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260910-094948-1f18/gantt-bb-ispravit-ochistku-worktree-ganttbb`
+- Created At: 2026-09-10 09:49:49
+- Base Ref: `origin/main`
+- Start SHA: `49d6a19176704ae4cda62d0641150d0cd3f5be1e`
+
+### START — 2026-09-10 09:49:49
+- task_id: 20260910-094948-1f18
+- title: Исправить очистку worktree GanttBB
+- branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260910-094948-1f18/gantt-bb-ispravit-ochistku-worktree-ganttbb
+- base_ref: origin/main
+- start_sha: 49d6a19176704ae4cda62d0641150d0cd3f5be1e
+- seed_message_preview: /goal Название задачи: Исправить очистку worktree GanttBB Переданное исходное сообщение (дословно): ``` Прямые сообщения владельца в исходном разговоре: «почему [$worktree-cleanup]...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-09-10 10:15:00
+- status: APPLIED
+- reasons: historical_recurrence
+- summary: Внешний runner и receipt остаются вне source; native адаптер сохраняет проверки публикации, процессов, SQLite и runtime. Полная readiness до удаления, без inventory чатов.
+
+### TRIZ_TRIGGER — 2026-09-10 10:46:22
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/finish-profile.json, .memory-bank/index.md, .memory-bank/qa-playbook.md, scripts/workspace-cycles.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-task-utils.mjs, .memory-bank/eval-specs/process-cleanup.md, .memory-bank/process-cleanup.md, plans/2026-09-10-0955-process-cleanup.md, scripts/worktree-process-cleanup.mjs, scripts/worktree-process-cleanup.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","очистку","worktree","ganttbb","finishprofile","qaplaybook","workspacecycles","worktreefinishcore","worktreelocalonlyinventory","worktreelocalonlyinventorytest","worktreetaskutils","evalspecs","processcleanup","202609100955processcleanup","worktreeprocesscleanup","worktreeprocesscleanuptest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"worktree"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"worktree"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"worktree"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-10 10:46:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-10 10:46:26
+- qa_status: PASS
+- commit_sha: 4c8f1efaa9f6f35e7aac24098d7fb07eb9142321
+- commit_message: Ver. 6.93 fix: guard worktree cleanup with external process release and native evidence | билд прошел
+- changed_files: .memory-bank/eval-specs/process-cleanup.md, .memory-bank/finish-profile.json, .memory-bank/index.md, .memory-bank/process-cleanup.md, .memory-bank/qa-playbook.md, plans/2026-09-10-0955-process-cleanup.md, scripts/workspace-cycles.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-local-only-inventory.mjs, scripts/worktree-local-only-inventory.test.ts, scripts/worktree-process-cleanup.mjs, scripts/worktree-process-cleanup.test.ts, scripts/worktree-task-utils.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-10 10:46:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260910-094948-1f18-ispravit-ochistku-worktree-ganttbb
+- merge_commit_sha: 867e5ca6ab251f61db19f2ad98dc9f51e6502741
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-10 10:56:06
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- autocommit_applied: true
+- autocommit_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- reason: -
+- resume_command: -
+
+### PRE_CLEANUP_VERIFY — 2026-09-10 11:10:54
+- status: passed
+- main_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- local_only_fingerprint: eba8952cf32f8a65d8c21d2e5aee04295e6c0cfb5d5774f20bbd5bca5a196e1e
+- preserved_paths: backend/data/gantt-bb.sqlite
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+### LOCAL_ONLY_PRE_REMOVAL_VERIFY — 2026-09-10 11:10:56
+- status: passed
+- inventory_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/artifacts/20260910-094948-1f18/standard-cleanup-local-only-inventory.json
+- local_only_fingerprint: eba8952cf32f8a65d8c21d2e5aee04295e6c0cfb5d5774f20bbd5bca5a196e1e
+
+### CLEANUP_REMOVAL_BEGIN — 2026-09-10 11:10:58
+- status: in_progress
+- main_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+
+### CLEANUP — 2026-09-10 11:11:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-09-10 11:11:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4c8f1efaa9f6f35e7aac24098d7fb07eb9142321
+- cleanup_status: removal_in_progress
+
+### POST_CLEANUP_VERIFY — 2026-09-10 11:11:06
+- status: passed
+- main_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- local_only_fingerprint: eba8952cf32f8a65d8c21d2e5aee04295e6c0cfb5d5774f20bbd5bca5a196e1e
+- runtime_source_paths: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb, /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+
+<!-- /TASK:20260910-094948-1f18 -->
+
+## Task 20260911-100508-bffc — Исправить буфер Git при продолжении задачи
+<!-- TASK:20260911-100508-bffc -->
+- Task ID: `20260911-100508-bffc`
+- Title: Исправить буфер Git при продолжении задачи
+- Branch: `codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260911-100508-bffc/gantt-bb-ispravit-bufer-git-pri-prodolzhenii-zadachi`
+- Created At: 2026-09-11 10:05:09
+- Base Ref: `origin/main`
+- Start SHA: `d2fb73ab2c74cba5897e3f6f3e0b579407f125ad`
+
+### START — 2026-09-11 10:05:09
+- task_id: 20260911-100508-bffc
+- title: Исправить буфер Git при продолжении задачи
+- branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260911-100508-bffc/gantt-bb-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- base_ref: origin/main
+- start_sha: d2fb73ab2c74cba5897e3f6f3e0b579407f125ad
+- seed_message_preview: /goal Название задачи: Исправить буфер Git при продолжении задачи Переданное исходное сообщение (дословно): ``` Владелец ответил «делай» на предложение: создать отдельный worktree ...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_APPLIED — 2026-09-11 10:10:05
+- status: applied
+- reasons: -
+- summary: Противоречие: требуется полный ignored inventory для защиты данных, но стандартный буфер обрывает чтение. Применен существующий в snapshot helper ограниченный буфер 64 МиБ; усечение и обход guard исключены. Большой inventory с коллизией и без проверен детерминированно.
+
+### TRIZ_TRIGGER — 2026-09-11 10:12:06
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, CODEX_MEMORY.md, Docs/triz-usage-log.md, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","буфер","продолжении","evalspecs","workspacecycles","codexmemory","trizusagelog","workspacecyclestest"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-06-05-1341-td-slides-match.md","token":"исправить"},{"source":"plans/2026-07-27-2230-starter-contracts-systemic-adoption.md","token":"исправить"},{"source":"plans/2026-07-29-1618-pm-weekly-kpi-ssot.md","token":"исправить"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"исправить"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-11 10:12:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-09-11 10:13:14
+- status: applied
+- reasons: historical_recurrence
+- summary: Полный inventory необходим для защиты ignored данных. Увеличен ограниченный буфер по существующему snapshot helper без усечения; collision guard сохранен и проверен.
+
+### QA_ATTEMPT #2 — 2026-09-11 10:14:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-11 10:14:43
+- qa_status: PASS
+- commit_sha: 128403c9d50bbe6a88317567006b355a0c88a4cb
+- commit_message: Ver. 6.95 fix: handle large Git inventories during workspace continuation | билд прошел
+- changed_files: .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-11 10:14:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260911-100508-bffc-ispravit-bufer-git-pri-prodolzhenii-zadachi
+- merge_commit_sha: ed501b6db462676619ec679e0c0643caa361d81d
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-11 10:16:16
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: fdeabfbf7e1e25735cda5565f7d6f621b511b45e
+- autocommit_applied: true
+- autocommit_sha: fdeabfbf7e1e25735cda5565f7d6f621b511b45e
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260911-100508-bffc -->
+
+## Task 20260911-101656-b5c0 — Перевести GitHub QA Nightly в ручной режим
+<!-- TASK:20260911-101656-b5c0 -->
+- Task ID: `20260911-101656-b5c0`
+- Title: Перевести GitHub QA Nightly в ручной режим
+- Branch: `codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260908-142733-24c1/gantt-bb-lokalnyy-qa-nightly-v-codex`
+- Created At: 2026-09-11 10:16:56
+- Base Ref: `main`
+- Start SHA: `fdeabfbf7e1e25735cda5565f7d6f621b511b45e`
+
+### CYCLE_START — 2026-09-11 10:16:56
+- workspace_id: 20260908-142733-24c1
+- previous_task_id: 20260908-142733-24c1
+- cycle_number: 2
+- receipt_digest: ad3fb6c039b4b739235e42d378957b6941bb02d0bf74832f958d66f97da53c71
+- base_sha: fdeabfbf7e1e25735cda5565f7d6f621b511b45e
+
+### TRIZ_APPLIED — 2026-09-11 10:17:56
+- status: applied
+- reasons: -
+- summary: Разделены исправность проверки и качество проверяемого кода: настоящий QA FAIL сохраняет отрицательный результат и подтверждает срабатывание проверки. Три своевременных завершенных scheduled запуска проверены; manual dispatch и строгие gates сохранены.
+
+### TRIZ_TRIGGER — 2026-09-11 10:19:52
+- status: applied
+- reasons: historical_recurrence
+- changed_files: .github/workflows/qa-nightly.yml, .memory-bank/eval-specs/nightly-local-automation.md, .memory-bank/nightly-local-automation.md, .memory-bank/qa-playbook.md, Docs/triz-usage-log.md, scripts/qa-nightly-local.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["перевести","github","nightly","ручной","режим","workflows","qanightly","evalspecs","nightlylocalautomation","qaplaybook","trizusagelog","qanightlylocaltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"перевести"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"режим"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"режим"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"режим"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"ручной"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-11 10:19:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-11 10:19:55
+- qa_status: PASS
+- commit_sha: c38663a21678096755fbd80c6b1631ca4727c981
+- commit_message: Ver. 6.97 chore: switch QA Nightly to the verified local schedule | билд прошел
+- changed_files: .github/workflows/qa-nightly.yml, .memory-bank/eval-specs/nightly-local-automation.md, .memory-bank/nightly-local-automation.md, .memory-bank/qa-playbook.md, scripts/qa-nightly-local.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-11 10:19:58
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260911-101656-b5c0-lokalnyy-qa-nightly-v-codex
+- merge_commit_sha: 7921e5ac91cbec23f52f9e38beb7f25a511bc13f
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-11 10:21:31
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c81e29794873e35986c80d8dae0e23655aa5687f
+- autocommit_applied: true
+- autocommit_sha: c81e29794873e35986c80d8dae0e23655aa5687f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260911-101656-b5c0 -->
+
+## Task 20260924-173154-c32c — Доверие Codex к новым worktree
+<!-- TASK:20260924-173154-c32c -->
+- Task ID: `20260924-173154-c32c`
+- Title: Доверие Codex к новым worktree
+- Branch: `codex/20260924-173154-c32c-doverie-codex-k-novym-worktree`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260924-173154-c32c/gantt-bb-doverie-codex-k-novym-worktree`
+- Created At: 2026-09-24 17:31:54
+- Base Ref: `origin/main`
+- Start SHA: `c81e29794873e35986c80d8dae0e23655aa5687f`
+
+### START — 2026-09-24 17:31:54
+- task_id: 20260924-173154-c32c
+- title: Доверие Codex к новым worktree
+- branch: codex/20260924-173154-c32c-doverie-codex-k-novym-worktree
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260924-173154-c32c/gantt-bb-doverie-codex-k-novym-worktree
+- base_ref: origin/main
+- start_sha: c81e29794873e35986c80d8dae0e23655aa5687f
+- seed_message_preview: /goal Название задачи: Доверие Codex к новым worktree Переданное исходное сообщение (дословно): ``` добавьт в hermes и в ganttbb ``` Инструкции конвейера (добавлены автоматически, ...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-09-24 18:35:11
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["доверие","codex","новым","worktree"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"codex"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"codex"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"codex"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"codex"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"codex"}]}}
+
+### QA_ATTEMPT #1 — 2026-09-24 18:35:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-09-24 18:35:20
+- qa_status: PASS
+- commit_sha: 59726f5d7f5e5e54d784d1c11168ebf565b24883
+- commit_message: Ver. 6.99 docs: update task documentation and logs | билд прошел
+- changed_files: Docs/qa-implementation-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-09-24 18:35:23
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260924-173154-c32c-doverie-codex-k-novym-worktree
+- merge_commit_sha: 8cfe4bccb544f2c3dda6c33b167716bf2a885006
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260924-173154-c32c -->

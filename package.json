@@ -30,6 +30,7 @@
     "qa:perf:critical": "PERF_GUARD=1 npm test -- --run src/lib/perf/perf-critical.test.ts src/lib/perf/savedState.performance.test.ts src/lib/perf/planningOptimization.performance.test.ts src/lib/analytics/keyMetrics.performance.test.ts --pool=threads --maxWorkers=1 --no-file-parallelism && node --test backend/tests/contracts/saved-state-performance.test.mjs",
     "qa:pr": "npm run qa:agent && npm run qa:smoke:pr && npm run qa:contracts && npm run qa:security && npm run qa:coverage:critical && npm run qa:perf:critical",
     "qa:nightly": "npm run qa:e2e:nightly && npm run qa:contracts && npm run qa:security && npm run qa:coverage:critical && npm run qa:perf:critical",
+    "qa:nightly:local": "node scripts/qa-nightly-local.mjs",
     "deploy:agent": "node scripts/deploy-agent.mjs",
     "deploy:local:artifact": "node .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.mjs",
     "deploy:prepare": "node scripts/deploy-agent.mjs --prepare-only",
@@ -95,7 +96,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.11",
     "babel-plugin-react-compiler": "1.0.0",
     "brace-expansion": "file:vendor/brace-expansion-compat",
     "concurrently": "^9.2.4",
@@ -104,7 +105,7 @@
     "playwright": "^1.58.2",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.11"
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {

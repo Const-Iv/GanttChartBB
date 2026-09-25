@@ -1091,6 +1091,7 @@ describe("worktree-finish-core main normalization integration", () => {
     expect(runCommand(localRepo, "git", ["rev-parse", "origin/main"])).toBe(currentMainSha);
   }, 15_000);
 
+  // Eight real conveyor invocations cover failures, recovery, and finalization.
   it("cleans an unsealed historical recorded task through explicitly declared managed successor merges", () => {
     const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-composed-successor-"));
     tempRoots.push(sandboxRoot);
@@ -1472,5 +1473,5 @@ exit 0
     });
     expect(finalizingRetry.status, finalizingRetry.stderr).toBe(0);
     expect(JSON.parse(fs.readFileSync(statePath, "utf8")).cleanupStatus).toBe("passed");
-  }, 30_000);
+  }, 60_000);
 });

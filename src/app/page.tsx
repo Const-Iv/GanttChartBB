@@ -3226,7 +3226,7 @@ function ProjectApp() {
       (pendingChangesRef.current || retryChangesRef.current.length > 0) &&
       !projectRevisionConflictRef.current &&
       !flushTimeoutRef.current &&
-      retryChangesRef.current[0]?.attempts === 0
+      (retryChangesRef.current[0]?.attempts ?? 0) === 0
     ) {
       flushTimeoutRef.current = setTimeout(() => {
         flushTimeoutRef.current = null;

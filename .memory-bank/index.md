@@ -21,6 +21,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `plans/_feature_template.md` is the canonical feature-level product-plan contract: charter, problem, JTBD, hypothesis, feature Job Stories/capabilities, scenarios, scope, risks, acceptance criteria, metrics and one product approval before agent-owned task orchestration.
 
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+`nightly-local-automation.md` describes the pinned local Nightly runner, exact snapshot evidence, missed-run reporting and activation draft; `eval-specs/nightly-local-automation.md` guards the scheduled-agent behavior and staged GitHub fallback transition.
 `eval-specs/confirmation-boundaries.md` проверяет сохранение прямого разрешения и исходного текста, самостоятельную подготовку, analysis-only и exact operator limits; manual rubric не заменяет agent trials.
 `eval-specs/bug-report-format.md` checks that bugfix intake uses the canonical colleague bug report format, separates facts from hypotheses, and does not reintroduce removed required fields.
 `eval-specs/codex-operating-playbook.md` checks that OpenAI Codex practices are applied as a thin operating layer, not as a competing source of truth for QA, preview, conveyor, or data safety.
@@ -47,6 +48,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `subagent-workflow.md` is the canonical Adaptive Subagent Workflow; `eval-specs/adaptive-subagent-workflow.md` checks trusted delegation authorization, Triviality/Eligibility gates, isolated read-only context, pre/post Git/runtime fingerprint including task-relevant ignored state, provider-neutral roles, ownership and live-action boundaries.
 
 ## Retrieval Rules
+
+Для cleanup через `processCleanup.command` читать `process-cleanup.md` и `eval-specs/process-cleanup.md`: внешний runner, exact readiness, SQLite, native pre/post и read-back снаружи source; без inventory чатов.
 
 1. Always read this file first.
 2. Load only the files needed for the current task (usually 1-3 files).

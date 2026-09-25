@@ -2,6 +2,10 @@
   "version": 1,
   "mode": "runtime",
   "environment": "test",
+  "processCleanup": {
+    "version": 1,
+    "command": ["node", "scripts/worktree-process-cleanup.mjs"]
+  },
   "preCleanupScript": "task:finish:verify:pre",
   "postCleanupScript": "task:finish:verify:post",
   "localOnlyPaths": [
