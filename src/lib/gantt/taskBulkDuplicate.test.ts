@@ -58,6 +58,27 @@ const createAssignment = (overrides: Partial<TaskAssignment> = {}): TaskAssignme
 });
 
 describe("duplicateLeafTaskForResources", () => {
+  it.each([false, true])("copies the plan source and resets segment completion (manual=%s)", (manual) => {
+    const norm = { id: "norm", taskTypeId: "type-a", unitCount: 1, unitName: "item", minutesPerUnit: 2 };
+    const sourceTask = createTask({ work: 0.7, workUnits: 1, remainingHours: 0.2,
+      workPlan: manual ? { source: "manual" } : undefined,
+      segments: [{ id: "segment", startDate: new Date("2026-04-01T00:00:00"), duration: 1,
+        status: "done", loadHours: 0.7, remainingHours: 0.2 }],
+      plannedDailyHours: { "2026-04-01": 0.7 } });
+    const original = structuredClone(sourceTask);
+    const result = duplicateLeafTaskForResources({ sourceTask, tasks: [sourceTask], assignments: [],
+      resourceIds: ["res-copy"], workNorms: [norm], createTaskId: () => "copy" });
+    const copied = result.clonedTasks[0];
+    expect(copied.work).toBe(manual ? 0.7 : 2 / 60);
+    expect(copied.workPlan).toEqual(manual ? { source: "manual" }
+      : { source: "norm", norm: { id: norm.id, minutesPerUnit: 2, unitCount: 1 } });
+    expect(copied.remainingHours).toBeUndefined();
+    expect(copied.segments?.[0]).toMatchObject({ status: "todo", loadHours: manual ? 0.7 : 2 / 60 });
+    expect(copied.segments?.[0].remainingHours).toBeUndefined();
+    expect(copied.plannedDailyHours?.["2026-04-01"]).toBe(manual ? 0.7 : 2 / 60);
+    expect(sourceTask).toEqual(original);
+  });
+
   it("keeps source root leaf intact and inserts copies right after it with inherited units", () => {
     const sourceTask = createTask({ id: "root-leaf", order: 5 });
     const nextSibling = createTask({ id: "next-leaf", name: "Next", order: 9 });

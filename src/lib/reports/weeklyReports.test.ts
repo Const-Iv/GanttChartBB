@@ -509,7 +509,7 @@ describe("weeklyReports", () => {
     expect(generated?.markdown).toContain("Обновлено");
   });
 
-  it("remaps stale plannedDailyHours to the selected reporting week", () => {
+  it("counts recorded plan dates in their own week", () => {
     const shiftedTask: Task = {
       id: "task-shifted-week",
       name: "Сдвинутые тезисы",
@@ -560,9 +560,9 @@ describe("weeklyReports", () => {
       generatedAt: new Date(2026, 2, 15, 10, 0, 0),
     });
 
-    expect(entry.snapshot?.weeklyPlannedHours).toBe(5);
+    expect(entry.snapshot?.weeklyPlannedHours).toBe(0);
     expect(entry.snapshot?.weeklyActualHours).toBe(0);
-    expect(entry.markdown).toContain("Время за неделю: 5:00 ч (план)");
+    expect(entry.markdown).toContain("Время за неделю: 0:00 ч (план)");
   });
 
   it("shows sub-hour actual work in minutes instead of decimal hours", () => {
@@ -817,7 +817,7 @@ describe("weeklyReports", () => {
       formulaVersion: "actual-work-ledger-v1",
       cutoverDate: "2026-07-22",
       completeness: "complete",
-      asReportedTotalHours: 0,
+      asReportedTotalHours: 2 / 3600,
       reportLines: {
         includedTaskCount: 1,
         excludedTaskCount: 1,
@@ -833,7 +833,7 @@ describe("weeklyReports", () => {
         actualSeconds: 2,
       },
     });
-    expect(entry.markdown).toContain("🗓️Время всего: 0:00 ч (факт)  \n🏄‍♂️Проджект:");
+    expect(entry.markdown).toContain("🗓️Время всего: <1 мин (факт)  \n🏄‍♂️Проджект:");
     expect(entry.markdown).not.toContain("ActualWorkLedger");
     expect(entry.markdown).not.toContain("Restated");
     expect(entry.markdown).not.toContain("As reported");

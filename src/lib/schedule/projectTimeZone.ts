@@ -7,8 +7,11 @@ const MINUTE_MS = 60 * 1000;
 export type ProjectReportingTimezone = typeof DEFAULT_PROJECT_REPORTING_TIMEZONE;
 
 const padDatePart = (value: number) => String(value).padStart(2, "0");
+const dateKeyPartsCache = new Map<string, { year: number; month: number; day: number }>();
 
 const parseDateKeyParts = (dateKey: string) => {
+  const cached = dateKeyPartsCache.get(dateKey);
+  if (cached) return cached;
   const match = DATE_KEY_RE.exec(dateKey);
   if (!match) return null;
   const year = Number(match[1]);
@@ -21,7 +24,10 @@ const parseDateKeyParts = (dateKey: string) => {
     validation.getUTCMonth() !== month - 1 ||
     validation.getUTCDate() !== day
   ) return null;
-  return { year, month, day };
+  const parts = { year, month, day };
+  if (dateKeyPartsCache.size >= 2048) dateKeyPartsCache.clear();
+  dateKeyPartsCache.set(dateKey, parts);
+  return parts;
 };
 
 export const isProjectDateKey = (value: string) => Boolean(parseDateKeyParts(value));

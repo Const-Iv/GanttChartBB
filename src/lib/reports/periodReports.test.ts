@@ -501,7 +501,7 @@ describe("period report aggregation", () => {
     expect(planFactReport.summary.actualHours).toBe(0);
   });
 
-  it("remaps stale plannedDailyHours to the current task window", () => {
+  it("keeps recorded planned hours in their original reporting dates", () => {
     const shiftedTask = createTask({
       id: "task-shifted-profile",
       name: "Сдвинутая задача",
@@ -559,13 +559,12 @@ describe("period report aggregation", () => {
       range: staleDayRange!,
     });
 
-    expect(currentPlanReport.summary.plannedHours).toBe(5);
-    expect(currentPlanReport.resourceTaskRows).toHaveLength(1);
-    expect(currentPlanReport.resourceTaskRows[0].taskLabel).toBe("Сдвинутая задача");
-    expect(currentPlanFactReport.summary.plannedHours).toBe(5);
+    expect(currentPlanReport.summary.plannedHours).toBe(0);
+    expect(currentPlanReport.resourceTaskRows).toHaveLength(0);
+    expect(currentPlanFactReport.summary.plannedHours).toBe(0);
     expect(currentPlanFactReport.summary.actualHours).toBe(0);
-    expect(stalePlanReport.summary.plannedHours).toBe(0);
-    expect(stalePlanReport.resourceTaskRows).toHaveLength(0);
+    expect(stalePlanReport.summary.plannedHours).toBe(5);
+    expect(stalePlanReport.resourceTaskRows).toHaveLength(1);
   });
 
   it("builds shareable plan markdown without financial metrics and with employee blocks", () => {

@@ -7,6 +7,9 @@ import type {
   Task,
 } from "@/lib/types";
 import type { PlanningOptimizationReceipt, PlanningScheduleContinuation } from "@/lib/planning-optimization/types";
+import type { ProjectPlanCostComparison } from "@/lib/period-planning/projectPlanComparison";
+import type { PeriodPlanValidation } from "./validatePeriodPlan";
+import type { PeriodPlanCertificate } from "./certificate";
 
 export type PeriodPlanningKind = "week" | "cycle" | "quarter" | "custom";
 
@@ -53,6 +56,8 @@ export interface PeriodPlanningScheduleEvaluationResult {
   schedule: ScenarioCalculatedSchedule;
   unfixableErrors: ScheduleValidationError[];
   activeBlockLimitPerResource?: number;
+  validation?: PeriodPlanValidation;
+  financials?: import("./periodForecast").ProjectForecast;
 }
 
 export interface PeriodPlanningTaskChange {
@@ -68,6 +73,7 @@ export interface PeriodPlanningTaskChange {
   dependencyCount: number;
   resourceName: string | null;
   reason: string;
+  scheduleChange?: "unchanged" | "moved" | "resplit";
 }
 
 export interface PeriodPlanningDeadlineDriver {
@@ -103,15 +109,20 @@ export interface PeriodPlanningDeadlineExplanation {
 }
 
 export interface PeriodPlanningBudgetDiagnostic {
+  costBasis?: "forecastAtCompletion";
+  plannedCost?: number | null;
+  actualCost?: number | null;
+  remainingForecastCost?: number | null;
+  issues?: import("./periodForecast").PeriodForecast["issues"];
   id: string;
   label: string;
   startDate: string;
   endDate: string;
   budgetLimit: number;
-  laborCost: number;
-  serviceCost: number;
-  totalCost: number;
-  remainingBudget: number;
+  laborCost: number | null;
+  serviceCost: number | null;
+  totalCost: number | null;
+  remainingBudget: number | null;
 }
 
 export interface PeriodPlanningPreviewManifest {
@@ -121,6 +132,8 @@ export interface PeriodPlanningPreviewManifest {
   scheduleHash: string;
   budgetConstraints: PeriodPlanningBudgetDiagnostic[];
   generatedAt: string;
+  certificate?: PeriodPlanCertificate;
+  candidateEvidence?: import("./candidateEvidence").PeriodCandidateEvidence | null;
 }
 
 export interface PeriodPlanningPreviewApplication {
@@ -174,6 +187,8 @@ export interface PeriodPlanningCausalAnalysis {
 }
 
 export interface PeriodPlanningPreview {
+  dataIssues?: import("./workDiagnostics").WorkDiagnosticIssue[];
+  otherWarnings?: string[];
   previewHash: string;
   oldDeadline: string | null;
   newDeadline: string | null;
@@ -182,6 +197,7 @@ export interface PeriodPlanningPreview {
   calculationIterationCount: number | null;
   deadlineExplanation: PeriodPlanningDeadlineExplanation;
   decisionReview: PeriodPlanningDecisionReview;
+  projectCostComparison?: ProjectPlanCostComparison | null;
   budgetDiagnostics: PeriodPlanningBudgetDiagnostic[];
   bottleneck: string | null;
   recommendations: string[];

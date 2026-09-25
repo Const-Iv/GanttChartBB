@@ -43,6 +43,7 @@ export type PeriodPlanningDraftPreviewSession = {
 };
 
 export type PeriodPlanningDraftUi = {
+  dataList?: import("./dataIssueNavigation").PlanningDataListState;
   dialogOpen: boolean;
   comparisonOpen: boolean;
   versionName: string;
@@ -187,6 +188,12 @@ const normalizeUi = (value: unknown): PeriodPlanningDraftUi | null => {
   const bodyScrollTop = normalizeScrollTop(value.bodyScrollTop);
   const registryScrollTop = normalizeScrollTop(value.registryScrollTop);
   const detailScrollTop = normalizeScrollTop(value.detailScrollTop);
+  const list = value.dataList;
+  const dataList = isRecord(list) && typeof list.search === "string" &&
+    typeof list.limit === "number" && Number.isInteger(list.limit) && list.limit > 0 &&
+    Array.isArray(list.collapsed) && list.collapsed.every((id: unknown) => typeof id === "string") &&
+    typeof list.scrollTop === "number" && Number.isFinite(list.scrollTop) && list.scrollTop >= 0
+    ? { search: list.search, limit: list.limit, collapsed: list.collapsed as string[], scrollTop: list.scrollTop } : undefined;
   if (
     typeof value.dialogOpen !== "boolean" ||
     typeof value.comparisonOpen !== "boolean" ||
@@ -201,6 +208,7 @@ const normalizeUi = (value: unknown): PeriodPlanningDraftUi | null => {
   ) return null;
   return {
     dialogOpen: value.dialogOpen,
+    ...(dataList ? { dataList } : {}),
     comparisonOpen: value.comparisonOpen,
     versionName: value.versionName,
     approvalReason: value.approvalReason,

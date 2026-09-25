@@ -40,7 +40,7 @@ const evaluation = (
     repairAttemptsUsed: options.continuation ?? 1,
     repairAttemptsLimit: 50,
     compactionPassesUsed: 1,
-    compactionPassesLimit: 8,
+    compactionPassesLimit: 10,
   },
   progress: progress(1),
   risk: [],
@@ -86,6 +86,53 @@ const problem = {
 };
 
 describe("planning optimization protocol", () => {
+  it.each(["period", "scenario"] as const)("keeps identical fresh %s attempts separate while resume retains its identity", (kind) => {
+    const params = {
+      problem: { ...problem, kind },
+      baseline,
+      candidates,
+      evaluate: ({ candidate }: { candidate: PlanningCandidateSpec }) => evaluation(candidate.id, 8, 900),
+      policy: { candidateBlocksPerRun: 1 },
+      generatedAt: "2026-09-21T00:00:00.000Z",
+    };
+    const first = runPlanningOptimization(params);
+    const repeated = runPlanningOptimization(params);
+    const resumed = runPlanningOptimization({ ...params, checkpoint: first.receipt.checkpoint });
+
+    expect(repeated.receipt.runId).not.toBe(first.receipt.runId);
+    expect(repeated.receipt.checkpoint.runId).toBe(repeated.receipt.runId);
+    expect(repeated.receipt.inputFingerprint).toBe(first.receipt.inputFingerprint);
+    expect(repeated.receipt.candidateSpaceFingerprint).toBe(first.receipt.candidateSpaceFingerprint);
+    expect(repeated.receipt.semanticResultHash).toBe(first.receipt.semanticResultHash);
+    expect(resumed.receipt.runId).toBe(first.receipt.runId);
+    expect(resumed.receipt.checkpoint.runId).toBe(first.receipt.runId);
+    expect(resumed.receipt.checkpoint.evaluations).toHaveLength(2);
+  });
+
+  it("records measured period frontier changes, complete search scope, and immutable inspection", () => {
+    const periodProblem = { ...problem, kind: "period" as const,
+      searchMethod: { seed: 0, algorithmVersions: ["fixture-v1"] } };
+    const evaluator = vi.fn(({ candidate }: { candidate: typeof candidates[number] }) =>
+      evaluation(candidate.id, candidate.payload.durationDays, candidate.payload.totalBudget));
+    const first = runPlanningOptimization({ problem: periodProblem, baseline, candidates, evaluate: evaluator,
+      policy: { candidateBlocksPerRun: 1 } });
+    expect(first.receipt.searchQuality).toMatchObject({ status: "feasible_not_exhaustive", complete: false,
+      checkedCandidateCount: 1, plannedCandidateCount: 3, globalOptimumProven: false });
+    expect(first.receipt.checkpoint.evaluations[0].progress.frontierDelta).toBe(1);
+    const complete = runPlanningOptimization({ problem: periodProblem, baseline, candidates, evaluate: evaluator,
+      checkpoint: first.receipt.checkpoint, policy: { candidateBlocksPerRun: 10 } });
+    expect(complete.receipt.searchQuality).toMatchObject({ status: "best_in_checked_space", complete: true,
+      checkedCandidateCount: 3, globalOptimumProven: false, infeasibilityProven: false,
+      lowerBounds: { finishDate: null, cost: null, reason: "no_bound_for_full_model" } });
+    expect(complete.receipt.checkpoint.evaluations.find(item => item.candidateId === "worse")?.progress.frontierDelta).toBe(0);
+    expect(complete.receipt.searchQuality?.budget.candidateBlocksPerRun).toBe(10);
+    const calls = evaluator.mock.calls.length;
+    const inspected = runPlanningOptimization({ problem: periodProblem, baseline, candidates, evaluate: evaluator,
+      checkpoint: complete.receipt.checkpoint, policy: { candidateBlocksPerRun: 0 } });
+    expect(evaluator).toHaveBeenCalledTimes(calls);
+    expect(inspected.receipt.searchQuality).toEqual(complete.receipt.searchQuality);
+    expect(inspected.receipt.semanticResultHash).toBe(complete.receipt.semanticResultHash);
+  });
   it("builds one mode-independent frontier with baseline before choosing a mode", () => {
     const result = runPlanningOptimization({
       problem,
@@ -108,6 +155,38 @@ describe("planning optimization protocol", () => {
     expect(result.selectedByMode).toEqual({ duration: "fast", budget: "cheap", balance: "cheap" });
     expect(result.receipt.frontierIds).toEqual(["baseline", "cheap", "fast"]);
     expect(result.receipt.checkpoint).not.toHaveProperty("problemInput");
+    expect(result.receipt.selectedByMode).toEqual(result.selectedByMode);
+  });
+
+  it("does not select an unknown project cost for budget or balance", () => {
+    const unknownCost = {
+      ...evaluation("unknown-cost", 7, 700),
+      metrics: {
+        ...evaluation("unknown-cost", 7, 700).metrics,
+        projectPlannedCost: null,
+        balanceScore: null,
+      },
+    };
+    const result = runPlanningOptimization({
+      problem,
+      baseline,
+      candidates: [{
+        id: "unknown-cost",
+        label: "Без сравнения",
+        layer: 0,
+        leverCodes: ["wip"],
+        scopeFingerprint: "scope",
+        payload: {},
+      }],
+      evaluate: () => unknownCost,
+      policy: { candidateBlocksPerRun: 1 },
+    });
+
+    expect(result.selectedByMode).toEqual({
+      duration: "unknown-cost",
+      budget: null,
+      balance: null,
+    });
   });
 
   it("resumes the same candidate without resetting its continuation or run counters", () => {
@@ -150,6 +229,63 @@ describe("planning optimization protocol", () => {
     });
   });
 
+  it("separates fresh candidate spaces while preserving a compatible checkpoint run id", () => {
+    const first = runPlanningOptimization({
+      problem,
+      baseline,
+      candidates: candidates.slice(0, 1),
+      evaluate: ({ candidate }) => evaluation(candidate.id, 8, 900),
+      policy: { candidateBlocksPerRun: 1 },
+    });
+    const changedSpace = runPlanningOptimization({
+      problem,
+      baseline,
+      candidates: candidates.slice(0, 2),
+      evaluate: ({ candidate }) => evaluation(candidate.id, 8, 900),
+      policy: { candidateBlocksPerRun: 2 },
+    });
+    const legacyRunId = "planning-compatible-legacy-run";
+    const compatibleCheckpoint = {
+      ...first.receipt.checkpoint,
+      runId: legacyRunId,
+    };
+    const resumed = runPlanningOptimization({
+      problem,
+      baseline,
+      candidates: candidates.slice(0, 1),
+      evaluate: ({ candidate }) => evaluation(candidate.id, 8, 900),
+      checkpoint: compatibleCheckpoint,
+      policy: { candidateBlocksPerRun: 1 },
+    });
+
+    expect(changedSpace.receipt.inputFingerprint).toBe(first.receipt.inputFingerprint);
+    expect(changedSpace.receipt.candidateSpaceFingerprint).not.toBe(
+      first.receipt.candidateSpaceFingerprint,
+    );
+    expect(changedSpace.receipt.runId).not.toBe(first.receipt.runId);
+    expect(resumed.receipt.runId).toBe(legacyRunId);
+    expect(resumed.receipt.checkpoint.runId).toBe(legacyRunId);
+  });
+
+  it("fails closed when a checkpoint belongs to another candidate space", () => {
+    const first = runPlanningOptimization({
+      problem,
+      baseline,
+      candidates: candidates.slice(0, 1),
+      evaluate: ({ candidate }) => evaluation(candidate.id, 8, 900),
+      policy: { candidateBlocksPerRun: 1 },
+    });
+
+    expect(() => runPlanningOptimization({
+      problem,
+      baseline,
+      candidates: candidates.slice(0, 2),
+      evaluate: ({ candidate }) => evaluation(candidate.id, 8, 900),
+      checkpoint: first.receipt.checkpoint,
+      policy: { candidateBlocksPerRun: 2 },
+    })).toThrow(/stale or incompatible/i);
+  });
+
   it("fails closed instead of restarting from zero with an incompatible checkpoint", () => {
     const evaluator = vi.fn(({ candidate }: { candidate: PlanningCandidateSpec; previous: number | null }) =>
       evaluation(candidate.id, 8, 900)
@@ -182,8 +318,8 @@ describe("planning optimization protocol", () => {
         counters: {
           repairAttemptsUsed: 50,
           repairAttemptsLimit: 50,
-          compactionPassesUsed: 8,
-          compactionPassesLimit: 8,
+          compactionPassesUsed: 10,
+          compactionPassesLimit: 10,
         },
         progress: {
           ...progress(0),
@@ -202,7 +338,7 @@ describe("planning optimization protocol", () => {
       capWasPauseReason: false,
       activeCandidateCounters: {
         repairAttemptsUsed: 50,
-        compactionPassesUsed: 8,
+        compactionPassesUsed: 10,
       },
     });
   });

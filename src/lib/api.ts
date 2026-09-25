@@ -1,3 +1,5 @@
+import { compactPlanningReceipt } from "@/lib/planning-optimization/receiptTransport";
+import proofTransport from "../../backend/src/lib/planningProofTransport";
 import type {
   AdministrativeWorkloadFact,
   AdministrativeWorkloadNorm,
@@ -1104,6 +1106,51 @@ export type PeriodReplanSummary = {
   status: "applied" | "rolled_back";
   rolledBackAt: string | null;
   projectRevision?: number;
+  currentProjectRevision?: number;
+  terminalReceipt?: PeriodReplanTerminalReceipt;
+  replayed?: boolean;
+};
+
+export type PeriodReplanTerminalReceipt = {
+  version: "period-operation-v1";
+  operation: "apply" | "rollback";
+  operationId: string;
+  idempotencyKey: string;
+  requestHash: string;
+  completedAt: string;
+  resultingProjectRevision: number;
+  resultingSnapshotHash: string;
+  versionId: string;
+  assignmentId: string | null;
+  beforeSnapshotHash?: string;
+};
+export type PeriodReplanRollbackAvailability = {
+  projectId: string;
+  replanId: string;
+  canRollback: boolean;
+  reason: string | null;
+  reasonCode: string | null;
+  expectedProjectRevision: number;
+  currentAssignmentId: string | null;
+  beforeSnapshotHash: string | null;
+  previousAssignmentId: string | null;
+  previousDeadline: string | null;
+  appliedAt: string | null;
+};
+export type PeriodReplanRollbackInput = {
+  idempotencyKey: string;
+  expectedProjectRevision: number;
+  beforeSnapshotHash: string;
+  expectedAssignmentId?: string | null;
+};
+export type PeriodReplanOperationResult = {
+  projectId: string;
+  replanId: string;
+  terminalReceipt: PeriodReplanTerminalReceipt;
+  snapshot: ProjectSnapshot;
+  projectRevision: number;
+  currentProjectRevision: number;
+  historical: boolean;
 };
 
 export type PeriodPlanComparisonTaskDelta = {
@@ -2804,6 +2851,49 @@ export const loadPmKpi = async (
 
 // ============ Period Replans ============
 
+export class PeriodReplanClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status: number, code = "PERIOD_REPLAN_FAILED") {
+    super(message);
+    this.name = "PeriodReplanClientError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const periodRollbackMessage = (code: string | null | undefined, fallback: string): string => {
+  const messages: Record<string, string> = {
+    PERIOD_REPLAN_ROLLBACK_STALE: "После применения проект изменился. Новые данные сохранены; отмена недоступна.",
+    PERIOD_REPLAN_ROLLBACK_NOT_LATEST: "Можно отменить только последнее применение плана.",
+    PERIOD_REPLAN_ROLLBACK_SNAPSHOT_INVALID: "Снимок для возврата повреждён. Проект не изменён.",
+    PERIOD_REPLAN_ROLLBACK_UNVERIFIED: "Сохранённый снимок для возврата не прошёл проверку. Проект не изменён.",
+    PERIOD_REPLAN_ROLLBACK_VERSION_MISSING: "Предыдущая версия плана недоступна. Проект не изменён.",
+    PERIOD_REPLAN_ROLLBACK_REQUEST_REQUIRED: "Подтверждение отмены устарело. Закройте окно и проверьте возможность отмены снова.",
+    PERIOD_REPLAN_ROLLBACK_UNAVAILABLE: "Отмена этого применения недоступна. Проект не изменён.",
+  };
+  return messages[code ?? ""] ?? fallback;
+};
+
+const readPeriodReplanError = async (
+  response: Response,
+  fallbackMessage: string,
+): Promise<PeriodReplanClientError> => {
+  let payload: { error?: unknown; code?: unknown } | null = null;
+  try {
+    payload = await response.json() as { error?: unknown; code?: unknown };
+  } catch {
+    payload = null;
+  }
+  return new PeriodReplanClientError(
+    periodRollbackMessage(typeof payload?.code === "string" ? payload.code : null,
+      typeof payload?.error === "string" ? payload.error : fallbackMessage),
+    response.status,
+    typeof payload?.code === "string" ? payload.code : "PERIOD_REPLAN_FAILED",
+  );
+};
+
 const normalizePeriodReplan = (item: PeriodReplanSummary): PeriodReplanSummary => ({
   ...item,
   warnings: Array.isArray(item.warnings) ? item.warnings : [],
@@ -2811,9 +2901,10 @@ const normalizePeriodReplan = (item: PeriodReplanSummary): PeriodReplanSummary =
   status: item.status === "rolled_back" ? "rolled_back" : "applied",
 });
 
-export const listPeriodReplans = async (projectId?: string): Promise<PeriodReplanSummary[]> => {
+export const listPeriodReplans = async (projectId?: string, { summaryOnly = false }: { summaryOnly?: boolean } = {}): Promise<PeriodReplanSummary[]> => {
   try {
-    const response = await fetchWithSession(buildProjectUrl("/api/period-replans", projectId));
+    const url = buildProjectUrl("/api/period-replans", projectId);
+    const response = await fetchWithSession(summaryOnly ? `${url}${projectId ? "&" : "?"}view=summary` : url);
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items)
@@ -2849,7 +2940,7 @@ export const comparePeriodPlanPreview = async (
     }),
   });
   if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Не удалось сравнить план периода."));
+    throw await readPeriodReplanError(response, "Не удалось сравнить план периода.");
   }
   const payload = await response.json();
   return payload.item as PeriodPlanApprovalPreview;
@@ -2864,28 +2955,58 @@ export const applyPeriodReplan = async (
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
+    body: JSON.stringify(proofTransport.encodePlanningPayload({
       ...input,
+      optimizationReceipt: input.optimizationReceipt ? compactPlanningReceipt(input.optimizationReceipt) : input.optimizationReceipt,
       beforeSnapshot: serializeSnapshot(input.beforeSnapshot),
       afterProjectState: serializeSnapshot(input.afterProjectState),
-    }),
+    })),
   });
   if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Не удалось применить replan."));
+    throw await readPeriodReplanError(response, "Не удалось применить replan.");
   }
   const payload = await response.json();
   return normalizePeriodReplan(payload.item as PeriodReplanSummary);
 };
 
+export const getPeriodReplanRollbackAvailability = async (id: string, projectId?: string): Promise<PeriodReplanRollbackAvailability> => {
+  const response = await fetchWithSession(buildProjectUrl(`/api/period-replans/${encodeURIComponent(id)}/rollback-availability`, projectId));
+  if (!response.ok) throw await readPeriodReplanError(response, "Не удалось проверить возможность отмены плана.");
+  const payload = await response.json();
+  const item = payload.item as PeriodReplanRollbackAvailability;
+  return { ...item, reason: item.canRollback ? item.reason : periodRollbackMessage(item.reasonCode, "Отмена этого применения недоступна.") };
+};
+
+export const getPeriodReplanOperationResult = async (id: string, operation: "apply" | "rollback", projectId?: string): Promise<PeriodReplanOperationResult> => {
+  const url = buildProjectUrl(`/api/period-replans/${encodeURIComponent(id)}/result`, projectId);
+  const response = await fetchWithSession(`${url}${projectId ? "&" : "?"}operation=${operation}`);
+  if (!response.ok) throw await readPeriodReplanError(response, "Не удалось прочитать сохранённый результат операции.");
+  const payload = await response.json();
+  const item = payload.item as Omit<PeriodReplanOperationResult, "snapshot"> & { snapshot: ProjectSnapshotDto };
+  return { ...item, snapshot: deserializeSnapshot(item.snapshot) };
+};
+
 export const rollbackPeriodReplan = async (
   id: string,
-  projectId?: string
+  projectId?: string,
+  input?: PeriodReplanRollbackInput,
 ): Promise<PeriodReplanSummary> => {
-  const response = await fetchWithSession(buildProjectUrl(`/api/period-replans/${id}/rollback`, projectId), {
+  let intent = input;
+  if (!intent) {
+    const availability = await getPeriodReplanRollbackAvailability(id, projectId);
+    if (!availability.canRollback || !availability.beforeSnapshotHash) {
+      throw new PeriodReplanClientError(availability.reason ?? "Отмена плана недоступна.", 409, availability.reasonCode ?? undefined);
+    }
+    intent = { idempotencyKey: `period-rollback:${id}`, expectedProjectRevision: availability.expectedProjectRevision,
+      beforeSnapshotHash: availability.beforeSnapshotHash, expectedAssignmentId: availability.currentAssignmentId };
+  }
+  const response = await fetchWithSession(buildProjectUrl(`/api/period-replans/${encodeURIComponent(id)}/rollback`, projectId), {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(intent),
   });
   if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Не удалось откатить replan."));
+    throw await readPeriodReplanError(response, "Не удалось откатить replan.");
   }
   const payload = await response.json();
   return normalizePeriodReplan(payload.item as PeriodReplanSummary);
@@ -2906,6 +3027,16 @@ export type ScenarioSummary = {
   id: string;
   name: string;
   createdAt: string;
+};
+
+export type ScenarioCreationAcknowledgment = {
+  scenario: Scenario;
+  projectRevision: number;
+};
+
+type ScenarioCreationResponse = {
+  scenario: Scenario;
+  projectRevision: number | null;
 };
 
 const deserializeScenario = (dto: ScenarioDto): Scenario => ({
@@ -3020,15 +3151,16 @@ export const getScenario = async (
   }
 };
 
-export const createScenario = async (
+const createScenarioRequest = async (
   name: string,
   lines: ScenarioLine[],
   startDate: Date | null,
   _catalog?: ScenarioCatalog | null, // Параметр сохранен для обратной совместимости, но не используется
   projectId?: string,
   calculatedSchedule?: Scenario["calculatedSchedule"],
-  planningConstraint?: Scenario["planningConstraint"]
-): Promise<Scenario | null> => {
+  planningConstraint?: Scenario["planningConstraint"],
+  expectedProjectRevision?: number,
+): Promise<ScenarioCreationResponse | null> => {
   try {
     const url = buildProjectUrl("/api/scenarios", projectId);
     const response = await fetchWithSession(url, {
@@ -3042,9 +3174,20 @@ export const createScenario = async (
         catalog: null,
         calculatedSchedule,
         planningConstraint,
+        expectedProjectRevision,
       }),
     });
     if (!response.ok) {
+      if (expectedProjectRevision !== undefined) {
+        const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+        throw new ProjectWriteError(
+          typeof payload?.error === "string"
+            ? payload.error
+            : "Не удалось проверить актуальность проекта перед созданием сценария.",
+          response.status,
+          typeof payload?.code === "string" ? payload.code : "SCENARIO_CREATE_FAILED",
+        );
+      }
       if (!canUseLocalScenarioStore()) return null;
       const createdAt = new Date().toISOString();
       const id = `local-scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -3060,21 +3203,30 @@ export const createScenario = async (
         planningConstraint,
       };
       writeScenarioStore([stored, ...items], projectId);
-      return deserializeScenario({
-        id,
-        name: getLocalScenarioDraftName(name),
-        createdAt,
-        startDate: toBusinessDateIso(startDate),
-        lines,
-        catalog: null,
-        calculatedSchedule,
-        planningConstraint,
-      } as ScenarioDto);
+      return {
+        scenario: deserializeScenario({
+          id,
+          name: getLocalScenarioDraftName(name),
+          createdAt,
+          startDate: toBusinessDateIso(startDate),
+          lines,
+          catalog: null,
+          calculatedSchedule,
+          planningConstraint,
+        } as ScenarioDto),
+        projectRevision: null,
+      };
     }
     const payload = await response.json();
     if (!payload?.scenario) return null;
-    return deserializeScenario(payload.scenario as ScenarioDto);
+    return {
+      scenario: deserializeScenario(payload.scenario as ScenarioDto),
+      projectRevision: Number.isInteger(payload.projectRevision) && payload.projectRevision >= 0
+        ? Number(payload.projectRevision)
+        : null,
+    };
   } catch (error) {
+    if (expectedProjectRevision !== undefined) throw error;
     if (canUseLocalScenarioStore()) {
       const createdAt = new Date().toISOString();
       const id = `local-scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -3090,21 +3242,85 @@ export const createScenario = async (
         planningConstraint,
       };
       writeScenarioStore([stored, ...items], projectId);
-      return deserializeScenario({
-        id,
-        name: getLocalScenarioDraftName(name),
-        createdAt,
-        startDate: toBusinessDateIso(startDate),
-        lines,
-        catalog: null,
-        calculatedSchedule,
-        planningConstraint,
-      } as ScenarioDto);
+      return {
+        scenario: deserializeScenario({
+          id,
+          name: getLocalScenarioDraftName(name),
+          createdAt,
+          startDate: toBusinessDateIso(startDate),
+          lines,
+          catalog: null,
+          calculatedSchedule,
+          planningConstraint,
+        } as ScenarioDto),
+        projectRevision: null,
+      };
     }
      
     console.warn("Не удалось создать сценарий.", error);
     return null;
   }
+};
+
+export const createScenario = async (
+  name: string,
+  lines: ScenarioLine[],
+  startDate: Date | null,
+  catalog?: ScenarioCatalog | null,
+  projectId?: string,
+  calculatedSchedule?: Scenario["calculatedSchedule"],
+  planningConstraint?: Scenario["planningConstraint"],
+): Promise<Scenario | null> => {
+  const response = await createScenarioRequest(
+    name,
+    lines,
+    startDate,
+    catalog,
+    projectId,
+    calculatedSchedule,
+    planningConstraint,
+  );
+  return response?.scenario ?? null;
+};
+
+export const createScenarioAtProjectRevision = async (
+  name: string,
+  lines: ScenarioLine[],
+  startDate: Date | null,
+  catalog: ScenarioCatalog | null | undefined,
+  projectId: string,
+  calculatedSchedule: Scenario["calculatedSchedule"] | undefined,
+  planningConstraint: Scenario["planningConstraint"] | undefined,
+  expectedProjectRevision: number,
+): Promise<ScenarioCreationAcknowledgment> => {
+  if (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0) {
+    throw new ProjectWriteError(
+      "Для создания сценария нужна актуальная целочисленная ревизия проекта.",
+      400,
+      "INVALID_PROJECT_REVISION",
+    );
+  }
+  const response = await createScenarioRequest(
+    name,
+    lines,
+    startDate,
+    catalog,
+    projectId,
+    calculatedSchedule,
+    planningConstraint,
+    expectedProjectRevision,
+  );
+  if (!response || response.projectRevision === null) {
+    throw new ProjectWriteError(
+      "Сервер не подтвердил новую ревизию проекта после создания сценария.",
+      502,
+      "INVALID_SCENARIO_CREATE_ACK",
+    );
+  }
+  return {
+    scenario: response.scenario,
+    projectRevision: response.projectRevision,
+  };
 };
 
 export const updateScenario = async (

@@ -1,0 +1,645 @@
+{
+  "runId": "planning-demo-progress",
+  "capturedAt": "2026-09-21T09:32:28.973Z",
+  "projectRevision": 39,
+  "plannedCandidateCount": 91,
+  "candidates": [
+    {
+      "candidateId": "period-current-policy",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-5",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-5",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-5",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-5",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-5",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-1",
+      "activeBlockLimitPerResource": 1,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-1",
+      "activeBlockLimitPerResource": 1,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-1",
+      "activeBlockLimitPerResource": 1,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-1",
+      "activeBlockLimitPerResource": 1,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-1",
+      "activeBlockLimitPerResource": 1,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-1",
+      "activeBlockLimitPerResource": 1,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-2",
+      "activeBlockLimitPerResource": 2,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-2",
+      "activeBlockLimitPerResource": 2,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-2",
+      "activeBlockLimitPerResource": 2,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-2",
+      "activeBlockLimitPerResource": 2,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-2",
+      "activeBlockLimitPerResource": 2,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-2",
+      "activeBlockLimitPerResource": 2,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-3",
+      "activeBlockLimitPerResource": 3,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-3",
+      "activeBlockLimitPerResource": 3,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-3",
+      "activeBlockLimitPerResource": 3,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-3",
+      "activeBlockLimitPerResource": 3,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-3",
+      "activeBlockLimitPerResource": 3,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-3",
+      "activeBlockLimitPerResource": 3,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-4",
+      "activeBlockLimitPerResource": 4,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-4",
+      "activeBlockLimitPerResource": 4,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-4",
+      "activeBlockLimitPerResource": 4,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-4",
+      "activeBlockLimitPerResource": 4,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-4",
+      "activeBlockLimitPerResource": 4,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-4",
+      "activeBlockLimitPerResource": 4,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-6",
+      "activeBlockLimitPerResource": 6,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-6",
+      "activeBlockLimitPerResource": 6,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-6",
+      "activeBlockLimitPerResource": 6,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-6",
+      "activeBlockLimitPerResource": 6,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-6",
+      "activeBlockLimitPerResource": 6,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-6",
+      "activeBlockLimitPerResource": 6,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-7",
+      "activeBlockLimitPerResource": 7,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-7",
+      "activeBlockLimitPerResource": 7,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-7",
+      "activeBlockLimitPerResource": 7,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-7",
+      "activeBlockLimitPerResource": 7,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-7",
+      "activeBlockLimitPerResource": 7,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-7",
+      "activeBlockLimitPerResource": 7,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-8",
+      "activeBlockLimitPerResource": 8,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-8",
+      "activeBlockLimitPerResource": 8,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-8",
+      "activeBlockLimitPerResource": 8,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-8",
+      "activeBlockLimitPerResource": 8,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-8",
+      "activeBlockLimitPerResource": 8,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-8",
+      "activeBlockLimitPerResource": 8,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-9",
+      "activeBlockLimitPerResource": 9,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-9",
+      "activeBlockLimitPerResource": 9,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-9",
+      "activeBlockLimitPerResource": 9,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-9",
+      "activeBlockLimitPerResource": 9,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-9",
+      "activeBlockLimitPerResource": 9,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-9",
+      "activeBlockLimitPerResource": 9,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-10",
+      "activeBlockLimitPerResource": 10,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-10",
+      "activeBlockLimitPerResource": 10,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-10",
+      "activeBlockLimitPerResource": 10,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-10",
+      "activeBlockLimitPerResource": 10,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-10",
+      "activeBlockLimitPerResource": 10,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-10",
+      "activeBlockLimitPerResource": 10,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-11",
+      "activeBlockLimitPerResource": 11,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-11",
+      "activeBlockLimitPerResource": 11,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-11",
+      "activeBlockLimitPerResource": 11,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-11",
+      "activeBlockLimitPerResource": 11,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-11",
+      "activeBlockLimitPerResource": 11,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-11",
+      "activeBlockLimitPerResource": 11,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-12",
+      "activeBlockLimitPerResource": 12,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-12",
+      "activeBlockLimitPerResource": 12,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-12",
+      "activeBlockLimitPerResource": 12,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-12",
+      "activeBlockLimitPerResource": 12,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-12",
+      "activeBlockLimitPerResource": 12,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-12",
+      "activeBlockLimitPerResource": 12,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-13",
+      "activeBlockLimitPerResource": 13,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-13",
+      "activeBlockLimitPerResource": 13,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-13",
+      "activeBlockLimitPerResource": 13,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-13",
+      "activeBlockLimitPerResource": 13,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-13",
+      "activeBlockLimitPerResource": 13,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-13",
+      "activeBlockLimitPerResource": 13,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-14",
+      "activeBlockLimitPerResource": 14,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-14",
+      "activeBlockLimitPerResource": 14,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-14",
+      "activeBlockLimitPerResource": 14,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-14",
+      "activeBlockLimitPerResource": 14,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-14",
+      "activeBlockLimitPerResource": 14,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-14",
+      "activeBlockLimitPerResource": 14,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-wip-15",
+      "activeBlockLimitPerResource": 15,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-critical-chain-wip-15",
+      "activeBlockLimitPerResource": 15,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-bottleneck-wip-15",
+      "activeBlockLimitPerResource": 15,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-least-slack-wip-15",
+      "activeBlockLimitPerResource": 15,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-1-wip-15",
+      "activeBlockLimitPerResource": 15,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-swap-2-wip-15",
+      "activeBlockLimitPerResource": 15,
+      "strategy": "whole-project",
+      "valid": true,
+      "complete": true
+    },
+    {
+      "candidateId": "period-legacy-current-policy",
+      "activeBlockLimitPerResource": 5,
+      "strategy": "legacy",
+      "valid": false,
+      "complete": true
+    }
+  ]
+}

@@ -29,6 +29,10 @@ const makeTask = (overrides: Partial<Task> & Pick<Task, "id" | "name" | "startDa
   progress: overrides.progress ?? 0,
   constraintType: overrides.constraintType ?? "ASAP",
   constraintDate: overrides.constraintDate ?? null,
+  constraintMetadata: overrides.constraintMetadata,
+  planningHistory: overrides.planningHistory,
+  plannedDailyHours: overrides.plannedDailyHours,
+  remainingHours: overrides.remainingHours,
   breakDates: overrides.breakDates ?? [],
   manualWorkingDates: overrides.manualWorkingDates ?? [],
   assignedResources: overrides.assignedResources ?? [],
@@ -215,6 +219,23 @@ describe("timeDoctorActualWindow", () => {
     expect(normalized?.[0]?.startDate.toISOString()).toBe("2026-05-04T12:00:00.000Z");
   });
 
+  it("preserves a replanned future and completed history when new actual work is imported", () => {
+    const task = makeTask({ id: "replanned", name: "Replanned", startDate: new Date("2026-08-03T12:00:00.000Z"), duration: 2,
+      status: "in-progress", constraintType: "MSO",
+      constraintDate: new Date("2026-09-09T12:00:00.000Z"),
+      constraintMetadata: { version: 1, kind: "external", origin: "owner", reason: "Event" },
+      planningHistory: { version: 1, activeFrom: "2026-09-09", beforeReplan: { work: 10 } },
+      plannedDailyHours: { "2026-09-09": 4 }, remainingHours: 4,
+      segments: [{ id: "done", startDate: new Date("2026-08-03T12:00:00.000Z"), duration: 1, status: "done", loadHours: 2 },
+        { id: "future", startDate: new Date("2026-09-09T12:00:00.000Z"), duration: 1, status: "todo", loadHours: 4 }],
+    });
+    const result = applyTimeDoctorActualSegments(task, { "2026-08-03": 2, "2026-09-08": 1 });
+    for (const key of ["segments", "plannedDailyHours", "planningHistory", "constraintMetadata", "constraintDate", "remainingHours", "work", "progress"] as const) {
+      expect(result[key]).toEqual(task[key]);
+    }
+    expect(formatProjectDateKey(result.actualFinish!)).toBe("2026-09-08");
+  });
+
   it("repairs the task schedule window before canonical sync can rebuild Time Doctor actual segments", () => {
     const task = makeTask({
       id: "task-durable",
@@ -238,7 +259,8 @@ describe("timeDoctorActualWindow", () => {
 
     expect(formatProjectDateKey(normalized.startDate)).toBe("2026-05-04");
     expect(normalized.duration).toBe(1);
-    expect(formatProjectDateKey(normalized.constraintDate!)).toBe("2026-05-04");
+    // An unclassified legacy obligation is not rewritten by actual-date repair.
+    expect(normalized.constraintDate).toEqual(task.constraintDate);
     expect(formatProjectDateKey(normalized.actualStart!)).toBe("2026-05-04");
     expect(normalized.segments?.map(segment => segment.id)).toEqual(["segment-task-durable-actual-2026-05-04"]);
     expect(normalized.segments?.map(segment => formatProjectDateKey(segment.startDate))).toEqual(["2026-05-04"]);

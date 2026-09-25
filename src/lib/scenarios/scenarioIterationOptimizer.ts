@@ -1,4 +1,5 @@
 import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
+import { PLANNING_COMPACTION_PASSES_PER_CANDIDATE } from "@/lib/planning-optimization/limits";
 import { toReportingCalendarDate } from "@/lib/reportingCalendar";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
@@ -6,6 +7,7 @@ import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis"
 import { getScenarioLineUnits } from "@/lib/scenarios/lineMath";
 import { normalizeScenarioPlanningConstraint, type ScenarioPlanningContext } from "@/lib/scenarios/planningConstraints";
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
+import workHours from "../../../backend/src/lib/taskWorkEstimate";
 import {
   buildScenarioUnitOrderPlan,
   getScenarioUnitKey,
@@ -35,7 +37,6 @@ const SYNTHETIC_CYCLE_DAYS = 28;
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 const DEFAULT_WEEKLY_HOURS = 40;
 const NO_RESOURCE_KEY = "__no_resource__";
-const MAX_OPTIMIZATION_PASSES = 8;
 
 type BudgetCycle = {
   id: string;
@@ -457,9 +458,9 @@ const buildCompactedSlot = (
   let remainingHours = slot.totalHours;
   let current = getNextWorkingDay(earliestStart, slot.resourceId, catalog);
 
-  for (let guard = 0; remainingHours > EPSILON && guard < 4000; guard += 1) {
+  for (let guard = 0; remainingHours > 0 && guard < 4000; guard += 1) {
     const calendar = getResourceCalendarForDate(slot.resourceId, current, catalog);
-    if (!isWorkingDate(current, calendar) || calendar.workingHoursPerDay <= EPSILON) {
+    if (!isWorkingDate(current, calendar) || calendar.workingHoursPerDay <= 0) {
       current = getNextWorkingDay(addDays(current, 1), slot.resourceId, catalog);
       continue;
     }
@@ -467,7 +468,7 @@ const buildCompactedSlot = (
     const dateKey = formatDateKey(current);
     const usedHours = dailyUsage.get(dateKey) ?? 0;
     let availableHours = Math.max(0, calendar.workingHoursPerDay - usedHours);
-    if (availableHours <= EPSILON) {
+    if (availableHours <= 0) {
       current = getNextWorkingDay(addDays(current, 1), slot.resourceId, catalog);
       continue;
     }
@@ -479,7 +480,7 @@ const buildCompactedSlot = (
         if (ledger) {
           const remainingBudget = ledger.budgetLimit - ledger.serviceCost - ledger.laborCost;
           availableHours = Math.min(availableHours, Math.max(0, remainingBudget / rate));
-          if (availableHours <= EPSILON) {
+          if (availableHours <= 0) {
             current = getNextWorkingDay(addDays(ledger.cycle.endDate, 1), slot.resourceId, catalog);
             continue;
           }
@@ -496,12 +497,13 @@ const buildCompactedSlot = (
       if (ledger) ledger.laborCost += assignedHours * rate;
     }
     remainingHours -= assignedHours;
-    if (remainingHours > EPSILON) {
+    if (workHours.sameHours(slot.totalHours, slot.totalHours - remainingHours)) remainingHours = 0;
+    if (remainingHours > 0) {
       current = getNextWorkingDay(addDays(current, 1), slot.resourceId, catalog);
     }
   }
 
-  if (remainingHours > EPSILON) return null;
+  if (remainingHours > 0) return null;
 
   const dateKeys = Object.keys(hoursPerDay).sort();
   const startKey = dateKeys[0] ?? formatDateKey(earliestStart);
@@ -763,7 +765,7 @@ export const optimizeScenarioScheduleWithinFixedConstraints = ({
     ),
   ];
 
-  for (let pass = 1; pass <= MAX_OPTIMIZATION_PASSES; pass += 1) {
+  for (let pass = 1; pass <= PLANNING_COMPACTION_PASSES_PER_CANDIDATE; pass += 1) {
     let movedSlotCount = 0;
     const iterationChanges: ScenarioCalculationIterationChange[] = [];
     const previousForecastFinish = currentSchedule.forecastFinish;

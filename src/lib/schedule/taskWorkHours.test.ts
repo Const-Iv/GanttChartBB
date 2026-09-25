@@ -38,7 +38,7 @@ describe("taskWorkHours", () => {
       ],
     });
 
-    expect(getTaskSegmentLoadHours(task)).toBe(3.7);
+    expect(getTaskSegmentLoadHours(task)).toBe(3.6);
     expect(getTaskWorkHours(task, [])).toBe(99);
   });
 
@@ -62,7 +62,7 @@ describe("taskWorkHours", () => {
     expect(getTaskWorkHours(task, workNorms)).toBe(0.5);
   });
 
-  it("uses workNorm.unitCount in normative hour calculation", () => {
+  it("uses the task quantity with minutes per unit, independently of the catalog default quantity", () => {
     const task = makeTask({
       taskTypeId: "type-design",
       work: undefined,
@@ -78,7 +78,7 @@ describe("taskWorkHours", () => {
       },
     ];
 
-    expect(calculateTaskWorkHoursFromNorm(task, workNorms[0])).toBe(1.7);
-    expect(getTaskWorkHours(task, workNorms)).toBe(1.7);
+    expect(calculateTaskWorkHoursFromNorm(task, workNorms[0])).toBe(10 / 60);
+    expect(getTaskWorkHours(task, workNorms)).toBe(10 / 60);
   });
 });

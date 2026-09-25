@@ -1,5 +1,5 @@
+import { buildPeriodWorkLedger, type PeriodWorkLedger } from "./workLedger";
 import {
-  classifyTaskForPeriodPlanning,
   getPeriodPlanningTaskEndDateKey,
   type PeriodPlanningTaskFreezeResult,
 } from "@/lib/period-planning/freezePolicy";
@@ -14,32 +14,14 @@ import type {
   ScenarioLine,
   Task,
 } from "@/lib/types";
-import { formatProjectDateKey, parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 const PERIOD_PLANNING_TASK_TYPE_ID = "__period_planning_work";
 const PERIOD_PLANNING_TASK_TYPE_NAME = "Period planning work";
 
-const parseDateKey = parseProjectDateKey;
-
 const formatDateKey = formatProjectDateKey;
 
 const getTaskLineId = (taskId: string): string => `period-task-${taskId}`;
-
-const getTaskAssignedResourceId = (snapshot: ProjectSnapshot, task: Task): string | null => {
-  const explicit = task.assignedResources?.find((resourceId) =>
-    snapshot.resources.some((resource) => resource.id === resourceId && resource.isActive !== false)
-  );
-  if (explicit) return explicit;
-  const assignment = snapshot.assignments.find((item) => item.taskId === task.id);
-  return assignment?.resourceId ?? null;
-};
-
-const getTaskRoleId = (snapshot: ProjectSnapshot, task: Task, resourceId: string | null): string | null => {
-  const resource = resourceId ? snapshot.resources.find((item) => item.id === resourceId) : null;
-  if (resource?.roleId) return resource.roleId;
-  const taskType = task.taskTypeId ? snapshot.taskTypes.find((item) => item.id === task.taskTypeId) : null;
-  return taskType?.preferredRoleIds?.[0] ?? null;
-};
 
 const toScenarioDependency = (
   dependency: Dependency,
@@ -93,6 +75,8 @@ export interface PeriodPlanningProjectSlice {
   taskMap: PeriodPlanningScenarioTaskMapItem[];
   freezeResults: PeriodPlanningTaskFreezeResult[];
   fixedTaskFinishDates: Map<string, string>;
+  workLedger: PeriodWorkLedger;
+  request: PeriodPlanningRequest;
 }
 
 export const adaptProjectSliceToScenarioInput = ({
@@ -102,7 +86,6 @@ export const adaptProjectSliceToScenarioInput = ({
   snapshot: ProjectSnapshot;
   request: PeriodPlanningRequest;
 }): PeriodPlanningProjectSlice => {
-  const freezeBoundary = parseDateKey(request.freezeBoundary);
   const resourceCalendars = applyAvailabilityDraftsToCalendars({
     resourceCalendars: snapshot.resourceCalendars,
     resources: snapshot.resources,
@@ -110,16 +93,14 @@ export const adaptProjectSliceToScenarioInput = ({
   });
   const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
   const groupById = new Map(snapshot.groups.map((group) => [group.id, group]));
-  const freezeResults = snapshot.tasksData
-    .filter((task) => !task.isParent)
-    .map((task) =>
-      classifyTaskForPeriodPlanning({
-        task,
-        freezeMode: request.freezeMode,
-        freezeBoundary,
-        assignments: snapshot.assignments,
-      })
-    );
+  const workLedger = buildPeriodWorkLedger({ snapshot, request });
+  const freezeResults = workLedger.entries;
+  const resourceById = new Map(snapshot.resources.map((resource) => [resource.id, resource]));
+  const taskTypeById = new Map(snapshot.taskTypes.map((taskType) => [taskType.id, taskType]));
+  const firstAssignmentByTaskId = new Map<string, string>();
+  for (const assignment of snapshot.assignments) {
+    if (!firstAssignmentByTaskId.has(assignment.taskId)) firstAssignmentByTaskId.set(assignment.taskId, assignment.resourceId);
+  }
   const freezeByTaskId = new Map(freezeResults.map((result) => [result.taskId, result]));
   const lineIdByTaskId = new Map<string, string>();
   const taskMap: PeriodPlanningScenarioTaskMapItem[] = [];
@@ -151,8 +132,12 @@ export const adaptProjectSliceToScenarioInput = ({
     if (!task) {
       throw new Error(`Task ${item.taskId} was not found while building period planning slice.`);
     }
-    const resourceId = getTaskAssignedResourceId(snapshot, task);
-    const roleId = getTaskRoleId(snapshot, task, resourceId);
+    const resourceId = task.assignedResources?.find((id) => {
+      const resource = resourceById.get(id);
+      return resource && resource.isActive !== false;
+    }) ?? firstAssignmentByTaskId.get(task.id) ?? null;
+    const resource = resourceId ? resourceById.get(resourceId) : null;
+    const roleId = resource?.roleId ?? taskTypeById.get(task.taskTypeId ?? "")?.preferredRoleIds?.[0] ?? null;
     const parentTask = task.parentId ? taskById.get(task.parentId) : null;
     const epicTask = parentTask?.isParent ? parentTask : null;
     const group = groupById.get(task.groupId);
@@ -214,5 +199,7 @@ export const adaptProjectSliceToScenarioInput = ({
     taskMap,
     freezeResults,
     fixedTaskFinishDates,
+    workLedger,
+    request,
   };
 };

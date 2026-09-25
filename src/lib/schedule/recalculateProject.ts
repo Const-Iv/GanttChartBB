@@ -175,7 +175,7 @@ export const recalculateProject = ({
 
   const applyAutoDurations = (taskList: Task[]) =>
     taskList.map(task => {
-      if (task.isParent) return task;
+      if (task.isParent || task.status === "done") return task;
       const workHours = getTaskWorkHours(task);
       if (workHours <= 0) return toCanonicalTask(task);
       if (hasFixedDailyProfile(task)) {
@@ -236,7 +236,7 @@ export const recalculateProject = ({
 
       current = current
         .map(task => {
-          if (task.isParent) return task;
+          if (task.isParent || task.status === "done") return task;
           if (hasFixedDailyProfile(task)) return task;
           const spillHours = spillover.get(task.id) || 0;
           if (spillHours <= 0.001) return task;

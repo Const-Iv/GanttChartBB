@@ -1,6 +1,7 @@
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
+import { allocatePlannedAssignmentHours } from "./plannedAssignmentAllocation";
 import type { Group, Resource, Task, TaskAssignment, WorkNorm } from "@/lib/types";
 
 const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
@@ -91,6 +92,7 @@ export const calculatePlannedResourceAllocation = (
   activeResources.forEach((resource) => load.set(resource.id, {}));
   const taskResourceLoadMap = new Map<string, Map<string, Record<string, number>>>();
   const spilloverByTaskId = new Map<string, number>();
+  const explicitAllocationCache = new Map<string, number[]>();
 
   const groupOrder = new Map(groups.map((group) => [group.id, group.order]));
   const taskOrderIndex = new Map(
@@ -152,10 +154,8 @@ export const calculatePlannedResourceAllocation = (
       let totalHours = 0;
       if (taskWorkHours > 0 && totalDailyCapacity > 0) {
         totalHours = taskWorkHours * (taskDailyCapacity / totalDailyCapacity);
-      } else if (taskWorkHours <= 0) {
-        totalHours = task.duration * taskDailyCapacity;
       }
-      if (totalHours <= 0) return;
+      if (totalHours <= 0 && !taskLoadModel.explicitProfile) return;
 
       const taskLoadByResource = taskResourceLoadMap.get(task.id) ?? new Map<string, Record<string, number>>();
       if (!taskResourceLoadMap.has(task.id)) {
@@ -189,11 +189,12 @@ export const calculatePlannedResourceAllocation = (
             return sum + (item.units / 100) * calendar.workingHoursPerDay;
           }, 0);
 
-          const assignmentShare =
-            totalCapacityForDate > 0
-              ? assignmentDailyCapacity / totalCapacityForDate
-              : fallbackAssignmentShare;
-          const assignmentHoursForDate = plannedTaskHours * assignmentShare;
+          const allocationKey = JSON.stringify([task.id, dateKey]);
+          if (!explicitAllocationCache.has(allocationKey)) {
+            explicitAllocationCache.set(allocationKey, allocatePlannedAssignmentHours(plannedTaskHours, taskAssignments, dateKey, (resourceId) =>
+              !resourceByIdMap.has(resourceId) || resourceByIdMap.get(resourceId)?.isActive === false ? 0 : getResourceCalendar(resourceId, workDate).workingHoursPerDay));
+          }
+          const assignmentHoursForDate = explicitAllocationCache.get(allocationKey)![taskAssignments.findIndex((item) => item.resourceId === resource.id)];
           if (assignmentHoursForDate <= 0) continue;
 
           if (

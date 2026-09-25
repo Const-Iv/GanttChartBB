@@ -1,5 +1,6 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 import { DEFAULT_WEEKLY_PROJECT_MANAGER_NAME, createDefaultWeeklyProfile } from "@/lib/initialState";
 import { SSOT_CANONICAL_ACTUAL_CUTOVER_DATE } from "@/lib/metrics/canonicalActivation";
 import { buildActualWorkLedger } from "@/lib/metrics/actualWorkLedger";
@@ -15,7 +16,7 @@ import {
   createProjectDate,
 } from "@/lib/schedule/projectTimeZone";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
-import { formatWorkHours, parseWorkHours } from "@/lib/workHoursFormat";
+import { formatWorkDuration, parseWorkHours } from "@/lib/workHoursFormat";
 import type {
   ProjectSnapshot,
   ReportingPeriod,
@@ -98,7 +99,6 @@ export const createEmptyWeeklyNarrative = (): WeeklyReportNarrativeBlocks => ({
 });
 
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
-const roundHours = (value: number) => Math.round(value * 60) / 60;
 
 const parseRuDate = (value: string): Date | null => {
   const match = String(value || "").trim().match(/^(\d{2})\.(\d{2})\.(\d{2}|\d{4})$/);
@@ -121,7 +121,6 @@ const formatShortYearDate = (date: Date | null) => {
   return `${day}.${month}.${year.slice(-2)}`;
 };
 
-const formatCompactHours = (value: number) => formatWorkHours(value);
 
 export const formatActualLedgerSeconds = (value: number) => {
   const totalSeconds = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
@@ -205,7 +204,7 @@ const collectTaskPlannedDailyMap = (
 
   const normalized: Record<string, number> = {};
   Object.entries(loadModel.dailyHoursByDate).forEach(([dateKey, hours]) => {
-    normalized[dateKey] = roundHours(hours);
+    normalized[dateKey] = hours;
   });
   return normalized;
 };
@@ -217,7 +216,7 @@ const collectAssignmentActualDailyMap = (assignment: TaskAssignment, task: Task 
     Object.entries(explicit).forEach(([dateKey, hours]) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
       if (typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0) return;
-      normalized[dateKey] = roundHours(hours);
+      normalized[dateKey] = hours;
     });
     if (Object.keys(normalized).length > 0) return normalized;
   }
@@ -227,7 +226,7 @@ const collectAssignmentActualDailyMap = (assignment: TaskAssignment, task: Task 
       : 0;
   if (totalHours <= 0) return {};
   const fallbackDate = task?.startDate ? formatDateKey(new Date(task.startDate)) : formatDateKey(new Date());
-  return { [fallbackDate]: roundHours(totalHours) };
+  return { [fallbackDate]: totalHours };
 };
 
 const getLeafTasks = (snapshot: ProjectSnapshot) => snapshot.tasksData.filter((task) => !task.isParent);
@@ -428,12 +427,12 @@ export const parseLegacyWeeklyArchive = (
         overallProgressLabel,
         overallProgressPercent: roundPercent(overallProgressPercent),
         elapsedToDeadlinePercent: elapsedMatch ? parseMetricNumber(elapsedMatch[1]) : null,
-        weeklyPlannedHours: weeklyPlanMatch ? roundHours(parseWorkHours(weeklyPlanMatch[1])) : 0,
+        weeklyPlannedHours: weeklyPlanMatch ? parseWorkHours(weeklyPlanMatch[1]) : 0,
         weeklyActualHours:
           weeklyFactMatch && weeklyFactMatch.length > 0
-            ? roundHours(parseWorkHours(weeklyFactMatch[weeklyFactMatch.length - 1]?.match(new RegExp(WORK_HOURS_VALUE_PATTERN))?.[0] || "0"))
+            ? parseWorkHours(weeklyFactMatch[weeklyFactMatch.length - 1]?.match(new RegExp(WORK_HOURS_VALUE_PATTERN))?.[0] || "0")
             : 0,
-        totalActualHours: totalActualMatch ? roundHours(parseWorkHours(totalActualMatch[1])) : 0,
+        totalActualHours: totalActualMatch ? parseWorkHours(totalActualMatch[1]) : 0,
         projectManagerName: managerMatch ? normalizeText(managerMatch[1]) : "",
         idealConceptLabel: "ИК",
         idealConceptUrl: extractLatestLink(section, "ИК"),
@@ -727,16 +726,11 @@ const inferProjectDeadlineDate = (snapshot: ProjectSnapshot) =>
 const getLegacyProjectActualHours = (snapshot: ProjectSnapshot) => {
   const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
   const projectTaskIds = new Set(getLeafTasks(snapshot).map((task) => task.id));
-  return roundHours(
-    snapshot.assignments.reduce((sum, assignment) => {
-      if (!projectTaskIds.has(assignment.taskId)) return sum;
-      const actualDaily = collectAssignmentActualDailyMap(assignment, taskById.get(assignment.taskId) || null);
-      return (
-        sum +
-        Object.values(actualDaily).reduce((dailySum, hours) => dailySum + (Number.isFinite(hours) ? hours : 0), 0)
-      );
-    }, 0)
-  );
+  return workEstimate.sumWorkHours(snapshot.assignments.flatMap(assignment => {
+    if (!projectTaskIds.has(assignment.taskId)) return [];
+    const actualDaily = collectAssignmentActualDailyMap(assignment, taskById.get(assignment.taskId) || null);
+    return Object.values(actualDaily).filter(Number.isFinite);
+  }));
 };
 
 type WeeklyActualLedgerContext = {
@@ -808,18 +802,10 @@ const getWeeklyHours = (
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
   const periodStart = getReportingBoundary(period.startDate);
   const periodEnd = getReportingBoundary(period.endDate);
-  const plannedHours = roundHours(
-    reportTasks.reduce((sum, task) => {
-      const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
-      return (
-        sum +
-        Object.entries(daily).reduce((dailySum, [dateKey, hours]) => {
-          const date = parseDateKey(dateKey);
-          return dailySum + (isDateInRange(date, periodStart, periodEnd) ? hours : 0);
-        }, 0)
-      );
-    }, 0)
-  );
+  const plannedHours = workEstimate.sumWorkHours(reportTasks.flatMap(task =>
+    Object.entries(collectTaskPlannedDailyMap(task, workNormByTaskTypeId))
+      .filter(([dateKey]) => isDateInRange(parseDateKey(dateKey), periodStart, periodEnd))
+      .map(([, hours]) => hours)));
   const actualHours = actualLedger.evidence.reportLines.actualSeconds / 3600;
   return { plannedHours, actualHours };
 };
@@ -832,12 +818,9 @@ const getTaskWeeklyPlannedHours = (
   const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
   const periodStart = getReportingBoundary(period.startDate);
   const periodEnd = getReportingBoundary(period.endDate);
-  return roundHours(
-    Object.entries(daily).reduce((sum, [dateKey, hours]) => {
-      const date = parseDateKey(dateKey);
-      return sum + (isDateInRange(date, periodStart, periodEnd) ? hours : 0);
-    }, 0)
-  );
+  return workEstimate.sumWorkHours(Object.entries(daily)
+    .filter(([dateKey]) => isDateInRange(parseDateKey(dateKey), periodStart, periodEnd))
+    .map(([, hours]) => hours));
 };
 
 const getTaskWeeklyActualHours = (
@@ -864,7 +847,7 @@ const isTaskFactDone = (fact: WeeklyReportLineFact["taskFacts"][number]) =>
 const selectLineStage = (taskFacts: WeeklyReportLineFact["taskFacts"]) => {
   const stagedOpenTasks = taskFacts.filter((fact) => fact.stage && !isTaskFactDone(fact));
   const relevantStage =
-    stagedOpenTasks.find((fact) => fact.weeklyPlannedHours > 0.01 || fact.weeklyActualHours > 0.01) ||
+    stagedOpenTasks.find((fact) => fact.weeklyPlannedHours > 0 || fact.weeklyActualHours > 0) ||
     stagedOpenTasks[0] ||
     taskFacts.find((fact) => fact.stage);
   return relevantStage?.stage || null;
@@ -908,12 +891,8 @@ const buildWeeklyLineFacts = (params: {
             stage: inferTaskStage(task, taskTypeName),
           };
         });
-      const weeklyPlannedHours = roundHours(
-        taskFacts.reduce((sum, fact) => sum + fact.weeklyPlannedHours, 0)
-      );
-      const weeklyActualHours = roundHours(
-        taskFacts.reduce((sum, fact) => sum + fact.weeklyActualHours, 0)
-      );
+      const weeklyPlannedHours = workEstimate.sumWorkHours(taskFacts.map(fact => fact.weeklyPlannedHours));
+      const weeklyActualHours = workEstimate.sumWorkHours(taskFacts.map(fact => fact.weeklyActualHours));
       return {
         configId: line.id,
         title: line.title,
@@ -921,8 +900,8 @@ const buildWeeklyLineFacts = (params: {
         sourceId: line.sourceId,
         weeklyPlannedHours,
         weeklyActualHours,
-        hasWeeklyPlan: weeklyPlannedHours > 0.01,
-        hasWeeklyActual: weeklyActualHours > 0.01,
+        hasWeeklyPlan: weeklyPlannedHours > 0,
+        hasWeeklyActual: weeklyActualHours > 0,
         stage: selectLineStage(taskFacts),
         taskFacts,
       };
@@ -1118,9 +1097,9 @@ export const buildWeeklyRecommendations = (params: {
     currentSnapshot.weeklyPlannedHours > 0.01 &&
     currentSnapshot.weeklyActualHours > currentSnapshot.weeklyPlannedHours + 0.01
       ? [
-          `Факт недели выше плана на ${formatCompactHours(
+          `Факт недели выше плана на ${formatWorkDuration(
             currentSnapshot.weeklyActualHours - currentSnapshot.weeklyPlannedHours
-          )} ч.`,
+          )}.`,
         ]
       : [];
 
@@ -1140,17 +1119,17 @@ export const buildWeeklyRecommendations = (params: {
     .slice(0, 3)
     .map(
       (item) =>
-        `Проблема: ${item.line.title} не имеет подтвержденного недельного факта при плане. Данные: план ${formatCompactHours(
+        `Проблема: ${item.line.title} не имеет подтвержденного недельного факта при плане. Данные: план ${formatWorkDuration(
           item.fact?.weeklyPlannedHours || 0
-        )} ч, факт ${formatCompactHours(item.fact?.weeklyActualHours || 0)} ч. Решение: добавьте ручной комментарий по договоренности недели.`
+        )}, факт ${formatWorkDuration(item.fact?.weeklyActualHours || 0)}. Решение: добавьте ручной комментарий по договоренности недели.`
     );
 
   const challengesItems = [...expectedNoFactLines];
   if (currentSnapshot.weeklyPlannedHours > 0.01 && currentSnapshot.weeklyActualHours + 0.01 < currentSnapshot.weeklyPlannedHours) {
     challengesItems.unshift(
-      `Проблема: факт недели ниже плана. Данные: отставание ${formatCompactHours(
+      `Проблема: факт недели ниже плана. Данные: отставание ${formatWorkDuration(
         currentSnapshot.weeklyPlannedHours - currentSnapshot.weeklyActualHours
-      )} ч. Решение: добавьте вручную, какую договорённость или перераспределение приняли.`
+      )}. Решение: добавьте вручную, какую договорённость или перераспределение приняли.`
     );
   }
   if (
@@ -1188,7 +1167,7 @@ export const buildWeeklyRecommendations = (params: {
     overallDelta === null
       ? `Текущий прогресс проекта ${formatOverallPercent(currentSnapshot.overallProgressPercent)}%.`
       : `Общий прогресс за неделю ${overallDelta >= 0 ? "+" : ""}${formatOverallPercent(overallDelta)} п.п. до ${formatOverallPercent(currentSnapshot.overallProgressPercent)}%.`,
-    `За неделю отработано ${formatCompactHours(currentSnapshot.weeklyActualHours)} ч при плане ${formatCompactHours(currentSnapshot.weeklyPlannedHours)} ч.`,
+    `За неделю отработано ${formatWorkDuration(currentSnapshot.weeklyActualHours)} при плане ${formatWorkDuration(currentSnapshot.weeklyPlannedHours)}.`,
     `Фокус следующей недели: ${primaryFocus}.`,
   ].filter(Boolean);
 
@@ -1238,9 +1217,9 @@ export const buildWeeklyMarkdown = (
     `**${buildProgressBar(snapshot.overallProgressPercent, "🟩", "⬜️")}**  `,
     `**Прошло времени до дедлайна: ${snapshot.elapsedToDeadlinePercent === null ? "—" : formatOverallPercent(snapshot.elapsedToDeadlinePercent)}%**  `,
     `${buildProgressBar(snapshot.elapsedToDeadlinePercent || 0, "🟦", "⬜️")}  `,
-    `⌛️**Время за неделю: ${formatCompactHours(snapshot.weeklyPlannedHours)} ч (план)**  `,
-    `**⌛️Время за неделю: ${formatCompactHours(snapshot.weeklyActualHours)} ч (факт)**  `,
-    `🗓️Время всего: ${formatCompactHours(snapshot.totalActualHours)} ч (факт)  `,
+    `⌛️**Время за неделю: ${formatWorkDuration(snapshot.weeklyPlannedHours)} (план)**  `,
+    `**⌛️Время за неделю: ${formatWorkDuration(snapshot.weeklyActualHours)} (факт)**  `,
+    `🗓️Время всего: ${formatWorkDuration(snapshot.totalActualHours)} (факт)  `,
     `${projectManagerLine}  `,
     ...links.map((line) => `${line}  `),
     "",

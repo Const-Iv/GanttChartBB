@@ -8,8 +8,9 @@ import {
 } from "@/lib/reportingCalendar";
 import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
+import { createPlannedAssignmentAllocator } from "@/lib/schedule/plannedAssignmentAllocation";
 import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment, WorkNorm } from "@/lib/types";
-import { formatWorkHours } from "@/lib/workHoursFormat";
+import { formatWorkDuration } from "@/lib/workHoursFormat";
 
 const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
 
@@ -154,7 +155,6 @@ export type AssignmentPoint = {
   cost: number;
 };
 
-const roundHours = (value: number) => Math.round(value * 10000) / 10000;
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 
@@ -282,7 +282,7 @@ const getPlannedTaskDailyHours = (
 
   const normalized: Record<string, number> = {};
   Object.entries(loadModel.dailyHoursByDate).forEach(([dateKey, hours]) => {
-    normalized[dateKey] = roundHours(hours);
+    normalized[dateKey] = hours;
   });
   return normalized;
 };
@@ -303,6 +303,7 @@ const getActualAssignmentDailyHours = (assignment: TaskAssignment): Record<strin
 
 export const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
   const points: AssignmentPoint[] = [];
+  const allocate = createPlannedAssignmentAllocator(snapshot);
   const assignmentsByTaskId = new Map<string, TaskAssignment[]>();
   const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
 
@@ -323,20 +324,10 @@ export const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): Assig
     const taskAssignments = (assignmentsByTaskId.get(task.id) || []).filter(assignment => Boolean(assignment.resourceId));
     if (taskAssignments.length === 0) return;
 
-    const totalUnits = taskAssignments.reduce((sum, assignment) => {
-      const units = Number.isFinite(assignment.units) ? Math.max(0, assignment.units) : 0;
-      return sum + units;
-    }, 0);
-    const fallbackShare = 1 / taskAssignments.length;
-
-    taskAssignments.forEach(assignment => {
-      const units = Number.isFinite(assignment.units) ? Math.max(0, assignment.units) : 0;
-      const share = totalUnits > 0 ? units / totalUnits : fallbackShare;
-      if (!Number.isFinite(share) || share <= 0) return;
-
+    const allocatedByDate = new Map(dateKeys.map((date) => [date, allocate(daily[date], taskAssignments, date)]));
+    taskAssignments.forEach((assignment, assignmentIndex) => {
       dateKeys.forEach(dateKey => {
-        const plannedTaskHours = daily[dateKey];
-        const hours = roundHours(plannedTaskHours * share);
+        const hours = allocatedByDate.get(dateKey)![assignmentIndex];
         if (!Number.isFinite(hours) || hours <= 0) return;
 
         const date = parseDateKey(dateKey);
@@ -434,7 +425,7 @@ const compareByGroupOrder = (
   return fallbackA.localeCompare(fallbackB, "ru", { sensitivity: "base" });
 };
 
-const formatHoursMarkdown = (value: number) => `${formatWorkHours(value)} ч`;
+const formatHoursMarkdown = formatWorkDuration;
 const formatMoneyMarkdown = (value: number) => `$${roundMoney(value).toFixed(1)}`;
 const formatCostPer1Markdown = (value: number | null) => (value === null ? "—" : `$${roundMoney(value).toFixed(2)}`);
 
@@ -614,8 +605,8 @@ const buildPeriodPlanFactSummaryFromAggregation = ({
   range: PeriodReportRange;
   aggregation: PeriodPlanFactAggregation;
 }): PeriodPlanFactSummaryIndexRow => {
-  const plannedHours = roundHours(getRangeSeries(aggregation.baselineHoursSeries, range.startDate, range.endDate));
-  const actualHours = roundHours(getRangeSeries(aggregation.currentHoursSeries, range.startDate, range.endDate));
+  const plannedHours = getRangeSeries(aggregation.baselineHoursSeries, range.startDate, range.endDate);
+  const actualHours = getRangeSeries(aggregation.currentHoursSeries, range.startDate, range.endDate);
   const administrativePlan = buildAdministrativeWorkloadAnalytics({
     snapshot: baseline,
     startDate: range.startDate,
@@ -626,8 +617,8 @@ const buildPeriodPlanFactSummaryFromAggregation = ({
     startDate: range.startDate,
     endDate: range.endDate,
   });
-  const totalPlannedHours = roundHours(plannedHours + administrativePlan.plannedHours);
-  const totalActualHours = roundHours(actualHours + administrativeActual.actualHours);
+  const totalPlannedHours = plannedHours + administrativePlan.plannedHours;
+  const totalActualHours = actualHours + administrativeActual.actualHours;
   const plannedLaborCost = roundMoney(
     getRangeSeries(aggregation.baselineCostSeries, range.startDate, range.endDate)
       + administrativePlan.plannedCost
@@ -664,7 +655,7 @@ const buildPeriodPlanFactSummaryFromAggregation = ({
     summary: {
       plannedHours: totalPlannedHours,
       actualHours: totalActualHours,
-      deltaHours: roundHours(totalActualHours - totalPlannedHours),
+      deltaHours: totalActualHours - totalPlannedHours,
       plannedLaborCost,
       actualLaborCost,
       deltaLaborCost: roundMoney(actualLaborCost - plannedLaborCost),
@@ -754,9 +745,7 @@ export const buildPeriodPlanReport = (params: {
     startDate: range.startDate,
     endDate: range.endDate,
   });
-  const plannedHours = roundHours(
-    getRangeSeries(baselineHoursSeries, range.startDate, range.endDate) + administrative.plannedHours
-  );
+  const plannedHours = getRangeSeries(baselineHoursSeries, range.startDate, range.endDate) + administrative.plannedHours;
   const plannedLaborCost = roundMoney(
     getRangeSeries(baselineCostSeries, range.startDate, range.endDate) + administrative.plannedCost
   );
@@ -784,7 +773,7 @@ export const buildPeriodPlanReport = (params: {
   Array.from(baselineHoursByGroup.keys()).forEach(groupId => {
     const hoursSeries = baselineHoursByGroup.get(groupId) || new Map();
     const costSeries = baselineCostByGroup.get(groupId) || new Map();
-    const plannedGroupHours = roundHours(getRangeSeries(hoursSeries, range.startDate, range.endDate));
+    const plannedGroupHours = getRangeSeries(hoursSeries, range.startDate, range.endDate);
     const plannedGroupCost = roundMoney(getRangeSeries(costSeries, range.startDate, range.endDate));
     if (plannedGroupHours <= 0 && plannedGroupCost <= 0) return;
     const progress = getProgressMetrics(hoursSeries, hoursSeries, range).planned;
@@ -853,7 +842,7 @@ export const buildPeriodPlanReport = (params: {
   const rowsSorted = Array.from(resourceTaskRows.values())
     .map(row => ({
       ...row,
-      plannedHours: roundHours(row.plannedHours),
+      plannedHours: row.plannedHours,
       plannedCost: roundMoney(row.plannedCost),
     }))
     .sort((a, b) => {
@@ -913,8 +902,8 @@ export const buildPeriodPlanFactReport = (params: {
     const actualHoursSeries = currentHoursByGroup.get(groupId) || new Map();
     const actualCostSeries = currentCostByGroup.get(groupId) || new Map();
 
-    const groupPlannedHours = roundHours(getRangeSeries(plannedHoursSeries, range.startDate, range.endDate));
-    const groupActualHours = roundHours(getRangeSeries(actualHoursSeries, range.startDate, range.endDate));
+    const groupPlannedHours = getRangeSeries(plannedHoursSeries, range.startDate, range.endDate);
+    const groupActualHours = getRangeSeries(actualHoursSeries, range.startDate, range.endDate);
     const groupPlannedCost = roundMoney(getRangeSeries(plannedCostSeries, range.startDate, range.endDate));
     const groupActualCost = roundMoney(getRangeSeries(actualCostSeries, range.startDate, range.endDate));
 
@@ -932,7 +921,7 @@ export const buildPeriodPlanFactReport = (params: {
       isServiceRow: false,
       plannedHours: groupPlannedHours,
       actualHours: groupActualHours,
-      deltaHours: roundHours(groupActualHours - groupPlannedHours),
+      deltaHours: groupActualHours - groupPlannedHours,
       plannedCost: groupPlannedCost,
       actualCost: groupActualCost,
       deltaCost: roundMoney(groupActualCost - groupPlannedCost),
@@ -1000,7 +989,7 @@ export const buildPeriodPlanFactReport = (params: {
       isServiceRow: false,
       plannedHours: plannedAdministrative.plannedHours,
       actualHours: actualAdministrative.actualHours,
-      deltaHours: roundHours(actualAdministrative.actualHours - plannedAdministrative.plannedHours),
+      deltaHours: actualAdministrative.actualHours - plannedAdministrative.plannedHours,
       plannedCost: plannedAdministrative.plannedCost,
       actualCost: actualAdministrative.actualCost,
       deltaCost: roundMoney(actualAdministrative.actualCost - plannedAdministrative.plannedCost),

@@ -12,6 +12,7 @@
  *   taskTypeId?: string | null,
  *   workUnits?: number | null,
  *   work?: number | null,
+ *   workPlan?: import("./taskWorkEstimate").WorkPlan | null,
  *   plannedDailyHours?: Record<string, number> | null,
  *   segments?: TaskSegmentLike[] | null,
  *   startDate?: Date | string | null,
@@ -35,40 +36,33 @@
  *   explicitProfile: boolean,
  *   overflowHours: number,
  *   source: "plannedDailyHours" | "legacySegments" | "taskTotal",
+ *   estimate: ReturnType<typeof resolveWorkEstimate>,
  * }} TaskLoadModel
  */
 
 const isDateKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""));
 
-const roundTo = (value, precision) => {
-  const factor = 10 ** precision;
-  return Math.round(value * factor) / factor;
-};
+const { sumWorkHours, distributeWorkHours, normativeWorkHours, resolveWorkEstimate, isHours } = require("./taskWorkEstimate");
 
-const roundTaskMetric = (value) => roundTo(value, 1);
-const roundDailyHours = (value) => roundTo(value, 2);
-
-const normalizePositiveNumber = (value, precision) => {
+const normalizePositiveNumber = (value) => {
   if (value === null || value === undefined || value === "") return undefined;
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) return undefined;
-  const rounded =
-    precision === 2 ? roundDailyHours(Math.max(0, numeric)) : roundTaskMetric(Math.max(0, numeric));
-  return rounded > 0 ? rounded : undefined;
+  return numeric > 0 ? numeric : undefined;
 };
 
 /**
  * @param {WorkNormLike | null | undefined} norm
  */
-const getWorkNormUnitCount = (norm) => normalizePositiveNumber(norm?.unitCount, 1) ?? 1;
+const getWorkNormUnitCount = (norm) => isHours(norm?.unitCount) ? norm.unitCount : 1;
 
 /**
  * @param {WorkNormLike | null | undefined} norm
  */
 const getNormHoursPerUnit = (norm) => {
-  const minutesPerUnit = normalizePositiveNumber(norm?.minutesPerUnit, 2);
+  const minutesPerUnit = normalizePositiveNumber(norm?.minutesPerUnit);
   if (!minutesPerUnit) return 0;
-  return roundTo((getWorkNormUnitCount(norm) * minutesPerUnit) / 60, 6);
+  return minutesPerUnit / 60;
 };
 
 /**
@@ -76,13 +70,7 @@ const getNormHoursPerUnit = (norm) => {
  * @param {WorkNormLike | null | undefined} norm
  */
 const calculateTaskWorkHoursFromNorm = (task, norm) => {
-  const hoursPerUnit = getNormHoursPerUnit(norm);
-  const workUnits = normalizePositiveNumber(task?.workUnits, 1);
-  if (hoursPerUnit > 0 && workUnits) {
-    return roundTaskMetric(workUnits * hoursPerUnit);
-  }
-
-  return normalizePositiveNumber(task?.work, 1) ?? 0;
+  return normativeWorkHours(task?.workUnits, norm) ?? normalizePositiveNumber(task?.work) ?? 0;
 };
 
 /**
@@ -90,10 +78,10 @@ const calculateTaskWorkHoursFromNorm = (task, norm) => {
  * @param {WorkNormLike | null | undefined} norm
  */
 const calculateTaskWorkUnitsFromHours = (hours, norm) => {
-  const normalizedHours = normalizePositiveNumber(hours, 1);
+  const normalizedHours = normalizePositiveNumber(hours);
   const hoursPerUnit = getNormHoursPerUnit(norm);
   if (!normalizedHours || hoursPerUnit <= 0) return undefined;
-  return roundTaskMetric(normalizedHours / hoursPerUnit);
+  return normalizedHours / hoursPerUnit;
 };
 
 /**
@@ -101,9 +89,7 @@ const calculateTaskWorkUnitsFromHours = (hours, norm) => {
  * @param {WorkNormLike | null | undefined} norm
  */
 const resolveDefaultTaskWorkUnits = (taskType, norm) =>
-  normalizePositiveNumber(norm?.unitCount, 1) ??
-  normalizePositiveNumber(taskType?.defaultUnits, 1) ??
-  1;
+  isHours(norm?.unitCount) ? norm.unitCount : isHours(taskType?.defaultUnits) ? taskType.defaultUnits : 1;
 
 /**
  * @param {Record<string, number> | null | undefined} input
@@ -112,14 +98,14 @@ const resolveDefaultTaskWorkUnits = (taskType, norm) =>
 const normalizePlannedDailyHours = (input) => {
   if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
   const entries = Object.entries(input)
-    .filter(([dateKey, hours]) => isDateKey(dateKey) && normalizePositiveNumber(hours, 2))
+    .filter(([dateKey, hours]) => isDateKey(dateKey) && Number.isFinite(Number(hours)) && Number(hours) > 0)
     .sort(([left], [right]) => left.localeCompare(right));
   if (entries.length === 0) return undefined;
 
   /** @type {Record<string, number>} */
   const normalized = {};
   entries.forEach(([dateKey, hours]) => {
-    normalized[dateKey] = normalizePositiveNumber(hours, 2);
+    normalized[dateKey] = Number(hours);
   });
   return normalized;
 };
@@ -129,7 +115,8 @@ const normalizePlannedDailyHours = (input) => {
  * @param {WorkingDateKeyCollector} getWorkingDateKeys
  */
 const getNormalizedWorkingDateKeys = (task, getWorkingDateKeys) => {
-  const input = Array.isArray(getWorkingDateKeys?.(task)) ? getWorkingDateKeys(task) : [];
+  const collected = getWorkingDateKeys(task);
+  const input = Array.isArray(collected) ? collected : [];
   return Array.from(new Set(input.filter((value) => isDateKey(value)))).sort();
 };
 
@@ -142,38 +129,19 @@ const buildTaskWindowMappedPlannedDailyHours = (task, getWorkingDateKeys, maxWor
   const normalized = normalizePlannedDailyHours(task?.plannedDailyHours);
   if (!normalized) return null;
 
-  const hoursSequence = Object.keys(normalized)
-    .sort()
-    .map((dateKey) => normalized[dateKey])
-    .filter((hours) => normalizePositiveNumber(hours, 2));
-  if (hoursSequence.length === 0) return null;
-
-  const workingDateKeys = getNormalizedWorkingDateKeys(task, getWorkingDateKeys);
-  const normalizedLimit =
-    typeof maxWorkingDays === "number" && Number.isFinite(maxWorkingDays)
-      ? Math.max(0, Math.floor(maxWorkingDays))
-      : workingDateKeys.length;
-  const cappedWorkingDays = Math.min(workingDateKeys.length, normalizedLimit);
-
-  /** @type {Record<string, number>} */
-  const dailyHoursByDate = {};
-  let overflowHours = 0;
-
-  hoursSequence.forEach((hours, index) => {
-    if (index >= cappedWorkingDays) {
-      overflowHours = roundDailyHours(overflowHours + hours);
-      return;
-    }
-    const dateKey = workingDateKeys[index];
-    if (!dateKey) return;
-    dailyHoursByDate[dateKey] = roundDailyHours((dailyHoursByDate[dateKey] || 0) + hours);
-  });
-
-  if (Object.keys(dailyHoursByDate).length === 0 && overflowHours <= 0) return null;
-  return {
-    dailyHoursByDate,
-    overflowHours,
-  };
+  const limit = typeof maxWorkingDays === "number" && Number.isFinite(maxWorkingDays)
+    ? Math.max(0, Math.floor(maxWorkingDays)) : null;
+  const windowDates = limit === null ? [] : getNormalizedWorkingDateKeys(task, getWorkingDateKeys);
+  const windowSet = new Set(windowDates);
+  const profileDates = Object.keys(normalized);
+  const cappedDates = profileDates.every(date => windowSet.has(date)) ? windowDates : profileDates;
+  const visibleDates = limit === null ? null : new Set(cappedDates.slice(0, limit));
+  // A date-keyed record never acquires a different date merely by being read.
+  const dailyHoursByDate = visibleDates === null ? normalized : Object.fromEntries(
+    Object.entries(normalized).filter(([date]) => visibleDates.has(date)));
+  const overflowHours = visibleDates === null ? 0 : sumWorkHours(
+    Object.entries(normalized).filter(([date]) => !visibleDates.has(date)).map(([, hours]) => hours));
+  return { dailyHoursByDate, overflowHours };
 };
 
 /**
@@ -190,7 +158,7 @@ const buildLegacySegmentDailyMap = (task, getSegmentWorkingDateKeys) => {
   const dailyHoursByDate = {};
 
   task.segments.forEach((segment) => {
-    const segmentLoadHours = normalizePositiveNumber(segment?.loadHours, 1);
+    const segmentLoadHours = normalizePositiveNumber(segment?.loadHours);
     if (!segmentLoadHours) return;
 
     const dateKeys = Array.from(
@@ -198,15 +166,9 @@ const buildLegacySegmentDailyMap = (task, getSegmentWorkingDateKeys) => {
     ).sort();
     if (dateKeys.length === 0) return;
 
-    const perDay = segmentLoadHours / dateKeys.length;
+    const allocated = distributeWorkHours(segmentLoadHours, dateKeys.map(() => 1));
     dateKeys.forEach((dateKey, index) => {
-      const value =
-        index === dateKeys.length - 1
-          ? segmentLoadHours - perDay * (dateKeys.length - 1)
-          : perDay;
-      dailyHoursByDate[dateKey] = roundDailyHours(
-        (dailyHoursByDate[dateKey] || 0) + Math.max(0, value)
-      );
+      dailyHoursByDate[dateKey] = sumWorkHours([dailyHoursByDate[dateKey] || 0, allocated[index]]);
     });
   });
 
@@ -219,16 +181,12 @@ const buildLegacySegmentDailyMap = (task, getSegmentWorkingDateKeys) => {
  */
 const buildFallbackDailyHours = (totalHours, workingDateKeys) => {
   if (!(totalHours > 0) || workingDateKeys.length === 0) return {};
-  const perDay = totalHours / workingDateKeys.length;
+  const allocated = distributeWorkHours(totalHours, workingDateKeys.map(() => 1));
 
   /** @type {Record<string, number>} */
   const dailyHoursByDate = {};
   workingDateKeys.forEach((dateKey, index) => {
-    const value =
-      index === workingDateKeys.length - 1
-        ? totalHours - perDay * (workingDateKeys.length - 1)
-        : perDay;
-    dailyHoursByDate[dateKey] = roundDailyHours(Math.max(0, value));
+    dailyHoursByDate[dateKey] = allocated[index];
   });
   return dailyHoursByDate;
 };
@@ -237,12 +195,15 @@ const buildFallbackDailyHours = (totalHours, workingDateKeys) => {
  * @param {Record<string, number>} dailyHoursByDate
  */
 const sumDailyHours = (dailyHoursByDate) =>
-  roundTaskMetric(
-    Object.values(dailyHoursByDate || {}).reduce(
-      (sum, hours) => sum + (normalizePositiveNumber(hours, 2) ?? 0),
-      0
-    )
-  );
+  sumWorkHours(Object.values(dailyHoursByDate || {}).map(hours => normalizePositiveNumber(hours) ?? 0));
+
+/**
+ * Allocate without quantizing hours. Input order is preserved in both runtimes.
+ * @param {number} totalHours
+ * @param {number[]} weights
+ * @returns {number[]}
+ */
+const distributePlannedHours = distributeWorkHours;
 
 /**
  * @param {TaskLoadLike} task
@@ -252,7 +213,8 @@ const sumDailyHours = (dailyHoursByDate) =>
 const resolveTaskLoadModel = (task, options) => {
   const norm = options?.norm ?? null;
   const workingDateKeys = getNormalizedWorkingDateKeys(task, options.getWorkingDateKeys);
-  const mode = norm ? "norm" : "hours";
+  const estimate = resolveWorkEstimate(task, norm);
+  const mode = estimate.source === "norm" ? "norm" : "hours";
 
   const plannedDailyProfile = buildTaskWindowMappedPlannedDailyHours(
     task,
@@ -266,22 +228,11 @@ const resolveTaskLoadModel = (task, options) => {
   const plannedProfileHours = plannedDailyProfile ? sumDailyHours(plannedDailyProfile.dailyHoursByDate) : 0;
   const legacyProfileHours = legacySegmentDailyMap ? sumDailyHours(legacySegmentDailyMap) : 0;
 
-  const totalHours = norm
-    ? calculateTaskWorkHoursFromNorm(task, norm)
-    : normalizePositiveNumber(task?.work, 1) ?? plannedProfileHours ?? legacyProfileHours ?? 0;
-
-  const resolvedHours =
-    totalHours > 0
-      ? totalHours
-      : plannedProfileHours > 0
-      ? plannedProfileHours
-      : legacyProfileHours > 0
-      ? legacyProfileHours
-      : 0;
-
-  const totalUnits = norm
-    ? normalizePositiveNumber(task?.workUnits, 1) ?? calculateTaskWorkUnitsFromHours(resolvedHours, norm)
-    : undefined;
+  // Historical allocation remains reportable when its estimate is unresolved.
+  // Planning consumers must inspect estimate.issue before using this fallback.
+  const resolvedHours = estimate.hours ?? estimate.storedHours
+    ?? (plannedDailyProfile ? plannedProfileHours + plannedDailyProfile.overflowHours : legacyProfileHours);
+  const totalUnits = typeof task.workUnits === "number" && task.workUnits >= 0 ? task.workUnits : undefined;
 
   if (plannedDailyProfile) {
     return {
@@ -292,6 +243,7 @@ const resolveTaskLoadModel = (task, options) => {
       explicitProfile: true,
       overflowHours: plannedDailyProfile.overflowHours,
       source: "plannedDailyHours",
+      estimate,
     };
   }
 
@@ -304,6 +256,7 @@ const resolveTaskLoadModel = (task, options) => {
       explicitProfile: true,
       overflowHours: 0,
       source: "legacySegments",
+      estimate,
     };
   }
 
@@ -315,6 +268,7 @@ const resolveTaskLoadModel = (task, options) => {
     explicitProfile: false,
     overflowHours: 0,
     source: "taskTotal",
+    estimate,
   };
 };
 
@@ -328,6 +282,7 @@ const api = {
   buildTaskWindowMappedPlannedDailyHours,
   buildLegacySegmentDailyMap,
   sumDailyHours,
+  distributePlannedHours,
   resolveTaskLoadModel,
 };
 

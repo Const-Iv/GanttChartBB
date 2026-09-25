@@ -4,7 +4,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import PeriodPlanningPanel from "@/app/_components/PeriodPlanningPanel";
+import PeriodPlanningPanel, {
+  getPeriodReplanApprovalRecoveryMessage,
+  hasReachedPeriodPlanningCandidateSafeguard,
+} from "@/app/_components/PeriodPlanningPanel";
+import { PeriodReplanClientError } from "@/lib/api";
+import type { PeriodPlanningPreview } from "@/lib/period-planning/types";
 import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 
 const buildSnapshot = (): ProjectSnapshot => ({
@@ -48,6 +53,51 @@ const buildSnapshot = (): ProjectSnapshot => ({
 });
 
 describe("PeriodPlanningPanel availability layout", () => {
+  it("maps protected import conflicts to a concrete Russian recovery message", () => {
+    const rawMessage = "Reversible import history cannot be changed by a full project save.";
+    const message = getPeriodReplanApprovalRecoveryMessage(
+      new PeriodReplanClientError(rawMessage, 409, "IMPORT_HISTORY_PROTECTED"),
+      "planning-protected-import-42",
+    );
+
+    expect(message).toContain("Вариант не применён");
+    expect(message.toLowerCase()).toContain("история обратимого импорта");
+    expect(message).toContain("возможность отменить импорт сохранены без изменений");
+    expect(message).toContain("Обновите страницу и запустите расчёт заново");
+    expect(message).toContain("ID расчёта: planning-protected-import-42");
+    expect(message).not.toContain(rawMessage);
+  });
+
+  it("explains a stale project without exposing the backend text", () => {
+    const rawMessage = "Period planning source is stale. Save or reload the project and build preview again.";
+    const message = getPeriodReplanApprovalRecoveryMessage(
+      new PeriodReplanClientError(rawMessage, 409, "PERIOD_REPLAN_STALE"),
+      "planning-stale-7",
+    );
+
+    expect(message).toContain("Проект изменился после расчёта");
+    expect(message).toContain("Текущее состояние проекта сохранено без изменений");
+    expect(message).toContain("ID расчёта: planning-stale-7");
+    expect(message).not.toContain(rawMessage);
+  });
+
+  it.each([
+    ["network failure", new TypeError("Failed to fetch")],
+    ["unknown server response", new PeriodReplanClientError("Bad Gateway", 502)],
+    ["failure after application", new Error("Could not refresh history")],
+  ])("keeps an unknown apply outcome explicit for %s", (_name, error) => {
+    const message = getPeriodReplanApprovalRecoveryMessage(error, null);
+
+    expect(message).toContain("Не удалось подтвердить, применён ли вариант");
+    expect(message).toContain("проверьте текущий план перед повторным применением");
+    expect(message).toContain("обратитесь к администратору");
+    expect(message).not.toContain("Вариант не применён");
+    expect(message).not.toContain("сохранён без изменений");
+    expect(message).not.toContain(error.message);
+    expect(message).not.toContain("undefined");
+    expect(message).not.toContain("<ID>");
+  });
+
   it("starts from the safe freeze mode and keeps the planning flow compact", () => {
     const markup = renderToStaticMarkup(
       React.createElement(PeriodPlanningPanel, {
@@ -72,16 +122,17 @@ describe("PeriodPlanningPanel availability layout", () => {
     const source = readFileSync(path.resolve(process.cwd(), "src/app/_components/PeriodPlanningPanel.tsx"), "utf8");
 
     expect(source).toContain("buildPeriodPlanningGanttComparison");
-    expect(source).toContain("nextGanttComparison?.taskDeltas.length ? nextGanttComparison : null");
+    expect(source).toContain("comparison?.taskDeltas.length ? comparison : null");
+    expect(source).toContain("if (previewDialogOpen && !previewIsStale) return;");
     expect(source).toContain("readPeriodPlanningDraft");
     expect(source).toContain("writePeriodPlanningDraft");
     expect(source).toContain("removePeriodPlanningDraft");
     expect(source).toContain("restoredPreviewFreshness");
     expect(source).toContain("restoredPreviewSession.request");
     expect(source).toContain("const [restorationSourceSnapshot, setRestorationSourceSnapshot] = useState<ProjectSnapshot | null>");
-    expect(source).toContain("setRestorationSourceSnapshot(deserializeSnapshot(serializeSnapshot(snapshot)))");
+    expect(source).toContain("setRestorationSourceSnapshot(bundle.state)");
     expect(source).toContain("const canonicalCurrentSnapshot = restorationSourceSnapshot;");
-    expect(source).toContain("deserializeSnapshot(serializeSnapshot(snapshot))");
+    expect(source).toContain("const bundle = await loadProjectState(projectId)");
     expect(source).not.toContain("sourceSnapshot:");
     expect(source).toContain("if (suspended || previewUiState.comparisonMode) {");
     expect(source).toContain('if (restoredPreviewSession && restoredPreviewFreshness === "pending") {');
@@ -92,6 +143,41 @@ describe("PeriodPlanningPanel availability layout", () => {
     expect(source).toContain('if (calculationStatus === "stale" || calculationStatus === "computing") return;');
     expect(source).toContain('workspaceSaveStatus !== "saved"');
     expect(source).not.toContain("savePeriodPlanningGanttComparison");
+  });
+
+  it("continues internal WIP batches automatically after one user launch", () => {
+    const source = readFileSync(path.resolve(process.cwd(), "src/app/_components/PeriodPlanningPanel.tsx"), "utf8");
+
+    expect(source).toContain("const [periodOptimizationAutoContinue, setPeriodOptimizationAutoContinue] = useState(true)");
+    expect(source).toContain("periodOptimizationAutoContinue &&");
+    expect(source).toContain('nextPreview.optimizationReceipt?.executionState === "paused_progress"');
+    expect(source).toContain("checkpoint: nextPreview.optimizationReceipt.checkpoint");
+    expect(source).toContain("!hasReachedPeriodPlanningCandidateSafeguard(nextPreview.optimizationReceipt)");
+  });
+
+  it("distinguishes an internal candidate batch from a reached WIP safeguard", () => {
+    const makeReceipt = ({ active, repairCap, compactionCap }: {
+      active: boolean;
+      repairCap: boolean;
+      compactionCap: boolean;
+    }) => ({
+      activeCandidateId: active ? "period-wip-7" : null,
+      checkpoint: {
+        evaluations: [{
+          candidateId: "period-wip-7",
+          result: {
+            schedule: {
+              repairDiagnostics: { capWasPauseReason: repairCap },
+              iterationDiagnostics: { capWasPauseReason: compactionCap },
+            },
+          },
+        }],
+      },
+    }) as unknown as NonNullable<PeriodPlanningPreview["optimizationReceipt"]>;
+
+    expect(hasReachedPeriodPlanningCandidateSafeguard(makeReceipt({ active: false, repairCap: true, compactionCap: false }))).toBe(false);
+    expect(hasReachedPeriodPlanningCandidateSafeguard(makeReceipt({ active: true, repairCap: true, compactionCap: false }))).toBe(true);
+    expect(hasReachedPeriodPlanningCandidateSafeguard(makeReceipt({ active: true, repairCap: false, compactionCap: true }))).toBe(true);
   });
 
   it("renders a compact non-overlapping WIP policy card and sends only the draft value to Preview", () => {

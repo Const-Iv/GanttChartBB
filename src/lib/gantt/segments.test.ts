@@ -27,7 +27,7 @@ const createSegment = (
   startDate: string,
   duration: number,
   status: TaskSegment["status"],
-  extras?: Partial<Pick<TaskSegment, "loadHours" | "unitCount">>
+  extras?: Partial<Pick<TaskSegment, "loadHours" | "unitCount" | "remainingHours">>
 ): TaskSegment => ({
   id,
   startDate: date(startDate),
@@ -181,14 +181,20 @@ describe("gantt/segments", () => {
 
   it("cascades merge for chain overlaps", () => {
     const segments: TaskSegment[] = [
-      createSegment("s1", "2026-02-16", 2, "done"),
+      createSegment("s1", "2026-02-16", 2, "todo"),
       createSegment("s2", "2026-02-17", 2, "todo"),
-      createSegment("s3", "2026-02-18", 2, "done"),
+      createSegment("s3", "2026-02-18", 2, "todo"),
     ];
 
     const merged = mergeOverlappingSegmentsFromIndex(segments, 0, []);
     expect(merged).toHaveLength(1);
     expect(merged[0].status).toBe("todo");
+  });
+
+  it("keeps completed overlapping records separate during automatic merging", () => {
+    const segments = [createSegment("history", "2026-02-16", 2, "done", { loadHours: 1 / 30 }),
+      createSegment("future", "2026-02-17", 2, "todo", { loadHours: 1 / 120 })];
+    expect(mergeOverlappingSegmentsFromIndex(segments, 0, [])).toEqual(segments);
   });
 
   it("keeps loadHours and unitCount in normalizeTaskSegments", () => {
@@ -197,8 +203,8 @@ describe("gantt/segments", () => {
       [createSegment("s1", "2026-02-16", 2, "todo", { loadHours: 8.16, unitCount: 3.44 })],
       (_taskId, index) => `segment-${index + 1}`
     );
-    expect(normalized[0].loadHours).toBe(8.2);
-    expect(normalized[0].unitCount).toBe(3.4);
+    expect(normalized[0].loadHours).toBe(8.16);
+    expect(normalized[0].unitCount).toBe(3.44);
   });
 
   it("splits loadHours and unitCount proportionally by duration", () => {
@@ -278,7 +284,9 @@ describe("gantt/segments", () => {
       10
     );
 
-    expect(next.map((segment) => segment.loadHours)).toEqual([6.7, 3.3]);
+    expect(next[0].loadHours).toBeCloseTo(20 / 3, 14);
+    expect(next[1].loadHours).toBeCloseTo(10 / 3, 14);
+    expect(next.reduce((sum, segment) => sum + segment.loadHours!, 0)).toBe(10);
   });
 
   it("falls back to segment duration when an explicit metric profile is zeroed out", () => {
@@ -294,7 +302,7 @@ describe("gantt/segments", () => {
     expect(next.map((segment) => segment.loadHours)).toEqual([2, 6]);
   });
 
-  it("clears explicit segment metric when task total becomes zero", () => {
+  it("preserves an explicit zero when the task total becomes zero", () => {
     const next = rebalanceSegmentMetricTotal(
       [
         createSegment("s1", "2026-02-16", 1, "todo", { unitCount: 3 }),
@@ -304,7 +312,24 @@ describe("gantt/segments", () => {
       0
     );
 
-    expect(next.map((segment) => segment.unitCount)).toEqual([undefined, undefined]);
+    expect(next.map((segment) => segment.unitCount)).toEqual([0, 0]);
+  });
+
+  it("conserves small plans, quantities and remainders through repeated split, move, merge and normalization", () => {
+    let segment = createSegment("s1", "2026-09-09", 4, "todo", {
+      loadHours: 1 / 30, unitCount: 0.001, remainingHours: 1 / 120,
+    });
+    for (let pass = 0; pass < 20; pass += 1) {
+      const split = buildSegmentsAfterSplitShift({ taskId: "t", segments: [segment], manualWorkingDates: [],
+        segmentIndex: 0, splitOffset: 1, offsetDays: 1, allowWeekend: false, createSegmentUid: () => "s2" })!;
+      expect(split.segments.every(part => part.loadHours! > 0 && part.remainingHours! > 0)).toBe(true);
+      segment = normalizeTaskSegments("t", [mergeTwoSegments(split.segments[0], split.segments[1], [])], () => "s1")[0];
+      expect(segment.loadHours).toBeCloseTo(1 / 30, 15);
+      expect(segment.unitCount).toBeCloseTo(0.001, 15);
+      expect(segment.remainingHours).toBeCloseTo(1 / 120, 15);
+      const rebalanced = rebalanceSegmentMetricTotal(split.segments, "loadHours", 1 / 30);
+      expect(rebalanced.reduce((sum, part) => sum + part.loadHours!, 0)).toBeCloseTo(1 / 30, 15);
+    }
   });
 
   it("force-distributes a metric across all segments by duration", () => {

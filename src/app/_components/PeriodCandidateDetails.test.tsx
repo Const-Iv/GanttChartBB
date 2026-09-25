@@ -1,0 +1,63 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import PeriodCandidateDetails from "./PeriodCandidateDetails";
+import PeriodPlanningPreviewDialog from "./PeriodPlanningPreviewDialog";
+import { buildTrustworthyReviewExample } from "@/lib/design-review/trustworthyPeriodReview";
+import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
+import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
+
+describe("period decision explanations from measured results", () => {
+  it.each(["improved", "later", "zero"] as const)("explains %s without requiring technical evidence inspection", kind => {
+    const { source, request } = buildTrustworthyReviewExample();
+    request.availabilityDrafts = [];
+    if (kind === "improved") source.tasksData = source.tasksData.map(task => ({ ...task, startDate: parseProjectDateKey("2026-09-10") }));
+    if (kind === "later") request.availabilityDrafts = source.resources.filter(resource => resource.id === "editor").map(resource => ({
+      id: `leave-${resource.id}`, resourceId: resource.id, startDate: "2026-09-07", endDate: "2026-09-07", type: "vacation",
+      description: `Отпуск: ${resource.firstName}`,
+    }));
+    if (kind === "zero") request.availabilityDrafts = [{ id: "unused-day", resourceId: "editor",
+      startDate: "2026-09-12", endDate: "2026-09-12", type: "vacation", description: "Отпуск в нерабочий день" }];
+    const preview = calculatePeriodPlanPreview({ snapshot: source, request });
+    const receipt = preview.optimizationReceipt!;
+    const candidateId = preview.optimizationCandidateId!;
+    const explanation = receipt.periodExplanations!.explanations[receipt.periodExplanations!.candidates[candidateId]];
+    expect(explanation.status).toBe("ready");
+    const delta = explanation.reconciliation.total.calendarDays!;
+    if (kind === "improved") expect(delta).toBeLessThan(0);
+    else if (kind === "later") expect(delta).toBeGreaterThan(0);
+    else expect(delta).toBe(0);
+    const markup = renderToStaticMarkup(<PeriodCandidateDetails receipt={receipt} candidateId={candidateId} />);
+    expect(markup).toContain("Арифметика итогов");
+    expect(markup).not.toContain("Сумма сверена");
+    expect(markup).toContain("Полная стоимость");
+    expect(markup).toContain("Записанный факт");
+    expect(markup).toContain("Глобальный оптимум не доказан");
+    if (kind === "later") { expect(markup).toContain("С условием:"); expect(markup).toContain("Без него:"); expect(markup).toContain("Подготовить материалы"); }
+    if (kind === "zero") expect(markup).toContain("Отпуск в нерабочий день");
+  });
+  it("distinguishes old schedule differences from saved causal evidence", () => {
+    const { source, request } = buildTrustworthyReviewExample();
+    const preview = calculatePeriodPlanPreview({ snapshot: source, request });
+    const receipt = preview.optimizationReceipt!;
+    const candidateId = preview.optimizationCandidateId!;
+    const explanation = receipt.periodExplanations!.explanations[receipt.periodExplanations!.candidates[candidateId]];
+    Reflect.deleteProperty(explanation, "concreteEvidence");
+    const markup = renderToStaticMarkup(<PeriodCandidateDetails receipt={receipt} candidateId={candidateId} source={source} />);
+    expect(markup).toContain("В старом расчёте подробные доказательства причин не сохранены");
+    expect(markup).not.toContain("Пересборка прежней очереди");
+    expect(markup).not.toContain("Сумма сверена");
+  });
+  it("keeps a conflict visible and prohibits applying an unverified result", () => {
+    const { source, request } = buildTrustworthyReviewExample();
+    source.tasksData = source.tasksData.map(task => task.id === "prepare" ? {
+      ...task, constraintType: "FNLT", constraintDate: parseProjectDateKey("2026-09-07"),
+    } : task);
+    const preview = calculatePeriodPlanPreview({ snapshot: source, request });
+    expect(preview.applyAllowed).toBe(false);
+    const markup = renderToStaticMarkup(<PeriodPlanningPreviewDialog open snapshot={source} request={request} preview={preview} approvalPreview={null}
+      onClose={() => undefined} onApprove={async () => null} />);
+    expect(markup).toContain("Нельзя применить");
+    expect(markup).not.toContain("Найдено улучшение");
+  });
+});

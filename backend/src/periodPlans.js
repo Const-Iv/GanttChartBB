@@ -2,15 +2,14 @@
 
 const taskLoadModel = require("./lib/taskLoadModel");
 const {
-  addCalendarDays,
   formatDateKey,
   getCalendarDayDiff,
-  getReportingDayOfWeek,
   normalizeDate: normalizeToReportingMidnight,
   resolveReportingPeriodByIdOrDate,
 } = require("./lib/reportingCalendar");
 
 const { resolveTaskLoadModel } = taskLoadModel;
+const { createPlannedAssignmentAllocator } = require("./lib/plannedAssignmentAllocation");
 
 const AUTO_PLAN_BASELINE_PREFIX = "AUTO_PLAN";
 const UNASSIGNED_RESOURCE_ID = "__unassigned__";
@@ -18,7 +17,6 @@ const UNASSIGNED_RESOURCE_LABEL = "Без исполнителя";
 const SERVICE_ROW_ID = "__services__";
 const SERVICE_ROW_LABEL = "Сервисы";
 
-const roundHours = (value) => Math.round(value * 10000) / 10000;
 const roundMoney = (value) => Math.round(value * 100) / 100;
 const roundPercent = (value) => Math.round(value * 100) / 100;
 
@@ -154,7 +152,7 @@ const findEffectiveEntry = (entries, date, getDate) => {
     const effectiveExactTime = Number.isNaN(exactDate.getTime()) ? effectiveDayTime : exactDate.getTime();
     if (
       effectiveDayTime > matchedDayTime ||
-      (effectiveDayTime === matchedDayTime && effectiveExactTime > matchedExactTime)
+      (effectiveDayTime === matchedDayTime && effectiveExactTime >= matchedExactTime)
     ) {
       matched = entry;
       matchedDayTime = effectiveDayTime;
@@ -173,7 +171,7 @@ const buildTable = (headers, rows) => {
   return `${head}\n${separator}${body ? `\n${body}` : ""}`;
 };
 
-const formatHoursMarkdown = (value) => `${roundHours(value).toFixed(1)} ч`;
+const { formatWorkDuration: formatHoursMarkdown } = require("./lib/workHoursFormat");
 
 const calculateCostPer1Percent = (cost, progressDelta) => {
   if (!Number.isFinite(cost) || !Number.isFinite(progressDelta) || progressDelta <= 0) return null;
@@ -260,15 +258,12 @@ const getHourlyRateDetailsForDate = (snapshot, resourceId, date) => {
 const getHourlyRateForDate = (snapshot, resourceId, date) =>
   getHourlyRateDetailsForDate(snapshot, resourceId, date).hourlyRate;
 
-const isWorkingDay = (date) => {
-  const day = getReportingDayOfWeek(date);
-  return day !== 0 && day !== 6;
-};
-
 const isTaskWorkingDate = (date, breakSet, manualSet) => {
   const key = formatDateKey(date);
   if (breakSet.has(key)) return false;
-  return isWorkingDay(date) || manualSet.has(key);
+  // collectTaskWorkingDates supplies a normalized noon-UTC project date.
+  const day = date.getUTCDay();
+  return (day !== 0 && day !== 6) || manualSet.has(key);
 };
 
 const collectTaskWorkingDates = (startDate, duration, breakDates, manualWorkingDates) => {
@@ -285,24 +280,41 @@ const collectTaskWorkingDates = (startDate, duration, breakDates, manualWorkingD
     if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));
     }
-    cursor = addCalendarDays(cursor, 1);
-    if (!cursor) break;
+    // A fixed project calendar has no DST transition between these noon anchors.
+    cursor = new Date(cursor.getTime() + 86400000);
   }
   return dates;
 };
 
+const workingDateKeysCache = new Map();
+const collectWorkingDateKeys = (startDate, duration, breakDates, manualWorkingDates) => {
+  const start = normalizeToReportingMidnight(startDate);
+  if (!start) return [];
+  const normalizedDuration = Math.max(1, Math.floor(Number(duration) || 1));
+  const breaks = Array.isArray(breakDates) ? breakDates : [];
+  const manual = Array.isArray(manualWorkingDates) ? manualWorkingDates : [];
+  const key = JSON.stringify([start.getTime(), String(normalizedDuration), breaks, manual]);
+  const cached = workingDateKeysCache.get(key);
+  if (cached) return [...cached];
+  const dates = collectTaskWorkingDates(start, normalizedDuration, breaks, manual).map(date => formatDateKey(date));
+  // Bound retained calendar data; long windows still use the full collector.
+  if (dates.length <= 366) {
+    if (workingDateKeysCache.size >= 256) workingDateKeysCache.delete(workingDateKeysCache.keys().next().value);
+    workingDateKeysCache.set(key, dates);
+  }
+  return [...dates];
+};
+
 const getTaskWorkingDateKeys = (task) =>
-  collectTaskWorkingDates(task.startDate, task.duration, task.breakDates, task.manualWorkingDates).map((date) =>
-    formatDateKey(date)
-  );
+  collectWorkingDateKeys(task.startDate, task.duration, task.breakDates, task.manualWorkingDates);
 
 const getTaskSegmentWorkingDateKeys = (task, segment) =>
-  collectTaskWorkingDates(
+  collectWorkingDateKeys(
     segment.startDate,
     segment.duration,
     [],
     task.manualWorkingDates
-  ).map((date) => formatDateKey(date));
+  );
 
 const getTaskPlannedDailyMap = (task, workNormByTaskTypeId) => {
   const loadModel = resolveTaskLoadModel(task, {
@@ -310,11 +322,7 @@ const getTaskPlannedDailyMap = (task, workNormByTaskTypeId) => {
     getWorkingDateKeys: getTaskWorkingDateKeys,
     getSegmentWorkingDateKeys: getTaskSegmentWorkingDateKeys,
   });
-  const normalized = {};
-  Object.entries(loadModel.dailyHoursByDate).forEach(([dateKey, hours]) => {
-    normalized[dateKey] = roundHours(hours);
-  });
-  return normalized;
+  return loadModel.dailyHoursByDate;
 };
 
 const getDateDeltaDays = (fromDateKey, toDateKey) => {
@@ -346,7 +354,7 @@ const buildTaskPlanSignature = (snapshot, task, workNormByTaskTypeId) => {
   const assignments = getTaskAssignments(snapshot, task)
     .map((assignment) => ({
       resourceId: String(assignment.resourceId || UNASSIGNED_RESOURCE_ID),
-      share: roundHours(assignment.share),
+      share: assignment.share,
     }))
     .sort((left, right) => left.resourceId.localeCompare(right.resourceId));
   return JSON.stringify({
@@ -496,6 +504,7 @@ const getTaskAssignments = (snapshot, task) => {
     const totalUnits = explicitAssignments.reduce((sum, item) => sum + (Number(item.units) > 0 ? Number(item.units) : 0), 0);
     return explicitAssignments.map((assignment) => ({
       resourceId: assignment.resourceId,
+      units: assignment.units,
       share:
         totalUnits > 0
           ? (Number(assignment.units) > 0 ? Number(assignment.units) : 0) / totalUnits
@@ -544,6 +553,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), inc
   const groupCostSeries = new Map();
   const employeeMap = new Map();
   const dateMap = new Map();
+  const allocate = createPlannedAssignmentAllocator(snapshot);
 
   const tasks = Array.isArray(snapshot.tasksData) ? snapshot.tasksData : [];
   tasks.forEach((task) => {
@@ -559,11 +569,14 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), inc
       const date = parseDateKey(dateKey);
       if (!isDateValid(date) || !isDateInRange(date, normalizedRange.startDate, normalizedRange.endDate)) return;
 
-      assignments.forEach((assignment) => {
-        const plannedHours = roundHours(taskHours * assignment.share);
+      const allocatedHours = allocate(taskHours, assignments.map((assignment) => ({ resourceId: assignment.resourceId, units: assignment.units ?? assignment.share })), dateKey);
+      assignments.forEach((assignment, assignmentIndex) => {
+        const plannedHours = allocatedHours[assignmentIndex];
         if (!Number.isFinite(plannedHours) || plannedHours <= 0) return;
         const rateDetails = getHourlyRateDetailsForDate(snapshot, assignment.resourceId, date);
-        const plannedCost = roundMoney(plannedHours * rateDetails.hourlyRate);
+        // Keep the same aggregation boundary as periodReports: round displayed totals,
+        // not each assignment/day contribution before adding it to the report.
+        const plannedCost = plannedHours * rateDetails.hourlyRate;
         const resourceId = assignment.resourceId || UNASSIGNED_RESOURCE_ID;
         const resourceLabel = getResourceDisplayName(snapshot, resourceId);
         const taskRowKey = `${resourceId}::${task.id}::${dateKey}`;
@@ -628,7 +641,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), inc
   });
 
   const plannedLaborCost = roundMoney(Array.from(dateMap.values()).reduce((sum, row) => sum + row.plannedCost, 0));
-  const plannedHours = roundHours(Array.from(dateMap.values()).reduce((sum, row) => sum + row.plannedHours, 0));
+  const plannedHours = Array.from(dateMap.values()).reduce((sum, row) => sum + row.plannedHours, 0);
   const plannedServiceCost = roundMoney(
     (snapshot.serviceExpenses || [])
       .filter((expense) => expense && expense.kind === "plan")
@@ -643,7 +656,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), inc
       const costSeries = groupCostSeries.get(groupId) || new Map();
       const group = groupById.get(groupId) || null;
       const metrics = getProgressMetrics(hoursSeries, normalizedRange);
-      const groupHours = roundHours(getRangeSeries(hoursSeries, normalizedRange.startDate, normalizedRange.endDate));
+      const groupHours = getRangeSeries(hoursSeries, normalizedRange.startDate, normalizedRange.endDate);
       const groupCost = roundMoney(getRangeSeries(costSeries, normalizedRange.startDate, normalizedRange.endDate));
       return {
         groupId,
@@ -682,12 +695,12 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), inc
       resourceLabel: row.resourceLabel,
       telegramTag: row.telegramTag,
       isUnassigned: row.isUnassigned,
-      plannedHours: roundHours(row.plannedHours),
+      plannedHours: row.plannedHours,
       plannedCost: roundMoney(row.plannedCost),
       taskRows: Array.from(row.taskRowsMap.values())
         .map((taskRow) => ({
           ...taskRow,
-          plannedHours: roundHours(taskRow.plannedHours),
+          plannedHours: taskRow.plannedHours,
           plannedCost: roundMoney(taskRow.plannedCost),
         }))
         .sort((left, right) => {
@@ -713,7 +726,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date(), inc
     .map((row) => ({
       date: row.date,
       dateLabel: row.dateLabel,
-      plannedHours: roundHours(row.plannedHours),
+      plannedHours: row.plannedHours,
       plannedCost: roundMoney(row.plannedCost),
       employeeCount: row.resourceIds.size,
     }))
@@ -837,6 +850,8 @@ module.exports = {
   createAutoPlanBaselineName,
   buildPeriodPlanPayload,
   getTaskPlannedDailyMap,
+  getTaskWorkingDateKeys,
+  getTaskSegmentWorkingDateKeys,
   getHourlyRateForDate,
   getHourlyRateDetailsForDate,
   buildPeriodPlanSnapshotComparison,

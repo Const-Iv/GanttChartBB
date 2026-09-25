@@ -1,5 +1,9 @@
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
+  PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
+  PLANNING_REPAIR_ATTEMPTS_PER_CANDIDATE,
+} from "@/lib/planning-optimization/limits";
+import {
   applyScenarioPlanningConstraints,
   type ScenarioPlanningContext,
 } from "@/lib/scenarios/planningConstraints";
@@ -104,7 +108,7 @@ export const calculateScenarioScheduleWithValidation = (
   };
 
   const initialSchedule = seedSchedule ?? calculateResourceBasedSchedule(filteredLines, scheduleContext);
-  const maxFixIterations = 50;
+  const maxFixIterations = PLANNING_REPAIR_ATTEMPTS_PER_CANDIDATE;
   let iteration = 0;
   let currentSlots = initialSchedule.slots;
   let unfixableErrors: ScheduleValidationError[] = [];
@@ -274,7 +278,7 @@ export const calculateScenarioScheduleIteratively = (
           selectedIteration: 1,
           stopReason: "single_pass",
           passesUsed: 0,
-          passesLimit: 8,
+          passesLimit: PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
           capWasPauseReason: false,
         },
       },
@@ -291,7 +295,7 @@ export const calculateScenarioScheduleIteratively = (
           selectedIteration: 0,
           stopReason: "fixed_constraints_optimized",
           passesUsed: 0,
-          passesLimit: 8,
+          passesLimit: PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
           capWasPauseReason: false,
         },
       },
@@ -310,7 +314,8 @@ export const calculateScenarioScheduleIteratively = (
   const compactionPassesUsed = Math.max(0, optimized.iterations.length - 1);
   const lastCompactionIteration = optimized.iterations.at(-1) ?? null;
   const compactionCapWasPauseReason =
-    compactionPassesUsed >= 8 && (lastCompactionIteration?.movedSlotCount ?? 0) > 0;
+    compactionPassesUsed >= PLANNING_COMPACTION_PASSES_PER_CANDIDATE &&
+    (lastCompactionIteration?.movedSlotCount ?? 0) > 0;
   const finalValidation = validateSchedule(
     optimized.schedule,
     lines.filter((line) => line.units > 0 || line.customHoursPerUnit),
@@ -342,7 +347,7 @@ export const calculateScenarioScheduleIteratively = (
         selectedIteration,
         stopReason: "fixed_constraints_optimized",
         passesUsed: compactionPassesUsed,
-        passesLimit: 8,
+        passesLimit: PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
         capWasPauseReason: compactionCapWasPauseReason,
       },
     },

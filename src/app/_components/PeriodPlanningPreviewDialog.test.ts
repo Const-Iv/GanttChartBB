@@ -5,11 +5,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import PeriodPlanningPreviewDialog, {
+  countCheckedAutomaticWip,
+  resolvePeriodOptimizationSelection,
   resolvePeriodPlanningApprovalStatus,
 } from "@/app/_components/PeriodPlanningPreviewDialog";
 import type { PeriodPlanApprovalPreview } from "@/lib/api";
 import type { PeriodPlanningPreview, PeriodPlanningRequest } from "@/lib/period-planning/types";
 import type { ProjectSnapshot, Task } from "@/lib/types";
+import type { PlanningOptimizationReceipt } from "@/lib/planning-optimization/types";
 
 const makeTask = (overrides: Partial<Task>): Task => ({
   id: overrides.id ?? "task-1",
@@ -117,6 +120,11 @@ const preview: PeriodPlanningPreview = {
     ],
   },
   decisionReview: { agreementText: "", items: [] },
+  projectCostComparison: {
+    previousTotalCost: 20_670.72,
+    nextTotalCost: 20_538.76,
+    deltaTotalCost: -131.96,
+  },
   budgetDiagnostics: [],
   bottleneck: null,
   recommendations: [],
@@ -209,6 +217,68 @@ const approvalPreview: PeriodPlanApprovalPreview = {
 };
 
 describe("PeriodPlanningPreviewDialog", () => {
+  it.each([
+    { label: "two queues with a pending control for the same WIP", checked: ["wip1-a", "wip1-b"], expected: 0 },
+    { label: "one queue of each unfinished WIP", checked: ["wip1-a", "wip2-a"], expected: 0 },
+  ])("does not confuse candidates with fully checked WIP: $label", ({ checked, expected }) => {
+    const plannedCandidates = [
+      { candidateId: "wip1-a", activeBlockLimitPerResource: 1, strategy: "whole-project" },
+      { candidateId: "wip1-b", activeBlockLimitPerResource: 1, strategy: "whole-project" },
+      { candidateId: "wip2-a", activeBlockLimitPerResource: 2, strategy: "whole-project" },
+      { candidateId: "wip2-b", activeBlockLimitPerResource: 2, strategy: "whole-project" },
+      { candidateId: "control", activeBlockLimitPerResource: 1, strategy: "legacy" },
+    ];
+    const receipt = {
+      activeCandidateId: null,
+      searchQuality: { plannedCandidates, plannedCandidateCount: plannedCandidates.length, complete: false },
+      checkpoint: { evaluations: checked.map(candidateId => ({ candidateId, needsContinuation: false,
+        result: { activeBlockLimitPerResource: plannedCandidates.find(item => item.candidateId === candidateId)!.activeBlockLimitPerResource } })) },
+    } as unknown as NonNullable<PeriodPlanningPreview["optimizationReceipt"]>;
+    expect(countCheckedAutomaticWip(receipt, 2)).toBe(expected);
+  });
+
+  it("does not infer completed WIP from legacy evaluations without a manifest", () => {
+    const receipt = {
+      activeCandidateId: "period-wip-3",
+      checkpoint: {
+        evaluations: [
+          { candidateId: "period-current-policy", result: { activeBlockLimitPerResource: 10 } },
+          { candidateId: "period-wip-1", result: { activeBlockLimitPerResource: 1 } },
+          { candidateId: "period-wip-2", result: { activeBlockLimitPerResource: 2 } },
+          { candidateId: "period-wip-3", result: { activeBlockLimitPerResource: 3 } },
+        ],
+      },
+    } as unknown as NonNullable<PeriodPlanningPreview["optimizationReceipt"]>;
+
+    expect(countCheckedAutomaticWip(receipt, 3)).toBe(0);
+    expect(countCheckedAutomaticWip({ ...receipt, activeCandidateId: null }, 3)).toBe(0);
+  });
+
+  it("keeps baseline selected without a recommendation and carries an explicit choice across its preview revision", () => {
+    const receipt = {
+      runId: "run-1",
+      checkpoint: { checkpointRevision: 2 },
+      selectedByMode: { duration: null, budget: null, balance: null },
+    } as unknown as PlanningOptimizationReceipt;
+    expect(resolvePeriodOptimizationSelection({
+      manualSelection: null,
+      receipt,
+      mode: "balance",
+      materializedCandidateId: "period-current-policy",
+    })).toBe("baseline");
+    expect(resolvePeriodOptimizationSelection({
+      manualSelection: {
+        runId: "run-1",
+        checkpointRevision: 1,
+        mode: "balance",
+        candidateId: "period-wip-3",
+      },
+      receipt,
+      mode: "balance",
+      materializedCandidateId: "period-wip-3",
+    })).toBe("period-wip-3");
+  });
+
   it("renders a restored controlled decision context and keeps it mounted while Gantt comparison is active", () => {
     const markup = renderToStaticMarkup(
       React.createElement(PeriodPlanningPreviewDialog, {
@@ -240,6 +310,7 @@ describe("PeriodPlanningPreviewDialog", () => {
     expect(markup).toContain('hidden=""');
     expect(markup).toContain('aria-hidden="true"');
     expect(markup).toContain('data-testid="planning-optimization-workspace"');
+    expect(markup).toContain('data-active="false"');
     expect(markup).toContain("Расчёт плана — 20-26 мая");
   });
 
@@ -259,17 +330,28 @@ describe("PeriodPlanningPreviewDialog", () => {
     expect(markup).toContain('data-testid="period-planning-preview-dialog"');
     expect(markup).toContain('data-testid="planning-optimization-scroll-body"');
     expect(markup).toContain("Проект не меняется до явного применения");
-    expect(markup).toContain("Текущий план и проверенные варианты");
-    expect(markup).toContain("Текущий блок");
-    expect(markup).toContain("Весь расчёт");
-    expect(markup).toContain("Что ограничивает план");
-    expect(markup).toContain("Слайды урока 3.1");
+    expect(markup).toContain("Текущий план и лучшие уникальные варианты");
+    expect(markup).toContain("Полностью проверено WIP: 0 из 15");
+    expect(markup).not.toContain("Попытки перестроения");
+    expect(markup).not.toContain("Проходы уплотнения");
+    expect(markup).not.toContain("Продолжения расчёта");
+    expect(markup).toContain("1. Строит план");
+    expect(markup).toContain("2. Устраняет конфликты");
+    expect(markup).toContain("3. Уплотняет корректный план");
+    expect(markup).toContain("4. Сохраняет результат");
+    expect(markup).toContain('data-testid="planning-optimization-progress-line"');
+    expect(markup).toContain("Подтверждённые ограничения — 0");
+    expect(markup).not.toContain("Слайды урока 3.1");
     expect(markup).toContain("Открыть сравнение на Gantt");
     expect(markup).toContain("Применить вариант");
     expect(markup).toContain("Проект не изменён");
+    expect(markup).toContain("Полная стоимость проекта");
+    expect(markup).toContain("Нет данных сравнения");
+    expect(markup).not.toContain("Запустить расчёт");
+    expect(markup).not.toContain("$1,000.00");
   });
 
-  it("renders a large grouped registry in deterministic pages of 20 rows", () => {
+  it("does not present unconfirmed task changes as plan constraints", () => {
     const taskDeltas = Array.from({ length: 45 }, (_, index) => ({
       ...approvalPreview.comparison.taskDeltas[0],
       taskId: `task-${index + 1}`,
@@ -301,8 +383,9 @@ describe("PeriodPlanningPreviewDialog", () => {
       })
     );
 
-    expect(markup.match(/data-testid="planning-optimization-issue-/g)).toHaveLength(45);
-    expect(markup).toContain("Задача 45");
+    expect(markup).toContain("Подтверждённые ограничения — 0");
+    expect(markup).not.toContain('data-testid="planning-optimization-issue-');
+    expect(markup).not.toContain("Задача 45");
   });
 
   it("states that missing baseline comparison is unavailable instead of claiming no changes", () => {
@@ -310,7 +393,7 @@ describe("PeriodPlanningPreviewDialog", () => {
       React.createElement(PeriodPlanningPreviewDialog, {
         open: true,
         snapshot,
-        preview,
+        preview: { ...preview, projectCostComparison: null },
         approvalPreview: null,
         request,
         onClose: () => undefined,
@@ -320,7 +403,117 @@ describe("PeriodPlanningPreviewDialog", () => {
 
     expect(markup).toContain("Сравнение с baseline недоступно");
     expect(markup).toContain("Это не означает, что изменений нет");
+    expect(markup).toContain("Нет данных сравнения");
+    expect(markup).not.toContain("$0.00");
     expect(markup).not.toContain("изменений относительно baseline нет");
+  });
+
+  it("prioritizes stale status over a completed receipt", () => {
+    const stalePreview = {
+      ...preview,
+      optimizationCandidateId: "candidate",
+      optimizationReceipt: {
+        runId: "run-1",
+        executionState: "complete",
+        validity: "complete_valid",
+        completeness: "complete",
+        selectedByMode: { duration: "candidate", budget: "candidate", balance: "candidate" },
+        checkpoint: {
+          checkpointRevision: 1,
+          evaluations: [{
+            candidateId: "candidate",
+            valid: true,
+            metrics: {
+              projectPlannedCost: 20_537,
+              totalBudget: 100,
+              finishDate: "2026-06-09",
+              durationDays: 21,
+              balanceScore: 1,
+            },
+            result: {
+              activeBlockLimitPerResource: 5,
+              unfixableErrors: [],
+            },
+            diagnostics: [],
+            risk: [],
+            contribution: [],
+          }],
+        },
+        runCounters: {
+          uniqueCandidates: 1,
+          totalRepairAttempts: 1,
+          totalCompactionPasses: 1,
+          continuationCount: 0,
+        },
+      } as unknown as PeriodPlanningPreview["optimizationReceipt"],
+    };
+    const markup = renderToStaticMarkup(
+      React.createElement(PeriodPlanningPreviewDialog, {
+        open: true,
+        snapshot,
+        preview: stalePreview,
+        approvalPreview,
+        request,
+        previewIsStale: true,
+        onClose: () => undefined,
+        onApprove: async () => null,
+      }),
+    );
+
+    expect(markup).toContain("Расчёт устарел");
+    expect(markup).not.toContain("Показан лучший среди проверенных вариантов");
+  });
+
+  it("prioritizes stale receipt validity even when the preview fingerprint is current", () => {
+    const staleReceiptPreview: PeriodPlanningPreview = {
+      ...preview,
+      optimizationCandidateId: "candidate",
+      optimizationReceipt: {
+        runId: "run-1",
+        executionState: "complete",
+        validity: "stale",
+        completeness: "complete",
+        selectedByMode: { duration: "candidate", budget: "candidate", balance: "candidate" },
+        checkpoint: { checkpointRevision: 1, evaluations: [] },
+        runCounters: {
+          uniqueCandidates: 1,
+          totalRepairAttempts: 1,
+          totalCompactionPasses: 1,
+          continuationCount: 0,
+        },
+      } as unknown as NonNullable<PeriodPlanningPreview["optimizationReceipt"]>,
+    };
+    const markup = renderToStaticMarkup(
+      React.createElement(PeriodPlanningPreviewDialog, {
+        open: true,
+        snapshot,
+        preview: staleReceiptPreview,
+        approvalPreview,
+        request,
+        onClose: () => undefined,
+        onApprove: async () => null,
+      }),
+    );
+
+    expect(markup).toContain("Расчёт устарел");
+    expect(markup).not.toContain("Предварительный результат");
+    expect(markup).toContain("Входные данные изменились. Перестройте расчёт.");
+  });
+
+  it("keeps the chosen candidate when changing recommendation mode without a duplicate metric sort", () => {
+    const source = readFileSync(
+      path.resolve(process.cwd(), "src/app/_components/PeriodPlanningPreviewDialog.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain("candidateId: effectiveSelectedCardId");
+    expect(source).not.toContain("optimizationReceipt?.selectedByMode?.[nextMode]");
+    expect(source).toContain('return receipt?.selectedByMode?.[mode] ?? "baseline"');
+    expect(source).not.toContain('useState("period-current-policy")');
+    expect(source).not.toContain("left.metrics.balanceScore - right.metrics.balanceScore");
+    expect(source).toContain("automaticWipMax={automaticWipTotal}");
+    expect(source).toContain("completedBlocks={checkedAutomaticWipCount}");
+    expect(source).toContain('continuationMode="automatic"');
   });
 
   it("does not allow an outdated Preview to reopen comparison on the main Gantt", () => {

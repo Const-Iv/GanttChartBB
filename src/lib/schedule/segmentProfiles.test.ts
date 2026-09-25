@@ -8,18 +8,20 @@ import {
 } from "@/lib/schedule/segmentProfiles";
 
 describe("segmentProfiles", () => {
-  it("normalizes daily profile and keeps only positive finite hours", () => {
+  it("preserves 0.0001-hour precision and keeps only positive finite hours", () => {
     expect(
       normalizePlannedDailyHours({
         "2026-03-11": 1.499,
         "2026-03-09": 0.5,
         "2026-03-10": 0,
+        "2026-03-12": 0.0001,
         "2026/03/12": 2,
         bad: Number.NaN,
       })
     ).toEqual({
       "2026-03-09": 0.5,
-      "2026-03-11": 1.5,
+      "2026-03-11": 1.499,
+      "2026-03-12": 0.0001,
     });
   });
 
@@ -39,7 +41,7 @@ describe("segmentProfiles", () => {
     expect(hasTaskPlannedDailyProfile({ plannedDailyHours: {} })).toBe(false);
   });
 
-  it("remaps stale plannedDailyHours onto the current task working window", () => {
+  it("retains historical dates independently of the current task window", () => {
     expect(
       buildTaskWindowMappedPlannedDailyHours({
         startDate: new Date("2026-03-21T00:00:00.000Z"),
@@ -54,10 +56,11 @@ describe("segmentProfiles", () => {
       })
     ).toEqual({
       dailyHoursByDate: {
-        "2026-03-23": 1,
-        "2026-03-24": 0.5,
+        "2026-03-09": 1,
+        "2026-03-10": 0.5,
+        "2026-03-11": 0.25,
       },
-      overflowHours: 0.25,
+      overflowHours: 0,
     });
   });
 

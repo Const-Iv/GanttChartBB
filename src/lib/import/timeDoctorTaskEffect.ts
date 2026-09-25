@@ -16,6 +16,7 @@ export const buildTimeDoctorTaskLifecycleFingerprint = (task: Task) =>
     duration: task.duration,
     actualStart: normalizeDate(task.actualStart),
     actualFinish: normalizeDate(task.actualFinish),
+    constraintMetadata: task.constraintMetadata,
     constraintType: task.constraintType,
     constraintDate: normalizeDate(task.constraintDate),
     breakDates: [...(task.breakDates ?? [])],

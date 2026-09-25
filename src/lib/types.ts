@@ -205,6 +205,10 @@ export interface ActualWorkSourceRef {
 
 export type TaskSegmentStatus = "todo" | "in-progress" | "done";
 
+export type TaskWorkPlan =
+  | { source: "manual" }
+  | { source: "norm"; norm: Pick<WorkNorm, "id" | "unitCount" | "minutesPerUnit"> };
+
 export interface TaskSegment {
   id: string;
   startDate: Date;
@@ -212,6 +216,7 @@ export interface TaskSegment {
   status: TaskSegmentStatus;
   loadHours?: number;
   unitCount?: number;
+  remainingHours?: number;
 }
 
 export interface CalendarException {
@@ -246,6 +251,15 @@ export interface Task {
   taskTypeId?: string | null;
   workUnits?: number;
   work?: number;
+  workPlan?: TaskWorkPlan | null;
+  planningHistory?: {
+    version: 1;
+    beforeReplan?: Record<string, unknown>;
+    activeFrom?: string;
+    acceptedIssues?: Array<{ code: string; fingerprint: string; acceptedAt: string }>;
+  } | null;
+  remainingHours?: number | null;
+  remainingUnits?: number | null;
   assignedResources?: string[];
   earlyStart?: Date;
   earlyFinish?: Date;
@@ -253,6 +267,7 @@ export interface Task {
   lateFinish?: Date;
   float?: number;
   isCritical?: boolean;
+  constraintMetadata?: { version: 1; kind: "planning" | "external"; origin: string; reason: string } | null;
   constraintType?: ConstraintType;
   constraintDate?: Date | null;
   progress: number;

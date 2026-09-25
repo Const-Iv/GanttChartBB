@@ -10,14 +10,34 @@ const finishTime = (value: string): number => {
   return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
 };
 
+const getComparableBudget = (
+  evaluation: PlanningCandidateEvaluation,
+): number | null => {
+  const metrics = evaluation.metrics;
+  if (Object.hasOwn(metrics, "forecastAtCompletion")) {
+    return typeof metrics.forecastAtCompletion === "number" && Number.isFinite(metrics.forecastAtCompletion)
+      ? metrics.forecastAtCompletion : null;
+  }
+  if (Object.prototype.hasOwnProperty.call(metrics, "projectPlannedCost")) {
+    return typeof metrics.projectPlannedCost === "number" &&
+      Number.isFinite(metrics.projectPlannedCost)
+      ? metrics.projectPlannedCost
+      : null;
+  }
+  return Number.isFinite(metrics.totalBudget) ? metrics.totalBudget : null;
+};
+
 const dominates = (
   left: PlanningCandidateEvaluation,
   right: PlanningCandidateEvaluation
 ): boolean => {
   if (!left.valid || !right.valid) return false;
+  const leftBudget = getComparableBudget(left);
+  const rightBudget = getComparableBudget(right);
+  if (leftBudget === null || rightBudget === null) return false;
   const pairs: Array<[number, number]> = [
     [left.metrics.durationDays, right.metrics.durationDays],
-    [left.metrics.totalBudget, right.metrics.totalBudget],
+    [leftBudget, rightBudget],
     [finishTime(left.metrics.finishDate), finishTime(right.metrics.finishDate)],
   ];
   const noWorse = pairs.every(([leftValue, rightValue]) => leftValue <= rightValue);
@@ -68,27 +88,58 @@ const compareForMode = <TResult, TContinuation>(
   left: PlanningFrontierDecision<TResult, TContinuation>,
   right: PlanningFrontierDecision<TResult, TContinuation>
 ): number => {
+  const leftBudget = getComparableBudget(left) ?? Number.POSITIVE_INFINITY;
+  const rightBudget = getComparableBudget(right) ?? Number.POSITIVE_INFINITY;
   if (mode === "duration") {
     return finishTime(left.metrics.finishDate) - finishTime(right.metrics.finishDate) ||
       left.metrics.durationDays - right.metrics.durationDays ||
-      left.metrics.totalBudget - right.metrics.totalBudget ||
+      leftBudget - rightBudget ||
       left.candidateId.localeCompare(right.candidateId);
   }
   if (mode === "budget") {
-    return left.metrics.totalBudget - right.metrics.totalBudget ||
+    return leftBudget - rightBudget ||
       finishTime(left.metrics.finishDate) - finishTime(right.metrics.finishDate) ||
       left.candidateId.localeCompare(right.candidateId);
   }
-  return left.metrics.balanceScore - right.metrics.balanceScore ||
-    left.metrics.totalBudget - right.metrics.totalBudget ||
+  return (left.metrics.balanceScore ?? Number.POSITIVE_INFINITY) -
+    (right.metrics.balanceScore ?? Number.POSITIVE_INFINITY) ||
+    leftBudget - rightBudget ||
     finishTime(left.metrics.finishDate) - finishTime(right.metrics.finishDate) ||
     left.candidateId.localeCompare(right.candidateId);
 };
 
+const isEligibleForMode = <TResult, TContinuation>(
+  mode: PlanningOptimizationMode,
+  decision: PlanningFrontierDecision<TResult, TContinuation>,
+): boolean => {
+  if (
+    decision.isBaseline ||
+    !decision.valid ||
+    !Number.isFinite(decision.metrics.durationDays) ||
+    !Number.isFinite(finishTime(decision.metrics.finishDate))
+  ) {
+    return false;
+  }
+  if (mode === "duration") return true;
+  if (getComparableBudget(decision) === null) return false;
+  return mode === "budget" || (
+    typeof decision.metrics.balanceScore === "number" &&
+    Number.isFinite(decision.metrics.balanceScore)
+  );
+};
+
+const selectForMode = <TResult, TContinuation>(
+  mode: PlanningOptimizationMode,
+  frontier: Array<PlanningFrontierDecision<TResult, TContinuation>>,
+): string | null =>
+  [...frontier]
+    .filter((decision) => isEligibleForMode(mode, decision))
+    .sort((left, right) => compareForMode(mode, left, right))[0]?.candidateId ?? null;
+
 export const selectPlanningFrontierByMode = <TResult, TContinuation>(
   frontier: Array<PlanningFrontierDecision<TResult, TContinuation>>
-): Record<PlanningOptimizationMode, string> => ({
-  duration: [...frontier].sort((left, right) => compareForMode("duration", left, right))[0]?.candidateId ?? "baseline",
-  budget: [...frontier].sort((left, right) => compareForMode("budget", left, right))[0]?.candidateId ?? "baseline",
-  balance: [...frontier].sort((left, right) => compareForMode("balance", left, right))[0]?.candidateId ?? "baseline",
+): Record<PlanningOptimizationMode, string | null> => ({
+  duration: selectForMode("duration", frontier),
+  budget: selectForMode("budget", frontier),
+  balance: selectForMode("balance", frontier),
 });

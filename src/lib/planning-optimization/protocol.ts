@@ -1,4 +1,6 @@
 import { buildPlanningFrontier, selectPlanningFrontierByMode } from "@/lib/planning-optimization/frontier";
+import { selectPeriodPlanningFrontier } from "./periodObjectives";
+import { buildPeriodSearchQuality } from "./periodSearchQuality";
 import { normalizeAllowedPlanningLevers } from "@/lib/planning-optimization/leverRegistry";
 import { buildSemanticHash } from "@/lib/planning-optimization/stableHash";
 import { classifyPlanningTermination } from "@/lib/planning-optimization/termination";
@@ -45,6 +47,7 @@ const buildInputFingerprint = (problem: PlanningOptimizationProblem): string =>
     methodologyVersion: PLANNING_OPTIMIZATION_METHOD_VERSION,
     registryVersion: PLANNING_OPTIMIZATION_REGISTRY_VERSION,
     policyVersion: problem.policyVersion ?? PLANNING_OPTIMIZATION_POLICY_VERSION,
+    ...(problem.searchMethod ? { searchMethod: problem.searchMethod } : {}),
   });
 
 const buildCandidateSpaceFingerprint = (candidates: Array<PlanningCandidateSpec>): string =>
@@ -59,7 +62,12 @@ const buildCandidateSpaceFingerprint = (candidates: Array<PlanningCandidateSpec>
 export const createPlanningOptimizationRunId = (params: {
   projectId: string;
   inputFingerprint: string;
-}): string => `planning-${buildSemanticHash(params).slice(7, 31)}`;
+  candidateSpaceFingerprint: string;
+}): string => {
+  // Input fingerprints identify the problem; a fresh attempt owns a separate checkpoint.
+  const attemptId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `planning-${buildSemanticHash({ ...params, attemptId }).slice(7, 31)}`;
+};
 
 const isCheckpointCompatible = <TResult, TContinuation>(params: {
   checkpoint: PlanningOptimizationCheckpoint<TResult, TContinuation>;
@@ -93,7 +101,6 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
     .sort((left, right) => left.layer - right.layer || left.id.localeCompare(right.id));
   const inputFingerprint = buildInputFingerprint(params.problem);
   const candidateSpaceFingerprint = buildCandidateSpaceFingerprint(candidates);
-  const runId = createPlanningOptimizationRunId({ projectId: params.problem.projectId, inputFingerprint });
   const compatibleCheckpoint = params.checkpoint && isCheckpointCompatible({
     checkpoint: params.checkpoint,
     problem: params.problem,
@@ -103,6 +110,11 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
   if (params.checkpoint && !compatibleCheckpoint) {
     throw new Error("Planning optimization checkpoint is stale or incompatible.");
   }
+  const runId = compatibleCheckpoint?.runId ?? createPlanningOptimizationRunId({
+    projectId: params.problem.projectId,
+    inputFingerprint,
+    candidateSpaceFingerprint,
+  });
   const evaluations = compatibleCheckpoint ? [...compatibleCheckpoint.evaluations] : [];
   let nextCandidateIndex = compatibleCheckpoint?.nextCandidateIndex ?? 0;
   let activeCandidateId = compatibleCheckpoint?.activeCandidateId ?? null;
@@ -121,11 +133,24 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
     const candidate = candidates[nextCandidateIndex];
     const wasContinuingCandidate = activeCandidateId === candidate.id && activeContinuation !== null;
     activeCandidateId = candidate.id;
-    const evaluation = params.evaluate({
+    let evaluation = params.evaluate({
       candidate,
       previous: activeContinuation,
       policy,
     });
+    if (params.problem.kind === "period") {
+      const before = buildPlanningFrontier({ baseline: params.baseline, candidates: evaluations, specs: candidates }).frontier;
+      const after = buildPlanningFrontier({ baseline: params.baseline,
+        candidates: [...evaluations.filter(item => item.candidateId !== evaluation.candidateId), evaluation], specs: candidates }).frontier;
+      const identities = (frontier: typeof before) => new Set(frontier.map(item => `${item.candidateId}:${item.semanticStateHash}`));
+      const beforeIds = identities(before);
+      const afterIds = identities(after);
+      const previous = evaluations.find(item => item.candidateId === evaluation.candidateId);
+      evaluation = { ...evaluation, progress: { ...evaluation.progress,
+        errorsBefore: previous?.progress.errorsAfter ?? params.baseline.progress.errorsAfter,
+        frontierDelta: [...afterIds].filter(id => !beforeIds.has(id)).length + [...beforeIds].filter(id => !afterIds.has(id)).length,
+      } };
+    }
     blocksUsed += 1;
     lastProgress = evaluation.progress;
     blockMadeProgress = blockMadeProgress || hasMeasurablePlanningProgress(evaluation.progress);
@@ -211,6 +236,10 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
     runCounters,
     lastProgress,
     lastSemanticStateHash,
+    ...(params.problem.kind === "period" ? { searchPolicy: {
+      ...(compatibleCheckpoint?.searchPolicy ?? policy),
+      candidateBlocksPerRun: Math.max(compatibleCheckpoint?.searchPolicy?.candidateBlocksPerRun ?? 0, policy.candidateBlocksPerRun),
+    } } : {}),
     executionState: termination.executionState,
     validity,
     completeness,
@@ -222,7 +251,14 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
     candidates: evaluations,
     specs: candidates,
   });
-  const selectedByMode = selectPlanningFrontierByMode(frontierResult.frontier);
+  const selectedByMode = params.problem.kind === "period"
+    ? selectPeriodPlanningFrontier(frontierResult.frontier)
+    : selectPlanningFrontierByMode(frontierResult.frontier);
+  const searchQuality = params.problem.kind === "period" ? buildPeriodSearchQuality({
+    inputFingerprint, candidateSpaceFingerprint, algorithmVersions: params.problem.searchMethod?.algorithmVersions ?? [],
+    seed: params.problem.searchMethod?.seed ?? 0, policy: checkpoint.searchPolicy ?? policy, specs: candidates, decisions: frontierResult.decisions,
+    frontier: frontierResult.frontier, selectedByMode, complete: completeness === "complete",
+  }) : undefined;
   const semanticResultHash = buildSemanticHash({
     inputFingerprint,
     candidateSpaceFingerprint,
@@ -236,6 +272,7 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
     })),
     selectedByMode,
     stopCode: checkpoint.stopCode,
+    ...(searchQuality ? { searchQuality } : {}),
   });
 
   return {
@@ -264,9 +301,11 @@ export const runPlanningOptimization = <TPayload, TResult, TContinuation>(params
       runCounters,
       lastProgress,
       frontierIds: frontierResult.frontier.map(candidate => candidate.candidateId),
+      selectedByMode,
       semanticResultHash,
       generatedAt: params.generatedAt ?? new Date().toISOString(),
       checkpoint,
+      ...(searchQuality ? { searchQuality } : {}),
     },
   };
 };

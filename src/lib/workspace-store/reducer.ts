@@ -4,6 +4,7 @@ import {
   type WorkspaceCommand,
   type WorkspaceStoreState,
 } from "@/lib/workspace-store/model";
+import actualStatus from "../../../backend/src/lib/taskActualStatus";
 
 export const applyWorkspaceCommand = (
   state: WorkspaceStoreState,
@@ -19,7 +20,7 @@ export const applyWorkspaceCommand = (
     case "update-domain":
       return {
         ...state,
-        domain: command.updater(state.domain),
+        domain: actualStatus.reconcileWrittenActualStatus(state.domain, command.updater(state.domain)),
       };
     case "update-view":
       return {

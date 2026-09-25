@@ -1,4 +1,6 @@
+import { planningAnchor } from "@/lib/schedule/taskConstraintPolicy";
 import type { Task, TaskSegment, TaskSegmentStatus } from "@/lib/types";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 import {
   addCalendarDays,
   alignToTaskWorkingDayForward,
@@ -16,7 +18,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const getCalendarDayDiff = (dateA: Date, dateB: Date) =>
   getProjectCalendarDayDiff(dateB, dateA);
 
-const roundSegmentMetric = (value: number) => Math.round(value * 10) / 10;
+const { distributeWorkHours, sumWorkHours } = workEstimate;
 
 const setSegmentMetric = (
   segment: TaskSegment,
@@ -31,24 +33,22 @@ export const normalizeSegmentMetricValue = (value: unknown): number | undefined 
   if (value === null || value === undefined || value === "") return undefined;
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) return undefined;
-  return roundSegmentMetric(Math.max(0, numeric));
+  return Math.max(0, numeric);
 };
 
 export const deriveSegmentEditStartConstraint = (
-  task: Pick<Task, "startDate" | "constraintType" | "constraintDate">,
+  task: Pick<Task, "startDate" | "constraintType" | "constraintDate" | "constraintMetadata">,
   scheduleStartDate: Date
 ) => {
   if (formatDateKey(task.startDate) === formatDateKey(scheduleStartDate)) {
     return {
+      constraintMetadata: task.constraintMetadata,
       constraintType: task.constraintType ?? undefined,
       constraintDate: task.constraintDate ? new Date(task.constraintDate) : undefined,
     };
   }
 
-  return {
-    constraintType: "MSO" as const,
-    constraintDate: new Date(scheduleStartDate),
-  };
+  return planningAnchor(task, new Date(scheduleStartDate), "segment_edit");
 };
 
 const mergeSegmentMetricValues = (
@@ -58,7 +58,7 @@ const mergeSegmentMetricValues = (
   const left = normalizeSegmentMetricValue(leftValue);
   const right = normalizeSegmentMetricValue(rightValue);
   if (left === undefined && right === undefined) return undefined;
-  return roundSegmentMetric((left ?? 0) + (right ?? 0));
+  return sumWorkHours([left ?? 0, right ?? 0]);
 };
 
 const splitSegmentMetricValue = (
@@ -70,15 +70,7 @@ const splitSegmentMetricValue = (
   if (total === undefined) return [undefined, undefined];
   const totalDuration = leftDuration + rightDuration;
   if (totalDuration <= 0) return [total, undefined];
-  const left = roundSegmentMetric((total * leftDuration) / totalDuration);
-  let right = roundSegmentMetric(total - left);
-  if (right < 0) {
-    right = 0;
-  }
-  const correction = roundSegmentMetric(total - (left + right));
-  if (Math.abs(correction) > 0) {
-    right = roundSegmentMetric(Math.max(0, right + correction));
-  }
+  const [left, right] = distributeWorkHours(total, [leftDuration, rightDuration]);
   return [left, right];
 };
 
@@ -112,6 +104,7 @@ export const normalizeTaskSegments = (
       status: normalizeSegmentStatus(segment.status),
       loadHours,
       unitCount,
+      ...(segment.remainingHours === undefined ? {} : { remainingHours: normalizeSegmentMetricValue(segment.remainingHours) }),
     };
   });
 
@@ -264,50 +257,15 @@ export const rebalanceSegmentMetricTotal = (
   }
 
   const normalizedTotal = normalizeSegmentMetricValue(totalValue);
-  if (normalizedTotal === undefined || normalizedTotal <= 0) {
+  if (normalizedTotal === undefined) {
     return normalizedSegments.map((segment) => setSegmentMetric(segment, field, undefined));
   }
 
-  const positiveIndexes = existingValues.flatMap((value, index) => (value && value > 0 ? [index] : []));
-  if (positiveIndexes.length === 0) {
-    const totalDuration = normalizedSegments.reduce((sum, segment) => sum + segment.duration, 0);
-    if (totalDuration <= 0) {
-      return normalizedSegments;
-    }
-
-    let allocated = 0;
-    return normalizedSegments.map((segment, index) => {
-      const rawValue =
-        index === normalizedSegments.length - 1
-          ? normalizedTotal - allocated
-          : (normalizedTotal * segment.duration) / totalDuration;
-      const value = roundSegmentMetric(Math.max(0, rawValue));
-      allocated = roundSegmentMetric(allocated + value);
-      return setSegmentMetric(segment, field, value > 0 ? value : undefined);
-    });
-  }
-
-  const currentTotal = positiveIndexes.reduce((sum, index) => sum + (existingValues[index] ?? 0), 0);
-  if (currentTotal <= 0) {
-    return normalizedSegments;
-  }
-
-  const lastPositiveIndex = positiveIndexes[positiveIndexes.length - 1];
-  let allocated = 0;
-  return normalizedSegments.map((segment, index) => {
-    const currentValue = existingValues[index];
-    if (currentValue === undefined || currentValue <= 0) {
-      return setSegmentMetric(segment, field, undefined);
-    }
-
-    const rawValue =
-      index === lastPositiveIndex
-        ? normalizedTotal - allocated
-        : (normalizedTotal * currentValue) / currentTotal;
-    const value = roundSegmentMetric(Math.max(0, rawValue));
-    allocated = roundSegmentMetric(allocated + value);
-    return setSegmentMetric(segment, field, value > 0 ? value : undefined);
-  });
+  const weights = existingValues.some(value => value !== undefined && value > 0)
+    ? existingValues.map(value => value ?? 0)
+    : normalizedSegments.map(segment => segment.duration);
+  const allocated = distributeWorkHours(normalizedTotal, weights);
+  return normalizedSegments.map((segment, index) => setSegmentMetric(segment, field, allocated[index]));
 };
 
 export const distributeSegmentMetricTotalByDuration = (
@@ -329,25 +287,12 @@ export const distributeSegmentMetricTotalByDuration = (
   });
 
   const normalizedTotal = normalizeSegmentMetricValue(totalValue);
-  if (normalizedTotal === undefined || normalizedTotal <= 0) {
+  if (normalizedTotal === undefined) {
     return normalizedSegments.map((segment) => setSegmentMetric(segment, field, undefined));
   }
 
-  const totalDuration = normalizedSegments.reduce((sum, segment) => sum + segment.duration, 0);
-  if (totalDuration <= 0) {
-    return normalizedSegments;
-  }
-
-  let allocated = 0;
-  return normalizedSegments.map((segment, index) => {
-    const rawValue =
-      index === normalizedSegments.length - 1
-        ? normalizedTotal - allocated
-        : (normalizedTotal * segment.duration) / totalDuration;
-    const value = roundSegmentMetric(Math.max(0, rawValue));
-    allocated = roundSegmentMetric(allocated + value);
-    return setSegmentMetric(segment, field, value > 0 ? value : undefined);
-  });
+  const allocated = distributeWorkHours(normalizedTotal, normalizedSegments.map(segment => segment.duration));
+  return normalizedSegments.map((segment, index) => setSegmentMetric(segment, field, allocated[index]));
 };
 
 export const appendTaskSegment = (params: {
@@ -429,14 +374,23 @@ export const removeTaskSegment = (
 };
 
 export const shiftSegmentsByDays = (segments: TaskSegment[], deltaDays: number) =>
-  segments.map((segment) => ({
+  segments.map((segment) => segment.status === "done" ? segment : ({
     ...segment,
     startDate: addCalendarDays(segment.startDate, deltaDays),
   }));
 
 export const mergeSegmentStatus = (statuses: TaskSegmentStatus[]): TaskSegmentStatus => {
   if (statuses.length === 0) return "todo";
+  if (statuses.some(status => status === "in-progress")) return "in-progress";
   return statuses.every((status) => status === "done") ? "done" : "todo";
+};
+
+const mergeSegmentRemaining = (left: TaskSegment, right: TaskSegment): number | undefined => {
+  const remaining = (segment: TaskSegment) => segment.status === "done" ? 0
+    : normalizeSegmentMetricValue(segment.remainingHours) ?? (segment.status === "todo" ? normalizeSegmentMetricValue(segment.loadHours) : undefined);
+  const a = remaining(left);
+  const b = remaining(right);
+  return a === undefined || b === undefined ? undefined : sumWorkHours([a, b]);
 };
 
 export const mergeTwoSegments = (
@@ -472,6 +426,7 @@ export const mergeTwoSegments = (
       status: mergeSegmentStatus([left.status, right.status]),
       loadHours: mergedLoadHours,
       unitCount: mergedUnitCount,
+      remainingHours: mergeSegmentRemaining(left, right),
     };
   }
 
@@ -484,6 +439,7 @@ export const mergeTwoSegments = (
     status: mergeSegmentStatus([left.status, right.status]),
     loadHours: mergedLoadHours,
     unitCount: mergedUnitCount,
+    remainingHours: mergeSegmentRemaining(left, right),
   };
 };
 
@@ -500,6 +456,7 @@ export const mergeOverlappingSegmentsFromIndex = (
   while (cursorIndex < segments.length) {
     const next = segments[cursorIndex];
     if (next.startDate.getTime() > currentEnd.getTime()) break;
+    if (current.status === "done" || next.status === "done") break;
     current = mergeTwoSegments(current, next, manualWorkingDates);
     currentEnd = getSegmentEndDate(current, manualWorkingDates, !isWorkingDay(current.startDate));
     cursorIndex += 1;
@@ -700,6 +657,10 @@ export const buildSegmentsAfterSplitShift = (params: {
   );
   leftSegment.loadHours = leftLoadHours;
   leftSegment.unitCount = leftUnitCount;
+  const [leftRemainingHours, rightRemainingHours] = splitSegmentMetricValue(
+    sourceSegment.remainingHours, leftDuration, rightDuration
+  );
+  leftSegment.remainingHours = leftRemainingHours;
 
   const rightSegment: TaskSegment = {
     id: createSegmentUid(taskId),
@@ -708,6 +669,7 @@ export const buildSegmentsAfterSplitShift = (params: {
     status: "todo",
     loadHours: rightLoadHours,
     unitCount: rightUnitCount,
+    remainingHours: rightRemainingHours,
   };
 
   const nextSegments = [

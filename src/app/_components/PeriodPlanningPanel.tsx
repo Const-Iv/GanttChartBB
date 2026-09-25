@@ -5,6 +5,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import ManualPmPlanDialog from "@/app/_components/ManualPmPlanDialog";
+import PeriodPlanRollbackDialog from "./PeriodPlanRollbackDialog";
+import { createPeriodOperationAttempt, periodApplyOperationId, readPendingPeriodOperation, clearPendingPeriodOperation, verifyPeriodOperationReadback } from "@/lib/period-planning/operationReadback";
 import PeriodPlanningPreviewDialog, {
   type PeriodPlanningPreviewUiState,
 } from "@/app/_components/PeriodPlanningPreviewDialog";
@@ -13,13 +15,17 @@ import {
   applyPeriodReplan,
   approveManualPmPlan,
   comparePeriodPlanPreview,
-  deserializeSnapshot,
+  getPeriodReplanOperationResult,
+  getPeriodReplanRollbackAvailability,
   listPeriodReplans,
   loadProjectRevision,
+  loadProjectState,
+  PeriodReplanClientError,
   previewManualPmPlan,
-  serializeSnapshot,
   type PeriodPlanApprovalPreview,
   type PeriodReplanSummary,
+  type PeriodReplanOperationResult,
+  type PeriodReplanRollbackAvailability,
 } from "@/lib/api";
 import {
   createCustomPeriodPlanningRange,
@@ -31,8 +37,11 @@ import {
   type PeriodPlanningBudgetSource,
 } from "@/lib/period-planning/budgetBreakdown";
 import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePeriodPlanPreview";
+import { preparePeriodCandidateViews, materializePreparedPeriodCandidate, buildPreparedPeriodGanttComparison,
+  type PreparedPeriodCandidates } from "@/lib/period-planning/preparedPeriodSelection";
 import { buildSemanticHash } from "@/lib/planning-optimization/stableHash";
 import { getPlanningOptimizationWriterId } from "@/lib/planning-optimization/clientWriter";
+import { readPeriodPause, writePeriodPause } from "@/lib/planning-optimization/periodPause";
 import {
   loadPlanningOptimizationRun,
   releasePlanningOptimizationWriter,
@@ -82,6 +91,7 @@ import {
 } from "@/lib/schedule/projectTimeZone";
 
 type PeriodPlanningPanelProps = {
+  onOpenDataIssue?: (target: import("@/lib/period-planning/dataIssueNavigation").PlanningDataTarget) => void;
   projectId?: string;
   snapshot: ProjectSnapshot;
   reportingPeriods?: ReportingPeriod[];
@@ -102,12 +112,25 @@ type ManualPlanReceipt = PmPlanUpdatedDetail & {
 };
 
 type PeriodOptimizationRunOptions = {
+  generation?: number;
   checkpoint?: NonNullable<PeriodPlanningPreview["optimizationReceipt"]>["checkpoint"] | null;
   selectedCandidateId?: string | null;
   expectedCheckpointRevision?: number;
-  autoContinueBlocks?: number;
   inspectCheckpointOnly?: boolean;
+  userPaused?: boolean;
   projectRevisionOverride?: number;
+};
+
+export const hasReachedPeriodPlanningCandidateSafeguard = (
+  receipt: PeriodPlanningPreview["optimizationReceipt"],
+): boolean => {
+  if (!receipt?.activeCandidateId) return false;
+  const activeEvaluation = receipt.checkpoint.evaluations.find((evaluation) =>
+    evaluation.candidateId === receipt.activeCandidateId);
+  return Boolean(
+    activeEvaluation?.result.schedule.repairDiagnostics?.capWasPauseReason ||
+    activeEvaluation?.result.schedule.iterationDiagnostics?.capWasPauseReason,
+  );
 };
 
 const PERIOD_KIND_OPTIONS: Array<{ value: PeriodPlanningKind; label: string }> = [
@@ -177,6 +200,35 @@ const createApprovalIdempotencyKey = (): string => {
   return `period-plan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 };
 
+const getPeriodReplanSupportAction = (runId: string | null | undefined): string => {
+  const normalizedRunId = runId?.trim();
+  return normalizedRunId
+    ? `Если ошибка повторится, передайте администратору ID расчёта: ${normalizedRunId}.`
+    : "Если ошибка повторится, обратитесь к администратору.";
+};
+
+export const getPeriodReplanApprovalRecoveryMessage = (
+  error: unknown,
+  runId: string | null | undefined,
+): string => {
+  const supportAction = getPeriodReplanSupportAction(runId);
+  if (error instanceof PeriodReplanClientError) {
+    if (error.code === "IMPORT_HISTORY_PROTECTED") {
+      return `Вариант не применён. История обратимого импорта в проекте отличается от данных расчёта, поэтому сервер остановил запись. Проект и возможность отменить импорт сохранены без изменений. Обновите страницу и запустите расчёт заново. ${supportAction}`;
+    }
+    if (error.code === "PERIOD_REPLAN_STALE" || error.code === "PROJECT_REVISION_CONFLICT") {
+      return `Вариант не применён. Проект изменился после расчёта, поэтому сервер остановил запись. Текущее состояние проекта сохранено без изменений. Обновите страницу и запустите расчёт заново. ${supportAction}`;
+    }
+    if (error.code === "PERIOD_REPLAN_INVALID_CANDIDATE") {
+      return `Вариант не применён. В рассчитанном варианте не хватает обязательных данных. Проект сохранён без изменений. Обновите страницу и запустите расчёт заново. ${supportAction}`;
+    }
+  }
+  if (error instanceof Error && /Результат операции|Результат предыдущей|Ответ сервера|Во время подготовки/.test(error.message)) {
+    return `${error.message} ${supportAction}`;
+  }
+  return `Не удалось подтвердить, применён ли вариант. Обновите страницу и проверьте текущий план перед повторным применением. ${supportAction}`;
+};
+
 export default function PeriodPlanningPanel({
   projectId,
   snapshot,
@@ -186,6 +238,7 @@ export default function PeriodPlanningPanel({
   projectRevision = 0,
   workspaceSaveStatus = "saved",
   onGanttComparisonReady,
+  onOpenDataIssue,
   onOpenGanttComparison,
   suspended = false,
   calculationStatus = "fresh",
@@ -201,6 +254,7 @@ export default function PeriodPlanningPanel({
   const approvedPlanningPolicy = normalizeProjectPlanningPolicy(snapshot.planningPolicy);
   const approvedActiveBlockLimit = approvedPlanningPolicy.activeBlockLimitPerResource;
   const [restorationSourceSnapshot, setRestorationSourceSnapshot] = useState<ProjectSnapshot | null>(null);
+  const planningSourceRef = useRef<{ projectRevision: number; snapshot: ProjectSnapshot } | null>(null);
   const parseRestoredDate = (value: string | null | undefined, fallback: Date): Date =>
     value ? parseDateKey(value) : fallback;
   const [kind, setKind] = useState<PeriodPlanningKind>(restoredInput?.kind ?? "cycle");
@@ -229,6 +283,9 @@ export default function PeriodPlanningPanel({
   );
   const [draftType, setDraftType] = useState<PeriodPlanningAvailabilityType>(restoredInput?.draftType ?? "vacation");
   const [preview, setPreview] = useState<PeriodPlanningPreview | null>(null);
+  const preparedCandidatesRef = useRef<PreparedPeriodCandidates>({});
+  const selectedCandidateRef = useRef<string | null>(null);
+  const buildGenerationRef = useRef(0);
   const periodOptimizationWorkerRef = useRef<Worker | null>(null);
   const periodOptimizationRequestRef = useRef<{ requestId: string; inputFingerprint: string } | null>(null);
   const periodOptimizationRejectRef = useRef<((error: Error) => void) | null>(null);
@@ -240,7 +297,7 @@ export default function PeriodPlanningPanel({
     getPlanningOptimizationWriterId(`period:${projectId || "default"}`),
   );
   const [periodOptimizationCheckpointRevision, setPeriodOptimizationCheckpointRevision] = useState(0);
-  const [periodOptimizationAutoContinue, setPeriodOptimizationAutoContinue] = useState(false);
+  const [periodOptimizationAutoContinue, setPeriodOptimizationAutoContinue] = useState(true);
   const [periodOptimizationDraftSaved, setPeriodOptimizationDraftSaved] = useState(false);
   const [approvalPreview, setApprovalPreview] = useState<PeriodPlanApprovalPreview | null>(null);
   const [approvalIdempotencyKey, setApprovalIdempotencyKey] = useState(restoredPreviewSession?.idempotencyKey ?? "");
@@ -257,6 +314,7 @@ export default function PeriodPlanningPanel({
       inside_period: restoredDraft?.ui.visibleRowLimits.inside_period ?? 20,
       after_period: restoredDraft?.ui.visibleRowLimits.after_period ?? 20,
     },
+    dataList: restoredDraft?.ui.dataList,
     previewBodyScrollTop: restoredDraft?.ui.bodyScrollTop ?? 0,
     registryScrollTop: restoredDraft?.ui.registryScrollTop ?? 0,
     detailScrollTop: restoredDraft?.ui.detailScrollTop ?? 0,
@@ -267,6 +325,22 @@ export default function PeriodPlanningPanel({
   const [history, setHistory] = useState<PeriodReplanSummary[]>([]);
   const [isPreviewBusy, setIsPreviewBusy] = useState(false);
   const [isApplyBusy, setIsApplyBusy] = useState(false);
+  const applyBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const applicationWorkerRef = useRef<{ worker: Worker; reject: (error: Error) => void } | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      applicationWorkerRef.current?.worker.terminate();
+      applicationWorkerRef.current?.reject(new Error("Подготовка отменена: проект закрыт."));
+      applicationWorkerRef.current = null;
+    };
+  }, []);
+  const applyAttemptRef = useRef<{ name: string; attempt: ReturnType<typeof createPeriodOperationAttempt> } | null>(null);
+  const [rollbackItem, setRollbackItem] = useState<PeriodReplanSummary | null>(null);
+  const [rollbackAvailability, setRollbackAvailability] = useState<PeriodReplanRollbackAvailability | null>(null);
+  const [lastAppliedId, setLastAppliedId] = useState<string | null>(null);
   const [manualReview, setManualReview] = useState<ManualPmPlanReview | null>(null);
   const [manualReviewFingerprint, setManualReviewFingerprint] = useState("");
   const [manualApprovalIdempotencyKey, setManualApprovalIdempotencyKey] = useState("");
@@ -290,13 +364,25 @@ export default function PeriodPlanningPanel({
   useEffect(() => {
     if (!restoredPreviewSession || restorationSourceSnapshot || workspaceSaveStatus !== "saved") return;
     if (calculationStatus === "stale" || calculationStatus === "computing") return;
-    setRestorationSourceSnapshot(deserializeSnapshot(serializeSnapshot(snapshot)));
+    let active = true;
+    void loadProjectState(projectId).then(bundle => {
+      if (!active) return;
+      if (!bundle?.state || bundle.revision.projectRevision !== projectRevision) {
+        setRestoredPreviewFreshness("stale");
+        return;
+      }
+      planningSourceRef.current = { projectRevision, snapshot: bundle.state };
+      setRestorationSourceSnapshot(bundle.state);
+    });
+    return () => { active = false; };
   }, [
     calculationStatus,
     restorationSourceSnapshot,
     restoredPreviewSession,
     snapshot,
     workspaceSaveStatus,
+    projectId,
+    projectRevision,
   ]);
 
   useEffect(() => {
@@ -474,6 +560,19 @@ export default function PeriodPlanningPanel({
     () => (currentRequest ? JSON.stringify({ request: currentRequest, projectRevision }) : ""),
     [currentRequest, projectRevision],
   );
+  const latestContextRef = useRef({ projectId, projectRevision, requestFingerprint, workspaceSaveStatus });
+  latestContextRef.current = { projectId, projectRevision, requestFingerprint, workspaceSaveStatus };
+  useEffect(() => {
+    setIsPreviewBusy(false);
+    return () => {
+    buildGenerationRef.current += 1;
+    periodOptimizationRejectRef.current?.(new Error("Входные данные изменились."));
+    periodOptimizationWorkerRef.current?.terminate();
+    periodOptimizationWorkerRef.current = null;
+    periodOptimizationRequestRef.current = null;
+    periodOptimizationRejectRef.current = null;
+    };
+  }, [requestFingerprint, workspaceSaveStatus, projectId]);
   const currentRequestJson = useMemo(
     () => (currentRequest ? JSON.stringify(currentRequest) : ""),
     [currentRequest],
@@ -487,13 +586,16 @@ export default function PeriodPlanningPanel({
 
   useEffect(() => {
     if (suspended && previewUiState.comparisonMode) return;
-    if (!preview || previewIsStale || !approvalPreview || !currentRequest) {
+    // Card selection stays local. Publish the comparison only when its Gantt
+    // surface can be visible; opening it passes the selected view directly.
+    if (previewDialogOpen && !previewIsStale) return;
+    if (!preview || previewIsStale || !currentRequest || selectedCandidateRef.current === "baseline") {
       onGanttComparisonReady?.(null);
       return;
     }
-    const comparison = buildPeriodPlanningGanttComparison({ approvalPreview, request: currentRequest });
+    const comparison = buildPreparedPeriodGanttComparison(preview, currentRequest) ?? buildPeriodPlanningGanttComparison({ approvalPreview, request: currentRequest });
     onGanttComparisonReady?.(comparison?.taskDeltas.length ? comparison : null);
-  }, [approvalPreview, currentRequest, onGanttComparisonReady, preview, previewIsStale, previewUiState.comparisonMode, suspended]);
+  }, [approvalPreview, currentRequest, onGanttComparisonReady, preview, previewDialogOpen, previewIsStale, previewUiState.comparisonMode, suspended]);
 
   useEffect(() => {
     if (!restoredPreviewSession || restoredPreviewFreshness !== "pending") return;
@@ -667,6 +769,7 @@ export default function PeriodPlanningPanel({
         selectedGroupId: previewUiState.selectedGroupId,
         selectedTaskId: previewUiState.selectedTaskId,
         visibleRowLimits: previewUiState.visibleRowLimits,
+        dataList: previewUiState.dataList,
         bodyScrollTop: previewUiState.previewBodyScrollTop,
         registryScrollTop: previewUiState.registryScrollTop,
         detailScrollTop: previewUiState.detailScrollTop,
@@ -736,14 +839,47 @@ export default function PeriodPlanningPanel({
     if (!suppressDraftPersistenceRef.current) persistLatestDraft();
   }, [persistLatestDraft]);
 
+  const historyRequestRef = useRef(0);
   const refreshHistory = useCallback(async () => {
-    const items = await listPeriodReplans(projectId);
-    setHistory(items);
+    const requestId = ++historyRequestRef.current;
+    try {
+      const items = await listPeriodReplans(projectId, { summaryOnly: true });
+      if (!mountedRef.current || latestContextRef.current.projectId !== projectId || requestId !== historyRequestRef.current) return;
+      setHistory(items);
+      const pending = readPendingPeriodOperation(projectId ?? "default");
+      if (!pending) return;
+      const result = await getPeriodReplanOperationResult(pending.replanId, pending.operation, projectId);
+      if (!mountedRef.current || latestContextRef.current.projectId !== projectId || requestId !== historyRequestRef.current) return;
+      verifyPeriodOperationReadback(result, pending);
+      clearPendingPeriodOperation(pending);
+      setNoticeMessage(pending.operation === "apply"
+        ? "Применение подтверждено сервером. Обновите проект, чтобы увидеть актуальное состояние."
+        : "Отмена подтверждена сервером. Обновите проект, чтобы увидеть актуальное состояние.");
+    } catch {
+      if (!mountedRef.current || latestContextRef.current.projectId !== projectId || requestId !== historyRequestRef.current) return;
+      setNoticeMessage("Результат предыдущей операции ещё не подтверждён. Новая запись заблокирована. Кнопка «История» повторно проверит статус.");
+    }
   }, [projectId]);
 
   useEffect(() => {
     void refreshHistory();
   }, [refreshHistory]);
+  const latestApplied = history.find(item => item.status === "applied") ?? null;
+  useEffect(() => {
+    let active = true;
+    setRollbackAvailability(null);
+    if (latestApplied) void getPeriodReplanRollbackAvailability(latestApplied.id, projectId)
+      .then(value => { if (active) setRollbackAvailability(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [latestApplied, projectId, projectRevision]);
+  const rollbackBlockedReason = workspaceSaveStatus !== "saved" ? "Сначала сохраните новые правки."
+    : rollbackAvailability?.canRollback ? null : rollbackAvailability?.reason ?? "Проверяем возможность отмены…";
+  const rollbackAction = (location: string) => latestApplied && <button type="button"
+    data-testid={`period-rollback-${location}`} disabled={Boolean(rollbackBlockedReason) || isApplyBusy}
+    onClick={() => setRollbackItem(latestApplied)}
+    className="min-h-10 max-w-full whitespace-normal rounded border border-brand-gray px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-50">
+    Отменить применение плана
+  </button>;
 
   const handleBudgetTotalChange = (value: string) => {
     const nextTotal = normalizeBudgetInput(value);
@@ -878,6 +1014,16 @@ export default function PeriodPlanningPanel({
   };
 
   const handleBuildPreview = async (options: PeriodOptimizationRunOptions = {}) => {
+    let pendingOperation;
+    try { pendingOperation = readPendingPeriodOperation(projectId ?? "default"); }
+    catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Не удалось проверить предыдущую операцию.");
+      return;
+    }
+    if (applyBusyRef.current || applyAttemptRef.current || pendingOperation) {
+      setErrorMessage("Сначала дождитесь подтверждения предыдущего применения. Обновите историю для проверки результата.");
+      return;
+    }
     if (workspaceSaveStatus !== "saved") {
       setErrorMessage("Дождитесь сохранения проекта перед построением preview.");
       return;
@@ -886,17 +1032,31 @@ export default function PeriodPlanningPanel({
       setErrorMessage(rangeIsValid ? "Выберите период для preview." : "Дата окончания периода должна быть не раньше даты начала.");
       return;
     }
+    const generation = options.generation ?? ++buildGenerationRef.current;
     setIsPreviewBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
     if (!options.checkpoint) {
+      selectedCandidateRef.current = null;
+      preparedCandidatesRef.current = {};
       setPeriodOptimizationCheckpointRevision(0);
       setPeriodOptimizationDraftSaved(false);
     }
     try {
       await waitForUiPaint();
-      const canonicalSourceSnapshot = deserializeSnapshot(serializeSnapshot(snapshot));
       const sourceProjectRevision = options.projectRevisionOverride ?? projectRevision;
+      if (!options.checkpoint || planningSourceRef.current?.projectRevision !== sourceProjectRevision) {
+        const bundle = await loadProjectState(projectId);
+        if (!bundle?.state) {
+          throw new Error("Не удалось прочитать проект для проверки. Проверьте подключение и доступ к проекту, затем повторите проверку.");
+        }
+        if (bundle.revision.projectRevision !== sourceProjectRevision) {
+          throw new Error("Проект изменился после сохранения. Обновите проект перед расчётом.");
+        }
+        planningSourceRef.current = { projectRevision: sourceProjectRevision, snapshot: bundle.state };
+      }
+      const canonicalSourceSnapshot = planningSourceRef.current.snapshot;
+      if (generation !== buildGenerationRef.current) return;
       const inputFingerprint = buildSemanticHash({
         projectId,
         projectRevision: sourceProjectRevision,
@@ -904,7 +1064,7 @@ export default function PeriodPlanningPanel({
         request: currentRequest,
       });
       const requestId = `period-optimization-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const nextPreview = typeof Worker === "undefined"
+      let nextPreview = typeof Worker === "undefined"
         ? calculatePeriodPlanPreview({
             snapshot: canonicalSourceSnapshot,
             request: currentRequest,
@@ -924,6 +1084,8 @@ export default function PeriodPlanningPanel({
               const active = periodOptimizationRequestRef.current;
               if (!active || event.data.requestId !== active.requestId || event.data.inputFingerprint !== active.inputFingerprint) return;
               if (event.data.type === "period-result") {
+                if (generation !== buildGenerationRef.current) return;
+                preparedCandidatesRef.current = event.data.candidates ?? {};
                 periodOptimizationRejectRef.current = null;
                 resolve(event.data.result);
               } else if (event.data.type === "error") {
@@ -948,6 +1110,12 @@ export default function PeriodPlanningPanel({
               inspectCheckpointOnly: options.inspectCheckpointOnly,
             });
           });
+      if (generation !== buildGenerationRef.current) return;
+      if (typeof Worker === "undefined") preparedCandidatesRef.current = preparePeriodCandidateViews({ preview: nextPreview, snapshot: canonicalSourceSnapshot, request: currentRequest });
+      const preferredId = selectedCandidateRef.current ?? options.selectedCandidateId ?? nextPreview.optimizationCandidateId;
+      const selectedView = (preferredId && preparedCandidatesRef.current[preferredId]) || Object.values(preparedCandidatesRef.current)[0];
+      if (selectedView) nextPreview = selectedView;
+      if (options.selectedCandidateId) selectedCandidateRef.current = options.selectedCandidateId;
       let storedCheckpointRevision = options.expectedCheckpointRevision ?? (
         options.checkpoint ? periodOptimizationCheckpointRevision : 0
       );
@@ -959,34 +1127,23 @@ export default function PeriodPlanningPanel({
           expectedCheckpointRevision: storedCheckpointRevision,
           receipt: nextPreview.optimizationReceipt,
         });
+        if (generation !== buildGenerationRef.current) return;
         storedCheckpointRevision = stored.checkpointRevision;
         setPeriodOptimizationCheckpointRevision(storedCheckpointRevision);
         setPeriodOptimizationDraftSaved(true);
         didSaveCheckpoint = true;
       }
-      const nextApprovalPreview = nextPreview.application
-        ? await comparePeriodPlanPreview(
-            {
-              periodKind: currentRequest.kind,
-              rangeId: currentRequest.range.id,
-              periodLabel: currentRequest.range.label,
-              startDate: currentRequest.range.startDate,
-              endDate: currentRequest.range.endDate,
-              previewHash: nextPreview.previewHash,
-              expectedProjectRevision: sourceProjectRevision,
-              beforeSnapshot: canonicalSourceSnapshot,
-              afterProjectState: nextPreview.application.afterProjectState,
-            },
-            projectId,
-          )
-        : null;
+      const latestSelection = selectedCandidateRef.current && preparedCandidatesRef.current[selectedCandidateRef.current];
+      if (latestSelection) nextPreview = latestSelection;
+      const nextApprovalPreview: PeriodPlanApprovalPreview | null = null;
       setPreview(nextPreview);
       setApprovalPreview(nextApprovalPreview);
       const nextApprovalIdempotencyKey = createApprovalIdempotencyKey();
       setApprovalIdempotencyKey(nextApprovalIdempotencyKey);
       setPreviewFingerprint(requestFingerprint);
       setRestoredPreviewFreshness("fresh");
-      setPreviewUiState({
+      if (!options.checkpoint) setPreviewUiState(current => ({
+        dataList: current.dataList,
         previewDialogOpen: true,
         comparisonMode: false,
         versionName: `План: ${currentRequest.range.label}`,
@@ -997,12 +1154,7 @@ export default function PeriodPlanningPanel({
         previewBodyScrollTop: 0,
         registryScrollTop: 0,
         detailScrollTop: 0,
-      });
-      const nextGanttComparison = buildPeriodPlanningGanttComparison({
-        approvalPreview: nextApprovalPreview,
-        request: currentRequest,
-      });
-      onGanttComparisonReady?.(nextGanttComparison?.taskDeltas.length ? nextGanttComparison : null);
+      }));
       setPreviewDialogOpen(true);
       const currentDraft = latestDraftRef.current;
       if (currentDraft) {
@@ -1012,14 +1164,14 @@ export default function PeriodPlanningPanel({
             request: currentRequest,
             previewHash: nextPreview.previewHash,
             inputHash: nextPreview.application?.manifest.inputHash ?? null,
-            sourceProjectRevision: nextApprovalPreview?.sourceProjectRevision ?? sourceProjectRevision,
-            sourceStateHash: nextApprovalPreview?.sourceStateHash ?? null,
-            candidateStateHash: nextApprovalPreview?.candidateStateHash ?? null,
-            comparisonHash: nextApprovalPreview?.comparisonHash ?? null,
+            sourceProjectRevision,
+            sourceStateHash: null,
+            candidateStateHash: null,
+            comparisonHash: null,
             idempotencyKey: nextApprovalIdempotencyKey,
             previewFingerprint: requestFingerprint,
           },
-          ui: {
+          ui: options.checkpoint ? currentDraft.ui : {
             ...currentDraft.ui,
             dialogOpen: true,
             comparisonOpen: false,
@@ -1028,6 +1180,7 @@ export default function PeriodPlanningPanel({
             selectedGroupId: null,
             selectedTaskId: null,
             visibleRowLimits: { inside_period: 20, after_period: 20 },
+            dataList: previewUiState.dataList,
             bodyScrollTop: 0,
             registryScrollTop: 0,
             detailScrollTop: 0,
@@ -1048,15 +1201,16 @@ export default function PeriodPlanningPanel({
         window.history.replaceState(window.history.state, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
       }
       if (
-        !options.selectedCandidateId &&
+        generation === buildGenerationRef.current &&
+        !options.userPaused &&
         periodOptimizationAutoContinue &&
         nextPreview.optimizationReceipt?.executionState === "paused_progress" &&
-        (options.autoContinueBlocks ?? 0) < 9
+        !hasReachedPeriodPlanningCandidateSafeguard(nextPreview.optimizationReceipt)
       ) {
         await handleBuildPreview({
+          generation,
           checkpoint: nextPreview.optimizationReceipt.checkpoint,
           expectedCheckpointRevision: storedCheckpointRevision,
-          autoContinueBlocks: (options.autoContinueBlocks ?? 0) + 1,
         });
       } else if (didSaveCheckpoint && nextPreview.optimizationReceipt?.executionState === "complete") {
         await releasePlanningOptimizationWriter({
@@ -1066,18 +1220,21 @@ export default function PeriodPlanningPanel({
         });
       }
     } catch (error) {
-      setPreview(null);
+      if (generation !== buildGenerationRef.current) return;
+      setPreview(current => current?.dataIssues?.length ? current : null);
       setApprovalPreview(null);
       setApprovalIdempotencyKey("");
       setPreviewFingerprint("");
-      setRestoredPreviewFreshness("none");
+      setRestoredPreviewFreshness("stale");
       setErrorMessage(error instanceof Error ? error.message : "Не удалось построить preview.");
     } finally {
+      if (generation === buildGenerationRef.current) {
       periodOptimizationWorkerRef.current?.terminate();
       periodOptimizationWorkerRef.current = null;
       periodOptimizationRequestRef.current = null;
       periodOptimizationRejectRef.current = null;
       setIsPreviewBusy(false);
+      }
     }
   };
   handleBuildPreviewRef.current = handleBuildPreview;
@@ -1107,10 +1264,15 @@ export default function PeriodPlanningPanel({
         }
         setPeriodOptimizationCheckpointRevision(stored.checkpointRevision);
         setPeriodOptimizationDraftSaved(true);
+        let userPaused = true;
+        try { userPaused = readPeriodPause(window.localStorage, projectId ?? "default", runId); }
+        catch { setNoticeMessage("Не удалось прочитать состояние остановки. Продолжите расчёт кнопкой «Продолжить»."); }
         await handleBuildPreviewRef.current({
           checkpoint: stored.checkpoint as NonNullable<PeriodPlanningPreview["optimizationReceipt"]>["checkpoint"],
           expectedCheckpointRevision: stored.checkpointRevision,
           inspectCheckpointOnly: true,
+          userPaused,
+          selectedCandidateId: query.get("optimizationCandidateId"),
           projectRevisionOverride: currentRevision.projectRevision,
         });
       } catch (error) {
@@ -1119,8 +1281,55 @@ export default function PeriodPlanningPanel({
     })();
   }, [currentRequest, projectId, projectRevision, workspaceSaveStatus]);
 
+  const finishAppliedResult = async (confirmed: PeriodReplanOperationResult, name: string) => {
+      if (!mountedRef.current) return;
+      suppressDraftPersistenceRef.current = true;
+      skipNextDraftPersistenceRef.current = true;
+      if (projectId) removePeriodPlanningDraft(projectId);
+      onComparisonSessionChange?.(null);
+      setDraftActiveBlockLimit(
+        normalizeProjectPlanningPolicy(confirmed.snapshot.planningPolicy).activeBlockLimitPerResource,
+      );
+      const local = latestContextRef.current;
+      const canLoad = !confirmed.historical && confirmed.projectRevision === confirmed.currentProjectRevision &&
+        local.projectId === projectId && local.workspaceSaveStatus === "saved" && local.projectRevision === projectRevision;
+      if (canLoad) onSnapshotApplied(confirmed.snapshot, confirmed.projectRevision);
+      const completedUrl = new URL(window.location.href);
+      for (const key of ["planningOptimization", "optimizationRunId", "optimizationCandidateId", "optimizationMode"]) completedUrl.searchParams.delete(key);
+      window.history.replaceState(window.history.state, "", `${completedUrl.pathname}${completedUrl.search}${completedUrl.hash}`);
+      preparedCandidatesRef.current = {};
+      selectedCandidateRef.current = null;
+      setAvailabilityDrafts([]);
+      setPreview(null);
+      setApprovalPreview(null);
+      setApprovalIdempotencyKey("");
+      setPreviewFingerprint("");
+      setRestoredPreviewFreshness("none");
+      setPreviewDialogOpen(false);
+      setPreviewUiState((current) => ({
+        ...current,
+        previewDialogOpen: false,
+        comparisonMode: false,
+      }));
+      setLastAppliedId(confirmed.replanId);
+      setNoticeMessage(canLoad ? `План периода «${name.trim()}» утверждён и назначен корректным.`
+        : "Применение подтверждено. После него проект изменился; новые правки сохранены. Обновите проект, чтобы увидеть актуальное состояние.");
+      applyAttemptRef.current = null;
+      await refreshHistory();
+  };
+
   const handleApprove = async (name: string, reason: string): Promise<string | null> => {
-    if (!currentRequest || !preview || !approvalPreview) return "Сначала перестройте preview.";
+    if (applyBusyRef.current) return "Применение уже выполняется.";
+    if (applyAttemptRef.current) {
+      applyBusyRef.current = true; setIsApplyBusy(true);
+      try {
+        const pending = applyAttemptRef.current;
+        await finishAppliedResult(await pending.attempt.run(), pending.name);
+        return null;
+      } catch (error) { return error instanceof Error ? error.message : "Результат применения не подтверждён."; }
+      finally { applyBusyRef.current = false; setIsApplyBusy(false); }
+    }
+    if (!currentRequest || !preview || !planningSourceRef.current) return "Сначала перестройте preview.";
     if (workspaceSaveStatus !== "saved") {
       return "Сначала дождитесь сохранения проекта и перестройте Preview.";
     }
@@ -1130,34 +1339,70 @@ export default function PeriodPlanningPanel({
     if (!preview.applyAllowed) {
       return preview.applyBlockedReason ?? "Этот preview нельзя утвердить.";
     }
-    if (!preview.application) {
-      return "Preview не содержит готового плана. Пересчитайте preview.";
-    }
     const receipt = preview.optimizationReceipt;
     const selectedEvaluation = receipt?.checkpoint.evaluations.find(
       evaluation => evaluation.candidateId === preview.optimizationCandidateId
     );
     if (
       !receipt ||
-      receipt.executionState !== "complete" ||
-      receipt.validity !== "complete_valid" ||
-      receipt.completeness !== "complete" ||
+      receipt.executionState === "stale" ||
+      !["partial_valid", "complete_valid"].includes(receipt.validity) ||
       receipt.projectId !== (projectId ?? "default") ||
       receipt.projectRevision !== projectRevision ||
-      !selectedEvaluation?.valid
+      !selectedEvaluation?.valid || selectedEvaluation.needsContinuation
     ) {
       return "Расчёт устарел или не прошёл полную проверку. Пересчитайте план перед применением.";
     }
     if (!name.trim()) return "Введите название версии плана.";
     if (!reason.trim()) return "Укажите, почему эта версия утверждается.";
+    applyBusyRef.current = true;
     setIsApplyBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
     try {
+      buildGenerationRef.current += 1;
+      periodOptimizationRejectRef.current?.(new Error("Выбран готовый вариант для применения."));
+      periodOptimizationWorkerRef.current?.terminate();
+      periodOptimizationWorkerRef.current = null;
+      periodOptimizationRequestRef.current = null;
+      periodOptimizationRejectRef.current = null;
+      setIsPreviewBusy(false);
       await waitForUiPaint();
-      const appliedReplan = await applyPeriodReplan(
+      const source = planningSourceRef.current.snapshot;
+      const candidateId = selectedEvaluation.candidateId;
+      const prepared = typeof Worker === "undefined"
+        ? materializePreparedPeriodCandidate({ snapshot: source, request: currentRequest, receipt, candidateId })
+        : await new Promise<PeriodPlanningPreview>((resolve, reject) => {
+          const worker = new Worker(new URL("../../workers/planningOptimization.worker.ts", import.meta.url));
+          applicationWorkerRef.current = { worker, reject };
+          worker.onmessage = (event: MessageEvent<PlanningOptimizationWorkerResponse>) => {
+            if (event.data.type === "period-result") { worker.terminate(); resolve(event.data.result); }
+            else if (event.data.type === "error") { worker.terminate(); reject(new Error(event.data.error)); }
+          };
+          worker.onerror = () => { worker.terminate(); reject(new Error("Не удалось подготовить сохранённый вариант.")); };
+          worker.postMessage({ type: "prepare-period-application", requestId: `apply-${approvalIdempotencyKey}`,
+            inputFingerprint: receipt.inputFingerprint, snapshot: source, request: currentRequest, receipt, candidateId });
+        });
+      if (!prepared.application || !prepared.applyAllowed || prepared.previewHash !== preview.previewHash) {
+        throw new Error(prepared.applyBlockedReason ?? "Сохранённый вариант не совпадает с показанным. Пересчитайте план.");
+      }
+      const application = prepared.application;
+      const confirmedComparison = await comparePeriodPlanPreview({ periodKind: currentRequest.kind,
+        rangeId: currentRequest.range.id, periodLabel: currentRequest.range.label, startDate: currentRequest.range.startDate,
+        endDate: currentRequest.range.endDate, previewHash: prepared.previewHash, expectedProjectRevision: receipt.projectRevision,
+        beforeSnapshot: source, afterProjectState: application.afterProjectState }, projectId);
+      const local = latestContextRef.current;
+      if (!mountedRef.current || local.projectId !== projectId || local.projectRevision !== projectRevision ||
+        local.requestFingerprint !== requestFingerprint || local.workspaceSaveStatus !== "saved") {
+        throw new Error("Проект или условия изменились во время подготовки. Пересчитайте план.");
+      }
+      const operationId = periodApplyOperationId(approvalIdempotencyKey);
+      const attempt = createPeriodOperationAttempt({ projectId: projectId ?? "default", replanId: operationId,
+        operation: "apply", idempotencyKey: approvalIdempotencyKey,
+        read: () => getPeriodReplanOperationResult(operationId, "apply", projectId),
+        write: () => applyPeriodReplan(
         {
-          baselineVersionId: approvalPreview.baseline.versionId,
+          baselineVersionId: confirmedComparison.baseline.versionId,
           periodKind: currentRequest.kind,
           rangeId: currentRequest.range.id,
           periodLabel: currentRequest.range.label,
@@ -1171,58 +1416,48 @@ export default function PeriodPlanningPanel({
           previewHash: preview.previewHash,
           warnings: preview.warnings,
           summary: {
-            changedTaskIds: preview.application.changedTaskIds,
+            changedTaskIds: application.changedTaskIds,
             taskChanges: preview.taskChanges,
             budgetDiagnostics: preview.budgetDiagnostics,
-            comparison: approvalPreview,
+            comparison: confirmedComparison,
           },
-          manifest: { ...preview.application.manifest },
-          beforeSnapshot: snapshot,
-          afterProjectState: preview.application.afterProjectState,
-          expectedProjectRevision: approvalPreview.sourceProjectRevision,
+          manifest: { ...application.manifest },
+          beforeSnapshot: planningSourceRef.current!.snapshot,
+          afterProjectState: application.afterProjectState,
+          expectedProjectRevision: confirmedComparison.sourceProjectRevision,
           optimizationReceipt: receipt,
           approval: {
             name: name.trim(),
             reason: reason.trim(),
             idempotencyKey: approvalIdempotencyKey,
-            comparisonHash: approvalPreview.comparisonHash,
+            comparisonHash: confirmedComparison.comparisonHash,
           },
         },
         projectId,
-      );
-      suppressDraftPersistenceRef.current = true;
-      skipNextDraftPersistenceRef.current = true;
-      if (projectId) removePeriodPlanningDraft(projectId);
-      onComparisonSessionChange?.(null);
-      setDraftActiveBlockLimit(
-        normalizeProjectPlanningPolicy(preview.application.afterProjectState.planningPolicy).activeBlockLimitPerResource,
-      );
-      onSnapshotApplied(preview.application.afterProjectState, appliedReplan.projectRevision);
-      setAvailabilityDrafts([]);
-      setPreview(null);
-      setApprovalPreview(null);
-      setApprovalIdempotencyKey("");
-      setPreviewFingerprint("");
-      setRestoredPreviewFreshness("none");
-      setPreviewDialogOpen(false);
-      setPreviewUiState((current) => ({
-        ...current,
-        previewDialogOpen: false,
-        comparisonMode: false,
-      }));
-      setNoticeMessage(`План периода «${name.trim()}» утверждён и назначен корректным.`);
-      await refreshHistory();
+      ) });
+      applyAttemptRef.current = { name, attempt };
+      const confirmed = await attempt.run();
+      await finishAppliedResult(confirmed, name);
       return null;
     } catch (error) {
-      return error instanceof Error ? error.message : "Не удалось утвердить план периода.";
+      if (error instanceof PeriodReplanClientError && error.status >= 400 && error.status < 500) {
+        applyAttemptRef.current = null;
+        setApprovalIdempotencyKey(createApprovalIdempotencyKey());
+      }
+      return getPeriodReplanApprovalRecoveryMessage(error, receipt.runId);
     } finally {
+      applicationWorkerRef.current = null;
+      applyBusyRef.current = false;
       setIsApplyBusy(false);
     }
   };
 
   const handleContinuePeriodOptimization = () => {
     const receipt = preview?.optimizationReceipt;
-    if (!receipt || receipt.executionState !== "paused_progress") return;
+    if (!receipt || isPreviewBusy || previewIsStale || hasReachedPeriodPlanningCandidateSafeguard(receipt) ||
+      !["paused_progress", "interrupted"].includes(receipt.executionState)) return;
+    try { writePeriodPause(window.localStorage, projectId ?? "default", receipt.runId, false); }
+    catch { setNoticeMessage("Продолжение запущено, но локальное состояние остановки не удалось обновить."); }
     void handleBuildPreview({
       checkpoint: receipt.checkpoint,
       expectedCheckpointRevision: periodOptimizationCheckpointRevision,
@@ -1230,23 +1465,36 @@ export default function PeriodPlanningPanel({
   };
 
   const handleSelectPeriodOptimizationCandidate = (candidateId: string) => {
-    const receipt = preview?.optimizationReceipt;
-    if (!receipt || receipt.executionState !== "complete") return;
-    void handleBuildPreview({
-      checkpoint: receipt.checkpoint,
-      selectedCandidateId: candidateId,
-    });
+    const selected = preparedCandidatesRef.current[candidateId];
+    if (applyBusyRef.current || applyAttemptRef.current || previewIsStale || !currentRequest || (!selected && candidateId !== "baseline")) return;
+    if (selectedCandidateRef.current === candidateId) return;
+    selectedCandidateRef.current = candidateId;
+    if (candidateId !== preview?.optimizationCandidateId) {
+      if (selected) setPreview(selected);
+      setApprovalPreview(null);
+      setApprovalIdempotencyKey(createApprovalIdempotencyKey());
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("optimizationCandidateId", candidateId);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   };
 
   const handleStopPeriodOptimization = () => {
+    buildGenerationRef.current += 1;
     const runId = preview?.optimizationReceipt?.runId;
+    let pauseSaved = true;
+    if (runId) {
+      try { writePeriodPause(window.localStorage, projectId ?? "default", runId, true); }
+      catch { pauseSaved = false; }
+    }
     periodOptimizationRejectRef.current?.(new Error("Расчёт периода остановлен пользователем."));
     periodOptimizationRejectRef.current = null;
     periodOptimizationWorkerRef.current?.terminate();
     periodOptimizationWorkerRef.current = null;
     periodOptimizationRequestRef.current = null;
     setIsPreviewBusy(false);
-    setNoticeMessage("Расчёт остановлен. Последняя завершённая контрольная точка сохранена.");
+    setNoticeMessage(pauseSaved ? "Расчёт остановлен. Последняя завершённая контрольная точка сохранена."
+      : "Расчёт остановлен, но остановку не удалось сохранить для перезагрузки страницы.");
     if (runId) {
       void releasePlanningOptimizationWriter({
         projectId: projectId ?? "default",
@@ -1304,6 +1552,10 @@ export default function PeriodPlanningPanel({
           request={currentRequest}
           previewIsStale={previewIsStale}
           isApproving={isApplyBusy}
+          onOpenDataIssue={onOpenDataIssue}
+          onRecheckData={() => void handleBuildPreview()}
+          dataRecheckDisabled={workspaceSaveStatus !== "saved" || isPreviewBusy || isApplyBusy}
+          dataRecheckStatus={errorMessage ?? (workspaceSaveStatus === "error" ? "Проект не сохранён. Вернитесь к записи и повторите сохранение в верхней панели." : workspaceSaveStatus === "conflict" ? "Конфликт сохранения. Разрешите его перед повторной проверкой." : workspaceSaveStatus !== "saved" ? "Перед проверкой дождитесь подтверждённого сохранения проекта." : previewIsStale ? "Исходные данные изменились. Проверьте их снова; прежний результат недоступен для применения." : "Открытие записи не закрывает вопрос. После сохранения проверьте данные снова.")}
           onClose={handleClosePreview}
           onApprove={handleApprove}
           onOpenGanttComparison={handleOpenGanttComparison}
@@ -1364,9 +1616,25 @@ export default function PeriodPlanningPanel({
           title={errorMessage ? "Планирование не обновлено" : "Планирование обновлено"}
           reason={errorMessage || noticeMessage}
           tone={errorMessage ? "danger" : "success"}
+          action={!errorMessage && lastAppliedId === latestApplied?.id ? rollbackAction("notice") : undefined}
           testId="period-planning-message"
         />
       )}
+
+      {rollbackItem && <PeriodPlanRollbackDialog item={rollbackItem} projectId={projectId ?? "default"}
+        projectName={snapshot.projectName || "Текущий проект"} workspaceSaved={workspaceSaveStatus === "saved"}
+        projectRevision={projectRevision} onClose={() => setRollbackItem(null)}
+        onConfirmed={result => {
+          const local = latestContextRef.current;
+          const canLoad = !result.historical && result.projectRevision === result.currentProjectRevision &&
+            local.projectId === projectId && local.workspaceSaveStatus === "saved" && local.projectRevision === projectRevision;
+          if (canLoad) onSnapshotApplied(result.snapshot, result.projectRevision);
+          setRollbackItem(null); setLastAppliedId(null); setPreview(null); setApprovalPreview(null);
+          setPreviewDialogOpen(false); preparedCandidatesRef.current = {}; selectedCandidateRef.current = null;
+          setNoticeMessage(canLoad ? "Применение отменено. Восстановлено состояние перед этой операцией."
+            : "Отмена подтверждена. После неё проект изменился; новые правки не заменены. Обновите проект.");
+          void refreshHistory();
+        }} />}
 
       {manualPlanReceipt && (
         <section
@@ -1868,7 +2136,7 @@ export default function PeriodPlanningPanel({
           <div>
             <div className="text-xs font-semibold text-brand-black">История replan</div>
             <div className="text-[10px] text-brand-black/55">
-              Replan хранит операцию и связанные версии плана; восстановление состояния остается в общем save/load.
+              Отмена последнего применения возвращает состояние перед этой операцией.
             </div>
           </div>
           <button
@@ -1908,7 +2176,9 @@ export default function PeriodPlanningPanel({
                       {formatDateLabel(item.oldDeadline)} → {formatDateLabel(item.newDeadline)}
                     </td>
                     <td className="px-3 py-2 text-brand-black/65">
-                      {item.status === "rolled_back" ? "Откатан через legacy rollback" : "Применен"}
+                      {item.status === "rolled_back" ? "Применение отменено" : "Применен"}
+                      {item.id === latestApplied?.id && <div className="mt-2 space-y-1">{rollbackAction("history")}
+                        {rollbackBlockedReason && <p className="text-[10px] leading-4">{rollbackBlockedReason}</p>}</div>}
                     </td>
                   </tr>
                 ))}

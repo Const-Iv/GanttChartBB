@@ -130,6 +130,7 @@ describe("period planning project slice adapter", () => {
           name: "Split todo",
           startDate: new Date("2026-05-16T00:00:00.000Z"),
           duration: 4,
+          manualWorkingDates: ["2026-05-16", "2026-05-17"],
           status: "todo",
           work: 32,
           order: 2,
@@ -151,12 +152,12 @@ describe("period planning project slice adapter", () => {
       },
     });
 
-    expect(result.lines.map((line) => line.id)).toEqual(["period-task-split-todo"]);
-    expect(result.lines[0]).toMatchObject({
+    expect(result.lines.map((line) => line.id)).toEqual(["period-task-before-todo", "period-task-split-todo"]);
+    expect(result.lines[1]).toMatchObject({
       id: "period-task-split-todo",
-      customHoursPerUnit: 16,
+      customHoursPerUnit: 32,
     });
-    expect(result.freezeResults.find((item) => item.taskId === "before-todo")?.scope).toBe("fixed");
+    expect(result.freezeResults.find((item) => item.taskId === "before-todo")?.scope).toBe("remainder");
     expect(result.freezeResults.find((item) => item.taskId === "split-todo")?.scope).toBe("remainder");
     expect(result.freezeResults.find((item) => item.taskId === "done-before")?.scope).toBe("fixed");
   });

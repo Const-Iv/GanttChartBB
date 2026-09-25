@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { calculatePeriodPlanScenarioSchedule } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
 import type { PeriodPlanningRequest } from "@/lib/period-planning/types";
 import { runPlanningOptimization } from "@/lib/planning-optimization/protocol";
+import { PLANNING_COMPACTION_PASSES_PER_CANDIDATE } from "@/lib/planning-optimization/limits";
 import type {
   PlanningCandidateEvaluation,
   PlanningCandidateSpec,
@@ -122,9 +123,13 @@ perfGuardDescribe("planning optimization performance", () => {
           validity: "complete_valid",
           completeness: "complete",
         });
-        expect(evaluation?.counters.repairAttemptsUsed).toBeGreaterThanOrEqual(1);
+        expect(evaluation?.counters.repairAttemptsUsed).toBe(0);
+        expect(evaluation?.valid).toBe(true);
+        expect(result.optimizationReceipt?.searchQuality?.checked[0].strategy).toBe("whole-project");
         expect(evaluation?.counters.repairAttemptsLimit).toBe(50);
-        expect(evaluation?.counters.compactionPassesLimit).toBe(8);
+        expect(evaluation?.counters.compactionPassesLimit).toBe(
+          PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
+        );
         return { result, evaluation, elapsedMs };
       });
       return {

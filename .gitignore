@@ -16,6 +16,7 @@
 
 # next.js
 /.next/
+/.next-qa-preview-*/
 /out/
 
 # production
@@ -25,6 +26,8 @@
 .DS_Store
 *.pem
 tmp/
+output/playwright/pm-guide-*/
+output/playwright/planning-data-review/
 runtime/preserved-worktree-artifacts/
 
 # debug

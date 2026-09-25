@@ -1,9 +1,5 @@
 import type { DependencyType, Task } from "@/lib/types";
-import {
-  buildTaskScheduleFromSegments,
-  normalizeTaskSegments,
-  shiftSegmentsByDays,
-} from "@/lib/gantt/segments";
+import { moveTaskSchedule } from "./taskScheduleMove";
 import {
   addCalendarDays,
   alignToTaskWorkingDayForward,
@@ -17,35 +13,9 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
-import { getProjectCalendarDayDiff, normalizeProjectDate } from "@/lib/schedule/projectTimeZone";
+import { normalizeProjectDate } from "@/lib/schedule/projectTimeZone";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 
-const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
-const getCalendarDayDiff = (dateA: Date, dateB: Date) =>
-  getProjectCalendarDayDiff(dateB, dateA);
-
-const syncShiftedTaskSegments = (task: Task, nextStartDate: Date) => {
-  if (!task.segments || task.segments.length === 0) {
-    return {
-      ...task,
-      startDate: new Date(nextStartDate),
-    };
-  }
-  const normalizedSegments = normalizeTaskSegments(task.id, task.segments, createSegmentId);
-  const currentSchedule = buildTaskScheduleFromSegments(normalizedSegments, task.manualWorkingDates);
-  const deltaDays = getCalendarDayDiff(nextStartDate, currentSchedule.startDate);
-  const shiftedSegments =
-    deltaDays === 0 ? currentSchedule.segments : shiftSegmentsByDays(currentSchedule.segments, deltaDays);
-  const shiftedSchedule = buildTaskScheduleFromSegments(shiftedSegments, currentSchedule.manualWorkingDates);
-  return {
-    ...task,
-    startDate: shiftedSchedule.startDate,
-    duration: shiftedSchedule.duration,
-    breakDates: shiftedSchedule.breakDates,
-    manualWorkingDates: shiftedSchedule.manualWorkingDates,
-    segments: shiftedSchedule.segments,
-  };
-};
 
 const buildParentWindowFromChildren = (children: Task[]) => {
   const workingDatesByKey = new Map<string, Date>();
@@ -253,12 +223,17 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     }
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
 
-    const nextTask = syncShiftedTaskSegments(task, earliestStartDate);
+    if (task.status === "done" || task.segments?.some(segment => segment.status === "done")) {
+      earliestStartDate = new Date(task.startDate);
+    }
+    const nextTask = moveTaskSchedule(task, earliestStartDate);
     task.startDate = new Date(nextTask.startDate);
     task.duration = nextTask.duration;
     task.breakDates = nextTask.breakDates;
     task.manualWorkingDates = nextTask.manualWorkingDates;
     task.segments = nextTask.segments;
+    task.plannedDailyHours = nextTask.plannedDailyHours;
+    task.planningHistory = nextTask.planningHistory;
     const nextBreakSet = getTaskBreakDateSet(task);
     const nextManualSet = getTaskManualWorkingDateSet(task);
     task.earlyStart = new Date(earliestStartDate);

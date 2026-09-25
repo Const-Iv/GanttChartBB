@@ -1,9 +1,13 @@
 import type { ScenarioCalculatedSchedule } from "@/lib/types";
+import {
+  PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
+  PLANNING_REPAIR_ATTEMPTS_PER_CANDIDATE,
+} from "@/lib/planning-optimization/limits";
 
-export const PLANNING_OPTIMIZATION_METHOD_VERSION = "planning-optimization-v1";
+export const PLANNING_OPTIMIZATION_METHOD_VERSION = "planning-optimization-v2";
 export const PLANNING_OPTIMIZATION_PROTOCOL_VERSION = 1;
 export const PLANNING_OPTIMIZATION_RECEIPT_VERSION = 1;
-export const PLANNING_OPTIMIZATION_POLICY_VERSION = "planning-policy-v1";
+export const PLANNING_OPTIMIZATION_POLICY_VERSION = "planning-policy-v2";
 export const PLANNING_OPTIMIZATION_REGISTRY_VERSION = "planning-levers-v1";
 export const PLANNING_OPTIMIZATION_PROGRESS_VERSION = 1;
 
@@ -40,7 +44,7 @@ export type PlanningProgressVector = {
   errorsAfter: number;
   movedSlots: number;
   finishDeltaDays: number;
-  costDelta: number;
+  costDelta: number | null;
   frontierDelta: number;
 };
 
@@ -69,8 +73,11 @@ export type PlanningRunCounters = {
 export type PlanningCandidateMetrics = {
   durationDays: number;
   totalBudget: number;
+  projectPlannedCost?: number | null;
+  forecastAtCompletion?: number | null;
+  movedTaskCount?: number;
   finishDate: string;
-  balanceScore: number;
+  balanceScore: number | null;
 };
 
 export type PlanningCandidateSpec<TPayload = unknown> = {
@@ -142,6 +149,7 @@ export type PlanningOptimizationProblem<TInput = unknown> = {
   scopeFingerprint: string;
   allowedLeverCodes: string[];
   policyVersion?: string;
+  searchMethod?: { seed: number; algorithmVersions: string[] };
 };
 
 export type PlanningOptimizationPolicy = {
@@ -181,6 +189,8 @@ export type PlanningOptimizationCheckpoint<TResult = unknown, TContinuation = un
   runCounters: PlanningRunCounters;
   lastProgress: PlanningProgressVector | null;
   lastSemanticStateHash: string | null;
+  searchPolicy?: PlanningOptimizationPolicy;
+  periodExplanations?: import("../period-planning/candidateExplanations").PeriodExplanationCache;
   executionState: PlanningExecutionState;
   validity: PlanningResultValidity;
   completeness: PlanningResultCompleteness;
@@ -209,22 +219,27 @@ export type PlanningOptimizationReceipt<TResult = unknown, TContinuation = unkno
   runCounters: PlanningRunCounters;
   lastProgress: PlanningProgressVector | null;
   frontierIds: string[];
+  selectedByMode?: Partial<Record<PlanningOptimizationMode, string | null>>;
   semanticResultHash: string;
   generatedAt: string;
   checkpoint: PlanningOptimizationCheckpoint<TResult, TContinuation>;
+  searchQuality?: import("./periodSearchQuality").PeriodSearchQuality;
+  comparisonBaselines?: import("../period-planning/comparisonBaselines").PeriodComparisonBaselines;
+  periodExplanations?: import("../period-planning/candidateExplanations").PeriodExplanationCache;
+  preparationState?: "searching" | "complete" | "blocked";
 };
 
 export type PlanningOptimizationRunResult<TResult = unknown, TContinuation = unknown> = {
   baseline: PlanningFrontierDecision<TResult, TContinuation>;
   frontier: Array<PlanningFrontierDecision<TResult, TContinuation>>;
   checkedCandidates: Array<PlanningFrontierDecision<TResult, TContinuation>>;
-  selectedByMode: Record<PlanningOptimizationMode, string>;
+  selectedByMode: Record<PlanningOptimizationMode, string | null>;
   receipt: PlanningOptimizationReceipt<TResult, TContinuation>;
 };
 
 export const DEFAULT_PLANNING_OPTIMIZATION_POLICY: PlanningOptimizationPolicy = {
-  repairAttemptsPerCandidate: 50,
-  compactionPassesPerCandidate: 8,
+  repairAttemptsPerCandidate: PLANNING_REPAIR_ATTEMPTS_PER_CANDIDATE,
+  compactionPassesPerCandidate: PLANNING_COMPACTION_PASSES_PER_CANDIDATE,
   candidateBlocksPerRun: 8,
   displayLimit: 8,
   runtimeQuotaBlocks: 64,

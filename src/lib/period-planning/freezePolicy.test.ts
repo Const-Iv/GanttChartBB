@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyTaskForPeriodPlanning } from "@/lib/period-planning/freezePolicy";
+import { classifyTaskForPeriodPlanning, getPeriodPlanningTaskEndDateKey } from "@/lib/period-planning/freezePolicy";
 import type { Task, TaskAssignment } from "@/lib/types";
 
 const task = (overrides: Partial<Task>): Task => ({
@@ -22,6 +22,23 @@ const task = (overrides: Partial<Task>): Task => ({
 });
 
 describe("period planning freeze policy", () => {
+  it.each([false, true])("keeps Monday work after a weekend boundary (segments: %s)", (withSegments) => {
+    const plannedTask = task({
+      startDate: new Date("2026-09-04T00:00:00.000Z"),
+      duration: 2,
+      work: 16,
+      segments: withSegments ? [{ id: "friday-monday", startDate: new Date("2026-09-04T00:00:00.000Z"), duration: 2, loadHours: 16, status: "todo" }] : undefined,
+    });
+    const result = classifyTaskForPeriodPlanning({
+      task: plannedTask,
+      freezeMode: "boundary",
+      freezeBoundary: new Date("2026-09-06T00:00:00.000Z"),
+    });
+
+    expect(result).toMatchObject({ scope: "remainder", remainingHours: 16 });
+    expect(getPeriodPlanningTaskEndDateKey(plannedTask)).toBe("2026-09-07");
+  });
+
   it("fixes done tasks strictly before boundary", () => {
     const result = classifyTaskForPeriodPlanning({
       task: task({
@@ -29,46 +46,49 @@ describe("period planning freeze policy", () => {
         duration: 3,
         status: "done",
         progress: 100,
+        manualWorkingDates: ["2026-05-02", "2026-05-03"],
       }),
       freezeMode: "boundary",
       freezeBoundary: new Date("2026-05-04T00:00:00.000Z"),
     });
 
     expect(result.scope).toBe("fixed");
-    expect(result.fixedReason).toBe("before_boundary");
+    expect(result.fixedReason).toBe("done_status");
   });
 
-  it("keeps fully planned todo tasks before boundary fixed", () => {
+  it("keeps unfinished work pending when its old planned dates are frozen", () => {
     const result = classifyTaskForPeriodPlanning({
       task: task({
         startDate: new Date("2026-05-01T00:00:00.000Z"),
         duration: 3,
         status: "todo",
         work: 24,
+        manualWorkingDates: ["2026-05-02", "2026-05-03"],
       }),
       freezeMode: "boundary",
       freezeBoundary: new Date("2026-05-04T00:00:00.000Z"),
     });
 
-    expect(result.scope).toBe("fixed");
-    expect(result.remainingHours).toBe(0);
-    expect(result.fixedReason).toBe("before_boundary");
+    expect(result.scope).toBe("remainder");
+    expect(result.remainingHours).toBe(24);
+    expect(result.fixedReason).toBe(null);
   });
 
-  it("replans only the part of a planned task after boundary", () => {
+  it("preserves all uncompleted work independently of a date boundary", () => {
     const result = classifyTaskForPeriodPlanning({
       task: task({
         startDate: new Date("2026-05-01T00:00:00.000Z"),
         duration: 4,
         status: "todo",
         work: 32,
+        manualWorkingDates: ["2026-05-02", "2026-05-03"],
       }),
       freezeMode: "boundary",
       freezeBoundary: new Date("2026-05-03T00:00:00.000Z"),
     });
 
     expect(result.scope).toBe("remainder");
-    expect(result.remainingHours).toBe(16);
+    expect(result.remainingHours).toBe(32);
     expect(result.fixedReason).toBe(null);
   });
 
@@ -80,6 +100,7 @@ describe("period planning freeze policy", () => {
         status: "in-progress",
         work: 32,
         progress: 10,
+        manualWorkingDates: ["2026-05-02", "2026-05-03"],
       }),
       freezeMode: "boundary",
       freezeBoundary: new Date("2026-05-03T00:00:00.000Z"),
@@ -87,7 +108,7 @@ describe("period planning freeze policy", () => {
     });
 
     expect(result.scope).toBe("remainder");
-    expect(result.remainingHours).toBe(16);
+    expect(result.remainingHours).toBe(28.8);
     expect(result.fixedReason).toBe(null);
   });
 
@@ -105,7 +126,7 @@ describe("period planning freeze policy", () => {
     });
 
     expect(result.scope).toBe("remainder");
-    expect(result.remainingHours).toBe(16);
+    expect(result.remainingHours).toBe(24);
   });
 
   it("keeps done task fixed in status mode", () => {
@@ -131,7 +152,7 @@ describe("period planning freeze policy", () => {
     expect(result.remainingHours).toBe(32);
   });
 
-  it("uses actual assignment facts for in-progress remainder", () => {
+  it("uses confirmed progress independently of assignment facts", () => {
     const assignments: TaskAssignment[] = [
       {
         taskId: "task-1",
@@ -150,10 +171,10 @@ describe("period planning freeze policy", () => {
     });
 
     expect(result.scope).toBe("remainder");
-    expect(result.remainingHours).toBe(14);
+    expect(result.remainingHours).toBeCloseTo(22.8, 12);
   });
 
-  it("falls back to progress without producing negative remainder", () => {
+  it("requires clarification for invalid progress", () => {
     const result = classifyTaskForPeriodPlanning({
       task: task({ status: "in-progress", work: 10, progress: 120 }),
       freezeMode: "status",
@@ -161,6 +182,6 @@ describe("period planning freeze policy", () => {
     });
 
     expect(result.scope).toBe("remainder");
-    expect(result.remainingHours).toBe(0);
+    expect(result).toMatchObject({ resolvedRemainingHours: null, remainingIssue: "missing_remaining_estimate" });
   });
 });

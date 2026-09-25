@@ -47,6 +47,10 @@ const createAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment =>
 });
 
 describe("budget actual hours", () => {
+  it("counts aggregate and dated detail once without dropping undated time or subsecond precision", () => {
+    expect(getAssignmentActualHours({ actualHours: 5 / 60, actualDaily: { "2026-09-07": 2 / 60 } })).toBe(5 / 60);
+    expect(getAssignmentActualHours({ actualHours: 0, actualDaily: { "2026-09-07": 1 / 36000 } })).toBe(1 / 36000);
+  });
   it("uses actualDaily as the authoritative source when daily values exist", () => {
     expect(
       getAssignmentActualHours({

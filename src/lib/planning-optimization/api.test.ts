@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { savePlanningOptimizationCheckpoint } from "@/lib/planning-optimization/api";
 import { runPlanningOptimization } from "@/lib/planning-optimization/protocol";
 import type { PlanningCandidateEvaluation } from "@/lib/planning-optimization/types";
+import { PERIOD_EXPLANATION_VERSION } from "@/lib/period-planning/candidateExplanations";
+import proofTransport from "../../../backend/src/lib/planningProofTransport";
 
 const jsonResponse = (payload: unknown, status = 200) =>
   new Response(JSON.stringify(payload), {
@@ -94,8 +96,11 @@ describe("planning optimization checkpoint API", () => {
 
   it("compresses a large checkpoint and sends a compact final receipt", async () => {
     const receipt = buildLargeReceipt();
+    receipt.periodExplanations = { version: PERIOD_EXPLANATION_VERSION, inputFingerprint: receipt.inputFingerprint,
+      candidates: {}, explanations: {}, states: {}, taskPatchSets: {}, taskChangeSets: {}, profileSets: {}, solverCalls: 0 };
+    receipt.checkpoint.periodExplanations = receipt.periodExplanations;
     const storedReceipt = Object.fromEntries(
-      Object.entries(receipt).filter(([key]) => key !== "checkpoint"),
+      Object.entries(receipt).filter(([key]) => key !== "checkpoint" && key !== "periodExplanations"),
     );
     fetchMock.mockResolvedValueOnce(jsonResponse({
       item: {
@@ -139,6 +144,10 @@ describe("planning optimization checkpoint API", () => {
     expect(new TextEncoder().encode(decompressedText).byteLength).toBeGreaterThan(1024 * 1024);
     expect(wirePayload.checkpoint.problemInput).toBeUndefined();
     expect(wirePayload.receipt.checkpoint).toBeUndefined();
+    expect(wirePayload.receipt.periodExplanations).toBeUndefined();
+    expect(proofTransport.decodePlanningPayload(wirePayload).checkpoint.periodExplanations).toEqual(receipt.periodExplanations);
     expect(stored.receipt?.checkpoint).toEqual(stored.checkpoint);
+    expect(stored.receipt?.periodExplanations).toBe(stored.checkpoint.periodExplanations);
+    expect(receipt.checkpoint.periodExplanations).toBe(receipt.periodExplanations);
   });
 });

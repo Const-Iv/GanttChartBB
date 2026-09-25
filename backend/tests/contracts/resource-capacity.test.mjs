@@ -13,4 +13,15 @@ describe("resource capacity adapter", () => {
       assert.equal(resolveCapacity("res-1", dateKey), expected, dateKey);
     });
   });
+
+  it("subtracts shared administrative norms on the business date of a serialized change", () => {
+    const capacity = createResourceDailyCapacityResolver({
+      resources: [{ id: "resource", maxUnits: 40 }],
+      resourceLoads: [{ resourceId: "resource", effectiveDate: "2026-09-02T22:00:00.000Z", maxUnits: 20 }],
+      resourceCalendars: [],
+      administrativeWorkloadNorms: [{ resourceId: "resource", effectiveDate: "2026-09-01", mode: "percent", capacityPercent: 25 }],
+    });
+    assert.equal(capacity("resource", "2026-09-02"), 6);
+    assert.equal(capacity("resource", "2026-09-03"), 3);
+  });
 });

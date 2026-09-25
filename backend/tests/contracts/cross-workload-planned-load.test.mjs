@@ -11,7 +11,7 @@ process.env.DB_PATH = dbPath;
 process.env.FRONTEND_ORIGIN = "*";
 
 const Database = require("better-sqlite3");
-const { initDb, saveProjectState } = require("../../src/db");
+const { initDb, saveProjectState, loadProjectState } = require("../../src/db");
 const { createApp } = require("../../src/index");
 
 let server;
@@ -187,8 +187,24 @@ after(() => {
 });
 
 describe("cross-workload planned path", () => {
-  it("remaps stale plannedDailyHours and keeps legacy segmented load through the canonical model", async () => {
-    const response = await fetchJson("/api/cross-workload?from=2026-03-11&to=2026-03-13");
+  it("shares two minutes across employees without duplicating task hours", async () => {
+    const before = loadProjectState(projectId);
+    const state = structuredClone(projectState);
+    state.resources.push({ ...state.resources[0], id: "res-2", firstName: "Second", telegramTag: "second", maxUnits: 20 });
+    state.tasksData = [{ ...state.tasksData[0], work: 2 / 60, plannedDailyHours: { "2026-03-03": 2 / 60 }, assignedResources: ["res-1", "res-2"] }];
+    state.assignments = ["res-1", "res-2"].map(resourceId => ({ taskId: "task-stale", resourceId, units: 100, actualHours: 0 }));
+    saveProjectState(state, projectId);
+    try {
+      const response = await fetchJson("/api/cross-workload?from=2026-03-03&to=2026-03-03");
+      assert.equal(response.status, 200);
+      const amounts = response.body.employees.map(employee => employee.projectBreakdown[0].tasks[0].dailyLoad["2026-03-03"]).sort((a, b) => a - b);
+      assert.equal(amounts.length, 2);
+      assert.equal(amounts[0] + amounts[1], 2 / 60);
+      assert.ok(Math.abs(amounts[1] / amounts[0] - 2) < 1e-12);
+    } finally { saveProjectState(before, projectId); }
+  });
+  it("retains recorded dates and legacy segmented load through the canonical model", async () => {
+    const response = await fetchJson("/api/cross-workload?from=2026-03-03&to=2026-03-13");
 
     assert.equal(response.status, 200);
     assert.equal(response.body.employees.length, 1);
@@ -205,14 +221,14 @@ describe("cross-workload planned path", () => {
     assert(legacyTask);
 
     assert.deepEqual(staleTask.dailyLoad, {
-      "2026-03-11": 5,
+      "2026-03-03": 5,
     });
     assert.deepEqual(legacyTask.dailyLoad, {
       "2026-03-12": 2,
       "2026-03-13": 4,
     });
     assert.deepEqual(project.dailyLoad, {
-      "2026-03-11": 5,
+      "2026-03-03": 5,
       "2026-03-12": 2,
       "2026-03-13": 4,
     });

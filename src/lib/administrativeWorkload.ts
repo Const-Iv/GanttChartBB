@@ -1,6 +1,6 @@
+import sharedAdministrativeModel from "../../backend/src/lib/administrativeWorkloadModel";
 import { findEffectiveEntry } from "@/lib/dateUtils";
 import {
-  getProjectCalendarDayOfWeek,
   normalizeProjectDate,
 } from "@/lib/schedule/projectTimeZone";
 import type {
@@ -41,18 +41,6 @@ const round = (value: number, precision: number) => {
 const toNonNegative = (value: number | null | undefined) =>
   Number.isFinite(value) ? Math.max(0, Number(value)) : 0;
 
-const isInsideException = (
-  date: Date,
-  exception: ResourceCalendar["exceptions"][number],
-) => {
-  const target = normalizeProjectDate(date)?.getTime() ?? Number.NaN;
-  const start = normalizeProjectDate(new Date(exception.startDate))?.getTime() ?? Number.NaN;
-  const end = normalizeProjectDate(new Date(exception.endDate))?.getTime() ?? Number.NaN;
-  return Number.isFinite(target) && Number.isFinite(start) && Number.isFinite(end)
-    ? target >= start && target <= end
-    : false;
-};
-
 export const resolveAdministrativeWorkloadNorm = (
   norms: readonly AdministrativeWorkloadNorm[],
   resourceId: string,
@@ -90,31 +78,7 @@ export const normalizeAdministrativeWeeklyHours = (
   effectiveWeeklyCapacity: number,
   workingDayCount = DEFAULT_WORKING_DAYS.length,
 ): AdministrativeWeeklyHours => {
-  const empty = { daily: 0, weekly: 0, other: 0 };
-  if (!norm) return empty;
-  if (norm.mode === "percent") {
-    return {
-      ...empty,
-      other: round(
-        effectiveWeeklyCapacity * Math.min(100, toNonNegative(norm.capacityPercent)) / 100,
-        HOURS_PRECISION,
-      ),
-    };
-  }
-  if (norm.mode === "hours") {
-    return {
-      ...empty,
-      other: round(toNonNegative(norm.fixedWeeklyHours), HOURS_PRECISION),
-    };
-  }
-  return {
-    daily: round(
-      toNonNegative(norm.dailyHoursPerWorkingDay) * Math.max(0, workingDayCount),
-      HOURS_PRECISION,
-    ),
-    weekly: round(toNonNegative(norm.weeklyCategoryHours), HOURS_PRECISION),
-    other: round(toNonNegative(norm.otherWeeklyHours), HOURS_PRECISION),
-  };
+  return administrativeModel.normalizeAdministrativeWeeklyHours(norm, effectiveWeeklyCapacity, workingDayCount);
 };
 
 type AdministrativeCapacityContext = {
@@ -124,40 +88,17 @@ type AdministrativeCapacityContext = {
   administrativeWorkloadNorms: readonly AdministrativeWorkloadNorm[];
 };
 
+const administrativeModel = sharedAdministrativeModel as unknown as {
+  normalizeAdministrativeWeeklyHours: (norm: AdministrativeWorkloadNorm | null | undefined, capacity: number, days: number) => AdministrativeWeeklyHours;
+  resolveAdministrativePlanForDate: (resourceId: string, date: Date, context: AdministrativeCapacityContext) => AdministrativeWeeklyHours;
+};
+
 export const resolveAdministrativePlanForDate = (
   resourceId: string,
   date: Date,
   context: AdministrativeCapacityContext,
 ): AdministrativeWeeklyHours => {
-  const calendar = context.resourceCalendars.find((item) => item.resourceId === resourceId);
-  const workingDays = calendar?.workingDays ?? DEFAULT_WORKING_DAYS;
-  const dayOfWeek = getProjectCalendarDayOfWeek(date);
-  if (
-    dayOfWeek === null ||
-    !workingDays.includes(dayOfWeek) ||
-    (calendar?.exceptions ?? []).some((exception) => isInsideException(date, exception))
-  ) {
-    return { daily: 0, weekly: 0, other: 0 };
-  }
-
-  const resource = context.resources.find((item) => item.id === resourceId);
-  const weeklyCapacity = resolveEffectiveWeeklyCapacity({
-    resource,
-    resourceLoads: context.resourceLoads,
-    date,
-  });
-  const norm = resolveAdministrativeWorkloadNorm(
-    context.administrativeWorkloadNorms,
-    resourceId,
-    date,
-  );
-  const weekly = normalizeAdministrativeWeeklyHours(norm, weeklyCapacity, workingDays.length);
-  const divisor = Math.max(1, workingDays.length);
-  return {
-    daily: round(weekly.daily / divisor, HOURS_PRECISION),
-    weekly: round(weekly.weekly / divisor, HOURS_PRECISION),
-    other: round(weekly.other / divisor, HOURS_PRECISION),
-  };
+  return administrativeModel.resolveAdministrativePlanForDate(resourceId, date, context);
 };
 
 export const resolveAdministrativeHoursForDate = (

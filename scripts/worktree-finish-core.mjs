@@ -262,6 +262,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --decision retry");
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --resolve-conflicts resume");
+  console.log("  node scripts/worktree-finish-core.mjs --resolve-conflicts repair:<reviewed-staged-tree-sha>");
   console.log("  node scripts/worktree-finish-core.mjs --continue-published");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup-only --task-id <id> --cleanup 1|2");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
@@ -3184,19 +3185,141 @@ const startTaskConflictResolution = ({ state, statePath, mainSha, conflictFiles 
   });
 };
 
+// Seal an exact staged tree before creating a separate, recoverable QA repair commit.
+const commitConflictQaRepair = ({ repoRoot, state, statePath, treeSha }) => {
+  const taskRoot = fs.realpathSync(state.worktreePath);
+  const git = (...args) => runCommand("git", args, { cwd: taskRoot }).stdout.trim();
+  if (fs.realpathSync(repoRoot) !== taskRoot || getCurrentBranch(taskRoot) !== state.branch
+    || state.conflictResolutionStatus !== "qa_pending" || !/^[a-f0-9]{40}$/.test(treeSha)) {
+    throw new Error("Conflict QA repair requires exact task branch/worktree, qa_pending and staged tree SHA.");
+  }
+  const mainRoot = fs.realpathSync(state.originRepoRoot);
+  ensureWorkingTreeClean({ repoRoot: mainRoot, contextLabel: "Conflict QA repair main guard." });
+  if (getCurrentBranch(mainRoot) !== "main" || getHeadSha(mainRoot) !== state.conflictResolutionMainSha) {
+    throw new Error("Conflict QA repair blocked: recorded main changed.");
+  }
+  if (runCommand("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], { cwd: mainRoot, allowFailure: true }).status === 0) {
+    throw new Error("Conflict QA repair blocked: main has an active merge.");
+  }
+  if (git("diff", "--name-only") || git("ls-files", "--others", "--exclude-standard")
+    || git("diff", "--name-only", "--diff-filter=U")) {
+    throw new Error("Conflict QA repair requires all intended changes staged; unstaged/untracked paths are blocked.");
+  }
+  const mergeHead = runCommand("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
+    cwd: taskRoot, allowFailure: true,
+  });
+  if (mergeHead.status === 0 || git("write-tree") !== treeSha) {
+    throw new Error("Conflict QA repair staged tree mismatch or active merge.");
+  }
+  assertNoForbiddenGeneratedChanges(taskRoot);
+  let repair = state.conflictResolutionRepair;
+  const headSha = getHeadSha(taskRoot);
+  if (!repair || repair.treeSha !== treeSha) {
+    if (repair && !repair.commitSha) throw new Error("Finish the sealed conflict QA repair before preparing another.");
+    if (headSha !== state.conflictResolutionHeadSha || state.qaFinalStatus !== "fail") {
+      throw new Error("Conflict QA repair requires the recorded failed QA HEAD.");
+    }
+    if ((!repair && git("show", "-s", "--format=%P", headSha)
+      !== `${state.conflictResolutionOriginalTaskSha} ${state.conflictResolutionMainSha}`)
+      || (repair && repair.commitSha !== headSha)) {
+      throw new Error("Conflict QA repair requires exact resolution parents or the preceding sealed repair.");
+    }
+    if (git("rev-parse", "HEAD^{tree}") === treeSha) throw new Error("Conflict QA repair cannot create an empty commit.");
+    for (const ancestor of [state.conflictResolutionOriginalTaskSha, state.conflictResolutionMainSha]) {
+      if (!ancestor) throw new Error("Conflict QA repair missing recorded ancestry.");
+      git("merge-base", "--is-ancestor", ancestor, headSha);
+    }
+    repair = {
+      schemaVersion: 1, taskId: state.taskId, branch: state.branch, worktreePath: taskRoot,
+      createdAt: toIsoDateTime(new Date()),
+      parentSha: headSha, mainSha: state.conflictResolutionMainSha, treeSha,
+      message: `fix: repair conflict QA (${treeSha})`,
+      paths: git("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean),
+    };
+    const artifactDir = path.join(path.dirname(statePath), "conflict-qa-repairs");
+    fs.mkdirSync(artifactDir, { recursive: true });
+    const artifactPath = path.join(artifactDir, `${encodeBranchName(state.branch)}-${headSha}-${treeSha}.json`);
+    // An interrupted seal before state save reuses the original artifact timestamp.
+    if (fs.existsSync(artifactPath)) repair.createdAt = JSON.parse(fs.readFileSync(artifactPath, "utf8")).createdAt;
+    const bytes = `${JSON.stringify(repair, null, 2)}\n`;
+    if (fs.existsSync(artifactPath)) {
+      if (fs.readFileSync(artifactPath, "utf8") !== bytes) throw new Error("Conflict QA repair artifact mismatch.");
+    } else {
+      fs.writeFileSync(artifactPath, bytes, { flag: "wx" });
+    }
+    repair = { ...repair, artifactPath, artifactSha256: sha256Bytes(bytes), commitSha: null };
+    state.conflictResolutionRepair = repair;
+    saveState(statePath, state);
+  }
+  const sealed = fs.readFileSync(repair.artifactPath);
+  const identity = Object.fromEntries(Object.entries(repair).filter(([key]) => !["artifactPath", "artifactSha256", "commitSha"].includes(key)));
+  if (sha256Bytes(sealed) !== repair.artifactSha256
+    || JSON.stringify(JSON.parse(sealed.toString())) !== JSON.stringify(identity)
+    || repair.mainSha !== state.conflictResolutionMainSha || repair.branch !== state.branch
+    || repair.taskId !== state.taskId || repair.worktreePath !== taskRoot) {
+    throw new Error("Conflict QA repair sealed evidence mismatch.");
+  }
+  if (![repair.parentSha, repair.commitSha].includes(state.conflictResolutionHeadSha)) {
+    throw new Error("Conflict QA repair recorded HEAD mismatch.");
+  }
+  if (headSha === repair.parentSha) {
+    if (repair.commitSha) throw new Error("Conflict QA repair HEAD moved backwards.");
+    runCommand("git", ["commit", "-m", repair.message], { cwd: taskRoot, stdio: "inherit" });
+  }
+  const repairedHead = getHeadSha(taskRoot);
+  if (git("show", "-s", "--format=%P", repairedHead) !== repair.parentSha
+    || git("rev-parse", `${repairedHead}^{tree}`) !== treeSha
+    || git("show", "-s", "--format=%B", repairedHead) !== repair.message
+    || (repair.commitSha && repair.commitSha !== repairedHead)) {
+    throw new Error("Conflict QA repair HEAD is not the exact sealed correction commit.");
+  }
+  ensureWorkingTreeClean({ repoRoot: taskRoot, contextLabel: "Conflict QA repair commit guard." });
+  if (!repair.commitSha) {
+    repair.commitSha = repairedHead;
+    state.conflictResolutionHeadSha = repairedHead;
+    state.qaFinalStatus = null;
+    state.pendingQaDecision = false;
+    state.qaLastPassSha = null;
+    state.qaLastPassAt = null;
+    state.qaLastPassSnapshotDigest = null;
+    saveState(statePath, state);
+  }
+  appendTaskHistoryEvent({
+    repoRoot: taskRoot, taskId: state.taskId, title: state.title, branch: state.branch,
+    worktreePath: state.worktreePath, createdAt: state.createdAt, baseRef: state.baseRef,
+    startedSha: state.startedSha, eventName: "TASK_CONFLICT_QA_REPAIR",
+    eventTimestamp: repair.createdAt,
+    fields: { parent_sha: repair.parentSha, repaired_sha: repairedHead, tree_sha: treeSha,
+      artifact_sha256: repair.artifactSha256, main_sha: repair.mainSha },
+  });
+  return repairedHead;
+};
+
 const resumeTaskConflictResolution = ({ repoRoot, state, statePath, requested }) => {
   const active = state.conflictResolutionStatus === "pending" || state.conflictResolutionStatus === "qa_pending";
   if (!active) {
+    if (state.conflictResolutionStatus === "resolved" && state.conflictResolutionRepair
+      && requested === `repair:${state.conflictResolutionRepair.treeSha}`
+      && fs.realpathSync(repoRoot) === fs.realpathSync(state.worktreePath)
+      && getCurrentBranch(repoRoot) === state.branch
+      && getHeadSha(repoRoot) === state.conflictResolutionRepair.commitSha
+      && state.commitSha === state.conflictResolutionRepair.commitSha) {
+      ensureWorkingTreeClean({ repoRoot, contextLabel: "Completed conflict QA repair replay." });
+      return false;
+    }
     if (requested) throw new Error("Нет подготовленного task conflict resolution для resume.");
     return false;
   }
-  if (requested !== "resume") {
+  const repairTree = /^repair:([a-f0-9]{40})$/.exec(requested || "")?.[1];
+  if (requested !== "resume" && !repairTree) {
     throw new Error("Конфликты подготовлены в task worktree. Разрешите их и выполните: npm run task:finish:core -- --resolve-conflicts resume");
   }
   const taskRoot = path.resolve(state.worktreePath);
   if (path.resolve(repoRoot) !== taskRoot || getCurrentBranch(taskRoot) !== state.branch) {
     throw new Error("Conflict resume должен запускаться из exact task worktree и recorded task branch.");
   }
+
+  if (repairTree) commitConflictQaRepair({ repoRoot, state, statePath, treeSha: repairTree });
 
   if (state.conflictResolutionStatus === "pending") {
     const mergeHead = runCommand("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
@@ -3231,8 +3354,16 @@ const resumeTaskConflictResolution = ({ repoRoot, state, statePath, requested })
   if (qaResult.status !== "pass") {
     throw new Error("Conflict resolution не прошёл task QA; исправьте причину и повторите resume.");
   }
-  runCommand("git", ["push", "-u", "origin", state.branch], { cwd: taskRoot, stdio: "inherit" });
   const resolvedHeadSha = getHeadSha(taskRoot);
+  ensureWorkingTreeClean({ repoRoot: taskRoot, contextLabel: "Conflict resolution post-QA guard." });
+  if (getCurrentBranch(taskRoot) !== state.branch || resolvedHeadSha !== state.conflictResolutionHeadSha
+    || state.qaLastPassSha !== resolvedHeadSha
+    || state.qaLastPassSnapshotDigest !== computeWorktreeSnapshotDigest(taskRoot)) {
+    throw new Error("Conflict resolution changed after QA; publication blocked.");
+  }
+  runCommand("git", ["push", "-u", "origin", `${resolvedHeadSha}:refs/heads/${state.branch}`], { cwd: taskRoot, stdio: "inherit" });
+  const remoteSha = runCommand("git", ["ls-remote", "origin", `refs/heads/${state.branch}`], { cwd: taskRoot }).stdout.trim().split(/\s+/)[0];
+  if (remoteSha !== resolvedHeadSha) throw new Error("Conflict resolution remote read-back mismatch.");
   const commitMessage = runCommand("git", ["log", "-1", "--pretty=%B", resolvedHeadSha], { cwd: taskRoot }).stdout.trim();
   resetFailedPublishForNewHead({ state, headSha: resolvedHeadSha, commitMessage });
   state.conflictResolutionStatus = "resolved";
@@ -4535,8 +4666,8 @@ const run = () => {
   if (args.publishMain && args.publishMain !== "retry") {
     throw new Error(`Неподдерживаемое значение --publish-main: ${args.publishMain}. Ожидается retry.`);
   }
-  if (args.resolveConflicts && args.resolveConflicts !== "resume") {
-    throw new Error(`Неподдерживаемое значение --resolve-conflicts: ${args.resolveConflicts}. Ожидается resume.`);
+  if (args.resolveConflicts && args.resolveConflicts !== "resume" && !/^repair:[a-f0-9]{40}$/.test(args.resolveConflicts)) {
+    throw new Error(`Неподдерживаемое значение --resolve-conflicts: ${args.resolveConflicts}. Ожидается resume или repair:<staged-tree-sha>.`);
   }
   beginPublishedContinuation({ requested: args.continuePublished });
   args.cleanup = validateSuccessorCleanupArgs(args);
@@ -4881,6 +5012,7 @@ export {
   removeTaskWorktreeForCleanup,
   resetFailedPublishForNewHead,
   resumeTaskConflictResolution,
+  commitConflictQaRepair,
   startTaskConflictResolution,
   resolveControlRoot,
   resolveFinishTaskState,

@@ -2,6 +2,7 @@ const express = require("express");
 const { listProjects, loadProjectState } = require("../db");
 const taskLoadModel = require("../lib/taskLoadModel");
 const { createResourceDailyCapacityResolver } = require("../lib/resourceCapacity");
+const { createPlannedAssignmentAllocator } = require("../lib/plannedAssignmentAllocation");
 const {
   addProjectCalendarDays,
   formatProjectDateKey,
@@ -164,6 +165,13 @@ router.get("/", (req, res) => {
         resourceCalendars,
       });
       const workNormByTaskTypeId = new Map((state.workNorms || []).map((norm) => [norm.taskTypeId, norm]));
+      const allocate = createPlannedAssignmentAllocator(state);
+      const assignmentsByTask = new Map();
+      for (const assignment of assignments) {
+        const list = assignmentsByTask.get(assignment.taskId) || [];
+        list.push(assignment);
+        assignmentsByTask.set(assignment.taskId, list);
+      }
       const taskById = new Map();
       for (const task of tasksData) {
         taskById.set(task.id, task);
@@ -227,14 +235,12 @@ router.get("/", (req, res) => {
           });
 
           const taskDailyLoad = {};
-          const totalAssignmentUnits = resourceAssignments
-            .filter((a) => a.taskId === task.id)
-            .reduce((sum, a) => sum + (a.units || 0), 0);
-          const unitShare = totalAssignmentUnits > 0 ? (assignment.units || 0) / totalAssignmentUnits : 1;
+          const taskAssignments = assignmentsByTask.get(task.id) || [];
+          const assignmentIndex = taskAssignments.indexOf(assignment);
 
           for (const [dk, hours] of Object.entries(taskLoadModel.dailyHoursByDate)) {
-            if (dk < from || dk > to || dk < taskStartKey || dk > taskEndKey) continue;
-            const sharedHours = (hours || 0) * unitShare;
+            if (dk < from || dk > to) continue;
+            const sharedHours = allocate(hours || 0, taskAssignments, dk)[assignmentIndex] || 0;
             if (sharedHours > 0) {
               taskDailyLoad[dk] = sharedHours;
             }

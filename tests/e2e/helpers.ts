@@ -10,13 +10,14 @@ import {
   isQaProjectName,
 } from "../../scripts/qa-project-policy.mjs";
 
-type ProjectTabId = "gantt" | "timeline" | "tasks" | "budget";
+type ProjectTabId = "gantt" | "timeline" | "tasks" | "budget" | "planning";
 
 const PROJECT_PANEL_TEST_IDS: Record<ProjectTabId, string> = {
   gantt: "project-panel-gantt",
   timeline: "project-panel-timeline",
   tasks: "project-panel-tasks",
   budget: "project-panel-budget",
+  planning: "project-panel-planning",
 };
 
 const buildProjectTabUrl = (page: Page, tabId: ProjectTabId) => {

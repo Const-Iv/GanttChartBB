@@ -1,5 +1,10 @@
 import { applyPeriodPlanScheduleToSnapshot } from "@/lib/period-planning/applyPeriodPlan";
 import { calculatePeriodPlanScenarioSchedule } from "@/lib/period-planning/calculatePeriodPlanScenarioSchedule";
+import {
+  getProjectPlannedCost,
+  getProjectPlanDeadline,
+  roundProjectPlanMoney,
+} from "@/lib/period-planning/projectPlanComparison";
 import type {
   PeriodPlanningCausalAnalysis,
   PeriodPlanningCausalInput,
@@ -7,7 +12,6 @@ import type {
   PeriodPlanningRequest,
 } from "@/lib/period-planning/types";
 import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
-import { buildPeriodPlanReport } from "@/lib/reports/periodReports";
 import type { ProjectSnapshot } from "@/lib/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,28 +26,12 @@ const getDateDeltaDays = (fromDateKey: string | null, toDateKey: string | null):
   return Math.round((parseDateKey(toDateKey).getTime() - parseDateKey(fromDateKey).getTime()) / DAY_MS);
 };
 
-const getProjectPlannedCost = (snapshot: ProjectSnapshot, deadline: string | null): number | null => {
-  if (!deadline) return null;
-  const startDate = new Date(snapshot.projectStartDate);
-  if (Number.isNaN(startDate.getTime())) return null;
-  return buildPeriodPlanReport({
-    baseline: snapshot,
-    range: {
-      id: "period-planning-causal-project-total",
-      kind: "quarter",
-      label: "Весь проект",
-      startDate,
-      endDate: parseDateKey(deadline),
-    },
-  }).summary.plannedCost;
-};
-
 const getOutcomeFromSnapshot = (
   snapshot: ProjectSnapshot | null,
   deadline: string | null
 ): PeriodPlanningCausalOutcome => ({
   deadline,
-  plannedCost: snapshot ? getProjectPlannedCost(snapshot, deadline) : null,
+  plannedCost: snapshot ? getProjectPlannedCost({ snapshot, deadline }) : null,
 });
 
 const calculateOutcome = ({
@@ -67,7 +55,10 @@ const calculateOutcome = ({
     activeBlockLimitPerResource: calculation.activeBlockLimitPerResource,
   });
   if (!applied.ok) return { deadline: null, plannedCost: null };
-  return getOutcomeFromSnapshot(applied.snapshot, calculation.result.schedule.forecastFinish);
+  return getOutcomeFromSnapshot(
+    applied.snapshot,
+    getProjectPlanDeadline(applied.snapshot) ?? calculation.result.schedule.forecastFinish,
+  );
 };
 
 const getResourceName = (snapshot: ProjectSnapshot, resourceId: string): string => {
@@ -141,7 +132,7 @@ const buildFactorRequest = ({
 };
 
 const getMoneyDelta = (from: number | null, to: number | null): number | null =>
-  from === null || to === null ? null : Number((to - from).toFixed(2));
+  from === null || to === null ? null : roundProjectPlanMoney(to - from);
 
 const formatSignedDays = (value: number | null): string => {
   if (value === null) return "не удалось измерить";
@@ -218,7 +209,7 @@ export const buildPeriodPlanningCausalAnalysis = ({
     plannedCostDelta:
       totalPlannedCostDelta === null || marginalCostSum === null
         ? null
-        : Number((totalPlannedCostDelta - marginalCostSum).toFixed(2)),
+        : roundProjectPlanMoney(totalPlannedCostDelta - marginalCostSum),
   };
   const strongestEffect = [...marginalEffects].sort((left, right) =>
     Math.abs(right.deadlineDeltaDays ?? 0) - Math.abs(left.deadlineDeltaDays ?? 0) ||

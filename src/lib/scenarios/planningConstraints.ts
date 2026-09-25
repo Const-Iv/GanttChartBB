@@ -1,3 +1,4 @@
+import workHours from "../../../backend/src/lib/taskWorkEstimate";
 import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { formatReportingDateKey, normalizeReportingDate } from "@/lib/reportingCalendar";
@@ -736,7 +737,7 @@ const simulateOptimizedCandidate = ({
     state.remainingHoursInDay = Math.max(0, getCalendarAt(firstWorkingDay).workingHoursPerDay);
   }
 
-  if (unit.totalHours <= EPSILON) {
+  if (unit.totalHours <= 0) {
     const markerDate = getNextWorkingDay(state.currentDate, getCalendarAt(state.currentDate));
     return {
       unit,
@@ -759,11 +760,11 @@ const simulateOptimizedCandidate = ({
   let cost = 0;
   let guard = 0;
 
-  while (remainingTaskHours > EPSILON && guard < 4000) {
+  while (remainingTaskHours > 0 && guard < 4000) {
     guard += 1;
     const calendar = getCalendarAt(state.currentDate);
     const dailyCapacity = Math.max(0, calendar.workingHoursPerDay);
-    if (dailyCapacity <= EPSILON) {
+    if (dailyCapacity <= 0) {
       warnings.push("Для части команды не задана недельная загрузка: срок может быть неточным.");
       state.currentDate = addDays(state.currentDate, 1);
       state.remainingHoursInDay = 0;
@@ -777,7 +778,7 @@ const simulateOptimizedCandidate = ({
     if (state.remainingHoursInDay > dailyCapacity) {
       state.remainingHoursInDay = dailyCapacity;
     }
-    if (state.remainingHoursInDay <= EPSILON) {
+    if (state.remainingHoursInDay <= 0) {
       const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
       state.currentDate = nextDay;
       state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
@@ -802,7 +803,7 @@ const simulateOptimizedCandidate = ({
     if (cycleLedger && resourceId && rate > EPSILON) {
       const remainingBudget = cycleLedger.budgetLimit - cycleLedger.serviceCost - cycleLedger.laborCost;
       affordableHours = remainingBudget / rate;
-      if (affordableHours <= EPSILON) {
+      if (affordableHours <= 0) {
         budgetBlocked = true;
         const nextCycleDay = getNextCycleStart(cycleLedger);
         state.currentDate = getNextWorkingDay(nextCycleDay, getCalendarAt(nextCycleDay));
@@ -812,7 +813,7 @@ const simulateOptimizedCandidate = ({
     }
 
     const hoursToAssign = Math.min(remainingTaskHours, state.remainingHoursInDay, affordableHours);
-    if (hoursToAssign <= EPSILON) {
+    if (hoursToAssign <= 0) {
       const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
       state.currentDate = nextDay;
       state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
@@ -822,6 +823,7 @@ const simulateOptimizedCandidate = ({
     const dateKey = formatDateKey(state.currentDate);
     hoursPerDay[dateKey] = (hoursPerDay[dateKey] ?? 0) + hoursToAssign;
     remainingTaskHours -= hoursToAssign;
+    if (workHours.sameHours(unit.totalHours, unit.totalHours - remainingTaskHours)) remainingTaskHours = 0;
     state.remainingHoursInDay -= hoursToAssign;
     cost += hoursToAssign * rate;
     if (cycleLedger && resourceId && rate > EPSILON) {
@@ -830,7 +832,7 @@ const simulateOptimizedCandidate = ({
     }
   }
 
-  if (remainingTaskHours > EPSILON) {
+  if (remainingTaskHours > 0) {
     warnings.push("Часть работ не удалось разложить за 4000 рабочих шагов.");
   }
 

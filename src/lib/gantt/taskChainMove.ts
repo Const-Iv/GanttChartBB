@@ -1,3 +1,4 @@
+import { planningAnchor } from "@/lib/schedule/taskConstraintPolicy";
 import type { Task, TaskSegment } from "@/lib/types";
 
 const cloneDate = (date: Date) => new Date(date);
@@ -32,8 +33,7 @@ export const pinTasksToCurrentSchedule = (
       breakDates: cloneDateKeys(scheduled.breakDates),
       manualWorkingDates: cloneDateKeys(scheduled.manualWorkingDates),
       segments: cloneSegments(scheduled.segments),
-      constraintType: "MSO" as const,
-      constraintDate: cloneDate(pinnedStartDate),
+      ...planningAnchor(task, cloneDate(pinnedStartDate), "task_move"),
     };
   });
 };
@@ -48,8 +48,7 @@ export const pinTasksToOwnStartDates = (tasksData: Task[], taskIds: Set<string>)
 
     return {
       ...task,
-      constraintType: "MSO" as const,
-      constraintDate: pinnedStartDate,
+      ...planningAnchor(task, pinnedStartDate, "task_move"),
     };
   });
 };

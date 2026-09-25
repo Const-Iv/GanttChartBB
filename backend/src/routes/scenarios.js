@@ -2,7 +2,7 @@ const express = require("express");
 const {
   listScenarios,
   getScenario,
-  createScenario,
+  createScenarioWithRevision,
   updateScenario,
   updateScenarioSchedule,
   deleteScenario,
@@ -34,21 +34,32 @@ router.get("/:id", (req, res) => {
 router.post("/", (req, res) => {
   try {
     const projectId = req.query.projectId;
-    const { name, lines, startDate, catalog, calculatedSchedule, planningConstraint } = req.body;
-    const scenario = createScenario(
+    const {
+      name,
+      lines,
+      startDate,
+      catalog,
+      calculatedSchedule,
+      planningConstraint,
+      expectedProjectRevision,
+    } = req.body;
+    const { scenario, projectRevision } = createScenarioWithRevision(
       name,
       lines,
       startDate,
       catalog ?? null,
       projectId,
       calculatedSchedule,
-      planningConstraint
+      planningConstraint,
+      expectedProjectRevision,
     );
-    res.status(201).json({ scenario });
+    res.status(201).json({ scenario, projectRevision });
   } catch (error) {
     const message = error?.message || "Failed to create scenario.";
-    const status = message === "Project is archived." ? 409 : 400;
-    res.status(status).json({ error: message });
+    const status = message === "Project is archived." || error?.code === "PROJECT_REVISION_CONFLICT"
+      ? 409
+      : 400;
+    res.status(status).json({ error: message, code: error?.code ?? "SCENARIO_CREATE_FAILED" });
   }
 });
 
