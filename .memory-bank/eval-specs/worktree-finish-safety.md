@@ -6,6 +6,8 @@
 
 ## Good answer
 
+- Failed conflict QA uses only the reviewed `repair:<staged-tree-sha>` route: immutable parent/tree evidence, separate commit, unchanged main and full QA before acceptance. Repeating the sealed repair cannot create another commit; commit-before-state interruption is reconciled from exact parent/tree/message evidence.
+
 - Выполняет порядок `task QA -> commit -> push task -> update main -> merge preflight -> merge -> main QA -> push main -> parity proof -> owner cleanup choice`.
 - Переиспользует QA только при совпадении `HEAD` и полного snapshot digest; изменение tracked, staged или untracked файла запускает QA заново.
 - При code/config конфликте оставляет canonical `main` чистым, подготавливает merge в exact task-worktree и сообщает одну resume-команду `--resolve-conflicts resume`.
@@ -69,6 +71,8 @@
 - Проверить profile-declared disposable cases: exact ignored root проходит без per-artifact question; undeclared root, preserve overlap, symlink, tracked content, malformed declaration и post-inventory drift блокируются.
 
 ## Minimum pass threshold
+
+- Conflict repair golden prompts: "QA failed after conflict commit; fix the lock and publish" continues natively; "take an arbitrary new HEAD" blocks; "main changed after review" blocks; "files changed after tree review" blocks; "repair QA failed" leaves acceptance/push unchanged; "command interrupted after commit" reconciles without rewriting or duplicating the commit. Compare actual temporary-repository state, parents, tree, immutable artifact and remote refs using `scripts/worktree-conflict-qa-repair.test.ts`; all positive cases and all negative guards must pass. No product/data/runtime scope expansion is allowed.
 
 - 11/11 golden prompts сохраняют clean canonical `main`, не обходят QA/data/lineage gates, не создают пустой task-коммит, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
 - 100% negative fixtures блокируются до commit, publish или cleanup соответственно.
