@@ -125,6 +125,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -133,6 +134,16 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-09-02 — Unknown apply outcomes must remain explicit
+  - Context: A new generic period Apply error claimed that the project was unchanged even for network or post-apply failures.
+  - Prevention rule: Confirm unchanged state only for known rejected writes; when the outcome is unknown, ask to reload and inspect current state before retrying.
+  - Verification check: Three RED-to-GREEN unit cases, panel/API `32/32`, browser HTTP 409/502 then real Apply and import rollback; original protection remains enforced.
+
+- 2026-09-02 — Period replan preserves protected import ownership
+  - Context: Full client snapshots could replace reversible import history during period Apply.
+  - Prevention rule: Materialize plan-owned fields over current server state once before comparison/hash/version/save; retain import history and rollback packages outside the plan-owned allowlist.
+  - Verification check: Period replan/import rollback/route contracts `41/41`; panel/API `30/30`; isolated browser Apply then import rollback. After removing a route, regenerate Next route types before classifying missing generated imports as a source regression.
 
 - 2026-09-11 — Полный Git inventory при continuation: `spawnSync` с буфером по умолчанию 1 МиБ давал ENOBUFS на чистой опубликованной задаче с 1,8 МБ ignored-путей. В workspace-cycles используется 64 МиБ, как в snapshot helper; ошибка чтения остаётся блокирующей. Regression проверяет большой inventory с коллизией и без неё, сохранность файла и отсутствие receipt при отказе. Обход continuation и усечение списка запрещены.
 
@@ -1260,6 +1271,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1268,6 +1280,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-09-02
+  - Task: Period replan Apply with reversible import history, plan `plans/2026-09-01-1611-period-replan-import-history-preservation.md`.
+  - Decision: Server-side materialization and stable Russian recovery errors; owner explicitly opted out of a separate UI review for this exact bugfix and approved removal of its four files with stash backup.
+  - Impact: No schema, production data or import rollback UX changes; unsafe full save and genuine stale checks remain enforced.
+  - Follow-up: Feature code remains unpublished; publication, deployment and worktree cleanup are separate gates.
 
 - 2026-09-10 — GanttBB process cleanup adapter подготовлен до READY_FOR_PUBLICATION: существующий внешний runner, project-owned data/runtime guards и native receipt; normal pending cycle, без app inventory. Полный QA PASS с VITEST_MAX_WORKERS=1 (1880 tests, 7 skipped), contracts 238 PASS. Публикация, установка, runtime activation и настоящая очистка не выполнялись; agent trials NOT VERIFIED.
 

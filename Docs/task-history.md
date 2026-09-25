@@ -38858,9 +38858,9 @@
 - Title: Исправление period replan с сохранением истории импорта
 - Branch: `codex/20260901-181909-c43d-avtoplan`
 - Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260821-111528-63a7/gantt-bb-avtoplan`
-- Created At: 2026-09-22T08:17:50.090Z
-- Base Ref: `origin/main`
-- Start SHA: `-`
+- Created At: 2026-09-01 18:19:09
+- Base Ref: `main`
+- Start SHA: `7dde83f5c583ba9050df72dd83877f70a503d159`
 
 ### CYCLE_START — 2026-09-01 18:19:09
 - workspace_id: 20260821-111528-63a7
@@ -39679,6 +39679,143 @@
 - reasons: historical_recurrence, cross_module_conflict
 - summary: Разделение допустимости, причин для проверенной очереди и оптимума. Сохранённые контрольные состояния плюс независимая граница часов и общий расчёт стоимости.
 - details: {"plan":"plans/2026-09-22-1024-planning-reasons-review.md","scope":"UI and explanation helper; scheduler unchanged"}
+
+### QA_ATTEMPT #47 — 2026-09-25 09:35:54
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #48 — 2026-09-25 09:38:11
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #49 — 2026-09-25 09:52:04
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #50 — 2026-09-25 09:55:28
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #51 — 2026-09-25 09:59:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-09-25 10:10:28
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- qa_last_pass_at: 2026-09-25 10:10:28
+
+### PREVIEW_READY — 2026-09-25 10:10:29
+- source: qa_cycle
+- status: RUNNING
+- pid: 10272
+- frontend_url: http://127.0.0.1:3288/gant
+- backend_url: http://127.0.0.1:4288/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260901-181909-c43d-avtoplan-dev-all.log
+- prepared_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+
+### QA_REUSE — 2026-09-25 10:10:48
+- status: PASS
+- head_sha: 7dde83f5c583ba9050df72dd83877f70a503d159
+- snapshot_digest: 75c7438c29ed03d01e1176f492b1f8438115eb6eedc030c079a1b09d75f69862
+- qa_last_pass_at: 2026-09-25 10:10:28
+
+### COMMIT_PUSH — 2026-09-25 10:10:51
+- qa_status: PASS
+- commit_sha: ce0fd2e1f7b2f56c4b6cfffd0dbdfa625e7f99ae
+- commit_message: Ver. 6.85 feat: complete period planning, causal explanations and safe recovery | билд прошел
+- changed_files: .gitignore, .memory-bank/eval-specs/feature-handoff-standard.md, .memory-bank/eval-specs/interface-skills-routing.md, .memory-bank/feature-handoff-standard.md, .memory-bank/index.md, .memory-bank/qa-playbook.md, .memory-bank/templates/ganttbb-feature-pm-handoff-template.md, .memory-bank/ui-design-code.md, AGENTS.md, backend/src/db.js, backend/src/lib/administrativeWorkloadModel.js, backend/src/lib/periodAbsenceEvidence.js, backend/src/lib/periodAvailability.js, backend/src/lib/periodCandidateEvidence.js, backend/src/lib/periodCheckedCandidates.js, backend/src/lib/periodControlConflict.js, backend/src/lib/periodCosts.js, backend/src/lib/periodExplanationMaterialization.js, backend/src/lib/periodExplanationVerification.js, backend/src/lib/periodForecast.js, backend/src/lib/periodJointEffects.js, backend/src/lib/periodObjectives.js, backend/src/lib/periodPlanCertificate.js, backend/src/lib/periodPlanValidation.js, backend/src/lib/periodPlanVerification.js, backend/src/lib/periodPlanningStateIdentity.js, backend/src/lib/periodPricing.js, backend/src/lib/periodSearchObjectives.js, backend/src/lib/periodWorkLedger.js, backend/src/lib/plannedAssignmentAllocation.js, backend/src/lib/planningDataReconciliation.js, backend/src/lib/planningProofTransport.js, backend/src/lib/prepareConstraintReconciliation.js, backend/src/lib/projectTimeZone.js, backend/src/lib/resourceCapacity.js, backend/src/lib/stableHash.js, backend/src/lib/taskActualStatus.js, backend/src/lib/taskConstraintPolicy.js, backend/src/lib/taskLoadModel.js, backend/src/lib/taskPlanningHistory.js, backend/src/lib/taskWorkEstimate.js, backend/src/lib/taskWorkPersistence.js, backend/src/lib/workHoursFormat.js, backend/src/periodPlans.js, backend/src/routes/crossWorkload.js, backend/src/routes/periodReplans.js, backend/src/routes/planningOptimizationRuns.js, backend/src/routes/scenarios.js, backend/src/routes/state.js, backend/tests/contracts/constraint-reconciliation.test.mjs, backend/tests/contracts/cross-workload-planned-load.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/db-task-load-canonicalization.test.mjs, backend/tests/contracts/period-plans.test.mjs, backend/tests/contracts/period-replanning-large-result.test.mjs, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/period-work-ledger.test.mjs, backend/tests/contracts/planning-optimization-runs.test.mjs, backend/tests/contracts/planning-proof-transport.test.mjs, backend/tests/contracts/resource-capacity.test.mjs, backend/tests/contracts/task-actual-status.test.mjs, backend/tests/contracts/task-work-estimate.test.mjs, backend/tests/contracts/task-work-persistence.test.mjs, backend/tests/helpers/periodReplanEvidence.mjs, eslint.config.mjs, next.config.ts, package-lock.json, package.json, plans/2026-08-25-1812-planning-optimization-card-clarity.md, plans/2026-08-26-1403-planning-optimization-cards-implementation.md, plans/2026-08-31-1405-planning-optimization-progress-clarity.md, plans/2026-09-01-1611-period-replan-import-history-preservation.md, plans/2026-09-03-0920-planning-explanations.md, plans/2026-09-03-1200-trustworthy-period-replanning.md, plans/2026-09-07-1045-work-estimates-and-display.md, plans/2026-09-08-1022-planning-data-action-links.md, plans/2026-09-08-1413-planning-data-reconciliation-audit.md, plans/2026-09-08-1413-planning-data-reconciliation.md, plans/2026-09-10-1009-confirm-completed-zero-actual.md, plans/2026-09-11-1030-period-precision-and-legacy-dates.md, plans/2026-09-11-invalid-planning-final-receipt.md, plans/2026-09-22-1024-planning-reasons-review.md, scripts/prepare-constraint-reconciliation.mjs, scripts/prepare-planning-data-reconciliation.mjs, scripts/worktree-composed-clean-merge.test.ts, src/app/_components/MetricHelpTooltip.test.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/_components/PeriodCandidateDetails.test.tsx, src/app/_components/PeriodCandidateDetails.tsx, src/app/_components/PeriodPlanRollbackDialog.tsx, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PeriodPlanningPreviewDialog.test.ts, src/app/_components/PeriodPlanningPreviewDialog.tsx, src/app/_components/PlanningDataIssues.test.tsx, src/app/_components/PlanningDataIssues.tsx, src/app/_components/PlanningOptimizationWorkspace.test.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/_components/TaskWorkFields.tsx, src/app/design-review/period-plan-rollback/page.tsx, src/app/design-review/planning-explanations/page.tsx, src/app/design-review/planning-optimization-cards/page.test.ts, src/app/design-review/planning-optimization-cards/page.tsx, src/app/design-review/planning-optimization-progress/page.test.ts, src/app/design-review/planning-optimization-progress/page.tsx, src/app/design-review/planning-reasons/page.tsx, src/app/design-review/planning-search-progress/page.tsx, src/app/design-review/trustworthy-period-replanning/page.tsx, src/app/design-review/work-estimates/page.tsx, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/administrativeWorkload.ts, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/assignments/assignmentFactSafety.test.ts, src/lib/assignments/assignmentFactSafety.ts, src/lib/budget/actualHours.test.ts, src/lib/budget/actualHours.ts, src/lib/design-review/periodPlanRollbackReview.test.ts, src/lib/design-review/periodPlanRollbackReview.ts, src/lib/design-review/planningExplanationReview.test.ts, src/lib/design-review/planningExplanationReview.ts, src/lib/design-review/planningOptimizationCardsReview.test.ts, src/lib/design-review/planningOptimizationCardsReview.ts, src/lib/design-review/planningOptimizationProgressReview.test.ts, src/lib/design-review/planningOptimizationProgressReview.ts, src/lib/design-review/planningReasonsReview.test.ts, src/lib/design-review/planningReasonsReview.ts, src/lib/design-review/planningSearchProgressEvidence.json, src/lib/design-review/planningSearchProgressReview.test.ts, src/lib/design-review/planningSearchProgressReview.ts, src/lib/design-review/trustworthyPeriodReview.test.ts, src/lib/design-review/trustworthyPeriodReview.ts, src/lib/design-review/workEstimatesReview.test.ts, src/lib/design-review/workEstimatesReview.ts, src/lib/gantt/epicChainMove.test.ts, src/lib/gantt/epicChainMove.ts, src/lib/gantt/epicCreation.test.ts, src/lib/gantt/epicCreation.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/gantt/taskBulkDuplicate.test.ts, src/lib/gantt/taskBulkDuplicate.ts, src/lib/gantt/taskChainMove.ts, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts, src/lib/import/timeDoctorTaskEffect.ts, src/lib/metrics/actualWorkLedger.test.ts, src/lib/metrics/actualWorkLedger.ts, src/lib/perf/periodReplanningFull.performance.test.ts, src/lib/perf/planningOptimization.performance.test.ts, src/lib/perf/preparedPeriodSelection.performance.test.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/availabilityDrafts.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/period-planning/calculatePeriodPlanPreview.ts, src/lib/period-planning/calculatePeriodPlanScenarioSchedule.ts, src/lib/period-planning/candidateEvidence.ts, src/lib/period-planning/candidateExplanations.test.ts, src/lib/period-planning/candidateExplanations.ts, src/lib/period-planning/causalAnalysis.ts, src/lib/period-planning/certificate.test.ts, src/lib/period-planning/certificate.ts, src/lib/period-planning/comparisonBaselines.ts, src/lib/period-planning/concreteExplanation.test.ts, src/lib/period-planning/concreteExplanation.ts, src/lib/period-planning/dataIssueNavigation.test.ts, src/lib/period-planning/dataIssueNavigation.ts, src/lib/period-planning/draftStorage.test.ts, src/lib/period-planning/draftStorage.ts, src/lib/period-planning/explanationEvidence.ts, src/lib/period-planning/freezePolicy.test.ts, src/lib/period-planning/freezePolicy.ts, src/lib/period-planning/operationReadback.test.ts, src/lib/period-planning/operationReadback.ts, src/lib/period-planning/periodBudget.test.ts, src/lib/period-planning/periodBudget.ts, src/lib/period-planning/periodCosts.ts, src/lib/period-planning/periodForecast.test.ts, src/lib/period-planning/periodForecast.ts, src/lib/period-planning/periodPlanScheduleConsistency.test.ts, src/lib/period-planning/placePeriodQueue.test.ts, src/lib/period-planning/placePeriodQueue.ts, src/lib/period-planning/preparedPeriodSelection.test.ts, src/lib/period-planning/preparedPeriodSelection.ts, src/lib/period-planning/projectPlanComparison.test.ts, src/lib/period-planning/projectPlanComparison.ts, src/lib/period-planning/projectSliceAdapter.test.ts, src/lib/period-planning/projectSliceAdapter.ts, src/lib/period-planning/queueSearch.test.ts, src/lib/period-planning/queueSearch.ts, src/lib/period-planning/readCandidateExplanation.ts, src/lib/period-planning/schedulingPrimitives.ts, src/lib/period-planning/testHelpers/exactSmallSchedule.ts, src/lib/period-planning/types.ts, src/lib/period-planning/validatePeriodPlan.test.ts, src/lib/period-planning/validatePeriodPlan.ts, src/lib/period-planning/workDiagnostics.ts, src/lib/period-planning/workLedger.test.ts, src/lib/period-planning/workLedger.ts, src/lib/planning-optimization/api.test.ts, src/lib/planning-optimization/api.ts, src/lib/planning-optimization/cardPresentation.test.ts, src/lib/planning-optimization/cardPresentation.ts, src/lib/planning-optimization/frontier.ts, src/lib/planning-optimization/limits.ts, src/lib/planning-optimization/periodObjectives.test.ts, src/lib/planning-optimization/periodObjectives.ts, src/lib/planning-optimization/periodPause.test.ts, src/lib/planning-optimization/periodPause.ts, src/lib/planning-optimization/periodSearchProgress.test.ts, src/lib/planning-optimization/periodSearchProgress.ts, src/lib/planning-optimization/periodSearchQuality.ts, src/lib/planning-optimization/protocol.test.ts, src/lib/planning-optimization/protocol.ts, src/lib/planning-optimization/receiptTransport.ts, src/lib/planning-optimization/stableHash.test.ts, src/lib/planning-optimization/stableHash.ts, src/lib/planning-optimization/termination.ts, src/lib/planning-optimization/types.ts, src/lib/planning-optimization/workerProtocol.test.ts, src/lib/planning-optimization/workerProtocol.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/scenarios/workHoursPrecision.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dates.test.ts, src/lib/schedule/plannedAssignmentAllocation.ts, src/lib/schedule/projectTimeZone.test.ts, src/lib/schedule/projectTimeZone.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceAllocation.test.ts, src/lib/schedule/resourceAllocation.ts, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/taskCanonical.ts, src/lib/schedule/taskConstraintPolicy.ts, src/lib/schedule/taskLoadModel.test.ts, src/lib/schedule/taskScheduleMove.test.ts, src/lib/schedule/taskScheduleMove.ts, src/lib/schedule/taskWorkHours.test.ts, src/lib/schedule/taskWorkHours.ts, src/lib/schedule/taskWorkPlanning.test.ts, src/lib/schedule/taskWorkPlanning.ts, src/lib/types.ts, src/lib/workHoursFormat.test.ts, src/lib/workHoursFormat.ts, src/lib/workspace-store/reducer.ts, src/next.config.test.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/helpers.ts, tests/e2e/period-recovery.flow.ts, tests/e2e/planning-data.flow.ts, tests/e2e/planning-progress.flow.ts, tests/e2e/planning-reasons.flow.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/work-estimates.spec.ts, tsconfig.json
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-09-25 10:10:55
+- main_sha: bffe8450fae3d856ef3ceb57d6fc9a37cb44dca7
+- task_sha: ce0fd2e1f7b2f56c4b6cfffd0dbdfa625e7f99ae
+- conflict_files: next.config.ts, package-lock.json
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-09-25 10:10:55
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20260901-181909-c43d-avtoplan
+- merge_commit_sha: -
+- reason: Конфликты next.config.ts, package-lock.json подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #52 — 2026-09-25 10:13:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: dabfa69410946ad2
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### TASK_CONFLICT_QA_REPAIR — 2026-09-25 10:31:48
+- parent_sha: 8ce6f66dd116eceb4e9c331cba5be3f1bf25e30f
+- repaired_sha: 5c6b3b78a015fead1c6beabf72a20e3b5accfecc
+- tree_sha: b1a51f93e0bd414795fa20487cb242d6f5bae8b1
+- artifact_sha256: 0233b15c8ac317eba7490977585491cbc785044b7b9768a0ca88790a9d11f354
+- main_sha: bffe8450fae3d856ef3ceb57d6fc9a37cb44dca7
+
+### QA_ATTEMPT #53 — 2026-09-25 10:33:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-09-25 10:33:35
+- original_task_sha: ce0fd2e1f7b2f56c4b6cfffd0dbdfa625e7f99ae
+- resolved_task_sha: 5c6b3b78a015fead1c6beabf72a20e3b5accfecc
+- merged_main_sha: bffe8450fae3d856ef3ceb57d6fc9a37cb44dca7
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-09-25 10:33:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260901-181909-c43d-avtoplan
+- merge_commit_sha: c3b52f8267fed2a911b6e8a68468d69994e6cc53
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-25 10:35:12
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
 
 <!-- /TASK:20260901-181909-c43d -->
 
@@ -40502,6 +40639,15 @@
 - status: SUCCESS
 - source_branch: codex/20260924-173154-c32c-doverie-codex-k-novym-worktree
 - merge_commit_sha: 8cfe4bccb544f2c3dda6c33b167716bf2a885006
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-09-24 18:36:44
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: bffe8450fae3d856ef3ceb57d6fc9a37cb44dca7
+- autocommit_applied: true
+- autocommit_sha: bffe8450fae3d856ef3ceb57d6fc9a37cb44dca7
 - reason: -
 - resume_command: -
 

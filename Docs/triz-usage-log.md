@@ -2,6 +2,56 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-09-08 10:28:14 — TRIZ_TRIGGER
+- Task ID: 20260901-181909-c43d
+- Branch: codex/20260901-181909-c43d-avtoplan
+- Title: Исправление period replan с сохранением истории импорта
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправление","period","replan","сохранением","истории","импорта","evalspecs","featurehandoffstandard","interfaceskillsrouting","templates","ganttbbfeaturepmhandofftemplate","uidesigncode","agents","projecttimezone","resourcecapacity","taskloadmodel","periodplans","routes","crossworkload","periodreplans","scenarios","state","contracts","crossworkloadplannedloadtest","dbmigrationstest","dbtaskloadcanonicalizationtest","periodplanstest","periodreplanstest","planningoptimizationrunstest","resourcecapacitytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"исправление"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"}]}}
+
+## 2026-09-09T09:03:53.925Z — TRIZ_TRIGGER
+- Task ID: 20260901-181909-c43d
+- Branch: codex/20260901-181909-c43d-avtoplan
+- Title: Исправление period replan с сохранением истории импорта
+- Status: required
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Constraint provenance: separate movable planning anchors from strict external obligations; exact legacy cohort with revision and rollback checks.
+- Details: {"plan":"plans/2026-09-08-1413-planning-data-reconciliation.md","principles":"separation by condition; separation in time; preliminary action"}
+
+## 2026-09-09T09:03:53.925Z — TRIZ_APPLIED
+- Task ID: 20260901-181909-c43d
+- Branch: codex/20260901-181909-c43d-avtoplan
+- Title: Исправление period replan с сохранением истории импорта
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Constraint provenance: separate movable planning anchors from strict external obligations; exact legacy cohort with revision and rollback checks.
+- Details: {"plan":"plans/2026-09-08-1413-planning-data-reconciliation.md","principles":"separation by condition; separation in time; preliminary action"}
+
+## 2026-09-01 18:32:44 — TRIZ_TRIGGER
+- Task ID: 20260901-181909-c43d
+- Branch: codex/20260901-181909-c43d-avtoplan
+- Title: Исправление period replan с сохранением истории импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["исправление","period","replan","сохранением","истории","импорта","routes","periodreplans","scenarios","contracts","periodreplanstest","planningoptimizationrunstest","components","periodplanningpaneltest","periodplanningpanel","periodplanningpreviewdialogtest","periodplanningpreviewdialog","planningoptimizationworkspacetest","planningoptimizationworkspace","pagessotpresentationtest","apihttpmethodfallbacktest","planningoptimizationperformancetest","periodplanning","calculateperiodplanpreviewtest","calculateperiodplanpreview","calculateperiodplanscenarioschedule","causalanalysis","types","planningoptimization","frontier"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"исправление"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"period"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-09-21T09:17:04.649Z — Повторный запуск расчёта
+- TRIZ: разделение идентичности входов и попытки; сохранённая попытка продолжает прежний runId.
+- Причина: historical_recurrence, предыдущий фикс 2026-08-31 покрывал только изменённое пространство кандидатов.
+- Проверки: регрессия до фикса 2 FAIL, после 36 PASS; 10 server contracts; qa:agent 2183 PASS; browser 40+2 PASS.
+- Evidence: tmp/checkpoint-restart-20260921/triage.md
+
+## 2026-09-21T10:38:26.933Z — TRIZ_APPLIED planning-search-progress-20260921
+- Противоречие: компактный прогресс смешивал варианты и WIP, скрывая остаток поиска.
+- Принципы: разделение по структуре, предварительное действие; используется существующий список specs.
+- Решение: Разделены полный план поиска, завершённые проверки, допустимые результаты и полностью завершённые группы WIP; контрольные варианты и продолжения не позволяют преждевременные 100%.
+- Альтернативы: dedup WIP недостаточен; отдельный backend-счётчик дублирует состояние.
+- Проверки: красная регрессия до исправления; общий helper, UI и реальный изолированный browser oracle после.
+- Evidence: tmp/plan-progress-20260921/implementation-triage.md и implementation-task-qa.log.
+
 ## 2026-09-24 18:35:11 — TRIZ_TRIGGER
 - Task ID: 20260924-173154-c32c
 - Branch: codex/20260924-173154-c32c-doverie-codex-k-novym-worktree
