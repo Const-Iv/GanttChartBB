@@ -40,6 +40,47 @@ const place = (source: ProjectSnapshot, planningRequest = request, wip = 1) => {
 };
 
 describe("whole-project constrained period placement", () => {
+  it.each(["MSO", "SNET", "SNLT"] as const)("places the remainder of an actually started task under %s without changing history", constraintType => {
+    let source = snapshot([task("started", { status: "in-progress", work: 8, remainingHours: 4,
+      actualStart: parseProjectDateKey("2026-08-03"), constraintType,
+      constraintDate: parseProjectDateKey("2026-08-03"),
+      constraintMetadata: { version: 1, kind: "external", origin: "owner", reason: "Start commitment" } })]);
+    source.assignments[0].actualHours = 4;
+    source.assignments[0].actualDaily = { "2026-08-03": 4 };
+    const initial = structuredClone(source);
+    for (const day of ["2026-09-07", "2026-09-14"]) {
+      const req = { ...request, freezeBoundary: day, range: { ...request.range, startDate: day } };
+      const slice = adaptProjectSliceToScenarioInput({ snapshot: source, request: req });
+      const placed = placePeriodQueue({ snapshot: source, slice, lines: slice.lines, activeBlockLimitPerResource: 1 });
+      expect(placed.unfixableErrors).toEqual([]);
+      expect(placed.schedule.slots[0].startDate).toBe(day);
+      const applied = applyPeriodPlanScheduleToSnapshot({ snapshot: source, slice, schedule: placed.schedule,
+        freezeBoundary: day, activeBlockLimitPerResource: 1 });
+      if (!applied.ok) throw new Error(applied.reason);
+      expect(validatePeriodPlan({ source, candidate: applied.snapshot, request: req, activeBlockLimitPerResource: 1 }).valid).toBe(true);
+      for (const key of ["actualStart", "constraintType", "constraintDate", "constraintMetadata", "remainingHours"] as const) {
+        expect(applied.snapshot.tasksData[0][key]).toEqual(initial.tasksData[0][key]);
+      }
+      expect(applied.snapshot.assignments).toEqual(initial.assignments);
+      source = applied.snapshot;
+    }
+  });
+
+  it("does not release a strict old start from status alone", () => {
+    const source = snapshot([task("unknown-start", { status: "in-progress", remainingHours: 4,
+      constraintType: "MSO", constraintDate: parseProjectDateKey("2026-08-03") })]);
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: source, request });
+    expect(placePeriodQueue({ snapshot: source, slice, lines: slice.lines, activeBlockLimitPerResource: 1 }).unfixableErrors.length).toBeGreaterThan(0);
+  });
+
+  it.each(["MFO", "FNLT"] as const)("keeps the %s finish bound strict for started work", constraintType => {
+    const source = snapshot([task("started", { status: "in-progress", remainingHours: 4,
+      actualStart: parseProjectDateKey("2026-08-03"), constraintType,
+      constraintDate: parseProjectDateKey("2026-08-04") })]);
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: source, request });
+    expect(placePeriodQueue({ snapshot: source, slice, lines: slice.lines, activeBlockLimitPerResource: 1 }).unfixableErrors.length).toBeGreaterThan(0);
+  });
+
   it("moves a classified old anchor twice while preserving history, actuals and financial inputs", () => {
     let source = snapshot([task("old", { startDate: parseProjectDateKey("2026-08-03"),
       constraintType: "MSO", constraintDate: parseProjectDateKey("2026-08-03"),

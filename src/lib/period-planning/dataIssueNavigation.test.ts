@@ -10,6 +10,22 @@ const snapshot = {
 } as unknown as ProjectSnapshot;
 
 describe("planning data addresses", () => {
+  it("routes only confirmed completed history to explanation and keeps remaining editable targets", () => {
+    const current = { ...snapshot, tasksData: snapshot.tasksData.map(task => ({ ...task, status: task.id === "two" ? "done" : "in-progress" })) } as ProjectSnapshot;
+    const rows = buildPlanningDataRows([
+      { code: "historical_work_profile", taskId: "two", severity: "warning" },
+      { code: "historical_work_profile", taskId: "one", severity: "warning" },
+      { code: "future-code", taskId: "two", severity: "warning" },
+      { code: "historical_work_profile", taskId: "deleted", severity: "warning" },
+      { code: "missing_remaining_estimate", taskId: "one" },
+      { code: "historical_work_profile", taskId: "two" },
+      { code: "work_issue", workIssueCode: "historical_work_profile", taskId: "two", severity: "warning" },
+    ], current);
+    expect(rows.map(row => row.historical)).toEqual([true, false, false, false, false, false, true]);
+    expect(rows[0].target).toEqual({ kind: "task", id: "two", field: "history" });
+    expect(rows[4].target).toEqual({ kind: "task", id: "one", field: "remaining" });
+    expect(buildPlanningDataRows([], current)).toEqual([]);
+  });
   it("keeps same-name tasks, warning severity, dates and unknown reasons distinct", () => {
     const rows = buildPlanningDataRows([
       { code: "missing_remaining_estimate", taskId: "one" },

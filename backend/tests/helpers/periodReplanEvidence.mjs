@@ -150,7 +150,7 @@ export const attachPeriodReplanEvidenceFixture = (payload, source, projectId, pr
     checkpoint: { ...header, ...priorReceipt.checkpoint, evaluations: [evaluation], periodExplanations: cache, searchPolicy },
     periodExplanations: cache, searchQuality: { version: "period-search-quality-v1", status: "best_in_checked_space",
       globalOptimumProven: false, infeasibilityProven: false, inputFingerprint, candidateSpaceFingerprint,
-      algorithmVersions: ["period-queues-v1", "period-placement-v4", PERIOD_VALIDATOR_VERSION, "period-minimax-v1", FORECAST_MODEL_VERSION],
+      algorithmVersions: ["period-queues-v1", "period-placement-v5", PERIOD_VALIDATOR_VERSION, "period-minimax-v1", FORECAST_MODEL_VERSION],
       objectiveVersion: "period-minimax-v1", budget: searchPolicy, seed: 0,
       costMetric: "forecastAtCompletion", plannedCandidateCount: 1, checkedCandidateCount: 1, complete: true, stopReason: "checked_space_exhausted",
       checked: [{ candidateId, semanticStateHash, valid: evaluation.valid, complete: true, queueId: "current", activeBlockLimitPerResource: wip, strategy: "whole-project" }],

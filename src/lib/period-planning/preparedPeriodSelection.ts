@@ -12,7 +12,7 @@ export type PreparedPeriodCandidates = Record<string, PeriodPlanningPreview>;
 // Prepare presentation data once, off the click path. The shared receipt keeps
 // the measured profiles; no snapshot or full proof is duplicated per candidate.
 export const preparePeriodCandidateViews = ({ preview, snapshot, request }: {
-  preview: Pick<PeriodPlanningPreview, "optimizationReceipt" | "calculationMode" | "calculationLineCount" | "calculationIterationCount">;
+  preview: Pick<PeriodPlanningPreview, "optimizationReceipt" | "calculationMode" | "calculationLineCount" | "calculationIterationCount" | "dataIssues">;
   snapshot: ProjectSnapshot; request: PeriodPlanningRequest;
 }): PreparedPeriodCandidates => {
   const receipt = preview.optimizationReceipt;
@@ -72,6 +72,8 @@ export const preparePeriodCandidateViews = ({ preview, snapshot, request }: {
         remainingForecastCost: outcome?.remainingForecastCost ?? null, costBasis: "forecastAtCompletion" as const };
     });
     output[evaluation.candidateId] = { ...preview, application: null,
+      dataIssues: [...(preview.dataIssues ?? []).filter(issue => issue.code !== "historical_start_dependency_violation"),
+        ...(evaluation.result.validation?.warnings ?? []).filter(issue => issue.code === "historical_start_dependency_violation")],
       previewHash: buildPeriodPlanningPreviewHash(request, evaluation.result.schedule), oldDeadline, newDeadline,
       deadlineExplanation, projectCostComparison: projectBudgetSummary, budgetDiagnostics, taskChanges,
       decisionReview: buildDecisionReview({ deadlineExplanation, budgetDiagnostics, projectBudgetSummary, taskChanges, calculationMode: preview.calculationMode }),

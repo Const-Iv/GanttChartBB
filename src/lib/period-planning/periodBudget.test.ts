@@ -39,6 +39,46 @@ const snapshot = (recordFixedActuals = false): ProjectSnapshot => {
 };
 
 describe("period budget uses the complete dated plan", () => {
+  it("still requires dates for a tiny genuine actual without source evidence", () => {
+    const source = snapshot();
+    source.assignments[0].actualHours = 1e-8;
+    const model = calculatePeriodCosts({ snapshot: source,
+      startDate: request.range.startDate, endDate: request.range.endDate });
+    expect(model.actual).toBeNull();
+    expect(model.issues).toContainEqual(expect.objectContaining({ code: "undated_actual_hours", hours: 1e-8 }));
+  });
+
+  it("recognizes independently rounded imported totals only with matching source seconds", () => {
+    const source = snapshot();
+    const assignment = source.assignments[0];
+    assignment.actualHours = 3.61416667;
+    assignment.actualDaily = { "2026-09-02": 3.58583333, "2026-09-03": 0.02833333 };
+    const provenance = { source: "time-doctor" as const, sourceFileName: "fixture.csv",
+      sourceHash: "fixture", batchId: "fixture", importedAt: "2026-09-04T12:00:00Z", operation: "replace" as const };
+    assignment.actualProvenance = {
+      "2026-09-02": [{ ...provenance, sourceRowId: "first", seconds: 12909 }],
+      "2026-09-03": [{ ...provenance, sourceRowId: "second", seconds: 102 }],
+    };
+    const before = structuredClone(source);
+    const calculate = () => calculatePeriodCosts({ snapshot: source,
+      startDate: request.range.startDate, endDate: request.range.endDate });
+    expect(calculate().issues).not.toContainEqual(expect.objectContaining({ code: "undated_actual_hours" }));
+    expect(calculate().actual?.hours).toBeCloseTo(3.61416666, 12);
+    expect(source).toEqual(before);
+    const serverCosts = createRequire(import.meta.url)("../../../backend/src/lib/periodCosts").calculatePeriodCosts;
+    const serialized = serverCosts({ snapshot: serializeSnapshot(source),
+      startDate: request.range.startDate, endDate: request.range.endDate });
+    expect(serialized).toEqual(calculate());
+    assignment.actualProvenance = undefined;
+    expect(calculate().issues).toContainEqual(expect.objectContaining({ code: "undated_actual_hours" }));
+    assignment.actualProvenance = before.assignments[0].actualProvenance;
+    assignment.actualHours = 3.61416668;
+    expect(calculate().issues).toContainEqual(expect.objectContaining({ code: "undated_actual_hours" }));
+    assignment.actualHours = 3.61416667;
+    assignment.actualProvenance!["2026-09-03"][0].seconds = 101;
+    expect(calculate().issues).toContainEqual(expect.objectContaining({ code: "undated_actual_hours" }));
+  });
+
   it("reserves administrative costs under the approved availability before declaring a fixed deficit", () => {
     const source = snapshot();
     source.tasksData = [task("future", 8)];

@@ -1,8 +1,29 @@
 "use strict";
 
+const { normalizeProjectDate, formatProjectDateKey } = require("./projectTimeZone");
+const dateKey = value => {
+  const date = value && normalizeProjectDate(value);
+  return date ? formatProjectDateKey(date) : null;
+};
+const actualStartDate = task => dateKey(task.actualStart);
+const isStartConstraint = type => ["SNET", "SNLT", "MSO"].includes(type);
+
 // Missing provenance stays strict. Legacy release is an explicit, scoped operation.
 const isPlanningAnchor = task => task.constraintMetadata?.kind === "planning";
-const periodConstraintType = task => isPlanningAnchor(task) ? "ASAP" : task.constraintType || "ASAP";
+const periodConstraintType = task => isPlanningAnchor(task)
+  || isStartConstraint(task.constraintType) && actualStartDate(task) && dateKey(task.constraintDate)
+  ? "ASAP" : task.constraintType || "ASAP";
+const historicalStartConstraintIssue = task => {
+  if (isPlanningAnchor(task) || !isStartConstraint(task.constraintType)) return null;
+  const actual = actualStartDate(task);
+  const expectedDate = dateKey(task.constraintDate);
+  if (!actual || !expectedDate) return null;
+  const broken = task.constraintType === "MSO" ? actual !== expectedDate
+    : task.constraintType === "SNET" ? actual < expectedDate : actual > expectedDate;
+  return broken ? { code: "historical_start_constraint_violation", taskId: task.id,
+    severity: "warning", affects: ["historical_start"], date: actual,
+    expectedDate, constraintType: task.constraintType } : null;
+};
 const planningAnchor = (task, date, origin) => {
   if (task.constraintMetadata?.kind === "external"
     || (!isPlanningAnchor(task) && !["ASAP", "ALAP"].includes(task.constraintType || "ASAP"))) return {
@@ -27,4 +48,5 @@ const assertConstraintMetadata = task => {
   }
 };
 
-module.exports = { isPlanningAnchor, periodConstraintType, planningAnchor, assertConstraintMetadata };
+module.exports = { isPlanningAnchor, periodConstraintType, planningAnchor, assertConstraintMetadata,
+  actualStartDate, historicalStartConstraintIssue };

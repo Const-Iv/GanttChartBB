@@ -66,6 +66,9 @@ Docs/*
 !Docs/ssot-owner-review.md
 !Docs/ssot-post-implementation-decisions.md
 !Docs/ssot-metric-coverage-matrix.md
+!Docs/examples/
+Docs/examples/*
+!Docs/examples/period-planning-demo/
 !Docs/assets/
 Docs/assets/*
 !Docs/assets/ssot/

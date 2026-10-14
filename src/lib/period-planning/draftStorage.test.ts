@@ -242,7 +242,7 @@ describe("period planning draft storage", () => {
 
   it("preserves issue list position and rejects malformed optional list state without losing the draft", () => {
     const draft = createDraft();
-    draft.ui.dataList = { search: "Остаток", limit: 60, collapsed: ["task:one"], scrollTop: 120 };
+    draft.ui.dataList = { search: "Остаток", limit: 60, collapsed: ["task:one"], scrollTop: 120, historyExpanded: true };
     expect(normalizePeriodPlanningDraft(JSON.parse(JSON.stringify(draft)), draft.projectId)?.ui.dataList).toEqual(draft.ui.dataList);
     const invalid = { ...draft, ui: { ...draft.ui, dataList: { ...draft.ui.dataList, limit: -1 } } };
     const restored = normalizePeriodPlanningDraft(invalid, draft.projectId);

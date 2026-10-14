@@ -16,6 +16,8 @@ export interface PeriodWorkIssue {
   severity?: "warning";
   affects?: string[];
   field?: string;
+  expectedDate?: string;
+  constraintType?: string;
 }
 
 export interface PeriodWorkEntry {

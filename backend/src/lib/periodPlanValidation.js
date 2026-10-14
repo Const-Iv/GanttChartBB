@@ -9,8 +9,8 @@ const { createPlannedAssignmentAllocator } = require("./plannedAssignmentAllocat
 const { formatProjectDateKey, normalizeProjectDate, isProjectDateKey, addProjectCalendarDays } = require("./projectTimeZone");
 const { getReportingDayOfWeek } = require("./reportingCalendar");
 
-const { periodConstraintType } = require("./taskConstraintPolicy");
-const PERIOD_VALIDATOR_VERSION = "period-validator-v7";
+const { periodConstraintType, actualStartDate } = require("./taskConstraintPolicy");
+const PERIOD_VALIDATOR_VERSION = "period-validator-v8";
 const dateKey = (value) => {
   if (value == null || value === "") return null;
   const date = normalizeProjectDate(value);
@@ -62,6 +62,7 @@ const validatePeriodSchedule = ({ source, candidate, request, getCapacity, getHo
     if (required && (!Number.isFinite(expense.amount) || expense.amount < 0 || !date)) fail("unknown_service_cost", null, { serviceId: expense.id });
   }
   const reconciliation = reconcilePeriodWork({ source, candidate, request, baseline, ...calendar });
+  const warnings = reconciliation.ledger.issues.filter(issue => issue.code === "historical_start_constraint_violation");
   violations.push(...reconciliation.violations);
   const workByTask = new Map(reconciliation.ledger.entries.map(entry => [entry.taskId, entry]));
   const beforeById = new Map(source.tasksData.map((task) => [task.id, task]));
@@ -100,10 +101,14 @@ const validatePeriodSchedule = ({ source, candidate, request, getCapacity, getHo
       const predecessorBounds = bounds.get(predecessor.id);
       const reference = dependency.type[0] === "F"
         ? predecessor.status === "done" && predecessor.actualFinish ? dateKey(predecessor.actualFinish) : predecessorBounds.end
-        : predecessor.actualStart ? dateKey(predecessor.actualStart) : predecessorBounds.start;
+        : actualStartDate(predecessor) ?? predecessorBounds.start;
       const required = shiftLag(reference, lag);
-      const actual = dependency.type[1] === "S" ? taskBounds.start : taskBounds.end;
-      if (!required || actual < required) fail("dependency_violation", task.id,
+      const started = dependency.type[1] === "S" && actualStartDate(beforeById.get(task.id) || task);
+      const actual = dependency.type[1] === "S" ? started || taskBounds.start : taskBounds.end;
+      if (required && actual < required && started) warnings.push({ code: "historical_start_dependency_violation",
+        taskId: task.id, severity: "warning", date: actual, expectedDate: required,
+        predecessorId: predecessor.id, dependencyType: dependency.type });
+      else if (!required || actual < required) fail("dependency_violation", task.id,
         { predecessorId: predecessor.id, dependencyType: dependency.type, lag, expected: required, actual });
     }
     if (task.isParent) continue;
@@ -207,7 +212,7 @@ const validatePeriodSchedule = ({ source, candidate, request, getCapacity, getHo
     else if (Math.round(row.totalCost * 100) > Math.round(limit.budget * 100)) fail("budget_exceeded", null,
       { budgetId: limit.id, budgetLabel: limit.label, expected: limit.budget, actual: row.totalCost });
   }
-  return { version: PERIOD_VALIDATOR_VERSION, valid: violations.length === 0, violations };
+  return { version: PERIOD_VALIDATOR_VERSION, valid: violations.length === 0, violations, warnings };
 };
 
 module.exports = { PERIOD_VALIDATOR_VERSION, validatePeriodSchedule };

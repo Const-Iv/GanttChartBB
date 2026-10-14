@@ -1,0 +1,93 @@
+{
+  "projectId": "project-1785321373650-1145a",
+  "projectName": "MBA RUS",
+  "revision": 10,
+  "capturedAt": "2026-10-07T11:54:04.804Z",
+  "snapshotDigest": "84c4874bd129d0411747e440c69d6981dc48bc32488b237b954693f83e17f0a5",
+  "range": "07.10.2026–13.10.2026",
+  "warningCount": 1545,
+  "blockers": [
+    {
+      "id": "task-1780323071861-17",
+      "name": "5.1.11 Доработка монтаж",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.6,
+      "actual": 0.60833333
+    },
+    {
+      "id": "task-1785173712088-17",
+      "name": "5.2.5. Доработка монтаж",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.6,
+      "actual": 1.9827777800000002
+    },
+    {
+      "id": "task-td-1778512065732-l2zmq",
+      "name": "Админ MBA",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 2.4,
+      "actual": 228.68694447000001
+    },
+    {
+      "id": "passport-m7-7-2-row-24-7-2-3-video-task-18",
+      "name": "7.2.3 Доработка монтаж",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.6,
+      "actual": 1.67666667
+    },
+    {
+      "id": "task-td-1779183276119-idspa",
+      "name": "Админ",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.1,
+      "actual": 20.32888888
+    },
+    {
+      "id": "passport-m7-7-2-row-26-7-2-5-video-task-18",
+      "name": "7.2.5 Доработка монтаж",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.6,
+      "actual": 3.395
+    },
+    {
+      "id": "task-scenario-1778243843150-427-4",
+      "name": "5.1.8 Доработка монтаж",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.6,
+      "actual": 0.79388889
+    },
+    {
+      "id": "task-scenario-1778243843150-427-5",
+      "name": "5.1.6 Доработка монтаж",
+      "status": "in-progress",
+      "code": "missing_remaining_estimate",
+      "plan": 0.6,
+      "actual": 0.94388889
+    }
+  ],
+  "historyGroups": {
+    "dates": 1007,
+    "dates+hours": 189,
+    "hours": 349
+  },
+  "historySample": {
+    "id": "course-sync-unified-20260717-4-4-6-1",
+    "name": "4.4.6 Актуализация скриптов",
+    "plan": 3,
+    "status": "done"
+  },
+  "validation": {
+    "afterQuestions": 8,
+    "afterWarnings": 0,
+    "protectedFieldsUnchanged": true,
+    "idempotent": true,
+    "allHistoricalTasksDone": true
+  }
+}

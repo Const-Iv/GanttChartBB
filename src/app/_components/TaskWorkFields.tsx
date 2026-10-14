@@ -14,6 +14,9 @@ export function TaskWorkFields({ task, norm, actualHours, unallocatedActualHours
   const completed = task.status === "done";
   const stored = estimate.hours ?? estimate.storedHours;
   return <section data-planning-field="work" tabIndex={-1} aria-label="План, факт и остаток задачи" className="space-y-2 text-xs">
+    {completed && <div data-planning-field="history" tabIndex={-1} aria-label="История завершённой задачи" className="rounded border border-brand-gray bg-surface-muted p-2 leading-5">
+      Задача завершена. Остаток равен нулю. Записанные даты и факт сохранены. Менять план ради расчёта не требуется.
+    </div>}
     <label className="block space-y-1">
       <span>Источник плана</span>
       <select className={fieldClass} data-planning-field="source" aria-label="Источник плана" disabled={completed}
