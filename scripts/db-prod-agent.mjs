@@ -9,6 +9,7 @@ import { createProductionReleaseAdapter } from "./release-production-adapter.mjs
 import { redactSensitiveText } from "./release-bundle.mjs";
 import { appendTaskHistoryEvent } from "./worktree-history.mjs";
 import { toIsoDateTime } from "./worktree-task-utils.mjs";
+import { buildRemoteShellCommand } from "./remote-shell.mjs";
 
 const COMMANDS = new Set(["status", "backup", "migrate", "restore", "space", "compact"]);
 const PROD_DB_TASK_ID = "prod-db-maintenance";
@@ -155,7 +156,7 @@ const buildCompactionPaths = (label, date = new Date()) => {
 };
 
 const createRuntime = ({ args, repoRoot, config }) => {
-  const runLocal = ({ command, commandArgs, executeInDryRun = false }) => {
+  const runLocal = ({ command, commandArgs, input = undefined, executeInDryRun = false }) => {
     const shouldSkip = args.dryRun && !executeInDryRun;
     console.log(`[db-prod-agent] ${shouldSkip ? "[DRY-RUN] " : ""}${formatCommand(command, commandArgs)}`);
     if (shouldSkip) {
@@ -169,7 +170,8 @@ const createRuntime = ({ args, repoRoot, config }) => {
     const result = spawnSync(command, commandArgs, {
       cwd: repoRoot,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+      input,
       env: process.env,
     });
     if (result.error) {
@@ -189,8 +191,7 @@ const createRuntime = ({ args, repoRoot, config }) => {
 
   const runRemote = ({ remoteCommand, executeInDryRun = false }) => {
     return runLocal({
-      command: "ssh",
-      commandArgs: ["-i", config.sshKey, `${config.sshUser}@${config.sshHost}`, remoteCommand],
+      ...buildRemoteShellCommand({ ...config, remoteCommand }),
       executeInDryRun,
     });
   };
@@ -813,6 +814,7 @@ export {
   buildBackupFilePath,
   buildCompactionPaths,
   buildRemoteDbCliCommand,
+  createRuntime,
   parseArgs,
   resolveBackendImageRef,
   resolveMaintenanceImageRef,

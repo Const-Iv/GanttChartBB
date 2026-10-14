@@ -1,4 +1,4 @@
 interface:
   display_name: "Skill Deploy — GanttBB Local"
-  short_description: "Локальная сборка и безопасный production-деплой"
-  default_prompt: "Используй $gantt-local-deploy, чтобы без дополнительных подтверждений собрать и полностью развернуть GanttBB локально без GitHub Actions/Artifacts. Остановись только перед pending migration либо при ошибке или material drift."
+  short_description: "Деплой GanttBB: всегда локальная сборка"
+  default_prompt: "Используй $gantt-local-deploy для любого запроса на деплой GanttBB: всегда собирай локально и полностью разверни backend/frontend без GitHub Actions/Artifacts и дополнительных подтверждений способа сборки. Остановись перед pending migration либо при ошибке или material drift."
