@@ -1,17 +1,17 @@
 ---
 name: gantt-local-deploy
-description: "Локально собрать exact-SHA backend GanttBB и безопасно развернуть backend/frontend в production без GitHub Actions, GitHub Artifacts и registry pull. Явный вызов skill или однозначная просьба о локальном деплое разрешает полный автоматический rollout текущего clean synchronized main; остановка для решения владельца нужна только перед pending migration либо при ошибке или material drift. Не использовать для обычного CI-деплоя или air-gapped rollout без origin/main."
+description: "Способ деплоя GanttBB по умолчанию для запросов «сделай деплой», «выложи на сервер», «обнови сервер» и «релиз»: всегда локально собрать exact-SHA backend и развернуть backend/frontend без GitHub Actions, GitHub Artifacts и registry pull. Выполнить полный rollout clean synchronized main; остановиться перед pending migration либо при ошибке или material drift. Не использовать для air-gapped rollout без origin/main."
 ---
 
 # Локальный deploy GanttBB
 
-Этот skill заменяет только GitHub Actions/Artifacts в backend artifact flow. Он локально собирает и напрямую передаёт точный образ, но сохраняет канонический Git-контракт: локальный и серверный `main` сверяются с `origin/main`. Если владелец требует вообще ни одного обращения к GitHub, включая Git remote, остановись: текущий production conveyor не является air-gapped.
+Это способ деплоя GanttBB по умолчанию. Любой запрос на деплой, включая «сделай деплой» без слова «локально», запускает локальную сборку; не проверяй доступность GitHub Actions/Artifacts и не запрашивай отдельное разрешение на этот способ. Skill напрямую передаёт точный образ, но сохраняет канонический Git-контракт: локальный и серверный `main` сверяются с `origin/main`. Если владелец требует вообще ни одного обращения к GitHub, включая Git remote, остановись: текущий production conveyor не является air-gapped.
 
 Перед работой прочитай `AGENTS.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/eval-specs/gantt-local-deploy-skill.md` и `DEPLOY.md`. При ошибке или возобновлении дополнительно прочитай [references/failure-playbook.md](references/failure-playbook.md).
 
 ## Ворота полномочий
 
-- Явный вызов `$gantt-local-deploy` или однозначная просьба «сделай локальный деплой» является разовым разрешением на весь штатный flow текущего запуска: local build -> verify -> sealed prepare -> rollout -> authoritative read-back.
+- Явный вызов `$gantt-local-deploy` или запрос на деплой GanttBB («сделай деплой», «выложи на сервер», «обнови сервер», «релиз», включая локальный деплой) является разовым разрешением на весь штатный flow текущего запуска: local build -> verify -> sealed prepare -> rollout -> authoritative read-back. Простое упоминание деплоя или вопрос о нём не разрешает rollout. «Проверь релиз», «подготовь релиз, не выкатывай» и слово «релиз» вне команды обновить production не разрешают активацию.
 - Не проси владельца копировать или повторно присылать `deploy-local:<full-sha>:<archive-sha256>`. Это не отдельное owner confirmation, а техническая привязка к exact SHA/digest: возьми token только из свежего manifest и передавай его helper/deploy-agent автоматически.
 - Новый SHA, пересобранный архив, изменившийся digest, dirty/divergent `main` или material runtime drift останавливает flow как ошибка. Не создавай новое разрешение за владельца и не продолжай со старым token.
 - Останавливайся для ответа владельца только перед pending production migration либо при ошибке/drift, для которых нужен выбор или новое действие. Штатные промежуточные статусы не должны требовать ответа.

@@ -15,7 +15,7 @@
 - Любые изменения process/git/QA правил сначала вносить в Codex-primary файлы.
 - Не добавлять в этот файл уникальные обязательные правила, которых нет в Codex-primary источниках.
 - Для новой фичи или изменения пользовательского поведения один feature-level product approval обязателен во всех режимах; tracked plan file обязателен в Plan mode и опционален в Default. После product approval агент сам готовит технические спеки, task-планы и проверки без второго technical approval.
-- В режиме `Default` поддерживается чат-конвейер: `Создай новый worktree "<title>"`, `Заверши задачу`, а также семантические deploy-запросы (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
+- В режиме `Default` поддерживается чат-конвейер: `Создай новый worktree "<title>"`, `Заверши задачу`, а также семантические deploy-запросы (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `$gantt-local-deploy`: всегда локальная сборка без GitHub Actions/Artifacts, затем `npm run deploy:agent` с проверенным архивом. Канонические правила — в AGENTS.md и .memory-bank/code-rules.md.
 - Deploy-конвейер обязан идти строго по шагам `1 -> 2`, автоматически переходить дальше только при успехе шага и останавливаться на первой ошибке с `FAILED_STEP` + командой возобновления.
 - Локальная инструкция `Docs/Инструкция по деплою проекта _Gantt-bb_.md` не должна коммититься/пушиться (файл остается ignored, без `git add -f`).
 - `task:start` хранит staged handoff truth: workspace/composer/thread/turn — разные состояния; `$worktree-create` использует `--open-only`, а отправленный turn требует exact persisted `cwd + first_user_message` read-back.

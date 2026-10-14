@@ -2,6 +2,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import { withWorkspaceMutation } from "./workspace-cycles.mjs";
 import { assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
 import path from "node:path";
@@ -75,13 +76,23 @@ const runGit = (repoRoot, args, options = {}) => {
 };
 
 const readFileAtRef = (repoRoot, ref, filePath) => {
-  const result = runGit(repoRoot, ["show", `${ref}:${filePath}`], {
-    allowFailure: true,
-  });
-  if (result.status !== 0) {
-    return null;
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-operational-doc-read-"));
+  const outputPath = path.join(tempDir, "content");
+  let outputFd;
+  try {
+    outputFd = fs.openSync(outputPath, "wx");
+    const result = runGit(repoRoot, ["show", `${ref}:${filePath}`], {
+      allowFailure: true,
+      stdio: ["ignore", outputFd, "pipe"],
+    });
+    return result.status === 0 ? fs.readFileSync(outputPath, "utf8") : null;
+  } finally {
+    try {
+      if (outputFd !== undefined) fs.closeSync(outputFd);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   }
-  return result.stdout;
 };
 
 const splitTopLevelSections = (content) => {
