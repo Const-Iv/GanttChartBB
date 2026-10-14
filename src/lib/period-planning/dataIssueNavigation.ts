@@ -3,7 +3,7 @@ import { describeWorkIssue, indexWorkDiagnostics, type WorkDiagnosticIssue } fro
 import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import { formatWorkHours } from "@/lib/workHoursFormat";
 
-export type PlanningDataListState = { search: string; limit: number; collapsed: string[]; scrollTop: number };
+export type PlanningDataListState = { search: string; limit: number; collapsed: string[]; scrollTop: number; historyExpanded?: boolean };
 
 export function resolvePlanningRateEntry(entries: ProjectSnapshot["resourceRates"], resourceId: string, date: string) {
   return entries.filter(entry => entry.resourceId === resourceId && formatProjectDateKey(entry.effectiveDate) <= date)
@@ -11,7 +11,7 @@ export function resolvePlanningRateEntry(entries: ProjectSnapshot["resourceRates
 }
 
 export type PlanningDataTarget =
-  | { kind: "task"; id: string; field: "source" | "plan" | "remaining" | "remainingUnits" | "work" | "segments" | "actual" }
+  | { kind: "task"; id: string; field: "source" | "plan" | "remaining" | "remainingUnits" | "work" | "segments" | "actual" | "history" }
   | { kind: "norm"; id: string }
   | { kind: "rate"; id: string; date: string }
   | { kind: "service"; id: string };
@@ -41,6 +41,7 @@ export function buildPlanningDataRows(issues: WorkDiagnosticIssue[], snapshot: P
   return issues.map((issue, position) => {
     const code = issue.workIssueCode ?? issue.code;
     const task = issue.taskId ? index.tasks.get(issue.taskId) : undefined;
+    const historical = issue.severity === "warning" && code === "historical_work_profile" && task?.status === "done";
     const resource = issue.resourceId ? index.resources.get(issue.resourceId) : undefined;
     const service = issue.serviceId ? index.services.get(issue.serviceId) : undefined;
     const path: string[] = [];
@@ -55,7 +56,9 @@ export function buildPlanningDataRows(issues: WorkDiagnosticIssue[], snapshot: P
     }
     if (task) path.unshift(groups.get(task.groupId) ?? task.groupId);
     let target: PlanningDataTarget | null = null;
-    let parameter = taskFields[code]?.label ?? issue.field ?? code;
+    const historicalStartLabel = code === "historical_start_constraint_violation" ? "Ограничение фактического старта"
+      : code === "historical_start_dependency_violation" ? "Зависимость фактического старта" : null;
+    let parameter = taskFields[code]?.label ?? historicalStartLabel ?? issue.field ?? code;
     if (["unknown_rate", "unknown_cost", "unknown_remaining_rate"].includes(code) && resource && issue.date) {
       target = { kind: "rate", id: resource.id, date: issue.date };
       parameter = "Ставка на дату";
@@ -63,7 +66,7 @@ export function buildPlanningDataRows(issues: WorkDiagnosticIssue[], snapshot: P
       target = { kind: "service", id: issue.serviceId };
       parameter = "Расход сервиса";
     } else if (task && taskFields[code]) {
-      target = { kind: "task", id: task.id, field: taskFields[code].field };
+      target = { kind: "task", id: task.id, field: historical ? "history" : taskFields[code].field };
     }
     const catalogTarget: PlanningDataTarget | null = task && code === "missing_work_norm" && task.taskTypeId && types.has(task.taskTypeId)
       ? { kind: "norm", id: task.taskTypeId } : null;
@@ -74,6 +77,6 @@ export function buildPlanningDataRows(issues: WorkDiagnosticIssue[], snapshot: P
     return { id: JSON.stringify([groupId, code, issue.date, issue.field, position]), groupId, title: title ?? "Расчётные данные",
       path: path.join(" / "), parameter, reason: describeWorkIssue(issue, snapshot, index),
       values: task ? `План: ${formatWorkHours(task.work)} · Остаток: ${formatWorkHours(task.remainingHours)}${task.workUnits != null ? ` · Количество: ${task.workUnits}` : ""}` : service ? `Сумма: ${service.amount ?? "неизвестна"}` : null,
-      date: issue.date, warning: issue.severity === "warning", target, catalogTarget };
+      date: issue.date, warning: issue.severity === "warning", historical, target, catalogTarget };
   });
 }

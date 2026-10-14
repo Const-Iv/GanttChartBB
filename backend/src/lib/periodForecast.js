@@ -9,7 +9,7 @@ const { getTaskWorkingDateKeys, getTaskSegmentWorkingDateKeys, getTaskPlannedDai
 const { resolveAdministrativePlanForDate } = require("./administrativeWorkloadModel");
 const { normalizeProjectDate, formatProjectDateKey, addProjectCalendarDays, isProjectDateKey } = require("./projectTimeZone");
 
-const FORECAST_MODEL_VERSION = "period-forecast-v3";
+const FORECAST_MODEL_VERSION = "period-forecast-v4";
 const ZERO_ACTUAL_ISSUE = "consumed_work_without_actual_cost";
 const zeroActualFingerprint = (task, assignments) => historicalIssueFingerprint(task, assignments, { code: ZERO_ACTUAL_ISSUE });
 const groupAssignments = (rows) => {
@@ -101,7 +101,10 @@ const calculatePeriodForecast = ({ source, snapshot = source, request, startDate
     if (entry.remainingHours <= 0 || excludeMovableLabor) continue;
     const profile = snapshot === source || sameValue(task, sourceTasks.get(task.id))
       ? entry.derivedDailyHours : getTaskPlannedDailyMap(task, norms);
+    // Dated actuals consume the historical part of a started task. An untouched
+    // overdue plan retains its original rates as the published comparison basis.
     const dates = Object.entries(profile).filter(([date, amount]) => amount > 0
+      && (entry.actualHours === 0 || date >= request.freezeBoundary)
       && !Object.hasOwn(entry.protectedDailyHours, date)).sort(([a], [b]) => a.localeCompare(b));
     if (!dates.length) { issue("unscheduled_remaining_work", { taskId: task.id, hours: entry.remainingHours }); continue; }
     const allocated = distributePlannedHours(entry.remainingHours, dates.map(([, amount]) => amount));

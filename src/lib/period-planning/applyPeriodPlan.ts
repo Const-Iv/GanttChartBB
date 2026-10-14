@@ -129,14 +129,15 @@ export const applyPeriodPlanScheduleToSnapshot = ({
       [...completedSegments, ...futureSegments],
       [...(current.manualWorkingDates ?? []).filter(date => completedSegments.some(segment => getSegmentDates(segment, current.manualWorkingDates).some(day => formatDateKey(day) === date))), ...futureWindow.manualWorkingDates],
     );
+    const storedConstraintType = constraintPolicy.isPlanningAnchor(current) ? "ASAP" : current.constraintType || "ASAP";
     nextTasks[taskIndex] = syncTaskToCanonicalSchedule({
       ...current,
       planningHistory: planningHistory.captureTaskPlanningHistory(current, freezeBoundary),
       ...window,
       // ASAP already supports a saved leveling anchor. Keep manual constraints
       // distinct so a later replan does not mistake this result for a user lock.
-      constraintType: constraintPolicy.periodConstraintType(current) as Task["constraintType"],
-      constraintDate: constraintPolicy.periodConstraintType(current) === "ASAP"
+      constraintType: storedConstraintType as Task["constraintType"],
+      constraintDate: storedConstraintType === "ASAP"
         ? new Date(window.startDate) : current.constraintDate,
       earlyStart: undefined,
       earlyFinish: undefined,

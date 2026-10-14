@@ -20,6 +20,8 @@ export interface PeriodPlanValidation {
   version: string;
   valid: boolean;
   violations: PeriodPlanViolation[];
+  warnings?: Array<{ code: string; taskId: string | null; severity: "warning"; date?: string;
+    expectedDate?: string; constraintType?: string; predecessorId?: string; dependencyType?: string }>;
 }
 
 type ValidationInput = {

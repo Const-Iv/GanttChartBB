@@ -120,6 +120,7 @@ export const processPlanningOptimizationWorkerRequest = (
     const candidates = preparePeriodCandidateViews({ snapshot: request.snapshot, request: request.request, preview: {
       optimizationReceipt: calculation.optimizationReceipt, calculationMode: calculation.calculationMode,
       calculationLineCount: calculation.slice.lines.length,
+      dataIssues: [...calculation.slice.workLedger.issues, ...(calculation.dataIssues ?? [])],
       calculationIterationCount: calculation.result?.schedule.iterationDiagnostics?.iterations.length ?? null,
     } });
     const result = (calculation.selectedCandidateId ? candidates[calculation.selectedCandidateId] : null)

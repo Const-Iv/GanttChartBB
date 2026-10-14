@@ -34,12 +34,12 @@ test("planning data links preserve hidden task context and recheck after save", 
     await page.getByTestId("period-planning-preview").click();
     const list = page.getByRole("region", { name: "Вопросы к данным" });
     await expect(list).toBeVisible({ timeout: 60_000 });
-    await expect(list.getByRole("heading")).toContainText("Вопросы к данным: 540");
+    await expect(list.getByRole("heading", { level: 2 })).toContainText("Вопросы для расчёта: 540");
     await expect(list.getByRole("button", { name: /Открыть поле задачи/ })).toHaveCount(20);
     await list.getByRole("button", { name: /Показать ещё 20 параметров/ }).click();
     await expect(list.getByRole("button", { name: /Открыть поле задачи/ })).toHaveCount(40);
     await page.screenshot({ path: "tmp/planning-data-implementation/browser/data-list-540.png", fullPage: true });
-    const search = list.getByRole("textbox", { name: "Поиск по задаче и параметру" });
+    const search = list.getByRole("textbox", { name: "Поиск по блокирующим вопросам" });
     await search.fill("QA Task 1");
     await page.screenshot({ path: "tmp/planning-data-implementation/browser/data-list-desktop.png", fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });

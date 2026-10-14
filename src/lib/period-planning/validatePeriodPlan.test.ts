@@ -32,6 +32,32 @@ const codes = (source: ProjectSnapshot, candidate = source, wip = 1, planningReq
   validate(source, candidate, wip, planningRequest).violations.map((issue) => issue.code);
 
 describe("independent whole-snapshot period validation", () => {
+  it.each(["MSO", "SNET", "SNLT"] as const)("records a violated actual %s start as history and rejects forged actuals", constraintType => {
+    const actual = constraintType === "SNET" ? "2026-08-03" : "2026-08-05";
+    const source = snapshot([task("started", { status: "in-progress", remainingHours: 4,
+      actualStart: parseProjectDateKey(actual), constraintType, constraintDate: parseProjectDateKey("2026-08-04") })]);
+    const result = validate(source);
+    expect(result.violations).not.toContainEqual(expect.objectContaining({ code: "manual_constraint_violation" }));
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: "historical_start_constraint_violation",
+      severity: "warning", date: actual, expectedDate: "2026-08-04" }));
+    const candidate = structuredClone(source);
+    candidate.tasksData[0].actualStart = parseProjectDateKey("2026-08-04");
+    expect(codes(source, candidate)).toContain("task_identity_changed");
+  });
+
+  it("uses actual starts on both sides of a start dependency and preserves a past violation as a warning", () => {
+    const source = snapshot([task("predecessor", { actualStart: parseProjectDateKey("2026-08-04"), status: "in-progress",
+      remainingHours: 4, assignedResources: ["resource"] }), task("successor", { actualStart: parseProjectDateKey("2026-08-03"),
+      status: "in-progress", remainingHours: 4, dependencies: [{ predecessorId: "predecessor", type: "SS", lag: 0 }] })]);
+    const result = validate(source, source, 2);
+    expect(result.violations).not.toContainEqual(expect.objectContaining({ code: "dependency_violation" }));
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: "historical_start_dependency_violation",
+      taskId: "successor", date: "2026-08-03", expectedDate: "2026-08-04" }));
+    source.tasksData[1].actualStart = null;
+    source.tasksData[0].actualStart = parseProjectDateKey("2026-09-03");
+    expect(codes(source, source, 2)).toContain("dependency_violation");
+  });
+
   it("does not count overdue movable work as a feasible published incumbent under the new start date", () => {
     const source = snapshot([task("overdue", { startDate: parseProjectDateKey("2026-09-01"), plannedDailyHours: { "2026-09-01": 4 } })]);
     expect(validatePeriodPlan({ source, candidate: source, request, activeBlockLimitPerResource: 1, baseline: true }).violations)

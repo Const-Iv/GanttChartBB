@@ -13,7 +13,7 @@ import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 import constraintPolicy from "../../../backend/src/lib/taskConstraintPolicy";
 import actualStatus from "../../../backend/src/lib/taskActualStatus";
 
-export const PERIOD_PLACEMENT_VERSION = "period-placement-v4";
+export const PERIOD_PLACEMENT_VERSION = "period-placement-v5";
 const { sumWorkHours, sameHours } = workEstimate;
 const withinLimit = (value: number, limit: number) => value <= limit || sameHours(value, limit);
 const addDays = (date: string, count: number) => {
@@ -160,17 +160,18 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
       if (!predecessor || !window || !["FS", "SS", "FF", "SF"].includes(dep.type)) continue;
       const reference = dep.type[0] === "F"
         ? predecessor.status === "done" && predecessor.actualFinish ? formatDateKey(predecessor.actualFinish) : window.end
-        : predecessor.actualStart ? formatDateKey(predecessor.actualStart) : window.start;
+        : constraintPolicy.actualStartDate(predecessor) ?? window.start;
       const required = shift(reference, dep.lag ?? 0);
-      if (dep.type[1] === "S" && required > earliest) earliest = required;
+      if (dep.type[1] === "S" && !constraintPolicy.actualStartDate(task) && required > earliest) earliest = required;
       if (dep.type[1] === "F" && required > minimumFinish) minimumFinish = required;
     }
     for (const successor of fixedSuccessors.get(id) ?? []) {
       const window = windows.get(successor.task.id)!;
       if (actualStatus.isTaskCompletedBefore(successor.task, request.range.startDate) || window.end < request.range.startDate) continue;
+      if (successor.type[1] === "S" && constraintPolicy.actualStartDate(successor.task)) continue;
       const required = shift(successor.type[1] === "S" ? window.start : window.end, -successor.lag);
       if (successor.type[0] === "F" && required < maximumFinish) maximumFinish = required;
-      if (successor.type[0] === "S" && required < maximumStart) maximumStart = required;
+      if (successor.type[0] === "S" && !constraintPolicy.actualStartDate(task) && required < maximumStart) maximumStart = required;
     }
     let remaining = item.remainingHours;
     const daily: Record<string, number> = {};

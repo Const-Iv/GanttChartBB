@@ -37,6 +37,9 @@ describe("prepared period selections", () => {
       if (response.type === "period-result") expect(response.result.previewHash).toBe(candidates[candidateId].previewHash);
       expect(solver).not.toHaveBeenCalled();
       expect(JSON.stringify(preview.optimizationReceipt)).toBe(input);
+      const warning = { code: "historical_start_constraint_violation", taskId: source.tasksData[0].id, severity: "warning" as const };
+      const withWarning = preparePeriodCandidateViews({ snapshot: source, request, preview: { ...preview, dataIssues: [warning] } });
+      for (const view of Object.values(withWarning)) expect(view.dataIssues).toContainEqual(warning);
     } finally { solver.mockRestore(); }
   });
 

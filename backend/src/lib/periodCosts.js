@@ -7,9 +7,26 @@ const { createPeriodRateResolver } = require("./periodPricing");
 const { sumWorkHours, sameHours } = require("./taskWorkEstimate");
 const { normalizeProjectDate, formatProjectDateKey, addProjectCalendarDays, getProjectCalendarDayDiff, isProjectDateKey } = require("./projectTimeZone");
 
-const COST_MODEL_VERSION = "period-dated-costs-v3";
+const COST_MODEL_VERSION = "period-dated-costs-v4";
 const roundMoney = (value) => Math.round((value + Number.EPSILON * Math.max(1, Math.abs(value)) * 4) * 100) / 100;
 const validAmount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+// Legacy Time Doctor imports rounded daily values and their total independently.
+// Accept only a discrepancy fully explained by the recorded source seconds.
+const hasFullyDatedImportedActual = (assignment) => {
+  const daily = Object.entries(assignment.actualDaily || {});
+  if (!daily.length) return false;
+  const importedHours = (seconds) => Math.round(seconds / 3600 * 1e8) / 1e8;
+  let totalSeconds = 0;
+  for (const [date, hours] of daily) {
+    const rows = assignment.actualProvenance?.[date];
+    if (!Array.isArray(rows) || !rows.length || rows.some((row) =>
+      row?.source !== "time-doctor" || !Number.isSafeInteger(row.seconds) || row.seconds < 0)) return false;
+    const seconds = rows.reduce((sum, row) => sum + row.seconds, 0);
+    if (!Number.isSafeInteger(seconds) || hours !== importedHours(seconds)) return false;
+    totalSeconds += seconds;
+  }
+  return Number.isSafeInteger(totalSeconds) && assignment.actualHours === importedHours(totalSeconds);
+};
 const dateKey = (value) => {
   if (value == null || value === "") return null;
   if (typeof value === "string" && isProjectDateKey(value)) return value;
@@ -77,7 +94,8 @@ const calculatePeriodCosts = ({ snapshot, startDate, endDate }) => {
       if (rate !== null) actualLabor += hours * rate;
     }
     const datedTotal = sumWorkHours(datedHours);
-    if (validAmount(assignment.actualHours) && assignment.actualHours > datedTotal && !sameHours(assignment.actualHours, datedTotal)) {
+    if (validAmount(assignment.actualHours) && assignment.actualHours > datedTotal
+      && !sameHours(assignment.actualHours, datedTotal) && !hasFullyDatedImportedActual(assignment)) {
       addIssue("actual", "undated_actual_hours", { taskId: task.id, resourceId: assignment.resourceId, hours: assignment.actualHours - datedTotal });
     }
   }

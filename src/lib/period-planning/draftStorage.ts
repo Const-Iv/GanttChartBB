@@ -193,7 +193,8 @@ const normalizeUi = (value: unknown): PeriodPlanningDraftUi | null => {
     typeof list.limit === "number" && Number.isInteger(list.limit) && list.limit > 0 &&
     Array.isArray(list.collapsed) && list.collapsed.every((id: unknown) => typeof id === "string") &&
     typeof list.scrollTop === "number" && Number.isFinite(list.scrollTop) && list.scrollTop >= 0
-    ? { search: list.search, limit: list.limit, collapsed: list.collapsed as string[], scrollTop: list.scrollTop } : undefined;
+    ? { search: list.search, limit: list.limit, collapsed: list.collapsed as string[], scrollTop: list.scrollTop,
+      ...(typeof list.historyExpanded === "boolean" ? { historyExpanded: list.historyExpanded } : {}) } : undefined;
   if (
     typeof value.dialogOpen !== "boolean" ||
     typeof value.comparisonOpen !== "boolean" ||

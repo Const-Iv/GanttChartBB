@@ -388,6 +388,7 @@ export const buildPeriodPlanPreview = ({ snapshot, request, projectRevision, cal
     selectedCandidateId: optimizationCandidateId,
   } = calculation;
   const dataIssues = [...slice.workLedger.issues, ...(calculation.dataIssues ?? []),
+    ...(result?.validation?.warnings ?? []).filter(issue => issue.code === "historical_start_dependency_violation"),
     ...(result?.financials?.issues ?? []).map(issue => ({ ...issue, severity: "warning" as const }))];
   const externalLineIds = new Set(snapshot.tasksData.filter(task => task.constraintMetadata?.kind === "external")
     .map(task => `period-task-${task.id}`));

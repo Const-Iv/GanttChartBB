@@ -3,7 +3,7 @@ import { formatWorkHours } from "@/lib/workHoursFormat";
 
 export type WorkDiagnosticIssue = { code: string; taskId?: string | null; resourceId?: string; serviceId?: string; date?: string; field?: string;
   severity?: "warning"; affects?: string[];
-  workIssueCode?: string; expected?: number; actual?: number };
+  workIssueCode?: string; expected?: number; actual?: number; expectedDate?: string; constraintType?: string };
 
 export const indexWorkDiagnostics = (snapshot: ProjectSnapshot) => ({
   tasks: new Map(snapshot.tasksData.map(item => [item.id, item])),
@@ -21,6 +21,8 @@ export const describeWorkIssue = (issue: WorkDiagnosticIssue, snapshot: ProjectS
     issue.date ?? ""].filter(Boolean).join(", ");
   const code = issue.workIssueCode ?? issue.code;
   const reasons: Record<string, string> = {
+    historical_start_constraint_violation: `фактический старт ${issue.date} нарушил ограничение ${issue.constraintType} на ${issue.expectedDate}. Факт сохранён; это историческое нарушение не запрещает планировать остаток.`,
+    historical_start_dependency_violation: `фактический старт ${issue.date} произошёл раньше даты ${issue.expectedDate}, требуемой зависимостью. Факт сохранён; это историческое нарушение не запрещает планировать остаток.`,
     unconfirmed_estimate_source: `источник плана не подтверждён. Сохранено ${formatWorkHours(issue.actual)}, по нормативу ${formatWorkHours(issue.expected)}. Выберите ручной план или норматив в карточке задачи.`,
     missing_estimate: "плановые часы неизвестны. Введите план задачи или задайте количество и норматив.",
     missing_manual_estimate: "ручной план не заполнен. Введите плановые часы в карточке задачи.",

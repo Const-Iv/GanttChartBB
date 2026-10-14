@@ -1,13 +1,13 @@
 "use strict";
 
-const { isPlanningAnchor } = require("./taskConstraintPolicy");
+const { isPlanningAnchor, historicalStartConstraintIssue } = require("./taskConstraintPolicy");
 
 const { resolveTaskLoadModel, sumDailyHours } = require("./taskLoadModel");
 const { isProjectDateKey, normalizeProjectDate, formatProjectDateKey } = require("./projectTimeZone");
 const { sumWorkHours, sameHours, resolveRemainingWork } = require("./taskWorkEstimate");
 
 const { captureTaskPlanningHistory } = require("./taskPlanningHistory");
-const WORK_LEDGER_VERSION = "period-work-ledger-v4";
+const WORK_LEDGER_VERSION = "period-work-ledger-v5";
 const HOUR_SCALE = 1;
 const finiteHours = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const sumHours = sumWorkHours;
@@ -74,6 +74,8 @@ const buildPeriodWorkLedger = ({ snapshot, request, ...calendar }) => {
     if (taskIds.has(task.id)) issue("duplicate_task", task.id);
     taskIds.add(task.id);
     if (task.isParent) continue;
+    const historicalStartIssue = historicalStartConstraintIssue(task);
+    if (historicalStartIssue) issues.push(historicalStartIssue);
     const assignments = assignmentsByTask.get(task.id) || [];
     const norm = norms.get(task.taskTypeId) || null;
     const planningTask = task;

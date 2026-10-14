@@ -22211,7 +22211,7 @@ function ProjectApp() {
     <div className="flex h-screen flex-col bg-white overflow-hidden" data-testid="project-app-ready">
       <div className="contents bb-design-scope" data-testid="project-app-shell">
       {planningDataTarget && activeTab !== "planning" && <div className="order-[25] flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs" role="status">
-        <span>{planningDataNavigationError ?? (planningDataTarget.kind === "rate" ? `Уточните ставку на ${planningDataTarget.date}. Если строки нет, задайте новую ставку с этой датой.` : "Исправление данных расчёта · сохранённые фильтры восстановятся после возврата")}</span>
+        <span>{planningDataNavigationError ?? (planningDataTarget.kind === "rate" ? `Уточните ставку на ${planningDataTarget.date}. Если строки нет, задайте новую ставку с этой датой.` : planningDataTarget.kind === "task" && planningDataTarget.field === "history" ? "История завершённой задачи · менять план ради расчёта не требуется" : "После сохранения остатка вернитесь к вопросам и проверьте данные снова. Поиск и раскрытия сохранятся.")}</span>
         <button type="button" data-testid="planning-data-return" onClick={handleReturnToPlanningData} className="min-h-9 rounded border border-brand-gray bg-white px-3 focus-visible:outline-2 focus-visible:outline-brand-black">Вернуться к вопросам</button>
       </div>}
       <style>{'[data-planning-highlight="true"] { outline: 3px solid #ffcf00; outline-offset: 3px; }'}</style>
