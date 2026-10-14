@@ -1,5 +1,24 @@
 # QA implementation log
 
+## 2026-10-14 — Системная передача служебных сценариев деплоя
+
+- Разрешение: прямой запрос владельца исправить передачу системно и продолжить деплой, показав миграции до применения. План: plans/2026-10-14-1503-deploy-script-transport.md.
+- STAR: prepare остановился на 241206-байтном аргументе; общий remote-shell helper переносит сценарий в stdin в deploy/release и DB runtime. Compound group отдаёт дочерним процессам EOF, сохраняя прежнее поведение. Не повышались ARG_MAX или буферы и не менялись exclusive writes, locking, SHA/digest, sealed rollback.
+- QA: baseline 78/78, пакет 89/89, итоговые focused contracts 95/95 PASS. Реальный production SSH oracle с командой больше 1 МБ и читающим stdin child PASS, без файловых записей. Общий QA после input=undefined PASS: lint/typecheck/build, 2311 тестов PASS / 9 skipped, Node.js 24.19.0.
+- Review: три обязательные read-only роли BMAD; pre/post fingerprint совпал. Уточнена граница informational/status/prepare запросов. Старый лимит output buffer вынесен в deferred work, runtime buffer не менялся.
+- Откат кода: обычный обратный patch через conveyor; production DB restore не разрешён. Архив и прежний .preparing bundle сохраняются. Миграции требуют отдельного решения.
+- Codex applicability: правило общего SSH transport в .memory-bank/code-rules.md, локальный default в AGENTS.md и .memory-bank; eval specs обновлены. Только в .cursorrules обязательных правил нет.
+- Publication support: первый native finish QA PASS, затем capture большого base QA log (1058960 байт) дал git ENOBUFS до commit/push. Общий readFileAtRef переведён на stdout file descriptor и private scratch без увеличения буфера; RED на 1200068-байтном UTF-8 документе, GREEN 12/12 с точным capture/restore/sync. Три повторных review без блокирующих замечаний, fingerprint 28 путей совпал. TRIZ recurrence и выбор разделения потока/управления записаны в плане; повтор native finish выполняется.
+
+## 2026-10-14 — Локальная сборка по умолчанию для деплоя
+
+- Разрешение: прямой запрос владельца изменить навык, чтобы всегда собирать локально; план `plans/2026-10-14-1452-local-deploy-default.md`.
+- Исправление: обычный запрос на деплой направлен в gantt-local-deploy во всех актуальных источниках; отдельный выбор способа сборки и зависимость от GitHub Artifacts устранены на уровне инструкций агента.
+- QA: baseline 5/5 PASS; после изменений 5/5 PASS; helper/skill и deploy-agent contracts 33/33 PASS; skill validator PASS. Общий QA на установленном bundled Node.js 24.19.0 PASS: lint/typecheck/build, 2300 тестов PASS / 9 skipped. Первый запуск на Node.js 24.12.0 упал на двух неизменённых release-bundle symlink cleanup tests; на 24.19.0 все 23/23 теста этой группы прошли без правок кода.
+- Применимость Codex: правило обновлено в AGENTS.md и .memory-bank; только в .cursorrules обязательных правил нет. Eval spec обновлён, production migration/rollback/cleanup gates не расширены.
+- Откат: обратный patch в отдельной managed ветке; production данные не затрагиваются. Публикация этой ветки не выполнена.
+- Отдельный production deploy исходного SHA db946f002fee заблокирован на prepare релиза 20261014T115128Z-db946f002fee: remote shell command с frontend manifests (241206 байт) получила Argument list too long. Runtime activation и повтор не выполнялись; .preparing bundle и локальный archive сохранены.
+
 ## 2026-10-12 — Cedar: восстановление внешней зависимости и закрытие QA
 
 - Разрешение: прямое «делай» владельца на восстановление `cleanup-runner.mjs` и повтор общего QA; публикация и cleanup не входят в этап. План: `plans/2026-10-08-1145-period-planning-demo-revised.md`.
