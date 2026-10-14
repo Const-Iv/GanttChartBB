@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-10-12 17:04:44 — TRIZ_TRIGGER
+- Task ID: 20261007-141551-4fc0
+- Branch: codex/20261007-141551-4fc0-plan
+- Title: plan
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["periodcandidateevidence","periodcosts","periodforecast","periodplanvalidation","periodworkledger","taskconstraintpolicy","helpers","periodreplanevidence","components","planningdataissuestest","planningdataissues","taskworkfields","periodplanning","applyperiodplan","calculateperiodplanpreview","dataissuenavigationtest","dataissuenavigation","draftstoragetest","draftstorage","periodbudgettest","placeperiodqueuetest","placeperiodqueue","preparedperiodselectiontest","preparedperiodselection","validateperiodplantest","validateperiodplan","workdiagnostics","workledger","planningoptimization","workerprotocol"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"helpers"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"helpers"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"helpers"}]}}
+
 ## 2026-09-08 10:28:14 — TRIZ_TRIGGER
 - Task ID: 20260901-181909-c43d
 - Branch: codex/20260901-181909-c43d-avtoplan
