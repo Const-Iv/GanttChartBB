@@ -8,6 +8,20 @@ import { calculatePeriodPlanPreview } from "@/lib/period-planning/calculatePerio
 import { parseProjectDateKey } from "@/lib/schedule/projectTimeZone";
 
 describe("period decision explanations from measured results", () => {
+  it("uses the original calculation source for narration while retaining the stale-result guard", () => {
+    const { source, request } = buildTrustworthyReviewExample();
+    const preview = calculatePeriodPlanPreview({ snapshot: source, request });
+    const screen = { ...source, resources: source.resources.map(resource => ({ ...resource, firstName: "Новое имя", hourlyRate: resource.hourlyRate + 1 })) };
+    const render = (stale: boolean) => renderToStaticMarkup(<PeriodPlanningPreviewDialog open snapshot={screen}
+      explanationSourceSnapshot={source} request={request} preview={preview} approvalPreview={null} previewIsStale={stale}
+      onClose={() => undefined} onApprove={async () => null} />);
+    const fresh = render(false);
+    expect(fresh).toContain("Доступность сотрудников: Редактор: отпуск");
+    expect(fresh).not.toContain("Нет исходного снимка");
+    expect(fresh).not.toContain("Доступность сотрудников: Новое имя");
+    expect(render(true)).toContain("Нет исходного снимка");
+    expect(render(true)).not.toContain("Доступность сотрудников: Редактор: отпуск");
+  });
   it.each(["improved", "later", "zero"] as const)("explains %s without requiring technical evidence inspection", kind => {
     const { source, request } = buildTrustworthyReviewExample();
     request.availabilityDrafts = [];
@@ -33,6 +47,7 @@ describe("period decision explanations from measured results", () => {
     expect(markup).toContain("Полная стоимость");
     expect(markup).toContain("Выполненные");
     expect(markup).toContain("Технические проверки и источники");
+    expect(markup).toContain("Доступность сотрудников");
     expect(markup).not.toContain("Арифметика итогов");
     if (kind === "later") expect(markup).toContain("Подготовить материалы");
     expect(markup).not.toContain("С условием:");

@@ -42,9 +42,9 @@ import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
-import PlanningOptimizationWorkspace, {
-  type PlanningOptimizationCard,
-  type PlanningOptimizationIssueRow,
+import type {
+  PlanningOptimizationCard,
+  PlanningOptimizationIssueRow,
 } from "@/app/_components/PlanningOptimizationWorkspace";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
 import {
@@ -681,6 +681,9 @@ const TimeDoctorConnectDialog = dynamic(
 );
 const PeriodPlanningPanel = dynamic(
   () => import("@/app/_components/PeriodPlanningPanel")
+);
+const PlanningOptimizationWorkspace = dynamic(
+  () => import("@/app/_components/PlanningOptimizationWorkspace")
 );
 const PmKpiPanel = dynamic(
   () => import("@/app/_components/PmKpiPanel")

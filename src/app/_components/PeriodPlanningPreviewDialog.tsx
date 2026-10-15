@@ -41,6 +41,7 @@ type PeriodPlanningPreviewDialogProps = {
   open: boolean;
   suspended?: boolean;
   snapshot: ProjectSnapshot;
+  explanationSourceSnapshot?: ProjectSnapshot;
   preview: PeriodPlanningPreview;
   approvalPreview: PeriodPlanApprovalPreview | null;
   request: PeriodPlanningRequest;
@@ -192,6 +193,7 @@ export default function PeriodPlanningPreviewDialog({
   open,
   suspended = false,
   snapshot,
+  explanationSourceSnapshot,
   preview,
   approvalPreview,
   request,
@@ -593,7 +595,7 @@ export default function PeriodPlanningPreviewDialog({
           issues={optimizationIssues}
           diagnostics={optimizationDiagnostics}
           receipt={optimizationReceipt}
-          periodSourceSnapshot={snapshot}
+          periodSourceSnapshot={explanationSourceSnapshot ?? snapshot}
           loading={optimizationBusy}
           active={!suspended}
           stale={optimizationReceiptIsStale}

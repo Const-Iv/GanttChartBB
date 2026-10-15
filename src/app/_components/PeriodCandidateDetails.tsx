@@ -199,6 +199,7 @@ export default function PeriodCandidateDetails({ receipt, candidateId, source, r
     <section aria-label="Откуда взялась разница стоимости">
       <h4 className="font-semibold">Откуда взялась разница стоимости</h4>
       <p className="mt-2">Полная стоимость: {money(narrative.before.outcome.forecastAtCompletion)} → {money(narrative.after.outcome.forecastAtCompletion)}.</p>
+      {narrative.constraints.paragraphs.map((paragraph, index) => <p key={`constraint-${index}`} className="mt-2">{paragraph}</p>)}
       {narrative.costs?.paragraphs.map((paragraph, index) => <p key={index} className="mt-2">{paragraph}</p>)}
       {narrative.costIssue && <p className="mt-2 text-amber-950">{narrative.costIssue}</p>}
     </section>
