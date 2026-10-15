@@ -27,14 +27,16 @@ describe("period decision explanations from measured results", () => {
     if (kind === "improved") expect(delta).toBeLessThan(0);
     else if (kind === "later") expect(delta).toBeGreaterThan(0);
     else expect(delta).toBe(0);
-    const markup = renderToStaticMarkup(<PeriodCandidateDetails receipt={receipt} candidateId={candidateId} />);
-    expect(markup).toContain("Арифметика итогов");
+    const markup = renderToStaticMarkup(<PeriodCandidateDetails receipt={receipt} candidateId={candidateId} source={source} />);
+    expect(markup).toContain("Все изменения работ");
     expect(markup).not.toContain("Сумма сверена");
     expect(markup).toContain("Полная стоимость");
-    expect(markup).toContain("Записанный факт");
-    expect(markup).toContain("Глобальный оптимум не доказан");
-    if (kind === "later") { expect(markup).toContain("С условием:"); expect(markup).toContain("Без него:"); expect(markup).toContain("Подготовить материалы"); }
-    if (kind === "zero") expect(markup).toContain("Отпуск в нерабочий день");
+    expect(markup).toContain("Выполненные");
+    expect(markup).toContain("Технические проверки и источники");
+    expect(markup).not.toContain("Арифметика итогов");
+    if (kind === "later") expect(markup).toContain("Подготовить материалы");
+    expect(markup).not.toContain("С условием:");
+    expect(markup).not.toContain("Без него:");
   });
   it("distinguishes old schedule differences from saved causal evidence", () => {
     const { source, request } = buildTrustworthyReviewExample();

@@ -4,6 +4,7 @@ import { getPeriodSearchProgress } from "@/lib/planning-optimization/periodSearc
 
 import PeriodCandidateDetails from "./PeriodCandidateDetails";
 import type { ProjectSnapshot } from "@/lib/types";
+import { createCandidateNarrativeReader } from "@/lib/period-planning/candidateNarrative";
 
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, Loader2, Pause, Play, Save } from "lucide-react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -244,6 +245,9 @@ export default function PlanningOptimizationWorkspace({
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const receiptIsStale = isPlanningOptimizationReceiptStale(receipt, stale);
   const periodMode = periodPlanning || Boolean(receipt?.periodExplanations);
+  const narrativeReader = useMemo(() => periodMode && receipt
+    ? createCandidateNarrativeReader(receipt, receiptIsStale ? undefined : periodSourceSnapshot) : null,
+  [periodMode, receipt, receiptIsStale, periodSourceSnapshot]);
   const baseStatus = getPlanningOptimizationStatusCopy(receipt, loading, receiptIsStale, mode);
   const cardSet = useMemo(() => buildPlanningOptimizationCardSet({
     cards,
@@ -628,6 +632,7 @@ export default function PlanningOptimizationWorkspace({
                 const selected = card.id === selectedCardId ||
                   card.sourceCandidateIds.includes(selectedCardId);
                 const expanded = expandedCardIds.has(card.id);
+                const narrative = narrativeReader?.get(card.id);
                 const detailsId = `planning-card-details-${card.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
                 const roles = card.roles.length > 0
                   ? card.roles.map((role) => getRoleLabel(role, mode)).join(" · ")
@@ -672,6 +677,11 @@ export default function PlanningOptimizationWorkspace({
                           <dd className="mt-0.5 break-words text-[10px] text-brand-black/60">{formatMoneyDelta((periodMode ? card.money.forecastAtCompletionDelta : card.money.projectPlannedCostDelta) ?? null)}</dd>
                         </div>
                       </dl>
+                      {periodMode && <div className="mt-3 border-l-2 border-brand-yellow pl-2 text-xs leading-5" data-testid="period-card-tldr">
+                        {card.status === "baseline" ? <p><b>TL;DR:</b> Это текущий сохранённый план — основа сравнения срока, полной стоимости и объёма. Эта карточка не предлагает изменений.</p>
+                          : narrative ? narrative.summary.map((paragraph, index) => <p key={index} className={index ? "mt-2" : ""}>{index === 0 && <b>TL;DR: </b>}{paragraph}</p>)
+                            : <p><b>TL;DR:</b> Причины этого результата ещё не сохранены или не прошли проверку. Сохранность объёма и допустимость переносов подтвердить нельзя.</p>}
+                      </div>}
                       <div className={`mt-2 text-[10px] font-semibold ${
                         card.status === "ready"
                           ? "text-green-800"
@@ -706,7 +716,7 @@ export default function PlanningOptimizationWorkspace({
                     </div>
                     {expanded && (
                       <div id={detailsId} className="border-t border-brand-gray/60 bg-surface-muted/25 p-3 text-[10px] leading-4">
-                        {periodMode && receipt ? <PeriodCandidateDetails receipt={receipt} candidateId={card.id} source={receiptIsStale ? undefined : periodSourceSnapshot} /> : <>
+                        {periodMode && receipt ? <PeriodCandidateDetails receipt={receipt} candidateId={card.id} source={receiptIsStale ? undefined : periodSourceSnapshot} reader={narrativeReader ?? undefined} /> : <>
                         <dl className="grid grid-cols-1 gap-x-4 gap-y-1 min-[360px]:grid-cols-2">
                           <div><dt className="text-brand-black/50">Стоимость пересчитанного остатка</dt><dd className="font-semibold">{formatMoney(card.money.remainingScopeCost)}</dd></div>
                           <div><dt className="text-brand-black/50">Лимит выбранного периода</dt><dd className="font-semibold">{formatMoney(card.money.periodBudgetLimit)}</dd></div>

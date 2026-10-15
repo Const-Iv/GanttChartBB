@@ -214,6 +214,38 @@ describe("worktree-operational-docs helpers", () => {
     expect(merged).toContain("- 2026-04-01\n  - Task: new note\n\n- 2026-03-01");
   });
 
+  it("captures and syncs a log larger than Git's default subprocess buffer without losing history", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-docs-large-"));
+    tempRoots.push(repoRoot);
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+    writeBaseOperationalDocs(repoRoot);
+    const qaPath = path.join(repoRoot, "Docs", "qa-implementation-log.md");
+    const base = `${fs.readFileSync(qaPath, "utf8")}\n## Large historical section\n${"Ж".repeat(600_000)}\n`;
+    expect(Buffer.byteLength(base)).toBeGreaterThan(1024 * 1024);
+    fs.writeFileSync(qaPath, base);
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "large baseline"]);
+    const startedSha = runCommand(repoRoot, "git", ["rev-parse", "HEAD"]);
+    const commonDir = path.join(repoRoot, ".git");
+    const state = { taskId: "large-log", startedSha, baseRef: "main" };
+    fs.appendFileSync(qaPath, "\n## New task entry\n- preserved update\n");
+
+    const result = captureOperationalDocs({ repoRoot, commonDir, state });
+
+    expect(result.hasArtifacts).toBe(true);
+    expect(fs.readFileSync(qaPath, "utf8") === base).toBe(true);
+    const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);
+    expect(fs.readFileSync(artifactPaths.qaLog, "utf8")).toContain("preserved update");
+    expect(fs.readFileSync(artifactPaths.qaLog, "utf8")).not.toContain("Large historical section");
+    syncOperationalDocs({ repoRoot, commonDir, state });
+    const synced = fs.readFileSync(qaPath, "utf8");
+    expect(synced.includes("Ж".repeat(600_000))).toBe(true);
+    expect(synced).toContain("preserved update");
+  });
+
   it("captures, restores and syncs a committed multibyte QA document above the subprocess buffer limit", () => {
     const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-docs-large-"));
     tempRoots.push(repoRoot);

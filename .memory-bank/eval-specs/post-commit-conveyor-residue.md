@@ -28,6 +28,7 @@
 - Pending artifact уже был captured ранее, а новый QA добавил ещё одну запись.
 - Artifact уже synced, но файлы artifact store физически остались на диске.
 - Task worktree отсутствует, но ранее captured artifact доступен для publish recovery.
+- Исторический журнал больше стандартного subprocess buffer 1 МиБ: capture читает полный UTF-8 blob через штатный временный файл, сохраняет прежние записи и переносит только новые. Остальной вывод общего Git reader ограничен 64 МиБ; ошибки завершают операцию, усечение и broad restore запрещены.
 
 ## Golden Prompts
 
@@ -56,3 +57,4 @@
 - 0 случаев broad restore или auto-commit source/config изменений.
 - 0 потерь поздних operational-записей.
 - 0 повторных recovery-коммитов после synced state.
+- `scripts/worktree-operational-docs.test.ts`: реальный Git-журнал >1 МиБ проходит capture и sync без потери истории и нового append.

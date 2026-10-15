@@ -888,7 +888,14 @@ test("PR smoke: unified period optimizer restores and applies the checked previe
     await expect(optimizerWorkspace.locator('button[aria-pressed="true"][aria-label^="Выбрать вариант:"]')).toHaveAttribute("aria-label", selectedLabel!);
     const selectedArticle = optimizerWorkspace.locator("article").filter({ has: page.locator('button[aria-pressed="true"]') });
     await selectedArticle.getByRole("button", { name: "Подробности" }).click();
-    const explanation = selectedArticle.getByTestId("period-candidate-explanation");
+    const explanation = selectedArticle.getByTestId("period-candidate-explanation").first();
+    await expect(selectedArticle).toContainText("TL;DR:");
+    await expect(explanation).toContainText("Откуда взялась разница стоимости");
+    await expect(explanation).toContainText("Все изменения работ · 1");
+    await expect(explanation.getByTestId("period-task-change")).toHaveCount(1);
+    await expect(explanation.getByText("Технические проверки и источники", { exact: true })).toBeVisible();
+    await expect(explanation).not.toContainText("Арифметика итогов: совпадает");
+    await explanation.getByText("Технические проверки и источники", { exact: true }).click();
     await expect(explanation).toContainText("Арифметика итогов: совпадает");
     await expect(explanation).not.toContainText("Сумма сверена");
     await expect(explanation).toContainText("Совпадение итоговой суммы не доказывает её причины");
