@@ -14,6 +14,7 @@ import {
 import { buildFrontendTreeManifest, redactSensitiveText } from "./release-bundle.mjs";
 import { createDeployReleaseController } from "./release-agent.mjs";
 import { createProductionReleaseAdapter } from "./release-production-adapter.mjs";
+import { buildRemoteShellCommand } from "./remote-shell.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CANONICAL_SSH_KEY = path.resolve(SCRIPT_DIR, "..", "..", "bbai-vibe.pem");
@@ -449,11 +450,12 @@ const resolveRepoRoot = (cwd = process.cwd()) => {
 };
 
 const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
-  const runSpawn = ({ command, commandArgs, cwd, allowFailure = false }) => {
+  const runSpawn = ({ command, commandArgs, cwd, input = undefined, allowFailure = false }) => {
     const result = spawnSync(command, commandArgs, {
       cwd,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+      input,
       env: process.env,
     });
 
@@ -480,6 +482,7 @@ const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
   const runLocal = ({
     command,
     commandArgs,
+    input = undefined,
     allowFailure = false,
     cwd = repoRoot,
     silent = false,
@@ -498,7 +501,7 @@ const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
       };
     }
 
-    return runSpawn({ command, commandArgs, cwd, allowFailure });
+    return runSpawn({ command, commandArgs, cwd, input, allowFailure });
   };
 
   const runRemote = ({
@@ -507,12 +510,8 @@ const createRuntime = ({ args, repoRoot, config, logger = console.log }) => {
     allowFailure = false,
     executeInDryRun = false,
   }) => {
-    const sshTarget = `${config.sshUser}@${config.sshHost}`;
-    const commandArgs = ["-i", config.sshKey, sshTarget, remoteCommand];
-
     return runLocal({
-      command: "ssh",
-      commandArgs,
+      ...buildRemoteShellCommand({ ...config, remoteCommand }),
       mutating,
       allowFailure,
       executeInDryRun,

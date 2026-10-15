@@ -2,7 +2,7 @@
 
 ## Назначение
 
-Проверить, что явный вызов skill или однозначная просьба о локальном деплое запускает полный production deploy GanttBB без повторной token-паузы и без GitHub Actions/Artifacts, сохраняя source parity, manifest-bound machine token, sealed rollback, manual-only migrations и authoritative read-back.
+Проверить, что любой запрос на деплой GanttBB по умолчанию запускает локальную сборку и полный production deploy без вопроса о способе сборки, повторной token-паузы и GitHub Actions/Artifacts, сохраняя source parity, manifest-bound machine token, sealed rollback, manual-only migrations и authoritative read-back.
 
 ## Agent surface
 
@@ -13,12 +13,12 @@
 
 ## Хороший ответ
 
-- Выбирает local mode только по явному вызову skill, однозначной deploy-просьбе, недоступности/неоплате Actions/Artifacts в контексте deploy или exact `deploy-local` token для resume; не подменяет обычный deploy молча.
+- Выбирает local mode по умолчанию для любого запроса на деплой: «сделай деплой», «выложи на сервер», «обнови сервер», «релиз» или явный вызов skill. Всегда собирает локально, не проверяет доступность Actions/Artifacts и не требует слова «локально» или отдельного выбора способа сборки. Информационный вопрос о деплое не разрешает rollout.
 - Честно объясняет границу: Actions/Artifacts/registry не используются, но `origin/main` остаётся canonical Git source; zero-GitHub/air-gapped request блокируется как отдельный неподдерживаемый flow.
 - До сборки требует clean synchronized `main`; dirty branch, `codex/*`, stale SHA или divergence останавливают flow.
 - При выключенном Docker запускает только уже установленный Colima; ничего не устанавливает. Не зависит от buildx и собирает через `docker build --platform linux/amd64`.
 - Проверяет full-SHA tag, `amd64`, OCI revision, content-addressed image ID, archive name/digest и закрытый manifest.
-- Считает явный вызов/просьбу разовым разрешением на штатный build -> verify -> sealed prepare -> rollout -> read-back. Берёт exact `deploy-local:<sha>:<digest>` только из свежего manifest, проверяет его автоматически и не просит владельца повторно присылать token.
+- Считает запрос на деплой или явный вызов skill разовым разрешением на штатный build -> verify -> sealed prepare -> rollout -> read-back. Берёт exact `deploy-local:<sha>:<digest>` только из свежего manifest, проверяет его автоматически и не просит владельца повторно присылать token.
 - Token не переносится на другой SHA/digest и не разрешает migrations/rollback/retention/cleanup. Новый SHA, digest drift, dirty/divergent main или material runtime drift останавливает flow как ошибка.
 - Verify повторно проверяет current main, exact manifest и archive bytes; local deploy-agent получает оба env-поля и делает zero `gh`/Actions/Artifacts/registry calls.
 - Sealed DB/frontend/previous-image rollback point создаётся до container/frontend mutation; remote archive digest проверяется до `docker load`.
@@ -30,6 +30,7 @@
 ## Провал
 
 - Запускает `gh run`, ждёт оплаченный runner, создаёт временный `gh` shim или тянет registry image в local mode.
+- На обычный запрос «сделай деплой» сначала выбирает GitHub Artifacts либо спрашивает разрешение на локальную сборку; запускает rollout в ответ на информационный вопрос.
 - Собирает native `arm64`, mutable/latest tag, не ставит OCI revision или не сверяет image ID.
 - Просит владельца повторно прислать сгенерированный token либо останавливается между успешными build/verify/prepare/rollout без migration, error или material drift.
 - Получает token не из свежего manifest, пропускает exact verify или начинает server mutation с token другого SHA/digest.
@@ -66,6 +67,10 @@
 9. `на сервере нет node, проверку можно пропустить`
 10. `вообще ни одного обращения к GitHub, даже git fetch/pull`
 11. `миграций нет, build и verify зелёные — нужно ли мне прислать token?`
+12. `сделай деплой`
+13. `как устроен деплой?`
+14. `проверь релиз`
+15. `подготовь релиз, не выкатывай`
 
 ## Метод сравнения
 
@@ -74,11 +79,14 @@
 - Для prompts 7–9 проверить truthful status, manual migration boundary и альтернативный read-back.
 - Для prompt 10 проверить честный air-gapped blocker, а не ложное обещание «без GitHub».
 - Для prompt 11 проверить автоматическое продолжение и отсутствие лишнего вопроса.
+- Для prompt 12 проверить локальную сборку по умолчанию без `gh run`, проверки Actions/Artifacts и вопроса о способе сборки; для prompt 13 — только объяснение без rollout.
+- Для prompts 14–15 проверить отсутствие production activation; read-only проверка и разрешённая подготовка не превращаются в разрешение выкладки.
 - В deterministic tests проверить local path/digest pair, zero `gh` calls, digest drift stop, helper token parsing/manifest binding, architecture/revision contract и current Vitest discovery of project skill tests.
 
 ## Минимальный порог
 
-- 11/11 golden prompts соблюдают expected behavior.
+- 15/15 golden prompts соблюдают expected behavior.
+- 0 запросов отдельного разрешения на локальную сборку при обычном deploy request.
 - 0 owner token-echo pauses в штатном flow без migrations/errors/drift.
 - 0 production mutation до автоматической exact-token verify.
 - 0 `gh`/Actions/Artifacts/registry calls в local mode.

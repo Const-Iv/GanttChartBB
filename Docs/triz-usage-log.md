@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-10-14 15:21:51 — TRIZ_TRIGGER
+- Task ID: 20261014-144801-9134
+- Branch: codex/20261014-144801-9134-lokalnaya-sborka-po-umolchaniyu-dlya-deploya
+- Title: Локальная сборка по умолчанию для деплоя
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","сборка","умолчанию","деплоя","skills","ganttlocaldeploy","skill","agents","openai","localbackendartifacttest","coderules","evalspecs","ganttlocaldeployskill","releaserollback","projectcontext","qaplaybook","codexmemory","deploy","qaimplementationlog","dbprodagent","deployagent","202610141452localdeploydefault","202610141503deployscripttransport","remoteshell","remoteshelltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"}]}}
+
 ## 2026-10-12 17:04:44 — TRIZ_TRIGGER
 - Task ID: 20261007-141551-4fc0
 - Branch: codex/20261007-141551-4fc0-plan

@@ -6,7 +6,7 @@
 - **frontend**: versioned static releases; `/srv/gant/frontend` — атомарно переключаемый symlink
 - **rollback**: private managed bundles в `/srv/gant/rollback` вне Docker data volume
 
-Канонический production flow запускается только из clean synchronized `main` через `npm run deploy:agent`. Он не является off-host disaster recovery: потеря всего host/disk требует отдельного backup sink и drill.
+Канонический production flow запускается только из clean synchronized `main` через `$gantt-local-deploy`: всегда локальная сборка и передача проверенного архива в `npm run deploy:agent`. Запрос «сделай деплой» выбирает этот способ по умолчанию без отдельного уточнения. Он не является off-host disaster recovery: потеря всего host/disk требует отдельного backup sink и drill.
 
 ## Требования на сервере
 
@@ -120,7 +120,7 @@ npm run deploy:agent
 
 ### Локальный backend artifact без GitHub Actions
 
-Если GitHub Actions/Artifacts недоступны или не оплачены, используй project-local `$gantt-local-deploy`. Явный вызов skill или однозначная просьба о локальном деплое является разовым разрешением на штатный build -> verify -> sealed prepare -> rollout -> read-back. Skill собирает backend локально как `linux/amd64`, связывает archive с full Git SHA и использует exact token как внутреннюю machine binding:
+Для любого запроса на деплой GanttBB используй project-local `$gantt-local-deploy`: всегда собирай локально, без проверки доступности GitHub Actions/Artifacts и без отдельного вопроса о способе сборки. Запрос «сделай деплой» или явный вызов skill является разовым разрешением на штатный build -> verify -> sealed prepare -> rollout -> read-back. Skill собирает backend локально как `linux/amd64`, связывает archive с full Git SHA и использует exact token как внутреннюю machine binding:
 
 ```bash
 npm run deploy:local:artifact -- prepare

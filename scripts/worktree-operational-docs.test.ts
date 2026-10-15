@@ -246,6 +246,39 @@ describe("worktree-operational-docs helpers", () => {
     expect(synced).toContain("preserved update");
   });
 
+  it("captures, restores and syncs a committed multibyte QA document above the subprocess buffer limit", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-docs-large-"));
+    tempRoots.push(repoRoot);
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+    writeBaseOperationalDocs(repoRoot);
+    const qaPath = path.join(repoRoot, "Docs", "qa-implementation-log.md");
+    const baseContent = fs.readFileSync(qaPath, "utf8").replace("- value: base", `- value: ${"Ж😀".repeat(200_000)}`);
+    expect(Buffer.byteLength(baseContent)).toBeGreaterThan(1024 * 1024);
+    fs.writeFileSync(qaPath, baseContent, "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "large base"]);
+    const startedSha = runCommand(repoRoot, "git", ["rev-parse", "HEAD"]);
+    const commonDir = path.join(repoRoot, ".git");
+    runCommand(repoRoot, "git", ["checkout", "-b", "codex/large-doc"]);
+    const newSection = "## 2026-04-01 12:00 MSK — Новая запись 😀\n- value: byte-exact";
+    const currentContent = baseContent.replace("\n\n## ", `\n\n${newSection}\n\n## `);
+    fs.writeFileSync(qaPath, currentContent, "utf8");
+    const state = { taskId: "large-doc", startedSha, baseRef: "main" };
+
+    const captured = captureOperationalDocs({ repoRoot, commonDir, state });
+
+    expect(captured.hasArtifacts).toBe(true);
+    expect(fs.readFileSync(qaPath)).toEqual(Buffer.from(baseContent));
+    const artifacts = resolveOperationalArtifactPaths(commonDir, state.taskId);
+    expect(fs.readFileSync(artifacts.qaLog)).toEqual(Buffer.from(`${newSection}\n`));
+    runCommand(repoRoot, "git", ["checkout", "main"]);
+    expect(syncOperationalDocs({ repoRoot, commonDir, state }).changedFiles).toEqual(["Docs/qa-implementation-log.md"]);
+    expect(fs.readFileSync(qaPath)).toEqual(Buffer.from(currentContent));
+  });
+
   it("captures shared operational docs into runtime artifacts and restores task tree before commit", () => {
     const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-docs-capture-"));
     tempRoots.push(repoRoot);

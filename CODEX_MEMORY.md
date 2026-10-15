@@ -126,6 +126,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1272,6 +1273,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1280,6 +1282,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-10-14
+  - Task: Make local build the default deploy route and repair oversized release metadata transport.
+  - Decision: Every deploy request routes through gantt-local-deploy without probing Actions/Artifacts or asking for build-source approval. SSH scripts use shared stdin transport in deploy/release and production-DB tooling; child commands retain EOF.
+  - Impact: Git source synchronization, exact SHA/digest, sealed rollback, manual migrations and authoritative read-back remain mandatory. Informational questions do not authorize rollout.
+  - Follow-up: Continue the authorized deployment through the canonical conveyor; show pending migrations and obtain the separate migration decision before applying them.
 
 - 2026-09-02
   - Task: Period replan Apply with reversible import history, plan `plans/2026-09-01-1611-period-replan-import-history-preservation.md`.

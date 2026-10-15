@@ -38,7 +38,7 @@
 - Nightly UI E2E (isolated DB): `npm run qa:e2e:nightly`
 - Prod UI smoke (manual-only): `npm run qa:smoke:prod -- --base-url <url>`
 - QA orphan cleanup sweep: `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`
-- Deploy conveyor: `npm run deploy:agent` seals a full previous-release rollback point, then activates exact-SHA backend and versioned frontend; resume requires exact `--release-id`.
+- Deploy conveyor: every deploy request uses `$gantt-local-deploy` by default and always builds locally without GitHub Actions/Artifacts; pass its verified archive to `npm run deploy:agent`, which seals a full previous-release rollback point, then activates exact-SHA backend and versioned frontend; resume requires exact `--release-id`.
 - Release operations: `deploy:prepare|status|bootstrap|rollback|retention|hold`; bootstrap/rollback/retention/hold mutations require exact digest-bound confirmation.
 - Legacy task-state reconciliation: `npm run task:reconcile:legacy -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
 - Successor proof refresh: `npm run task:refresh:successor -- --task-id <id> --manifest <ignored-exact-sha.json> --cleanup 1`
