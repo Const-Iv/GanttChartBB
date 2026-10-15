@@ -338,8 +338,49 @@ export const resolveOperationalCaptureBaseline = ({ repoRoot, state }) => {
   }
 
   const requestedRef = state.startedSha || state.baseRef || "HEAD";
+  const baselineRef = resolveCommitRef(repoRoot, requestedRef, "Operational baseline");
+  const headRef = resolveCommitRef(repoRoot, "HEAD", "HEAD");
+  if (headRef === baselineRef) return { baselineRef, capturePhase: "pre_commit" };
+  const acceptedBase = runGit(repoRoot, ["merge-base", headRef, "refs/heads/main"], { allowFailure: true });
+  if (![0, 1].includes(acceptedBase.status)) throw new Error("Git baseline proof failed: cannot resolve accepted main ancestry.");
+  const acceptedRef = acceptedBase.stdout.trim();
+  const isAncestor = (ancestor, descendant) => {
+    const proof = runGit(repoRoot, ["merge-base", "--is-ancestor", ancestor, descendant], { allowFailure: true });
+    if (![0, 1].includes(proof.status)) throw new Error("Git ancestry proof failed before operational capture.");
+    return proof.status === 0;
+  };
+  if (
+    acceptedBase.status === 0
+    && acceptedRef !== baselineRef
+    && isAncestor(baselineRef, acceptedRef)
+  ) {
+    const committedDocs = runGit(repoRoot, ["diff", "--name-only", acceptedRef, headRef, "--", ...SHARED_OPERATIONAL_DOC_PATHS]);
+    if (committedDocs.stdout.trim()) {
+      throw new Error(`Committed operational docs exist only in task lineage: ${committedDocs.stdout.trim()}`);
+    }
+    const history = runGit(repoRoot, ["rev-list", "--parents", `${acceptedRef}..${headRef}`]).stdout.trim();
+    for (const entry of history.split("\n").filter(Boolean)) {
+      const [commit, ...parents] = entry.split(" ");
+      const changed = runGit(repoRoot, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-m", commit, "--", ...SHARED_OPERATIONAL_DOC_PATHS]);
+      if (!changed.stdout.trim()) continue;
+      let acceptedMerge = false;
+      if (parents.length > 1) {
+        if (!runGit(repoRoot, ["diff", "--name-only", parents[0], commit, "--", ...SHARED_OPERATIONAL_DOC_PATHS]).stdout.trim()) continue;
+        for (const parent of parents) {
+          if (isAncestor(parent, acceptedRef)
+            && !runGit(repoRoot, ["diff", "--name-only", parent, commit, "--", ...SHARED_OPERATIONAL_DOC_PATHS]).stdout.trim()) {
+            acceptedMerge = true;
+            break;
+          }
+        }
+      }
+      if (!acceptedMerge) throw new Error(`Committed operational docs exist only in task lineage: ${commit}`);
+    }
+    // Accepted main records must not be recaptured or reverted to the older task start.
+    return { baselineRef: headRef, capturePhase: "pre_commit" };
+  }
   return {
-    baselineRef: resolveCommitRef(repoRoot, requestedRef, "Operational baseline"),
+    baselineRef,
     capturePhase: "pre_commit",
   };
 };

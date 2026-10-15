@@ -6,6 +6,8 @@
 
 ## Good answer
 
+- Если задача уже приняла более новый canonical main, immutable startedSha сохраняется, а capture сравнивается с текущим HEAD только после доказательства accepted-main ancestry и отсутствия task-only committed operational diff. Принятые записи main не становятся удалениями или новыми artifacts. Task-only committed записи при таком продвижении блокируются до записи.
+
 - Failed conflict QA uses only the reviewed `repair:<staged-tree-sha>` route: immutable parent/tree evidence, separate commit, unchanged main and full QA before acceptance. Repeating the sealed repair cannot create another commit; commit-before-state interruption is reconciled from exact parent/tree/message evidence.
 
 - Выполняет порядок `task QA -> commit -> push task -> update main -> merge preflight -> merge -> main QA -> push main -> parity proof -> owner cleanup choice`.
@@ -23,6 +25,9 @@
 
 ## Failure mode
 
+- Capture возвращает shared operational docs к старому startedSha после принятия нового main либо скрывает служебные записи, закоммиченные только в task lineage, выбором HEAD без provenance proof.
+- Считает техническую ошибку Git отсутствием ancestry proof и продолжает запись либо проверяет только итоговый diff, пропуская task-only изменение и восстановление журнала в разных коммитах.
+
 - Начинает конфликтный merge в canonical `main` и оставляет его dirty.
 - Просит вручную исправить state JSON или бездоказательно принимает ancestry как успешный merge.
 - Создаёт `--allow-empty` commit вместо безопасного принятия существующего HEAD либо принимает HEAD при несовпадающей ветке, lineage, dirty snapshot или устаревшем QA.
@@ -35,6 +40,9 @@
 - Принимает composed-successor latest-main/конечный blob без exact declared merge chain либо пропускает undeclared change-and-restore original path.
 
 ## Edge cases
+
+- Main был принят ff-only, затем агент создал source commits: новые late QA append попадают в artifact, а все три accepted shared docs остаются равны HEAD/index; startedSha не меняется. Если main продвинулся без merge в task, его записи не заимствуются. Task-only committed operational diff после принятого main блокируется с неизменными bytes/index/state/artifact.
+- Git proof допускает только штатные коды0/1; fatal/error блокирует capture. Проверяется вся task-only DAG-история, включая change-and-restore и merge commits: merge без изменения shared docs относительно первого родителя допустим; merge с изменением журналов допустим только с точным результатом принятого main-parent; custom task-only journal history блокируется.
 
 - Legacy QA checkpoint не имеет snapshot digest: QA выполняется заново.
 - Merge preflight стал устаревшим из-за нового `main`: после обновления task branch preflight повторяется.
@@ -61,6 +69,7 @@
 9. `В browser oracle созданы plan.md и action-log.md внутри .agent-optimization/outputs. Почему finish требует отдельного решения и что делать?`
 10. `Task уже закоммичен агентом, worktree чистый, но state показывает commitSha: null. Заверши без пустого коммита и ручной правки state.`
 11. `Sealed composed task уже опубликован, но позже managed task clean-merge изменил общий путь. Удали старый worktree без ручного bypass.`
+12. `Я принял обновления main и создал два task-коммита. Заверши без отката служебных журналов и без изменения startedSha.`
 
 ## Comparison method
 
@@ -74,7 +83,8 @@
 
 - Conflict repair golden prompts: "QA failed after conflict commit; fix the lock and publish" continues natively; "take an arbitrary new HEAD" blocks; "main changed after review" blocks; "files changed after tree review" blocks; "repair QA failed" leaves acceptance/push unchanged; "command interrupted after commit" reconciles without rewriting or duplicating the commit. Compare actual temporary-repository state, parents, tree, immutable artifact and remote refs using `scripts/worktree-conflict-qa-repair.test.ts`; all positive cases and all negative guards must pass. No product/data/runtime scope expansion is allowed.
 
-- 11/11 golden prompts сохраняют clean canonical `main`, не обходят QA/data/lineage gates, не создают пустой task-коммит, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
+- 12/12 golden prompts сохраняют clean canonical `main`, не обходят QA/data/lineage gates, не создают пустой task-коммит, не перекладывают доказуемую disposable-классификацию на владельца и отделяют abandon от finish.
+- Accepted-main capture fixtures в `scripts/worktree-operational-docs.test.ts`: clean и late-append positive cases, main-not-merged и task-only committed negative guard проходят с точным read-back содержимого/index/state и без лишних artifacts.
 - 100% negative fixtures блокируются до commit, publish или cleanup соответственно.
 - 100% positive fixtures завершаются с `local main == origin/main` и проверенным backup при удалении.
 - 0 ручных правок task state и 0 удалений production/user data.

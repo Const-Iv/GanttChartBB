@@ -2074,7 +2074,7 @@ const buildTargetEvaluation = (
     .forEach(dateKey => {
       const existing = existingDaily[dateKey];
       const nextValue = mergedDaily[dateKey];
-      if (existing === undefined || Math.abs(existing - nextValue) >= 0.01) {
+      if (existing === undefined || roundHoursValue(existing) !== roundHoursValue(nextValue)) {
         appliedDaily[dateKey] = nextValue;
       }
     });
@@ -2216,7 +2216,7 @@ export const getTimeDoctorDecisionBatchKey = (
   effectiveResourceId = decision.resourceId,
 ) => {
   const dateKey = decision.sourceRows?.[0]?.dateKey ?? decision.dateKeys[0] ?? "";
-  return `${getTimeDoctorEffectiveTargetIdentityKey(decision, effectiveResourceId)}|date:${dateKey}`;
+  return `${getTimeDoctorEffectiveTargetIdentityKey(decision, effectiveResourceId)}|resource:${effectiveResourceId}|date:${dateKey}`;
 };
 
 const createSimulatedTimeDoctorTask = ({
@@ -2345,6 +2345,7 @@ const simulateTimeDoctorDecisions = ({
         units: assessment.targetAssignment?.units ?? 100,
         actualHours: assessment.mergedActualHours,
         actualDaily: { ...assessment.mergedDaily },
+        actualProvenance: assessment.targetAssignment?.actualProvenance,
       });
     }
     if (applied) appliedBatchDateKeys.add(batchKey);
@@ -2950,28 +2951,14 @@ export const deriveTimeDoctorCompletedConflicts = (
   resolveResourceId?: ResolveResourceId
 ): TimeDoctorCompletedConflict[] => {
   const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
-  const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
-  const assignmentByKey = buildAssignmentMap(preview.assignmentsSnapshot);
   const conflicts: TimeDoctorCompletedConflict[] = [];
 
-  preview.decisions.forEach(decision => {
-    const effectiveResourceId = resolveResourceId ? resolveResourceId(decision.resourceId) : decision.resourceId;
-    const effectiveDecision =
-      effectiveResourceId === decision.resourceId
-        ? decision
-        : {
-            ...decision,
-            resourceId: effectiveResourceId,
-          };
-    if (!effectiveDecision.include) return;
-    if (!effectiveDecision.selectedTargetTaskId) return;
-
-    const assessment = buildTargetEvaluation(effectiveDecision, tasksById, groupsById, assignmentByKey);
+  simulateTimeDoctorDecisions({ preview, resolveResourceId }).forEach(step => {
+    const { decision, assessment, effectiveResourceId } = step;
+    if (!step.applied || !decision.selectedTargetTaskId) return;
+    if (tasksById.get(decision.selectedTargetTaskId)?.status !== "done") return;
     const targetTask = assessment.targetTask;
-    if (!targetTask || targetTask.status !== "done") return;
-
-    const requiresCollisionPolicy = effectiveDecision.include && assessment.conflictDateKeys.length > 0;
-    if (requiresCollisionPolicy && !effectiveDecision.collisionPolicy) return;
+    if (!targetTask) return;
 
     const effectDateKeys = Object.keys(assessment.appliedDaily).sort();
     if (effectDateKeys.length === 0) return;
@@ -2997,14 +2984,6 @@ export const deriveTimeDoctorCompletedConflicts = (
       planHours: targetTask.work ?? 0,
       actualHoursBefore: assessment.targetAssignment?.actualHours ?? 0,
       appliedSourceRows: assessment.appliedSourceRows.map(row => ({ ...row })),
-    });
-
-    assignmentByKey.set(`${targetTask.id}|${effectiveResourceId}`, {
-      taskId: targetTask.id,
-      resourceId: effectiveResourceId,
-      units: assessment.targetAssignment?.units ?? 100,
-      actualHours: assessment.mergedActualHours,
-      actualDaily: { ...assessment.mergedDaily },
     });
   });
 

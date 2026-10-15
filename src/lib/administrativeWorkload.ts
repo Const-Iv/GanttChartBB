@@ -16,6 +16,7 @@ import type {
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 const HOURS_PRECISION = 4;
+const FACT_HOURS_PRECISION = 8;
 const MONEY_PRECISION = 2;
 
 export const ADMINISTRATIVE_WORKLOAD_CATEGORIES: AdministrativeWorkloadCategory[] = [
@@ -304,12 +305,12 @@ export const mergeAdministrativeWorkloadFact = (
   const next = existing
     ? {
         ...existing,
-        hours: round(toNonNegative(existing.hours) + toNonNegative(incoming.hours), HOURS_PRECISION),
+        hours: round(toNonNegative(existing.hours) + toNonNegative(incoming.hours), FACT_HOURS_PRECISION),
         provenance: [
           ...(existing.provenance ?? []),
           ...incomingRefs.filter((ref) => !existingSourceRowIds.has(ref.sourceRowId)),
         ],
       }
-    : { ...incoming, hours: round(toNonNegative(incoming.hours), HOURS_PRECISION) };
+    : { ...incoming, hours: round(toNonNegative(incoming.hours), FACT_HOURS_PRECISION) };
   return [...facts.filter((fact) => fact.id !== incoming.id), next];
 };

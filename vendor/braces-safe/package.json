@@ -1,0 +1,11 @@
+{
+  "name": "@ganttbb/braces-safe",
+  "version": "3.0.3",
+  "private": true,
+  "description": "Braces 3.0.3 with bounded AST traversal for GanttBB tooling",
+  "main": "index.js",
+  "license": "MIT",
+  "engines": { "node": ">=8" },
+  "files": ["index.js", "lib", "LICENSE", "README.md"],
+  "dependencies": { "fill-range": "^7.1.1" }
+}

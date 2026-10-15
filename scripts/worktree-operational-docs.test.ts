@@ -406,6 +406,123 @@ describe("worktree-operational-docs helpers", () => {
     );
   });
 
+  it.each<{
+    merged: boolean;
+    late: boolean;
+    taskOnly: boolean;
+    revert?: boolean;
+    nonFastForward?: boolean;
+    sideMerge?: boolean;
+    gitFailure?: "base" | "ancestry";
+  }>([
+    { merged: true, late: false, taskOnly: false },
+    { merged: true, late: true, taskOnly: false },
+    { merged: false, late: true, taskOnly: false },
+    { merged: true, late: true, taskOnly: true },
+    { merged: true, late: true, taskOnly: true, revert: true },
+    { merged: true, late: true, taskOnly: false, nonFastForward: true },
+    { merged: true, late: true, taskOnly: false, sideMerge: true },
+    { merged: true, late: true, taskOnly: false, gitFailure: "base" },
+    { merged: true, late: true, taskOnly: false, gitFailure: "ancestry" },
+  ])("preserves accepted main history during existing HEAD capture: %j", ({ merged, late, taskOnly, revert, nonFastForward, sideMerge, gitFailure }) => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-accepted-head-"));
+    tempRoots.push(repoRoot);
+    runCommand(repoRoot, "git", ["init", "-b", "main"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    writeBaseOperationalDocs(repoRoot);
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "base"]);
+    const startedSha = runCommand(repoRoot, "git", ["rev-parse", "HEAD"]);
+    runCommand(repoRoot, "git", ["branch", "codex/capture"]);
+    const docs = ["Docs/qa-implementation-log.md", "Docs/triz-usage-log.md", "CODEX_MEMORY.md"];
+    fs.appendFileSync(path.join(repoRoot, docs[0]), "\n## Accepted main QA\n- accepted\n");
+    fs.appendFileSync(path.join(repoRoot, docs[1]), "\n## Accepted main TRIZ\n- accepted\n");
+    fs.appendFileSync(path.join(repoRoot, docs[2]), "\n- 2026-10-15\n  - Task: accepted main note\n");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "accepted main history"]);
+    runCommand(repoRoot, "git", ["checkout", "codex/capture"]);
+    if (nonFastForward) {
+      fs.writeFileSync(path.join(repoRoot, "task-only.txt"), "independent source\n");
+      runCommand(repoRoot, "git", ["add", "."]);
+      runCommand(repoRoot, "git", ["commit", "-m", "task source before main import"]);
+    }
+    if (merged) runCommand(repoRoot, "git", ["merge", nonFastForward ? "--no-edit" : "--ff-only", "main"]);
+    const acceptedDocs = docs.map(name => fs.readFileSync(path.join(repoRoot, name)));
+    fs.appendFileSync(path.join(repoRoot, "src/feature.ts"), "export const committed = true;\n");
+    if (taskOnly) fs.appendFileSync(path.join(repoRoot, docs[0]), "\n## Committed task-only QA\n- private lineage\n");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "existing task commit"]);
+    if (revert) fs.writeFileSync(path.join(repoRoot, docs[0]), acceptedDocs[0]);
+    fs.appendFileSync(path.join(repoRoot, "src/feature.ts"), "export const secondCommit = true;\n");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "second existing task commit"]);
+    if (sideMerge) {
+      runCommand(repoRoot, "git", ["checkout", "-b", "codex/side", startedSha]);
+      fs.writeFileSync(path.join(repoRoot, "side-source.txt"), "code-only side branch\n");
+      runCommand(repoRoot, "git", ["add", "."]);
+      runCommand(repoRoot, "git", ["commit", "-m", "independent side source"]);
+      runCommand(repoRoot, "git", ["checkout", "codex/capture"]);
+      runCommand(repoRoot, "git", ["merge", "--no-edit", "codex/side"]);
+    }
+    const headSha = runCommand(repoRoot, "git", ["rev-parse", "HEAD"]);
+    if (late) fs.appendFileSync(path.join(repoRoot, docs[0]), "\n## Late task QA\n- PASS\n");
+    const commonDir = path.join(repoRoot, ".git");
+    const state = { taskId: "accepted-head", startedSha, baseRef: "main", commitSha: null };
+    const statePath = path.join(commonDir, "test-state.json");
+    fs.writeFileSync(statePath, JSON.stringify(state));
+    const stateBefore = fs.readFileSync(statePath);
+    const contentsBefore = docs.map(name => fs.readFileSync(path.join(repoRoot, name)));
+    const indexBefore = runCommand(repoRoot, "git", ["write-tree"]);
+    const statusBefore = runCommand(repoRoot, "git", ["status", "--porcelain"]);
+    const artifacts = resolveOperationalArtifactPaths(commonDir, state.taskId);
+    if (taskOnly || gitFailure) {
+      const previousPath = process.env.PATH;
+      if (gitFailure) {
+        const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+        const bin = path.join(commonDir, "failure-bin");
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, "git"), `#!/usr/bin/env node\nconst {spawnSync}=require('node:child_process');const args=process.argv.slice(2);if(args[0]==='merge-base' && (args[1]==='--is-ancestor')===${gitFailure === "ancestry"}){process.stderr.write('injected Git failure');process.exit(128);}const r=spawnSync(${JSON.stringify(realGit)},args,{stdio:'inherit'});process.exit(r.status??1);\n`, { mode: 0o755 });
+        process.env.PATH = bin + path.delimiter + previousPath;
+      }
+      try {
+        expect(() => captureOperationalDocs({ repoRoot, commonDir, state, statePath }))
+          .toThrow(gitFailure ? /Git.*failed|Git.*сбой/i : /committed operational.*task|операцион.*task/i);
+      } finally {
+        process.env.PATH = previousPath;
+      }
+      expect(docs.map(name => fs.readFileSync(path.join(repoRoot, name)))).toEqual(contentsBefore);
+      expect(fs.readFileSync(statePath)).toEqual(stateBefore);
+      expect(runCommand(repoRoot, "git", ["write-tree"])).toBe(indexBefore);
+      expect(runCommand(repoRoot, "git", ["status", "--porcelain"])).toBe(statusBefore);
+      for (const name of [artifacts.qaLog, artifacts.trizLog, artifacts.memoryNotes, artifacts.memoryLearned]) {
+        expect(fs.existsSync(name)).toBe(false);
+      }
+      return;
+    }
+    const result = captureOperationalDocs({ repoRoot, commonDir, state, statePath });
+    expect(result.baselineRef).toBe(merged ? headSha : startedSha);
+    expect(state.startedSha).toBe(startedSha);
+    expect(result.hasArtifacts).toBe(late);
+    expect(runCommand(repoRoot, "git", ["status", "--porcelain"])).toBe("");
+    expect(runCommand(repoRoot, "git", ["write-tree"])).toBe(indexBefore);
+    for (const name of docs) {
+      const headBytes = spawnSync("git", ["show", `HEAD:${name}`], { cwd: repoRoot });
+      expect(headBytes.status).toBe(0);
+      expect(fs.readFileSync(path.join(repoRoot, name))).toEqual(headBytes.stdout);
+    }
+    if (late) {
+      const artifact = fs.readFileSync(artifacts.qaLog, "utf8");
+      expect(artifact).toBe("## Late task QA\n- PASS\n");
+      expect(fs.existsSync(artifacts.trizLog)).toBe(false);
+      expect(fs.existsSync(artifacts.memoryNotes)).toBe(false);
+    } else {
+      for (const name of [artifacts.qaLog, artifacts.trizLog, artifacts.memoryNotes, artifacts.memoryLearned]) {
+        expect(fs.existsSync(name)).toBe(false);
+      }
+    }
+  });
+
   it("captures only late operational residue relative to commitSha", () => {
     const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-docs-post-commit-"));
     tempRoots.push(repoRoot);
