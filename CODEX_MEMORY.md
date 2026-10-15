@@ -127,6 +127,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -135,6 +136,16 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-10-15 — Operational appends must use the log's native section heading
+  - Context: two new QA records used level-one headings and were parsed as edits to the last historical section; the native append-only guard correctly blocked publication.
+  - Prevention rule: append QA/TRIZ records as independent level-two sections, without changing historical text or weakening the section-integrity guard.
+  - Verification check: captureTopLevelDocArtifacts must report zero issues for each exact current/baseline log before native capture.
+
+- 2026-10-15 — Operational capture must read complete historical Git blobs
+  - Context: finish passed QA but pre-commit capture failed with ENOBUFS on a 1.06 MB QA log; no commit or publish occurred.
+  - Prevention rule: Git readers that materialize operational history use the existing bounded 64 MiB buffer; retain fail-closed handling and never truncate logs or bypass capture.
+  - Verification check: scripts/worktree-operational-docs.test.ts captures and syncs a real UTF-8 Git log above 1 MiB, preserving both history and the new entry.
 
 - 2026-09-02 — Unknown apply outcomes must remain explicit
   - Context: A new generic period Apply error claimed that the project was unchanged even for network or post-apply failures.
@@ -1274,6 +1285,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1282,6 +1294,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-10-15
+  - Task: Publish readable period candidate explanations from approved plan `plans/2026-10-14-1520-period-card-explanations.md`.
+  - Decision: Preserve saved proof identity; show TL;DR, complete task/dependency narratives and reconciled cost categories. Native finish recovery raises only the shared operational Git reader's bounded buffer to 64 MiB, covered by a real large-history capture/sync regression.
+  - Impact: Presentation and conveyor read capacity; planning algorithm, task state format, project data and activation boundaries unchanged.
+  - Follow-up: Runtime activation and worktree cleanup remain separate from publication.
 
 - 2026-10-14
   - Task: Make local build the default deploy route and repair oversized release metadata transport.

@@ -2,6 +2,60 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-10-15 11:03:37 — TRIZ_APPLIED
+- Task ID: 20261014-145241-b8a0
+- Branch: codex/20261014-145241-b8a0-avtoplan3
+- Title: автоплан3
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Краткость и полнота разделены по уровням; доказательства и история журналов сохраняются полностью. ENOBUFS устранён в общем Git reader с ограничением 64 МиБ и реальным capture/sync regression. Неверные уровни двух новых заголовков исправлены без изменения исторических секций; native capture прошёл.
+- Details: {"applied_at":"2026-10-15 11:03:37"}
+
+## 2026-10-14 15:17:41 — TRIZ_TRIGGER
+- Task ID: 20261014-145241-b8a0
+- Branch: codex/20261014-145241-b8a0-avtoplan3
+- Title: автоплан3
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан3","202610141520periodcardexplanations","public","designreview","periodcardexplanations","periodcardexplanationevidence","periodcardexplanationreviewtest","periodcardexplanationreview"],"matches":[{"source":"plans/2026-07-28-adaptive-subagent-workflow.md","token":"public"},{"source":"plans/2026-07-29-1536-time-doctor-personal-api.md","token":"public"},{"source":"plans/2026-07-29-1627-key-metrics-manual-refresh-plan-fact.md","token":"public"},{"source":"plans/2026-07-29-1715-pm-kpi-plan-baseline.md","token":"public"},{"source":"plans/2026-07-31-1117-safe-import-lifo-rollback.md","token":"public"}]}}
+
+## 2026-10-14 16:23:06 — TRIZ_TRIGGER
+- Task ID: 20261014-145241-b8a0
+- Branch: codex/20261014-145241-b8a0-avtoplan3
+- Title: автоплан3
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан3","qaimplementationlog","trizusagelog","components","periodcandidatedetails","planningoptimizationworkspace","202610141520periodcardexplanations","public","designreview","periodcardexplanations","periodcardexplanationevidence","periodcardexplanationreviewtest","periodcardexplanationreview","periodplanning","candidatenarrativetest","candidatenarrative","taskchangenarrativetest","taskchangenarrative"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"components"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"components"},{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"components"}]}}
+
+## 2026-10-14 — Понятные объяснения карточек периода, разбор реализации
+
+- Task ID: 20261014-145241-b8a0; Branch: codex/20261014-145241-b8a0-avtoplan3.
+- Противоречие: короткая карточка и исчерпывающий проверяемый разбор. Разделение по уровням: TL;DR → все изменения с зависимостями → точные профили и технические проверки.
+- Исторический общий seam period-concrete-v1 сохранён: новое представление не меняет proof identity, применение или алгоритм. Статьи полной стоимости сверяются отдельно с сохранённым outcome до цента.
+- Повторные проверки: baseline ошибки Node устранены временным использованием установленного Node 24.19; старые текстовые assertions обновлены под принятый disclosure. Причины устранены, QA gates не ослаблены.
+- Guard: факт и остаток не смешиваются; полный прежний профиль не выдаётся за подтверждённый остаток. Отсутствующие доказательства остаются явно неизвестными.
+- Проверки: targeted 44 PASS, performance 2 PASS, desktop/390px browser oracle PASS; общий closing QA фиксируется в продуктовом плане. Накопленные conveyor triggers остаются под штатным finish gate, публикации/cleanup нет.
+
+## 2026-10-15 10:55:53 — TRIZ_APPLIED
+- Task ID: 20261014-145241-b8a0
+- Branch: codex/20261014-145241-b8a0-avtoplan3
+- Title: автоплан3
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Краткость и полнота разделены по уровням: TL;DR в карточке, все изменения с зависимостями в подробностях, точные профили и технические доказательства ниже. Общий reader переиспользует сохранённые доказательства без нового поиска. Факт и остаток разделены; неизвестные причины и отсутствующие источники обозначены явно.
+- Details: {"applied_at":"2026-10-15 10:55:53"}
+
+## 2026-10-15 11:01:05 — TRIZ_APPLIED
+- Task ID: 20261014-145241-b8a0
+- Branch: codex/20261014-145241-b8a0-avtoplan3
+- Title: автоплан3
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Краткость и полнота разделены по уровням: TL;DR, полный список изменений и технические доказательства. Общие помощники сохраняют доказательства и весь журнал; воспроизведённый ENOBUFS устранён ограниченным буфером 64 МиБ, capture/sync regression подтверждает отсутствие потерь.
+- Details: {"applied_at":"2026-10-15 11:01:05"}
+
 ## 2026-10-14 15:21:51 — TRIZ_TRIGGER
 - Task ID: 20261014-144801-9134
 - Branch: codex/20261014-144801-9134-lokalnaya-sborka-po-umolchaniyu-dlya-deploya

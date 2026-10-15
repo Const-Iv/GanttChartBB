@@ -1,5 +1,24 @@
 # QA implementation log
 
+## 2026-10-14 — Макет понятных объяснений карточки периода (avtoplan3)
+
+- Запрос: TL;DR до раскрытия, все изменения обычным языком, допустимость переносов и расшифровка стоимости. Продуктовый план: `plans/2026-10-14-1520-period-card-explanations.md`.
+- Изменение: только отдельный design-review; рабочие карточки, алгоритм, backend и пользовательские данные не изменены. Учебный checkpoint прочитан через SQLite mode=ro. Общий implementation prompt generator переиспользован.
+- PASS: 9 focused/shared тестов; focused ESLint; полный typecheck; browser oracle desktop 1672px и 390px на `http://127.0.0.1:3225/gant/design-review/period-card-explanations/`. Полнота 48/48, 69 границ зависимостей, 537 ч сохранено; деньги сходятся до цента. Opt-in/comment reload и keyboard PASS; clipboard совпал, full selection 0..5814, black-on-white 14px/24px, narrow overflow 0, console errors 0. Тестовый выбор очищен.
+- FAIL / baseline blocker: полный `task:qa:agent -- --preview-mode auto` после исправления нового типа: lint/typecheck PASS, 2299 tests PASS, 3 FAIL, 9 skipped; два release-bundle теста повторяют `Path is a directory` вместо injected rename failures. Отдельный последовательный rerun: Time Doctor 87/87 PASS, release-bundle 21/23 PASS и те же 2 FAIL. Все эти исходники/тесты совпадают с HEAD. Общий QA/build/smoke/checkpoint PASS не заявлены.
+- TRIZ: противоречие краткости и полноты разделено по уровням чтения; общая проверка вынесена перед перечнем, конкретные связи остаются у каждой работы, точные профили — во вложенных доказательствах. Используются сохранённые данные без новых полных расчётов. Доказана работоспособность макета, не рабочей реализации.
+- Граница: UI/product approval ожидается через prompt; публикации и применения планов не было. Rollback: additive review files можно исключить из будущей реализации, данные не менялись; пользовательские файлы не удалять. Codex applicability: обязательных правил не добавлено, sources `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md` прочитаны.
+
+## 2026-10-14 — Реализация понятных объяснений карточки периода (avtoplan3)
+
+- Прямое разрешение владельца: оба решения принятого макета, здесь без нового чата/повторного согласования. План `plans/2026-10-14-1520-period-card-explanations.md`; AC-1–AC-8 PASS, метрики наблюдаемы.
+- TL;DR до раскрытия; полный список и зависимости в читаемом разборе; задачи/услуги/admin сверены до цента; WIP без недоказанного причинного вклада. Алгоритм, receipt/proof identity, ранжирование, применение не менялись.
+- Targeted 44 PASS, focused ESLint/typecheck PASS; три независимых BMAD review и повторный acceptance review, подтверждённые замечания устранены. Начатый полный/остаточный профиль, неполный after, точные рабочие даты, stale source и повреждённые proof maps защищены.
+- Closing `task:qa:agent -- --preview-mode auto` PASS на установленном Node 24.19 (временный PATH): lint/typecheck/2341 tests/build PASS, 10 unit skips; 41 UI smoke PASS/6 skips; saved-state perf 1 PASS; large project open 2 PASS. Лог `/tmp/avtoplan3-narrative-qa-accepted.log`; native preview `http://127.0.0.1:3226/gant`, health `http://127.0.0.1:4226/api/health`.
+- Реальный implementation browser oracle: native isolated smoke `http://127.0.0.1:54825`, Cedar учебная сессия `http://127.0.0.1:56794/gant/p/cedar-demo/?tab=planning`, desktop/390px, keyboard/focus/close, все 48 изменений/69 связей, overflow 0, console errors 0; $518,40 =6 рабочих дней ×$86,40; факт 29,1 ч сохранён. Нерекомендованный вариант 1 день/$86,40 проверен. Source state SHA-256 до/после совпадает, projectRevision=1.
+- Performance 726 remaining-task benchmark PASS; 2 prepared narrative/selection tests PASS без новых solver calls, включая ограничение времени раскрытия. Старые baseline release-bundle FAIL устранил штатный установленный Node 24.19 без правки постороннего кода.
+- Native QA-managed fixtures очищены runner; учебный проект и сервер сохранены. Commit/publish/deploy/apply не выполнялись. Codex applicability PASS; новых mandatory rules нет. Rollback: убрать только task-owned presentation/helper/tests, не трогать исходные proof seams и данные.
+
 ## 2026-10-14 — Системная передача служебных сценариев деплоя
 
 - Разрешение: прямой запрос владельца исправить передачу системно и продолжить деплой, показав миграции до применения. План: plans/2026-10-14-1503-deploy-script-transport.md.

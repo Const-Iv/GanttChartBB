@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-08-25 08:26:29
+- Created At: 2026-10-14 15:58:43
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1769,6 +1769,13 @@
 - backup_path: /data/backups/local-ba76150fb8b5-2026-08-25T05-25-59-090Z.sqlite
 - status: done
 - pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-10-14 15:58:43
+- label: local-7101cf46cec4
+- backup_path: /data/backups/local-7101cf46cec4-2026-10-14T12-56-45-484Z.sqlite
+- status: done
+- pending_before: 3
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -40733,6 +40740,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-10-14 15:31:31
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+- autocommit_applied: true
+- autocommit_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261014-144801-9134 -->
 
 ## Task 20261014-145241-b8a0 — автоплан3
@@ -40789,6 +40805,144 @@
 - ui_smoke_exit_code: -
 - ui_smoke_reason: qa_agent_failed
 
+### QA_ATTEMPT #3 — 2026-10-14 16:23:06
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-10-14 16:23:06
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/_components/PeriodCandidateDetails.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, plans/2026-10-14-1520-period-card-explanations.md, public/design-review/, src/app/design-review/period-card-explanations/, src/lib/design-review/periodCardExplanationEvidence.json, src/lib/design-review/periodCardExplanationReview.test.ts, src/lib/design-review/periodCardExplanationReview.ts, src/lib/period-planning/candidateNarrative.test.ts, src/lib/period-planning/candidateNarrative.ts, src/lib/period-planning/taskChangeNarrative.test.ts, src/lib/period-planning/taskChangeNarrative.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["автоплан3","qaimplementationlog","trizusagelog","components","periodcandidatedetails","planningoptimizationworkspace","202610141520periodcardexplanations","public","designreview","periodcardexplanations","periodcardexplanationevidence","periodcardexplanationreviewtest","periodcardexplanationreview","periodplanning","candidatenarrativetest","candidatenarrative","taskchangenarrativetest","taskchangenarrative"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"components"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"components"},{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"components"}]}}
+
+### QA_ATTEMPT #4 — 2026-10-14 16:46:30
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-10-14 16:56:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-10-14 17:06:36
+- status: PASS
+- head_sha: db946f002feeb2ac02dad8fbc868d007e1be0a39
+- qa_last_pass_at: 2026-10-14 17:06:36
+
+### PREVIEW_READY — 2026-10-14 17:06:36
+- source: qa_cycle
+- status: RUNNING
+- pid: 35943
+- frontend_url: http://127.0.0.1:3226/gant
+- backend_url: http://127.0.0.1:4226/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261014-145241-b8a0-avtoplan3-dev-all.log
+- prepared_sha: db946f002feeb2ac02dad8fbc868d007e1be0a39
+
+### TRIZ_APPLIED — 2026-10-15 10:55:53
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Краткость и полнота разделены по уровням: TL;DR в карточке, все изменения с зависимостями в подробностях, точные профили и технические доказательства ниже. Общий reader переиспользует сохранённые доказательства без нового поиска. Факт и остаток разделены; неизвестные причины и отсутствующие источники обозначены явно.
+
+### QA_ATTEMPT #6 — 2026-10-15 10:57:26
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-10-15 11:01:05
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Краткость и полнота разделены по уровням: TL;DR, полный список изменений и технические доказательства. Общие помощники сохраняют доказательства и весь журнал; воспроизведённый ENOBUFS устранён ограниченным буфером 64 МиБ, capture/sync regression подтверждает отсутствие потерь.
+
+### QA_ATTEMPT #7 — 2026-10-15 11:02:19
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-10-15 11:03:37
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Краткость и полнота разделены по уровням; доказательства и история журналов сохраняются полностью. ENOBUFS устранён в общем Git reader с ограничением 64 МиБ и реальным capture/sync regression. Неверные уровни двух новых заголовков исправлены без изменения исторических секций; native capture прошёл.
+
+### QA_ATTEMPT #8 — 2026-10-15 11:04:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-10-15 11:04:48
+- qa_status: PASS
+- commit_sha: 6bcfa287b6e62c336a963d9e0771ad5f44385eae
+- commit_message: Ver. 6.89 feat: Explain period plan schedule and cost changes | билд прошел
+- changed_files: .memory-bank/eval-specs/post-commit-conveyor-residue.md, plans/2026-10-14-1520-period-card-explanations.md, public/design-review/period-card-explanations/current-card.png, public/design-review/period-card-explanations/current-details.png, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, src/app/_components/PeriodCandidateDetails.test.tsx, src/app/_components/PeriodCandidateDetails.tsx, src/app/_components/PlanningOptimizationWorkspace.tsx, src/app/design-review/period-card-explanations/page.tsx, src/lib/design-review/periodCardExplanationEvidence.json, src/lib/design-review/periodCardExplanationReview.test.ts, src/lib/design-review/periodCardExplanationReview.ts, src/lib/perf/candidateNarrative.performance.test.ts, src/lib/period-planning/candidateNarrative.test.ts, src/lib/period-planning/candidateNarrative.ts, src/lib/period-planning/taskChangeNarrative.test.ts, src/lib/period-planning/taskChangeNarrative.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-10-15 11:04:50
+- main_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+- task_sha: 6bcfa287b6e62c336a963d9e0771ad5f44385eae
+- conflict_files: scripts/worktree-operational-docs.test.ts
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-10-15 11:04:50
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20261014-145241-b8a0-avtoplan3
+- merge_commit_sha: -
+- reason: Конфликты scripts/worktree-operational-docs.test.ts подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #9 — 2026-10-15 11:08:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-10-15 11:08:19
+- original_task_sha: 6bcfa287b6e62c336a963d9e0771ad5f44385eae
+- resolved_task_sha: 4dc191d9d7ff78d59ef41482efee980becc87485
+- merged_main_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-10-15 11:08:21
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261014-145241-b8a0-avtoplan3
+- merge_commit_sha: 84cc377be8788b21be055b2ae47e640034ddaa6f
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261014-145241-b8a0 -->
 
 ## Task 20261014-151709-ed28 — баг импорта тд
@@ -40820,5 +40974,126 @@
 ### CODEX_WORKTREE_TRUST — 2026-10-14 15:18:25
 - trustStatus: verified
 - trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+### QA_ATTEMPT #1 — 2026-10-14 17:31:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-10-14 17:31:43
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts, src/lib/import/timeDoctorBatchParity.test.ts, tests/e2e/time-doctor-batch.flow.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplanner","prsmokespec","timedoctorbatchparitytest","timedoctorbatchflow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+### QA_CHECKPOINT — 2026-10-14 17:31:43
+- status: PASS
+- head_sha: db946f002feeb2ac02dad8fbc868d007e1be0a39
+- qa_last_pass_at: 2026-10-14 17:31:43
+
+### PREVIEW_READY — 2026-10-14 17:31:44
+- source: qa_cycle
+- status: RUNNING
+- pid: 26737
+- frontend_url: http://127.0.0.1:3141/gant
+- backend_url: http://127.0.0.1:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261014-151709-ed28-bag-importa-td-dev-all.log
+- prepared_sha: db946f002feeb2ac02dad8fbc868d007e1be0a39
+
+### TRIZ_APPLIED — 2026-10-14T14:49:34.060Z
+- status: applied
+- reasons: historical_recurrence
+- summary: Новые строки одного файла суммируются независимо от lifecycle; старый факт защищается отдельной политикой, задача/сотрудник/дата образуют самостоятельную группу. Общий simulator заменяет дублирующую completed ветку; precision=8 сохраняет секунды факта без изменения display.
+
+### QA_ATTEMPT #2 — 2026-10-14 17:52:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-10-14 17:52:31
+- status: PASS
+- head_sha: db946f002feeb2ac02dad8fbc868d007e1be0a39
+- qa_last_pass_at: 2026-10-14 17:52:31
+
+### PREVIEW_READY — 2026-10-14 17:52:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 26737
+- frontend_url: http://127.0.0.1:3141/gant
+- backend_url: http://127.0.0.1:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261014-151709-ed28-bag-importa-td-dev-all.log
+- prepared_sha: db946f002feeb2ac02dad8fbc868d007e1be0a39
+
+### QA_ATTEMPT #3 — 2026-10-15 10:15:18
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-10-15 10:19:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-10-15 10:19:27
+- status: PASS
+- head_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+- qa_last_pass_at: 2026-10-15 10:19:27
+
+### PREVIEW_READY — 2026-10-15 10:19:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 49923
+- frontend_url: http://127.0.0.1:3141/gant
+- backend_url: http://127.0.0.1:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261014-151709-ed28-bag-importa-td-dev-all.log
+- prepared_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+
+### TRIZ_APPLIED — 2026-10-15T07:27:26.528Z
+- status: applied
+- reasons: historical_recurrence
+- summary: Dependency recurrence: compatible patched releases plus bounded source fork for unpatched braces; public API parity and negative guards; separate commits preserve approved import fix.
+
+### QA_ATTEMPT #5 — 2026-10-15 10:31:21
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-10-15 10:31:21
+- status: PASS
+- head_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+- qa_last_pass_at: 2026-10-15 10:31:21
+
+### PREVIEW_READY — 2026-10-15 10:31:21
+- source: qa_cycle
+- status: RUNNING
+- pid: 49923
+- frontend_url: http://127.0.0.1:3141/gant
+- backend_url: http://127.0.0.1:4141/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261014-151709-ed28-bag-importa-td-dev-all.log
+- prepared_sha: 7101cf46cec47e5582af7693035505d28822e1a7
 
 <!-- /TASK:20261014-151709-ed28 -->
