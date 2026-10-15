@@ -5,6 +5,8 @@ import type { PlanningOptimizationReceipt } from "@/lib/planning-optimization/ty
 import { readPeriodExplanationTaskChanges } from "@/lib/period-planning/candidateExplanations";
 import { explainPeriodCostChanges } from "@/lib/period-planning/concreteExplanation";
 import type { ProjectSnapshot } from "@/lib/types";
+import { createCandidateNarrativeReader, type CandidateNarrativeReader } from "@/lib/period-planning/candidateNarrative";
+import { formatNarrativeProfile } from "@/lib/period-planning/taskChangeNarrative";
 
 const money = (value: number | null | undefined) => value == null ? "Неизвестно" : new Intl.NumberFormat("ru-RU", {
   style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2,
@@ -16,8 +18,8 @@ const hours = (value: number) => new Intl.NumberFormat("ru-RU", { maximumFractio
 const profile = (value: Record<string, number>) => Object.entries(value).filter(([, value]) => value > 1e-8)
   .map(([day, value]) => `${date(day)}: ${value < 0.005 ? "<0,01" : hours(value)} ч`).join("; ") || "Нет плановых часов";
 
-export default function PeriodCandidateDetails({ receipt, candidateId, source }: {
-  receipt: PlanningOptimizationReceipt; candidateId: string; source?: ProjectSnapshot;
+function TechnicalPeriodCandidateDetails({ receipt, candidateId, source, fullCostsReconciled = false }: {
+  receipt: PlanningOptimizationReceipt; candidateId: string; source?: ProjectSnapshot; fullCostsReconciled?: boolean;
 }) {
   const cache = receipt.periodExplanations;
   const explanation = cache?.explanations[candidateId === "baseline" ? Object.values(cache.candidates)[0] : cache.candidates[candidateId]];
@@ -99,7 +101,7 @@ export default function PeriodCandidateDetails({ receipt, candidateId, source }:
       </div>)}
       {(!concrete || !concrete.costs.reconciled) && <p>Не расшифровано по статьям: {money(totals.total.fullCost == null ? null
         : Math.round((totals.total.fullCost - (concrete?.costs.rows.reduce((sum, row) => sum + row.delta, 0) ?? 0)) * 100) / 100)}.
-        Разница по перечисленным работам не объясняет всю стоимость. Остальные статьи требуют отдельной проверки.</p>}
+        {fullCostsReconciled ? "Это остаток прежней расшифровки только по работам; полная сверка задач, услуг и административных расходов приведена выше." : "Разница по перечисленным работам не объясняет всю стоимость. Остальные статьи требуют отдельной проверки."}</p>}
       <p>Записанный факт {money(after.outcome.actualCost)} + прогноз остатка {money(after.outcome.remainingForecastCost)}.</p>
       <p>Плановые расходы: {money(after.outcome.plannedCost)}.</p>
       {after.outcome.periods.length ? after.outcome.periods.map(period => {
@@ -178,6 +180,57 @@ export default function PeriodCandidateDetails({ receipt, candidateId, source }:
       <p>Нарушений выбранного расписания: {after.validation.violations.length}. Контрольные сравнения: {explanation.status === "ready" ? "завершены" : "не завершены"}.</p>
       <p>Проверено {receipt.searchQuality?.checkedCandidateCount ?? 0} из {receipt.searchQuality?.plannedCandidateCount ?? 0} вариантов. Поиск {receipt.searchQuality?.complete ? "завершён в заданных пределах" : "не завершён"}. Глобальный оптимум не доказан; расстояние до него неизвестно.</p>
       <p>{receipt.selectedByMode && Object.values(receipt.selectedByMode).includes(candidateId) ? "Вариант выбран по одному из приоритетов среди проверенных." : "Этот допустимый вариант не является текущей рекомендацией поиска."}</p>
+    </details>
+  </div>;
+}
+
+export default function PeriodCandidateDetails({ receipt, candidateId, source, reader }: {
+  receipt: PlanningOptimizationReceipt; candidateId: string; source?: ProjectSnapshot; reader?: CandidateNarrativeReader;
+}) {
+  const localReader = useMemo(() => reader ?? createCandidateNarrativeReader(receipt, source), [reader, receipt, source]);
+  const narrative = useMemo(() => localReader.get(candidateId), [localReader, candidateId]);
+  const changes = useMemo(() => narrative ? localReader.tasksFor(narrative) : [], [localReader, narrative]);
+  const [technicalOpen, setTechnicalOpen] = useState(false);
+  if (candidateId === "baseline") return <TechnicalPeriodCandidateDetails receipt={receipt} candidateId={candidateId} source={source} />;
+  if (!narrative) return <p>Сохранённые доказательства этого варианта отсутствуют или повреждены. Причины и допустимость изменений подтвердить нельзя.</p>;
+  return <div className="min-w-0 space-y-5 break-words text-sm leading-6" data-testid="period-candidate-explanation">
+    {!narrative.ready && <p role="alert">Проверка причин не завершена. Вариант нельзя применить.</p>}
+    {!narrative.explanation.concreteEvidence && <p className="text-amber-950">В старом расчёте подробные доказательства причин не сохранены. Ниже — сохранённые перемещения и доступная сверка статей; вклад отдельных ограничений в срок не приписывается.</p>}
+    <section aria-label="Откуда взялась разница стоимости">
+      <h4 className="font-semibold">Откуда взялась разница стоимости</h4>
+      <p className="mt-2">Полная стоимость: {money(narrative.before.outcome.forecastAtCompletion)} → {money(narrative.after.outcome.forecastAtCompletion)}.</p>
+      {narrative.costs?.paragraphs.map((paragraph, index) => <p key={index} className="mt-2">{paragraph}</p>)}
+      {narrative.costIssue && <p className="mt-2 text-amber-950">{narrative.costIssue}</p>}
+    </section>
+    {narrative.wipComparison && <section aria-label="Что дал WIP"><h4 className="font-semibold">Что дал WIP</h4>
+      <p className="mt-2">{narrative.wipComparison}</p></section>}
+    <section aria-label="Все изменения работ">
+      <h4 className="font-semibold">Все изменения работ · {changes.length}</h4>
+      <p className="mt-2">{narrative.volume}</p>
+      <p className="mt-2">Ниже — все изменения относительно текущего сохранённого проекта. Допустимость размещения и вклад отдельного условия в общий срок — разные проверки: дни отдельных переносов не складываются в дни проекта.</p>
+      {changes.every(row => row.verified) && changes.length > 0 && <p className="mt-2">Сохранённая проверка подтверждает ограничения календаря, загрузки и бюджета. Все показанные границы дат и связей соблюдены.</p>}
+      <ol className="mt-4 space-y-5">
+        {changes.map((row, index) => <li key={row.taskId} className="border-t border-brand-gray pt-4" data-testid="period-task-change">
+          <h5 className="font-semibold">{index + 1}. {row.name}</h5>
+          <p className="mt-1 text-xs text-brand-black/65">{row.resourceNames.join(", ") || "Исполнитель не сохранён"}</p>
+          <p className="mt-2">{row.text}</p>
+          <p className={`mt-2 ${row.issues.length ? "text-amber-950" : ""}`}>{row.permission}</p>
+          <details className="mt-2 text-xs leading-5">
+            <summary className={`${focus} py-1 font-medium`}>Проверить точные даты и часы</summary>
+            <p className="mt-2">Было: {formatNarrativeProfile(row.before)}.</p>
+            <p className="mt-2">Стало: {formatNarrativeProfile(row.after)}.</p>
+            {row.calendarEvidence.map((paragraph, index) => <p key={index} className="mt-2">{paragraph}</p>)}
+          </details>
+        </li>)}
+      </ol>
+      {narrative.rows.some(row => row.change === "unchanged") && <details className="mt-4 text-xs leading-5">
+        <summary className={`${focus} py-1 font-medium`}>Работы без изменений · {narrative.rows.filter(row => row.change === "unchanged").length}</summary>
+        <p className="mt-2">{narrative.rows.filter(row => row.change === "unchanged").map(row => `«${row.name}»`).join(", ")}.</p>
+      </details>}
+    </section>
+    <details className="border-t border-brand-gray pt-3" onToggle={event => setTechnicalOpen(event.currentTarget.open)}>
+      <summary className={`${focus} py-1 font-semibold`}>Технические проверки и источники</summary>
+      {technicalOpen && <div className="mt-3"><TechnicalPeriodCandidateDetails receipt={receipt} candidateId={candidateId} source={narrative.sourceAvailable ? source : undefined} fullCostsReconciled={Boolean(narrative.costs)} /></div>}
     </details>
   </div>;
 }

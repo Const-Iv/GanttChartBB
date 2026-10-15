@@ -63,6 +63,7 @@ const runGit = (repoRoot, args, options = {}) => {
   const result = spawnSync("git", args, {
     cwd: repoRoot,
     encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
     stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
   });
   if (result.error) {
