@@ -40943,6 +40943,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-10-15 11:10:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 93f600d7486205d4e2388f01a19de66c3e3c0da1
+- autocommit_applied: true
+- autocommit_sha: 93f600d7486205d4e2388f01a19de66c3e3c0da1
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261014-145241-b8a0 -->
 
 ## Task 20261014-151709-ed28 — баг импорта тд
@@ -41095,5 +41104,39 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261014-151709-ed28-bag-importa-td-dev-all.log
 - prepared_sha: 7101cf46cec47e5582af7693035505d28822e1a7
+
+### QA_ATTEMPT #6 — 2026-10-15 11:26:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-10-15 11:26:10
+- qa_status: PASS
+- commit_sha: e3cd08054fd4be14701045486e4e3d7ba9295954
+- commit_message: Ver. 6.93 fix: сохранять принятые журналы при завершении задачи | билд прошел
+- changed_files: .memory-bank/eval-specs/worktree-finish-safety.md, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-10-15 11:26:12
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261014-151709-ed28-bag-importa-td
+- merge_commit_sha: ca7ae9bea0f10ce49bc2fb14fc4be14a40530d1a
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-10-15 11:27:36
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
 
 <!-- /TASK:20261014-151709-ed28 -->
