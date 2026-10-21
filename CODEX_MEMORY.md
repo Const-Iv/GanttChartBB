@@ -129,6 +129,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -1288,6 +1289,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1296,6 +1298,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-10-21
+  - Task: Restore daily rate replacement in the team editor.
+  - Decision: Removed duplicate-creation rejection from ordinary and confirmed rate drafts; both reuse existing `upsertResourceRate`, like load drafts. History date collisions and backend duplicate guards stay intact.
+  - Impact: «Обновить» меняет ставку существующего дня, включая начальный 0; прошлые даты требуют штатного подтверждения. Браузерный regression сохраняется в `tests/e2e/team-rate-update.flow.ts`.
+  - Follow-up: Не переносить запрет создания дублей на редактор замены ставки дня; результаты полного QA находятся в плане задачи.
 
 - 2026-10-14
   - Task: Make local build the default deploy route and repair oversized release metadata transport.

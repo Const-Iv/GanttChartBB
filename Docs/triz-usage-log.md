@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-10-21 15:21:47 — TRIZ_TRIGGER
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","codexmemory","qaimplementationlog","pagebudgetuitest","prsmokespec","202610211500teamrateupdate","teamrateupdateflow"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-10-21 15:42:23 — TRIZ_TRIGGER
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","codexmemory","qaimplementationlog","trizusagelog","pagebudgetuitest","prsmokespec","202610211500teamrateupdate","teamrateupdateflow"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-10-21T12:57:50.196Z — TRIZ_APPLIED
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены запрет создания дубля и замена ставки дня: обычный и подтверждённый редактор используют существующий upsert, сервер и перенос дат истории защищены. QA восстановлен свежими изолированными запусками частей профиля; тест scope-флагов изолирует внешнее окружение.
+- Details: {"source":"plans/2026-10-21-1500-team-rate-update.md","productionWrites":false,"browserParts":"regular 43 pass / 7 skip; saved-state 1 pass; project-open 2 pass"}
+
+## 2026-10-21 16:20:33 — TRIZ_APPLIED
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены запрет создания дубля и замена ставки дня: обычный и подтверждённый редактор используют существующий upsert, сервер и перенос дат истории защищены. QA восстановлен свежими изолированными запусками частей профиля; тест scope-флагов изолирует внешнее окружение.
+- Details: {"applied_at":"2026-10-21 16:20:33"}
+
 ## 2026-10-14 15:21:51 — TRIZ_TRIGGER
 - Task ID: 20261014-144801-9134
 - Branch: codex/20261014-144801-9134-lokalnaya-sborka-po-umolchaniyu-dlya-deploya
