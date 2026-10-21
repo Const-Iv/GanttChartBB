@@ -5,7 +5,6 @@ import { formatReportingDateKey, normalizeReportingDate } from "@/lib/reportingC
 import { createScheduleInputHash } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { getEffectiveLoadForDate, getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
-import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
 import {
   getScenarioLineHoursPerUnit,
   getScenarioLineTotalHours,
@@ -45,8 +44,10 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 
+import { getScenarioDependencyEarliestStart } from "./dependencyPolicy";
+import { calculateScenarioFixedCosts } from "./costs";
+
 const EPSILON = 0.001;
-const AVERAGE_MONTH_DAYS = 30.4375;
 const SYNTHETIC_CYCLE_DAYS = 28;
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 const DEFAULT_WEEKLY_HOURS = 40;
@@ -297,7 +298,8 @@ export const applyScenarioPlanningConstraints = ({
     reportingPeriods,
     serviceExpenses,
   });
-  const scheduleContext = buildScheduleContext(startDate, catalog);
+  const scheduleContext = { ...buildScheduleContext(startDate, catalog), resourceRates: catalog.resourceRates,
+    schedulingPolicy: constraint };
   const inputHash = createScheduleInputHash(lines, startDate, scheduleContext, hashExtra);
 
   const hasBudgetConstraint =
@@ -341,6 +343,12 @@ const buildScheduleContext = (startDate: Date, catalog: ScenarioCatalog): Schedu
   resourceCalendars: catalog.resourceCalendars,
   administrativeWorkloadNorms: catalog.administrativeWorkloadNorms ?? [],
 });
+
+export const getScenarioPlanningInputHash = (lines: ScenarioLine[], startDate: Date, catalog: ScenarioCatalog,
+  planningContext: ScenarioPlanningContext): string => createScheduleInputHash(lines, startDate, {
+  ...buildScheduleContext(startDate, catalog), resourceRates: catalog.resourceRates,
+  schedulingPolicy: normalizeScenarioPlanningConstraint(planningContext.planningConstraint),
+}, createScenarioPlanningHashExtra(planningContext));
 
 const getResourceCalendarForDate = (
   resourceId: string | null,
@@ -535,7 +543,7 @@ const ensureCycleForDate = (
   cycles: BudgetCycle[],
   ledgers: Map<string, CycleLedger>,
   fallbackBudgetLimit: number | null,
-  monthlyServiceBase: number
+  fixedCosts: (startDate: Date, endDate: Date) => ReturnType<typeof calculateScenarioFixedCosts>
 ): CycleLedger | null => {
   const normalizedDate = normalizeDate(date);
   while (
@@ -567,13 +575,12 @@ const ensureCycleForDate = (
 
   const budgetLimit = cycle.budgetLimit ?? fallbackBudgetLimit;
   if (budgetLimit === null) return null;
-  const cycleDays = getCalendarDaySpanInclusive(cycle.startDate, cycle.endDate);
-  const serviceCost = (monthlyServiceBase * cycleDays) / AVERAGE_MONTH_DAYS;
+  const fixed = fixedCosts(cycle.startDate, cycle.endDate);
   const ledger = {
     cycle,
     budgetLimit,
-    serviceCost,
-    laborCost: 0,
+    serviceCost: fixed.serviceCost,
+    laborCost: fixed.totalCost === null ? Number.POSITIVE_INFINITY : fixed.laborCost,
   };
   ledgers.set(cycle.id, ledger);
   return ledger;
@@ -656,7 +663,8 @@ const calculateEarliestStartForUnit = (
   startDate: Date,
   unitsByLineId: Map<string, BudgetTaskUnit[]>,
   unitFinishDates: Map<string, Date>,
-  context: ScheduleContext
+  context: ScheduleContext,
+  unitStartDates: Map<string, Date>,
 ): Date => {
   let earliestStart = unit.earliestStartDate
     ? normalizeDate(unit.earliestStartDate)
@@ -672,10 +680,13 @@ const calculateEarliestStartForUnit = (
     if (!predecessor) return;
     const predecessorFinish = unitFinishDates.get(getUnitKey(predecessor));
     if (!predecessorFinish) return;
-    let requiredStart = normalizeDate(predecessorFinish);
-    for (let index = 0; index < (dependency.lag || 0); index += 1) {
-      requiredStart = getNextWorkingDay(addDays(requiredStart, 1), getCalendarAt(requiredStart));
-    }
+    const requiredStart = getScenarioDependencyEarliestStart(dependency, {
+      startDate: formatDateKey(unitStartDates.get(getUnitKey(predecessor)) ?? predecessorFinish),
+      endDate: formatDateKey(predecessorFinish),
+    }, unit.totalHours, date => {
+      const calendar = getCalendarAt(date);
+      return isWorkingDate(date, calendar) ? calendar.workingHoursPerDay : 0;
+    });
     if (requiredStart.getTime() > earliestStart.getTime()) {
       earliestStart = requiredStart;
     }
@@ -703,7 +714,7 @@ const simulateOptimizedCandidate = ({
   ledgers,
   cycles,
   budgetLimit,
-  monthlyServiceBase,
+  fixedCosts,
   catalog,
 }: {
   unit: BudgetTaskUnit;
@@ -714,7 +725,7 @@ const simulateOptimizedCandidate = ({
   ledgers: Map<string, CycleLedger>;
   cycles: BudgetCycle[];
   budgetLimit: number | null;
-  monthlyServiceBase: number;
+  fixedCosts: (startDate: Date, endDate: Date) => ReturnType<typeof calculateScenarioFixedCosts>;
   catalog: ScenarioCatalog;
 }): OptimizedCandidatePlan => {
   const nextLedgers = cloneLedgers(ledgers);
@@ -793,7 +804,7 @@ const simulateOptimizedCandidate = ({
       nextCycles,
       nextLedgers,
       budgetLimit,
-      monthlyServiceBase
+      fixedCosts
     );
     if (cycleLedger && cycleLedger.serviceCost > cycleLedger.budgetLimit + EPSILON) {
       budgetBlocked = true;
@@ -827,7 +838,7 @@ const simulateOptimizedCandidate = ({
     state.remainingHoursInDay -= hoursToAssign;
     cost += hoursToAssign * rate;
     if (cycleLedger && resourceId && rate > EPSILON) {
-      const ledger = ensureCycleForDate(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase);
+      const ledger = ensureCycleForDate(state.currentDate, nextCycles, nextLedgers, budgetLimit, fixedCosts);
       if (ledger) ledger.laborCost += hoursToAssign * rate;
     }
   }
@@ -918,6 +929,7 @@ const buildOptimizedActiveAvailableResourceKeys = ({
   context,
   unitsByLineId,
   unitFinishDates,
+  unitStartDates,
   resourceStates,
   activeBlocksByResource,
   resourceIdByEpicRoleKey,
@@ -928,6 +940,7 @@ const buildOptimizedActiveAvailableResourceKeys = ({
   context: ScheduleContext;
   unitsByLineId: Map<string, BudgetTaskUnit[]>;
   unitFinishDates: Map<string, Date>;
+  unitStartDates: Map<string, Date>;
   resourceStates: Map<string, ResourceState>;
   activeBlocksByResource: Map<string, Set<string>>;
   resourceIdByEpicRoleKey: Map<string, string | null>;
@@ -941,7 +954,7 @@ const buildOptimizedActiveAvailableResourceKeys = ({
       const resourceKey = resourceId ?? NO_RESOURCE_KEY;
       const activeBlocks = activeBlocksByResource.get(resourceKey) ?? new Set<string>();
       if (!activeBlocks.has(blockKey)) return;
-      const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
+      const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context, unitStartDates);
       const resourceCurrentDate = getOptimizedResourceCurrentDate(resourceId, startDate, context, resourceStates);
       if (earliestStart.getTime() <= resourceCurrentDate.getTime()) {
         activeAvailableResourceKeys.add(resourceKey);
@@ -1219,7 +1232,14 @@ const calculateOptimizedPlanningSchedule = ({
     ? constraint.cycleBudget
     : null;
   const activeBlockLimitPerResource = normalizeScenarioActiveBlockLimit(constraint.activeBlockLimitPerResource);
-  const monthlyServiceBase = constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(serviceExpenses);
+  const fixedCache = new Map<string, ReturnType<typeof calculateScenarioFixedCosts>>();
+  const fixedCosts = (start: Date, end: Date) => {
+    const key = `${formatDateKey(start)}:${formatDateKey(end)}`;
+    if (!fixedCache.has(key)) fixedCache.set(key, calculateScenarioFixedCosts({ catalog,
+      serviceExpenses: constraint.includeServices === false ? [] : serviceExpenses,
+      startDate: start < startDate ? startDate : start, endDate: end }));
+    return fixedCache.get(key)!;
+  };
   let cycles = buildInitialCycles(reportingPeriods, startDate, budgetLimits);
   let ledgers = new Map<string, CycleLedger>();
   const { units, unitsByLineId } = buildBudgetTaskUnits(lines, catalog, constraint);
@@ -1229,6 +1249,7 @@ const calculateOptimizedPlanningSchedule = ({
   const selectedResourceByUnitKey = new Map<string, string | null>();
   const resourceIdByEpicRoleKey = new Map<string, string | null>();
   const resourceStates = new Map<string, ResourceState>();
+  const unitStartDates = new Map<string, Date>();
   const resourceHours = new Map<string, number>();
   const slots: ScenarioCalculatedSlot[] = [];
   const warnings = new Set<string>();
@@ -1305,6 +1326,7 @@ const calculateOptimizedPlanningSchedule = ({
       context,
       unitsByLineId,
       unitFinishDates,
+      unitStartDates,
       resourceStates,
       activeBlocksByResource,
       resourceIdByEpicRoleKey,
@@ -1315,7 +1337,7 @@ const calculateOptimizedPlanningSchedule = ({
     for (const ignoreWip of [false, true]) {
       for (const unit of readyUnits) {
         for (const resourceId of getCandidateResourceIds(unit, catalog, resourceIdByEpicRoleKey)) {
-          const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
+          const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context, unitStartDates);
           const closurePriority = getOptimizedClosurePriority({
             unit,
             resourceId,
@@ -1339,7 +1361,7 @@ const calculateOptimizedPlanningSchedule = ({
             ledgers,
             cycles,
             budgetLimit,
-            monthlyServiceBase,
+            fixedCosts,
             catalog,
           });
           const score = getCandidateScore(plan, mode, targetDate, resourceHours, catalog, closurePriority.priority);
@@ -1357,6 +1379,7 @@ const calculateOptimizedPlanningSchedule = ({
     const resourceKey = plan.resourceId ?? NO_RESOURCE_KEY;
     remaining.delete(getUnitKey(plan.unit));
     unitFinishDates.set(getUnitKey(plan.unit), parseDateKey(plan.endDate));
+    unitStartDates.set(getUnitKey(plan.unit), parseDateKey(plan.startDate));
     selectedResourceByUnitKey.set(getUnitKey(plan.unit), plan.resourceId);
     const epicRoleResourceKey = getEpicRoleResourceKey(plan.unit);
     if (epicRoleResourceKey && !resourceIdByEpicRoleKey.has(epicRoleResourceKey)) {
@@ -1425,6 +1448,14 @@ const calculateOptimizedPlanningSchedule = ({
   }
 
   const scheduleSummary = summarizeScenarioSchedule({ startDate, slots });
+  if (hasBudget) {
+    ensureCycleForDate(parseDateKey(scheduleSummary.forecastFinish), cycles, ledgers, budgetLimit, fixedCosts);
+    cycles.forEach(cycle => {
+      if (cycle.endDate >= startDate && formatDateKey(cycle.startDate) <= scheduleSummary.forecastFinish) {
+        ensureCycleForDate(cycle.startDate < startDate ? startDate : cycle.startDate, cycles, ledgers, budgetLimit, fixedCosts);
+      }
+    });
+  }
   const cycleBudgetDiagnostics = hasBudget ? buildCycleBudgetDiagnostics(ledgers) : undefined;
   const budgetFeasible = !hasBudget || (cycleBudgetDiagnostics ?? []).every((cycle) => cycle.remainingBudget >= -EPSILON);
   const deadlineFeasible = !targetDate || parseDateKey(scheduleSummary.forecastFinish).getTime() <= targetDate.getTime();

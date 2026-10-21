@@ -1,4 +1,6 @@
 import workHours from "../../../backend/src/lib/taskWorkEstimate";
+import { getScenarioDependencyEarliestStart } from "./dependencyPolicy";
+import { buildSemanticHash } from "@/lib/planning-optimization/stableHash";
 import type {
   Resource,
   AdministrativeWorkloadNorm,
@@ -17,6 +19,8 @@ import {
 } from "@/lib/scenarios/lineMath";
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { formatDateKey, parseDateKey } from "@/lib/schedule/dates";
+import { getProjectCalendarDayOfWeek } from "@/lib/schedule/projectTimeZone";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import {
   buildScenarioUnitOrderPlan,
@@ -34,6 +38,7 @@ export type ResourceBasedScheduleContext = {
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
   administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
+  resourceRates?: import("@/lib/types").ResourceRateEntry[];
   schedulingPolicy?: ScenarioSchedulingPolicy | null;
 };
 
@@ -64,16 +69,6 @@ type ResourceState = {
 const normalizeDate = normalizeToLocalMidnight;
 const UNORDERED_SEQUENCE_ORDER = Number.MAX_SAFE_INTEGER;
 const NO_RESOURCE_KEY = "__no_resource__";
-
-const formatDateKey = (date: Date): string => {
-  const d = normalizeDate(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
-const parseDateKey = (dateKey: string): Date => {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
 
 const addDays = (date: Date, days: number): Date => {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
@@ -112,8 +107,8 @@ const isWorkingDayForResource = (
   date: Date,
   workingDays: number[]
 ): boolean => {
-  const dayOfWeek = date.getDay(); // 0 = Sunday
-  return workingDays.includes(dayOfWeek);
+  const dayOfWeek = getProjectCalendarDayOfWeek(date);
+  return dayOfWeek !== null && workingDays.includes(dayOfWeek);
 };
 
 const isDateInRange = (date: Date, start: Date, end: Date) => {
@@ -146,7 +141,7 @@ const getNextWorkingDay = (
 export const createScheduleInputHash = (
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "administrativeWorkloadNorms" | "schedulingPolicy">,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "administrativeWorkloadNorms" | "schedulingPolicy" | "resourceRates">,
   extra?: unknown
 ): string => {
   const linesData = lines.map(line => ({
@@ -154,6 +149,9 @@ export const createScheduleInputHash = (
     taskTypeId: line.taskTypeId,
     units: line.units,
     workNormId: line.workNormId,
+    roleId: line.roleId ?? null,
+    earliestStartDate: line.earliestStartDate ?? null,
+    isMilestone: line.isMilestone === true,
     customHoursPerUnit: line.customHoursPerUnit,
     assignments: line.assignments,
     dependencies: line.dependencies,
@@ -171,6 +169,7 @@ export const createScheduleInputHash = (
       preferredRoleIds: tt.preferredRoleIds,
     })),
     workNorms: context.workNorms.map(wn => ({
+      id: wn.id,
       taskTypeId: wn.taskTypeId,
       unitCount: wn.unitCount,
       minutesPerUnit: wn.minutesPerUnit,
@@ -180,6 +179,7 @@ export const createScheduleInputHash = (
       roleId: r.roleId,
       isActive: r.isActive,
       maxUnits: r.maxUnits,
+      hourlyRate: r.hourlyRate,
     })),
     resourceLoads: context.resourceLoads.map(rl => ({
       resourceId: rl.resourceId,
@@ -189,7 +189,10 @@ export const createScheduleInputHash = (
     resourceCalendars: context.resourceCalendars.map(rc => ({
       resourceId: rc.resourceId,
       workingDays: rc.workingDays,
+      workingHoursPerDay: rc.workingHoursPerDay,
+      exceptions: rc.exceptions,
     })),
+    resourceRates: context.resourceRates ?? [],
     administrativeWorkloadNorms: (context.administrativeWorkloadNorms ?? []).map(norm => ({
       ...norm,
       effectiveDate: norm.effectiveDate instanceof Date ? norm.effectiveDate.toISOString() : norm.effectiveDate,
@@ -204,20 +207,14 @@ export const createScheduleInputHash = (
     } : undefined,
   } : undefined;
   
-  const input = JSON.stringify({ 
+  return buildSemanticHash({
+    method: "scenario-project-parity-v1",
     lines: linesData, 
     startDate: formatDateKey(startDate),
     context: contextData,
     extra,
   });
   
-  let hash = 0;
-  for (let i = 0; i < input.length; i++) {
-    const char = input.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
-  }
-  return Math.abs(hash).toString(36);
 };
 
 /**
@@ -284,7 +281,7 @@ export const calculateResourceBasedSchedule = (
         unitIndex,
         taskTypeId: line.taskTypeId,
         resourceId: shouldUseRolePool ? defaultResourceId : resolvedResourceId,
-        totalHours: hoursPerUnit,
+        totalHours: line.isMilestone ? 0 : hoursPerUnit,
         earliestStartDate: line.earliestStartDate ? parseDateKey(line.earliestStartDate) : null,
         dependencies: (line.dependencies || []).map(dep => ({
           predecessorLineId: dep.predecessorLineId,
@@ -322,6 +319,7 @@ export const calculateResourceBasedSchedule = (
   
   // Даты завершения каждого task unit для зависимостей
   const unitFinishDates = new Map<string, Date>();
+  const unitStartDates = new Map<string, Date>();
   
   const getUnitKey = (lineId: string, unitIndex: number) => `${lineId}-${unitIndex}`;
 
@@ -349,18 +347,12 @@ export const calculateResourceBasedSchedule = (
       const predFinish = unitFinishDates.get(predKey);
       
       if (predFinish) {
-        const lagDays = dep.lag || 0;
-        let constraintDate: Date;
-        if (lagDays === 0) {
-          constraintDate = predFinish;
-        } else {
-          constraintDate = predFinish;
-          const calendar = getCalendarAt(predFinish);
-          for (let i = 0; i < lagDays; i++) {
-            constraintDate = addDays(constraintDate, 1);
-            constraintDate = getNextWorkingDay(constraintDate, calendar);
-          }
-        }
+        const constraintDate = getScenarioDependencyEarliestStart(dep, {
+          startDate: formatDateKey(unitStartDates.get(predKey) ?? predFinish), endDate: formatDateKey(predFinish),
+        }, unit.totalHours, date => {
+          const calendar = getCalendarAt(date);
+          return isWorkingDateForResource(date, calendar) ? calendar.workingHoursPerDay : 0;
+        });
         if (constraintDate.getTime() > earliestStartFromDeps.getTime()) {
           earliestStartFromDeps = constraintDate;
         }
@@ -636,6 +628,7 @@ export const calculateResourceBasedSchedule = (
     // Используем последний день работы из hoursPerDay
     const finishDateForDeps = sortedDateKeys.length > 0 ? parseDateKey(sortedDateKeys[sortedDateKeys.length - 1]) : taskEndDate;
     unitFinishDates.set(taskKey, finishDateForDeps);
+    unitStartDates.set(taskKey, parseDateKey(actualStartDate));
   };
 
   // 3. Динамически выбираем готовую работу: сначала закрываем активные блоки, затем открываем новые.
@@ -742,7 +735,7 @@ export const isScheduleOutdated = (
   schedule: ScenarioCalculatedSchedule | null | undefined,
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "administrativeWorkloadNorms" | "schedulingPolicy">,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "administrativeWorkloadNorms" | "schedulingPolicy" | "resourceRates">,
   extra?: unknown
 ): boolean => {
   if (!schedule) return true;

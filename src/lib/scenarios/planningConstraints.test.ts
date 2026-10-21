@@ -319,7 +319,7 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
     ]);
   });
 
-  it("prorates planned services by cycle and warns when services exceed the cycle budget", () => {
+  it("charges dated planned services once and warns when they exceed the cycle budget", () => {
     const startDate = new Date(2026, 0, 5);
     const catalog = createCatalog(createResource({ hourlyRate: 0 }));
     const serviceExpenses: ServiceExpense[] = [
@@ -367,7 +367,7 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
       serviceExpenses,
     });
 
-    expect(schedule.cycleBudgetDiagnostics?.[0].serviceCost).toBeCloseTo(2800, 6);
+    expect(schedule.cycleBudgetDiagnostics?.[0].serviceCost).toBeCloseTo(3043.75, 6);
     expect(schedule.planningWarnings?.join(" ")).toContain("сервисные расходы выше бюджета");
   });
 

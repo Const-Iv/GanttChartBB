@@ -119,7 +119,7 @@ describe("comparisonAnalysis", () => {
       resourceCalendars,
     });
 
-  it("считает baseline-дельты, recurring-сервисы и cost-per-1%", () => {
+  it("считает baseline-дельты и исключает сервисы до старта проекта", () => {
     const scenarioA = createScenario("sc-a", "A", 200);
     const scenarioB = createScenario("sc-b", "B", 200, "res-fast");
 
@@ -145,15 +145,8 @@ describe("comparisonAnalysis", () => {
     expect(baseline.delta.durationDays).toBe(0);
     expect(baseline.delta.costPerPercent).toBeCloseTo(0, 6);
 
-    const monthlyServiceBase = 150;
-    expect(baseline.recurringServiceCost).toBeCloseTo(
-      baseline.cashFlow.length * monthlyServiceBase,
-      6
-    );
-    expect(other.recurringServiceCost).toBeCloseTo(
-      other.cashFlow.length * monthlyServiceBase,
-      6
-    );
+    expect(baseline.recurringServiceCost).toBe(0);
+    expect(other.recurringServiceCost).toBe(0);
     expect(other.costPerPercent).toBeCloseTo(other.totalBudget / 100, 6);
 
     expect(other.delta.budget).toBeGreaterThan(0);
@@ -163,17 +156,18 @@ describe("comparisonAnalysis", () => {
     expect(other.totalRequiredWeeklyCapacityHours).toBeGreaterThan(0);
   });
 
-  it("берёт бюджет сценария из сохранённого расчёта бюджета цикла", () => {
+  it("считает стоимость размещённых работ, не подменяя её суммой бюджетных окон", () => {
     const scenario = {
-      ...createScenario("sc-cycle-budget", "Cycle budget", 200),
+      ...createScenario("sc-cycle-budget", "Cycle budget", 8),
       calculatedSchedule: {
         calculatedAt: "2026-01-01T00:00:00.000Z",
         inputHash: "hash",
-        slots: [],
-        totalDurationDays: 10,
-        totalCalendarDays: 14,
+        slots: [{ lineId: "line-1", unitIndex: 0, resourceId: "res-design", startDate: "2026-01-05", endDate: "2026-01-05",
+          totalHours: 8, hoursPerDay: { "2026-01-05": 8 } }],
+        totalDurationDays: 1,
+        totalCalendarDays: 1,
         forecastStart: "2026-01-05",
-        forecastFinish: "2026-01-18",
+        forecastFinish: "2026-01-05",
         planningMode: "cycle_budget",
         cycleBudgetDiagnostics: [
           {
@@ -213,10 +207,10 @@ describe("comparisonAnalysis", () => {
     });
 
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.laborCost).toBeCloseTo(2000, 6);
-    expect(rows[0]?.recurringServiceCost).toBeCloseTo(900, 6);
-    expect(rows[0]?.totalBudget).toBeCloseTo(2900, 6);
-    expect(rows[0]?.cashFlow.reduce((sum, month) => sum + month.totalCost, 0)).toBeCloseTo(2900, 6);
+    expect(rows[0]?.laborCost).toBe(160);
+    expect(rows[0]?.recurringServiceCost).toBe(0);
+    expect(rows[0]?.totalBudget).toBe(160);
+    expect(rows[0]?.cashFlow.reduce((sum, month) => sum + month.totalCost, 0)).toBe(160);
   });
 
   it("показывает дефицит роли и bottleneck-insight при недостаточной weekly capacity", () => {

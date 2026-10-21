@@ -12,6 +12,10 @@ const isPositiveNumber = (value: unknown): value is number =>
 const getNormUnitCount = (norm: WorkNorm | null): number =>
   norm && isPositiveNumber(norm.unitCount) ? norm.unitCount : 1;
 
+export const resolveScenarioLineNorm = (line: ScenarioLine, workNorms: WorkNorm[]): WorkNorm | null =>
+  workNorms.find(norm => norm.id === line.workNormId)
+  ?? workNorms.find(norm => norm.taskTypeId === line.taskTypeId) ?? null;
+
 /**
  * Часы на одну задачу сценария по нормативу каталога:
  * unitCount × minutesPerUnit / 60.
