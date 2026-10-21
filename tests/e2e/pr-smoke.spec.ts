@@ -5,6 +5,7 @@ import "./period-recovery.flow";
 import "./planning-progress.flow";
 import "./planning-reasons.flow";
 import "./time-doctor-batch.flow";
+import "./team-rate-update.flow";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 

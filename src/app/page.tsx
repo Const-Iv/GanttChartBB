@@ -12393,18 +12393,6 @@ function ProjectApp() {
     const rate = parseFloat(draft.rate);
     if (!Number.isFinite(rate)) return;
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
-    const conflict = findResourceRateDayConflict({
-      entries: resourceRates,
-      resourceId,
-      effectiveDate,
-    });
-    if (conflict) {
-      setResourceRateFormErrorByResourceId(previous => ({
-        ...previous,
-        [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
-      }));
-      return;
-    }
     if (isCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
       setCrewHistoryConfirm({
         kind: "rate",
@@ -12647,19 +12635,6 @@ function ProjectApp() {
       if (kind === "rate") {
         const next = updates as Partial<ResourceRateEntry>;
         if (next.hourlyRate !== undefined && next.effectiveDate) {
-          const conflict = findResourceRateDayConflict({
-            entries: resourceRates,
-            resourceId,
-            effectiveDate: next.effectiveDate,
-          });
-          if (conflict) {
-            setResourceRateFormErrorByResourceId(previous => ({
-              ...previous,
-              [resourceId]: `На ${formatShortDateWithYear(next.effectiveDate!)} уже есть ставка. Измените существующую запись этого дня.`,
-            }));
-            setCrewHistoryConfirm(null);
-            return;
-          }
           upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
           updateResource(resourceId, { hourlyRate: next.hourlyRate });
           updateRateDraft(resourceId, { rate: "" });
