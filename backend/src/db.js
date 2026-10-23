@@ -8093,6 +8093,28 @@ const updateScenario = (id, name, lines, startDate, _catalog, projectId, calcula
   return getScenario(id, projectId);
 };
 
+const updateScenarioWithRevision = (id, name, lines, startDate, catalog, projectId, calculatedSchedule, planningConstraint, expectedProjectRevision) => {
+  if (expectedProjectRevision !== undefined && (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0)) {
+    const error = new Error("Scenario update requires a valid project revision.");
+    error.code = "INVALID_PROJECT_REVISION";
+    throw error;
+  }
+  return db.transaction(() => {
+    const resolvedProjectId = resolveProjectId(projectId);
+    assertProjectWritable(resolvedProjectId);
+    const before = db.prepare("SELECT business_revision FROM projects WHERE id = ?").get(resolvedProjectId);
+    if (expectedProjectRevision !== undefined && Number(before?.business_revision ?? 0) !== expectedProjectRevision) {
+      const error = new Error("Project changed before saving the scenario. Reload the project before saving.");
+      error.code = "PROJECT_REVISION_CONFLICT";
+      throw error;
+    }
+    if (!getScenario(id, resolvedProjectId, { includeSchedule: false })) throw new Error("Scenario not found.");
+    const scenario = updateScenario(id, name, lines, startDate, catalog, resolvedProjectId, calculatedSchedule, planningConstraint);
+    const after = db.prepare("SELECT business_revision FROM projects WHERE id = ?").get(resolvedProjectId);
+    return { scenario, projectRevision: Number(after.business_revision) };
+  }).immediate();
+};
+
 const updateScenarioSchedule = (id, calculatedSchedule, projectId) => {
   if (!id) {
     throw new Error('Missing scenario id.');
@@ -8458,6 +8480,7 @@ module.exports = {
   createScenario,
   createScenarioWithRevision,
   updateScenario,
+  updateScenarioWithRevision,
   updateScenarioSchedule,
   deleteScenario,
   cloneScenario,

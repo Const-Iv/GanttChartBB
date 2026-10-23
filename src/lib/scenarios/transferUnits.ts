@@ -127,7 +127,7 @@ export const buildScenarioTransferDailyLoad = (
 
   const daily: Record<string, number> = {};
   entries.forEach(([dateKey, hours]) => {
-    daily[dateKey] = roundTo(Math.max(0, hours), 2);
+    daily[dateKey] = hours;
   });
   return daily;
 };

@@ -13,7 +13,6 @@ import {
 import { calculateScenarioScheduleIteratively } from "@/lib/scenarios/scenarioPageSeams";
 import {
   buildScenarioComparisonRow,
-  calculateMonthlyServiceBase,
   type ScenarioComparisonRow,
 } from "@/lib/scenarios/comparisonAnalysis";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
@@ -675,7 +674,7 @@ const buildWhatIfRow = ({
     metrics,
     startDate,
     catalog,
-    monthlyServiceBase: calculateMonthlyServiceBase(serviceExpenses),
+    serviceExpenses,
     calculatedSchedule: schedule,
   });
 };

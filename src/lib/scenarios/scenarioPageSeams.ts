@@ -14,6 +14,7 @@ import {
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import { autoFixScheduleErrors, validateSchedule } from "@/lib/scenarios/validateSchedule";
 import type {
+  AdministrativeWorkloadNorm,
   Resource,
   ResourceCalendar,
   ResourceLoadEntry,
@@ -77,6 +78,7 @@ type ScenarioScheduleValidationContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
 };
 
 export const calculateScenarioScheduleWithValidation = (
@@ -87,7 +89,7 @@ export const calculateScenarioScheduleWithValidation = (
   planningContext?: ScenarioPlanningContext,
   seedSchedule?: ScenarioCalculatedSchedule | null,
 ): { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null => {
-  const filteredLines = lines.filter((line) => line.units > 0 || line.customHoursPerUnit);
+  const filteredLines = normalizeScenarioLines(lines).filter((line) => line.units > 0 || line.customHoursPerUnit);
   if (filteredLines.length === 0) return null;
 
   const scheduleContext = {
@@ -97,6 +99,7 @@ export const calculateScenarioScheduleWithValidation = (
     resources: projectCatalog.resources,
     resourceLoads: projectCatalog.resourceLoads,
     resourceCalendars: projectCatalog.resourceCalendars,
+    administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms,
     schedulingPolicy: planningContext?.planningConstraint ?? null,
   };
   const validationContext: ScenarioScheduleValidationContext = {
@@ -105,6 +108,7 @@ export const calculateScenarioScheduleWithValidation = (
     resources: projectCatalog.resources,
     resourceLoads: projectCatalog.resourceLoads,
     resourceCalendars: projectCatalog.resourceCalendars,
+    administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms,
   };
 
   const initialSchedule = seedSchedule ?? calculateResourceBasedSchedule(filteredLines, scheduleContext);
@@ -241,6 +245,7 @@ export const calculateScenarioScheduleIteratively = (
   planningContext?: ScenarioPlanningContext,
   seedSchedule?: ScenarioCalculatedSchedule | null,
 ): { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null => {
+  lines = normalizeScenarioLines(lines);
   const singlePass = calculateScenarioScheduleWithValidation(
     lines,
     startDate,
@@ -325,6 +330,7 @@ export const calculateScenarioScheduleIteratively = (
       resources: projectCatalog.resources,
       resourceLoads: projectCatalog.resourceLoads,
       resourceCalendars: projectCatalog.resourceCalendars,
+      administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms,
     },
   );
   const finalErrors = finalValidation.isValid ? [] : finalValidation.errors;

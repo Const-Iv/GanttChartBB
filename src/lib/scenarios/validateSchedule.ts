@@ -1,4 +1,5 @@
 import type {
+  AdministrativeWorkloadNorm,
   ScenarioLine,
   ScenarioCalculatedSchedule,
   ScenarioCalculatedSlot,
@@ -11,6 +12,8 @@ import type {
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { formatWorkHours } from "@/lib/workHoursFormat";
 import { createResourceDailyCapacityResolver } from "@/lib/resources/resourceCalendar";
+import { buildScenarioUnitDependencies, getScenarioDependencyBoundary, isScenarioDependencySatisfied, isSupportedScenarioDependencyLag } from "./dependencyPolicy";
+import { formatDateKey, parseDateKey } from "@/lib/schedule/dates";
 
 type ValidationContext = {
   projectStartDate: Date;
@@ -18,68 +21,13 @@ type ValidationContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  administrativeWorkloadNorms?: AdministrativeWorkloadNorm[];
 };
 
 const normalizeDate = normalizeToLocalMidnight;
 
-const formatDateKey = (date: Date): string => {
-  const d = normalizeDate(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
-const parseDateKey = (dateKey: string): Date => {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
-
 const addDays = (date: Date, days: number): Date => {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
-};
-
-const getResourceCalendarForDate = (
-  resourceId: string | null | undefined,
-  context: Pick<ValidationContext, "resourceCalendars" | "resources">
-): { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> } => {
-  if (!resourceId) {
-    return { workingDays: [1, 2, 3, 4, 5], exceptions: [] };
-  }
-  const existing = context.resourceCalendars.find(cal => cal.resourceId === resourceId);
-  const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  return { workingDays, exceptions: existing?.exceptions || [] };
-};
-
-const isWorkingDayForResource = (
-  date: Date,
-  workingDays: number[]
-): boolean => {
-  const dayOfWeek = date.getDay(); // 0 = Sunday
-  return workingDays.includes(dayOfWeek);
-};
-
-const isDateInRange = (date: Date, start: Date, end: Date) => {
-  const t = normalizeDate(date).getTime();
-  return t >= normalizeDate(start).getTime() && t <= normalizeDate(end).getTime();
-};
-
-const isWorkingDateForResource = (
-  date: Date,
-  calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
-): boolean => {
-  if (!isWorkingDayForResource(date, calendar.workingDays)) return false;
-  return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
-};
-
-const getNextWorkingDay = (
-  date: Date,
-  calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
-): Date => {
-  let current = normalizeDate(date);
-  let maxIterations = 370;
-  while (!isWorkingDateForResource(current, calendar) && maxIterations > 0) {
-    current = addDays(current, 1);
-    maxIterations--;
-  }
-  return current;
 };
 
 /**
@@ -97,7 +45,6 @@ const getNextWorkingDay = (
 function validateDependencies(
   slots: ScenarioCalculatedSlot[],
   lines: ScenarioLine[],
-  context: Pick<ValidationContext, "resourceCalendars" | "resources">
 ): ScheduleValidationError[] {
   const errors: ScheduleValidationError[] = [];
   
@@ -108,55 +55,23 @@ function validateDependencies(
     slotsByLineAndUnit.set(key, slot);
   }
 
-  // Check each slot's dependencies by matching unit indices
-  for (const line of lines) {
-    if (!line.dependencies || line.dependencies.length === 0) continue;
-
-    // Get all slots for this line
-    const lineSlots = slots.filter(s => s.lineId === line.id);
-    if (lineSlots.length === 0) continue;
-
-    for (const slot of lineSlots) {
-      for (const dep of line.dependencies) {
-        // Для сценариев с эпиками: проверяем зависимость между юнитами с ОДИНАКОВЫМ индексом
-        const predecessorKey = `${dep.predecessorLineId}-${slot.unitIndex}`;
-        const predecessorSlot = slotsByLineAndUnit.get(predecessorKey);
-        
-        if (!predecessorSlot) continue;
-
-        if (dep.type === "FS") {
-          const lagDays = dep.lag || 0;
-          const predecessorFinish = parseDateKey(predecessorSlot.endDate);
-          let requiredStart = predecessorFinish;
-          if (lagDays > 0) {
-            const calendar = getResourceCalendarForDate(slot.resourceId, context);
-            for (let i = 0; i < lagDays; i++) {
-              requiredStart = addDays(requiredStart, 1);
-              requiredStart = getNextWorkingDay(requiredStart, calendar);
-            }
-          }
-          const actualStart = parseDateKey(slot.startDate);
-          // Для lag=0 допускаем старт в тот же день
-          if (actualStart.getTime() < requiredStart.getTime()) {
-            errors.push({
-              type: "dependency_violation",
-              lineId: line.id,
-              resourceId: slot.resourceId,
-              unitIndex: slot.unitIndex,
-              message: `Задача unit ${slot.unitIndex} начинается ${slot.startDate}, но предшественник завершается ${predecessorSlot.endDate}`,
-              fixable: true,
-              details: {
-                expectedDate: formatDateKey(requiredStart),
-                actualDate: slot.startDate,
-                predecessorLineId: dep.predecessorLineId,
-                dependencyType: dep.type,
-                lag: dep.lag,
-              },
-            });
-          }
-        }
-      }
+  const dependencies = buildScenarioUnitDependencies(lines);
+  for (const slot of slots) for (const edge of dependencies.get(`${slot.lineId}-${slot.unitIndex}`) ?? []) {
+    if (!isSupportedScenarioDependencyLag(edge.lag)) {
+      errors.push({ type: "constraint_violation", lineId: slot.lineId, unitIndex: slot.unitIndex,
+        message: "Задержка связи должна быть целым числом от −10000 до 10000 рабочих дней.", fixable: false, details: {} });
+      continue;
     }
+    const predecessorSlot = slotsByLineAndUnit.get(edge.key);
+    if (!predecessorSlot || isScenarioDependencySatisfied(edge, predecessorSlot, slot)) continue;
+    const boundary = getScenarioDependencyBoundary(edge, predecessorSlot);
+    const actualDate = slot[boundary.side];
+    const shift = daysBetween(parseDateKey(actualDate), boundary.date);
+    errors.push({ type: "dependency_violation", lineId: slot.lineId, resourceId: slot.resourceId,
+      unitIndex: slot.unitIndex,
+      message: `Связь ${edge.type}: ${actualDate} раньше допустимой даты ${formatDateKey(boundary.date)}.`,
+      fixable: true, details: { expectedDate: shiftDateKey(slot.startDate, shift), actualDate,
+        predecessorLineId: predecessorSlot.lineId, dependencyType: edge.type, lag: edge.lag } });
   }
 
   return errors;
@@ -368,7 +283,7 @@ export function validateSchedule(
   allErrors.push(...validateUnscheduledTasks(schedule.slots, lines));
 
   // 3. Check dependency violations
-  allErrors.push(...validateDependencies(schedule.slots, lines, context));
+  allErrors.push(...validateDependencies(schedule.slots, lines));
 
   // 4. Check resource overload
   allErrors.push(...validateResourceLoad(schedule.slots, context));
@@ -421,8 +336,9 @@ export function autoFixScheduleErrors(
     const expectedDate = details.expectedDate;
     if (!expectedDate) continue;
 
-    // Find all slots for this line and move them forward
-    const lineSlots = currentSlots.filter(s => s.lineId === lineId);
+    // A later unit's violation must not delay already valid earlier units.
+    const lineSlots = currentSlots.filter(s => s.lineId === lineId
+      && (error.unitIndex === undefined || s.unitIndex >= error.unitIndex));
     if (lineSlots.length === 0) continue;
 
     // Sort by unit index
@@ -550,9 +466,7 @@ function daysBetween(date1: Date, date2: Date): number {
 }
 
 function shiftDateKey(dateKey: string, days: number): string {
-  const date = parseDateKey(dateKey);
-  date.setDate(date.getDate() + days);
-  return formatDateKey(date);
+  return formatDateKey(addDays(parseDateKey(dateKey), days));
 }
 
 export type { ValidationContext };

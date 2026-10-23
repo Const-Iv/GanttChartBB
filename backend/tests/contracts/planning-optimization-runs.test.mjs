@@ -273,6 +273,30 @@ describe("planning optimization checkpoint store", () => {
     assert.equal(listScenarios(projectId).length, 2);
   });
 
+  it("acknowledges scenario edits and rejects stale edits through both mounts", async () => {
+    const id = listScenarios(projectId)[0].id;
+    for (const mount of ["/api", "/gant/api"]) {
+      const revision = getProjectStateMetadata(projectId).projectRevision;
+      const url = `${baseUrl}${mount}/scenarios/${id}?projectId=${projectId}`;
+      const send = body => fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const response = await send({ name: "Verified edit", lines: [], expectedProjectRevision: revision });
+      assert.equal(response.status, 200);
+      const payload = await response.json();
+      assert.equal(payload.projectRevision, revision + 1);
+      assert.equal(payload.scenario.name, "Verified edit");
+      const stale = await send({ name: "Must not overwrite", lines: [], expectedProjectRevision: revision });
+      assert.equal(stale.status, 409);
+      assert.equal((await stale.json()).code, "PROJECT_REVISION_CONFLICT");
+      for (const token of [null, false, "7", -1, 0.5]) {
+        const invalid = await send({ name: "Invalid", expectedProjectRevision: token });
+        assert.equal(invalid.status, 400);
+      }
+      const readBack = await (await fetch(url)).json();
+      assert.equal(readBack.scenario.name, "Verified edit");
+      assert.equal(getProjectStateMetadata(projectId).projectRevision, revision + 1);
+    }
+  });
+
   it("rejects a stale optimized scenario atomically after an external write", async () => {
     const receiptRevision = getProjectStateMetadata(projectId).projectRevision;
     saveProjectState({ ...baseState, projectName: "Changed in another tab" }, projectId);

@@ -8,6 +8,7 @@ import { readPeriodExplanationTaskChanges, type PeriodCandidateExplanation, type
 import type { PeriodExplanationMaterialization, PeriodExplanationState, PeriodExplanationTaskChange } from "./explanationEvidence";
 import { buildTaskChangeNarrative, narrativeWorkingDays } from "./taskChangeNarrative";
 import { getPeriodPlanSnapshotHash } from "./certificate";
+import { buildConstraintNarrative } from "./constraintNarrative";
 import sharedMaterialization from "../../../backend/src/lib/periodExplanationMaterialization";
 
 const restore = (sharedMaterialization as unknown as {
@@ -33,6 +34,7 @@ export type CandidateNarrative = {
   costs: { before: CostParts; after: CostParts; paragraphs: string[]; administrativeDays: Array<{ day: string; cost: number }> | null } | null;
   costIssue: string | null;
   wipComparison: string | null;
+  constraints: ReturnType<typeof buildConstraintNarrative>;
   sourceAvailable: boolean;
   ready: boolean;
 };
@@ -199,7 +201,9 @@ export function createCandidateNarrativeReader(receipt: PlanningOptimizationRece
           : `При выбранном WIP ${explanation.policy.activeBlockLimitPerResource}: ${current}. «План по выбранным ограничениям» с WIP ${control.policy.activeBlockLimitPerResource}: ${controlState.outcome.deadline ? narrativeDate(controlState.outcome.deadline) : "срок неизвестен"}, ${controlState.outcome.forecastAtCompletion == null ? "стоимость неизвестна" : narrativeMoney(controlState.outcome.forecastAtCompletion)}. Это сравнение вариантов; отдельный эффект WIP без доказательств не приписывается.`;
       }
     }
-    const result = { summary, explanation, before, after, rows, volume, preserved, costs, costIssue, wipComparison, sourceAvailable: Boolean(source), ready };
+    const constraints = buildConstraintNarrative({ explanation, cache, source });
+    summary.push(...constraints.summary);
+    const result = { summary, explanation, before, after, rows, volume, preserved, costs, costIssue, wipComparison, constraints, sourceAvailable: Boolean(source), ready };
     entries.set(key, result);
     return result;
   };

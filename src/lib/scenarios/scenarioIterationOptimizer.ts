@@ -1,9 +1,10 @@
-import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
+import { buildScenarioUnitDependencies, getScenarioDependencyEarliestStart, isScenarioDependencySatisfied,
+  type ScenarioUnitDependency } from "./dependencyPolicy";
 import { PLANNING_COMPACTION_PASSES_PER_CANDIDATE } from "@/lib/planning-optimization/limits";
 import { toReportingCalendarDate } from "@/lib/reportingCalendar";
 import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
-import { calculateMonthlyServiceBase } from "@/lib/scenarios/comparisonAnalysis";
+import { calculateScenarioCosts, calculateScenarioFixedCosts } from "./costs";
 import { getScenarioLineUnits } from "@/lib/scenarios/lineMath";
 import { normalizeScenarioPlanningConstraint, type ScenarioPlanningContext } from "@/lib/scenarios/planningConstraints";
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
@@ -29,10 +30,10 @@ import type {
   ScenarioCatalog,
   ScenarioCycleBudgetDiagnostic,
   ScenarioLine,
+  ServiceExpense,
 } from "@/lib/types";
 
 const EPSILON = 0.001;
-const AVERAGE_MONTH_DAYS = 30.4375;
 const SYNTHETIC_CYCLE_DAYS = 28;
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 const DEFAULT_WEEKLY_HOURS = 40;
@@ -56,12 +57,12 @@ type BudgetLedger = {
 
 type BudgetState = {
   budgetLimit: number | null;
-  monthlyServiceBase: number;
+  fixedCosts: (startDate: Date, endDate: Date) => ReturnType<typeof calculateScenarioFixedCosts>;
   cycles: BudgetCycle[];
   ledgers: Map<string, BudgetLedger>;
 };
 
-type UnitDependencyMap = Map<string, Set<string>>;
+type UnitDependencyMap = Map<string, ScenarioUnitDependency[]>;
 
 type SlotBlockMetadata = {
   blockKey: string | null;
@@ -179,36 +180,6 @@ const getNextWorkingDay = (
   return current;
 };
 
-const buildDependencyKeysByUnitKey = (lines: ScenarioLine[]): UnitDependencyMap => {
-  const unitCountByLineId = new Map<string, number>();
-  lines.forEach((line) => {
-    const unitCount = Math.max(0, Math.round(getScenarioLineUnits(line)));
-    unitCountByLineId.set(line.id, unitCount);
-  });
-
-  const dependencyKeysByUnitKey: UnitDependencyMap = new Map();
-  lines.forEach((line) => {
-    const unitCount = unitCountByLineId.get(line.id) ?? 0;
-    for (let unitIndex = 0; unitIndex < unitCount; unitIndex += 1) {
-      const unitKey = getScenarioUnitKey(line.id, unitIndex);
-      const dependencyKeys = new Set<string>();
-      (line.dependencies ?? []).forEach((dependency) => {
-        const predecessorUnitCount = unitCountByLineId.get(dependency.predecessorLineId) ?? 0;
-        if (predecessorUnitCount <= 0) return;
-        dependencyKeys.add(
-          getScenarioUnitKey(dependency.predecessorLineId, Math.min(unitIndex, predecessorUnitCount - 1))
-        );
-      });
-      if (unitIndex > 0) {
-        dependencyKeys.add(getScenarioUnitKey(line.id, unitIndex - 1));
-      }
-      dependencyKeysByUnitKey.set(unitKey, dependencyKeys);
-    }
-  });
-
-  return dependencyKeysByUnitKey;
-};
-
 const buildBlockMetadataByUnitKey = (lines: ScenarioLine[]): Map<string, SlotBlockMetadata> => {
   const unitCountByLineId = new Map<string, number>();
   lines.forEach((line) => {
@@ -315,12 +286,12 @@ const ensureCycleForDate = (state: BudgetState, date: Date): BudgetLedger | null
 
   const budgetLimit = cycle.budgetLimit ?? state.budgetLimit;
   if (budgetLimit === null) return null;
-  const cycleDays = getCalendarDaySpanInclusive(cycle.startDate, cycle.endDate);
+  const fixed = state.fixedCosts(cycle.startDate, cycle.endDate);
   const ledger = {
     cycle,
     budgetLimit,
-    serviceCost: (state.monthlyServiceBase * cycleDays) / AVERAGE_MONTH_DAYS,
-    laborCost: 0,
+    serviceCost: fixed.serviceCost,
+    laborCost: fixed.totalCost === null ? Number.POSITIVE_INFINITY : fixed.laborCost,
   };
   state.ledgers.set(cycle.id, ledger);
   return ledger;
@@ -351,7 +322,9 @@ const createBudgetState = (
       constraint.cycleBudget > 0
         ? constraint.cycleBudget
         : null,
-    monthlyServiceBase: constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(planningContext.serviceExpenses),
+    fixedCosts: (start, end) => calculateScenarioFixedCosts({ catalog,
+      serviceExpenses: constraint.includeServices === false ? [] : planningContext.serviceExpenses,
+      startDate: start < startDate ? startDate : start, endDate: end }),
     cycles: buildInitialCycles(planningContext, startDate),
     ledgers: new Map(),
   };
@@ -364,6 +337,14 @@ const createBudgetState = (
       const ledger = ensureCycleForDate(state, date);
       if (ledger) ledger.laborCost += Number(hours) * rate;
     });
+  });
+
+  const finish = slots.reduce((date, slot) => slot.endDate > date ? slot.endDate : date, formatDateKey(startDate));
+  ensureCycleForDate(state, parseDateKey(finish));
+  state.cycles.forEach(cycle => {
+    if (cycle.endDate >= startDate && formatDateKey(cycle.startDate) <= finish) {
+      ensureCycleForDate(state, cycle.startDate < startDate ? startDate : cycle.startDate);
+    }
   });
 
   return state;
@@ -394,7 +375,7 @@ const cloneBudgetState = (state: BudgetState | null): BudgetState | null => {
   if (!state) return null;
   return {
     budgetLimit: state.budgetLimit,
-    monthlyServiceBase: state.monthlyServiceBase,
+    fixedCosts: state.fixedCosts,
     cycles: state.cycles.map((cycle) => ({ ...cycle })),
     ledgers: new Map(
       [...state.ledgers.entries()].map(([key, ledger]) => [
@@ -428,16 +409,21 @@ const calculateEarliestStartForSlot = (
   slotsByUnitKey: Map<string, ScenarioCalculatedSlot>,
   dependencyKeysByUnitKey: UnitDependencyMap,
   startDate: Date,
-  catalog: ScenarioCatalog
+  catalog: ScenarioCatalog,
+  earliestStartDate?: string | null,
 ): Date => {
   let earliest = normalizeDate(startDate);
-  const dependencyKeys = dependencyKeysByUnitKey.get(getSlotKey(slot)) ?? new Set<string>();
-  dependencyKeys.forEach((dependencyKey) => {
-    const dependencySlot = slotsByUnitKey.get(dependencyKey);
+  if (earliestStartDate && parseDateKey(earliestStartDate) > earliest) earliest = parseDateKey(earliestStartDate);
+  const dependencyKeys = dependencyKeysByUnitKey.get(getSlotKey(slot)) ?? [];
+  dependencyKeys.forEach((edge) => {
+    const dependencySlot = slotsByUnitKey.get(edge.key);
     if (!dependencySlot) return;
-    const dependencyFinish = parseDateKey(dependencySlot.endDate);
-    if (dependencyFinish.getTime() > earliest.getTime()) {
-      earliest = dependencyFinish;
+    const requiredStart = getScenarioDependencyEarliestStart(edge, dependencySlot, slot.totalHours, date => {
+      const calendar = getResourceCalendarForDate(slot.resourceId, date, catalog);
+      return isWorkingDate(date, calendar) ? calendar.workingHoursPerDay : 0;
+    });
+    if (requiredStart.getTime() > earliest.getTime()) {
+      earliest = requiredStart;
     }
   });
   return getNextWorkingDay(earliest, slot.resourceId, catalog);
@@ -523,11 +509,11 @@ const hasDependencyViolation = (
 ): boolean => {
   const slotsByUnitKey = new Map(slots.map((slot) => [getSlotKey(slot), slot]));
   return slots.some((slot) => {
-    const dependencyKeys = dependencyKeysByUnitKey.get(getSlotKey(slot)) ?? new Set<string>();
-    return [...dependencyKeys].some((dependencyKey) => {
-      const dependencySlot = slotsByUnitKey.get(dependencyKey);
+    const dependencyKeys = dependencyKeysByUnitKey.get(getSlotKey(slot)) ?? [];
+    return dependencyKeys.some((edge) => {
+      const dependencySlot = slotsByUnitKey.get(edge.key);
       if (!dependencySlot) return false;
-      return parseDateKey(slot.startDate).getTime() < parseDateKey(dependencySlot.endDate).getTime();
+      return !isScenarioDependencySatisfied(edge, dependencySlot, slot);
     });
   });
 };
@@ -585,7 +571,9 @@ const hasWipViolation = (
   });
 
   const intervals = [...intervalsByResourceBlock.values()];
-  const summary = summarizeScenarioSchedule({ startDate: new Date(), slots });
+  if (slots.length === 0) return false;
+  const earliestSlotDate = slots.reduce((earliest, slot) => slot.startDate < earliest ? slot.startDate : earliest, slots[0].startDate);
+  const summary = summarizeScenarioSchedule({ startDate: parseDateKey(earliestSlotDate), slots });
   let current = parseDateKey(summary.forecastStart);
   const finish = parseDateKey(summary.forecastFinish);
   for (let guard = 0; current.getTime() <= finish.getTime() && guard < 4000; guard += 1) {
@@ -608,6 +596,14 @@ const isScheduleFeasible = (
   !hasResourceOverload(slots, context.catalog) &&
   !hasBudgetViolation(slots, context.startDate, context.catalog, context.planningContext) &&
   !hasWipViolation(slots, context.planningContext, context.blockMetadataByUnitKey);
+
+export const isScenarioScheduleWithinFixedConstraints = (input: {
+  schedule: ScenarioCalculatedSchedule; lines: ScenarioLine[]; startDate: Date;
+  catalog: ScenarioCatalog; planningContext: ScenarioPlanningContext;
+}): boolean => isScheduleFeasible(input.schedule.slots, {
+  ...input, unfixableErrorCount: 0, dependencyKeysByUnitKey: buildScenarioUnitDependencies(input.lines),
+  blockMetadataByUnitKey: buildBlockMetadataByUnitKey(input.lines),
+});
 
 const isSlotImproved = (candidate: ScenarioCalculatedSlot, current: ScenarioCalculatedSlot): boolean => {
   const candidateStart = parseDateKey(candidate.startDate).getTime();
@@ -692,7 +688,7 @@ const buildIteration = (
     forecastFinish: schedule.forecastFinish,
     totalDurationDays: schedule.totalDurationDays,
     totalCalendarDays: schedule.totalCalendarDays,
-    estimatedCost: getScheduleEstimatedCost(schedule, catalog),
+    estimatedCost: getScheduleEstimatedCost(schedule, catalog, planningContext?.serviceExpenses),
     feasible: schedule.optimizationDiagnostics?.feasible ?? unfixableErrorCount === 0,
     budgetFeasible: schedule.optimizationDiagnostics?.budgetFeasible ?? true,
     deadlineFeasible: schedule.optimizationDiagnostics?.deadlineFeasible ?? true,
@@ -706,23 +702,10 @@ const buildIteration = (
 
 export const getScheduleEstimatedCost = (
   schedule: ScenarioCalculatedSchedule,
-  catalog: ScenarioCatalog
+  catalog: ScenarioCatalog,
+  serviceExpenses: ServiceExpense[] = [],
 ): number => {
-  const total = schedule.slots.reduce((sum, slot) => {
-    if (!slot.resourceId) return sum;
-    const slotCost = Object.entries(slot.hoursPerDay).reduce((slotSum, [dateKey, hours]) => {
-      const rate = getEffectiveRateForDate(
-        slot.resourceId ?? "",
-        parseDateKey(dateKey),
-        catalog.resourceRates,
-        catalog.resources
-      );
-      return slotSum + Number(hours) * rate;
-    }, 0);
-    return sum + slotCost;
-  }, 0);
-
-  return Math.round(total * 100) / 100;
+  return calculateScenarioCosts({ schedule, catalog, serviceExpenses }).totalCost ?? Number.POSITIVE_INFINITY;
 };
 
 export const optimizeScenarioScheduleWithinFixedConstraints = ({
@@ -746,7 +729,7 @@ export const optimizeScenarioScheduleWithinFixedConstraints = ({
     catalog,
     planningContext,
     unfixableErrorCount,
-    dependencyKeysByUnitKey: buildDependencyKeysByUnitKey(lines),
+    dependencyKeysByUnitKey: buildScenarioUnitDependencies(lines),
     blockMetadataByUnitKey: buildBlockMetadataByUnitKey(lines),
   };
   let currentSchedule = rebuildSchedule(schedule, schedule.slots, startDate, catalog, planningContext);
@@ -790,7 +773,8 @@ export const optimizeScenarioScheduleWithinFixedConstraints = ({
         slotsByUnitKey,
         context.dependencyKeysByUnitKey,
         startDate,
-        catalog
+        catalog,
+        lines.find(line => line.id === currentSlot.lineId)?.earliestStartDate,
       );
       if (earliestStart.getTime() >= parseDateKey(currentSlot.startDate).getTime()) return;
 
