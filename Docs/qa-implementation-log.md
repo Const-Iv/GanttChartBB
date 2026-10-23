@@ -1,23 +1,19 @@
 # QA implementation log
 
-## 2026-10-14 — Макет понятных объяснений карточки периода (avtoplan3)
+## 2026-10-21 — Обновление ставки сотрудника на существующую дату
 
-- Запрос: TL;DR до раскрытия, все изменения обычным языком, допустимость переносов и расшифровка стоимости. Продуктовый план: `plans/2026-10-14-1520-period-card-explanations.md`.
-- Изменение: только отдельный design-review; рабочие карточки, алгоритм, backend и пользовательские данные не изменены. Учебный checkpoint прочитан через SQLite mode=ro. Общий implementation prompt generator переиспользован.
-- PASS: 9 focused/shared тестов; focused ESLint; полный typecheck; browser oracle desktop 1672px и 390px на `http://127.0.0.1:3225/gant/design-review/period-card-explanations/`. Полнота 48/48, 69 границ зависимостей, 537 ч сохранено; деньги сходятся до цента. Opt-in/comment reload и keyboard PASS; clipboard совпал, full selection 0..5814, black-on-white 14px/24px, narrow overflow 0, console errors 0. Тестовый выбор очищен.
-- FAIL / baseline blocker: полный `task:qa:agent -- --preview-mode auto` после исправления нового типа: lint/typecheck PASS, 2299 tests PASS, 3 FAIL, 9 skipped; два release-bundle теста повторяют `Path is a directory` вместо injected rename failures. Отдельный последовательный rerun: Time Doctor 87/87 PASS, release-bundle 21/23 PASS и те же 2 FAIL. Все эти исходники/тесты совпадают с HEAD. Общий QA/build/smoke/checkpoint PASS не заявлены.
-- TRIZ: противоречие краткости и полноты разделено по уровням чтения; общая проверка вынесена перед перечнем, конкретные связи остаются у каждой работы, точные профили — во вложенных доказательствах. Используются сохранённые данные без новых полных расчётов. Доказана работоспособность макета, не рабочей реализации.
-- Граница: UI/product approval ожидается через prompt; публикации и применения планов не было. Rollback: additive review files можно исключить из будущей реализации, данные не менялись; пользовательские файлы не удалять. Codex applicability: обязательных правил не добавлено, sources `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md` прочитаны.
-
-## 2026-10-14 — Реализация понятных объяснений карточки периода (avtoplan3)
-
-- Прямое разрешение владельца: оба решения принятого макета, здесь без нового чата/повторного согласования. План `plans/2026-10-14-1520-period-card-explanations.md`; AC-1–AC-8 PASS, метрики наблюдаемы.
-- TL;DR до раскрытия; полный список и зависимости в читаемом разборе; задачи/услуги/admin сверены до цента; WIP без недоказанного причинного вклада. Алгоритм, receipt/proof identity, ранжирование, применение не менялись.
-- Targeted 44 PASS, focused ESLint/typecheck PASS; три независимых BMAD review и повторный acceptance review, подтверждённые замечания устранены. Начатый полный/остаточный профиль, неполный after, точные рабочие даты, stale source и повреждённые proof maps защищены.
-- Closing `task:qa:agent -- --preview-mode auto` PASS на установленном Node 24.19 (временный PATH): lint/typecheck/2341 tests/build PASS, 10 unit skips; 41 UI smoke PASS/6 skips; saved-state perf 1 PASS; large project open 2 PASS. Лог `/tmp/avtoplan3-narrative-qa-accepted.log`; native preview `http://127.0.0.1:3226/gant`, health `http://127.0.0.1:4226/api/health`.
-- Реальный implementation browser oracle: native isolated smoke `http://127.0.0.1:54825`, Cedar учебная сессия `http://127.0.0.1:56794/gant/p/cedar-demo/?tab=planning`, desktop/390px, keyboard/focus/close, все 48 изменений/69 связей, overflow 0, console errors 0; $518,40 =6 рабочих дней ×$86,40; факт 29,1 ч сохранён. Нерекомендованный вариант 1 день/$86,40 проверен. Source state SHA-256 до/после совпадает, projectRevision=1.
-- Performance 726 remaining-task benchmark PASS; 2 prepared narrative/selection tests PASS без новых solver calls, включая ограничение времени раскрытия. Старые baseline release-bundle FAIL устранил штатный установленный Node 24.19 без правки постороннего кода.
-- Native QA-managed fixtures очищены runner; учебный проект и сервер сохранены. Commit/publish/deploy/apply не выполнялись. Codex applicability PASS; новых mandatory rules нет. Rollback: убрать только task-owned presentation/helper/tests, не трогать исходные proof seams и данные.
+- Запрос владельца: восстановить для ставки работающий принцип редактора загрузки; план `plans/2026-10-21-1500-team-rate-update.md`.
+- STAR: нулевая ставка уже существует → требуется изменить сумму → убрать два запрета до штатной замены записи дня → одна ставка дня с новым значением.
+- Причина/класс: запрет создания дубля применён к операции обновления. Общая точка исправления — существующий `upsertResourceRate` в обычном и подтверждённом путях редактора. Серверная проверка и защита от переноса даты истории на занятый день сохранены.
+- Test-first: целевой regression FAIL и реальный браузер FAIL на `0 → 12`; после исправления целевые проверки 38/38 PASS, backend contracts 7/7 PASS, browser PASS 27,2 с на `http://127.0.0.1:60609` (изолированная копия SQLite).
+- Матрица browser: повторная смена суммы дня, изменение через историю, новая дата, отмена и подтверждение прошлой даты, сохранение после reload; console/page errors отсутствуют. Проект создаётся/удаляется штатным `withQaWorkspaceViaApi`.
+- Полный `qa:agent` PASS: lint/typecheck, 2409 passed / 10 skipped, production build. Первый общий smoke: 42 PASS / 7 SKIP / 1 timeout в неизменённом сценарии планирования на 540 задачах; усиленный тест ставок PASS. Изолированный сценарий планирования на исходном коде без rate patch PASS 21,5 с; rate patch восстановлен с совпадением SHA-256. Повтор общего gate выполняется штатным последовательным CI-профилем (`CI=1`), без skip/увеличения timeout.
+- Откат: обратный patch двух блоков в `src/app/page.tsx`; миграций, изменений схемы и production-данных нет.
+- Codex applicability: новых правил нет; существующие обязательные источники `AGENTS.md` и `.memory-bank/*` применены, правило только в `.cursorrules` не вводилось. Eval не применим; baseline debt не менялся.
+- Повтор CI: `qa:agent` PASS, основной smoke 43 PASS / 7 SKIP (12 минут); отдельный saved-state performance выполнил все шаги, но дважды упал только на новом login cleanup с `ECONNRESET`. Свежий изолированный saved-state повтор без изменения кода/timeout/cleanup PASS (1,3 минуты). Для завершения доказательств выполняется оставшийся project-open через штатный `QA_E2E_PERFORMANCE_SPEC=project-open` и полный `task:qa:agent`. Все части browser-профиля проверяются на неизменённом source hash; единый успешный прогон общего профиля не заявляется.
+- Дополнительный QA fix, вызванный scope-повтором: unit-тест `scripts/qa-e2e-isolated.test.ts` зависел от внешнего `QA_E2E_PERFORMANCE_SPEC`. Добавлены test-local stub/restore и проверки обоих явных scope. Runner, лимиты и состав тестов не ослаблены; targeted run при внешнем `project-open` PASS 60/60. Код приложения не менялся после исходного rate fix.
+- Итог: `QA_E2E_PERFORMANCE_SPEC=project-open npm run task:qa:agent -- --preview-mode auto` PASS. Полный `qa:agent`: lint/typecheck/build PASS, 2411 passed / 10 skipped. Все browser-части проверены отдельно: regular 43 PASS / 7 SKIP, saved-state 1 PASS (включая cleanup), project-open 2 PASS (56,6 с). Единый зелёный запуск общего browser-профиля не заявляется.
+- AC-1–AC-5 PASS. Task preview `http://127.0.0.1:3187/gant/`, health `http://127.0.0.1:4187/api/health`: HTTP 200. TRIZ_APPLIED записан в runtime-history и журнале; публикации/деплоя нет. Source hash ставки сохранён; generated preview includes в tsconfig нормализованы точечным patch, wildcard сохранены.
 
 ## 2026-10-14 — Системная передача служебных сценариев деплоя
 
@@ -37,6 +33,57 @@
 - Применимость Codex: правило обновлено в AGENTS.md и .memory-bank; только в .cursorrules обязательных правил нет. Eval spec обновлён, production migration/rollback/cleanup gates не расширены.
 - Откат: обратный patch в отдельной managed ветке; production данные не затрагиваются. Публикация этой ветки не выполнена.
 - Отдельный production deploy исходного SHA db946f002fee заблокирован на prepare релиза 20261014T115128Z-db946f002fee: remote shell command с frontend manifests (241206 байт) получила Argument list too long. Runtime activation и повтор не выполнялись; .preparing bundle и локальный archive сохранены.
+
+## 2026-10-15 — Финальный release candidate зависимостей
+
+- Удалена только одна пустая строка EOF в vendor stringify.js; все23 owned paths проходят whitespace check.
+- Full task:qa:agent pinned22 повторно PASS:2357 tests,lint,typecheck,build; прежние browser5/5 и MBA174/244962/replay0 сохранены, поведение не менялось.
+- Exact candidate3a5860b8e3ee83adced778d264502201b47daad5865e01602f6af729f7e5563a PASS7/7; native run-0IuDGd/report.json, sourceUnchanged:true, exportRemoved:true. Прежний a4c1ed4f candidate superseded только по EOF whitespace.
+
+## 2026-10-15 — Зависимости и регрессия Time Doctor
+
+- Root/backend audit:0; clean npm ci/npm ls under pinned22/npm10 PASS. Next16.3.8, Express4.22.3, unchanged SQLite11.10.0; guarded braces with upstream provenance.
+- task:qa:agent pinned22 PASS:2357 passed/9 skipped; lint/typecheck/build PASS. Prior Node24 native SQLite destructor crash retained as failed attempt.
+- Isolated browser5/5 PASS: MBA174 receipts,244962 seconds, reload parity and replay0; isolated DB removed.
+- Candidate Nightly a4c1ed4f4b04db5dde5b7ad7dd69d0c5f184507eb383f2cb6ca222d5f7d59c10:7/7 PASS, sourceUnchanged and export cleanup verified. No scheduled/remote CI claim.
+- Three-role final review cleared; production/server/import confirmation/push/main mutation absent.
+
+## 2026-10-14 — Time Doctor: финальная проверка MBA RUS
+
+- Окончательный browser oracle после последних reload/replay assertions: 2/2 PASS на58069/API58079, runner exit0, isolated QA DB удалена. Admin hours/provenance после reload/replay совпадают; независимый actualDaily+adminFact прирост244962 секунд. Предыдущий post-core runner5/5 PASS включает28-row desktop/390px, same-run done и short viewport.
+- Текущий task:qa:agent PASS:2320tests/9skipped, lint/types/build PASS; preview3141/APIhealth4141, checkpoint сохранён. Точечные118tests, perf7+3, criticalcoverage70tests/allthresholds PASS; review blind/edge/acceptance без незакрытых patch findings.
+- Итог: functional import fix VERIFIED LOCAL, closing BLOCKED dependency-audit22high/3critical в unchanged graph. HEAD=db946f002feeb2ac02dad8fbc868d007e1be0a39; commit/index/publication отсутствуют. Production/server/work import не изменялись. Native TRIZ applied; governance sources unchanged.
+
+## 2026-10-14 — Time Doctor: единый расчёт строк и точность факта
+
+- Owner scope: локальное системное исправление и проверка MBA RUS 05–13.10.2026; production/импорт/credentials/main/publication не изменять.
+- STAR: 174 строки preview теряли 16/18 при сохранении в завершённые задачи. Общий simulator заменяет независимый completed расчёт; дневной ключ включает resolved resource; старая provenance сохраняется; принятие коротких записей не фильтруется порогом 0.01 часа.
+- Profile/repo-RAG: clean baseline db946f002feeb2ac02dad8fbc868d007e1be0a39; planner3392 lines; исторический аналог18.05 и truthful-import plan18.08. Shared seam без новых обходов на каждую строку. TRIZ разделяет старый факт/новые источники и lifecycle; перестаёт дублировать расчёт.
+- Независимый MBA oracle выявил также precision=4 в mergeAdministrativeWorkloadFact: 26762 source seconds превращались в26762.76. Только fact storage переведён на8; нормы/display/агрегации остаются4.
+- Baseline94 PASS; planner RED13 FAIL->108 PASS; admin baseline114 PASS, RED3 FAIL->118 PASS. Full qa:agent после обеих core правок: lint/typecheck/2320 tests/build PASS на bundled Node24.19. Node24.12 initial release-bundle symlink failure воспроизведён и устранён сменой runtime без code patch.
+- Browser isolated http://127.0.0.1:55876, backend55886: 5/5 PASS. MBA 174 unique applied rows, independent actualDaily+adminFact прирост244962 seconds; Polina totals1951/1827, повтор файла preview0:00. Initially done+keep-done, truthful28rows desktop/390px, same-run done и short viewport guards PASS. Новые reload/replay admin assertions проверяются последним runner; финальные evidence/control остаются в ignored spec. QA fixtures создаются и удаляются helper finally в отдельной SQLite, без production writes.
+- Performance7 frontend+3 backend PASS; critical coverage70 tests/all6 thresholds PASS. Security secret scan PASS; unchanged dependency graph audit FAIL22high/3critical. Этот baseline debt вне import scope блокирует done/commit; не публиковать как готовый release.
+- Blind/edge/acceptance review: рабочего defect в diff не найдено; исправлены patch-находки receipt uniqueness, реальный actualSeconds вместо доверия summary, reload facts/provenance/status и public replay guard.
+- Codex applicability: governance не меняется; источники AGENTS/.memory-bank/CODEX_MEMORY сохранены, обязательных правил только в .cursorrules не добавлено. Rollback — обратный diff двух core helpers и соответствующих tests; сохранённые production данные не затронуты.
+
+## 2026-10-14 — Макет понятных объяснений карточки периода (avtoplan3)
+
+- Запрос: TL;DR до раскрытия, все изменения обычным языком, допустимость переносов и расшифровка стоимости. Продуктовый план: `plans/2026-10-14-1520-period-card-explanations.md`.
+- Изменение: только отдельный design-review; рабочие карточки, алгоритм, backend и пользовательские данные не изменены. Учебный checkpoint прочитан через SQLite mode=ro. Общий implementation prompt generator переиспользован.
+- PASS: 9 focused/shared тестов; focused ESLint; полный typecheck; browser oracle desktop 1672px и 390px на `http://127.0.0.1:3225/gant/design-review/period-card-explanations/`. Полнота 48/48, 69 границ зависимостей, 537 ч сохранено; деньги сходятся до цента. Opt-in/comment reload и keyboard PASS; clipboard совпал, full selection 0..5814, black-on-white 14px/24px, narrow overflow 0, console errors 0. Тестовый выбор очищен.
+- FAIL / baseline blocker: полный `task:qa:agent -- --preview-mode auto` после исправления нового типа: lint/typecheck PASS, 2299 tests PASS, 3 FAIL, 9 skipped; два release-bundle теста повторяют `Path is a directory` вместо injected rename failures. Отдельный последовательный rerun: Time Doctor 87/87 PASS, release-bundle 21/23 PASS и те же 2 FAIL. Все эти исходники/тесты совпадают с HEAD. Общий QA/build/smoke/checkpoint PASS не заявлены.
+- TRIZ: противоречие краткости и полноты разделено по уровням чтения; общая проверка вынесена перед перечнем, конкретные связи остаются у каждой работы, точные профили — во вложенных доказательствах. Используются сохранённые данные без новых полных расчётов. Доказана работоспособность макета, не рабочей реализации.
+- Граница: UI/product approval ожидается через prompt; публикации и применения планов не было. Rollback: additive review files можно исключить из будущей реализации, данные не менялись; пользовательские файлы не удалять. Codex applicability: обязательных правил не добавлено, sources `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md` прочитаны.
+
+## 2026-10-14 — Реализация понятных объяснений карточки периода (avtoplan3)
+
+- Прямое разрешение владельца: оба решения принятого макета, здесь без нового чата/повторного согласования. План `plans/2026-10-14-1520-period-card-explanations.md`; AC-1–AC-8 PASS, метрики наблюдаемы.
+- TL;DR до раскрытия; полный список и зависимости в читаемом разборе; задачи/услуги/admin сверены до цента; WIP без недоказанного причинного вклада. Алгоритм, receipt/proof identity, ранжирование, применение не менялись.
+- Targeted 44 PASS, focused ESLint/typecheck PASS; три независимых BMAD review и повторный acceptance review, подтверждённые замечания устранены. Начатый полный/остаточный профиль, неполный after, точные рабочие даты, stale source и повреждённые proof maps защищены.
+- Closing `task:qa:agent -- --preview-mode auto` PASS на установленном Node 24.19 (временный PATH): lint/typecheck/2341 tests/build PASS, 10 unit skips; 41 UI smoke PASS/6 skips; saved-state perf 1 PASS; large project open 2 PASS. Лог `/tmp/avtoplan3-narrative-qa-accepted.log`; native preview `http://127.0.0.1:3226/gant`, health `http://127.0.0.1:4226/api/health`.
+- Реальный implementation browser oracle: native isolated smoke `http://127.0.0.1:54825`, Cedar учебная сессия `http://127.0.0.1:56794/gant/p/cedar-demo/?tab=planning`, desktop/390px, keyboard/focus/close, все 48 изменений/69 связей, overflow 0, console errors 0; $518,40 =6 рабочих дней ×$86,40; факт 29,1 ч сохранён. Нерекомендованный вариант 1 день/$86,40 проверен. Source state SHA-256 до/после совпадает, projectRevision=1.
+- Performance 726 remaining-task benchmark PASS; 2 prepared narrative/selection tests PASS без новых solver calls, включая ограничение времени раскрытия. Старые baseline release-bundle FAIL устранил штатный установленный Node 24.19 без правки постороннего кода.
+- Native QA-managed fixtures очищены runner; учебный проект и сервер сохранены. Commit/publish/deploy/apply не выполнялись. Codex applicability PASS; новых mandatory rules нет. Rollback: убрать только task-owned presentation/helper/tests, не трогать исходные proof seams и данные.
 
 ## 2026-10-12 — Cedar: восстановление внешней зависимости и закрытие QA
 

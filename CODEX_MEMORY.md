@@ -128,6 +128,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
+
 Template:
 - Date:
 - Context:
@@ -1286,6 +1288,8 @@ Entries:
 
 
 
+
+
 Template:
 - Date:
 - Task:
@@ -1295,17 +1299,33 @@ Template:
 
 Entries:
 
-- 2026-10-15
-  - Task: Publish readable period candidate explanations from approved plan `plans/2026-10-14-1520-period-card-explanations.md`.
-  - Decision: Preserve saved proof identity; show TL;DR, complete task/dependency narratives and reconciled cost categories. Native finish recovery raises only the shared operational Git reader's bounded buffer to 64 MiB, covered by a real large-history capture/sync regression.
-  - Impact: Presentation and conveyor read capacity; planning algorithm, task state format, project data and activation boundaries unchanged.
-  - Follow-up: Runtime activation and worktree cleanup remain separate from publication.
+- 2026-10-21
+  - Task: Restore daily rate replacement in the team editor.
+  - Decision: Removed duplicate-creation rejection from ordinary and confirmed rate drafts; both reuse existing `upsertResourceRate`, like load drafts. History date collisions and backend duplicate guards stay intact.
+  - Impact: «Обновить» меняет ставку существующего дня, включая начальный 0; прошлые даты требуют штатного подтверждения. Браузерный regression сохраняется в `tests/e2e/team-rate-update.flow.ts`.
+  - Follow-up: Не переносить запрет создания дублей на редактор замены ставки дня; результаты полного QA находятся в плане задачи.
 
 - 2026-10-14
   - Task: Make local build the default deploy route and repair oversized release metadata transport.
   - Decision: Every deploy request routes through gantt-local-deploy without probing Actions/Artifacts or asking for build-source approval. SSH scripts use shared stdin transport in deploy/release and production-DB tooling; child commands retain EOF.
   - Impact: Git source synchronization, exact SHA/digest, sealed rollback, manual migrations and authoritative read-back remain mandatory. Informational questions do not authorize rollout.
   - Follow-up: Continue the authorized deployment through the canonical conveyor; show pending migrations and obtain the separate migration decision before applying them.
+
+- 2026-10-15: Final dependency/import release candidate3a5860b8e3ee83adced778d264502201b47daad5865e01602f6af729f7e5563a passes7/7 after EOF-only normalization and repeated full QA2357PASS. Source snapshot and owned-path whitespace checks verified; no production write or publication.
+
+- 2026-10-15: Dependency repair for Time Doctor release uses compatible Next16.3.8/Express4.22.3 and a guarded source fork for the unpatched braces advisory. Both audits0; pinned22/npm10 clean graph and current candidate Nightly7/7 PASS. Original import files preserved; MBA isolated oracle174 rows/244962 seconds/replay0. No production writes. npm11 deep graph false-invalid and Node24 SQLite GC crash are retained in task evidence rather than hidden by weaker gates.
+
+- 2026-10-14
+  - Task: Time Doctor batch parity and exact-second facts.
+  - Decision: Completed lifecycle consumes shared sequential import assessment; task/resource/day groups and retained provenance preserve all source rows. Administrative fact merge stores8-digit hours while display/aggregate precision stays4.
+  - Impact: MBA RUS05–13.10 preserved174 sources/244962 seconds in isolated QA; formerly dropped rows16/18 and one-second admin rounding drift fixed.
+  - Follow-up: Production untouched. Existing dependency security audit22high/3critical blocks closing/commit; retain ignored spec/evidence and resolve dependency scope separately.
+
+- 2026-10-15
+  - Task: Publish readable period candidate explanations from approved plan `plans/2026-10-14-1520-period-card-explanations.md`.
+  - Decision: Preserve saved proof identity; show TL;DR, complete task/dependency narratives and reconciled cost categories. Native finish recovery raises only the shared operational Git reader's bounded buffer to 64 MiB, covered by a real large-history capture/sync regression.
+  - Impact: Presentation and conveyor read capacity; planning algorithm, task state format, project data and activation boundaries unchanged.
+  - Follow-up: Runtime activation and worktree cleanup remain separate from publication.
 
 - 2026-09-02
   - Task: Period replan Apply with reversible import history, plan `plans/2026-09-01-1611-period-replan-import-history-preservation.md`.

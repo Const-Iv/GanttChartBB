@@ -2,6 +2,78 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-10-21 15:21:47 — TRIZ_TRIGGER
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","codexmemory","qaimplementationlog","pagebudgetuitest","prsmokespec","202610211500teamrateupdate","teamrateupdateflow"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-10-21 15:42:23 — TRIZ_TRIGGER
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","codexmemory","qaimplementationlog","trizusagelog","pagebudgetuitest","prsmokespec","202610211500teamrateupdate","teamrateupdateflow"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-10-21T12:57:50.196Z — TRIZ_APPLIED
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены запрет создания дубля и замена ставки дня: обычный и подтверждённый редактор используют существующий upsert, сервер и перенос дат истории защищены. QA восстановлен свежими изолированными запусками частей профиля; тест scope-флагов изолирует внешнее окружение.
+- Details: {"source":"plans/2026-10-21-1500-team-rate-update.md","productionWrites":false,"browserParts":"regular 43 pass / 7 skip; saved-state 1 pass; project-open 2 pass"}
+
+## 2026-10-21 16:20:33 — TRIZ_APPLIED
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены запрет создания дубля и замена ставки дня: обычный и подтверждённый редактор используют существующий upsert, сервер и перенос дат истории защищены. QA восстановлен свежими изолированными запусками частей профиля; тест scope-флагов изолирует внешнее окружение.
+- Details: {"applied_at":"2026-10-21 16:20:33"}
+
+## 2026-10-14 15:21:51 — TRIZ_TRIGGER
+- Task ID: 20261014-144801-9134
+- Branch: codex/20261014-144801-9134-lokalnaya-sborka-po-umolchaniyu-dlya-deploya
+- Title: Локальная сборка по умолчанию для деплоя
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","сборка","умолчанию","деплоя","skills","ganttlocaldeploy","skill","agents","openai","localbackendartifacttest","coderules","evalspecs","ganttlocaldeployskill","releaserollback","projectcontext","qaplaybook","codexmemory","deploy","qaimplementationlog","dbprodagent","deployagent","202610141452localdeploydefault","202610141503deployscripttransport","remoteshell","remoteshelltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"}]}}
+
+## 2026-10-15T07:27:26.528Z — TRIZ_APPLIED
+- Task ID: 20261014-151709-ed28
+- Branch: codex/20261014-151709-ed28-bag-importa-td
+- Title: баг импорта тд
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Dependency recurrence: compatible patched releases plus bounded source fork for unpatched braces; public API parity and negative guards; separate commits preserve approved import fix.
+- Details: {"rootAudit":0,"backendAudit":0,"mbaRows":174,"mbaSeconds":244962,"nightlyCandidate":"a4c1ed4f4b04db5dde5b7ad7dd69d0c5f184507eb383f2cb6ca222d5f7d59c10","productionWrites":false}
+
+## 2026-10-14 17:31:43 — TRIZ_TRIGGER
+- Task ID: 20261014-151709-ed28
+- Branch: codex/20261014-151709-ed28-bag-importa-td
+- Title: баг импорта тд
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорта","import","timedoctorimportplanner","prsmokespec","timedoctorbatchparitytest","timedoctorbatchflow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-22-1310-reporting-calendar-timeline-scale.md","token":"import"}]}}
+
+## 2026-10-14T14:49:34.060Z — TRIZ_APPLIED
+- Task ID: 20261014-151709-ed28
+- Branch: codex/20261014-151709-ed28-bag-importa-td
+- Title: баг импорта тд
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Новые строки одного файла суммируются независимо от lifecycle; старый факт защищается отдельной политикой, задача/сотрудник/дата образуют самостоятельную группу. Общий simulator заменяет дублирующую completed ветку; precision=8 сохраняет секунды факта без изменения display.
+- Details: {"source":"_bmad-output/implementation-artifacts/spec-time-doctor-systemic-batch.md","serverMutations":false}
+
 ## 2026-10-15 11:03:37 — TRIZ_APPLIED
 - Task ID: 20261014-145241-b8a0
 - Branch: codex/20261014-145241-b8a0-avtoplan3
@@ -55,15 +127,6 @@
 - Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
 - Summary: Краткость и полнота разделены по уровням: TL;DR, полный список изменений и технические доказательства. Общие помощники сохраняют доказательства и весь журнал; воспроизведённый ENOBUFS устранён ограниченным буфером 64 МиБ, capture/sync regression подтверждает отсутствие потерь.
 - Details: {"applied_at":"2026-10-15 11:01:05"}
-
-## 2026-10-14 15:21:51 — TRIZ_TRIGGER
-- Task ID: 20261014-144801-9134
-- Branch: codex/20261014-144801-9134-lokalnaya-sborka-po-umolchaniyu-dlya-deploya
-- Title: Локальная сборка по умолчанию для деплоя
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","сборка","умолчанию","деплоя","skills","ganttlocaldeploy","skill","agents","openai","localbackendartifacttest","coderules","evalspecs","ganttlocaldeployskill","releaserollback","projectcontext","qaplaybook","codexmemory","deploy","qaimplementationlog","dbprodagent","deployagent","202610141452localdeploydefault","202610141503deployscripttransport","remoteshell","remoteshelltest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"}]}}
 
 ## 2026-10-12 17:04:44 — TRIZ_TRIGGER
 - Task ID: 20261007-141551-4fc0
