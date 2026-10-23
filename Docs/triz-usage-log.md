@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-10-15 12:05:18 — TRIZ_TRIGGER
+- Task ID: 20261015-113853-85f4
+- Branch: codex/20261015-113853-85f4-plan
+- Title: Объяснение влияния бюджета и доступности в расчёте периода
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["объяснение","влияния","бюджета","доступности","расчёте","периода","components","periodcandidatedetailstest","periodcandidatedetails","periodplanningpanel","periodplanningpreviewdialog","periodplanning","candidatenarrativetest","candidatenarrative","prsmokespec","202610151138periodconstraintnarrative","constraintnarrativetest","constraintnarrative"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"расчёте"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"расчёте"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"расчёте"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"объяснение"}]}}
+
+## 2026-10-15 12:28:23 — TRIZ_TRIGGER
+- Task ID: 20261015-113853-85f4
+- Branch: codex/20261015-113853-85f4-plan
+- Title: Объяснение влияния бюджета и доступности в расчёте периода
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["объяснение","влияния","бюджета","доступности","расчёте","периода","trizusagelog","components","periodcandidatedetailstest","periodcandidatedetails","periodplanningpanel","periodplanningpreviewdialog","periodplanning","candidatenarrativetest","candidatenarrative","prsmokespec","tsconfig","202610151138periodconstraintnarrative","constraintnarrativetest","constraintnarrative"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"расчёте"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"расчёте"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"расчёте"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"объяснение"}]}}
+
 ## 2026-10-21 15:21:47 — TRIZ_TRIGGER
 - Task ID: 20261021-135545-c0de
 - Branch: codex/20261021-135545-c0de-bag-stavki

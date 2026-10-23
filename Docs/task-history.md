@@ -39289,6 +39289,124 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261015-113853-85f4-plan-dev-all.log
 - prepared_sha: 93f600d7486205d4e2388f01a19de66c3e3c0da1
 
+### QA_ATTEMPT #5 — 2026-10-21 18:24:05
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: lintInitial
+- failed_stages: lintInitial, lintFix, lintRecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #6 — 2026-10-21 18:31:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-10-21 18:45:29
+- status: PASS
+- head_sha: 62fc5bf4bb1813d5e027f9bad3c6764a94ad8cf7
+- qa_last_pass_at: 2026-10-21 18:45:29
+
+### PREVIEW_READY — 2026-10-21 18:45:29
+- source: qa_cycle
+- status: RUNNING
+- pid: 29628
+- frontend_url: http://127.0.0.1:3297/gant
+- backend_url: http://127.0.0.1:4297/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261015-113853-85f4-plan-dev-all.log
+- prepared_sha: 62fc5bf4bb1813d5e027f9bad3c6764a94ad8cf7
+
+### QA_ATTEMPT #7 — 2026-10-23 11:39:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-10-23 11:39:34
+- qa_status: PASS
+- commit_sha: d31f5cba72eafe874252d73acfb79c255d996669
+- commit_message: Ver. 6.93 docs: Preserve local planning artifacts during publication | билд прошел
+- changed_files: .gitignore, plans/2026-10-21-1730-scenario-period-parity.md
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-10-23 11:39:37
+- main_sha: cb69a0e80de30f6be497c5b7bcedf33f07bc74e1
+- task_sha: d31f5cba72eafe874252d73acfb79c255d996669
+- conflict_files: tests/e2e/pr-smoke.spec.ts
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-10-23 11:39:37
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20261015-113853-85f4-plan
+- merge_commit_sha: -
+- reason: Конфликты tests/e2e/pr-smoke.spec.ts подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #8 — 2026-10-23 11:48:57
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: 1f6f9a379ea5ff13
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### QA_ATTEMPT #9 — 2026-10-23 12:36:45
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: 69360240a8411515
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #10 — 2026-10-23 14:15:45
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: retryable_flake
+- failure_fingerprint: b1c82702c8dddc4c
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #11 — 2026-10-23 14:18:20
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-10-23 14:18:24
+- original_task_sha: d31f5cba72eafe874252d73acfb79c255d996669
+- resolved_task_sha: d90059d41e059cebf57c15bd92d63839e601d196
+- merged_main_sha: cb69a0e80de30f6be497c5b7bcedf33f07bc74e1
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-10-23 14:18:27
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261015-113853-85f4-plan
+- merge_commit_sha: 477f2e229e7ab830e59433fa0a81c7b211281553
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261015-113853-85f4 -->
 
 ## Task 20261021-135545-c0de — баг ставки
@@ -39437,5 +39555,14 @@
 - autocommit_sha: -
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-10-21 17:02:55
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: cb69a0e80de30f6be497c5b7bcedf33f07bc74e1
+- autocommit_applied: true
+- autocommit_sha: cb69a0e80de30f6be497c5b7bcedf33f07bc74e1
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20261021-135545-c0de -->

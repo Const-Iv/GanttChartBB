@@ -1,5 +1,16 @@
 # QA implementation log
 
+## 2026-10-15 — 20261015-113853-85f4: объяснения бюджета и доступности
+
+- Запрос владельца: сохранить текущие объяснения, добавить причинное влияние бюджета/доступности по данным расчёта без изменения визуала. План: plans/2026-10-15-1138-period-constraint-narrative.md.
+- Изменение: общий reader дополняет прежний текст; полное описание показывает условие, сотрудника/период, часы, переносы и два сопоставимых исхода. Проверяются сохранённые состояния, профили, цепочка и совместные эффекты; solver не запускается.
+- Baseline: 15 tests PASS. После review: 50 helper tests PASS, 30 component/narrative tests PASS, prepared Cedar76 perf PASS, qa:perf:critical PASS (7 frontend + 3 backend).
+- Полный CI=1 npm run task:qa:agent: exit 0; lint/typecheck/build PASS, 2406 tests PASS/10 SKIP, browser smoke 42 PASS/6 SKIP, saved-state production perf 1 PASS, project-open production perf 2 PASS. Retry не понадобился. Desktop/390px, console errors отсутствуют.
+- Найдено/исправлено: канонический source для нового расчёта; возвращён прежний заголовок; malformed/missing/duplicate proof не подтверждает причины. Начальный JS превышал 2 002 097 байт: отложенный импорт workspace уменьшил его до 1 812 993. Единичный cold-start 113 мс повторён на том же коде, финальный максимум99 мс; пороги не менялись.
+- Runtime: task preview3297/4297 HTTP200; IAB Cedar50630/50631. Финальный snapshot и projectRevision=2 не изменены; QA-проекты создавались/удалялись штатным isolated runner. Итоговый лог: tmp/constraint-narrative-ci-delivery-qa.log.
+- Rollback: отмена локального коммита этой задачи восстанавливает прежние тексты/импорт; API/БД и применение проекта не изменялись. Внешняя публикация не выполнялась.
+- Codex applicability: AGENTS/.memory-bank обязательны, правил только в .cursorrules не добавлено; новый Eval spec не требуется.
+
 ## 2026-10-21 — Обновление ставки сотрудника на существующую дату
 
 - Запрос владельца: восстановить для ставки работающий принцип редактора загрузки; план `plans/2026-10-21-1500-team-rate-update.md`.
