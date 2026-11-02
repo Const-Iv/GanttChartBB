@@ -3,7 +3,7 @@ const {
   listScenarios,
   getScenario,
   createScenarioWithRevision,
-  updateScenario,
+  updateScenarioWithRevision,
   updateScenarioSchedule,
   deleteScenario,
   cloneScenario,
@@ -67,8 +67,8 @@ router.post("/", (req, res) => {
 router.put("/:id", (req, res) => {
   try {
     const projectId = req.query.projectId;
-    const { name, lines, startDate, catalog, calculatedSchedule, planningConstraint } = req.body;
-    const scenario = updateScenario(
+    const { name, lines, startDate, catalog, calculatedSchedule, planningConstraint, expectedProjectRevision } = req.body;
+    const { scenario, projectRevision } = updateScenarioWithRevision(
       req.params.id,
       name,
       lines,
@@ -76,13 +76,14 @@ router.put("/:id", (req, res) => {
       catalog ?? null,
       projectId,
       calculatedSchedule,
-      planningConstraint
+      planningConstraint,
+      expectedProjectRevision,
     );
-    res.json({ scenario });
+    res.json({ scenario, projectRevision });
   } catch (error) {
     const message = error?.message || "Failed to update scenario.";
-    const status = message === "Project is archived." ? 409 : 400;
-    res.status(status).json({ error: message });
+    const status = message === "Project is archived." || error?.code === "PROJECT_REVISION_CONFLICT" ? 409 : 400;
+    res.status(status).json({ error: message, code: error?.code ?? "SCENARIO_UPDATE_FAILED" });
   }
 });
 

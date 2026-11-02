@@ -1,14 +1,13 @@
 "use strict";
 
 const { createPlannedAssignmentAllocator } = require("./plannedAssignmentAllocation");
-const { resolveAdministrativePlanForDate } = require("./administrativeWorkloadModel");
+const { calculatePlanningFixedCosts, roundMoney } = require("./planningFixedCosts");
 const { getTaskPlannedDailyMap } = require("../periodPlans");
 const { createPeriodRateResolver } = require("./periodPricing");
 const { sumWorkHours, sameHours } = require("./taskWorkEstimate");
-const { normalizeProjectDate, formatProjectDateKey, addProjectCalendarDays, getProjectCalendarDayDiff, isProjectDateKey } = require("./projectTimeZone");
+const { normalizeProjectDate, formatProjectDateKey, getProjectCalendarDayDiff, isProjectDateKey } = require("./projectTimeZone");
 
 const COST_MODEL_VERSION = "period-dated-costs-v4";
-const roundMoney = (value) => Math.round((value + Number.EPSILON * Math.max(1, Math.abs(value)) * 4) * 100) / 100;
 const validAmount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 // Legacy Time Doctor imports rounded daily values and their total independently.
 // Accept only a discrepancy fully explained by the recorded source seconds.
@@ -105,22 +104,10 @@ const calculatePeriodCosts = ({ snapshot, startDate, endDate }) => {
     if (!administrative.has(resourceId)) administrative.set(resourceId, { plannedHours: 0, plannedCost: 0, actualHours: 0, actualCost: 0 });
     return administrative.get(resourceId);
   };
-  if ((snapshot.administrativeWorkloadNorms || []).length > 0) {
-    const context = { resources: snapshot.resources || [], resourceLoads: snapshot.resourceLoads || [],
-      resourceCalendars: snapshot.resourceCalendars || [], administrativeWorkloadNorms: snapshot.administrativeWorkloadNorms };
-    for (let cursor = normalizeProjectDate(start); formatProjectDateKey(cursor) <= end; cursor = addProjectCalendarDays(cursor, 1)) {
-      const date = formatProjectDateKey(cursor);
-      for (const resource of context.resources) {
-        const plan = resolveAdministrativePlanForDate(resource.id, cursor, context);
-        const hours = plan.daily + plan.weekly + plan.other;
-        if (hours <= 0) continue;
-        const row = administrativeRow(resource.id);
-        row.plannedHours += hours;
-        const rate = getRate(resource.id, date, "planned");
-        if (rate !== null) row.plannedCost += hours * rate;
-      }
-    }
-  }
+  const fixed = calculatePlanningFixedCosts({ snapshot, startDate: start, endDate: end });
+  issues.push(...fixed.issues);
+  plannedHours.push(fixed.hours);
+  plannedLabor += fixed.laborCost;
   for (const fact of snapshot.administrativeWorkloadFacts || []) {
     const date = dateKey(fact.date);
     if (!date || !validAmount(fact.hours)) { addIssue("actual", "invalid_administrative_fact", { resourceId: fact.resourceId }); continue; }
@@ -137,17 +124,17 @@ const calculatePeriodCosts = ({ snapshot, startDate, endDate }) => {
     actualHours.push(row.actualHours);
     actualLabor += roundMoney(row.actualCost);
   }
-  let plannedServices = 0;
+  const plannedServices = fixed.serviceCost;
   let actualServices = 0;
   for (const service of snapshot.serviceExpenses || []) {
+    if (service.kind === "plan") continue;
     const date = dateKey(service.date);
     if (!date || !validAmount(service.amount) || !["plan", "actual"].includes(service.kind)) {
       addIssue(service.kind === "plan" ? "planned" : "actual", "invalid_service_cost", { serviceId: service.id });
       continue;
     }
     if (!inRange(date)) continue;
-    if (service.kind === "plan") plannedServices += service.amount;
-    else actualServices += service.amount;
+    actualServices += service.amount;
   }
   const totals = (hours, labor, services) => ({ hours: sumWorkHours(hours), laborCost: roundMoney(labor),
     serviceCost: roundMoney(services), totalCost: roundMoney(roundMoney(labor) + roundMoney(services)) });

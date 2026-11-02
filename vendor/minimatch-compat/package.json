@@ -1,0 +1,16 @@
+{
+  "name": "@ganttbb/minimatch-compat",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "exports": {
+    ".": "./index.cjs",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "20 || >=22"
+  },
+  "dependencies": {
+    "minimatch-safe": "npm:minimatch@11.0.1"
+  }
+}

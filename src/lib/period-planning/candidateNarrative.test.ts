@@ -29,6 +29,11 @@ describe("candidate narrative from measured outcomes", () => {
       after: { tasks: 26142, admin: 6852, services: 476, total: 33470 } });
     expect(narrative.summary.join(" ")).toContain("размещены плотнее");
     expect(narrative.summary.join(" ")).toContain("Объём задач сохранился");
+    expect(narrative.summary[0]).toContain("размещены плотнее");
+    expect(narrative.summary[1]).toContain("Экономия $518,40 полностью приходится на 6 рабочих дней административных расходов. Объём задач сохранился.");
+    expect(narrative.summary.slice(2).join(" ")).toContain("Влияние бюджета");
+    expect(narrative.summary.slice(2).join(" ")).toContain("Доступность сотрудников");
+    expect(narrative.constraints.paragraphs.join(" ")).toContain("Влияние бюджета");
     expect(narrative.costs!.paragraphs.join(" ")).toContain("6 рабочих дней × $86,40 = $518,40");
     const changes = reader.tasksFor(narrative);
     expect(changes).toHaveLength(48);

@@ -204,7 +204,7 @@ describe("Budget tab UI contracts", () => {
     const source = pageSource();
     const budgetTabIndex = source.indexOf('data-project-panel="budget"');
     const paymentImportIndex = source.indexOf("Импорт выплат", budgetTabIndex);
-    const timeDoctorImportIndex = source.indexOf("Импорт Time Doctor", budgetTabIndex);
+    const timeDoctorImportIndex = source.indexOf("Load file TD", budgetTabIndex);
 
     expect(paymentImportIndex).toBeGreaterThan(budgetTabIndex);
     expect(timeDoctorImportIndex).toBeGreaterThan(paymentImportIndex);
@@ -385,17 +385,23 @@ describe("Budget tab UI contracts", () => {
     expect(conditionalIndex).toBeLessThan(modalIndex);
   });
 
-  it("blocks a second resource rate day in both create and confirmed backdated paths", () => {
+  it("uses daily replacement for rate drafts while guarding history date collisions", () => {
     const source = pageSource();
     const applyStart = source.indexOf("const applyRateDraft = (resourceId: string) => {");
     const applyEnd = source.indexOf("const applyLoadDraft", applyStart);
     const confirmStart = source.indexOf("const confirmCrewHistoryChange = () => {");
     const confirmEnd = source.indexOf("const describeResourceOperationError", confirmStart);
 
-    expect(source.slice(applyStart, applyEnd)).toContain("findResourceRateDayConflict({");
-    expect(source.slice(applyStart, applyEnd)).toContain("уже есть ставка");
-    expect(source.slice(confirmStart, confirmEnd)).toContain("findResourceRateDayConflict({");
+    expect(source.slice(applyStart, applyEnd)).toContain("upsertResourceRate(resourceId, rate, effectiveDate)");
+    expect(source.slice(applyStart, applyEnd)).not.toContain("findResourceRateDayConflict({");
+    expect(source.slice(confirmStart, confirmEnd)).toContain("upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate)");
+    expect(source.slice(confirmStart, confirmEnd)).not.toContain("findResourceRateDayConflict({");
     expect(source.slice(confirmStart, confirmEnd)).toContain("setCrewHistoryConfirm(null)");
+
+    const historyStart = source.indexOf("const updateResourceRateEntry =");
+    const historyEnd = source.indexOf("const updateResourceLoadEntry", historyStart);
+    expect(source.slice(historyStart, historyEnd)).toContain("findResourceRateDayConflict({");
+    expect(source.slice(historyStart, historyEnd)).toContain("excludeEntryId: entryId");
   });
 
   it("keeps Time Doctor decisions in source-row order while preserving match statuses", () => {
@@ -592,11 +598,11 @@ describe("Budget tab UI contracts", () => {
     expect(source.match(/document\.body/g)).toHaveLength(4);
   });
 
-  it("uses Russian labels for the selected project actions", () => {
+  it("uses the approved labels for the selected project actions", () => {
     const source = pageSource();
     const savedStatesSource = savedStatesDialogControllerSource();
 
-    expect(source).toContain("Подключить Time Doctor");
+    expect(source).toContain("Connect TD API");
     expect(source).toContain("<SavedStatesDialogController");
     expect(savedStatesSource).toContain("<span>Сохранить</span>");
     expect(savedStatesSource).toContain("<span>Загрузить</span>");

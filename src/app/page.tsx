@@ -42,9 +42,9 @@ import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
-import PlanningOptimizationWorkspace, {
-  type PlanningOptimizationCard,
-  type PlanningOptimizationIssueRow,
+import type {
+  PlanningOptimizationCard,
+  PlanningOptimizationIssueRow,
 } from "@/app/_components/PlanningOptimizationWorkspace";
 import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
 import {
@@ -121,9 +121,8 @@ import {
   createPeriodPlanSnapshotVersion,
   listScenarios,
   getScenario,
-  createScenario,
   createScenarioAtProjectRevision,
-  updateScenario,
+  updateScenarioAtProjectRevision,
   deleteScenario,
   cloneScenario,
   listProjects,
@@ -277,10 +276,11 @@ import {
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import {
   calculateScenarioScheduleIteratively,
-  calculateScenarioScheduleWithValidation,
   migrateLegacyScenarioLines,
   normalizeScenarioLines,
 } from "@/lib/scenarios/scenarioPageSeams";
+import { prepareScenarioTransfer } from "@/lib/scenarios/prepareScenarioTransfer";
+import { resolveScenarioLineNorm } from "@/lib/scenarios/lineMath";
 import {
   getScenarioCycleBudgetTotals,
   normalizeScenarioPlanningConstraint,
@@ -310,7 +310,6 @@ import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
   buildScenarioComparisonRow,
   buildScenarioComparisonRows,
-  calculateMonthlyServiceBase,
   selectTopScenarioRows,
   type ScenarioComparisonRow,
   type TopMetric,
@@ -681,6 +680,9 @@ const TimeDoctorConnectDialog = dynamic(
 );
 const PeriodPlanningPanel = dynamic(
   () => import("@/app/_components/PeriodPlanningPanel")
+);
+const PlanningOptimizationWorkspace = dynamic(
+  () => import("@/app/_components/PlanningOptimizationWorkspace")
 );
 const PmKpiPanel = dynamic(
   () => import("@/app/_components/PmKpiPanel")
@@ -3302,6 +3304,12 @@ function ProjectApp() {
     setWorkspaceSaveStatus("conflict");
   }, []);
 
+  const acknowledgeScenarioProjectRevision = useCallback((revision: number) => {
+    projectRevisionRef.current = revision;
+    setProjectPmKpi(null);
+    setSnapshotRevision(previous => previous + 1);
+  }, []);
+
   const prepareConfirmedProjectRevision = useCallback(async () => {
     if (projectRevisionConflictRef.current) {
       throw projectRevisionConflictRef.current;
@@ -4886,27 +4894,20 @@ function ProjectApp() {
       const scheduleToSave = scenarioScheduleDirty ? null : scenarioCalculatedSchedule;
       // Каталог больше не сохраняется в сценарий - сценарии используют каталог проекта
       let result: Scenario | null = null;
-      if (editingScenario) {
-        result = await updateScenario(
-          editingScenario.id,
-          name,
-          sanitizedLines,
-          scenarioStartDateDraft,
-          undefined, // каталог не сохраняется
-          projectId,
-          scheduleToSave, // сохраняем только актуальный расчёт
-          scenarioPlanningConstraint
-        );
-      } else {
-        result = await createScenario(
-          name,
-          sanitizedLines,
-          scenarioStartDateDraft,
-          undefined, // каталог не сохраняется
-          projectId,
-          scheduleToSave, // сохраняем только актуальный расчёт
-          scenarioPlanningConstraint
-        );
+      try {
+        const revision = await prepareConfirmedProjectRevision();
+        const saved = editingScenario
+          ? await updateScenarioAtProjectRevision(editingScenario.id, name, sanitizedLines, scenarioStartDateDraft,
+              projectId, scheduleToSave, scenarioPlanningConstraint, revision)
+          : await createScenarioAtProjectRevision(name, sanitizedLines, scenarioStartDateDraft, undefined,
+              projectId, scheduleToSave, scenarioPlanningConstraint, revision);
+        acknowledgeScenarioProjectRevision(saved.projectRevision);
+        result = saved.scenario;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Не удалось сохранить сценарий.";
+        setScenarioError(message);
+        if (error instanceof ProjectWriteError && error.code === "PROJECT_REVISION_CONFLICT") markProjectRevisionConflict(message);
+        return;
       }
       if (result) {
         await refreshScenarios();
@@ -5087,7 +5088,7 @@ function ProjectApp() {
       metrics: scenarioDraftMetrics,
       startDate: scenarioStartDateDraft,
       catalog: scenarioCatalogView,
-      monthlyServiceBase: calculateMonthlyServiceBase(serviceExpenses),
+      serviceExpenses,
       calculatedSchedule: scenarioCalculatedSchedule,
     }).forecastLedger;
   }, [
@@ -5165,6 +5166,21 @@ function ProjectApp() {
         const nextResourceLoads = upsertById(resourceLoads, patch.resourceLoads);
         const nextResourceCalendars = upsertCalendars(resourceCalendars, patch.resourceCalendars);
 
+        try {
+          const revision = await prepareConfirmedProjectRevision();
+          if (editingScenario) {
+            const saved = await updateScenarioAtProjectRevision(editingScenario.id,
+              scenarioNameDraft.trim() || editingScenario.name, nextScenarioLines, scenarioStartDateDraft,
+              projectId, null, scenarioPlanningConstraint, revision);
+            acknowledgeScenarioProjectRevision(saved.projectRevision);
+            setEditingScenario(saved.scenario);
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Не удалось сохранить рекомендации сценария.";
+          setScenarioError(message);
+          if (error instanceof ProjectWriteError && error.code === "PROJECT_REVISION_CONFLICT") markProjectRevisionConflict(message);
+          return;
+        }
         setResources(nextResources);
         setResourceRates(nextResourceRates);
         setResourceLoads(nextResourceLoads);
@@ -5173,27 +5189,14 @@ function ProjectApp() {
         setScenarioCalculatedSchedule(null);
         setScenarioDraftMetrics(createEmptyScenarioMetrics(scenarioStartDateDraft));
         setScenarioError(null);
-
-        if (editingScenario) {
-          const updatedScenario = await updateScenario(
-            editingScenario.id,
-            scenarioNameDraft.trim() || editingScenario.name,
-            nextScenarioLines,
-            scenarioStartDateDraft,
-            undefined,
-            projectId,
-            null,
-            scenarioPlanningConstraint
-          );
-          if (updatedScenario) {
-            setEditingScenario(updatedScenario);
-            await refreshScenarios();
-          }
-        }
+        if (editingScenario) await refreshScenarios();
       },
       { yieldBeforeRun: true }
     );
   }, [
+    acknowledgeScenarioProjectRevision,
+    prepareConfirmedProjectRevision,
+    markProjectRevisionConflict,
     editingScenario,
     projectId,
     refreshScenarios,
@@ -6543,7 +6546,7 @@ function ProjectApp() {
             receipt.projectRevision,
           );
           const createdScenario = creation.scenario;
-          projectRevisionRef.current = creation.projectRevision;
+          acknowledgeScenarioProjectRevision(creation.projectRevision);
 
           const nextSelectedIds = [targetScenario.id, createdScenario.id];
           setSelectedScenarioIds(nextSelectedIds);
@@ -6867,7 +6870,7 @@ function ProjectApp() {
     scenarioId: string,
     options?: { saveAsPlan?: boolean; saveOnly?: boolean }
   ): Promise<boolean> => {
-    const scenario = await getScenario(scenarioId, projectId, { includeSchedule: false });
+    const scenario = await getScenario(scenarioId, projectId);
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий для конвертации");
       return false;
@@ -6875,9 +6878,15 @@ function ProjectApp() {
     
     // Если конвертируется текущий редактируемый сценарий, используем свежий расчёт из React state
     // Это важно, потому что расчёт может быть выполнен, но ещё не сохранён в базу
-    if (editingScenario?.id === scenarioId && scenarioCalculatedSchedule) {
+    if (editingScenario?.id === scenarioId) {
+      if (scenarioScheduleDirty || !scenarioCalculatedSchedule) {
+        setScenarioError("Сценарий изменён после расчёта. Выполните расчёт заново перед переносом.");
+        return false;
+      }
       scenario.calculatedSchedule = scenarioCalculatedSchedule;
       scenario.planningConstraint = scenarioPlanningConstraint;
+      scenario.lines = normalizeScenarioLines(scenarioLines);
+      scenario.startDate = scenarioStartDateDraft;
     }
     const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
 
@@ -6885,22 +6894,22 @@ function ProjectApp() {
     const projectCatalog = buildScenarioCatalogSnapshot();
     const normalizedScenarioLines = normalizeScenarioLines(scenario.lines);
     const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDate);
-    const conversionScheduleResult = calculateScenarioScheduleWithValidation(
-      normalizedScenarioLines,
-      scenarioStartDate,
-      projectCatalog,
-      null,
-      {
+    const conversionScheduleResult = prepareScenarioTransfer({
+      schedule: scenario.calculatedSchedule,
+      lines: normalizedScenarioLines,
+      startDate: scenarioStartDate,
+      catalog: projectCatalog,
+      planningContext: {
         planningConstraint: scenario.planningConstraint ?? null,
         reportingPeriods: scenarioPlanningPeriods,
         serviceExpenses,
       },
-    );
-    const conversionSchedule = conversionScheduleResult?.schedule ?? null;
-    if (!conversionSchedule) {
-      setScenarioError("Нет данных для создания задач");
+    });
+    if (!conversionScheduleResult.ok) {
+      setScenarioError(conversionScheduleResult.reason);
       return false;
     }
+    const conversionSchedule = conversionScheduleResult.schedule;
     const convertedProjectStartDate = conversionSchedule.forecastStart
       ? parseDateKey(conversionSchedule.forecastStart)
       : new Date(scenarioStartDate);
@@ -7054,7 +7063,7 @@ function ProjectApp() {
 
     linesToConvert.forEach(line => {
       const taskType = projectCatalog.taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
-      const norm = taskType ? projectCatalog.workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
+      const norm = resolveScenarioLineNorm(line, projectCatalog.workNorms);
       const unitCount = unitCountByLineId.get(line.id) ?? 1;
       const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, projectCatalog.workNorms);
       if (hoursPerUnit <= 0 && !line.isMilestone) return;
@@ -7091,7 +7100,7 @@ function ProjectApp() {
             return {
               predecessorId: predecessorTasks[predIndex],
               type: dep.type as DependencyType,
-              lag: 0,
+              lag: Number.isFinite(dep.lag) ? dep.lag : 0,
             };
           })
           .filter(Boolean) as Array<{ predecessorId: string; type: DependencyType; lag: number }>;
@@ -10633,7 +10642,7 @@ function ProjectApp() {
             const cellClass = !available && !hasHours
               ? "bg-surface-muted"
               : loadData.percent > 100
-              ? "bg-danger-soft"
+              ? "bg-workload-overload"
               : loadData.percent >= 80
               ? "bg-brand-gray/60"
               : loadData.percent >= 60
@@ -10646,7 +10655,7 @@ function ProjectApp() {
               <div
                 key={getTimelineColumnKey(column, resource.id)}
                 className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
-                  available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
+                  finalCellClass === "bg-workload-overload" ? "text-brand-black" : available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
                 }`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
                 title={
@@ -12393,18 +12402,6 @@ function ProjectApp() {
     const rate = parseFloat(draft.rate);
     if (!Number.isFinite(rate)) return;
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
-    const conflict = findResourceRateDayConflict({
-      entries: resourceRates,
-      resourceId,
-      effectiveDate,
-    });
-    if (conflict) {
-      setResourceRateFormErrorByResourceId(previous => ({
-        ...previous,
-        [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
-      }));
-      return;
-    }
     if (isCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
       setCrewHistoryConfirm({
         kind: "rate",
@@ -12647,19 +12644,6 @@ function ProjectApp() {
       if (kind === "rate") {
         const next = updates as Partial<ResourceRateEntry>;
         if (next.hourlyRate !== undefined && next.effectiveDate) {
-          const conflict = findResourceRateDayConflict({
-            entries: resourceRates,
-            resourceId,
-            effectiveDate: next.effectiveDate,
-          });
-          if (conflict) {
-            setResourceRateFormErrorByResourceId(previous => ({
-              ...previous,
-              [resourceId]: `На ${formatShortDateWithYear(next.effectiveDate!)} уже есть ставка. Измените существующую запись этого дня.`,
-            }));
-            setCrewHistoryConfirm(null);
-            return;
-          }
           upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
           updateResource(resourceId, { hourlyRate: next.hourlyRate });
           updateRateDraft(resourceId, { rate: "" });
@@ -27887,7 +27871,7 @@ function ProjectApp() {
                   {(timeDoctorImportPreflight || timeDoctorImportParsing) && (
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
-                  Импорт Time Doctor
+                  Load file TD
                 </button>
                 <button
                   type="button"
@@ -27903,7 +27887,7 @@ function ProjectApp() {
                   {timeDoctorConnectReportLoading && (
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
-                  Подключить Time Doctor
+                  Connect TD API
                 </button>
               </div>
               <p
@@ -33430,7 +33414,7 @@ function ProjectApp() {
                             <span>80–100%</span>
                           </div>
                           <div className="flex items-center gap-1" data-load-range="over-100">
-                            <span className="h-3 w-3 rounded border border-brand-gray bg-danger-soft" aria-hidden="true" />
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-workload-overload" aria-hidden="true" />
                             <span>&gt;100%</span>
                           </div>
                           <div className="flex items-center gap-1" data-load-range="unavailable">

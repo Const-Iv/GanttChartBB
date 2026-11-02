@@ -2,6 +2,141 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-02 14:17:25 — TRIZ_APPLIED
+- Task ID: 20261102-135106-75d9
+- Branch: codex/20261102-135106-75d9-test
+- Title: Закрыть оставшиеся 19 moderate уязвимостей без деплоя production
+- Status: applied
+- Reasons: -
+- Summary: Разделены безопасность и совместимость: patched minimatch 11.0.1 исполняет matching, тонкий callable facade обслуживает шесть проверенных legacy потребителей, modern parser использует upstream API. Graph guard блокирует любые новые dependency/optional/peer consumers до compatibility review. Vitest и coverage/mocker обновлены до 4.1.12. Clean install и root/backend audit 0, compatibility guards и Nightly PASS. Production исключён.
+- Details: {"applied_at":"2026-11-02 14:17:25"}
+
+## 2026-11-02 14:18:49 — TRIZ_TRIGGER
+- Task ID: 20261102-135106-75d9
+- Branch: codex/20261102-135106-75d9-test
+- Title: Закрыть оставшиеся 19 moderate уязвимостей без деплоя production
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["закрыть","оставшиеся","moderate","уязвимостей","деплоя","production","trizusagelog","packagelock","package","securitydependencyruntimetest","202611021351moderatesecurity","minimatchcompattest","vendor","minimatchcompat"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+## 2026-11-02 14:09:37 — TRIZ_APPLIED
+- Task ID: 20261102-131441-f530
+- Branch: codex/20261102-131441-f530-tsvet-knopok
+- Title: цвет кнопок
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Цвет перегрузки отделён от общего мягкого красного ошибок; общий workload-overload синхронизирует легенду и ячейки. Конфликт двух локальных копий устранён отдельными портами без остановки чужих процессов. QA и browser oracle описаны в plans/2026-11-02-1730-workload-scarlet.md.
+- Details: {"applied_at":"2026-11-02 14:09:37"}
+
+## 2026-11-02 13:22:41 — TRIZ_TRIGGER
+- Task ID: 20261102-131441-f530
+- Branch: codex/20261102-131441-f530-tsvet-knopok
+- Title: цвет кнопок
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["кнопок","202611021730workloadscarlet","designreview","workloadscarlet","workloadscarletreviewtest","workloadscarletreview"],"matches":[{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"кнопок"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"кнопок"},{"source":"plans/2026-07-29-1604-budget-import-actual-history.md","token":"кнопок"},{"source":"plans/2026-08-24-1113-edinyy-adaptivnyy-optimizator-planirovaniya.md","token":"кнопок"},{"source":"plans/2026-08-26-1403-planning-optimization-cards-implementation.md","token":"кнопок"}]}}
+
+## 2026-11-02 13:09:39 — TRIZ_TRIGGER
+- Task ID: 20261102-124539-de46
+- Branch: codex/20261102-124539-de46-test
+- Title: Исправить уязвимость body-parser без деплоя production
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","уязвимость","parser","деплоя","production","packagelock","package","contracts","compressedrequestsafetytest","202611021545bodyparsersecurity","securitydependencyruntimetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"}]}}
+
+## 2026-11-02 13:30:06 — TRIZ_APPLIED
+- Task ID: 20261102-124539-de46
+- Branch: codex/20261102-124539-de46-test
+- Title: Исправить уязвимость body-parser без деплоя production
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение безопасности и совместимости: body-parser обновлён в Express 4 без смены основного API; Next.js, Vite и Zod обновлены минимально, лишние зависимости исключены. Изолированный тест воспроизвёл падение до исправления и подтвердил доступность после. Guard сверяет фактические версии с lockfile. Полный QA, браузерные сценарии и Nightly PASS; production исключён.
+- Details: {"applied_at":"2026-11-02 13:30:06"}
+
+## 2026-11-02 12:28:02 — TRIZ_APPLIED
+- Task ID: 20261102-112533-553f
+- Branch: codex/20261102-112533-553f-test
+- Title: тест
+- Status: applied
+- Reasons: -
+- Summary: Для безопасного быстрого preview повторно использован единый загрузчик приватной авторизации; переиспользование разрешено только при совпадении конфигурации, проверке 401 и доказанной принадлежности процесса.
+- Details: {"applied_at":"2026-11-02 12:28:02"}
+
+## 2026-11-02 12:29:15 — TRIZ_TRIGGER
+- Task ID: 20261102-112533-553f
+- Branch: codex/20261102-112533-553f-test
+- Title: тест
+- Status: applied
+- Reasons: cross_module_conflict, qa_repeat_stage, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #2
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["qaplaybook","trizusagelog","readme","localfullruntime","worktreepreviewutils","worktreepreviewutilstest","pagebudgetuitest","designpolishspec","prsmokespec","evalspecs","authenticatedtaskpreview","202611021445authenticatedpreview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"readme"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"readme"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"readme"},{"source":"plans/2026-05-19-1217-optimalnaya-metodika-stsenariev.md","token":"readme"},{"source":"plans/2026-07-17-1255-share-starter-rules.md","token":"readme"}]}}
+
+## 2026-11-02 11:27:47 — TRIZ_TRIGGER
+- Task ID: 20261102-112048-4f9c
+- Branch: codex/20261102-112048-4f9c-bag-importa
+- Title: баг импорта
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорта"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"plans/2026-04-23-1032-import-vyplat-csv.md","token":"импорта"}]}}
+
+## 2026-10-15 12:05:18 — TRIZ_TRIGGER
+- Task ID: 20261015-113853-85f4
+- Branch: codex/20261015-113853-85f4-plan
+- Title: Объяснение влияния бюджета и доступности в расчёте периода
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["объяснение","влияния","бюджета","доступности","расчёте","периода","components","periodcandidatedetailstest","periodcandidatedetails","periodplanningpanel","periodplanningpreviewdialog","periodplanning","candidatenarrativetest","candidatenarrative","prsmokespec","202610151138periodconstraintnarrative","constraintnarrativetest","constraintnarrative"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"расчёте"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"расчёте"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"расчёте"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"объяснение"}]}}
+
+## 2026-10-15 12:28:23 — TRIZ_TRIGGER
+- Task ID: 20261015-113853-85f4
+- Branch: codex/20261015-113853-85f4-plan
+- Title: Объяснение влияния бюджета и доступности в расчёте периода
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["объяснение","влияния","бюджета","доступности","расчёте","периода","trizusagelog","components","periodcandidatedetailstest","periodcandidatedetails","periodplanningpanel","periodplanningpreviewdialog","periodplanning","candidatenarrativetest","candidatenarrative","prsmokespec","tsconfig","202610151138periodconstraintnarrative","constraintnarrativetest","constraintnarrative"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"расчёте"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"расчёте"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"расчёте"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"объяснение"}]}}
+
+## 2026-10-21 15:21:47 — TRIZ_TRIGGER
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","codexmemory","qaimplementationlog","pagebudgetuitest","prsmokespec","202610211500teamrateupdate","teamrateupdateflow"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-10-21 15:42:23 — TRIZ_TRIGGER
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["ставки","codexmemory","qaimplementationlog","trizusagelog","pagebudgetuitest","prsmokespec","202610211500teamrateupdate","teamrateupdateflow"],"matches":[{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"ставки"},{"source":"plans/2026-04-22-1511-timeline-budget.md","token":"ставки"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"ставки"}]}}
+
+## 2026-10-21T12:57:50.196Z — TRIZ_APPLIED
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены запрет создания дубля и замена ставки дня: обычный и подтверждённый редактор используют существующий upsert, сервер и перенос дат истории защищены. QA восстановлен свежими изолированными запусками частей профиля; тест scope-флагов изолирует внешнее окружение.
+- Details: {"source":"plans/2026-10-21-1500-team-rate-update.md","productionWrites":false,"browserParts":"regular 43 pass / 7 skip; saved-state 1 pass; project-open 2 pass"}
+
+## 2026-10-21 16:20:33 — TRIZ_APPLIED
+- Task ID: 20261021-135545-c0de
+- Branch: codex/20261021-135545-c0de-bag-stavki
+- Title: баг ставки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены запрет создания дубля и замена ставки дня: обычный и подтверждённый редактор используют существующий upsert, сервер и перенос дат истории защищены. QA восстановлен свежими изолированными запусками частей профиля; тест scope-флагов изолирует внешнее окружение.
+- Details: {"applied_at":"2026-10-21 16:20:33"}
+
 ## 2026-10-14 15:21:51 — TRIZ_TRIGGER
 - Task ID: 20261014-144801-9134
 - Branch: codex/20261014-144801-9134-lokalnaya-sborka-po-umolchaniyu-dlya-deploya

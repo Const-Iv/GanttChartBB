@@ -6,9 +6,108 @@ import {
   migrateLegacyScenarioLines,
   normalizeScenarioLines,
 } from "@/lib/scenarios/scenarioPageSeams";
+import { validateSchedule } from "@/lib/scenarios/validateSchedule";
 import type { ReportingPeriod, ScenarioCatalog, ScenarioLine } from "@/lib/types";
 
 describe("scenarioPageSeams", () => {
+  describe("administrative availability", () => {
+    const startDate = new Date(2026, 2, 16);
+    const catalog: ScenarioCatalog = {
+      roles: [],
+      taskTypes: [],
+      workNorms: [],
+      resources: [{
+        id: "res-1",
+        firstName: "Иван",
+        lastName: "Иванов",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 40,
+        hourlyRate: 0,
+        isActive: true,
+      }],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [],
+      resourceCalendars: [],
+      administrativeWorkloadNorms: [{
+        id: "admin-1",
+        resourceId: "res-1",
+        effectiveDate: startDate,
+        mode: "percent",
+        capacityPercent: 50,
+        fixedWeeklyHours: 0,
+        dailyHoursPerWorkingDay: 0,
+        weeklyCategoryHours: 0,
+        otherWeeklyHours: 0,
+      }],
+    };
+    const lines: ScenarioLine[] = [{
+      id: "line-admin",
+      taskTypeId: "task-type-1",
+      units: 1,
+      customHoursPerUnit: 16,
+      assignments: [{ resourceId: "res-1" }],
+      dependencies: [],
+    }];
+
+    it.each([
+      ["single pass", calculateScenarioScheduleWithValidation],
+      ["iterative", calculateScenarioScheduleIteratively],
+    ])("keeps 16 task hours across four working days with 50 percent administration (%s)", (_name, calculate) => {
+      const result = calculate(lines, startDate, catalog, null, {
+        planningConstraint: {
+          mode: "none",
+          cycleBudget: null,
+          targetDeadline: null,
+          cycleSource: "project_reporting_periods",
+          includeServices: true,
+          activeBlockLimitPerResource: 3,
+          interchangeableRoleIds: [],
+        },
+        reportingPeriods: [],
+        serviceExpenses: [],
+      });
+
+      expect(result?.unfixableErrors).toEqual([]);
+      expect(result?.schedule.slots).toHaveLength(1);
+      expect(result?.schedule.slots[0].hoursPerDay).toEqual({
+        "2026-03-16": 4,
+        "2026-03-17": 4,
+        "2026-03-18": 4,
+        "2026-03-19": 4,
+      });
+      expect(result?.schedule.forecastFinish).toBe("2026-03-19");
+    });
+
+    it("rejects a forged eight-hour task day when administration leaves only four hours", () => {
+      const result = calculateScenarioScheduleWithValidation(lines, startDate, catalog);
+      expect(result).not.toBeNull();
+      if (!result) throw new Error("Expected a calculated scenario schedule");
+      const forgedSchedule = {
+        ...result.schedule,
+        slots: result.schedule.slots.map(slot => ({
+          ...slot,
+          startDate: "2026-03-16",
+          endDate: "2026-03-17",
+          hoursPerDay: { "2026-03-16": 8, "2026-03-17": 8 },
+        })),
+      };
+
+      const validation = validateSchedule(forgedSchedule, lines, {
+        projectStartDate: startDate,
+        resources: catalog.resources,
+        resourceLoads: catalog.resourceLoads,
+        resourceCalendars: catalog.resourceCalendars,
+        administrativeWorkloadNorms: catalog.administrativeWorkloadNorms,
+      });
+
+      expect(validation.isValid).toBe(false);
+      expect(validation.errors.filter(error => error.type === "overload")).toHaveLength(2);
+      expect(validation.errors[0].details.maxDailyHours).toBe(4);
+    });
+  });
+
   it("normalizes scenario lines with default FS dependency and zero lag", () => {
     const lines: ScenarioLine[] = [
       {

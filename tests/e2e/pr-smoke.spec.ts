@@ -4,11 +4,67 @@ import "./constraint-policy.flow";
 import "./period-recovery.flow";
 import "./planning-progress.flow";
 import "./planning-reasons.flow";
+import "./scenario-transfer-parity.flow";
 import "./time-doctor-batch.flow";
+import "./team-rate-update.flow";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { buildBrowserOracleArtifactPath } from "./artifact-paths";
+import { buildTrustworthyReviewExample } from "../../src/lib/design-review/trustworthyPeriodReview";
+import { serializeSnapshot } from "../../src/lib/api";
+import { createDefaultPeriodPlanningDraft, getPeriodPlanningDraftStorageKey } from "../../src/lib/period-planning/draftStorage";
+
+test("PR smoke: period constraint copy explains an employee absence without applying the plan", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async workspace => {
+    const { source, request: planningRequest } = buildTrustworthyReviewExample();
+    const stateUrl = `${process.env.QA_BACKEND_ORIGIN}/api/state?projectId=${workspace.projectId}`;
+    const initial = await loadQaProjectState(page, workspace.projectId);
+    const saved = await request.put(stateUrl, { data: {
+      state: { ...serializeSnapshot(source), projectName: initial.state?.projectName }, viewState: initial.viewState,
+    } });
+    expect(saved.ok(), await saved.text()).toBe(true);
+    const before = await loadQaProjectState(page, workspace.projectId);
+    const draft = createDefaultPeriodPlanningDraft({ projectId: workspace.projectId!, previewSession: null,
+      input: { kind: "custom", selectedPeriodId: planningRequest.range.id, activeBlockLimitPerResource: 3,
+        customStartDate: planningRequest.range.startDate, customEndDate: planningRequest.range.endDate,
+        budgetRows: [], budgetTotal: 1000, budgetSource: "manual", freezeMode: planningRequest.freezeMode,
+        availabilityDrafts: planningRequest.availabilityDrafts, draftResourceId: "editor", draftStartDate: null,
+        draftEndDate: null, draftType: "vacation" },
+      ui: { dialogOpen: false, comparisonOpen: false, versionName: "", approvalReason: "", selectedGroupId: null,
+        selectedTaskId: null, visibleRowLimits: {}, bodyScrollTop: null, registryScrollTop: null, detailScrollTop: null } });
+    await page.addInitScript(({ key, draft }) => {
+      if (!sessionStorage.getItem(key)) {
+        localStorage.setItem(key, JSON.stringify(draft)); sessionStorage.setItem(key, "seeded");
+      }
+    }, { key: getPeriodPlanningDraftStorageKey(workspace.projectId!)!, draft });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    await openQaWorkspaceRoute(page, workspace, "planning");
+    await page.getByTestId("period-planning-preview").click();
+    const dialog = page.getByTestId("planning-optimization-workspace");
+    await expect(dialog).toBeVisible({ timeout: 60_000 });
+    const card = dialog.getByRole("article").filter({ has: page.getByRole("button", { name: /^Выбрать вариант: План с WIP/ }) }).first();
+    await expect(card).toContainText("Доступность сотрудников", { timeout: 60_000 });
+    await expect(card).toContainText("Редактор");
+    await card.getByRole("button", { name: "Подробности", exact: true }).click();
+    await expect(card).toContainText("Подготовить материалы");
+    await expect(card).toContainText("Полная стоимость");
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await card.getByText(/^Доступность сотрудников\./).first().scrollIntoViewIfNeeded();
+      const artifact = buildBrowserOracleArtifactPath(`constraint-absence-${width}.png`);
+      mkdirSync(path.dirname(artifact), { recursive: true });
+      await page.screenshot({ path: artifact });
+    }
+    const after = await loadQaProjectState(page, workspace.projectId);
+    expect(after.state).toEqual(before.state);
+    expect(after.revision?.projectRevision).toBe(before.revision?.projectRevision);
+    expect(errors).toEqual([]);
+  });
+});
 import {
   closeTaskDrawer,
   getSegmentStartDateKey,
@@ -893,6 +949,8 @@ test("PR smoke: unified period optimizer restores and applies the checked previe
     await expect(selectedArticle).toContainText("TL;DR:");
     await expect(explanation).toContainText("Откуда взялась разница стоимости");
     await expect(explanation).toContainText("Все изменения работ · 1");
+    await expect(explanation).toContainText("Влияние бюджета");
+    await expect(explanation).toContainText("Доступность сотрудников");
     await expect(explanation.getByTestId("period-task-change")).toHaveCount(1);
     await expect(explanation.getByText("Технические проверки и источники", { exact: true })).toBeVisible();
     await expect(explanation).not.toContainText("Арифметика итогов: совпадает");
@@ -1694,7 +1752,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
       ["under-60", "<60%", "bg-success-soft"],
       ["60-under-80", "60–<80%", "bg-accent-soft"],
       ["80-100", "80–100%", "bg-brand-gray/60"],
-      ["over-100", ">100%", "bg-danger-soft"],
+      ["over-100", ">100%", "bg-workload-overload"],
       ["unavailable", "Нерабочий", "bg-surface-muted"],
     ] as const;
     for (const [range, label, swatchClass] of expectedLegendItems) {
@@ -2937,7 +2995,7 @@ test("PR smoke: Budget import history shows mismatch, latest two and one shared 
 test("PR smoke: time doctor keeps column mapping visible when fallback needs review", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = "Разработка нового ББ,Проверка ТЗ,Наталья Лаврик,2026-03-10,1:30";
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-no-header.csv", csvText);
@@ -3316,7 +3374,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     expect(saveResponse.ok()).toBe(true);
 
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",
@@ -4236,7 +4294,7 @@ test("PR smoke: time doctor import accepts any non-empty name and searches candi
       throw new Error("Невозможно подготовить QA state без projectId.");
     }
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",
@@ -4448,7 +4506,7 @@ test("PR smoke: time doctor daily import writes an administrative fact without a
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",
@@ -4649,7 +4707,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,User,Task,Date,Time Tracked (Digital)",
@@ -4832,7 +4890,7 @@ test("PR smoke: time doctor completed-task actions stay reachable in short viewp
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,User,Task,Date,Time Tracked (Digital)",
@@ -4932,7 +4990,7 @@ test("PR smoke: time doctor can create a task from catalog search", async ({ pag
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",

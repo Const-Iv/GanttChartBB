@@ -3328,6 +3328,28 @@ export const createScenarioAtProjectRevision = async (
   };
 };
 
+export const updateScenarioAtProjectRevision = async (
+  id: string, name: string, lines: ScenarioLine[], startDate: Date | null, projectId: string,
+  calculatedSchedule: Scenario["calculatedSchedule"] | undefined,
+  planningConstraint: Scenario["planningConstraint"] | undefined, expectedProjectRevision: number,
+): Promise<ScenarioCreationAcknowledgment> => {
+  if (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0) {
+    throw new ProjectWriteError("Для сохранения сценария нужна актуальная версия проекта.", 400, "INVALID_PROJECT_REVISION");
+  }
+  const response = await fetchWithSession(buildProjectUrl(`/api/scenarios/${id}`, projectId), {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, lines, startDate: toBusinessDateIso(startDate), catalog: null,
+      calculatedSchedule, planningConstraint, expectedProjectRevision }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new ProjectWriteError(payload?.error ?? "Не удалось сохранить сценарий.",
+    response.status, payload?.code ?? "SCENARIO_UPDATE_FAILED");
+  if (!payload?.scenario || !Number.isInteger(payload.projectRevision) || payload.projectRevision !== expectedProjectRevision + 1) {
+    throw new ProjectWriteError("Сервер не подтвердил версию проекта после сохранения сценария.", 502, "INVALID_SCENARIO_UPDATE_ACK");
+  }
+  return { scenario: deserializeScenario(payload.scenario as ScenarioDto), projectRevision: payload.projectRevision };
+};
+
 export const updateScenario = async (
   id: string,
   name: string,

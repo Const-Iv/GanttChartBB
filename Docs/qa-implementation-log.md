@@ -1,5 +1,31 @@
 # QA implementation log
 
+## 2026-10-15 — 20261015-113853-85f4: объяснения бюджета и доступности
+
+- Запрос владельца: сохранить текущие объяснения, добавить причинное влияние бюджета/доступности по данным расчёта без изменения визуала. План: plans/2026-10-15-1138-period-constraint-narrative.md.
+- Изменение: общий reader дополняет прежний текст; полное описание показывает условие, сотрудника/период, часы, переносы и два сопоставимых исхода. Проверяются сохранённые состояния, профили, цепочка и совместные эффекты; solver не запускается.
+- Baseline: 15 tests PASS. После review: 50 helper tests PASS, 30 component/narrative tests PASS, prepared Cedar76 perf PASS, qa:perf:critical PASS (7 frontend + 3 backend).
+- Полный CI=1 npm run task:qa:agent: exit 0; lint/typecheck/build PASS, 2406 tests PASS/10 SKIP, browser smoke 42 PASS/6 SKIP, saved-state production perf 1 PASS, project-open production perf 2 PASS. Retry не понадобился. Desktop/390px, console errors отсутствуют.
+- Найдено/исправлено: канонический source для нового расчёта; возвращён прежний заголовок; malformed/missing/duplicate proof не подтверждает причины. Начальный JS превышал 2 002 097 байт: отложенный импорт workspace уменьшил его до 1 812 993. Единичный cold-start 113 мс повторён на том же коде, финальный максимум99 мс; пороги не менялись.
+- Runtime: task preview3297/4297 HTTP200; IAB Cedar50630/50631. Финальный snapshot и projectRevision=2 не изменены; QA-проекты создавались/удалялись штатным isolated runner. Итоговый лог: tmp/constraint-narrative-ci-delivery-qa.log.
+- Rollback: отмена локального коммита этой задачи восстанавливает прежние тексты/импорт; API/БД и применение проекта не изменялись. Внешняя публикация не выполнялась.
+- Codex applicability: AGENTS/.memory-bank обязательны, правил только в .cursorrules не добавлено; новый Eval spec не требуется.
+
+## 2026-10-21 — Обновление ставки сотрудника на существующую дату
+
+- Запрос владельца: восстановить для ставки работающий принцип редактора загрузки; план `plans/2026-10-21-1500-team-rate-update.md`.
+- STAR: нулевая ставка уже существует → требуется изменить сумму → убрать два запрета до штатной замены записи дня → одна ставка дня с новым значением.
+- Причина/класс: запрет создания дубля применён к операции обновления. Общая точка исправления — существующий `upsertResourceRate` в обычном и подтверждённом путях редактора. Серверная проверка и защита от переноса даты истории на занятый день сохранены.
+- Test-first: целевой regression FAIL и реальный браузер FAIL на `0 → 12`; после исправления целевые проверки 38/38 PASS, backend contracts 7/7 PASS, browser PASS 27,2 с на `http://127.0.0.1:60609` (изолированная копия SQLite).
+- Матрица browser: повторная смена суммы дня, изменение через историю, новая дата, отмена и подтверждение прошлой даты, сохранение после reload; console/page errors отсутствуют. Проект создаётся/удаляется штатным `withQaWorkspaceViaApi`.
+- Полный `qa:agent` PASS: lint/typecheck, 2409 passed / 10 skipped, production build. Первый общий smoke: 42 PASS / 7 SKIP / 1 timeout в неизменённом сценарии планирования на 540 задачах; усиленный тест ставок PASS. Изолированный сценарий планирования на исходном коде без rate patch PASS 21,5 с; rate patch восстановлен с совпадением SHA-256. Повтор общего gate выполняется штатным последовательным CI-профилем (`CI=1`), без skip/увеличения timeout.
+- Откат: обратный patch двух блоков в `src/app/page.tsx`; миграций, изменений схемы и production-данных нет.
+- Codex applicability: новых правил нет; существующие обязательные источники `AGENTS.md` и `.memory-bank/*` применены, правило только в `.cursorrules` не вводилось. Eval не применим; baseline debt не менялся.
+- Повтор CI: `qa:agent` PASS, основной smoke 43 PASS / 7 SKIP (12 минут); отдельный saved-state performance выполнил все шаги, но дважды упал только на новом login cleanup с `ECONNRESET`. Свежий изолированный saved-state повтор без изменения кода/timeout/cleanup PASS (1,3 минуты). Для завершения доказательств выполняется оставшийся project-open через штатный `QA_E2E_PERFORMANCE_SPEC=project-open` и полный `task:qa:agent`. Все части browser-профиля проверяются на неизменённом source hash; единый успешный прогон общего профиля не заявляется.
+- Дополнительный QA fix, вызванный scope-повтором: unit-тест `scripts/qa-e2e-isolated.test.ts` зависел от внешнего `QA_E2E_PERFORMANCE_SPEC`. Добавлены test-local stub/restore и проверки обоих явных scope. Runner, лимиты и состав тестов не ослаблены; targeted run при внешнем `project-open` PASS 60/60. Код приложения не менялся после исходного rate fix.
+- Итог: `QA_E2E_PERFORMANCE_SPEC=project-open npm run task:qa:agent -- --preview-mode auto` PASS. Полный `qa:agent`: lint/typecheck/build PASS, 2411 passed / 10 skipped. Все browser-части проверены отдельно: regular 43 PASS / 7 SKIP, saved-state 1 PASS (включая cleanup), project-open 2 PASS (56,6 с). Единый зелёный запуск общего browser-профиля не заявляется.
+- AC-1–AC-5 PASS. Task preview `http://127.0.0.1:3187/gant/`, health `http://127.0.0.1:4187/api/health`: HTTP 200. TRIZ_APPLIED записан в runtime-history и журнале; публикации/деплоя нет. Source hash ставки сохранён; generated preview includes в tsconfig нормализованы точечным patch, wildcard сохранены.
+
 ## 2026-10-14 — Системная передача служебных сценариев деплоя
 
 - Разрешение: прямой запрос владельца исправить передачу системно и продолжить деплой, показав миграции до применения. План: plans/2026-10-14-1503-deploy-script-transport.md.

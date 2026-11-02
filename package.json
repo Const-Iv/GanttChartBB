@@ -86,7 +86,7 @@
   },
   "dependencies": {
     "lucide-react": "^0.562.0",
-    "next": "16.3.8",
+    "next": "16.4.3",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
@@ -96,32 +96,33 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "4.1.12",
     "babel-plugin-react-compiler": "1.0.0",
     "brace-expansion": "file:vendor/brace-expansion-compat",
     "braces": "file:vendor/braces-safe",
     "concurrently": "^9.2.4",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
+    "minimatch": "file:vendor/minimatch-compat",
     "playwright": "^1.58.2",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "4.1.12"
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
       "minimatch": {
-        ".": "9.0.8",
+        ".": "11.0.1",
         "brace-expansion": "5.0.12"
       }
     },
     "ajv": "6.14.0",
     "flatted": "3.4.2",
     "minimatch": {
-      ".": "3.1.5"
+      ".": "$minimatch"
     },
     "picomatch": "4.0.4",
     "postcss": "8.5.23",
-    "vite": "7.3.6"
+    "vite": "7.3.7"
   }
 }

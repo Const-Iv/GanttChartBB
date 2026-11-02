@@ -1553,6 +1553,8 @@ export default function PeriodPlanningPanel({
           open={previewDialogOpen}
           suspended={suspended}
           snapshot={snapshot}
+          explanationSourceSnapshot={planningSourceRef.current?.projectRevision === projectRevision
+            ? planningSourceRef.current.snapshot : undefined}
           preview={preview}
           approvalPreview={approvalPreview}
           request={currentRequest}

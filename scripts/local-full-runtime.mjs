@@ -208,6 +208,11 @@ const assertPrivateAuthEnvFile = (authEnvPath) => {
   }
 };
 
+export const loadLocalAuthEnv = (authEnvPath) => {
+  assertPrivateAuthEnvFile(authEnvPath);
+  return parseEnvFileContent(fs.readFileSync(authEnvPath, "utf8"));
+};
+
 const printUsage = () => {
   console.log("Usage:");
   console.log("  npm run dev:full -- --auth-env <private-auth-env>");
@@ -229,8 +234,7 @@ const run = () => {
     );
   }
   const authEnvPath = path.resolve(repoRoot, configuredAuthEnvPath);
-  assertPrivateAuthEnvFile(authEnvPath);
-  const authEnv = parseEnvFileContent(fs.readFileSync(authEnvPath, "utf8"));
+  const authEnv = loadLocalAuthEnv(authEnvPath);
   const branch = resolveBranch(repoRoot);
   const ports = resolveLocalFullRuntimePorts({
     branch,

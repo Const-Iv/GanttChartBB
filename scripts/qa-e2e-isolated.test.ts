@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   allocateLocalPort,
   buildPlaywrightRunEnv,
@@ -19,7 +19,13 @@ import {
 } from "./qa-e2e-isolated.mjs";
 
 describe("qa-e2e-isolated helpers", () => {
-  afterEach(() => vi.unstubAllEnvs());
+  beforeEach(() => {
+    vi.stubEnv("QA_E2E_PERFORMANCE_SPEC", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
   it("parses known args and keeps passthrough args", () => {
     const parsed = parseArgs([
@@ -60,6 +66,15 @@ describe("qa-e2e-isolated helpers", () => {
     expect(options.baseUrl).toBe("http://127.0.0.1:3000");
     expect(options.useIsolatedDb).toBe(true);
     expect(options.specFiles).toContain("tests/e2e/project-crud-status.spec.ts");
+  });
+
+  it.each(["saved-state", "project-open"])("selects the explicit %s performance scope", scope => {
+    vi.stubEnv("QA_E2E_PERFORMANCE_SPEC", scope);
+    const options = resolveRunOptions({
+      parsed: parseArgs(["--mode", "smoke"]),
+    });
+    const specName = scope === "saved-state" ? "saved-state-performance" : "project-open-performance";
+    expect(options.specFiles).toEqual([`tests/e2e/${specName}.spec.ts`]);
   });
 
   it("requires base url for prod mode", () => {
