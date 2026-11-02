@@ -204,7 +204,7 @@ describe("Budget tab UI contracts", () => {
     const source = pageSource();
     const budgetTabIndex = source.indexOf('data-project-panel="budget"');
     const paymentImportIndex = source.indexOf("Импорт выплат", budgetTabIndex);
-    const timeDoctorImportIndex = source.indexOf("Импорт Time Doctor", budgetTabIndex);
+    const timeDoctorImportIndex = source.indexOf("Load file TD", budgetTabIndex);
 
     expect(paymentImportIndex).toBeGreaterThan(budgetTabIndex);
     expect(timeDoctorImportIndex).toBeGreaterThan(paymentImportIndex);
@@ -598,11 +598,11 @@ describe("Budget tab UI contracts", () => {
     expect(source.match(/document\.body/g)).toHaveLength(4);
   });
 
-  it("uses Russian labels for the selected project actions", () => {
+  it("uses the approved labels for the selected project actions", () => {
     const source = pageSource();
     const savedStatesSource = savedStatesDialogControllerSource();
 
-    expect(source).toContain("Подключить Time Doctor");
+    expect(source).toContain("Connect TD API");
     expect(source).toContain("<SavedStatesDialogController");
     expect(savedStatesSource).toContain("<span>Сохранить</span>");
     expect(savedStatesSource).toContain("<span>Загрузить</span>");

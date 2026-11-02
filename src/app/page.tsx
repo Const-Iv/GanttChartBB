@@ -27871,7 +27871,7 @@ function ProjectApp() {
                   {(timeDoctorImportPreflight || timeDoctorImportParsing) && (
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
-                  Импорт Time Doctor
+                  Load file TD
                 </button>
                 <button
                   type="button"
@@ -27887,7 +27887,7 @@ function ProjectApp() {
                   {timeDoctorConnectReportLoading && (
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
-                  Подключить Time Doctor
+                  Connect TD API
                 </button>
               </div>
               <p

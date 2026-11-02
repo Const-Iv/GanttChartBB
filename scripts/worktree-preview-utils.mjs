@@ -2,8 +2,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { spawnSync } from "node:child_process";
+import { buildLocalFullRuntimeEnv, loadLocalAuthEnv } from "./local-full-runtime.mjs";
 import {
   encodeBranchName,
   toIsoDateTime,
@@ -163,6 +165,9 @@ export const ensurePreviewDefaults = (state) => {
   if (!Object.hasOwn(next, "previewDistDir")) {
     next.previewDistDir = null;
   }
+  if (!Object.hasOwn(next, "previewAuthFingerprint")) {
+    next.previewAuthFingerprint = null;
+  }
 
   return next;
 };
@@ -294,6 +299,17 @@ export const stopPreviewServer = (state) => {
   state.previewManagedByTask = false;
 };
 
+const assertTaskOwnedPreviewProcess = (pid, repoRoot) => {
+  const result = spawnSync("ps", ["-p", String(pid), "-o", "pgid=,args="], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  });
+  const identity = /^\s*(\d+)\s+(.+?)\s*$/.exec(String(result.stdout ?? ""));
+  const expectedCommand = `${process.execPath} ${path.join(repoRoot, "scripts", "qa-dev-server.mjs")}`;
+  if (result.status !== 0 || Number(identity?.[1]) !== pid || identity?.[2] !== expectedCommand) {
+    throw new Error("Preview process ownership is unverified; no process was stopped. Inspect the recorded PID before restarting this task preview.");
+  }
+};
+
 export const parsePreviewRuntimeInfoFromLog = (logOutput) => {
   const normalizedLog = logOutput ?? "";
   const frontendMatch = normalizedLog.match(FRONTEND_LOCAL_URL_PATTERN);
@@ -375,7 +391,36 @@ export const resolvePreviewRuntimeInfo = ({
   };
 };
 
-const launchPreviewProcess = ({ repoRoot, commonDir, branch, frontendPort, backendPort }) => {
+/**
+ * @param {{ repoRoot: string; commonDir: string; frontendPort: number; parentEnv?: Record<string, string | undefined> }} options
+ */
+export const buildPreviewRuntimeEnv = ({ repoRoot, commonDir, frontendPort, parentEnv = process.env }) => {
+  const configPath = path.join(commonDir, "codex-task-pipeline", "preview", "local-auth.json");
+  const configuredPath = parentEnv.GANTTBB_LOCAL_AUTH_ENV_FILE
+    || (fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")).authEnvPath : null);
+  if (typeof configuredPath !== "string" || !configuredPath.trim()) {
+    throw new Error("Authenticated preview requires GANTTBB_LOCAL_AUTH_ENV_FILE or preview/local-auth.json with authEnvPath. Configure a private auth env before starting preview.");
+  }
+  return buildLocalFullRuntimeEnv({
+    authEnv: loadLocalAuthEnv(path.resolve(repoRoot, configuredPath)),
+    frontendOrigin: `http://127.0.0.1:${frontendPort}`,
+    parentEnv,
+  });
+};
+
+export const assertPreviewAuthentication = (backendPort, probe = (port) => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e",
+    "try { const r = await fetch(process.argv[1], {signal: AbortSignal.timeout(3000)}); process.exit(r.status === 401 ? 0 : 1); } catch { process.exit(1); }",
+    `http://127.0.0.1:${port}/api/auth/session`,
+  ], { stdio: "ignore", timeout: 5000 });
+  return result.status === 0;
+}) => {
+  if (!probe(backendPort)) {
+    throw new Error("Preview must reject an unauthenticated session with HTTP 401. Check its auth configuration and restart only this task-owned preview.");
+  }
+};
+
+const launchPreviewProcess = ({ repoRoot, commonDir, branch, frontendPort, backendPort, runtimeEnv }) => {
   const previewDir = path.join(commonDir, "codex-task-pipeline", "preview");
   fs.mkdirSync(previewDir, { recursive: true });
 
@@ -386,7 +431,8 @@ const launchPreviewProcess = ({ repoRoot, commonDir, branch, frontendPort, backe
     detached: true,
     stdio: ["ignore", logFd, logFd],
     env: {
-      ...process.env,
+      ...runtimeEnv,
+      FRONTEND_ORIGIN: `http://127.0.0.1:${frontendPort}`,
       QA_E2E_MODE: buildPreviewQaMode(branch),
       QA_FRONTEND_PORT: String(frontendPort),
       QA_BACKEND_PORT: String(backendPort),
@@ -402,6 +448,20 @@ const launchPreviewProcess = ({ repoRoot, commonDir, branch, frontendPort, backe
 
   child.unref();
 
+  const deadline = Date.now() + PREVIEW_DISCOVERY_WAIT_MS;
+  while (true) {
+    try {
+      assertPreviewAuthentication(backendPort);
+      break;
+    } catch (error) {
+      if (Date.now() >= deadline || !isProcessRunning(child.pid)) {
+        stopPreviewServer({ previewPid: child.pid, previewManagedByTask: true });
+        throw error;
+      }
+      waitSync(PREVIEW_DISCOVERY_POLL_MS);
+    }
+  }
+
   return {
     pid: child.pid,
     logPath,
@@ -415,6 +475,11 @@ const launchPreviewProcess = ({ repoRoot, commonDir, branch, frontendPort, backe
 export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, previewMode }) => {
   ensurePreviewDefaults(state);
   const mode = normalizePreviewMode(previewMode, "auto");
+  // Validate credentials before stopping a running task-owned preview.
+  const runtimeEnv = buildPreviewRuntimeEnv({ repoRoot, commonDir, frontendPort: state.previewFrontendPort ?? PREVIEW_FRONTEND_PORT_START });
+  const authFingerprint = createHash("sha256").update(JSON.stringify([
+    runtimeEnv.AUTH_USERS_JSON, runtimeEnv.AUTH_SESSION_SECRET, runtimeEnv.TIME_DOCTOR_CREDENTIALS_KEY_BASE64,
+  ])).digest("hex");
 
   let pid = state.previewPid;
   let logPath = state.previewLogPath;
@@ -430,7 +495,20 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
   let backendPort = state.previewBackendPort;
   let distDir = state.previewDistDir;
 
-  if (mode === "restart") {
+  let authenticatedReuse = false;
+  if (canReuse && mode !== "restart" && state.previewAuthFingerprint === authFingerprint) {
+    try {
+      assertPreviewAuthentication(backendPort);
+      authenticatedReuse = true;
+    } catch {
+      // Replace an owned runtime that no longer enforces its configured auth.
+    }
+  }
+
+  if (mode === "restart" || (canReuse && !authenticatedReuse)) {
+    if (Number.isInteger(pid) && pid > 0 && isProcessRunning(pid)) {
+      assertTaskOwnedPreviewProcess(pid, repoRoot);
+    }
     stopPreviewServer(state);
     const ports = selectTaskScopedPreviewPorts({
       branch: state.branch,
@@ -444,7 +522,9 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
       branch: state.branch,
       frontendPort: ports.frontendPort,
       backendPort: ports.backendPort,
+      runtimeEnv,
     });
+    state.previewAuthFingerprint = authFingerprint;
     pid = launched.pid;
     logPath = launched.logPath;
     startedAt = launched.startedAt;
@@ -470,10 +550,11 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
       frontendPort,
       backendPort,
       distDir,
+      authFingerprint,
     };
   }
 
-  if (canReuse) {
+  if (authenticatedReuse) {
     const runtimeInfo = resolvePreviewRuntimeInfo({ logPath, frontendPort, backendPort });
     return {
       pid,
@@ -491,6 +572,7 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
       frontendPort,
       backendPort,
       distDir,
+      authFingerprint,
     };
   }
 
@@ -506,7 +588,9 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
     branch: state.branch,
     frontendPort: ports.frontendPort,
     backendPort: ports.backendPort,
+    runtimeEnv,
   });
+  state.previewAuthFingerprint = authFingerprint;
   pid = launched.pid;
   logPath = launched.logPath;
   startedAt = launched.startedAt;
@@ -532,5 +616,6 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
     frontendPort,
     backendPort,
     distDir,
+    authFingerprint,
   };
 };
