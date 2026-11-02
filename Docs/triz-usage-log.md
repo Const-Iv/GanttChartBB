@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-02 13:09:39 — TRIZ_TRIGGER
+- Task ID: 20261102-124539-de46
+- Branch: codex/20261102-124539-de46-test
+- Title: Исправить уязвимость body-parser без деплоя production
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","уязвимость","parser","деплоя","production","packagelock","package","contracts","compressedrequestsafetytest","202611021545bodyparsersecurity","securitydependencyruntimetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"}]}}
+
+## 2026-11-02 13:30:06 — TRIZ_APPLIED
+- Task ID: 20261102-124539-de46
+- Branch: codex/20261102-124539-de46-test
+- Title: Исправить уязвимость body-parser без деплоя production
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение безопасности и совместимости: body-parser обновлён в Express 4 без смены основного API; Next.js, Vite и Zod обновлены минимально, лишние зависимости исключены. Изолированный тест воспроизвёл падение до исправления и подтвердил доступность после. Guard сверяет фактические версии с lockfile. Полный QA, браузерные сценарии и Nightly PASS; production исключён.
+- Details: {"applied_at":"2026-11-02 13:30:06"}
+
 ## 2026-11-02 12:28:02 — TRIZ_APPLIED
 - Task ID: 20261102-112533-553f
 - Branch: codex/20261102-112533-553f-test
