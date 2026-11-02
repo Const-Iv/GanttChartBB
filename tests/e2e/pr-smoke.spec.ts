@@ -1752,7 +1752,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
       ["under-60", "<60%", "bg-success-soft"],
       ["60-under-80", "60–<80%", "bg-accent-soft"],
       ["80-100", "80–100%", "bg-brand-gray/60"],
-      ["over-100", ">100%", "bg-danger-soft"],
+      ["over-100", ">100%", "bg-workload-overload"],
       ["unavailable", "Нерабочий", "bg-surface-muted"],
     ] as const;
     for (const [range, label, swatchClass] of expectedLegendItems) {

@@ -10642,7 +10642,7 @@ function ProjectApp() {
             const cellClass = !available && !hasHours
               ? "bg-surface-muted"
               : loadData.percent > 100
-              ? "bg-danger-soft"
+              ? "bg-workload-overload"
               : loadData.percent >= 80
               ? "bg-brand-gray/60"
               : loadData.percent >= 60
@@ -10655,7 +10655,7 @@ function ProjectApp() {
               <div
                 key={getTimelineColumnKey(column, resource.id)}
                 className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
-                  available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
+                  finalCellClass === "bg-workload-overload" ? "text-brand-black" : available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
                 }`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
                 title={
@@ -33414,7 +33414,7 @@ function ProjectApp() {
                             <span>80–100%</span>
                           </div>
                           <div className="flex items-center gap-1" data-load-range="over-100">
-                            <span className="h-3 w-3 rounded border border-brand-gray bg-danger-soft" aria-hidden="true" />
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-workload-overload" aria-hidden="true" />
                             <span>&gt;100%</span>
                           </div>
                           <div className="flex items-center gap-1" data-load-range="unavailable">

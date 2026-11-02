@@ -21,6 +21,7 @@
   --accent-soft: #FFF4B3;
   --danger: #DC2626;
   --danger-soft: #FEE2E2;
+  --workload-overload: #FF3B30;
   --success: #16A34A;
   --success-soft: #DCFCE7;
 
@@ -54,6 +55,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-workload-overload: var(--workload-overload);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
 }
