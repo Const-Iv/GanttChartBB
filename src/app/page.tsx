@@ -10644,7 +10644,7 @@ function ProjectApp() {
               : loadData.percent > 100
               ? "bg-workload-overload"
               : loadData.percent >= 80
-              ? "bg-brand-gray/60"
+              ? "bg-white"
               : loadData.percent >= 60
               ? "bg-accent-soft"
               : "bg-success-soft";
@@ -33410,7 +33410,7 @@ function ProjectApp() {
                             <span>60–&lt;80%</span>
                           </div>
                           <div className="flex items-center gap-1" data-load-range="80-100">
-                            <span className="h-3 w-3 rounded border border-brand-gray bg-brand-gray/60" aria-hidden="true" />
+                            <span className="h-3 w-3 rounded border border-brand-gray bg-white" aria-hidden="true" />
                             <span>80–100%</span>
                           </div>
                           <div className="flex items-center gap-1" data-load-range="over-100">
