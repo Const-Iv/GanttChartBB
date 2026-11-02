@@ -87,7 +87,8 @@ test("PR smoke: selected interface polish keeps focus, layout and empty states u
     await openQaWorkspaceRoute(page, workspace, "budget");
     await expect(page.getByRole("heading", { name: "Бюджет", exact: true })).toBeVisible();
     await expect(page.getByTestId("project-app-shell").locator("main").getByTestId("project-panel-budget")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Подключить Time Doctor", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Connect TD API", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Загрузить", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Сценарии", exact: true })).toBeVisible();

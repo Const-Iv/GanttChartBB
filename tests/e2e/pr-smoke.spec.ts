@@ -2995,7 +2995,7 @@ test("PR smoke: Budget import history shows mismatch, latest two and one shared 
 test("PR smoke: time doctor keeps column mapping visible when fallback needs review", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = "Разработка нового ББ,Проверка ТЗ,Наталья Лаврик,2026-03-10,1:30";
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-no-header.csv", csvText);
@@ -3374,7 +3374,7 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     expect(saveResponse.ok()).toBe(true);
 
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",
@@ -4294,7 +4294,7 @@ test("PR smoke: time doctor import accepts any non-empty name and searches candi
       throw new Error("Невозможно подготовить QA state без projectId.");
     }
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",
@@ -4506,7 +4506,7 @@ test("PR smoke: time doctor daily import writes an administrative fact without a
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",
@@ -4707,7 +4707,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,User,Task,Date,Time Tracked (Digital)",
@@ -4890,7 +4890,7 @@ test("PR smoke: time doctor completed-task actions stay reachable in short viewp
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,User,Task,Date,Time Tracked (Digital)",
@@ -4990,7 +4990,7 @@ test("PR smoke: time doctor can create a task from catalog search", async ({ pag
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load file TD" })).toBeVisible();
 
     const csvText = [
       "Project,Task,User,Date,Time",

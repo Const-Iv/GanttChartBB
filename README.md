@@ -35,7 +35,14 @@ npm run dev:full -- --auth-env tmp/gantt-auth.env
 `dev:full` never sources the file through a shell, accepts only the supported auth/Time Doctor keys,
 requires private file permissions (`600` on macOS/Linux), allocates task-scoped ports when they are not
 specified, and binds both servers to `127.0.0.1`. The selected frontend/backend URLs are printed without
-secret values. You can pin an exact pair when needed:
+secret values.
+
+Managed task previews also require authentication. Set `GANTTBB_LOCAL_AUTH_ENV_FILE` to an existing
+private auth file, or configure `authEnvPath` in the Git-common
+`codex-task-pipeline/preview/local-auth.json` (ignored local configuration shared by worktrees).
+The preview launcher uses the same validator as `dev:full` and refuses anonymous startup or reuse.
+
+You can pin an exact pair when needed:
 
 ```bash
 npm run dev:full -- --auth-env tmp/gantt-auth.env --frontend-port 3115 --backend-port 4115
