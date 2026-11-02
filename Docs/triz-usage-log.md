@@ -2,6 +2,34 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-02 15:15:52 — TRIZ_TRIGGER
+- Task ID: 20261102-150907-2dd6
+- Branch: codex/20261102-150907-2dd6-tsvet
+- Title: цвет
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+- Scope note: preview-only UI review; application implementation is pending owner review. QA stopped on unchanged release-bundle tests.
+
+## 2026-11-02 17:08:02 — TRIZ_TRIGGER
+- Task ID: 20261102-150907-2dd6
+- Branch: codex/20261102-150907-2dd6-tsvet
+- Title: цвет
+- Status: required
+- Reasons: qa_repeat_stage, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #2
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","202611021900workloadwhite","designreview","workloadwhite","workloadwhitereviewtest","workloadwhitereview"],"matches":[{"source":"plans/2026-11-02-1900-workload-white.md","token":"workloadwhite"}]}}
+
+## 2026-11-02 17:12:54 — TRIZ_APPLIED
+- Task ID: 20261102-150907-2dd6
+- Branch: codex/20261102-150907-2dd6-tsvet
+- Title: цвет
+- Status: applied
+- Reasons: cross_module_conflict, qa_repeat_stage, historical_recurrence
+- Summary: Historical Node 24.12 symlink cleanup failure resolved by process-scoped Node 24.22.2; release-bundle 23/23 PASS without source patches or test exceptions. Preserve system runtime and run canonical QA/publication.
+- Details: {"applied_at":"2026-11-02 17:12:54"}
+
 ## 2026-11-02 13:15:04 — TRIZ_TRIGGER
 - Task ID: 20261102-104122-7233
 - Branch: codex/20261102-104122-7233-avtoplan3

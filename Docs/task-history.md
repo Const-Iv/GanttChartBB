@@ -41317,6 +41317,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-02 14:31:02
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 698dbc6958e7f0d6661c716e579787962945d626
+- autocommit_applied: true
+- autocommit_sha: 698dbc6958e7f0d6661c716e579787962945d626
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-104122-7233 -->
 
 ## Task 20261102-112533-553f — тест
@@ -41822,6 +41831,60 @@
 - trustStatus: verified
 - trustDiagnostics: Exact worktree trust saved and verified before opening.
 
+### QA_ATTEMPT #1 — 2026-11-02 14:32:12
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-11-02 14:32:13
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts, tests/e2e/team-add-resource.flow.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["добавление","сотрудника","prsmokespec","teamaddresourceflow"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудника"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"добавление"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"добавление"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"добавление"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"добавление"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-02 15:29:00
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #3 — 2026-11-02 15:34:57
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_APPLIED — 2026-11-02 17:08:16
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применены разделение явного назначения и снимка и единая операция сотрудник/день. Новая ставка заменяет целевой день; остальные даты, проверка ревизий и импортный rollback сохраняются. Старые неоднозначные суммы требуют явного выбора и offline backup. Редактор, история, импорт, API и browser guards проверены.
+
+### TRIZ_TRIGGER — 2026-11-02 17:09:27
+- status: applied
+- reasons: qa_repeat_stage
+- changed_files: .memory-bank/architecture-map.md, .memory-bank/product-charter.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/lib/resourceRateNormalization.js, backend/tests/contracts/db-project-import-rollback.test.mjs, backend/tests/contracts/db-resource-rate-day-policy.test.mjs, backend/tests/contracts/resource-rate-normalization.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, src/lib/resourceRateNormalization.test.ts, src/lib/scenarios/catalogSync.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/team-rate-update.flow.ts, scripts/repair-resource-rate-snapshot.mjs, scripts/repair-resource-rate-snapshot.test.ts, src/lib/scenarios/catalogSync.rate.test.ts, tests/e2e/team-add-resource.flow.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["добавление","сотрудника","architecturemap","productcharter","trizusagelog","resourceratenormalization","contracts","dbprojectimportrollbacktest","dbresourceratedaypolicytest","resourceratenormalizationtest","staterestoreroutetest","pagebudgetuitest","import","paymentimportplannertest","paymentimportplanner","resourceratedaypolicytest","resourceratedaypolicy","scenarios","catalogsync","prsmokespec","teamrateupdateflow","repairresourceratesnapshot","repairresourceratesnapshottest","catalogsyncratetest","teamaddresourceflow"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудника"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_ATTEMPT #4 — 2026-11-02 17:09:27
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: 58aa1786bb77486d
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
 <!-- /TASK:20261102-140949-fc3c -->
 
 ## Task 20261102-141257-2239 — дедлайн крит цепь
@@ -41855,3 +41918,128 @@
 - trustDiagnostics: Exact worktree trust saved and verified before opening.
 
 <!-- /TASK:20261102-141257-2239 -->
+
+## Task 20261102-143303-18a7 — публикация
+<!-- TASK:20261102-143303-18a7 -->
+- Task ID: `20261102-143303-18a7`
+- Title: публикация
+- Branch: `codex/20261102-143303-18a7-publikatsiya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261102-143303-18a7/gantt-bb-publikatsiya`
+- Created At: 2026-11-02 14:33:03
+- Base Ref: `origin/main`
+- Start SHA: `698dbc6958e7f0d6661c716e579787962945d626`
+
+### START — 2026-11-02 14:33:03
+- task_id: 20261102-143303-18a7
+- title: публикация
+- branch: codex/20261102-143303-18a7-publikatsiya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261102-143303-18a7/gantt-bb-publikatsiya
+- base_ref: origin/main
+- start_sha: 698dbc6958e7f0d6661c716e579787962945d626
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) публикация
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-11-02 14:33:21
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+<!-- /TASK:20261102-143303-18a7 -->
+
+## Task 20261102-150907-2dd6 — цвет
+<!-- TASK:20261102-150907-2dd6 -->
+- Task ID: `20261102-150907-2dd6`
+- Title: цвет
+- Branch: `codex/20261102-150907-2dd6-tsvet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261102-150907-2dd6/gantt-bb-tsvet`
+- Created At: 2026-11-02 15:09:08
+- Base Ref: `origin/main`
+- Start SHA: `698dbc6958e7f0d6661c716e579787962945d626`
+
+### START — 2026-11-02 15:09:08
+- task_id: 20261102-150907-2dd6
+- title: цвет
+- branch: codex/20261102-150907-2dd6-tsvet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261102-150907-2dd6/gantt-bb-tsvet
+- base_ref: origin/main
+- start_sha: 698dbc6958e7f0d6661c716e579787962945d626
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) цвет
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-11-02 15:09:26
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+### QA_ATTEMPT #1 — 2026-11-02 15:15:52
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-11-02 15:15:52
+- status: required
+- reasons: cross_module_conflict
+- changed_files: plans/2026-11-02-1900-workload-white.md, src/app/design-review/workload-white/, src/lib/design-review/workloadWhiteReview.test.ts, src/lib/design-review/workloadWhiteReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+### TRIZ_TRIGGER — 2026-11-02 17:08:02
+- status: required
+- reasons: qa_repeat_stage, historical_recurrence
+- changed_files: Docs/triz-usage-log.md, src/app/page.tsx, plans/2026-11-02-1900-workload-white.md, src/app/design-review/workload-white/, src/lib/design-review/workloadWhiteReview.test.ts, src/lib/design-review/workloadWhiteReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["trizusagelog","202611021900workloadwhite","designreview","workloadwhite","workloadwhitereviewtest","workloadwhitereview"],"matches":[{"source":"plans/2026-11-02-1900-workload-white.md","token":"workloadwhite"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-02 17:08:02
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: b9f52056d8b2029c
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### TRIZ_APPLIED — 2026-11-02 17:12:54
+- status: applied
+- reasons: cross_module_conflict, qa_repeat_stage, historical_recurrence
+- summary: Historical Node 24.12 symlink cleanup failure resolved by process-scoped Node 24.22.2; release-bundle 23/23 PASS without source patches or test exceptions. Preserve system runtime and run canonical QA/publication.
+
+### QA_ATTEMPT #3 — 2026-11-02 17:14:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-02 17:14:36
+- qa_status: PASS
+- commit_sha: d899dd8a458a90e02a5abb0be89e72978de2b7f1
+- commit_message: Ver. 7.02 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-11-02-1900-workload-white.md, src/app/design-review/workload-white/page.tsx, src/app/page.tsx, src/lib/design-review/workloadWhiteReview.test.ts, src/lib/design-review/workloadWhiteReview.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-02 17:14:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261102-150907-2dd6-tsvet
+- merge_commit_sha: a457f6931a4342c750307856e4cf7279573b95c0
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261102-150907-2dd6 -->
