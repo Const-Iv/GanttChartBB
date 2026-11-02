@@ -41252,6 +41252,23 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261102-104122-7233-avtoplan3-dev-all.log
 - prepared_sha: 01816bfe74cc4797de5f318878fe908630578eef
 
+### QA_ATTEMPT #7 — 2026-11-02 14:22:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-02 14:22:12
+- qa_status: PASS
+- commit_sha: c06ff475c315dc936b9632403669d88e57fc965f
+- commit_message: Ver. 6.95 FIX: Критический путь с очередью исполнителя и передача больших планов | билд прошел
+- changed_files: .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, plans/2026-11-02-1045-resource-critical-path.md, plans/2026-11-02-1310-period-apply-413.md, scripts/coverage-critical.mjs, scripts/qa-e2e-isolated.test.ts, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/lib/api.periodReplanTransport.test.ts, src/lib/api.ts, src/lib/period-planning/applyTransport.integration.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceCriticalPath.test.ts, src/lib/schedule/resourceCriticalPath.ts, tests/e2e/period-apply-transport.spec.ts, tests/e2e/project-open-performance.spec.ts
+- push_status: ok
+
 <!-- /TASK:20261102-104122-7233 -->
 
 ## Task 20261102-112533-553f — тест
@@ -41572,6 +41589,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-02 14:13:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c8b8c41da638268c2d533f3367288f64f7cda15a
+- autocommit_applied: true
+- autocommit_sha: c8b8c41da638268c2d533f3367288f64f7cda15a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-131441-f530 -->
 
 ## Task 20261102-135106-75d9 — Закрыть оставшиеся 19 moderate уязвимостей без деплоя production
@@ -41590,6 +41616,51 @@
 - cycle_number: 3
 - receipt_digest: 03f951d4080194df43ae9b056b40be58cae21b705f0cefd9985308dd91ac84e4
 - base_sha: 5928ec254ea436efd1ea7d44741b51514f80b50b
+
+### TRIZ_APPLIED — 2026-11-02 14:17:25
+- status: applied
+- reasons: -
+- summary: Разделены безопасность и совместимость: patched minimatch 11.0.1 исполняет matching, тонкий callable facade обслуживает шесть проверенных legacy потребителей, modern parser использует upstream API. Graph guard блокирует любые новые dependency/optional/peer consumers до compatibility review. Vitest и coverage/mocker обновлены до 4.1.12. Clean install и root/backend audit 0, compatibility guards и Nightly PASS. Production исключён.
+
+### TRIZ_TRIGGER — 2026-11-02 14:18:49
+- status: applied
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, package-lock.json, package.json, scripts/security-dependency-runtime.test.ts, plans/2026-11-02-1351-moderate-security.md, scripts/minimatch-compat.test.ts, vendor/minimatch-compat/
+- details: {"historicalRecurrence":{"matched":true,"tokens":["закрыть","оставшиеся","moderate","уязвимостей","деплоя","production","trizusagelog","packagelock","package","securitydependencyruntimetest","202611021351moderatesecurity","minimatchcompattest","vendor","minimatchcompat"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
+### QA_ATTEMPT #1 — 2026-11-02 14:18:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-02 14:18:56
+- qa_status: PASS
+- commit_sha: 1241abe3315a4ab759d94a7045cfd80a74404069
+- commit_message: Ver. 6.99 fix: закрыть оставшиеся уязвимости инструментов QA | билд прошел
+- changed_files: package-lock.json, package.json, plans/2026-11-02-1351-moderate-security.md, scripts/minimatch-compat.test.ts, scripts/security-dependency-runtime.test.ts, vendor/minimatch-compat/README.md, vendor/minimatch-compat/index.cjs, vendor/minimatch-compat/package.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-02 14:18:59
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261102-135106-75d9-test
+- merge_commit_sha: a2dbe996f323a6ed604d389c549b94e397ead4da
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-11-02 14:20:43
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
 
 <!-- /TASK:20261102-135106-75d9 -->
 
@@ -41637,6 +41708,30 @@
 - reasons: cross_module_conflict, historical_recurrence
 - changed_files: src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/lib/api.ts, src/lib/api.periodReplanTransport.test.ts, src/lib/period-planning/applyTransport.integration.test.ts, tests/e2e/period-apply-transport.spec.ts
 - details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["исправление","применении","плана","периода","components","periodplanningpaneltest","periodplanningpanel","apiperiodreplantransporttest","periodplanning","applytransportintegrationtest","periodapplytransportspec"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"исправление"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"плана"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"плана"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"плана"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"плана"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-02 14:16:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-02 14:17:19
+- status: PASS
+- head_sha: 5928ec254ea436efd1ea7d44741b51514f80b50b
+- qa_last_pass_at: 2026-11-02 14:17:19
+
+### PREVIEW_READY — 2026-11-02 14:17:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 16052
+- frontend_url: http://127.0.0.1:3220/gant
+- backend_url: http://127.0.0.1:4220/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261102-135706-fed2-ispravlenie-http-413-pri-primenenii-plana-period-dev-all.log
+- prepared_sha: 5928ec254ea436efd1ea7d44741b51514f80b50b
 
 <!-- /TASK:20261102-135706-fed2 -->
 

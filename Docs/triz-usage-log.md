@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-02 14:17:25 — TRIZ_APPLIED
+- Task ID: 20261102-135106-75d9
+- Branch: codex/20261102-135106-75d9-test
+- Title: Закрыть оставшиеся 19 moderate уязвимостей без деплоя production
+- Status: applied
+- Reasons: -
+- Summary: Разделены безопасность и совместимость: patched minimatch 11.0.1 исполняет matching, тонкий callable facade обслуживает шесть проверенных legacy потребителей, modern parser использует upstream API. Graph guard блокирует любые новые dependency/optional/peer consumers до compatibility review. Vitest и coverage/mocker обновлены до 4.1.12. Clean install и root/backend audit 0, compatibility guards и Nightly PASS. Production исключён.
+- Details: {"applied_at":"2026-11-02 14:17:25"}
+
+## 2026-11-02 14:18:49 — TRIZ_TRIGGER
+- Task ID: 20261102-135106-75d9
+- Branch: codex/20261102-135106-75d9-test
+- Title: Закрыть оставшиеся 19 moderate уязвимостей без деплоя production
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["закрыть","оставшиеся","moderate","уязвимостей","деплоя","production","trizusagelog","packagelock","package","securitydependencyruntimetest","202611021351moderatesecurity","minimatchcompattest","vendor","minimatchcompat"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"production"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"}]}}
+
 ## 2026-11-02 14:09:37 — TRIZ_APPLIED
 - Task ID: 20261102-131441-f530
 - Branch: codex/20261102-131441-f530-tsvet-knopok
