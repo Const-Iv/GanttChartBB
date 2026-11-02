@@ -2,6 +2,23 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-02 13:15:04 — TRIZ_TRIGGER
+- Task ID: 20261102-104122-7233
+- Branch: codex/20261102-104122-7233-avtoplan3
+- Title: Критический путь с очередью исполнителя
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["критический","очередью","исполнителя","evalspecs","workspacecycles","coveragecritical","workspacecyclestest","components","periodplanningpaneltest","periodplanningpanel","schedule","calculateschedule","recalculateproject","202611021045resourcecriticalpath","202611021310periodapply413","apiperiodreplantransporttest","periodplanning","applytransportintegrationtest","resourcecriticalpathtest","resourcecriticalpath","periodapplytransportspec"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+## 2026-11-02 — Критический путь и очередь исполнителя
+- Task ID: 20261102-104122-7233
+- Trigger: cross_module_conflict.
+- Противоречие: учитывать ресурсную очередь, не записывая её в ручные технологические зависимости.
+- Решение: отдельный обратный расчёт допустимого размещения по существующему плану часов; исходный план неизменяем.
+- Альтернативы: искусственные FS-связи и критичность всех работ одного ресурса отвергнуты.
+- Проверка: 13 resource-critical-path тестов; Demo 2 -> 7 критических работ при неизменённых данных; 3000 задач за ~34 ms дополнительного расчёта.
+
 ## 2026-11-02 14:17:25 — TRIZ_APPLIED
 - Task ID: 20261102-135106-75d9
 - Branch: codex/20261102-135106-75d9-test

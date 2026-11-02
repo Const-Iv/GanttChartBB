@@ -41269,6 +41269,54 @@
 - changed_files: .memory-bank/eval-specs/workspace-cycles.md, .memory-bank/workspace-cycles.md, plans/2026-11-02-1045-resource-critical-path.md, plans/2026-11-02-1310-period-apply-413.md, scripts/coverage-critical.mjs, scripts/qa-e2e-isolated.test.ts, scripts/workspace-cycles.mjs, scripts/workspace-cycles.test.ts, src/app/_components/PeriodPlanningPanel.test.ts, src/app/_components/PeriodPlanningPanel.tsx, src/lib/api.periodReplanTransport.test.ts, src/lib/api.ts, src/lib/period-planning/applyTransport.integration.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceCriticalPath.test.ts, src/lib/schedule/resourceCriticalPath.ts, tests/e2e/period-apply-transport.spec.ts, tests/e2e/project-open-performance.spec.ts
 - push_status: ok
 
+### TASK_CONFLICT_PREPARED — 2026-11-02 14:23:53
+- main_sha: 83c69dc90f8e2640fcfbd0063d992fbe727c3adb
+- task_sha: c06ff475c315dc936b9632403669d88e57fc965f
+- conflict_files: scripts/qa-e2e-isolated.test.ts
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-11-02 14:23:53
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20261102-104122-7233-avtoplan3
+- merge_commit_sha: -
+- reason: Конфликты scripts/qa-e2e-isolated.test.ts подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #8 — 2026-11-02 14:26:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: task_regression
+- failure_fingerprint: f2a251b4b1250444
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### QA_ATTEMPT #9 — 2026-11-02 14:29:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-11-02 14:29:13
+- original_task_sha: c06ff475c315dc936b9632403669d88e57fc965f
+- resolved_task_sha: 4887c793fc2c7c9199dfa71ea290e528aa3c6642
+- merged_main_sha: 83c69dc90f8e2640fcfbd0063d992fbe727c3adb
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-11-02 14:29:16
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261102-104122-7233-avtoplan3
+- merge_commit_sha: 21c2d0ece081525d3a38f115024c2f883bc859f5
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-104122-7233 -->
 
 ## Task 20261102-112533-553f — тест
@@ -41661,6 +41709,15 @@
 - autocommit_sha: -
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-11-02 14:23:24
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 83c69dc90f8e2640fcfbd0063d992fbe727c3adb
+- autocommit_applied: true
+- autocommit_sha: 83c69dc90f8e2640fcfbd0063d992fbe727c3adb
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20261102-135106-75d9 -->
 

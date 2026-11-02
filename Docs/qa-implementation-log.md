@@ -1,5 +1,19 @@
 # QA implementation log
 
+## 2026-11-02 — Финальная браузерная проверка критического пути
+- Task ID: 20261102-104122-7233. UI smoke PASS: 42 основных сценария + 1 saved-state performance + 2 project-open performance, 7 штатно пропущено. Runner exit=0; isolated DB и sidecars отсутствуют, generated tsconfig paths восстановлены.
+
+## 2026-11-02 — Критический путь с очередью исполнителя
+- Task ID: 20261102-104122-7233; worktree сохранён, immutable цикл 2.
+- Исправлена проверка native conflict-resolution публикации; старые state/history не изменялись. Regression 61/61 PASS.
+- Core: derived capacity-aware backward pass; зависимости, start/duration, daily profiles остаются неизменными. 13 новых тестов, включая shared rollup и передачу работ в один день.
+- Full QA PASS на изолированном Node 24.22.2: lint/typecheck/2426 tests/build. Дополнительный тест shared-day handoff: PASS.
+- Performance gate PASS; coverage gate PASS, schedule 82.86%.
+- Demo browser oracle PASS: 7/40 (18%), Float=0 у монтажей 3–8 и последней приёмки; дедлайн 31.12.2026; errors=[]; state/scenarios до и после равны.
+- Evidence: tmp/cp-recovery-20261102 (backup, logs, screenshots, preservation-result.json).
+- Runtime recovery: npm ci + backend npm ci после смены базы; исходный Node 24.12 воспроизводил ERR_FS_EISDIR на временном symlink, актуальный Node 24.22.2 устраняет сбой без правки release-библиотеки.
+- Codex applicability PASS: recovery rule и eval находятся в .memory-bank; .cursorrules не является единственным источником.
+
 ## 2026-10-15 — 20261015-113853-85f4: объяснения бюджета и доступности
 
 - Запрос владельца: сохранить текущие объяснения, добавить причинное влияние бюджета/доступности по данным расчёта без изменения визуала. План: plans/2026-10-15-1138-period-constraint-narrative.md.
