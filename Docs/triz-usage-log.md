@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-02 14:09:37 — TRIZ_APPLIED
+- Task ID: 20261102-131441-f530
+- Branch: codex/20261102-131441-f530-tsvet-knopok
+- Title: цвет кнопок
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Цвет перегрузки отделён от общего мягкого красного ошибок; общий workload-overload синхронизирует легенду и ячейки. Конфликт двух локальных копий устранён отдельными портами без остановки чужих процессов. QA и browser oracle описаны в plans/2026-11-02-1730-workload-scarlet.md.
+- Details: {"applied_at":"2026-11-02 14:09:37"}
+
+## 2026-11-02 13:22:41 — TRIZ_TRIGGER
+- Task ID: 20261102-131441-f530
+- Branch: codex/20261102-131441-f530-tsvet-knopok
+- Title: цвет кнопок
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["кнопок","202611021730workloadscarlet","designreview","workloadscarlet","workloadscarletreviewtest","workloadscarletreview"],"matches":[{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"кнопок"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"кнопок"},{"source":"plans/2026-07-29-1604-budget-import-actual-history.md","token":"кнопок"},{"source":"plans/2026-08-24-1113-edinyy-adaptivnyy-optimizator-planirovaniya.md","token":"кнопок"},{"source":"plans/2026-08-26-1403-planning-optimization-cards-implementation.md","token":"кнопок"}]}}
+
 ## 2026-11-02 13:09:39 — TRIZ_TRIGGER
 - Task ID: 20261102-124539-de46
 - Branch: codex/20261102-124539-de46-test
