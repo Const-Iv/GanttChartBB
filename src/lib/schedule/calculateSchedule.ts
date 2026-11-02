@@ -81,7 +81,12 @@ const buildParentWindowFromChildren = (children: Task[]) => {
 
 // CPM schedule calculator (Forward + Backward pass + Critical path)
 // Ported from previous inlined implementation in src/app/page.tsx
-export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
+export type ResourceLatePass = {
+  successors: Map<string, string[]>;
+  constrainFinish: (task: Task, latestFinish: Date) => Date;
+};
+
+export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourceLatePass?: ResourceLatePass): Task[] {
   const taskMap = new Map<string, Task>();
   const calculated = new Map<string, Task>();
   // Нормализуем projectStart до полуночи, чтобы корректно сравнивать с constraintDate
@@ -92,8 +97,8 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
   tasks.forEach(task => {
     taskMap.set(task.id, {
       ...task,
-      earlyStart: undefined,
-      earlyFinish: undefined,
+      earlyStart: resourceLatePass ? task.earlyStart : undefined,
+      earlyFinish: resourceLatePass ? task.earlyFinish : undefined,
       lateStart: undefined,
       lateFinish: undefined,
       float: undefined,
@@ -249,7 +254,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
 
   const result: Task[] = [];
   tasks.forEach(task => {
-    result.push(calculateTaskDate(task.id));
+    result.push(resourceLatePass ? taskMap.get(task.id)! : calculateTaskDate(task.id));
   });
 
   // === BACKWARD PASS ===
@@ -274,9 +279,10 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
   });
 
   const lateCalculated = new Map<string, boolean>();
+  const lateVisiting = new Set<string>();
 
   function calculateLateDates(taskId: string) {
-    if (lateCalculated.has(taskId)) {
+    if (lateCalculated.has(taskId) || lateVisiting.has(taskId)) {
       return;
     }
 
@@ -285,6 +291,10 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     const breakSet = getTaskBreakDateSet(task);
     const manualSet = getTaskManualWorkingDateSet(task);
 
+    lateVisiting.add(taskId);
+    for (const successorId of resourceLatePass?.successors.get(taskId) ?? []) {
+      calculateLateDates(successorId);
+    }
     const taskSuccessors = successors.get(taskId) || [];
     let latestFinish = new Date(projectEndTime);
 
@@ -392,6 +402,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
         break;
     }
 
+    if (resourceLatePass) latestFinish = resourceLatePass.constrainFinish(task, latestFinish);
     task.lateFinish = new Date(latestFinish);
     task.lateStart = shiftTaskWorkingDaysWithBreaks(
       task.lateFinish,
@@ -400,15 +411,19 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
       manualSet
     );
 
-    if (constraintType === "ALAP") {
+    if (constraintType === "ALAP" && !resourceLatePass) {
       task.earlyStart = new Date(task.lateStart);
       task.earlyFinish = new Date(task.lateFinish);
     }
 
+    lateVisiting.delete(taskId);
     lateCalculated.set(taskId, true);
   }
 
-  result.forEach(task => {
+  const lateOrder = resourceLatePass
+    ? [...result].sort((a, b) => b.earlyFinish!.getTime() - a.earlyFinish!.getTime() || b.order - a.order)
+    : result;
+  lateOrder.forEach(task => {
     calculateLateDates(task.id);
   });
 

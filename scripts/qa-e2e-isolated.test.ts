@@ -50,6 +50,7 @@ describe("qa-e2e-isolated helpers", () => {
   });
 
   it("resolves smoke mode options with isolated DB", () => {
+    vi.stubEnv("QA_E2E_PERFORMANCE_SPEC", "");
     const options = resolveRunOptions({
       parsed: {
         mode: "smoke",

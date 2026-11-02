@@ -41,6 +41,7 @@ export const criticalCoverageTargets = [
       "src/lib/schedule/dependencyRules.test.ts",
       "src/lib/schedule/calculateSchedule.dependency.test.ts",
       "src/lib/schedule/recalculateProject.test.ts",
+      "src/lib/schedule/resourceCriticalPath.test.ts",
     ],
   },
   {

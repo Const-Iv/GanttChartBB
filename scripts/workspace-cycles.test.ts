@@ -90,6 +90,31 @@ afterEach(() => {
 });
 
 describe("stable Gantt workspaces with immutable publication cycles", () => {
+  it.each(["valid", "missing-resolution", "wrong-original", "wrong-main", "missing-qa"])("validates native conflict publication evidence: %s", (variant) => {
+    const f = fixture();
+    const original = f.state.commitSha;
+    const event = (eventName: string, fields: Record<string, unknown>) => appendTaskHistoryEvent({ repoRoot: f.main, ...f.state, eventName, fields, eventTimestamp: "2026-08-30 00:02:00" });
+    fs.writeFileSync(path.join(f.main, "other.txt"), "main advance\n");
+    run(f.main, ["add", "."]);
+    run(f.main, ["commit", "-m", "main advance"]);
+    const mergedMain = run(f.main, ["rev-parse", "HEAD"]);
+    event("TASK_CONFLICT_PREPARED", { main_sha: mergedMain, task_sha: original });
+    run(f.worktree, ["merge", "--no-ff", mergedMain, "-m", "resolve main"]);
+    const resolved = run(f.worktree, ["rev-parse", "HEAD"]);
+    run(f.worktree, ["push", "origin", f.state.branch]);
+    Object.assign(f.state, { commitSha: resolved, qaLastPassSha: resolved, qaLastPassSnapshotDigest: computeWorktreeSnapshotDigest(f.worktree), conflictResolutionStatus: "resolved", conflictResolutionOriginalTaskSha: original, conflictResolutionMainSha: mergedMain, conflictResolutionHeadSha: resolved });
+    if (variant !== "missing-qa") event("QA_REUSE", { status: "PASS", head_sha: resolved, snapshot_digest: f.state.qaLastPassSnapshotDigest });
+    if (variant !== "missing-resolution") event("TASK_CONFLICT_RESOLVED", { original_task_sha: variant === "wrong-original" ? mergedMain : original, resolved_task_sha: resolved, merged_main_sha: variant === "wrong-main" ? original : mergedMain, qa_status: "PASS" });
+    run(f.main, ["merge", "--no-ff", f.state.branch, "-m", "publish resolution"]);
+    Object.assign(f.state, { localMainMergeCommitSha: run(f.main, ["rev-parse", "HEAD"]), mainPublishCommitSha: run(f.main, ["rev-parse", "HEAD"]) });
+    event("MERGE_MAIN", { status: "SUCCESS", merge_commit_sha: f.state.localMainMergeCommitSha });
+    run(f.main, ["push", "origin", "main"]);
+    event("PUSH_MAIN", { status: "SUCCESS", qa_status: "PASS", commit_sha: f.state.mainPublishCommitSha });
+    f.save(f.state);
+    if (variant === "valid") expect(f.proceed().status).toBe("continued");
+    else expect(() => f.proceed()).toThrow(/publication history/);
+  });
+
   it("keeps five related corrections and three publications in one folder with independent evidence", () => {
     const f = fixture();
     const initial = fs.readFileSync(cycleStatePath(f.commonDir, f.state.branch), "utf8");

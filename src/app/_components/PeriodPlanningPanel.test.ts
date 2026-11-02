@@ -53,6 +53,19 @@ const buildSnapshot = (): ProjectSnapshot => ({
 });
 
 describe("PeriodPlanningPanel availability layout", () => {
+  it("explains a rejected oversized request without promising an empty history or suggesting a retry", () => {
+    const message = getPeriodReplanApprovalRecoveryMessage(
+      new PeriodReplanClientError("<html>413 Request Entity Too Large</html>", 413, "PERIOD_REPLAN_REQUEST_TOO_LARGE"),
+      "planning-large-42",
+    );
+    expect(message).toBe("Запрос применения превышает допустимый размер и отклонён сервером (HTTP 413). Повторное применение не устранит ошибку. Передайте администратору ID расчёта: planning-large-42.");
+    expect(message).not.toContain("Вариант не применён");
+    expect(message).not.toContain("Проект не изменён");
+    expect(message).not.toContain("<html>");
+    expect(getPeriodReplanApprovalRecoveryMessage(new PeriodReplanClientError("Too large", 413), null))
+      .toBe("Запрос применения превышает допустимый размер и отклонён сервером (HTTP 413). Повторное применение не устранит ошибку. Обратитесь к администратору.");
+  });
+
   it("maps protected import conflicts to a concrete Russian recovery message", () => {
     const rawMessage = "Reversible import history cannot be changed by a full project save.";
     const message = getPeriodReplanApprovalRecoveryMessage(
