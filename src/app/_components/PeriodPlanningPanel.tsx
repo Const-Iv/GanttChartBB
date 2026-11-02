@@ -213,6 +213,12 @@ export const getPeriodReplanApprovalRecoveryMessage = (
 ): string => {
   const supportAction = getPeriodReplanSupportAction(runId);
   if (error instanceof PeriodReplanClientError) {
+    if (error.status === 413) {
+      const support = runId?.trim()
+        ? `Передайте администратору ID расчёта: ${runId.trim()}.`
+        : "Обратитесь к администратору.";
+      return `Запрос применения превышает допустимый размер и отклонён сервером (HTTP 413). Повторное применение не устранит ошибку. ${support}`;
+    }
     if (error.code === "IMPORT_HISTORY_PROTECTED") {
       return `Вариант не применён. История обратимого импорта в проекте отличается от данных расчёта, поэтому сервер остановил запись. Проект и возможность отменить импорт сохранены без изменений. Обновите страницу и запустите расчёт заново. ${supportAction}`;
     }

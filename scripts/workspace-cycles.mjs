@@ -209,7 +209,33 @@ export const assertPublishedEvidence = (commonDir, state, mainRoot) => {
     (event.eventName === "QA_CHECKPOINT" && event.fields.head_sha === state.qaLastPassSha) ||
     (/^QA_ATTEMPT #/.test(event.eventName) && event.fields.exit_code === 0 && state.qaAttempts?.some((attempt) =>
       event.eventName === `QA_ATTEMPT #${attempt.attemptNumber}` && attempt.status === "PASS" && attempt.exitCode === 0 && attempt.finishedAt === event.eventTimestamp))));
-  const commit = events.findIndex((event, index) => index > qa && event.eventName === "COMMIT_PUSH" && event.fields.commit_sha === state.commitSha && event.fields.qa_status === "PASS" && event.fields.push_status === "ok");
+  let commit = events.findIndex((event, index) => index > qa && event.eventName === "COMMIT_PUSH" && event.fields.commit_sha === state.commitSha && event.fields.qa_status === "PASS" && event.fields.push_status === "ok");
+  // Conflict publication has its own native push/read-back event. Preserve the
+  // original COMMIT_PUSH and validate the entire subsequent resolution chain.
+  if (commit < 0 && state.conflictResolutionStatus === "resolved" &&
+    state.conflictResolutionHeadSha === state.commitSha && state.qaLastPassSha === state.commitSha) {
+    const original = events.findIndex((event) => event.eventName === "COMMIT_PUSH" &&
+      event.fields.commit_sha === state.conflictResolutionOriginalTaskSha &&
+      event.fields.qa_status === "PASS" && event.fields.push_status === "ok");
+    const prepared = events.findIndex((event, index) => index > original && original >= 0 &&
+      event.eventName === "TASK_CONFLICT_PREPARED" &&
+      event.fields.task_sha === state.conflictResolutionOriginalTaskSha &&
+      event.fields.main_sha === state.conflictResolutionMainSha);
+    const resolutionQa = events.findIndex((event, index) => index > prepared && prepared >= 0 &&
+      event.fields.status === "PASS" && (
+        (event.eventName === "QA_REUSE" && event.fields.head_sha === state.qaLastPassSha && event.fields.snapshot_digest === state.qaLastPassSnapshotDigest) ||
+        (event.eventName === "QA_CHECKPOINT" && event.fields.head_sha === state.qaLastPassSha) ||
+        (/^QA_ATTEMPT #/.test(event.eventName) && event.fields.exit_code === 0 && state.qaAttempts?.some((attempt) =>
+          event.eventName === `QA_ATTEMPT #${attempt.attemptNumber}` && attempt.status === "PASS" && attempt.exitCode === 0 && attempt.finishedAt === event.eventTimestamp))));
+    if (resolutionQa >= 0 &&
+      ancestor(mainRoot, state.conflictResolutionOriginalTaskSha, state.commitSha) &&
+      ancestor(mainRoot, state.conflictResolutionMainSha, state.commitSha)) {
+      commit = events.findIndex((event, index) => index > resolutionQa && event.eventName === "TASK_CONFLICT_RESOLVED" &&
+        event.fields.original_task_sha === state.conflictResolutionOriginalTaskSha &&
+        event.fields.resolved_task_sha === state.commitSha &&
+        event.fields.merged_main_sha === state.conflictResolutionMainSha && event.fields.qa_status === "PASS");
+    }
+  }
   const merge = events.findIndex((event, index) => index > commit && event.eventName === "MERGE_MAIN" && /^SUCCESS/.test(event.fields.status) && event.fields.merge_commit_sha === state.localMainMergeCommitSha);
   const push = events.findIndex((event, index) => index > merge && event.eventName === "PUSH_MAIN" && /^SUCCESS/.test(event.fields.status) && event.fields.qa_status === "PASS" && event.fields.commit_sha === state.mainPublishCommitSha);
   if (qa < 0 || commit < 0 || merge < 0 || push < 0) throw new Error("Recorded native publication history is incomplete; ancestry alone is insufficient.");

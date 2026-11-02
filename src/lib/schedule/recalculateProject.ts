@@ -28,6 +28,7 @@ import {
 } from "@/lib/schedule/segmentProfiles";
 import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
 import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
+import { calculateResourceCriticalPath } from "@/lib/schedule/resourceCriticalPath";
 
 export type RecalculateProjectParams = {
   tasksData: Task[];
@@ -254,7 +255,17 @@ export const recalculateProject = ({
     tasksForSchedule = current.map(toCanonicalTask);
   }
 
-  const scheduledTasks = calculateSchedule(tasksForSchedule, projectStartDate).map(toCanonicalTask);
+  const dependencySchedule = calculateSchedule(tasksForSchedule, projectStartDate).map(toCanonicalTask);
+  const allocation = calculatePlannedResourceAllocation({
+    activeResources, tasks: dependencySchedule, groups, assignmentsByResourceIdMap,
+    assignmentsByTaskIdMap, resourceByIdMap, getTaskWorkHours, getResourceCalendar,
+    isResourceAvailableOnDate, maxAllocationDays, skipParentTasks: true,
+  });
+  const scheduledTasks = calculateResourceCriticalPath({
+    tasks: dependencySchedule, projectStartDate, allocation,
+    getCapacity: (resourceId, date) => getResourceCalendar(resourceId, date).workingHoursPerDay,
+    isAvailable: isResourceAvailableOnDate, maxAllocationDays,
+  });
   const projectRollup = applyDeadlineBufferToRollup(
     buildProjectRollupFromTasks(scheduledTasks),
     normalizedPlanningPolicy

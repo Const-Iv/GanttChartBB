@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   allocateLocalPort,
   buildPlaywrightRunEnv,
@@ -19,6 +19,8 @@ import {
 } from "./qa-e2e-isolated.mjs";
 
 describe("qa-e2e-isolated helpers", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("parses known args and keeps passthrough args", () => {
     const parsed = parseArgs([
       "--mode",
@@ -42,6 +44,7 @@ describe("qa-e2e-isolated helpers", () => {
   });
 
   it("resolves smoke mode options with isolated DB", () => {
+    vi.stubEnv("QA_E2E_PERFORMANCE_SPEC", "");
     const options = resolveRunOptions({
       parsed: {
         mode: "smoke",

@@ -2880,6 +2880,9 @@ const readPeriodReplanError = async (
   response: Response,
   fallbackMessage: string,
 ): Promise<PeriodReplanClientError> => {
+  if (response.status === 413) {
+    return new PeriodReplanClientError(fallbackMessage, response.status, "PERIOD_REPLAN_REQUEST_TOO_LARGE");
+  }
   let payload: { error?: unknown; code?: unknown } | null = null;
   try {
     payload = await response.json() as { error?: unknown; code?: unknown };
@@ -2950,17 +2953,19 @@ export const applyPeriodReplan = async (
   input: ApplyPeriodReplanInput,
   projectId?: string
 ): Promise<PeriodReplanSummary> => {
+  const serializedBody = JSON.stringify(proofTransport.encodePlanningPayload({
+    ...input,
+    optimizationReceipt: input.optimizationReceipt ? compactPlanningReceipt(input.optimizationReceipt) : input.optimizationReceipt,
+    beforeSnapshot: serializeSnapshot(input.beforeSnapshot),
+    afterProjectState: serializeSnapshot(input.afterProjectState),
+  }));
+  const requestBody = await prepareCompressedJsonRequestBody(serializedBody);
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (requestBody.contentEncoding) headers.set("Content-Encoding", requestBody.contentEncoding);
   const response = await fetchWithSession(buildProjectUrl("/api/period-replans/apply", projectId), {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(proofTransport.encodePlanningPayload({
-      ...input,
-      optimizationReceipt: input.optimizationReceipt ? compactPlanningReceipt(input.optimizationReceipt) : input.optimizationReceipt,
-      beforeSnapshot: serializeSnapshot(input.beforeSnapshot),
-      afterProjectState: serializeSnapshot(input.afterProjectState),
-    })),
+    headers,
+    body: requestBody.body,
   });
   if (!response.ok) {
     throw await readPeriodReplanError(response, "Не удалось применить replan.");

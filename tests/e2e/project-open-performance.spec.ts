@@ -195,6 +195,7 @@ test("large project opens responsively with revision-safe sections and viewport 
           .click();
         const saveDialog = page.getByTestId("save-state-dialog");
         await expect(saveDialog).toBeVisible();
+        await expect(saveDialog.getByTestId("save-state-submit")).toBeVisible();
         const scriptsAfter = await page.evaluate(() =>
           performance.getEntriesByType("resource")
             .filter((entry) => (entry as PerformanceResourceTiming).initiatorType === "script")
