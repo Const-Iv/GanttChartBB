@@ -1,5 +1,34 @@
 # QA implementation log
 
+## 2026-11-02 — Finish attempt: blocked before task commit
+
+- Owner invoked worktree-finish; locked task 20261102-140949-fc3c, exact codex/20261102-140949-fc3c-dobavlenie-sotrudnika, HEAD 5928ec254ea436efd1ea7d44741b51514f80b50b. Native command: task:finish:core --task-id 20261102-140949-fc3c --preview-mode auto --triz-summary (actual shared daily-rate resolution).
+- Exit 32. Native task QA FAIL at tests; commitSha null, push pending, main merge/publication null, cleanup pending. Native classifier labels task_regression/overlaps_changed_scope because this failure is not registered in qa-baseline; state was not edited or overridden. The two release-bundle source/test paths remain unchanged from task HEAD and failed before the rate implementation.
+- Local main and origin/main read-back: 698dbc6958e7f0d6661c716e579787962945d626, main clean. Remote task branch absent. No commit, merge, push, deploy or cleanup performed.
+- Independent temporary-filesystem reproduction on current Node v24.12.0: fs.rmSync(directorySymlink,{force:true}) -> ERR_FS_EISDIR; fs.unlinkSync removes the link and preserves target sentinel. This masks injected rename failures at release-bundle.test.ts:465/502 and stops legacy rollback restoration.
+- Prepared, NOT APPLIED: finish-symlink-cleanup-proposal.diff replaces only two temporary-link cleanup calls with lstat(throwIfNoEntry:false)/isSymbolicLink/unlink. Source/candidate/diff digests sealed in finish-symlink-proposal-manifest.json. Candidate-only isolated checks PASS: ordinary switch rollback, legacy rollback, failure before symlink creation; target contents preserved. Production/source module unchanged.
+- New decision required only for expanding this rate task into shared deployment rollback logic. On approval, apply reviewed source-bound patch, run release tests/full QA and resume the already-authorized native finish; no second publication approval, no QA bypass, no cleanup/deploy permission inferred.
+
+## 2026-11-02 — Системная замена ставки сотрудника за день
+
+- Task: 20261102-140949-fc3c. Владелец прямо поручил единое правило замены ставки выбранного дня во всех путях записи, расчёт по новой ставке с этого дня и логику без макета. Первоначальное исправление добавления сотрудника и его browser guard сохранены без изменений.
+- Общая точка: backend resourceRateNormalization explicit ordered patch и отдельный строгий snapshot normalizer; TS facade используют редактор, история, CSV master-data rates и сценарии. API подготавливает фактические удаления/изменения до invariant/noop/revision/SQL/import rollback. Ставки других дат и сотрудников сохраняются; граница дня — календарь проекта UTC+3.
+- Старые разные суммы одного дня не выбираются по effectiveDate/порядку массива. Offline CLI repair-resource-rate-snapshot.mjs требует явный ID для неоднозначности, сохраняет точный source-backup.json, repaired.json и receipt.json с read-back SHA256, режимами 700/600 и отказом перезаписи. Ни CLI, ни задача не применяли данные к пользовательской/production БД.
+- Test-first и targeted: shared helper 5 PASS/9 FAIL до фикса, затем PASS; DB/API 38 PASS с обоими route mounts, stale revision/replay/noop и точным импортным rollback; caller regressions PASS; recovery 21 PASS; saved-state performance 3 PASS. Review выявил и закрыл stale ID/day map, ожидаемое исключение в reducer при -1 и padded resource identity. Три повторных независимых review — замечаний нет.
+- Browser: editor/day replacement, history collision move, backdate cancel/confirm, future date, отрицательный ввод без изменения данных/падения, API+UI reload; addResource desktop/390px. Exact final rate run 1 PASS/32.0s, http://127.0.0.1:64137, backend http://127.0.0.1:64147; console/page errors 0, QA-managed cleanup PASS. Screenshot: .agent-optimization/outputs/browser-oracles/nightly-1793623243562-10722-1/resource-rate-day-policy/daily-rate-history.png.
+- Closing QA BLOCKED: lint/typecheck PASS, 2552 tests PASS, 2 FAIL/10 skipped; только неизменённые scripts/release-bundle.test.ts:465/502, Path is a directory вместо injected failure. Это baseline_debt, подтверждённое до системной правки. Build/checkpoint preview не выполнялись; без skip, commit/publish/deploy.
+- Правило сохранено в product-charter.md, общая архитектурная точка — architecture-map.md. Codex applicability PASS; Eval не нужен для бизнес-логики ставок. Финальный статус in-review/closing; после устранения отдельного release blocker повторить task:qa:agent --preview-mode auto.
+
+## 2026-11-02 — Добавление сотрудника: видимый редактор и фокус
+
+- Task: 20261102-140949-fc3c; source approval: прямое «Да, исправить так без макета» для открытия существующей формы, прокрутки и фокуса при прежнем автосохранении.
+- Reproduce: до исправления browser guard падает в длинной команде (фокус в старом редакторе) и пустой (новый редактор отсутствует). После: существующий редактор раскрывается, имя выделено и видно, чужие панели закрыты. Схема/API/финансовые данные не меняются.
+- PASS: unit 5/5; isolated browser desktop/390px 2/2; рядом team-rate flow PASS; сохранение имени/фамилии/роли и связанных календаря/ставки/загрузки; API+UI reload; повторное добавление Enter; закрытие истории/календаря; console/page errors 0; QA-managed project cleanup PASS. Три независимых read-only review: замечаний нет.
+- Browser URL: http://127.0.0.1:60389; backend http://127.0.0.1:60399 (завершённый isolated run). Скриншоты: `.agent-optimization/outputs/browser-oracles/nightly-1793618963218-58675-1/team-add-resource/`.
+- BLOCKED: `task:qa:agent -- --preview-mode auto`: lint/typecheck PASS, 2524 tests PASS, 2 FAIL, 10 skipped; build/preview checkpoint не запускались. `task:test -- scripts/release-bundle.test.ts`: те же 2 FAIL/21 PASS в неизменённых baseline-файлах; ошибка macOS `Path is a directory` вместо injected rollback failure. Классификация baseline_debt, не исправлялась в UI-задаче; commit/publish запрещены до зелёного общего QA.
+- Данные MBA RUS не менялись: существующий конфликт ставок 1000/7 за 23.04.2026 требует отдельного выбора владельца. Автоматически удалять финансовую историю нельзя.
+- Codex applicability: AGENTS.md и .memory-bank остаются каноническими источниками, обязательных изменений только в .cursorrules нет. Полный статус и TRIZ-анализ: `_bmad-output/implementation-artifacts/spec-team-add-resource.md` (local scratch).
+
 ## 2026-11-02 — Финальная браузерная проверка критического пути
 - Task ID: 20261102-104122-7233. UI smoke PASS: 42 основных сценария + 1 saved-state performance + 2 project-open performance, 7 штатно пропущено. Runner exit=0; isolated DB и sidecars отсутствуют, generated tsconfig paths восстановлены.
 

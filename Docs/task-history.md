@@ -41885,6 +41885,36 @@
 - scope_relation: overlaps_changed_scope
 - baseline_entry_id: -
 
+### TRIZ_APPLIED — 2026-11-03 16:19:25
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Разделены явное назначение и снимок: единая операция сотрудник/день заменяет прежнюю ставку, сохраняя остальные даты, ревизии и точный import rollback. Неоднозначная старая история требует явного выбора с offline backup. Редактор и история проверены в браузере. Повторный QA blocker локализован в Node 24.12.0: неизменённые 23 release-bundle tests PASS под локальным Node 24.22.2; применено process-scoped восстановление runtime без изменения release кода.
+
+### QA_ATTEMPT #5 — 2026-11-03 16:20:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-03 16:20:56
+- qa_status: PASS
+- commit_sha: fcefd0988e78fc9aea0ad6f8fbd5dbe49ae5f4a4
+- commit_message: Ver. 6.99 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/architecture-map.md, .memory-bank/product-charter.md, backend/src/db.js, backend/src/lib/resourceRateNormalization.js, backend/tests/contracts/db-project-import-rollback.test.mjs, backend/tests/contracts/db-resource-rate-day-policy.test.mjs, backend/tests/contracts/resource-rate-normalization.test.mjs, backend/tests/contracts/state-restore-route.test.mjs, scripts/repair-resource-rate-snapshot.mjs, scripts/repair-resource-rate-snapshot.test.ts, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, src/lib/resourceRateNormalization.test.ts, src/lib/scenarios/catalogSync.rate.test.ts, src/lib/scenarios/catalogSync.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/team-add-resource.flow.ts, tests/e2e/team-rate-update.flow.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-03 16:20:58
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- merge_commit_sha: e5bd91e26b2120a40d8cf197153dc4e9b19afd6e
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-140949-fc3c -->
 
 ## Task 20261102-141257-2239 — дедлайн крит цепь
@@ -42039,6 +42069,15 @@
 - status: SUCCESS
 - source_branch: codex/20261102-150907-2dd6-tsvet
 - merge_commit_sha: a457f6931a4342c750307856e4cf7279573b95c0
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-11-02 17:16:34
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3ab57891e1cdc30f000715c93e01d7c8383bad00
+- autocommit_applied: true
+- autocommit_sha: 3ab57891e1cdc30f000715c93e01d7c8383bad00
 - reason: -
 - resume_command: -
 

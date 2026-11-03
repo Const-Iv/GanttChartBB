@@ -130,6 +130,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -138,6 +139,10 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-11-02 — Ставка сотрудника: явное назначение и загрузка снимка — разные операции. Все writers используют employee/project-day helper, последняя явная операция дня заменяет старую; effectiveDate не является временем назначения для выбора старого дубля. Проверка ввода до reducer dispatch предотвращает падение UI; effective backend patch нужен также для точного import rollback и stale-intent guard. Канонические источники: product-charter.md и architecture-map.md.
+
+- 2026-11-02 — Добавление сотрудника: операция создания в длинной таблице должна сразу показывать существующий редактор и один раз переводить фокус на имя. Browser guard проверяет внутренний scroll, desktop/390px, повторное добавление, сохранение и восстановление UI. Нативный переход к роли завершает отложенный ввод через blur.
 
 - 2026-10-15 — Operational appends must use the log's native section heading
   - Context: two new QA records used level-one headings and were parsed as edits to the last historical section; the native append-only guard correctly blocked publication.
@@ -1290,6 +1295,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1298,6 +1304,10 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-11-02 — Task 20261102-140949-fc3c дополнен системной записью ставок: общий employee/project-day helper, editor/history/CSV/scenario/API, effective patch для rollback/revision и strict snapshots; offline recovery backup/candidate/receipt 21 PASS, UI/API/day/reload PASS. Общий QA: lint/typecheck и 2552 tests PASS, 2 прежних release rollback failures; без commit/publish/deploy и изменения пользовательской БД. Бизнес-инвариант в product-charter.md, seam в architecture-map.md.
+
+- 2026-11-02 — Задача 20261102-140949-fc3c: исправлены раскрытие/прокрутка/фокус нового сотрудника, browser guards PASS. Общий QA BLOCKED: два неизменённых rollback-теста release-bundle на macOS (Path is a directory), подтверждено отдельным запуском; коммита/публикации нет. MBA RUS отдельно блокирует сохранение из-за двух ставок за один день; финансовые записи не изменялись.
 
 - 2026-10-21
   - Task: Restore daily rate replacement in the team editor.

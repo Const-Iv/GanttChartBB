@@ -2,6 +2,59 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-03 16:19:25 — TRIZ_APPLIED
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены явное назначение и снимок: единая операция сотрудник/день заменяет прежнюю ставку, сохраняя остальные даты, ревизии и точный import rollback. Неоднозначная старая история требует явного выбора с offline backup. Редактор и история проверены в браузере. Повторный QA blocker локализован в Node 24.12.0: неизменённые 23 release-bundle tests PASS под локальным Node 24.22.2; применено process-scoped восстановление runtime без изменения release кода.
+- Details: {"applied_at":"2026-11-03 16:19:25"}
+
+## 2026-11-02 17:08:16 — TRIZ_APPLIED
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены разделение явного назначения и снимка и единая операция сотрудник/день. Новая ставка заменяет целевой день; остальные даты, проверка ревизий и импортный rollback сохраняются. Старые неоднозначные суммы требуют явного выбора и offline backup. Редактор, история, импорт, API и browser guards проверены.
+- Details: {"applied_at":"2026-11-02 17:08:16"}
+
+## 2026-11-02 17:09:27 — TRIZ_TRIGGER
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: applied
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #4
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["добавление","сотрудника","architecturemap","productcharter","trizusagelog","resourceratenormalization","contracts","dbprojectimportrollbacktest","dbresourceratedaypolicytest","resourceratenormalizationtest","staterestoreroutetest","pagebudgetuitest","import","paymentimportplannertest","paymentimportplanner","resourceratedaypolicytest","resourceratedaypolicy","scenarios","catalogsync","prsmokespec","teamrateupdateflow","repairresourceratesnapshot","repairresourceratesnapshottest","catalogsyncratetest","teamaddresourceflow"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудника"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-11-02 — TRIZ-анализ системной записи ставок, task 20261102-140949-fc3c
+
+- Historical recurrence подтверждён plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md и plans/2026-10-21-1500-team-rate-update.md: прежнее исправление сняло запрет только с редактора, оставив историю и API с другой семантикой.
+- STAR: дубли одного дня блокировали проект; требуется единое назначение/расчёт; внедрён общий helper и effective patch до записи/rollback; editor/history/import/API/day-boundary/reload guards PASS.
+- Противоречие: запрещать неоднозначные снимки и одновременно разрешать замену явным назначением. ИКР: старые нецелевые даты сохраняются, явная новая ставка сама делает целевой день уникальным.
+- Рассмотрены разделение по условию (операция/снимок), посредник (новый диалог), использование существующего ресурса (единый backend/TS helper). Выбраны разделение и общая точка; UI не расширялся.
+- Profile: монолиты page.tsx/db.js не рефакторились; Map helper и CSV batch O(n+k), без N+1; perf guard PASS. Recovery offline, с точной копией и без изменения БД. Три независимых review и регрессионные защиты закрывают найденные края.
+- Анализ завершён; lifecycle TRIZ_APPLIED остаётся для канонического finish --triz-summary после зелёного QA. Сейчас общий QA блокируется двумя независимыми release rollback tests; commit/publish не выполнялись.
+
+## 2026-11-02 — Разбор добавления сотрудника, task 20261102-140949-fc3c
+
+- Trigger: cross_module_conflict, historical_recurrence; общий page.tsx классифицируется как core/ui, совпадения по общим словам не доказывают повтор этого дефекта.
+- STAR: сотрудник создавался вне видимой области без редактора; требуются немедленные правки при прежнем автосохранении; раскрыт существующий редактор и дан одноразовый фокус; desktop/390px и API/UI reload PASS.
+- Противоречие/ИКР: сделать создание заметным без дополнительной формы и нового жизненного цикла сохранения. Уже имеющийся редактор должен появляться сам.
+- Concepts: посредник (новый диалог), использование имеющегося ресурса (редактор строки), разделение во времени (одноразовый фокус). Выбраны два последних: pending ref очищается до focus; дальнейший ввод не перехватывается.
+- Result: app diff 18 строк, dependencies 0, browser PASS. Общий QA BLOCKED на двух baseline rollback-тестах вне утверждённого scope. Анализ завершён; lifecycle TRIZ_APPLIED оставлен для канонического finish --triz-summary после устранения блокера.
+
+## 2026-11-02 14:32:13 — TRIZ_TRIGGER
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["добавление","сотрудника","prsmokespec","teamaddresourceflow"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудника"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"добавление"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"добавление"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"добавление"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"добавление"}]}}
+
 ## 2026-11-02 15:15:52 — TRIZ_TRIGGER
 - Task ID: 20261102-150907-2dd6
 - Branch: codex/20261102-150907-2dd6-tsvet
