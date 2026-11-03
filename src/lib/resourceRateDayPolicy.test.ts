@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { findResourceRateDayConflict } from "@/lib/resourceRateDayPolicy";
+import { findResourceRateDayConflict, getResourceRateAssignmentError, upsertResourceRateForDay, upsertResourceRatesForDays } from "@/lib/resourceRateDayPolicy";
+import { findEffectiveEntry } from "@/lib/dateUtils";
 import type { ResourceRateEntry } from "@/lib/types";
 
 const entries: ResourceRateEntry[] = [{
@@ -32,5 +33,55 @@ describe("findResourceRateDayConflict", () => {
       resourceId: "resource-2",
       effectiveDate: new Date("2026-08-18T17:00:00.000Z"),
     })).toBeNull();
+  });
+});
+
+describe("daily rate assignments", () => {
+  const future: ResourceRateEntry = { ...entries[0], id: "future", effectiveDate: new Date("2026-08-20T12:00:00Z"), hourlyRate: 20 };
+
+  it("returns the existing validation message before dispatching invalid input", () => {
+    expect(getResourceRateAssignmentError({ ...entries[0], hourlyRate: -1 })).toMatch(/ставк/);
+    expect(getResourceRateAssignmentError({ ...entries[0], effectiveDate: new Date("invalid") })).toMatch(/ставк/);
+    expect(getResourceRateAssignmentError({ ...entries[0], hourlyRate: 0 })).toBeNull();
+  });
+
+  it("replaces every row of the assigned project day, preserving the existing id and other dates", () => {
+    const input = [...entries, { ...entries[0], id: "duplicate", hourlyRate: 7 }, future];
+    const result = upsertResourceRateForDay({ entries: input, entry: { ...entries[0], id: "new", hourlyRate: 15 } });
+    expect(result).toHaveLength(2);
+    expect(result.find(entry => entry.id === "rate-1")?.hourlyRate).toBe(15);
+    expect(result.find(entry => entry.id === "future")).toBe(future);
+    expect(input).toHaveLength(3);
+    expect(input[0].hourlyRate).toBe(1000);
+  });
+
+  it("moves a history entry onto an occupied day and keeps the edited id", () => {
+    const result = upsertResourceRateForDay({ entries: [...entries, future], sourceEntryId: "future",
+      entry: { ...future, effectiveDate: entries[0].effectiveDate, hourlyRate: 30 } });
+    expect(result).toEqual([{ ...future, effectiveDate: entries[0].effectiveDate, hourlyRate: 30 }]);
+  });
+
+  it("keeps both days when a batch moves an id then fills its original day", () => {
+    const result = upsertResourceRatesForDays(entries, [
+      { ...entries[0], effectiveDate: new Date("2026-08-19T12:00:00Z"), hourlyRate: 12 },
+      { ...entries[0], id: "replacement", hourlyRate: 14 },
+    ]);
+    expect(result).toHaveLength(2);
+    expect(result.find(entry => entry.id === "rate-1")?.hourlyRate).toBe(12);
+    expect(result.find(entry => entry.id === "replacement")?.hourlyRate).toBe(14);
+  });
+
+  it("uses project days for ordered assignments across the UTC midnight boundary", () => {
+    const result = upsertResourceRatesForDays([...entries, future], [
+      { ...entries[0], id: "new-day", effectiveDate: new Date("2026-08-18T21:00:00Z"), hourlyRate: 12 },
+      { ...entries[0], id: "same-project-day", effectiveDate: new Date("2026-08-19T18:00:00Z"), hourlyRate: 14 },
+    ]);
+    expect(result).toHaveLength(3);
+    expect(result.find(entry => entry.id === "new-day")).toMatchObject({ hourlyRate: 14, effectiveDate: new Date("2026-08-19T12:00:00Z") });
+    const rateOn = (date: string) => findEffectiveEntry(result, new Date(date), entry => entry.effectiveDate)?.hourlyRate;
+    expect(rateOn("2026-08-18T20:59:59Z")).toBe(1000);
+    expect(rateOn("2026-08-18T21:00:00Z")).toBe(14);
+    expect(rateOn("2026-08-19T20:59:59Z")).toBe(14);
+    expect(rateOn("2026-08-19T21:00:00Z")).toBe(20);
   });
 });

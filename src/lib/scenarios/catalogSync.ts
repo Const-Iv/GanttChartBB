@@ -11,6 +11,7 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 import { findEffectiveEntry, isSameLocalDay, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { upsertResourceRateForDay } from "@/lib/resourceRateDayPolicy";
 
 /**
  * Генерация уникального ID для новых записей
@@ -51,30 +52,8 @@ export const updateResourceRate = ({
 }: UpdateResourceRateParams): UpdateResourceRateResult => {
   const normalizedDate = normalizeDate(effectiveDate);
   
-  // Находим существующую запись на эту дату
-  const existingIndex = resourceRates.findIndex(
-    (entry) =>
-      entry.resourceId === resourceId &&
-      isSameLocalDay(new Date(entry.effectiveDate), normalizedDate)
-  );
-
-  let newResourceRates: ResourceRateEntry[];
-
-  if (existingIndex >= 0) {
-    // Обновляем существующую запись
-    newResourceRates = resourceRates.map((entry, index) =>
-      index === existingIndex ? { ...entry, hourlyRate: newRate } : entry
-    );
-  } else {
-    // Создаем новую запись
-    const newEntry: ResourceRateEntry = {
-      id: generateId(),
-      resourceId,
-      effectiveDate: normalizedDate,
-      hourlyRate: newRate,
-    };
-    newResourceRates = [...resourceRates, newEntry];
-  }
+  const newResourceRates = upsertResourceRateForDay({ entries: resourceRates,
+    entry: { id: generateId(), resourceId, effectiveDate: normalizedDate, hourlyRate: newRate } });
 
   // Обновляем базовую ставку в Resource, если новая дата - самая ранняя
   const resourceEntries = newResourceRates

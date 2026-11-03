@@ -22,14 +22,17 @@ const parseOriginalTimestamp = (value) => {
   return date.getTime();
 };
 
-const getCalendarDayKey = (value) => {
+/** @param {Date | string} value */
+const getResourceRateDayKey = (value) => {
+  if (!(value instanceof Date) && (typeof value !== "string" || !value.trim())) return "";
   if (typeof value === "string" && isProjectDateKey(value)) return value;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
   const timestamp = parseOriginalTimestamp(value);
   return Number.isFinite(timestamp) ? formatProjectDateKey(new Date(timestamp)) : "";
 };
 
 const hasDifferentRates = (items) =>
-  new Set(items.map(({ entry }) => String(entry.hourlyRate))).size > 1;
+  new Set(items.map(({ entry }) => Number(entry.hourlyRate))).size > 1;
 
 const describeResource = (resourceId, getResourceName) => {
   const name = typeof getResourceName === "function" ? String(getResourceName(resourceId) || "").trim() : "";
@@ -38,7 +41,7 @@ const describeResource = (resourceId, getResourceName) => {
 
 const parseRateEntry = (entry, sourceIndex, getResourceName) => {
   const resourceId = typeof entry?.resourceId === "string" ? entry.resourceId.trim() : "";
-  const dateKey = getCalendarDayKey(entry?.effectiveDate);
+  const dateKey = getResourceRateDayKey(entry?.effectiveDate);
   const timestamp = parseOriginalTimestamp(entry?.effectiveDate);
   const hourlyRate = Number(entry?.hourlyRate);
   if (!resourceId || !dateKey || !Number.isFinite(timestamp) || !Number.isFinite(hourlyRate) || hourlyRate < 0) {
@@ -48,6 +51,77 @@ const parseRateEntry = (entry, sourceIndex, getResourceName) => {
     );
   }
   return { entry, sourceIndex, resourceId, dateKey, timestamp };
+};
+
+const assertRateOperationId = (id) => {
+  if (typeof id !== "string" || !id.trim()) {
+    throw new ResourceRateNormalizationError(
+      "Не удалось прочитать идентификатор ставки. Проверьте запись и повторите сохранение.",
+      "RESOURCE_RATE_INVALID",
+    );
+  }
+};
+
+/**
+ * @template {{ id: string, resourceId: string, effectiveDate: Date | string, hourlyRate: number | string }} T
+ * @param {readonly T[]} entries
+ * @param {{ delete?: readonly string[], upsert?: readonly T[] }} [patch]
+ * @returns {T[]}
+ */
+const applyResourceRatePatchByCalendarDay = (entries, patch = {}) => {
+  const deleteIds = Array.isArray(patch.delete) ? patch.delete : [];
+  deleteIds.forEach(assertRateOperationId);
+  const upserts = (Array.isArray(patch.upsert) ? patch.upsert : []).map((entry, sourceIndex) => {
+    assertRateOperationId(entry?.id);
+    const parsed = parseRateEntry(entry, sourceIndex);
+    if (entry.resourceId !== parsed.resourceId) {
+      throw new ResourceRateNormalizationError("Не удалось прочитать сотрудника ставки. Проверьте запись и повторите сохранение.", "RESOURCE_RATE_INVALID");
+    }
+    return entry;
+  });
+
+  /** @type {Map<number, T>} */
+  const rows = new Map();
+  /** @type {Map<string, Set<number>>} */
+  const rowsById = new Map();
+  /** @type {Map<string, Set<number>>} */
+  const rowsByDay = new Map();
+  let nextRow = 0;
+  const dayKey = (entry) => `${entry.resourceId.trim()}|${getResourceRateDayKey(entry.effectiveDate)}`;
+  const insert = (entry) => {
+    const row = nextRow++;
+    rows.set(row, entry);
+    const matchingIds = rowsById.get(entry.id) ?? new Set();
+    matchingIds.add(row);
+    rowsById.set(entry.id, matchingIds);
+    const key = dayKey(entry);
+    const matchingDay = rowsByDay.get(key) ?? new Set();
+    matchingDay.add(row);
+    rowsByDay.set(key, matchingDay);
+  };
+  const removeRow = (row) => {
+    const previous = rows.get(row);
+    if (!previous) return;
+    rows.delete(row);
+    const matchingIds = rowsById.get(previous.id);
+    matchingIds.delete(row);
+    if (!matchingIds.size) rowsById.delete(previous.id);
+    const key = dayKey(previous);
+    const matchingDay = rowsByDay.get(key);
+    matchingDay.delete(row);
+    if (!matchingDay.size) rowsByDay.delete(key);
+  };
+  const removeId = (id) => {
+    for (const row of rowsById.get(id) ?? []) removeRow(row);
+  };
+  entries.forEach(insert);
+  deleteIds.forEach(removeId);
+  upserts.forEach(entry => {
+    removeId(entry.id);
+    for (const row of rowsByDay.get(dayKey(entry)) ?? []) removeRow(row);
+    insert(entry);
+  });
+  return Array.from(rows.values());
 };
 
 const assertResourceRatesUniqueByCalendarDay = (entries, options = {}) => {
@@ -84,8 +158,8 @@ const normalizeResourceRatesByCalendarDay = (entries, options = {}) => {
   groups.forEach(items => {
     const latestTimestamp = Math.max(...items.map(item => item.timestamp));
     const latest = items.filter(item => item.timestamp === latestTimestamp);
-    if (latest.length > 1 && hasDifferentRates(latest)) {
-      const example = latest[0];
+    if (hasDifferentRates(items)) {
+      const example = items[0];
       throw new ResourceRateNormalizationError(
         `Нельзя однозначно выбрать ставку сотрудника ${describeResource(example.resourceId, options.getResourceName)} за ${example.dateKey}. Оставьте одну запись этого дня и повторите загрузку.`,
         "RESOURCE_RATE_TIMESTAMP_AMBIGUOUS",
@@ -122,6 +196,8 @@ const normalizeResourceRatesByCalendarDay = (entries, options = {}) => {
 
 module.exports = {
   ResourceRateNormalizationError,
+  applyResourceRatePatchByCalendarDay,
   assertResourceRatesUniqueByCalendarDay,
+  getResourceRateDayKey,
   normalizeResourceRatesByCalendarDay,
 };

@@ -100,6 +100,43 @@ after(() => {
 });
 
 describe("state restore route", () => {
+  it("replaces a project-day rate through both API aliases and preserves neighboring dates", async () => {
+    for (const prefix of ["api", "gant/api"]) {
+      const projectId = `qa-rate-assignment-${prefix.replaceAll("/", "-")}`;
+      createProject(projectId, { name: projectId, startDate: new Date("2026-08-18T12:00:00Z") });
+      const state = createProjectState(projectId);
+      state.resourceRates = [
+        { id: "previous", resourceId: "resource-1", effectiveDate: "2026-08-18T07:00:00Z", hourlyRate: 10 },
+        { id: "existing", resourceId: "resource-1", effectiveDate: "2026-08-18T21:30:00Z", hourlyRate: 20 },
+        { id: "future", resourceId: "resource-1", effectiveDate: "2026-08-19T21:00:00Z", hourlyRate: 40 },
+      ];
+      const url = `${baseUrl}/${prefix}/state?projectId=${projectId}`;
+      const seed = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state }) });
+      assert.equal(seed.status, 200);
+      const metadata = await seed.json();
+      const patch = { project: { name: projectId, startDate: state.projectStartDate },
+        write: { changeId: "replace-rate-day", baseProjectRevision: metadata.projectRevision },
+        changes: { resourceRates: { upsert: [{ id: "replacement", resourceId: "resource-1",
+          effectiveDate: "2026-08-19T18:00:00Z", hourlyRate: 30 }] } } };
+      const apply = () => fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      const result = await apply();
+      assert.equal(result.status, 200);
+      assert.equal((await result.json()).applied, true);
+      assert.equal((await (await apply()).json()).replayed, true);
+      const saved = (await (await fetch(url)).json()).state;
+      assert.equal(saved.resourceRates.length, 3);
+      assert.equal(saved.resourceRates.some(entry => entry.id === "existing"), false);
+      assert.equal(saved.resourceRates.find(entry => entry.id === "replacement").hourlyRate, 30);
+      for (const id of ["previous", "future"]) {
+        assert.deepEqual(saved.resourceRates.find(entry => entry.id === id), state.resourceRates.find(entry => entry.id === id));
+      }
+      const stale = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...patch, write: { ...patch.write, changeId: "stale-rate-day" } }) });
+      assert.equal(stale.status, 409);
+      assert.deepEqual(loadProjectState(projectId).resourceRates, saved.resourceRates);
+    }
+  });
+
   it("keeps the target project name and returns a compact success payload", async () => {
     const response = await fetch(`${baseUrl}/api/state/restore-workspace?projectId=qa-route-restore`, {
       method: "POST",
@@ -140,14 +177,14 @@ describe("state restore route", () => {
     });
   });
 
-  it("normalizes legacy duplicate rates and returns the saved employee/day/rate", async () => {
+  it("normalizes identical legacy duplicate rates and returns the saved employee/day/rate", async () => {
     const state = createProjectState("Legacy rates");
     state.resourceRates = [
       {
         id: "rate-early",
         resourceId: "resource-1",
         effectiveDate: "2026-04-24T07:00:00.000Z",
-        hourlyRate: 1000,
+        hourlyRate: 1250,
       },
       {
         id: "rate-latest",
@@ -200,7 +237,7 @@ describe("state restore route", () => {
     const invalidState = createProjectState("Invalid rates");
     invalidState.resourceRates = [
       { id: "a", resourceId: "resource-1", effectiveDate: "2026-04-24T17:00:00.000Z", hourlyRate: 1000 },
-      { id: "b", resourceId: "resource-1", effectiveDate: "2026-04-24T17:00:00.000Z", hourlyRate: 1250 },
+      { id: "b", resourceId: "resource-1", effectiveDate: "2026-04-24T18:00:00.000Z", hourlyRate: 1250 },
     ];
 
     const responses = [];

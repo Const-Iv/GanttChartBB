@@ -7,6 +7,8 @@ import type {
   Role,
 } from "@/lib/types";
 import { SIMILAR_MATCH_SCORE, rankPersonIdentityMatches } from "@/lib/nameMatch";
+import { findEffectiveEntry } from "@/lib/dateUtils";
+import { upsertResourceRatesForDays } from "@/lib/resourceRateDayPolicy";
 import {
   hasBlockingColumnIssues,
   normalizeImportHeaderCell,
@@ -426,11 +428,8 @@ const getEffectiveRateForDate = (
   resources: Resource[],
   resourceRates: ResourceRateEntry[],
 ) => {
-  const targetTime = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const rateEntry = resourceRates
-    .filter((entry) => entry.resourceId === resourceId)
-    .filter((entry) => new Date(entry.effectiveDate).getTime() <= targetTime)
-    .sort((left, right) => new Date(right.effectiveDate).getTime() - new Date(left.effectiveDate).getTime())[0];
+  const rateEntry = findEffectiveEntry(resourceRates.filter(entry => entry.resourceId === resourceId), date,
+    entry => new Date(entry.effectiveDate));
   if (rateEntry) return rateEntry.hourlyRate;
   return resources.find((resource) => resource.id === resourceId)?.hourlyRate ?? 0;
 };
@@ -1043,7 +1042,7 @@ export const buildPaymentImportResult = ({
   });
 
   const resourcesNext = [...resources];
-  const resourceRatesNext = [...resourceRates];
+  const rateAssignments: ResourceRateEntry[] = [];
   const resourceLoadsNext = [...resourceLoads];
   const resourceCalendarsNext = [...resourceCalendars];
   const resourceIdByPersonId = new Map<string, string>();
@@ -1106,21 +1105,12 @@ export const buildPaymentImportResult = ({
   });
 
   const upsertRate = (resourceId: string, effectiveDate: Date, hourlyRate: number) => {
-    const effectiveKey = dateKey(effectiveDate);
-    const existingIndex = resourceRatesNext.findIndex(
-      (entry) => entry.resourceId === resourceId && dateKey(new Date(entry.effectiveDate)) === effectiveKey,
-    );
-    const nextEntry: ResourceRateEntry = {
-      id: existingIndex >= 0 ? resourceRatesNext[existingIndex].id : `rate-payment-${createdAt}-${resourceRatesNext.length}`,
+    rateAssignments.push({
+      id: `rate-payment-${createdAt}-${resourceRates.length + rateAssignments.length}`,
       resourceId,
       effectiveDate: new Date(effectiveDate),
       hourlyRate,
-    };
-    if (existingIndex >= 0) {
-      resourceRatesNext[existingIndex] = nextEntry;
-    } else {
-      resourceRatesNext.push(nextEntry);
-    }
+    });
   };
 
   preview.entries.forEach((entry) => {
@@ -1154,6 +1144,7 @@ export const buildPaymentImportResult = ({
   const resourcePaymentsNext = Array.from(nextById.values()).sort(
     (left, right) => left.date.getTime() - right.date.getTime() || left.id.localeCompare(right.id),
   );
+  const resourceRatesNext = upsertResourceRatesForDays(resourceRates, rateAssignments);
 
   return {
     resourcePaymentsNext,

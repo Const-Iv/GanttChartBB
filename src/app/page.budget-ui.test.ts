@@ -385,7 +385,7 @@ describe("Budget tab UI contracts", () => {
     expect(conditionalIndex).toBeLessThan(modalIndex);
   });
 
-  it("uses daily replacement for rate drafts while guarding history date collisions", () => {
+  it("uses the shared daily replacement for drafts and history while keeping backdate confirmation", () => {
     const source = pageSource();
     const applyStart = source.indexOf("const applyRateDraft = (resourceId: string) => {");
     const applyEnd = source.indexOf("const applyLoadDraft", applyStart);
@@ -400,8 +400,12 @@ describe("Budget tab UI contracts", () => {
 
     const historyStart = source.indexOf("const updateResourceRateEntry =");
     const historyEnd = source.indexOf("const updateResourceLoadEntry", historyStart);
-    expect(source.slice(historyStart, historyEnd)).toContain("findResourceRateDayConflict({");
-    expect(source.slice(historyStart, historyEnd)).toContain("excludeEntryId: entryId");
+    expect(source.slice(historyStart, historyEnd)).toContain("upsertResourceRateForDay({");
+    expect(source.slice(historyStart, historyEnd)).toContain("sourceEntryId: entryId");
+    const updateRequest = source.slice(source.indexOf("const requestCrewEntryUpdate ="), source.indexOf("const requestCrewEntryDelete ="));
+    expect(updateRequest).not.toContain("findResourceRateDayConflict");
+    expect(updateRequest).toContain("if (isBackdated)");
+    expect(updateRequest).toContain('setCrewHistoryConfirm({ kind, mode: "update"');
   });
 
   it("keeps Time Doctor decisions in source-row order while preserving match statuses", () => {

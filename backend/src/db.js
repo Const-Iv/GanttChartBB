@@ -16,6 +16,7 @@ const { assertPeriodPlanCertificate, snapshotHash: periodCertificateSnapshotHash
 const { assertPeriodCandidateEvidence } = require("./lib/periodCandidateEvidence");
 const {
   assertResourceRatesUniqueByCalendarDay,
+  applyResourceRatePatchByCalendarDay,
   normalizeResourceRatesByCalendarDay,
 } = require("./lib/resourceRateNormalization");
 const {
@@ -513,8 +514,8 @@ const applyEntityPatchToList = (currentItems, patch, getKey) => {
   return Array.from(map.values());
 };
 
-const assertProjectResourceRatePatchInvariant = (projectId, patch) => {
-  if (!hasEntityPatchOperations(patch)) return;
+const prepareProjectResourceRatePatch = (projectId, patch) => {
+  if (!hasEntityPatchOperations(patch)) return patch;
   const currentRates = db.prepare(`
     SELECT id, resource_id, effective_date, hourly_rate
     FROM resource_rates
@@ -525,7 +526,7 @@ const assertProjectResourceRatePatchInvariant = (projectId, patch) => {
     effectiveDate: row.effective_date,
     hourlyRate: row.hourly_rate,
   }));
-  const prospectiveRates = applyEntityPatchToList(currentRates, patch, entry => entry.id);
+  const prospectiveRates = applyResourceRatePatchByCalendarDay(currentRates, patch);
   const resources = db.prepare(`
     SELECT id, first_name, last_name, nickname
     FROM resources
@@ -539,6 +540,22 @@ const assertProjectResourceRatePatchInvariant = (projectId, patch) => {
   assertResourceRatesUniqueByCalendarDay(prospectiveRates, {
     getResourceName: buildResourceNameResolver(resources),
   });
+  const remainingIds = new Set(prospectiveRates.map(entry => entry.id));
+  const incomingIds = new Set((Array.isArray(patch.upsert) ? patch.upsert : []).map(entry => entry.id));
+  const currentById = new Map(currentRates.map(entry => [entry.id, entry]));
+  return {
+    delete: [...new Set([
+      ...(Array.isArray(patch.delete) ? patch.delete : []),
+      ...currentRates.filter(entry => !remainingIds.has(entry.id)).map(entry => entry.id),
+    ])].filter(id => !remainingIds.has(id)),
+    upsert: prospectiveRates.filter(entry => {
+      if (!incomingIds.has(entry.id)) return false;
+      const current = currentById.get(entry.id);
+      return !current || current.resourceId !== entry.resourceId
+        || normalizeDateString(current.effectiveDate) !== normalizeDateString(entry.effectiveDate)
+        || Number(current.hourlyRate) !== Number(entry.hourlyRate);
+    }),
+  };
 };
 
 const parseUnitLabelFallback = (value) => {
@@ -5362,7 +5379,13 @@ const applyProjectChanges = (payload, projectId, principal) => {
   }
   assertAssignmentActualProvenanceUnique(changes.assignments?.upsert);
   assertAssignmentActualFactContract(resolvedProjectId, changes.assignments || {});
-  assertProjectResourceRatePatchInvariant(resolvedProjectId, changes.resourceRates);
+  if (hasEntityPatchOperations(changes.resourceRates)) {
+    const resourceRatesPatch = prepareProjectResourceRatePatch(resolvedProjectId, changes.resourceRates);
+    changes = { ...changes, resourceRates: resourceRatesPatch };
+    if (pendingImportApply) {
+      pendingImportApply.changes = { ...pendingImportApply.changes, resourceRates: resourceRatesPatch };
+    }
+  }
   const reportingTimezone = normalizeProjectReportingTimezone(
     project.reportingTimezone ?? existingProjectRow?.reporting_timezone
   );
@@ -5507,7 +5530,8 @@ const applyProjectChanges = (payload, projectId, principal) => {
     currentPlanningPolicyJson !== planningPolicyJson;
   const hasBusinessChanges =
     entityChangeClassification.hasBusinessEntityChanges || hasBusinessMetaChanges;
-  const hasBusinessIntent = write?.businessTouched === true;
+  const hasBusinessIntent = write?.businessTouched === true
+    || hasEntityPatchOperations(requestedChanges.resourceRates);
   const currentViewRevision = Number(
     existingUserViewRow?.view_revision ?? existingProjectRow?.view_revision ?? 0
   );
