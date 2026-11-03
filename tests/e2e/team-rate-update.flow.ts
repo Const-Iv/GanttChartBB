@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 
 import { formatProjectDateKey } from "../../src/lib/schedule/projectTimeZone";
 import { openQaWorkspaceRoute, withQaWorkspaceViaApi } from "./helpers";
@@ -60,6 +62,10 @@ test("PR smoke: team rate update replaces a daily rate and persists history", as
       await editor.getByRole("button", { name: "Обновить", exact: true }).click();
     };
 
+    await submit(-1, today);
+    await expect(editor.getByRole("alert")).toBeVisible();
+    await expect(page.getByTestId("project-app-ready")).toBeVisible();
+    expect(await readRates()).toEqual([{ date: yesterday, rate: 7 }, { date: today, rate: 0 }]);
     await submit(12, today);
     await expect(editor.getByRole("alert")).toHaveCount(0);
     await expect.poll(readRates).toEqual([{ date: yesterday, rate: 7 }, { date: today, rate: 12 }]);
@@ -71,6 +77,16 @@ test("PR smoke: team rate update replaces a daily rate and persists history", as
     await history.fill("16");
     await history.press("Tab");
     await expect.poll(readRates).toEqual([{ date: yesterday, rate: 7 }, { date: today, rate: 16 }]);
+    await history.fill("-1");
+    await history.press("Tab");
+    const historyError = page.getByRole("alert").filter({ hasText: "ставк" });
+    await expect(historyError).toBeVisible();
+    await expect(page.getByTestId("project-app-ready")).toBeVisible();
+    expect(await readRates()).toEqual([{ date: yesterday, rate: 7 }, { date: today, rate: 16 }]);
+    await history.fill("");
+    await history.fill("16");
+    await history.press("Tab");
+    await expect(historyError).toHaveCount(0);
     await actions.getByRole("button", { name: "Изменить", exact: true }).click();
 
     await submit(20, tomorrow);
@@ -104,6 +120,45 @@ test("PR smoke: team rate update replaces a daily rate and persists history", as
     for (const [index, value] of ["9", "16", "20"].entries()) {
       await expect(restoredRates.nth(index)).toHaveValue(value);
     }
+
+    const moveFutureToYesterday = async () => {
+      await page.locator("[data-planning-rate]").last().getByRole("button", { name: "Дата изменения ставки", exact: true }).click();
+      if (yesterday.slice(0, 7) !== tomorrow.slice(0, 7)) {
+        await page.getByRole("button", { name: "Предыдущий месяц", exact: true }).click();
+      }
+      await page.locator(`[data-calendar-day-key="${yesterday}"]`).click();
+    };
+    await moveFutureToYesterday();
+    const changeConfirmation = page.getByRole("heading", { name: "Подтверждение изменения", exact: true }).locator("..");
+    await expect(changeConfirmation).toBeVisible();
+    await changeConfirmation.getByRole("button", { name: "Отмена", exact: true }).click();
+    expect(await readRates()).toEqual(expected);
+    await moveFutureToYesterday();
+    await changeConfirmation.getByRole("button", { name: "Подтвердить", exact: true }).click();
+    await expect(changeConfirmation).toBeHidden();
+    await expect(page.locator("[data-calendar-day-key]")).toHaveCount(0);
+    const moved = [{ date: yesterday, rate: 20 }, { date: today, rate: 16 }];
+    await expect.poll(readRates).toEqual(moved);
+    await expect(restoredRates).toHaveCount(2);
+    await expect(restoredRates.first()).toHaveValue("20");
+    await expect(restoredRates.last()).toHaveValue("16");
+    await actions.getByRole("button", { name: "Изменить", exact: true }).click();
+    await submit(35, tomorrow);
+    const finalRates = [...moved, { date: tomorrow, rate: 35 }];
+    await expect.poll(readRates).toEqual(finalRates);
+    await actions.getByRole("button", { name: "История ставок", exact: true }).click();
+    const artifactDir = path.join(".agent-optimization/outputs/browser-oracles", process.env.QA_E2E_DIST_KEY ?? "local", "resource-rate-day-policy");
+    mkdirSync(artifactDir, { recursive: true });
+    await page.screenshot({ path: path.join(artifactDir, "daily-rate-history.png"), fullPage: true });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 60_000 });
+    await expect.poll(readRates).toEqual(finalRates);
+    await page.getByTestId("project-tab-dict").click();
+    await page.getByRole("button", { name: "Команда", exact: true }).click();
+    await page.getByTestId("team-overview-row").filter({ hasText: "Ставка" }).getByRole("button", { name: "Ещё", exact: true }).click();
+    await actions.getByRole("button", { name: "История ставок", exact: true }).click();
+    await expect(restoredRates).toHaveCount(3);
+    for (const [index, value] of ["20", "16", "35"].entries()) await expect(restoredRates.nth(index)).toHaveValue(value);
   });
 
   expect(runtimeErrors).toEqual([]);

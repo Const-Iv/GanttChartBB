@@ -606,7 +606,7 @@ import {
 } from "@/lib/import/timeDoctorImportPlanner";
 import { buildTimeDoctorProgressForecast } from "@/lib/import/timeDoctorProgressForecast";
 import { mergePersonIdentityAliases, resolveUniquePersonIdentity } from "@/lib/nameMatch";
-import { findResourceRateDayConflict } from "@/lib/resourceRateDayPolicy";
+import { getResourceRateAssignmentError, upsertResourceRateForDay, upsertResourceRatesForDays } from "@/lib/resourceRateDayPolicy";
 import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
@@ -2618,6 +2618,19 @@ function ProjectApp() {
   const [teamIntervalPresetNotice, setTeamIntervalPresetNotice] = useState<string | null>(null);
   const teamDatePickerRef = useRef<HTMLDivElement>(null);
   const teamDateTriggerRefs = useRef(new Map<"start" | "end", HTMLButtonElement | null>());
+  const addedResourceFocusIdRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const resourceId = addedResourceFocusIdRef.current;
+    if (activeTab !== "team" || !resourceId || expandedResourceId !== resourceId) return;
+    const nameInput = document.getElementById(`team-editor-${resourceId}`)?.querySelector("input");
+    if (!nameInput) return;
+    addedResourceFocusIdRef.current = null;
+    nameInput.scrollIntoView({ block: "center", inline: "nearest" });
+    nameInput.focus({ preventScroll: true });
+    nameInput.select();
+  }, [activeTab, expandedResourceId, resources]);
+
   const [projectStartChangeConfirm, setProjectStartChangeConfirm] = useState<{
     previousDate: Date;
     nextDate: Date;
@@ -5162,7 +5175,7 @@ function ProjectApp() {
         });
 
         const nextResources = upsertById(resources, patch.resources);
-        const nextResourceRates = upsertById(resourceRates, patch.resourceRates);
+        const nextResourceRates = upsertResourceRatesForDays(resourceRates, patch.resourceRates);
         const nextResourceLoads = upsertById(resourceLoads, patch.resourceLoads);
         const nextResourceCalendars = upsertCalendars(resourceCalendars, patch.resourceCalendars);
 
@@ -12238,6 +12251,11 @@ function ProjectApp() {
       hourlyRate: 0,
       isActive: true,
     };
+    addedResourceFocusIdRef.current = newResource.id;
+    setResourceActionMenuOpenId(newResource.id);
+    setExpandedResourceId(newResource.id);
+    setResourceCalendarOpenId(null);
+    setResourceHistoryOpen(null);
     setResources(prev => [...prev, newResource]);
     setResourceRates(prev => [
       ...prev,
@@ -12284,25 +12302,21 @@ function ProjectApp() {
     );
   };
 
+  const validateResourceRateAssignment = (entry: ResourceRateEntry) => {
+    const error = getResourceRateAssignmentError(entry);
+    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [entry.resourceId]: error ?? "" }));
+    return error === null;
+  };
+
   const upsertResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
-    const normalizedDate = normalizeDate(effectiveDate);
-    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [resourceId]: "" }));
-    setResourceRates(prev => {
-      const next = prev.filter(
-        entry =>
-          entry.resourceId !== resourceId ||
-          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
-      );
-      return [
-        ...next,
-        {
-          id: `rate-${Date.now()}`,
-          resourceId,
-          effectiveDate: normalizedDate,
-          hourlyRate,
-        },
-      ];
-    });
+    const operationId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const entry = { id: `rate-${operationId}`, resourceId, effectiveDate, hourlyRate };
+    if (!validateResourceRateAssignment(entry)) return false;
+    setResourceRates(prev => upsertResourceRateForDay({
+      entries: prev,
+      entry,
+    }));
+    return true;
   };
 
 
@@ -12402,6 +12416,7 @@ function ProjectApp() {
     const rate = parseFloat(draft.rate);
     if (!Number.isFinite(rate)) return;
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (!validateResourceRateAssignment({ id: "rate-draft", resourceId, hourlyRate: rate, effectiveDate })) return;
     if (isCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
       setCrewHistoryConfirm({
         kind: "rate",
@@ -12412,7 +12427,7 @@ function ProjectApp() {
       });
       return;
     }
-    upsertResourceRate(resourceId, rate, effectiveDate);
+    if (!upsertResourceRate(resourceId, rate, effectiveDate)) return;
     updateResource(resourceId, { hourlyRate: rate });
     updateRateDraft(resourceId, { rate: "" });
   };
@@ -12465,27 +12480,13 @@ function ProjectApp() {
   const updateResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
     const currentEntry = resourceRates.find(entry => entry.id === entryId);
     if (!currentEntry) return;
-    const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : currentEntry.effectiveDate;
-    const conflict = findResourceRateDayConflict({
-      entries: resourceRates,
-      resourceId: currentEntry.resourceId,
-      effectiveDate: nextDate,
-      excludeEntryId: entryId,
-    });
-    if (conflict) {
-      setResourceRateFormErrorByResourceId(previous => ({
-        ...previous,
-        [currentEntry.resourceId]: `На ${formatShortDateWithYear(nextDate)} уже есть ставка. Измените существующую запись этого дня.`,
-      }));
-      return;
-    }
-    setResourceRateFormErrorByResourceId(previous => ({ ...previous, [currentEntry.resourceId]: "" }));
-    setResourceRates(prev =>
-      prev.map(entry => {
-        if (entry.id !== entryId) return entry;
-        return { ...entry, ...updates, effectiveDate: nextDate };
-      })
-    );
+    const entry = { ...currentEntry, ...updates };
+    if (!validateResourceRateAssignment(entry)) return;
+    setResourceRates(prev => upsertResourceRateForDay({
+      entries: prev,
+      entry,
+      sourceEntryId: entryId,
+    }));
   };
 
 
@@ -12580,22 +12581,7 @@ function ProjectApp() {
     const entries = getCrewEntriesForResource(resourceId, kind);
     const entry = entries.find(item => item.id === entryId);
     if (!entry) return;
-    if (kind === "rate" && (updates as Partial<ResourceRateEntry>).effectiveDate) {
-      const effectiveDate = normalizeDate((updates as Partial<ResourceRateEntry>).effectiveDate!);
-      const conflict = findResourceRateDayConflict({
-        entries: resourceRates,
-        resourceId,
-        effectiveDate,
-        excludeEntryId: entryId,
-      });
-      if (conflict) {
-        setResourceRateFormErrorByResourceId(previous => ({
-          ...previous,
-          [resourceId]: `На ${formatShortDateWithYear(effectiveDate)} уже есть ставка. Измените существующую запись этого дня.`,
-        }));
-        return;
-      }
-    }
+    if (kind === "rate" && !validateResourceRateAssignment({ ...(entry as ResourceRateEntry), ...(updates as Partial<ResourceRateEntry>) })) return;
     const nextDate =
       kind === "payment"
         ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
@@ -12644,7 +12630,7 @@ function ProjectApp() {
       if (kind === "rate") {
         const next = updates as Partial<ResourceRateEntry>;
         if (next.hourlyRate !== undefined && next.effectiveDate) {
-          upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
+          if (!upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate)) return;
           updateResource(resourceId, { hourlyRate: next.hourlyRate });
           updateRateDraft(resourceId, { rate: "" });
         }

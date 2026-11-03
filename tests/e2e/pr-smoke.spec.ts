@@ -7,6 +7,7 @@ import "./planning-reasons.flow";
 import "./scenario-transfer-parity.flow";
 import "./time-doctor-batch.flow";
 import "./team-rate-update.flow";
+import "./team-add-resource.flow";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 

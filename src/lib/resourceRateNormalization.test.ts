@@ -9,7 +9,7 @@ describe("inspectWorkspaceResourceRateNormalization", () => {
       state: {
         resources: [{ id: "resource-1", firstName: "Анна", lastName: "Иванова" }],
         resourceRates: [
-          { id: "early", resourceId: "resource-1", effectiveDate: "2026-08-18T07:00:00.000Z", hourlyRate: 1000 },
+          { id: "early", resourceId: "resource-1", effectiveDate: "2026-08-18T07:00:00.000Z", hourlyRate: 1250 },
           { id: "latest", resourceId: "resource-1", effectiveDate: "2026-08-18T17:00:00.000Z", hourlyRate: 1250 },
         ],
       },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Resource, ResourcePayment, ResourceRateEntry, Role } from "@/lib/types";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
 import {
   buildPaymentImportPreview,
   buildPaymentImportResult,
@@ -318,6 +319,30 @@ describe("paymentImportPlanner", () => {
     expect(skippedPreview.totalAmount).toBe(0);
     expect(skippedResult.resourcePaymentsNext).toHaveLength(0);
     expect(skippedResult.resourceRatesNext).toEqual(resourceRates);
+  });
+
+  it("replaces every rate of the project day during an approved rate import and preserves other dates", () => {
+    const old: ResourceRateEntry[] = [...resourceRates,
+      { id: "day-first", resourceId: "res-1", effectiveDate: new Date("2026-03-31T22:00:00Z"), hourlyRate: 10 },
+      { id: "day-duplicate", resourceId: "res-1", effectiveDate: new Date("2026-04-01T15:00:00Z"), hourlyRate: 11 },
+      { id: "future", resourceId: "res-1", effectiveDate: new Date("2026-04-15T12:00:00Z"), hourlyRate: 70 },
+    ];
+    const csvText = [
+      "ФИО сотрудника,Должность,Период,Код проекта,Название проекта,Ставка в час,Время,Сумма в дол",
+      "Анна Иванова,Developer,ФОТ 01.04-14.04.2026,2025-BB New-01,Разработка нового ББ,55,2:00:00,110",
+    ].join("\n");
+    const preview = buildPaymentImportPreview({ csvText, fileName: "rates.csv", resources, roles, resourceRates: old });
+    expect(preview.entries[0].rateDecision?.currentRate).toBe(11);
+    const result = buildPaymentImportResult({ preview, existingPayments: [], mode: "append", resources, roles,
+      resourceRates: old, resourceLoads: [], resourceCalendars: [],
+      effects: { payments: false, rates: true, masterData: false } });
+    const targetDay = result.resourceRatesNext.filter(entry => entry.resourceId === "res-1" && formatProjectDateKey(entry.effectiveDate) === "2026-04-01");
+    expect(targetDay).toHaveLength(1);
+    expect(targetDay[0]).toMatchObject({ id: "day-first", hourlyRate: 55 });
+    for (const id of ["future", "rate-res-1", "rate-res-2"]) {
+      expect(result.resourceRatesNext.find(entry => entry.id === id)).toEqual(old.find(entry => entry.id === id));
+    }
+    expect(old).toHaveLength(5);
   });
 
   it("сохраняет десятичную ставку из CSV без округления и сдвига колонок", () => {
