@@ -69,6 +69,26 @@ const createSnapshot = (): ProjectSnapshot => ({
 });
 
 describe("administrativeWorkload", () => {
+  it.each([
+    { endDate: "2026-12-30", hours: 16.8, cost: 420 },
+    { endDate: "2026-11-03", hours: 0.4, cost: 10 },
+  ])("counts project administration inclusively through $endDate without changing the snapshot", ({ endDate, hours, cost }) => {
+    const snapshot = createSnapshot();
+    snapshot.resources[0].hourlyRate = 25;
+    snapshot.administrativeWorkloadNorms = [createNorm({ mode: "hours", fixedWeeklyHours: 2 })];
+    const before = structuredClone(snapshot);
+
+    const result = buildAdministrativeWorkloadAnalytics({
+      snapshot,
+      startDate: date("2026-11-03"),
+      endDate: date(endDate),
+    });
+
+    expect(result.plannedHours).toBe(hours);
+    expect(result.plannedCost).toBe(cost);
+    expect(snapshot).toEqual(before);
+  });
+
   it("normalizes all three modes into weekly category hours", () => {
     expect(normalizeAdministrativeWeeklyHours(createNorm(), 40)).toEqual({
       daily: 0,

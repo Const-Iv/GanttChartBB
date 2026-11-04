@@ -18386,11 +18386,10 @@ function ProjectApp() {
     }
     totalActual += serviceActualToDate;
 
-    const projectEndDate = addCalendarDays(projectStartDate, Math.max(0, totalProjectDays - 1));
     const administrativeProject = buildAdministrativeWorkloadAnalytics({
       snapshot: currentSnapshotForAnalytics,
       startDate: projectStartDate,
-      endDate: projectEndDate,
+      endDate: projectDeadline,
     });
     const administrativeToDate = buildAdministrativeWorkloadAnalytics({
       snapshot: currentSnapshotForAnalytics,
@@ -18482,12 +18481,12 @@ function ProjectApp() {
     groups,
     getResourceRateForDate,
     isBudgetTabActive,
+    projectDeadline,
     projectStartDate,
     resources,
     serviceExpenses,
     taskResourceLoadMap,
     tasksData,
-    totalProjectDays,
   ]);
 
   const budgetSummaryHoursDelta = budgetSummary.totalActualHours - budgetSummary.totalPlanHours;
