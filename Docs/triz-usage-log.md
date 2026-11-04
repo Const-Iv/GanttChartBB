@@ -2,6 +2,25 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-04 — task 20261104-101928-8df9
+
+- Event: TRIZ_TRIGGER / TRIZ_APPLIED
+- Status: applied
+- Reasons: historical_recurrence; SSH path drift previously recorded in Docs/qa-implementation-log.md:11244 and :13916.
+- Contradiction: automatic fallback improves relocation tolerance but can restore a retired identity.
+- Principles: separation by condition (default vs explicit override), taking out the key location from the repository/worktree layout, reuse of the existing shared resolver.
+- Result: stable homedir-based Ed25519 default without automatic RSA fallback; default/override/no-fallback regressions and live read-only SSH oracle verify the seam.
+- Fallback/debt: explicit DEPLOY_SSH_KEY remains available; old worktrees and credential archive are handled separately with exact-path evidence.
+
+## 2026-11-04 10:41:19 — TRIZ_TRIGGER
+- Task ID: 20261104-101928-8df9
+- Branch: codex/20261104-101928-8df9-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk
+- Title: Закрепить Ed25519 для деплоя и обновить навык
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["закрепить","ed25519","деплоя","обновить","навык","skills","ganttlocaldeploy","skill","references","failureplaybook","evalspecs","ganttlocaldeployskill","projectcontext","qaplaybook","codexmemory","deploy","qaimplementationlog","trizusagelog","deployagent","deployagenttest","202611041019deployed25519default"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"обновить"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"обновить"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"обновить"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"обновить"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"обновить"}]}}
+
 ## 2026-11-03 16:19:25 — TRIZ_APPLIED
 - Task ID: 20261102-140949-fc3c
 - Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika

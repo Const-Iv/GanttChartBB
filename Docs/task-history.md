@@ -41915,6 +41915,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-03 16:22:40
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4b0b4a13fa4fbc65a1a4aa4844f57704654cb2fa
+- autocommit_applied: true
+- autocommit_sha: 4b0b4a13fa4fbc65a1a4aa4844f57704654cb2fa
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-140949-fc3c -->
 
 ## Task 20261102-141257-2239 — дедлайн крит цепь
@@ -42082,3 +42091,94 @@
 - resume_command: -
 
 <!-- /TASK:20261102-150907-2dd6 -->
+
+## Task 20261104-101928-8df9 — Закрепить Ed25519 для деплоя и обновить навык
+<!-- TASK:20261104-101928-8df9 -->
+- Task ID: `20261104-101928-8df9`
+- Title: Закрепить Ed25519 для деплоя и обновить навык
+- Branch: `codex/20261104-101928-8df9-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261104-101928-8df9/gantt-bb-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk`
+- Created At: 2026-11-04 10:19:28
+- Base Ref: `origin/main`
+- Start SHA: `4b0b4a13fa4fbc65a1a4aa4844f57704654cb2fa`
+
+### START — 2026-11-04 10:19:28
+- task_id: 20261104-101928-8df9
+- title: Закрепить Ed25519 для деплоя и обновить навык
+- branch: codex/20261104-101928-8df9-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261104-101928-8df9/gantt-bb-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk
+- base_ref: origin/main
+- start_sha: 4b0b4a13fa4fbc65a1a4aa4844f57704654cb2fa
+- seed_message_preview: /goal Название задачи: Закрепить Ed25519 для деплоя и обновить навык Переданное исходное сообщение (дословно): ``` Закрепить Ed25519 для деплоя и обновить навык ``` Инструкции конв...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-11-04 10:19:46
+- trustStatus: skipped
+- trustDiagnostics: Auto-open disabled; config untouched.
+
+### TRIZ_TRIGGER — 2026-11-04 10:26:11
+- status: required
+- reasons: historical_recurrence
+- summary: Homedir Ed25519 default; retired RSA fallback removed; explicit override preserved.
+
+### TRIZ_APPLIED — 2026-11-04 10:26:11
+- status: applied
+- reasons: historical_recurrence
+- summary: Homedir Ed25519 default; retired RSA fallback removed; explicit override preserved.
+
+### QA_ATTEMPT — 2026-11-04 10:31:57
+- attempt: 1
+- status: fail
+- firstFailedStage: tests
+- failureClass: baseline_debt
+- reason: Two unchanged release-bundle symlink cleanup tests fail on macOS; reproduced on clean canonical main.
+- evidence: artifacts/20261104-101928-8df9/qa-agent.log
+
+### TRIZ_TRIGGER — 2026-11-04 10:41:19
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/references/failure-playbook.md, .memory-bank/eval-specs/gantt-local-deploy-skill.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, DEPLOY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, plans/2026-11-04-1019-deploy-ed25519-default.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["закрепить","ed25519","деплоя","обновить","навык","skills","ganttlocaldeploy","skill","references","failureplaybook","evalspecs","ganttlocaldeployskill","projectcontext","qaplaybook","codexmemory","deploy","qaimplementationlog","trizusagelog","deployagent","deployagenttest","202611041019deployed25519default"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"обновить"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"обновить"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"обновить"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"обновить"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"обновить"}]}}
+
+### QA_ATTEMPT #1 — 2026-11-04 10:41:19
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_ATTEMPT #2 — 2026-11-04 10:45:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-04 10:45:51
+- qa_status: PASS
+- commit_sha: 731eb099ff82814996c60bffbab51dfdf50ed083
+- commit_message: Ver. 7.01 fix: Persist Ed25519 deploy identity and document Node QA recovery | билд прошел
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/references/failure-playbook.md, .memory-bank/eval-specs/gantt-local-deploy-skill.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, DEPLOY.md, plans/2026-11-04-1019-deploy-ed25519-default.md, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-04 10:45:53
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261104-101928-8df9-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk
+- merge_commit_sha: 7748ce45ef8f13af88125d5cc2cc4e5669273d1f
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261104-101928-8df9 -->

@@ -1,5 +1,28 @@
 # QA implementation log
 
+## 2026-11-04 — Ed25519 deploy default and skill
+
+- Task: 20261104-101928-8df9; approved by owner's direct request to persist the new identity, audit/archive the old key and update the deployment skill.
+- Invariant: deploy, release and production-DB commands share the same private-key default; an explicit override is preserved and a retired key is never selected automatically.
+- Change: homedir-based Ed25519 default, removed RSA fallback candidates, updated deploy skill/failure reference, DEPLOY.md, project context and Eval spec.
+- Baseline: 48/48 focused tests PASS. RED: new default/no-RSA regression expectations failed twice as expected. GREEN: 48/48 focused tests PASS.
+- Skill validation: PASS using isolated uv PyYAML dependency after system Python lacked yaml. Project dependencies were not modified.
+- Runtime oracle: resolveConfig without DEPLOY_SSH_KEY from the managed worktree selected the new private key; SSH returned ubuntu, exit 0.
+- Full qa:agent: BLOCKED by existing release-bundle macOS symlink-cleanup failures. Lint/typecheck PASS; 2601 tests PASS, 2 FAIL, 10 SKIP; build not run. Clean canonical main independently reproduced both failures (21 PASS / 2 FAIL), source/test Git blobs match, main stayed clean. Logs: task artifacts qa-agent.log and baseline-release-bundle.log.
+- Source and runtime rollout are separate; no commit, publication, production deploy or DB mutation. The unrelated release/rollback seam was not patched and no QA bypass was introduced.
+- Audit: task artifact ssh-key-audit.json records searched roots, exclusions and matching paths without credential contents. Verified byte-identical backup at ~/.ssh/archive/20261104-101928-8df9/bbai-vibe.pem (file 400, enclosing directory 700); original remains until accepted defaults. References in older worktrees and historical docs were preserved.
+- Rollback: restore the shared default and its documentation together only after separately verifying the intended credential; private key bytes are not edited.
+- Codex applicability: shared rule is in .memory-bank/project-context.md and its Eval spec; no new mandatory rule exists only in .cursorrules.
+
+### 2026-11-04 — Owner-authorized completion and runtime recovery
+
+- Owner explicitly authorized resolving the two failures, verification, publication through worktree-finish and then archiving the old source key.
+- Refined cause: Node 24.12.0 on macOS fails symlink cleanup; process-scoped Node 24.22.2 passes all 23 unchanged release-bundle tests. No release/rollback source patch is needed.
+- Runtime recovery is documented in qa-playbook and the deploy failure reference; full native finish uses the same process-scoped Node.
+- System Node, production runtime, SQLite and authorized_keys are not changed. Final native task/main QA, publication and archive receipts follow in ignored task artifacts.
+- Full task QA on Node 24.22.2: lint/typecheck/tests/build PASS; 2603 tests PASS, 10 existing skips. Focused suite: 71/71 PASS.
+- Operational capture initially rejected own entries before the Learned Rules template; moved them after Entries without changing historical content. Pure native capture validation now reports zero issues for CODEX_MEMORY, QA and TRIZ logs.
+
 ## 2026-11-02 — Finish attempt: blocked before task commit
 
 - Owner invoked worktree-finish; locked task 20261102-140949-fc3c, exact codex/20261102-140949-fc3c-dobavlenie-sotrudnika, HEAD 5928ec254ea436efd1ea7d44741b51514f80b50b. Native command: task:finish:core --task-id 20261102-140949-fc3c --preview-mode auto --triz-summary (actual shared daily-rate resolution).

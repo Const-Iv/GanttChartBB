@@ -131,6 +131,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -139,6 +140,10 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-11-04 — When unchanged release-bundle tests fail on macOS while cleaning a temporary directory symlink, reproduce from clean main and verify the Node runtime boundary. Node 24.12.0 reproduced both failures; process-scoped Node 24.22.2 passed 23/23 unchanged tests. Continue full QA/native finish using that runtime, without changing system Node, patching rollback solely from the symptom or bypassing the gate.
+
+- 2026-11-04 — Deploy identity rotation must reach the shared default and the deploy skill, not just one process environment. Default is the private ~/.ssh/gantt-bb-deploy-ed25519-20261103; DEPLOY_SSH_KEY stays explicit override. Never silently fall back to retired RSA paths. Verify resolveConfig from a worktree, regression tests and read-only SSH before claiming the rotation is effective; archive retired credentials only after accepted configuration and dependency audit.
 
 - 2026-11-02 — Ставка сотрудника: явное назначение и загрузка снимка — разные операции. Все writers используют employee/project-day helper, последняя явная операция дня заменяет старую; effectiveDate не является временем назначения для выбора старого дубля. Проверка ввода до reducer dispatch предотвращает падение UI; effective backend patch нужен также для точного import rollback и stale-intent guard. Канонические источники: product-charter.md и architecture-map.md.
 
@@ -1242,6 +1247,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 
