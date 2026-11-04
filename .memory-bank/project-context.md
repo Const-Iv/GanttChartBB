@@ -97,6 +97,8 @@
 
 ## Environment Notes
 
+- Deploy/release/`db:prod:*` share the private Ed25519 default `~/.ssh/gantt-bb-deploy-ed25519-20261103` through `scripts/deploy-agent.mjs:resolveConfig`; explicit `DEPLOY_SSH_KEY` wins. Retired `bbai-vibe.pem` paths are not automatic fallbacks. SSH preflight and credential safety are documented in `.agents/skills/gantt-local-deploy/SKILL.md` and `DEPLOY.md`.
+
 - Frontend API URL override: `NEXT_PUBLIC_API_URL` in `.env.local`.
 - Backend defaults:
   - `PORT=4000`

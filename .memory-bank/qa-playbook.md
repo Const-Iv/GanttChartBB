@@ -23,6 +23,8 @@ Dependency preflight (mandatory before stage run):
 - QA/lint config must ignore local nested worktree artifacts (for this repo: `.claude/worktrees/**` plus sibling local-only files mirrored in `.gitignore`), otherwise `qa:agent` can fail on non-project copies instead of the active workspace.
 - ESLint also excludes generated task preview bundles (`.next-qa-preview-*/**`); their generated JavaScript is not application source.
 
+Runtime recovery: on macOS, Node 24.12.0 can report `ERR_FS_EISDIR` / `Path is a directory` while the unchanged `release-bundle` tests clean up `frontend.next-*` symlinks. First verify the runtime boundary with `npm exec --yes --package=node@24.22.2 -- npm run task:test -- scripts/release-bundle.test.ts`. If it passes, run the full QA/native conveyor with the same process-scoped runtime. Do not change system Node, skip checks, or patch release/rollback code solely from that error; if the failure persists, continue diagnosis.
+
 Gate order is fixed and must not be reordered:
 - `lint`
 - `lint:fix:changed` (one auto-fix attempt on changed files only)

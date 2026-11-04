@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import {
   assertScopedHealthDelta,
   captureScopedHealthSnapshot,
@@ -16,8 +16,7 @@ import { createDeployReleaseController } from "./release-agent.mjs";
 import { createProductionReleaseAdapter } from "./release-production-adapter.mjs";
 import { buildRemoteShellCommand } from "./remote-shell.mjs";
 
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const CANONICAL_SSH_KEY = path.resolve(SCRIPT_DIR, "..", "..", "bbai-vibe.pem");
+const CANONICAL_SSH_KEY = path.join(os.homedir(), ".ssh", "gantt-bb-deploy-ed25519-20261103");
 
 const STEP_IDS = [1, 2];
 
@@ -28,8 +27,6 @@ const STEP_TITLES = {
 
 const DEFAULT_SSH_KEY_CANDIDATES = [
   CANONICAL_SSH_KEY,
-  "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/bbai-vibe.pem",
-  "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
 ];
 
 const DEFAULT_CONFIG = {
