@@ -21,6 +21,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
 const fixtureRoots: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.mocked(spawn).mockReset();
   vi.mocked(spawnSync).mockReset();
   for (const root of fixtureRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -39,6 +40,7 @@ const authFixture = () => {
 };
 
 const lifecycleFixture = (onSpawn?: () => void) => {
+  vi.stubEnv("GANTTBB_LOCAL_AUTH_ENV_FILE", undefined);
   const { root, authPath } = authFixture();
   const previewDir = path.join(root, "codex-task-pipeline", "preview");
   fs.mkdirSync(previewDir, { recursive: true });

@@ -480,6 +480,10 @@ import {
 } from "@/lib/tableFilters";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import {
+  createAdministrativeLoadHoursResolver,
+  resolveResourceLoadHours,
+} from "@/lib/resources/resourceLoadHours";
+import {
   ADMINISTRATIVE_WORKLOAD_CATEGORY_LABELS,
   buildAdministrativeFactId,
   buildAdministrativeWorkloadAnalytics,
@@ -15978,6 +15982,34 @@ function ProjectApp() {
     [getResourceLoadForDate]
   );
 
+  const getAdministrativeLoadHours = useMemo(
+    () => createAdministrativeLoadHoursResolver({
+      resources,
+      resourceLoads,
+      resourceCalendars,
+      administrativeWorkloadNorms,
+      administrativeWorkloadFacts,
+      projectStartDate,
+      projectDeadline,
+    }),
+    [resources, resourceLoads, resourceCalendars, administrativeWorkloadNorms,
+      administrativeWorkloadFacts, projectStartDate, projectDeadline]
+  );
+
+  // Free-time checks use net productive capacity; the heatmap needs gross occupied hours.
+  const getResourceTotalLoadForDate = useCallback((resourceId: string, date: Date) => {
+    const dateKey = formatDateKey(date);
+    const actualLoad = resourceActualDailyMap.get(resourceId) || {};
+    return resolveResourceLoadHours({
+      plannedTaskHours: resourceLoadMap.get(resourceId)?.[dateKey],
+      actualTaskHours: Object.prototype.hasOwnProperty.call(actualLoad, dateKey)
+        ? actualLoad[dateKey]
+        : undefined,
+      administrativeHours: getAdministrativeLoadHours(resourceId, date),
+      dailyCapacity: getResourceMaxUnitsForDate(resourceId, date) / 5,
+    });
+  }, [getAdministrativeLoadHours, getResourceMaxUnitsForDate, resourceActualDailyMap, resourceLoadMap]);
+
   const getTaskAssignmentRequiredHoursOnDate = useCallback((
     task: Task,
     assignment: TaskAssignment,
@@ -18069,7 +18101,7 @@ function ProjectApp() {
     const { startIndex, endIndex } = getTimelineColumnRange(column);
     if (startIndex === endIndex) {
       const date = getDateFromDayIndex(startIndex);
-      const load = getResourceLoadForDate(resourceId, date);
+      const load = getResourceTotalLoadForDate(resourceId, date);
       return {
         available: isResourceAvailableOnDate(resourceId, date),
         totalHours: load.totalHours,
@@ -18082,7 +18114,7 @@ function ProjectApp() {
     let available = false;
     for (let dayIndex = startIndex; dayIndex <= endIndex; dayIndex += 1) {
       const date = getDateFromDayIndex(dayIndex);
-      const load = getResourceLoadForDate(resourceId, date);
+      const load = getResourceTotalLoadForDate(resourceId, date);
       const dayAvailable = isResourceAvailableOnDate(resourceId, date);
       available = available || dayAvailable;
       totalHours += load.totalHours;
@@ -18093,7 +18125,11 @@ function ProjectApp() {
     return {
       available,
       totalHours,
-      percent: totalCapacity > 0 ? (totalHours / totalCapacity) * 100 : 0,
+      percent: resolveResourceLoadHours({
+        plannedTaskHours: totalHours,
+        administrativeHours: 0,
+        dailyCapacity: totalCapacity,
+      }).percent,
     };
   };
 
