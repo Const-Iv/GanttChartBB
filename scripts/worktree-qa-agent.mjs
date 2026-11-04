@@ -21,14 +21,21 @@ import {
   markTrizRequired,
 } from "./triz-trigger.mjs";
 import {
+  appendOperationalLogArtifact,
   assertPostCommitReconciliationClean,
   ensureOperationalDocsStateDefaults,
   reconcilePostCommitOperationalResidue,
 } from "./worktree-operational-docs.mjs";
 import { computeWorktreeSnapshotDigest } from "./worktree-snapshot.mjs";
+import { computeQaInputEvidence, runTaskQaWithStableInputs } from "./worktree-qa-checkpoint.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const UI_SMOKE_RELEVANT_PATTERNS = [
+  /^public\//,
+  /^(?:next\.config\.|middleware\.)/,
+  /^(?:backend\/)?package(?:-lock)?\.json$/,
+  /^backend\/migrations\//,
+  /^scripts\/(?:local-full-runtime|qa-dev-server|qa-e2e-isolated|patch-next-network-host)\./,
   /^src\/app\//,
   /^src\/lib\/api\.ts$/,
   /^src\/lib\/types\.ts$/,
@@ -161,6 +168,10 @@ export const shouldRunUiSmokeForChangedFiles = (changedFiles) => {
   }
   return changedFiles.some((filePath) => UI_SMOKE_RELEVANT_PATTERNS.some((pattern) => pattern.test(filePath)));
 };
+
+export const shouldPreparePreviewForChangedFiles = (changedFiles) => changedFiles.some((file) =>
+  shouldRunUiSmokeForChangedFiles([file])
+  || !/^(?:scripts\/|plans\/|Docs\/|research\/|\.memory-bank\/|\.agents\/|_bmad\/|tests\/|backend\/tests\/|(?:AGENTS|CODEX_MEMORY|CLAUDE|README)\.md$|\.cursorrules$)/.test(file));
 
 const runUiSmoke = (repoRoot) => {
   const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -347,16 +358,24 @@ const run = () => {
   return withWorkspaceMutation(commonDir, state, () => {
   ensureStateDefaults(state);
   const changedFiles = getChangedFiles(repoRoot);
+  const taskFiles = state.startedSha
+    ? runCommand("git", ["diff", "--name-only", "--no-renames", state.startedSha, "HEAD"], { cwd: repoRoot }).stdout.split(/\r?\n/).filter(Boolean)
+    : [];
+  const dirtyFiles = runCommand("git", ["diff", "--name-only", "--no-renames", "HEAD"], { cwd: repoRoot }).stdout.split(/\r?\n/).filter(Boolean);
+  const effectiveChangedFiles = [...new Set([...changedFiles, ...taskFiles, ...dirtyFiles])];
 
   const startedAt = toIsoDateTime(new Date());
-  const { qaRun, qaSummary } = runQaAgent(repoRoot);
+  state.qaLastPassInputsDigest = null;
+  saveState(statePath, state);
+  const taskQa = runTaskQaWithStableInputs({ repoRoot, runQa: () => runQaAgent(repoRoot) });
+  const { qaRun, qaSummary } = taskQa;
   let qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
   let qaPassed = !qaRun.error && qaExitCode === 0;
   const finishedAt = toIsoDateTime(new Date());
   const attemptNumber = state.qaAttempts.length + 1;
   const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? [...qaSummary.failedStageKeys] : [];
   let firstFailedStage = qaSummary?.firstFailedStage ?? null;
-  const shouldRunUiSmoke = qaPassed && shouldRunUiSmokeForChangedFiles(changedFiles);
+  const shouldRunUiSmoke = qaPassed && shouldRunUiSmokeForChangedFiles(effectiveChangedFiles);
   const uiSmokeResult = {
     status: "SKIP",
     exitCode: null,
@@ -382,6 +401,15 @@ const run = () => {
         firstFailedStage = "qaSmokePr";
       }
     }
+  }
+
+  const afterSmokeInputs = qaPassed && shouldRunUiSmoke ? computeQaInputEvidence(repoRoot) : null;
+  if (qaPassed && shouldRunUiSmoke && (taskQa.snapshotDigest !== computeWorktreeSnapshotDigest(repoRoot)
+    || taskQa.executionDigest !== afterSmokeInputs?.executionDigest || taskQa.inputsDigest !== afterSmokeInputs?.inputsDigest)) {
+    qaPassed = false;
+    qaExitCode = 1;
+    firstFailedStage = "qaInputDrift";
+    failedStages.push("qaInputDrift");
   }
 
   const attemptRecord = {
@@ -460,6 +488,7 @@ const run = () => {
 
       appendTrizUsageLog({
         repoRoot,
+        writeEntry: (content) => appendOperationalLogArtifact({ repoRoot, commonDir, state, statePath, kind: "triz", content }),
         timestamp: trizTimestamp,
         taskId: state.taskId,
         branch: state.branch,
@@ -488,6 +517,7 @@ const run = () => {
     const now = toIsoDateTime(new Date());
     const headSha = getHeadSha(repoRoot);
     applyQaCheckpoint(state, headSha, now, computeWorktreeSnapshotDigest(repoRoot));
+    state.qaLastPassInputsDigest = taskQa.inputsDigest;
 
     appendTaskHistoryEvent({
       repoRoot,
@@ -507,7 +537,7 @@ const run = () => {
       },
     });
 
-    preparePreviewAfterQaPass({
+    if (shouldPreparePreviewForChangedFiles(effectiveChangedFiles)) preparePreviewAfterQaPass({
       repoRoot,
       commonDir,
       state,

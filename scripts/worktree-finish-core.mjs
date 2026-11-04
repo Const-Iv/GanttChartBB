@@ -40,6 +40,7 @@ import {
 } from "./triz-trigger.mjs";
 import {
   assertMainOperationalAutoCommitDiff,
+  appendOperationalLogArtifact,
   assertOperationalArtifactIntegrity,
   assertPostCommitReconciliationClean,
   captureOperationalDocs,
@@ -54,6 +55,7 @@ import {
   syncOperationalDocs,
 } from "./worktree-operational-docs.mjs";
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
+import { computeQaInputsDigest, matchesQaCheckpoint, readQaCheckpointInputs, runMainQaWithCheckpoint, runTaskQaWithStableInputs } from "./worktree-qa-checkpoint.mjs";
 import { proveSuccessorCleanupLineage } from "./worktree-successor-equivalence.mjs";
 import { proveRewrittenSuccessorLineage } from "./worktree-rewritten-successor-lineage.mjs";
 import {
@@ -2723,8 +2725,12 @@ const determineQaAttemptBudget = (classification, maxAttempts) => {
 
 const shouldRunTaskQaPhase = (state) => !state.commitSha;
 
-const canReuseQaCheckpoint = ({ state, headSha, snapshotDigest }) => Boolean(
-  state.qaLastPassSha
+/** @param {{state: Record<string, unknown>; headSha: string; snapshotDigest: string; inputsDigest?: string | null}} input */
+const canReuseQaCheckpoint = ({ state, headSha, snapshotDigest, inputsDigest }) => Boolean(
+  state.qaFinalStatus === "pass"
+  && inputsDigest
+  && state.qaLastPassInputsDigest === inputsDigest
+  && state.qaLastPassSha
   && state.qaLastPassSha === headSha
   && state.qaLastPassSnapshotDigest
   && state.qaLastPassSnapshotDigest === snapshotDigest,
@@ -2841,6 +2847,8 @@ const appendTrizTriggerArtifacts = ({
 
   appendTrizUsageLog({
     repoRoot,
+    writeEntry: (content) => appendOperationalLogArtifact({ repoRoot, commonDir: resolveGitCommonDir(repoRoot), state,
+      statePath: resolveStatePath(resolveGitCommonDir(repoRoot), state.branch), kind: "triz", content }),
     timestamp,
     taskId: state.taskId,
     branch: state.branch,
@@ -2879,6 +2887,8 @@ const appendTrizAppliedArtifacts = ({
 
   appendTrizUsageLog({
     repoRoot,
+    writeEntry: (content) => appendOperationalLogArtifact({ repoRoot, commonDir: resolveGitCommonDir(repoRoot), state,
+      statePath: resolveStatePath(resolveGitCommonDir(repoRoot), state.branch), kind: "triz", content }),
     timestamp,
     taskId: state.taskId,
     branch: state.branch,
@@ -2948,7 +2958,9 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
   for (let i = 0; i < attemptBudget; i += 1) {
     const attemptNumber = state.qaAttempts.length + 1;
     const startedAt = toIsoDateTime(new Date());
-    const { qaRun, qaSummary } = runQaAgent(repoRoot);
+    state.qaLastPassInputsDigest = null;
+    saveState(statePath, state);
+    const { qaRun, qaSummary, inputsDigest } = runTaskQaWithStableInputs({ repoRoot, runQa: () => runQaAgent(repoRoot) });
     const exitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
     const passed = !qaRun.error && exitCode === 0;
     const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? qaSummary.failedStageKeys : [];
@@ -3022,6 +3034,7 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
       state.qaLastPassSha = getHeadSha(repoRoot);
       state.qaLastPassAt = toIsoDateTime(new Date());
       state.qaLastPassSnapshotDigest = computeWorktreeSnapshotDigest(repoRoot);
+      state.qaLastPassInputsDigest = inputsDigest;
       clearQaFailureState(state);
       saveState(statePath, state);
       return {
@@ -3463,7 +3476,6 @@ const maybeAutoCommitMainTrackedChanges = ({
   controlRoot,
   state,
   statePath,
-  operationalRecovery = false,
 }) => {
   restoreGeneratedDependencyArtifacts(controlRoot);
   const trackedDirtyFiles = getTrackedChangedFiles(controlRoot);
@@ -3478,19 +3490,17 @@ const maybeAutoCommitMainTrackedChanges = ({
       changedFiles: [],
     };
   }
-  if (operationalRecovery) {
-    assertMainOperationalAutoCommitDiff({
-      repoRoot: controlRoot,
-      filePaths: trackedDirtyFiles,
-    });
-  }
+  assertMainOperationalAutoCommitDiff({
+    repoRoot: controlRoot,
+    filePaths: trackedDirtyFiles,
+  });
 
   const commitType = inferCommitType({
     title: `${state.title} main autocommit`,
     changedFiles: trackedDirtyFiles,
   });
   const version = getNextVersion(controlRoot);
-  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
+  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: auto commit main tracked updates | QA ожидается`;
 
   runCommand("git", ["add", "-u"], { cwd: controlRoot, stdio: "inherit" });
 
@@ -3862,9 +3872,9 @@ const markLocalMainMergeDone = ({ controlRoot, state, statePath, status }) => {
   });
 };
 
-const markMainPublishDone = ({ controlRoot, state, statePath, status, qaStatus, reason }) => {
+const markMainPublishDone = ({ controlRoot, state, statePath, status, qaStatus, reason, verifiedSha = null }) => {
   const publishedAt = toIsoDateTime(new Date());
-  const commitSha = getHeadSha(controlRoot);
+  const commitSha = verifiedSha ?? getHeadSha(controlRoot);
   state.mainPublishStatus = "done";
   state.mainPublishCommitSha = commitSha;
   state.mainPublishedAt = publishedAt;
@@ -4211,15 +4221,13 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
       commonDir,
       blockingMessagePrefix: "Основной локальный worktree не чистый.",
     });
-    if (state.localMainMergeStatus !== "done") {
-      markLocalMainMergeDone({
-        controlRoot,
-        state,
-        statePath,
-        status: "SUCCESS_ALREADY",
-      });
+    if (state.localMainMergeStatus !== "done" || !state.localMainMergeCommitSha) {
+      throw new Error("Published task has no recorded native merge; ancestry alone is not acceptance evidence.");
     }
-    if (!shouldContinuePublishedRecovery({ alreadyPublished: true, state })) {
+    assertOperationalArtifactIntegrity({ commonDir, state });
+    if (!shouldContinuePublishedRecovery({ alreadyPublished: true, state })
+      && matchesQaCheckpoint(state.mainQaCheckpoint, readQaCheckpointInputs(controlRoot, state))
+      && state.mainQaCheckpoint.headSha === runCommand("git", ["rev-parse", "origin/main"], { cwd: controlRoot }).stdout.trim()) {
       ensureWorkingTreeClean({
         repoRoot: controlRoot,
         contextLabel: "После синхронизации опубликованного main",
@@ -4231,6 +4239,7 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
         status: "SUCCESS_ALREADY",
         qaStatus: "pass",
         reason: "origin/main already contains task commit",
+        verifiedSha: state.mainQaCheckpoint.headSha,
       });
       return;
     }
@@ -4249,10 +4258,20 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error("Невозможно опубликовать main: commit задачи еще не в локальном main.");
   }
 
-  const { qaRun } = runQaAgent(controlRoot);
-  const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
-  const qaPassed = !qaRun.error && qaExitCode === 0;
-  if (!qaPassed) {
+  assertOperationalArtifactIntegrity({ commonDir, state });
+  const mainQa = runMainQaWithCheckpoint({
+    repoRoot: controlRoot,
+    state,
+    persist: () => saveState(statePath, state),
+    prepare: () => {
+      syncOperationalDocs({ repoRoot: controlRoot, commonDir, state, statePath });
+      syncTaskHistorySnapshot({ repoRoot: controlRoot, dryRun: false });
+      maybeAutoCommitMainTrackedChanges({ controlRoot, state, statePath, operationalRecovery });
+    },
+    runQa: () => runQaAgent(controlRoot).qaRun,
+    assertClean: () => ensureWorkingTreeClean({ repoRoot: controlRoot, contextLabel: "Main QA boundary" }),
+  });
+  if (!mainQa.passed) {
     const reason = "qa:agent не прошел на локальном main перед push в origin/main.";
     markMainPublishFailed({
       controlRoot,
@@ -4264,33 +4283,13 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error(reason);
   }
 
-  state.mainPublishQaStatus = "pass";
-  saveState(statePath, state);
-
-  syncOperationalDocs({
-    repoRoot: controlRoot,
-    commonDir,
-    state,
-    statePath,
-  });
-
-  syncTaskHistorySnapshot({
-    repoRoot: controlRoot,
-    dryRun: false,
-  });
-
-  maybeAutoCommitMainTrackedChanges({
-    controlRoot,
-    state,
-    statePath,
-    operationalRecovery,
-  });
+  console.log(`[worktree-finish-core] Main QA ${mainQa.reused ? "REUSE" : "PASS"}: ${mainQa.headSha}`);
   ensureWorkingTreeClean({
     repoRoot: controlRoot,
     contextLabel: "Перед push в origin/main",
   });
 
-  const pushResult = runCommand("git", ["push", "origin", "main"], {
+  const pushResult = runCommand("git", ["push", "origin", `${mainQa.headSha}:refs/heads/main`], {
     cwd: controlRoot,
     allowFailure: true,
     stdio: "inherit",
@@ -4307,6 +4306,13 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error(reason);
   }
 
+  const remoteMain = runCommand("git", ["ls-remote", "origin", "refs/heads/main"], { cwd: controlRoot }).stdout.split(/\s+/)[0];
+  if (remoteMain !== mainQa.headSha || getHeadSha(controlRoot) !== mainQa.headSha) {
+    markMainPublishFailed({ controlRoot, state, statePath, reason: "Exact published main SHA is not confirmed.", qaStatus: "pass" });
+    throw new Error("Exact published main SHA is not confirmed; reconcile before retry.");
+  }
+
+  assertOperationalArtifactIntegrity({ commonDir, state });
   markOperationalArtifactsSynced({ state, statePath });
 
   ensureWorkingTreeClean({
@@ -4320,6 +4326,7 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
     statePath,
     status: "SUCCESS",
     qaStatus: "pass",
+    verifiedSha: mainQa.headSha,
   });
 };
 
@@ -4879,7 +4886,8 @@ const run = () => {
     } else if (!state.pendingQaDecision) {
       const headSha = getHeadSha(repoRoot);
       const snapshotDigest = computeWorktreeSnapshotDigest(repoRoot);
-      if (canReuseQaCheckpoint({ state, headSha, snapshotDigest })) {
+      const inputsDigest = computeQaInputsDigest(repoRoot);
+      if (canReuseQaCheckpoint({ state, headSha, snapshotDigest, inputsDigest })) {
         state.qaFinalStatus = "pass";
         state.pendingQaDecision = false;
         clearQaFailureState(state);

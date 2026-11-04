@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { inheritWorktreeTrust } from "./lib/codex-worktree-trust.mjs";
+import { writeQaFixtureDependencies } from "./qa-fixture-dependencies";
 
 /** @param {{source?: string|null, target?: string, mismatch?: boolean, conflict?: boolean}} [options] */
 function fixture({ source = "trusted", target, mismatch = false, conflict = false }: { source?: string | null; target?: string; mismatch?: boolean; conflict?: boolean } = {}) {
@@ -190,12 +191,11 @@ test("start persists ownership and trust receipt before actual fixture open rout
       assert.equal(result.status, 0, result.stderr);
     };
     try {
-      // Only dependency symlinks and source scripts enter this disposable repository.
+      // Complete fixture metadata prevents dependency preflight from accessing the registry.
       fs.cpSync(sourceScripts, path.join(repo, "scripts"), {
         recursive: true, filter: (candidate) => fs.statSync(candidate).isDirectory() || candidate.endsWith(".mjs"),
       });
-      fs.symlinkSync(path.resolve(sourceScripts, "../node_modules"), path.join(repo, "node_modules"), "dir");
-      fs.symlinkSync(path.resolve(sourceScripts, "../backend/node_modules"), path.join(repo, "backend/node_modules"), "dir");
+      writeQaFixtureDependencies(repo);
       runGit(["init", "-b", "main"]);
       runGit(["config", "user.name", "Trust Fixture"]);
       runGit(["config", "user.email", "fixture@example.invalid"]);

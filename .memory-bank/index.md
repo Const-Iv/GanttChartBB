@@ -41,6 +41,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 `eval-specs/skill-cleaner-routing.md` checks that local skill audits and trust cards stay advisory, privacy-safe, and never become automatic delete/install/governance decisions.
 `eval-specs/finish-generated-dependency-artifacts.md` checks that finish/publish conveyors normalize QA-generated dependency artifacts without hiding real task changes.
 `eval-specs/worktree-finish-safety.md` checks snapshot-bound QA reuse, task-worktree conflict resolution, strict merge evidence, generated-artifact blocking, and finish-profile pre/post cleanup proof.
+`eval-specs/publication-qa-reuse.md` checks dependency drift preflight, exact-input task/main checkpoint reuse, final-SHA verification, private-input blocking and direct operational artifacts.
 `eval-specs/worktree-cleanup-owner-choice.md` checks that cleanup decisions are never inferred, and that an explicit later delete reopens `kept` only through repository-owned append-only evidence.
 `eval-specs/post-commit-conveyor-residue.md` checks that late operational residue is recovered after task commit without hiding ordinary changes or bypassing standard finish/publish gates.
 `eval-specs/successor-aware-worktree-cleanup.md` checks the explicit, fail-closed cleanup path for published tasks whose shared files were later changed by an accepted successor.
