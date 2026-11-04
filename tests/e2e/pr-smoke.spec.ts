@@ -1752,7 +1752,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     const expectedLegendItems = [
       ["under-60", "<60%", "bg-success-soft"],
       ["60-under-80", "60–<80%", "bg-accent-soft"],
-      ["80-100", "80–100%", "bg-brand-gray/60"],
+      ["80-100", "80–100%", "bg-white"],
       ["over-100", ">100%", "bg-workload-overload"],
       ["unavailable", "Нерабочий", "bg-surface-muted"],
     ] as const;
@@ -1761,6 +1761,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
       await expect(item).toHaveText(label);
       await expect(item.locator("span").first()).toHaveClass(new RegExp(`(?:^|\\s)${swatchClass.replace("/", "\\/")}(?:\\s|$)`));
     }
+    await expect(resourceLoadLegend.locator("[data-load-range='80-100'] span").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
     const scrollContainer = page.locator("[data-gantt-scroll-container='true']");
     const loadMapHeaderLeft = resourceLoadMap.getByTestId("resource-load-map-header-left");
     const activeResourceHeader = resourceLoadMap.getByTestId("resource-load-active-header");
@@ -3263,7 +3264,7 @@ test("PR smoke: legacy rate normalization is visible and persists one daily rate
             id: "qa-legacy-rate-earlier",
             resourceId: legacyResourceId,
             effectiveDate: "2026-07-07T06:00:00.000Z",
-            hourlyRate: 0,
+            hourlyRate: 15,
           },
           {
             id: "qa-legacy-rate-latest",

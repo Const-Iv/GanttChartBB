@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assertPreviewAuthentication,
   buildPreviewRuntimeEnv,
@@ -19,7 +19,12 @@ vi.mock("node:child_process", async (importOriginal) => ({
 }));
 
 const fixtureRoots: string[] = [];
+beforeEach(() => {
+  // External preview overrides must not replace the test's synthetic auth fixtures.
+  vi.stubEnv("GANTTBB_LOCAL_AUTH_ENV_FILE", undefined);
+});
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.mocked(spawn).mockReset();
   vi.mocked(spawnSync).mockReset();

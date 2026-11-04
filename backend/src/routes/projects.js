@@ -4,8 +4,10 @@ const { createProject, listProjects, setProjectArchived, deleteProject } = requi
 const router = express.Router();
 
 // GET /api/projects - list all projects
-router.get("/", (_req, res) => {
-  const items = listProjects();
+router.get("/", (req, res) => {
+  const access = req.projectAccess;
+  const allowedIds = new Set(access?.projects?.map((grant) => grant.projectId) ?? []);
+  const items = listProjects().filter((item) => access?.kind === "full" || allowedIds.has(item.id));
   res.json({ items });
 });
 

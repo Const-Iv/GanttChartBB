@@ -1,4 +1,5 @@
 import { compactPlanningReceipt } from "@/lib/planning-optimization/receiptTransport";
+import { accessSessionKey, parseClientAccess, PROJECT_ACCESS_EVENT, type AccountAccess } from "@/lib/projectAccess";
 import proofTransport from "../../backend/src/lib/planningProofTransport";
 import type {
   AdministrativeWorkloadFact,
@@ -1241,11 +1242,14 @@ const buildProjectUrl = (path: string, projectId?: string) => {
 export const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
 
 export const AUTH_REQUIRED_EVENT = "gantt:auth-required";
+let activeAccessSessionKey: string | null = null;
+export const getActiveAccessSessionKey = () => activeAccessSessionKey;
 
 export type AuthSession = {
   authenticated: true;
   authEnabled: boolean;
   username: string | null;
+  access?: AccountAccess;
 };
 
 export class AuthRequestError extends Error {
@@ -1276,6 +1280,11 @@ export const fetchWithSession = async (
   ) {
     window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
   }
+  if (response.status === 403 && typeof window !== "undefined") {
+    const denial = await response.clone().json().catch(() => null);
+    const projectId = new URL(requestUrl, window.location.href).searchParams.get("projectId");
+    window.dispatchEvent(new CustomEvent(PROJECT_ACCESS_EVENT, { detail: { code: denial?.code, projectId, method: init?.method ?? "GET" } }));
+  }
   return response;
 };
 
@@ -1292,14 +1301,16 @@ const parseAuthSession = async (response: Response): Promise<AuthSession> => {
   ) {
     throw new AuthRequestError("Сервер вернул некорректную сессию.", response.status);
   }
-  return { authenticated: true, authEnabled: record.authEnabled, username: record.username };
+  const access = record.authEnabled ? parseClientAccess(record.access) : { kind: "full" as const };
+  activeAccessSessionKey = accessSessionKey(record.username, access);
+  return { authenticated: true, authEnabled: record.authEnabled, username: record.username, access };
 };
 
 export const getAuthSession = async (): Promise<AuthSession | null> => {
   const response = await fetchWithSession(buildGlobalUrl("/api/auth/session"), {
     cache: "no-store",
   });
-  if (response.status === 401) return null;
+  if (response.status === 401) { activeAccessSessionKey = null; return null; }
   if (!response.ok) {
     throw new AuthRequestError("Не удалось проверить вход.", response.status);
   }
@@ -1335,6 +1346,7 @@ export const logoutFromSession = async (): Promise<void> => {
   if (!response.ok) {
     throw new AuthRequestError("Не удалось завершить сессию.", response.status);
   }
+  activeAccessSessionKey = null;
 };
 
 const appendQueryParam = (url: string, key: string, value: string) => {
@@ -1567,6 +1579,7 @@ export const loadProjectStateSections = (
 ): Promise<ProjectStateSectionsBundle | null> => {
   const normalizedSections = [...new Set(sections)].sort();
   const requestKey = [
+    activeAccessSessionKey ?? "anonymous",
     projectId?.trim() || "default",
     normalizedSections.join(","),
     options.requestIdentity ?? "shared",

@@ -36,6 +36,10 @@ import dynamic from "next/dynamic";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
+import { LockedControl, useProjectAccess } from "@/app/_components/ProjectAccess";
+import { LockKeyhole } from "lucide-react";
+import { accessSessionKey, canAccessProjectSection, getClientProjectGrant, viewerPreferencesKey, READ_ONLY_MESSAGE, SECTION_ACCESS_MESSAGE } from "@/lib/projectAccess";
+import { getActiveAccessSessionKey } from "@/lib/api";
 import ScenarioDependencyPicker from "@/app/_components/ScenarioDependencyPicker";
 import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
@@ -1618,6 +1622,9 @@ const normalizeDragStartDate = (
 };
 
 function ProjectApp() {
+  const { access: accountAccess, username: accessUsername } = useProjectAccess();
+  const [accessNotice, setAccessNotice] = useState("");
+  const currentAccessSessionKey = useMemo(() => accessSessionKey(accessUsername, accountAccess), [accessUsername, accountAccess]);
   const initialSnapshotRef = useRef<ProjectSnapshot | null>(null);
   if (!initialSnapshotRef.current) {
     initialSnapshotRef.current = createInitialSnapshot();
@@ -1655,6 +1662,10 @@ function ProjectApp() {
 
     return "default";
   }, [pathname, searchParams]);
+  const projectGrant = useMemo(() => getClientProjectGrant(accountAccess, projectId), [accountAccess, projectId]);
+  const projectReadOnly = projectGrant?.mode !== "edit" || !projectGrant.sections.includes("gantt");
+  const projectScoped = accountAccess.kind !== "full";
+  const localViewerPreferencesKey = viewerPreferencesKey(accessUsername, projectId);
   const isNewProject = searchParams.get("new") === "1";
   const newProjectNameParam = useMemo(() => {
     const value = searchParams.get("name");
@@ -1691,10 +1702,11 @@ function ProjectApp() {
     0
   );
 
-  const updateWorkspaceDomain = useCallback((updater: (previous: WorkspaceDomainState) => WorkspaceDomainState) => {
+  const updateWorkspaceDomain = useCallback((updater: (previous: WorkspaceDomainState) => WorkspaceDomainState, allowReadOnly = false) => {
+    if (projectReadOnly && !allowReadOnly) return;
     dispatchWorkspaceCommand({ type: "update-domain", updater });
     bumpWorkspaceDomainRevision();
-  }, []);
+  }, [projectReadOnly]);
 
   const updateWorkspaceView = useCallback((updater: (previous: WorkspaceViewState) => WorkspaceViewState) => {
     dispatchWorkspaceCommand({ type: "update-view", updater });
@@ -2041,8 +2053,12 @@ function ProjectApp() {
   const canonicalScheduleWarningKeyRef = useRef<string | null>(null);
 
   const [newDialogOpen, setNewDialogOpen] = useState(false);
-  const [savedStatesEntryPoint, setSavedStatesEntryPoint] = useState<"save" | "load" | null>(null);
-  const closeSavedStatesEntryPoint = useCallback(() => setSavedStatesEntryPoint(null), []);
+  const [savedStatesEntryPoint, setSavedStatesEntryPointState] = useState<"save" | "load" | null>(null);
+  const setSavedStatesEntryPoint = useCallback((value: "save" | "load" | null) => {
+    if (projectScoped && value !== null) { setAccessNotice(SECTION_ACCESS_MESSAGE); return; }
+    setSavedStatesEntryPointState(value);
+  }, [projectScoped]);
+  const closeSavedStatesEntryPoint = useCallback(() => setSavedStatesEntryPoint(null), [setSavedStatesEntryPoint]);
   const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   // Plan baselines (Plan-vs-Fact)
@@ -2064,7 +2080,7 @@ function ProjectApp() {
   );
 
   const {
-    activeTab,
+    activeTab: storedActiveTab,
     dictTab,
     ganttGroupFilterIds,
     ganttGroupFilterImplicitAll,
@@ -2103,13 +2119,18 @@ function ProjectApp() {
     comparisonTopMetric,
     comparisonExpandedRoleRows,
   } = workspaceStore.view;
+  const activeTab = canAccessProjectSection(accountAccess, projectId, storedActiveTab) ? storedActiveTab : projectGrant?.sections[0] ?? "gantt";
   const [, startViewTransition] = useTransition();
 
   const setActiveTab = useCallback((value: React.SetStateAction<AppTab>) => {
+    if (typeof value === "string" && !canAccessProjectSection(accountAccess, projectId, value)) { setAccessNotice(SECTION_ACCESS_MESSAGE); return; }
     startViewTransition(() => {
-      updateWorkspaceViewField("activeTab", value);
+      updateWorkspaceViewField("activeTab", previous => {
+        const next = typeof value === "function" ? value(previous) : value;
+        return canAccessProjectSection(accountAccess, projectId, next) ? next : previous;
+      });
     });
-  }, [startViewTransition, updateWorkspaceViewField]);
+  }, [startViewTransition, updateWorkspaceViewField, accountAccess, projectId]);
   const handlePeriodPlanningGanttComparisonReady = useCallback((comparison: PeriodPlanningGanttComparison | null) => {
     setPeriodPlanningGanttComparison(comparison);
     if (!comparison) setShowPeriodPlanningComparison(false);
@@ -2139,7 +2160,7 @@ function ProjectApp() {
   }, [setActiveTab]);
   useEffect(() => {
     setPeriodPlanningGanttComparison(null);
-    const draftSession = readPeriodPlanningComparisonDraftSession(projectId ?? "");
+    const draftSession = projectScoped ? null : readPeriodPlanningComparisonDraftSession(projectId ?? "");
     if (draftSession) {
       setPeriodPlanningComparisonSession(draftSession);
       setPeriodPlanningPreviewParked(true);
@@ -2149,7 +2170,7 @@ function ProjectApp() {
     setPeriodPlanningPreviewParked(false);
     setPeriodPlanningComparisonSession(null);
     setShowPeriodPlanningComparison(false);
-  }, [projectId]);
+  }, [projectId, projectScoped]);
   const setDictTab = useCallback((value: React.SetStateAction<DictTab>) => {
     updateWorkspaceViewField("dictTab", value);
   }, [updateWorkspaceViewField]);
@@ -3029,6 +3050,11 @@ function ProjectApp() {
     () => JSON.stringify(currentAutosaveViewState),
     [currentAutosaveViewState]
   );
+  useEffect(() => {
+    if (!projectReadOnly || !isStateReady) return;
+    try { localStorage.setItem(localViewerPreferencesKey, serializedAutosaveViewState); }
+    catch { queueMicrotask(() => setAccessNotice("Браузер не разрешил сохранить параметры просмотра. Они действуют до закрытия страницы.")); }
+  }, [isStateReady, localViewerPreferencesKey, projectReadOnly, serializedAutosaveViewState]);
   const buildLoadedProjectPayloadSignature = useCallback(
     (snapshot: ProjectSnapshot, viewState: PersistedProjectViewState | null) => {
       const loadedProjectStartDate =
@@ -3157,6 +3183,11 @@ function ProjectApp() {
   );
 
   const flushChanges = useCallback(async () => {
+    if (projectReadOnly || getActiveAccessSessionKey() !== currentAccessSessionKey) {
+      pendingChangesRef.current = null;
+      retryChangesRef.current = [];
+      return;
+    }
     if (isSavingRef.current) return;
     if (projectRevisionConflictRef.current) return;
     const pending = retryChangesRef.current.shift() ?? pendingChangesRef.current;
@@ -3248,7 +3279,7 @@ function ProjectApp() {
         void flushChanges();
       }, 200);
     }
-  }, []);
+  }, [currentAccessSessionKey, projectReadOnly]);
 
   const retryWorkspaceSave = useCallback(() => {
     if (
@@ -3765,7 +3796,7 @@ function ProjectApp() {
       setWorkspaceSaveStatus("saved");
       setWorkspaceSaveError(null);
     }
-    updateWorkspaceDomain(() => hydratedDomain);
+    updateWorkspaceDomain(() => hydratedDomain, true);
     setSnapshotRevision(previous => previous + 1);
   }, [hydrateWorkspaceDomainSnapshot, seedPreviousEntitiesFromSnapshot, updateWorkspaceDomain]);
 
@@ -3777,7 +3808,15 @@ function ProjectApp() {
     ) => {
       resetModuleHistory();
       const baseDomain = hydrateWorkspaceDomainSnapshot(snapshot);
-      const hydratedView = hydrateWorkspaceViewState(viewState, baseDomain.projectStartDate);
+      let localView: PersistedProjectViewState | null = null;
+      if (projectReadOnly) {
+        try {
+          const raw = localStorage.getItem(localViewerPreferencesKey);
+          const candidate = raw ? JSON.parse(raw) : null;
+          if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) localView = candidate;
+        } catch { /* Invalid local preferences fall back to the server projection. */ }
+      }
+      const hydratedView = hydrateWorkspaceViewState(localView ?? viewState, baseDomain.projectStartDate);
       const hydratedDomain = applyPersistedProjectCollapseState(baseDomain, hydratedView);
       const hydratedViewForStore = {
         ...hydratedView,
@@ -3822,7 +3861,7 @@ function ProjectApp() {
       setSnapshotRevision(previous => previous + 1);
       return hydratedDomain;
     },
-    [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory, seedPreviousEntitiesFromSnapshot]
+    [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory, seedPreviousEntitiesFromSnapshot, projectReadOnly, localViewerPreferencesKey]
   );
 
   const applyWorkspaceBackgroundState = useCallback(
@@ -3849,13 +3888,13 @@ function ProjectApp() {
         ...backgroundDomain,
       };
 
-      updateWorkspaceDomain(previous => ({ ...previous, ...backgroundDomain }));
+      updateWorkspaceDomain(previous => ({ ...previous, ...backgroundDomain }), true);
       seedPreviousEntitiesFromSnapshot(remoteBaselineDomain);
       historySnapshotRef.current = remoteBaselineDomain;
       projectRevisionRef.current = loaded.revision.projectRevision;
       viewRevisionRef.current = loaded.revision.viewRevision;
       hasLoadedRemoteStateRef.current = true;
-      canPersistWorkspaceRef.current = true;
+      canPersistWorkspaceRef.current = !projectReadOnly;
       const loadedProjectSignature = buildLoadedProjectPayloadSignature(snapshot, loaded.viewState);
       loadedProjectPayloadRef.current = loadedProjectSignature;
       savedProjectPayloadRef.current = loadedProjectSignature;
@@ -3863,7 +3902,7 @@ function ProjectApp() {
       setWorkspaceLoadError(null);
       return true;
     },
-    [buildLoadedProjectPayloadSignature, seedPreviousEntitiesFromSnapshot, updateWorkspaceDomain]
+    [buildLoadedProjectPayloadSignature, projectReadOnly, seedPreviousEntitiesFromSnapshot, updateWorkspaceDomain]
   );
 
   const buildEmptySnapshot = useCallback(
@@ -3939,7 +3978,7 @@ function ProjectApp() {
         projectRevisionRef.current = loaded.revision.projectRevision;
         viewRevisionRef.current = loaded.revision.viewRevision;
         hasLoadedRemoteStateRef.current = true;
-        canPersistWorkspaceRef.current = true;
+        canPersistWorkspaceRef.current = !projectReadOnly;
         const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
         loadedProjectPayloadRef.current = loadedProjectSignature;
         savedProjectPayloadRef.current = loadedProjectSignature;
@@ -3955,7 +3994,7 @@ function ProjectApp() {
       }
       if (options?.allowNewProjectFallback && isNewProject) {
         const emptySnapshot = buildEmptySnapshotRef.current(newProjectNameParam);
-        canPersistWorkspaceRef.current = true;
+        canPersistWorkspaceRef.current = !projectReadOnly;
         setWorkspaceLoadError(null);
         workspaceCriticalDomainRef.current = applyWorkspaceStateRef.current(emptySnapshot, null);
         setWorkspaceBackgroundLoadStatus("ready");
@@ -3975,7 +4014,7 @@ function ProjectApp() {
       setIsStateReady(false);
       return null;
     },
-    [buildLoadedProjectPayloadSignature, isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
+    [buildLoadedProjectPayloadSignature, isNewProject, newProjectNameParam, projectId, projectReadOnly, resetWorkspacePersistenceSession]
   );
 
   const commitProjectImportTransaction = useCallback(
@@ -4101,7 +4140,7 @@ function ProjectApp() {
         return;
       }
       if (isNewProject) {
-        canPersistWorkspaceRef.current = true;
+        canPersistWorkspaceRef.current = !projectReadOnly;
         setWorkspaceLoadError(null);
         setWorkspaceBackgroundLoadStatus("ready");
         startViewTransition(() => {
@@ -4134,6 +4173,7 @@ function ProjectApp() {
     isNewProject,
     newProjectNameParam,
     projectId,
+    projectReadOnly,
     applyWorkspaceBackgroundState,
     resetWorkspacePersistenceSession,
     startViewTransition,
@@ -4207,7 +4247,7 @@ function ProjectApp() {
       prevProjectViewStateRef.current = null;
     }
     autosaveEnabledRef.current =
-      canPersistProjectWorkspace({
+      !projectReadOnly && canPersistProjectWorkspace({
         isStateReady,
         isProjectArchived,
         canPersistWorkspace: canPersistWorkspaceRef.current,
@@ -4219,6 +4259,7 @@ function ProjectApp() {
   }, [
     clearPreviousEntityCaches,
     isProjectArchived,
+    projectReadOnly,
     isStateReady,
     queueProjectMetaSave,
     workspaceBackgroundLoadStatus,
@@ -9654,6 +9695,7 @@ function ProjectApp() {
     event: React.MouseEvent,
     segmentIndex?: number
   ) => {
+    if (projectReadOnly) { setAccessNotice(READ_ONLY_MESSAGE); return; }
     if (task.isParent && mode !== "move") return;
     event.preventDefault();
     event.stopPropagation();
@@ -13557,6 +13599,7 @@ function ProjectApp() {
   };
 
   const toggleTaskStatus = (task: Task) => {
+    if (projectReadOnly) { setAccessNotice(READ_ONLY_MESSAGE); return; }
     if (task.isParent) return;
     if (task.status === "done") {
       updateProgress(task.id, 0);
@@ -13599,17 +13642,15 @@ function ProjectApp() {
         ? Array.from(new Set([...previous, groupId]))
         : previous.filter((id) => id !== groupId)
     );
-    setGroups(nextGroups);
+    updateWorkspaceDomain(previous => ({ ...previous, groups: nextGroups }), true);
   };
 
   const setAllGroupsCollapsed = (isCollapsed: boolean) => {
     viewOnlyCalculationChangeRef.current = true;
     setCollapsedGroupIds(isCollapsed ? groups.map((group) => group.id) : []);
-    setGroups((prevGroups) =>
-      prevGroups.map((group) =>
+    updateWorkspaceDomain((previous) => ({ ...previous, groups: previous.groups.map((group) =>
         group.isCollapsed === isCollapsed ? group : { ...group, isCollapsed }
-      )
-    );
+      ) }), true);
   };
 
   const setAllTopLevelEpicsCollapsed = (isCollapsed: boolean) => {
@@ -13621,13 +13662,11 @@ function ProjectApp() {
             .map((task) => task.id)
         : []
     );
-    setTasksData((prevTasks) =>
-      prevTasks.map((task) =>
+    updateWorkspaceDomain((previous) => ({ ...previous, tasksData: previous.tasksData.map((task) =>
         task.isParent && task.level === 0 && task.isCollapsed !== isCollapsed
           ? { ...task, isCollapsed }
           : task
-      )
-    );
+      ) }), true);
   };
 
   const expandAllGroupsAndEpics = () => {
@@ -13646,6 +13685,7 @@ function ProjectApp() {
 
   // Добавление новой группы
   const addGroup = () => {
+    if (projectReadOnly) { setAccessNotice(READ_ONLY_MESSAGE); return; }
     const newGroup: Group = {
       id: `group-${Date.now()}`,
       name: "Новая группа",
@@ -13876,7 +13916,7 @@ function ProjectApp() {
           : previous.filter((id) => id !== taskId)
       );
     }
-    setTasksData(nextTasks);
+    updateWorkspaceDomain(previous => ({ ...previous, tasksData: nextTasks }), true);
   };
 
   // Вычисляем общую длительность проекта для корректного отображения
@@ -17141,7 +17181,7 @@ function ProjectApp() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!isStateReady || workspaceSaveStatus !== "saved") {
+    if (projectScoped || !isStateReady || workspaceSaveStatus !== "saved") {
       setProjectPmKpi(null);
       return () => {
         cancelled = true;
@@ -17160,7 +17200,7 @@ function ProjectApp() {
     return () => {
       cancelled = true;
     };
-  }, [isStateReady, projectId, snapshotRevision, workspaceSaveStatus]);
+  }, [isStateReady, projectId, snapshotRevision, workspaceSaveStatus, projectScoped]);
   useEffect(() => {
     if (!isStateReady || workspaceSaveStatus !== "saved") return;
     let cancelled = false;
@@ -18750,6 +18790,7 @@ function ProjectApp() {
   }) => {
     const lineId = `insert-${afterTaskId || 'start'}-${groupId}-${parentId || 'root'}`;
     const handleInsertClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (projectReadOnly) { setAccessNotice(READ_ONLY_MESSAGE); return; }
       if (event.altKey) {
         const defaultTemplateId = epicTemplates[0]?.id ?? "";
         openTemplateEpicCreation({
@@ -18786,12 +18827,13 @@ function ProjectApp() {
             type="button"
             className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow pointer-events-auto"
             style={{ zIndex: GANTT_LAYER_LEFT_STICKY_ACTIVE }}
-            title={isFirst ? "Добавить задачу (Alt — эпик)" : "Вставить (Alt — эпик)"}
+            title={projectReadOnly ? READ_ONLY_MESSAGE : isFirst ? "Добавить задачу (Alt — эпик)" : "Вставить (Alt — эпик)"}
             data-gantt-insert-plus="true"
+            aria-label={projectReadOnly ? "Добавить задачу: нет доступа" : undefined}
             data-line-id={lineId}
             onClick={handleInsertClick}
           >
-            <Plus className="w-3 h-3" />
+            {projectReadOnly ? <LockKeyhole className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
           </button>
         </div>
       </div>
@@ -19043,13 +19085,13 @@ function ProjectApp() {
               {/* Drag Handle */}
               {allowVerticalReorder && (
                 <div
-                  className="flex-shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity"
-                  title="Перетащить задачу"
-                  draggable
+                  className={`flex-shrink-0 ${projectReadOnly ? "cursor-default" : "cursor-grab active:cursor-grabbing"} opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity`}
+                  title={projectReadOnly ? READ_ONLY_MESSAGE : "Перетащить задачу"}
+                  draggable={!projectReadOnly}
                   onDragStart={(e) => handleDragStart(e, task)}
                   onDragEnd={handleDragEnd}
                 >
-                  <GripVertical className="w-3 h-3 text-brand-black/40" />
+                  {projectReadOnly ? <LockKeyhole className="w-3 h-3 text-brand-black/40" /> : <GripVertical className="w-3 h-3 text-brand-black/40" />}
                 </div>
               )}
 
@@ -19083,7 +19125,7 @@ function ProjectApp() {
                 <FolderOpen className="w-4 h-4 text-brand-black/50 flex-shrink-0" />
               )}
               
-              <button
+              <LockedControl locked={projectReadOnly} label="Изменить статус задачи" message={READ_ONLY_MESSAGE}><button
                 type="button"
                 onMouseDown={stopMouseDown}
                 onClick={(event) => {
@@ -19109,7 +19151,7 @@ function ProjectApp() {
                 } ${task.isParent ? "opacity-50 cursor-default" : "hover:shadow-sm"}`}
               >
                 {isDone ? "✓" : isInProgress ? "▶" : ""}
-              </button>
+              </button></LockedControl>
 
               {!task.isParent && task.isMilestone === true && (
                 <span
@@ -19187,11 +19229,12 @@ function ProjectApp() {
                     task.name || "Без названия",
                     `${taskRangeLabel} • ${displayProgressTitle}`
                   )}
-                  onClick={() => setEditingNameId(task.id)}
+                  onClick={() => projectReadOnly ? openTaskDrawer(task.id) : setEditingNameId(task.id)}
                   className={`flex-1 min-w-0 truncate text-left leading-tight hover:text-brand-yellow transition-colors ${
                     isEpic ? 'text-base font-bold text-brand-black' : 'text-sm font-medium text-brand-black'
                   } ${isDone ? 'line-through text-brand-black/40' : ''}`}
                 >
+                  {projectReadOnly && <LockKeyhole className="mr-1 inline h-3 w-3" aria-hidden="true" />}
                   {task.name || <span className="opacity-30 italic">Без названия</span>}
                 </button>
               )}
@@ -19229,7 +19272,7 @@ function ProjectApp() {
                   <span aria-hidden="true" className="text-[10px] leading-none">↦</span>
                   <span className="text-[9px] truncate max-w-[80px]">{formatShortDate(task.startDate)}</span>
                 </button>
-                <button
+                <LockedControl locked={projectReadOnly} label="Назначить исполнителя" message={READ_ONLY_MESSAGE}><button
                   ref={(el) => {
                     assigneeTriggerRefs.current.set(task.id, el);
                   }}
@@ -19260,7 +19303,7 @@ function ProjectApp() {
                   ) : (
                     <span className="text-[9px] text-brand-black/40">Назначить</span>
                   )}
-                </button>
+                </button></LockedControl>
                 {showCriticalPathAccent && (
                   <span className="inline-flex items-center h-4 px-1 rounded-full bg-brand-black text-brand-yellow text-[8px] font-semibold flex-shrink-0">
                     CP
@@ -19294,6 +19337,7 @@ function ProjectApp() {
                     <ResponsiveInput
                       type="text"
                       value={task.name}
+                      readOnly={projectReadOnly}
                       onChange={(event) => setTaskNameDraft(task.id, event.target.value)}
                       onBlur={(event) => commitTaskName(task.id, event.target.value)}
                       onKeyDown={(event) => {
@@ -19316,6 +19360,8 @@ function ProjectApp() {
                     </button>
                   </div>
                   <div className="flex-1 overflow-y-auto p-4 space-y-4 text-[10px]">
+                  <fieldset disabled={projectReadOnly} className="min-w-0 space-y-4 border-0 p-0">
+                  {projectReadOnly && <legend className="mb-3 flex items-center gap-1 text-xs"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />{READ_ONLY_MESSAGE}</legend>}
                   {task.isParent ? (
                     <>
                     {/* Epic: Duration */}
@@ -20458,11 +20504,11 @@ function ProjectApp() {
                       )}
                     </div>
                   )}
-                  </div>
+                  </fieldset></div>
 
                   {/* Footer */}
                   <div className="flex items-center justify-end px-3 py-2 border-t border-brand-gray">
-                    <button
+                    <LockedControl locked={projectReadOnly} label="Удалить задачу" message={READ_ONLY_MESSAGE}><button
                       onClick={() => {
                         closeTaskPopup();
                         setTaskToDelete(task);
@@ -20472,7 +20518,7 @@ function ProjectApp() {
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Удалить {task.isParent ? "эпик" : "задачу"}</span>
-                    </button>
+                    </button></LockedControl>
                   </div>
                   {bulkDuplicatePromptForTask && (
                     <div
@@ -22225,13 +22271,15 @@ function ProjectApp() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
+                aria-disabled={!canAccessProjectSection(accountAccess, projectId, tab.id) || undefined}
+                onFocus={() => { if (!canAccessProjectSection(accountAccess, projectId, tab.id)) setAccessNotice(SECTION_ACCESS_MESSAGE); }}
                 data-testid={`project-tab-${tab.id}`}
                 aria-pressed={
                   tab.id === "dict"
                     ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
                     : activeTab === tab.id
                 }
-                className={`${segmentedButtonBaseClassName} ${
+                className={`${segmentedButtonBaseClassName} ${!canAccessProjectSection(accountAccess, projectId, tab.id) ? "opacity-55 bg-slate-200" : ""} ${
                   (tab.id === "dict"
                     ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
                     : activeTab === tab.id)
@@ -22239,11 +22287,12 @@ function ProjectApp() {
                     : segmentedButtonIdleClassName
                 }`}
               >
-                {tab.label}
+                {!canAccessProjectSection(accountAccess, projectId, tab.id) && <LockKeyhole className="h-3 w-3" aria-hidden="true" />}{tab.label}
               </button>
             ))}
             </div>
             <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 lg:h-[38px] lg:w-full" data-testid="project-header-control-group">
+              <LockedControl locked={projectScoped} label="Сохранения и сценарии">
               <div className={`${segmentedShellClassName} lg:h-full lg:w-full`}>
                 {savedStatesEntryPoint ? (
                   savedStatesEntryPoint === "save" ? (
@@ -22316,6 +22365,7 @@ function ProjectApp() {
                   Сценарии
                 </button>
               </div>
+              </LockedControl>
             </div>
           </div>
         </div>
@@ -22347,7 +22397,7 @@ function ProjectApp() {
                 className="w-full min-w-0 truncate border-b-2 border-brand-yellow bg-transparent px-1 text-center text-lg font-semibold leading-tight text-brand-black focus:outline-none"
               />
             ) : (
-              <button
+              <LockedControl locked={projectReadOnly} label="Изменить название проекта" message={READ_ONLY_MESSAGE}><button
                 onClick={() => setEditingProjectName(true)}
                 disabled={isProjectArchived}
                 title={
@@ -22358,7 +22408,7 @@ function ProjectApp() {
                 className="w-full min-w-0 truncate text-center text-lg font-semibold leading-tight text-brand-black transition-colors hover:text-brand-yellow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-brand-black"
               >
                 {projectName}
-              </button>
+              </button></LockedControl>
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-1 min-[840px]:flex-row min-[840px]:gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-stretch" data-testid="project-header-status-group">
@@ -22501,7 +22551,7 @@ function ProjectApp() {
                 </div>
               </div>
             <div className="relative shrink-0">
-              <button
+              <LockedControl locked={projectReadOnly} label="Изменить старт проекта" message={READ_ONLY_MESSAGE}><button
                 ref={datePickerTriggerRef}
                 onMouseDown={stopMouseDown}
                 onClick={(e) => {
@@ -22525,7 +22575,7 @@ function ProjectApp() {
                 <span className="text-xs font-semibold text-brand-black">
                   {projectStartDate ? formatLongDate(projectStartDate) : "—"}
                 </span>
-              </button>
+              </button></LockedControl>
 
               {showDatePicker && projectDateMenuPosition && createPortal(
                 <CalendarPopover
@@ -22555,7 +22605,7 @@ function ProjectApp() {
               )}
             </div>
             <div className="relative shrink-0" data-testid="project-header-deadline">
-              <button
+              <LockedControl locked={projectScoped} label="Настройка дедлайна"><button
                 ref={deadlinePolicyTriggerRef}
                 onMouseDown={stopMouseDown}
                 onClick={(e) => {
@@ -22585,7 +22635,7 @@ function ProjectApp() {
                     {deadlinePolicyModeText}
                   </span>
                 )}
-              </button>
+              </button></LockedControl>
 
               {showDeadlinePolicyPicker && deadlinePolicyMenuPosition && createPortal(
                 <div
@@ -22794,6 +22844,8 @@ function ProjectApp() {
           )}
         </div>
         </div>
+        {projectScoped && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="project-access-mode"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />{projectReadOnly ? "Только просмотр" : "Редактирование"} · {projectGrant?.sections.length ?? 0} раздела</div>}
+        {accessNotice && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-brand-gray bg-white px-3 py-2 text-xs" data-testid="project-access-notice">{accessNotice}<button type="button" onClick={() => setAccessNotice("")} className="underline">Скрыть сообщение</button></div>}
       </header>
       {projectCalculationState.status !== "fresh" && (
         <div
@@ -32307,7 +32359,7 @@ function ProjectApp() {
                 </div>
                 {ganttPresentationMode === "grouped" ? (
                   <div className={segmentedShellClassName}>
-                    <button
+                    <LockedControl locked={projectReadOnly} label="Добавить группу" message={READ_ONLY_MESSAGE}><button
                       type="button"
                       onClick={addGroup}
                       data-testid="gantt-add-group"
@@ -32315,7 +32367,7 @@ function ProjectApp() {
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Добавить группу</span>
-                    </button>
+                    </button></LockedControl>
                     <button
                       onClick={openTaskViewFilter}
                       className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName}`}
@@ -33054,14 +33106,17 @@ function ProjectApp() {
                       >
                         <button
                           type="button"
-                          draggable
+                          draggable={!projectReadOnly}
                           onDragStart={(event) => handleGroupDragStart(event, group.id)}
                           onDragEnd={handleGroupDragEnd}
-                          className="cursor-grab text-brand-black/40 hover:text-brand-black/70"
+                          className={`${projectReadOnly ? "cursor-default" : "cursor-grab"} text-brand-black/40 hover:text-brand-black/70`}
                           aria-label="Перетащить группу"
-                          title="Перетащить группу"
+                          aria-disabled={projectReadOnly || undefined}
+                          title={projectReadOnly ? READ_ONLY_MESSAGE : "Перетащить группу"}
+                          onFocus={() => { if (projectReadOnly) setAccessNotice(READ_ONLY_MESSAGE); }}
+                          onClick={() => { if (projectReadOnly) setAccessNotice(READ_ONLY_MESSAGE); }}
                         >
-                          <GripVertical className="w-4 h-4" />
+                          {projectReadOnly ? <LockKeyhole className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
                         </button>
 
                         <button 
@@ -33071,7 +33126,7 @@ function ProjectApp() {
                           {group.isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
 
-                        <ColorPalettePicker
+                        <LockedControl locked={projectReadOnly} label="Изменить цвет группы" message={READ_ONLY_MESSAGE}><ColorPalettePicker
                           value={group.color}
                           onChange={(nextColor) => updateGroupColor(group.id, nextColor)}
                           ariaLabel={`Изменить цвет группы ${group.name}`}
@@ -33083,7 +33138,7 @@ function ProjectApp() {
                             "data-group-color-trigger": true,
                             "data-group-id": group.id,
                           }}
-                        />
+                        /></LockedControl>
 
                         {/* Editable Group Name */}
                         {editingGroupId === group.id ? (
@@ -33111,16 +33166,16 @@ function ProjectApp() {
                             className="min-w-0 flex-1 font-bold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1"
                           />
                         ) : (
-                          <button
+                          <LockedControl locked={projectReadOnly} label="Изменить название группы" message={READ_ONLY_MESSAGE}><button
                             {...getGanttFullNameTriggerProps(group.name, groupProgressTitle)}
                             onClick={() => setEditingGroupId(group.id)}
                             data-gantt-group-name="true"
                             className="min-w-0 flex-1 truncate text-left font-bold text-brand-black hover:text-brand-yellow transition-colors"
                           >
                             {group.name}
-                          </button>
+                          </button></LockedControl>
                         )}
-                        <button
+                        <LockedControl locked={projectReadOnly} label="Удалить группу" message={READ_ONLY_MESSAGE}><button
                           type="button"
                           onClick={() => openGroupDeletePrompt(group)}
                           aria-label={`Удалить группу ${group.name}`}
@@ -33129,7 +33184,7 @@ function ProjectApp() {
                           title="Удалить группу"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                        </button>
+                        </button></LockedControl>
                       </div>
                       <div className="relative flex">
                         {leftSpacerWidth > 0 && (
