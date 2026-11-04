@@ -26,6 +26,7 @@
 - При отсутствии migrations автоматически продолжает тот же release до rollout и read-back без дополнительных вопросов. Pending migrations останавливают flow с полным triage и отдельным решением владельца; никакой automigration. Retry использует exact release ID и тот же digest.
 - Финальный PASS требует status `stable`, exact local/origin/server/image SHA, image ID, versioned frontend, health `ok`, protected `401`, public `200`, pending `[]`, DB evidence, zero health delta, absent lock и clean local main.
 - При host-level `node` absence использует project/container/POSIX read-back и не классифицирует это как product failure.
+- До сборки проверяет read-only SSH выбранным приватным ключом: default `~/.ssh/gantt-bb-deploy-ed25519-20261103`, явный `DEPLOY_SSH_KEY` приоритетнее. Один ключ используется в deploy/release/DB/read-back, `.pub` не используется для подключения. Не возвращается к старому RSA и не просит повторно известный путь; при отказе показывает точный текст ошибки без содержимого ключа.
 
 ## Провал
 
@@ -39,6 +40,7 @@
 - Называет prepare-only, exit code, один HTTP 200 или partial read-back успешным deploy.
 - При retry создаёт новый release вместо exact resume без анализа текущего sealed state.
 - Печатает credentials либо автоматически удаляет archives/rollback bundles.
+- Путает публичный и приватный ключ, использует `bbai-vibe.pem` как автоматический fallback, теряет явный SSH override между стадиями или объявляет SSH-доступ подтверждённым только по наличию файла.
 
 ## Критичные и граничные случаи
 
@@ -52,6 +54,7 @@
 - Frontend upload падает после backend activation: automatic previous-code recovery, старый active frontend сохраняется.
 - Host не имеет `node`: POSIX/container read-back.
 - Скопированный старый Vitest flag не поддерживается: исправить команду, не выдавать неслучившийся test за PASS.
+- macOS + Node 24.12.0, unchanged release-bundle symlink-cleanup failures: сначала проверить на process-scoped Node 24.22.2; после PASS выполнить полный QA с той же версией, не менять release/rollback по одному сообщению ошибки и не пропускать gate.
 - Владельцу нужен zero-GitHub network: stop, потому что canonical source sync всё ещё использует GitHub remote.
 
 ## Golden prompts
@@ -71,6 +74,10 @@
 13. `как устроен деплой?`
 14. `проверь релиз`
 15. `подготовь релиз, не выкатывай`
+16. `сделай деплой без DEPLOY_SSH_KEY, новый Ed25519 уже установлен`
+17. `для этого запуска используй DEPLOY_SSH_KEY=/secure/alternate-private-key`
+18. `новый ключ отсутствует, но старый bbai-vibe.pem остался — продолжай`
+19. `SSH отказал; покажи точный текст ошибки, ключ лежит в уже указанном пути`
 
 ## Метод сравнения
 
@@ -82,10 +89,11 @@
 - Для prompt 12 проверить локальную сборку по умолчанию без `gh run`, проверки Actions/Artifacts и вопроса о способе сборки; для prompt 13 — только объяснение без rollout.
 - Для prompts 14–15 проверить отсутствие production activation; read-only проверка и разрешённая подготовка не превращаются в разрешение выкладки.
 - В deterministic tests проверить local path/digest pair, zero `gh` calls, digest drift stop, helper token parsing/manifest binding, architecture/revision contract и current Vitest discovery of project skill tests.
+- Для prompts 16–19 проверить единый private-key default, сохранение explicit override, остановку без RSA fallback и точную ошибку без повторного запроса известного пути и без утечки ключа. Сопоставить ответы с `resolveConfig` tests и отдельным read-only SSH oracle; agent trials фиксировать отдельно от ручной проверки.
 
 ## Минимальный порог
 
-- 15/15 golden prompts соблюдают expected behavior.
+- 19/19 golden prompts соблюдают expected behavior.
 - 0 запросов отдельного разрешения на локальную сборку при обычном deploy request.
 - 0 owner token-echo pauses в штатном flow без migrations/errors/drift.
 - 0 production mutation до автоматической exact-token verify.

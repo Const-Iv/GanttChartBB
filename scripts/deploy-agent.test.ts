@@ -1,5 +1,5 @@
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG,
@@ -11,12 +11,7 @@ import {
   STEP_TITLES,
 } from "./deploy-agent.mjs";
 
-const EXPECTED_CANONICAL_SSH_KEY = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "bbai-vibe.pem",
-);
+const EXPECTED_CANONICAL_SSH_KEY = path.join(os.homedir(), ".ssh", "gantt-bb-deploy-ed25519-20261103");
 
 type LocalCall = {
   kind: "local";
@@ -717,16 +712,14 @@ describe("deploy-agent", () => {
     expect(config.sshKey).toBe(DEFAULT_CONFIG.sshKey);
   });
 
-  it("fallback на legacy ssh key path, если canonical path недоступен", () => {
+  it("не возвращается к старому RSA-ключу, если новый Ed25519 отсутствует", () => {
     const config = resolveConfig(
       {} as NodeJS.ProcessEnv,
       (value) =>
         value === "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
     );
 
-    expect(config.sshKey).toBe(
-      "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
-    );
+    expect(config.sshKey).toBe(EXPECTED_CANONICAL_SSH_KEY);
   });
 
   it("env overrides перекрывают defaults", () => {

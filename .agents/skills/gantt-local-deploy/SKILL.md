@@ -9,6 +9,13 @@ description: "Способ деплоя GanttBB по умолчанию для �
 
 Перед работой прочитай `AGENTS.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/eval-specs/gantt-local-deploy-skill.md` и `DEPLOY.md`. При ошибке или возобновлении дополнительно прочитай [references/failure-playbook.md](references/failure-playbook.md).
 
+## SSH-доступ
+
+- Общий `resolveConfig()` для deploy, release и `db:prod:*` по умолчанию использует приватный Ed25519-ключ `~/.ssh/gantt-bb-deploy-ed25519-20261103`. Путь строится от домашней папки пользователя, поэтому одинаково работает из canonical main и task worktree. Файл с окончанием `.pub` предназначен для установки на сервер, а не для подключения.
+- Текущий сервер: `ubuntu@18.199.37.133:22`. До сборки проверь выбранным приватным ключом read-only подключение `ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -p 22 -i <private-key-path> ubuntu@18.199.37.133 'id -un'`; ожидается `ubuntu`. Учитывай явные `DEPLOY_SSH_KEY`, `DEPLOY_SSH_USER` и `DEPLOY_SSH_HOST`, если они заданы владельцем.
+- Явный `DEPLOY_SSH_KEY` имеет приоритет; сохраняй один выбранный ключ во всех стадиях prepare, rollout, DB/status и read-back. Не возвращайся автоматически к старому RSA-ключу `bbai-vibe.pem`. При отсутствующем ключе или `Permission denied (publickey)` остановись до server mutation и сообщи точный текст ошибки, выбранный путь и проверенный адрес. Не спрашивай путь повторно, если он уже известен.
+- Приватные ключи не печатай, не копируй в репозиторий и не меняй при обновлении навыка. Запрос на деплой не разрешает создавать, архивировать или удалять ключи.
+
 ## Ворота полномочий
 
 - Явный вызов `$gantt-local-deploy` или запрос на деплой GanttBB («сделай деплой», «выложи на сервер», «обнови сервер», «релиз», включая локальный деплой) является разовым разрешением на весь штатный flow текущего запуска: local build -> verify -> sealed prepare -> rollout -> authoritative read-back. Простое упоминание деплоя или вопрос о нём не разрешает rollout. «Проверь релиз», «подготовь релиз, не выкатывай» и слово «релиз» вне команды обновить production не разрешают активацию.
