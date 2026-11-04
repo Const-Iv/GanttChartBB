@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-04 11:54:55 — TRIZ_APPLIED
+- Task ID: 20261102-143303-18a7
+- Branch: codex/20261102-143303-18a7-publikatsiya
+- Title: публикация
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделены доказательства проверок, служебные записи и подтверждение публикации. Повторная отправка использует проверку только при полном совпадении входных данных; итоговая сборка проверяется для точного отправляемого коммита.
+- Details: {"applied_at":"2026-11-04 11:54:55"}
+
+## 2026-11-04 — TRIZ contribution: публикация без лишних повторов
+
+- Источник: повторяемый класс из прежнего аудита конвейера и новых regression fixtures.
+- Противоречие: сокращение повторов не должно ухудшить доказательство проверенного результата.
+- Метод: разделение по условиям и времени; проверяемые входы, служебные записи и Git-публикация имеют отдельные доказательства.
+- Решение: строгий input-bound PASS, полный QA нового final SHA, direct operational artifacts; используются existing helper/lock/history, отдельная оркестрация не вводится.
+- Fallback: private/unknown environment не даёт reusable PASS; non-secret execution proof проверяется до/после полного QA. Предшествующая terminal publication history не переименовывается в новую проверку.
+- Статус работы: локальная реализация и deterministic QA завершены; native publication/activation/cleanup не выполнялись.
+
+## 2026-11-04 11:15:20 — TRIZ_TRIGGER
+- Task ID: 20261102-143303-18a7
+- Branch: codex/20261102-143303-18a7-publikatsiya
+- Title: публикация
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["публикация","coderules","evalspecs","postcommitconveyorresidue","projectcontext","qaplaybook","agents","dependencypreflight","dependencypreflighttest","triztrigger","triztriggertest","worktreefinishcore","worktreefinishcoretest","worktreemergemain","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","worktreeqaagenttest","publicationqareuse","worktreepublicationcheckpointintegrationtest","worktreeqacheckpoint","worktreeqacheckpointtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-11-04 — task 20261104-101928-8df9
 
 - Event: TRIZ_TRIGGER / TRIZ_APPLIED

@@ -1,5 +1,21 @@
 # QA implementation log
 
+## 2026-11-04 — Упрощение публикации: локальная реализация проверена
+
+- Разрешение: прямое «согласен - делай», annotation 1, три ранее предложенных улучшения; публикация и production не разрешены.
+- Связь с charter: безопасная разработка и доказательство проверенного результата объединения.
+- AC1 PASS: root/backend manifests, lock graph и установленные пакеты сверяются до дорогого QA; stale, extra, nested/optional и repair cases покрыты tests.
+- AC2 PASS: обе native команды в disposable bare-origin fixtures проверяют exact отправляемый SHA; unchanged rejected-push retry не повторяет QA/commit, dependency bytes drift и remote ancestor без proof требуют проверки; cleanup choice сохраняется.
+- AC3 PASS: managed QA/TRIZ append работает через existing artifacts без tracked snapshot drift; идемпотентность, integrity и private-path/link/size guards проверены.
+- Полный gate: process-scoped существующий Node 24.22.2, npm run task:qa:agent — PASS. Lint, typecheck, tests (2624 passed / 10 skipped), build PASS; QA checkpoint сохранён, preview не запущен.
+- Evidence: _bmad-output/implementation-artifacts/publication-qa-node2422-run2.log; предыдущий FAIL сохранён в publication-final-qa.log. Node 24.12 baseline release-bundle error устраняется выбором уже имеющегося runtime, без release source patch или системных изменений.
+- Профильные проверки: native retry 6 scenarios; последний reader/checkpoint/native batch 40 PASS; typecheck PASS.
+- Метрики: в fixture неизменный retry сохраняет 1 запуск QA и число commits; изменённые dependency bytes дают 2 запуска. Новая реальная публикация/экономия wall-clock не измерялись.
+- Eval: publication-qa-reuse.md; независимые blind/edge/acceptance reviews выполнены, найденные defects исправлены. Golden-prompt live agent trials не запускались и не заявляются PASS.
+- Codex applicability PASS: правила в AGENTS.md и .memory-bank; обязательных новых правил только в .cursorrules нет.
+- Откат: task-owned diff от base 698dbc6958e7f0d6661c716e579787962945d626; начальные копии в _bmad-output/rollback/publication. Native state/history не переписываются.
+- Commit, merge, push, fetch, pull, deploy, cleanup, установка новых зависимостей и production не выполнялись в реальном репозитории. Git effects тестов ограничены disposable fixtures.
+
 ## 2026-11-04 — Ed25519 deploy default and skill
 
 - Task: 20261104-101928-8df9; approved by owner's direct request to persist the new identity, audit/archive the old key and update the deployment skill.

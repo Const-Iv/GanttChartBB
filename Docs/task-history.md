@@ -41988,6 +41988,61 @@
 - trustStatus: verified
 - trustDiagnostics: Exact worktree trust saved and verified before opening.
 
+### QA_ATTEMPT #1 — 2026-11-04 11:15:20
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-11-04 11:15:20
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/post-commit-conveyor-residue.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/dependency-preflight.mjs, scripts/dependency-preflight.test.ts, scripts/triz-trigger.mjs, scripts/triz-trigger.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-merge-main.mjs, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, .memory-bank/eval-specs/publication-qa-reuse.md, scripts/worktree-publication-checkpoint.integration.test.ts, scripts/worktree-qa-checkpoint.mjs, scripts/worktree-qa-checkpoint.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["публикация","coderules","evalspecs","postcommitconveyorresidue","projectcontext","qaplaybook","agents","dependencypreflight","dependencypreflighttest","triztrigger","triztriggertest","worktreefinishcore","worktreefinishcoretest","worktreemergemain","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","worktreeqaagenttest","publicationqareuse","worktreepublicationcheckpointintegrationtest","worktreeqacheckpoint","worktreeqacheckpointtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-04 11:30:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-11-04 11:30:31
+- status: PASS
+- head_sha: 698dbc6958e7f0d6661c716e579787962945d626
+- qa_last_pass_at: 2026-11-04 11:30:31
+
+### TRIZ_APPLIED — 2026-11-04 11:54:55
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделены доказательства проверок, служебные записи и подтверждение публикации. Повторная отправка использует проверку только при полном совпадении входных данных; итоговая сборка проверяется для точного отправляемого коммита.
+
+### QA_REUSE — 2026-11-04 11:55:00
+- status: PASS
+- head_sha: 698dbc6958e7f0d6661c716e579787962945d626
+- snapshot_digest: da846bc1363799388c3a5400fd8f1ab1dc411a9ace9121abac17d2fcc41bfc12
+- qa_last_pass_at: 2026-11-04 11:30:31
+
+### COMMIT_PUSH — 2026-11-04 11:55:04
+- qa_status: PASS
+- commit_sha: 316153f656fc95d6d3273a4ebb8e0bd017438802
+- commit_message: Ver. 7.02 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/post-commit-conveyor-residue.md, .memory-bank/eval-specs/publication-qa-reuse.md, .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, scripts/codex-worktree-trust.test.ts, scripts/dependency-preflight.mjs, scripts/dependency-preflight.test.ts, scripts/qa-fixture-dependencies.ts, scripts/triz-trigger.mjs, scripts/triz-trigger.test.ts, scripts/worktree-conflict-qa-repair.test.ts, scripts/worktree-finish-core.integration.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-merge-main.mjs, scripts/worktree-operational-docs.mjs, scripts/worktree-operational-docs.test.ts, scripts/worktree-publication-checkpoint.integration.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, scripts/worktree-qa-checkpoint.mjs, scripts/worktree-qa-checkpoint.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-04 11:55:06
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261102-143303-18a7-publikatsiya
+- merge_commit_sha: 23e153f7e5c11dd3ea4edcbfd40c47ea8a67857d
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-143303-18a7 -->
 
 ## Task 20261102-150907-2dd6 — цвет
@@ -42178,6 +42233,15 @@
 - status: SUCCESS
 - source_branch: codex/20261104-101928-8df9-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk
 - merge_commit_sha: 7748ce45ef8f13af88125d5cc2cc4e5669273d1f
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-11-04 10:47:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c7cd45648fb2be3ee7a564b749b93b64a0b74fb6
+- autocommit_applied: true
+- autocommit_sha: c7cd45648fb2be3ee7a564b749b93b64a0b74fb6
 - reason: -
 - resume_command: -
 
