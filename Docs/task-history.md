@@ -42043,6 +42043,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-04 11:56:46
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b
+- autocommit_applied: true
+- autocommit_sha: 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261102-143303-18a7 -->
 
 ## Task 20261102-150907-2dd6 — цвет
@@ -42246,3 +42255,68 @@
 - resume_command: -
 
 <!-- /TASK:20261104-101928-8df9 -->
+
+## Task 20261104-131805-634d — Исправить три браузерные проверки перед очисткой
+<!-- TASK:20261104-131805-634d -->
+- Task ID: `20261104-131805-634d`
+- Title: Исправить три браузерные проверки перед очисткой
+- Branch: `codex/20261104-131805-634d-publikatsiya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261102-143303-18a7/gantt-bb-publikatsiya`
+- Created At: 2026-11-04 13:18:05
+- Base Ref: `main`
+- Start SHA: `0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b`
+
+### CYCLE_START — 2026-11-04 13:18:05
+- workspace_id: 20261102-143303-18a7
+- previous_task_id: 20261102-143303-18a7
+- cycle_number: 2
+- receipt_digest: 3b7d507310d2d3235450ca3ae5c3e664c85935b97790de30e38b00f90d5f7066
+- base_sha: 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b
+
+### QA_ATTEMPT #1 — 2026-11-04 13:39:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-11-04 13:39:02
+- status: required
+- reasons: historical_recurrence
+- changed_files: tests/e2e/pr-smoke.spec.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","браузерные","проверки","перед","очисткой","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проверки"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверки"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверки"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"проверки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверки"}]}}
+
+### QA_CHECKPOINT — 2026-11-04 13:39:02
+- status: PASS
+- head_sha: 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b
+- qa_last_pass_at: 2026-11-04 13:39:02
+
+### TRIZ_APPLIED — 2026-11-04 13:52:09
+- status: applied
+- reasons: historical_recurrence
+- summary: Разделение по условиям: конфликтующие ставки отклоняются без записи, одинаковые дубли нормализуются. Проверки надписи и белого фона приведены к утверждённому UI; обратная связь и ограниченное ожидание актуального DOM устранили race при resize без изменения продукта и обхода проверок.
+
+### QA_REUSE — 2026-11-04 13:52:14
+- status: PASS
+- head_sha: 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b
+- snapshot_digest: 6a15a92cce4951b404b6b50d13087ab47c26236812699f63fa86a33af6ef56d6
+- qa_last_pass_at: 2026-11-04 13:39:02
+
+### COMMIT_PUSH — 2026-11-04 13:52:44
+- qa_status: PASS
+- commit_sha: 411430eae61325ed261f4f31697f401b0c69013b
+- commit_message: Ver. 7.04 test: align browser checks with approved UI behavior | билд прошел
+- changed_files: tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-04 13:52:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261104-131805-634d-publikatsiya
+- merge_commit_sha: f3a2e65dcadef215edf977e158f5b335e91bd4ff
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261104-131805-634d -->

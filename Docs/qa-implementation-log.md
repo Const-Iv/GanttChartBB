@@ -1,5 +1,18 @@
 # QA implementation log
 
+## Три браузерные проверки: исправлено и проверено
+
+- Владелец разрешил исправление трёх сбоев, публикацию и повторную очистку; согласованное поведение UI сохранено. Cycle 20261104-131805-634d, workspace 20261102-143303-18a7, исходный SHA 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b.
+- Единственный tracked diff: tests/e2e/pr-smoke.spec.ts, 44 добавленные и 4 удалённые строки. Продуктовый код, API, DB, зависимости и governance rules не изменены.
+- Baseline: три выбранных теста FAIL (/tmp/ganttbb-smoke-regressions-baseline-634d.log). Надпись ожидала точку вместо двоеточия; легенда ожидала серый вместо утверждённого белого; fixture ошибочно ждала выбора одной из разных ставок дня.
+- После первой правки выбранные три теста PASS (/tmp/ganttbb-smoke-regressions-fixed-634d.log). Общий прогон выявил отдельный responsive rerender race при scrollIntoViewIfNeeded; добавлен ограниченный повтор только чтения/прокрутки с обязательным toBeInViewport, без повторных записей и Apply.
+- Повтор resize-сценария: 3/3 PASS на 1280px и 390px (/tmp/ganttbb-smoke-resize-repeat-634d.log).
+- Полный task:qa:agent PASS: lint, typecheck, 340 test files / 2654 tests passed, 7 files / 10 tests skipped, build PASS; native checkpoint сохранён (/tmp/ganttbb-task-qa-634d.log).
+- Итоговый полный qa:smoke:pr PASS: 49 функциональных + 1 saved-state + 2 project-open сценария, 7 предусмотренных skips, exit 0 (/tmp/ganttbb-smoke-full-final-634d.log). После прогона runner восстановил generated tsconfig paths; fixture cleanup не сообщил ошибок.
+- Отказ разным ставкам проверяет точный HTTP 400, текст ошибки в UI, отсутствие pending dialog и неизменность state/projectRevision. Единственная ожидаемая ошибка консоли проверяется по exact URL и статусу; остальные блокируют тест. Одинаковые ставки проходят подтверждение, нормализацию, сохранение и reload.
+- Белый фон проверяется по class и фактическому rgb(255, 255, 255). Надпись и отсутствие горизонтального overflow проверяются на desktop/narrow; после Preview состояние и revision не изменились.
+- git diff --check PASS. Новых skip, библиотек, ослаблений проверок, изменений правил или agent behavior нет; Eval spec не требуется. Развёртывание/production вне scope.
+
 ## 2026-11-04 — Упрощение публикации: локальная реализация проверена
 
 - Разрешение: прямое «согласен - делай», annotation 1, три ранее предложенных улучшения; публикация и production не разрешены.
