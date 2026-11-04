@@ -460,6 +460,7 @@ const stringifyValue = (value) => {
   return String(value);
 };
 
+/** @param {{repoRoot: string; timestamp: string; taskId: string; branch: string; title: string; eventName: string; status: string; reasons: string[]; summary: string; details: unknown; writeEntry?: ((content: string) => string) | null}} input */
 export const appendTrizUsageLog = ({
   repoRoot,
   timestamp,
@@ -471,9 +472,8 @@ export const appendTrizUsageLog = ({
   reasons,
   summary,
   details,
+  writeEntry = null,
 }) => {
-  const logPath = ensureTrizUsageLogFile(repoRoot);
-
   const lines = [
     `## ${timestamp} — ${eventName}`,
     `- Task ID: ${stringifyValue(taskId)}`,
@@ -486,6 +486,9 @@ export const appendTrizUsageLog = ({
     "",
   ];
 
-  fs.appendFileSync(logPath, `${lines.join("\n")}\n`, "utf8");
+  const entry = `${lines.join("\n")}\n`;
+  if (writeEntry) return writeEntry(entry);
+  const logPath = ensureTrizUsageLogFile(repoRoot);
+  fs.appendFileSync(logPath, entry, "utf8");
   return logPath;
 };

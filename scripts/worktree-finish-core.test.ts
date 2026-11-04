@@ -170,10 +170,13 @@ describe("worktree-finish-core helpers", () => {
 
   it("reuses QA only for an exact HEAD and worktree snapshot", () => {
     const state = {
+      qaFinalStatus: "pass",
       qaLastPassSha: "head-1",
       qaLastPassSnapshotDigest: "snapshot-1",
+      qaLastPassInputsDigest: "inputs-1",
     };
-    expect(canReuseQaCheckpoint({ state, headSha: "head-1", snapshotDigest: "snapshot-1" })).toBe(true);
+    expect(canReuseQaCheckpoint({ state, headSha: "head-1", snapshotDigest: "snapshot-1", inputsDigest: "inputs-1" })).toBe(true);
+    expect(canReuseQaCheckpoint({ state, headSha: "head-1", snapshotDigest: "snapshot-1", inputsDigest: "changed" })).toBe(false);
     expect(canReuseQaCheckpoint({ state, headSha: "head-1", snapshotDigest: "snapshot-2" })).toBe(false);
     expect(canReuseQaCheckpoint({ state: { qaLastPassSha: "head-1" }, headSha: "head-1", snapshotDigest: "snapshot-1" })).toBe(false);
   });

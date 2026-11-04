@@ -19,6 +19,7 @@ import { resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs"
 import { ensurePreviewDefaults } from "./worktree-preview-utils.mjs";
 import {
   assertMainOperationalAutoCommitDiff,
+  assertOperationalArtifactIntegrity,
   assertPostCommitReconciliationClean,
   ensureOperationalDocsStateDefaults,
   hasMatchingMainAutoCommitArtifacts,
@@ -30,6 +31,7 @@ import {
   syncOperationalDocs,
 } from "./worktree-operational-docs.mjs";
 import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
+import { hasRecordedMainPublication, matchesQaCheckpoint, readQaCheckpointInputs, runMainQaWithCheckpoint } from "./worktree-qa-checkpoint.mjs";
 
 
 
@@ -347,7 +349,6 @@ const maybeAutoCommitMainTrackedChanges = ({
   repoRoot,
   state,
   statePath,
-  operationalRecovery = false,
 }) => {
   const trackedDirtyFiles = getTrackedChangedFiles(repoRoot);
   if (trackedDirtyFiles.length === 0) {
@@ -361,19 +362,14 @@ const maybeAutoCommitMainTrackedChanges = ({
       commitMessage: null,
     };
   }
-  if (operationalRecovery) {
-    assertMainOperationalAutoCommitDiff({
-      repoRoot,
-      filePaths: trackedDirtyFiles,
-    });
-  }
+  assertMainOperationalAutoCommitDiff({ repoRoot, filePaths: trackedDirtyFiles });
 
   const commitType = inferCommitType({
     title: `${state.title} main autocommit`,
     changedFiles: trackedDirtyFiles,
   });
   const version = getNextVersion(repoRoot);
-  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
+  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: auto commit main tracked updates | QA ожидается`;
 
   runCommand("git", ["add", "-u"], { cwd: repoRoot, stdio: "inherit" });
   const stagedCheck = runCommand("git", ["diff", "--cached", "--quiet"], {
@@ -500,9 +496,9 @@ const markMergeFailed = ({ repoRoot, state, statePath, reason, resumeCommand, so
   });
 };
 
-const markMainPublishDone = ({ repoRoot, state, statePath, status, qaStatus, reason }) => {
+const markMainPublishDone = ({ repoRoot, state, statePath, status, qaStatus, reason, verifiedSha = null }) => {
   const publishedAt = toIsoDateTime(new Date());
-  const headSha = getHeadSha(repoRoot);
+  const headSha = verifiedSha ?? getHeadSha(repoRoot);
   state.mainPublishStatus = "done";
   state.mainPublishCommitSha = headSha;
   state.mainPublishedAt = publishedAt;
@@ -704,19 +700,18 @@ const run = () => {
           ["merge-base", "--is-ancestor", state.commitSha, "origin/main"],
           { cwd: repoRoot, allowFailure: true },
         );
+        assertOperationalArtifactIntegrity({ commonDir, state });
+        if (alreadyPublished.status === 0 && !shouldContinuePublishedRecovery({ alreadyPublished: true, state })
+          && hasRecordedMainPublication({ repoRoot, commonDir, state })) {
+          console.log(`[worktree-merge-main] Previously accepted publication: ${state.mainPublishCommitSha}`);
+          return;
+        }
         if (alreadyPublished.status === 0 && !shouldContinuePublishedRecovery({
           alreadyPublished: true,
           state,
-        })) {
-          if (state.mainMergeStatus !== "done") {
-            markMergeDone({
-              repoRoot,
-              state,
-              statePath,
-              status: "SUCCESS_ALREADY",
-              sourceRef: "origin/main",
-            });
-          }
+        }) && matchesQaCheckpoint(state.mainQaCheckpoint, readQaCheckpointInputs(repoRoot, state))
+          && state.mainQaCheckpoint.headSha === getHeadSha(repoRoot)
+          && state.mainQaCheckpoint.headSha === runCommand("git", ["rev-parse", "origin/main"], { cwd: repoRoot }).stdout.trim()) {
           markMainPublishDone({
             repoRoot,
             state,
@@ -724,6 +719,7 @@ const run = () => {
             status: "SUCCESS_ALREADY",
             qaStatus: "pass",
             reason: "origin/main already contains task commit",
+            verifiedSha: state.mainQaCheckpoint.headSha,
           });
           ensureWorkingTreeClean({
             repoRoot,
@@ -735,15 +731,7 @@ const run = () => {
         }
 
         if (alreadyPublished.status === 0) {
-          if (state.mainMergeStatus !== "done") {
-            markMergeDone({
-              repoRoot,
-              state,
-              statePath,
-              status: "SUCCESS_ALREADY",
-              sourceRef: "origin/main",
-            });
-          }
+          if (state.localMainMergeStatus !== "done" || !state.localMainMergeCommitSha) throw new Error("Published task has no recorded native merge; ancestry alone is not acceptance evidence.");
           reopenPublishedRecoveryState(state);
           saveState(statePath, state);
           operationalRecovery = true;
@@ -814,10 +802,18 @@ const run = () => {
           }
         }
 
-        const qaRun = runQaAgent(repoRoot);
-        const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
-        const qaPassed = !qaRun.error && qaExitCode === 0;
-        if (!qaPassed) {
+        const mainQa = runMainQaWithCheckpoint({
+          repoRoot, state,
+          persist: () => saveState(statePath, state),
+          prepare: () => {
+            syncOperationalDocs({ repoRoot, commonDir, state, statePath });
+            syncTaskHistorySnapshot({ repoRoot, dryRun: false });
+            maybeAutoCommitMainTrackedChanges({ repoRoot, state, statePath, operationalRecovery });
+          },
+          runQa: () => runQaAgent(repoRoot),
+          assertClean: () => ensureWorkingTreeClean({ repoRoot, contextLabel: "Main QA boundary" }),
+        });
+        if (!mainQa.passed) {
           const reason = "qa:agent не прошел на merged-состоянии main перед push origin/main.";
           markMainPublishFailed({
             repoRoot,
@@ -830,33 +826,13 @@ const run = () => {
           throw new Error(reason);
         }
 
-        state.mainPublishQaStatus = "pass";
-        saveState(statePath, state);
-
-        syncOperationalDocs({
-          repoRoot,
-          commonDir,
-          state,
-          statePath,
-        });
-
-        syncTaskHistorySnapshot({
-          repoRoot,
-          dryRun: false,
-        });
-
-        maybeAutoCommitMainTrackedChanges({
-          repoRoot,
-          state,
-          statePath,
-          operationalRecovery,
-        });
+        console.log(`[worktree-merge-main] Main QA ${mainQa.reused ? "REUSE" : "PASS"}: ${mainQa.headSha}`);
         ensureWorkingTreeClean({
           repoRoot,
           contextLabel: "Перед push в origin/main",
         });
 
-        const pushResult = runCommand("git", ["push", "origin", "main"], {
+        const pushResult = runCommand("git", ["push", "origin", `${mainQa.headSha}:refs/heads/main`], {
           cwd: repoRoot,
           allowFailure: true,
           stdio: "inherit",
@@ -874,6 +850,13 @@ const run = () => {
           throw new Error(reason);
         }
 
+        const remoteMain = runCommand("git", ["ls-remote", "origin", "refs/heads/main"], { cwd: repoRoot }).stdout.split(/\s+/)[0];
+        if (remoteMain !== mainQa.headSha || getHeadSha(repoRoot) !== mainQa.headSha) {
+          markMainPublishFailed({ repoRoot, state, statePath, reason: "Exact published main SHA is not confirmed.", resumeCommand, qaStatus: "pass" });
+          throw new Error("Exact published main SHA is not confirmed; reconcile before retry.");
+        }
+
+        assertOperationalArtifactIntegrity({ commonDir, state });
         markOperationalArtifactsSynced({ state, statePath });
 
         ensureWorkingTreeClean({
@@ -887,6 +870,7 @@ const run = () => {
           statePath,
           status: "SUCCESS",
           qaStatus: "pass",
+          verifiedSha: mainQa.headSha,
         });
 
         console.log(`[worktree-merge-main] Merge+publish completed: ${state.branch} -> origin/main`);

@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   OPERATIONAL_ARTIFACT_FILES,
+  appendOperationalLogArtifact,
+  readOperationalEntryFile,
   assertMainOperationalAutoCommitFiles,
   assertMainOperationalAutoCommitDiff,
   captureTopLevelDocArtifacts,
@@ -110,6 +112,53 @@ afterEach(() => {
 });
 
 describe("worktree-operational-docs helpers", () => {
+  it("reads only bounded task-owned notes and rejects private paths, links and oversized files", () => {
+    const raw = fs.mkdtempSync(path.join(os.tmpdir(), "operational-entry-"));
+    tempRoots.push(raw);
+    const repoRoot = fs.realpathSync(raw);
+    const directory = path.join(repoRoot, "_bmad-output/operational-entries/task");
+    fs.mkdirSync(directory, { recursive: true });
+    const entryFile = path.join(directory, "qa-result.md");
+    fs.writeFileSync(entryFile, "## QA\n- PASS\n");
+    const input = { repoRoot, taskId: "task", entryFile, kind: "qa" };
+    expect(readOperationalEntryFile(input)).toContain("PASS");
+    expect(() => readOperationalEntryFile({ ...input, entryFile: path.join(repoRoot, ".env.local") })).toThrow(/operational-entries/);
+    expect(() => readOperationalEntryFile({ ...input, kind: "other" })).toThrow(/Invalid/);
+    const linked = path.join(directory, "qa-linked.md"); fs.symlinkSync(entryFile, linked);
+    expect(() => readOperationalEntryFile({ ...input, entryFile: linked })).toThrow(/Linked/);
+    const hard = path.join(directory, "qa-hard.md"); fs.linkSync(entryFile, hard);
+    expect(() => readOperationalEntryFile({ ...input, entryFile: hard })).toThrow(/single-link/);
+    fs.rmSync(hard);
+    fs.writeFileSync(entryFile, "x".repeat(64 * 1024 + 1));
+    expect(() => readOperationalEntryFile(input)).toThrow(/64 KiB/);
+  });
+  it("appends QA/TRIZ artifacts without snapshot drift and syncs them exactly once", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "operational-direct-"));
+    tempRoots.push(repoRoot);
+    runCommand(repoRoot, "git", ["init", "-b", "codex/direct"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Fixture"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "fixture@example.invalid"]);
+    writeBaseOperationalDocs(repoRoot);
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "base"]);
+    const commonDir = path.join(repoRoot, ".git");
+    const state = { taskId: "direct", branch: "codex/direct", worktreePath: repoRoot };
+    const input = { repoRoot, commonDir, state, kind: "triz", content: "## Direct TRIZ\n- preserved\n" };
+    const artifact = appendOperationalLogArtifact(input);
+    appendOperationalLogArtifact(input);
+    appendOperationalLogArtifact({ ...input, kind: "qa", content: "## Direct QA\n- PASS\n" });
+    expect(runCommand(repoRoot, "git", ["status", "--porcelain"])).toBe("");
+    expect(fs.readFileSync(artifact, "utf8").match(/## Direct TRIZ/g)).toHaveLength(1);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+    syncOperationalDocs({ repoRoot, commonDir, state });
+    syncOperationalDocs({ repoRoot, commonDir, state });
+    expect(fs.readFileSync(path.join(repoRoot, "Docs/triz-usage-log.md"), "utf8").match(/## Direct TRIZ/g)).toHaveLength(1);
+    expect(fs.readFileSync(path.join(repoRoot, "Docs/qa-implementation-log.md"), "utf8")).toContain("Direct QA");
+    runCommand(repoRoot, "git", ["checkout", "codex/direct"]);
+    fs.appendFileSync(artifact, "tampered");
+    expect(() => appendOperationalLogArtifact(input)).toThrow(/integrity/);
+  });
+
   it("rejects reordered existing operational sections", () => {
     const result = captureTopLevelDocArtifacts({
       baseContent: "# Log\n\n## A\n- a\n\n## B\n- b\n",

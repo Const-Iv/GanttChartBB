@@ -30,6 +30,17 @@ afterEach(() => {
 });
 
 describe("triz-trigger helpers", () => {
+  it("writes managed entries to the artifact sink without creating a tracked journal", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "triz-artifact-"));
+    tmpDirs.push(repoRoot);
+    let saved = "";
+    const result = appendTrizUsageLog({ repoRoot, timestamp: "2026-11-04", taskId: "task", branch: "codex/task",
+      title: "fixture", eventName: "TRIZ_TRIGGER", status: "required", reasons: [], summary: "preserved", details: {},
+      writeEntry: (content: string) => { saved = content; return "artifact-path"; } });
+    expect(result).toBe("artifact-path");
+    expect(saved).toContain("preserved");
+    expect(fs.existsSync(path.join(repoRoot, "Docs/triz-usage-log.md"))).toBe(false);
+  });
   it("detects impact zones and cross-module conflict", () => {
     const changedFiles = ["src/app/page.tsx", "backend/src/routes/state.js", "src/lib/schedule/calc.ts"];
     expect(classifyImpactZones(changedFiles)).toEqual(["api", "core", "ui"]);
