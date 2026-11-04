@@ -13,11 +13,13 @@ import {
   logoutFromSession,
 } from "@/lib/api";
 import { shouldShowAuthLogout } from "@/lib/authLogoutVisibility";
+import { ProjectAccessContext, ProjectAccessRouteGate } from "./ProjectAccess";
+import { accessSessionKey, NO_PROJECT_ACCESS, PROJECT_ACCESS_EVENT, type AccountAccess } from "@/lib/projectAccess";
 
 type AuthState =
   | { status: "loading" }
   | { status: "anonymous" }
-  | { status: "authenticated"; authEnabled: boolean; username: string | null };
+  | { status: "authenticated"; authEnabled: boolean; username: string | null; access: AccountAccess };
 
 const AUTH_SYNC_CHANNEL = "gantt-auth-session";
 
@@ -84,11 +86,13 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
           return;
         }
         setError(null);
-        setAuthState({
-          status: "authenticated",
+        const next = {
+          status: "authenticated" as const,
           authEnabled: session.authEnabled,
           username: session.username,
-        });
+          access: session.access ?? NO_PROJECT_ACCESS,
+        };
+        setAuthState(previous => previous.status === "authenticated" && accessSessionKey(previous.username, previous.access) === accessSessionKey(next.username, next.access) ? previous : next);
       })
       .catch(() => {
         if (checkEpoch !== authCheckEpoch.current) return;
@@ -110,6 +114,7 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
                 status: "authenticated",
                 authEnabled: session.authEnabled,
                 username: session.username,
+                access: session.access ?? NO_PROJECT_ACCESS,
               }
             : { status: "anonymous" },
         );
@@ -120,11 +125,26 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
         setAuthState({ status: "anonymous" });
       });
     window.addEventListener(AUTH_REQUIRED_EVENT, requireLogin);
+    window.addEventListener(PROJECT_ACCESS_EVENT, requireLogin);
     return () => {
       cancelled = true;
       window.removeEventListener(AUTH_REQUIRED_EVENT, requireLogin);
+      window.removeEventListener(PROJECT_ACCESS_EVENT, requireLogin);
     };
   }, [requireLogin]);
+
+  useEffect(() => {
+    if (authState.status !== "authenticated") return;
+    const recheck = () => { if (document.visibilityState === "visible") requireLogin(); };
+    const timer = window.setInterval(recheck, 15_000);
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, [authState.status, requireLogin]);
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return undefined;
@@ -152,6 +172,7 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
         status: "authenticated",
         authEnabled: session.authEnabled,
         username: session.username,
+        access: session.access ?? NO_PROJECT_ACCESS,
       });
     } catch (loginError: unknown) {
       const message = loginError instanceof AuthRequestError
@@ -275,7 +296,9 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
 
   return (
     <>
-      {children}
+      <ProjectAccessContext.Provider key={accessSessionKey(authState.username, authState.access)} value={authState}>
+        {authState.access.kind === "full" ? children : <Suspense fallback={null}><ProjectAccessRouteGate>{children}</ProjectAccessRouteGate></Suspense>}
+      </ProjectAccessContext.Provider>
       {authState.authEnabled && error && (
         <div
           className="fixed bottom-16 right-4 z-[1500] max-w-xs rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow-md"

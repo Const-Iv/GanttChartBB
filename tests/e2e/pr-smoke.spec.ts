@@ -1768,6 +1768,7 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
         await expect(item.locator("span").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
       }
     }
+    await expect(resourceLoadLegend.locator("[data-load-range='80-100'] span").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
     const scrollContainer = page.locator("[data-gantt-scroll-container='true']");
     const loadMapHeaderLeft = resourceLoadMap.getByTestId("resource-load-map-header-left");
     const activeResourceHeader = resourceLoadMap.getByTestId("resource-load-active-header");
@@ -3271,7 +3272,7 @@ test("PR smoke: legacy rate normalization rejects conflicts and persists equal d
             id: "qa-legacy-rate-earlier",
             resourceId: legacyResourceId,
             effectiveDate: "2026-07-07T06:00:00.000Z",
-            hourlyRate: 0,
+            hourlyRate: 15,
           },
           {
             id: "qa-legacy-rate-latest",

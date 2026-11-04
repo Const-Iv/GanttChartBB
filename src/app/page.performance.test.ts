@@ -40,7 +40,7 @@ describe("app page performance contracts", () => {
   it("does not request the saved-state chunk before the first save/load action", () => {
     const source = pageSource();
 
-    expectSourceToInclude(source, 'const [savedStatesEntryPoint, setSavedStatesEntryPoint] = useState<"save" | "load" | null>(null);');
+    expectSourceToInclude(source, 'const [savedStatesEntryPoint, setSavedStatesEntryPointState] = useState<"save" | "load" | null>(null);');
     expectSourceToInclude(source, "{savedStatesEntryPoint ? (");
     expectSourceToInclude(source, 'setSavedStatesEntryPoint("save");');
     expectSourceToInclude(source, 'setSavedStatesEntryPoint("load");');

@@ -10,6 +10,7 @@ import { AppShell, Button, DataTableShell, Dialog, StateBlock } from "@/app/_com
 
 import { createProject, listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
 import { bindProjectListAutoRefresh } from "@/lib/projectListAutoRefresh";
+import { LockedControl, useProjectAccess } from "./ProjectAccess";
 
 type ProjectArchiveIntent = {
   project: ProjectSummary;
@@ -30,6 +31,8 @@ const formatStartDate = (value: string | null) => {
 };
 
 export default function ProjectsList() {
+  const { access } = useProjectAccess();
+  const restricted = access.kind !== "full";
   const router = useRouter();
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -310,22 +313,22 @@ export default function ProjectsList() {
           </div>
 
           <div className="bb-toolbar flex flex-wrap items-center gap-1 p-1">
-            <Link
+            <LockedControl locked={restricted} label="Загрузка по сотрудникам"><Link
               href="/workload/"
               className="inline-flex h-8 items-center gap-2 rounded px-3 text-xs font-medium text-brand-black/70 hover:bg-surface-muted hover:text-brand-black"
               title="Загрузка сотрудников по всем проектам"
             >
               <Users className="w-4 h-4" aria-hidden="true" />
               Загрузка по сотрудникам
-            </Link>
-            <Button
+            </Link></LockedControl>
+            <LockedControl locked={restricted} label="Новый проект"><Button
               tone="primary"
               onClick={openNewDialog}
               title="Новый проект"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               Новый проект
-            </Button>
+            </Button></LockedControl>
             <button
               type="button"
               onClick={refresh}
@@ -476,8 +479,8 @@ export default function ProjectsList() {
                           <summary className="cursor-pointer text-xs font-semibold text-brand-black/70">Детали проекта</summary>
                           <dl className="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs">
                             <dt className="text-brand-black/55">Старт</dt><dd className="tabular-nums">{formatStartDate(project.startDate)}</dd>
-                            <dt className="text-brand-black/55">Статус</dt><dd><label className="inline-flex items-center gap-2"><input type="checkbox" checked={isActive} onChange={() => requestToggleArchived(project)} className="h-4 w-4 accent-brand-yellow" aria-label={`Изменить статус: ${project.name}`} /><span>{isActive ? "Активный" : "Архив"}</span></label></dd>
-                            <dt className="text-brand-black/55">Действие</dt><dd><button type="button" onClick={() => requestDeleteProject(project)} className="inline-flex h-7 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 text-xs text-red-700" aria-label={`Удалить проект ${project.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Удалить</button></dd>
+                            <dt className="text-brand-black/55">Статус</dt><dd><LockedControl locked={restricted} label="Изменить статус проекта"><label className="inline-flex items-center gap-2"><input type="checkbox" checked={isActive} onChange={() => requestToggleArchived(project)} className="h-4 w-4 accent-brand-yellow" aria-label={`Изменить статус: ${project.name}`} /><span>{isActive ? "Активный" : "Архив"}</span></label></LockedControl></dd>
+                            <dt className="text-brand-black/55">Действие</dt><dd><LockedControl locked={restricted} label="Удалить проект"><button type="button" onClick={() => requestDeleteProject(project)} className="inline-flex h-7 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 text-xs text-red-700" aria-label={`Удалить проект ${project.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Удалить</button></LockedControl></dd>
                           </dl>
                         </details>
                       </td>
@@ -485,6 +488,7 @@ export default function ProjectsList() {
                         {formatStartDate(project.startDate)}
                       </td>
                       <td className="hidden py-3 px-3 md:table-cell">
+                        <LockedControl locked={restricted} label="Изменить статус проекта">
                         <label className="inline-flex items-center gap-2">
                           <input
                             type="checkbox"
@@ -497,8 +501,10 @@ export default function ProjectsList() {
                             {isActive ? "Активный" : "Архив"}
                           </span>
                         </label>
+                        </LockedControl>
                       </td>
                       <td className="hidden py-3 px-3 md:table-cell">
+                        <LockedControl locked={restricted} label="Удалить проект">
                         <button
                           type="button"
                           onClick={() => requestDeleteProject(project)}
@@ -508,6 +514,7 @@ export default function ProjectsList() {
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
+                        </LockedControl>
                       </td>
                     </tr>
                   );

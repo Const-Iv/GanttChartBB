@@ -1,5 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
+const { projectVisibleSections } = require("../projectAccess");
 const {
   applyProjectChanges,
   exportProjectWorkspace,
@@ -136,6 +137,19 @@ router.get("/", (req, res) => {
   const sectionRequest = normalizeStateSections(req.query.sections);
   if (sectionRequest.error) {
     res.status(400).json({ error: sectionRequest.error, code: "STATE_SECTIONS_INVALID" });
+    return;
+  }
+  if (req.projectAccess?.kind !== "full" && req.projectGrant) {
+    const requested = sectionRequest.sections ?? PROJECT_STATE_SECTION_NAMES;
+    const loaded = loadProjectStateSections(req.projectGrant.projectId, requested);
+    if (!loaded) { res.status(403).json({ error: "У вас нет доступа к этому проекту. Обратитесь к администратору.", code: "PROJECT_ACCESS_DENIED" }); return; }
+    const sections = projectVisibleSections(loaded, req.projectGrant);
+    const metadata = getProjectStateMetadata(req.projectGrant.projectId, req.auth?.username);
+    const revision = { projectRevision: metadata.projectRevision, viewRevision: 0, updatedAt: metadata.updatedAt, viewUpdatedAt: null };
+    res.setHeader("Cache-Control", "private, no-store");
+    res.vary("Cookie");
+    res.json(sectionRequest.sections ? { sections: Object.fromEntries(Object.entries(sections).map(([name, state]) => [name, { state, ...(name === "shell" ? { viewState: null } : {}) }])), revision }
+      : { state: Object.assign({}, ...Object.values(sections)), viewState: null, revision });
     return;
   }
   const metadataStartedAt = performance.now();

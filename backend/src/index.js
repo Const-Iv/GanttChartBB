@@ -15,6 +15,7 @@ const workspaceImportRouter = require("./routes/workspaceImport");
 const { createTimeDoctorRouter } = require("./routes/timeDoctor");
 const { initDb } = require("./db");
 const { createAuthService } = require("./auth");
+const { createProjectAccessGuard, denyProjectAccess } = require("./projectAccess");
 const { createTimeDoctorConnectionService } = require("./timeDoctorConnectionService");
 
 const PORT = process.env.PORT || 4000;
@@ -333,8 +334,12 @@ const createApp = ({
   mountPublicApi("/gant/api");
 
   const mountProtectedApi = (prefix) => {
-    app.use(`${prefix}/workspace-import`, authService.requireSession, trustedOriginGuard, workspaceImportRouter);
-    app.use(prefix, authService.requireSession, trustedOriginGuard, parseDataJson, applyMethodOverride);
+    app.use(`${prefix}/workspace-import`, authService.requireSession, trustedOriginGuard, (req, res, next) => {
+      if (authService.enabled && req.auth?.access?.kind !== "full") return denyProjectAccess(res, "SECTION_ACCESS_DENIED");
+      next();
+    }, workspaceImportRouter);
+    app.use(prefix, authService.requireSession, trustedOriginGuard, parseDataJson, applyMethodOverride,
+      createProjectAccessGuard({ authEnabled: authService.enabled, loadState: require("./db").loadProjectState }));
     app.use(`${prefix}/state`, stateRouter);
     app.use(`${prefix}/saves`, snapshotsRouter);
     app.use(`${prefix}/scenarios`, scenariosRouter);
