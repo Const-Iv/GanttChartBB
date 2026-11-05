@@ -28066,9 +28066,10 @@ function ProjectApp() {
                     base={budgetSummary.totalProjectPlan}
                     complete={budgetHasExactPlannedLoad && !calculationBlocksScheduleActions}
                     readOnly={isProjectArchived || workspaceBackgroundLoadStatus !== "ready"}
+                    accessReadOnly={projectReadOnly}
                     saveStatus={workspaceSaveStatus}
                     onSave={percent => {
-                      if (isProjectArchived || !budgetHasExactPlannedLoad || calculationBlocksScheduleActions
+                      if (projectReadOnly || isProjectArchived || !budgetHasExactPlannedLoad || calculationBlocksScheduleActions
                         || !autosaveEnabledRef.current) return;
                       setWorkspaceSaveStatus("dirty");
                       setPlanningPolicy(previous => ({ ...previous, budgetReservePercent: percent }));
