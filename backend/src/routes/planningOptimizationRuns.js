@@ -1,4 +1,5 @@
 const express = require("express");
+const { isProjectReaderGrant } = require("../projectAccess");
 const { decodePlanningPayload } = require("../lib/planningProofTransport");
 const {
   getPlanningOptimizationRun,
@@ -22,7 +23,8 @@ router.get("/:runId", (req, res) => {
   try {
     const item = getPlanningOptimizationRun(req.params.runId, req.query.projectId);
     if (!item) return res.status(404).json({ error: "Planning optimization run not found." });
-    return res.json({ item });
+    // Writer leases are capabilities, not project information for an observer.
+    return res.json({ item: isProjectReaderGrant(req.projectGrant) ? { ...item, writerId: null } : item });
   } catch (error) {
     return res.status(getErrorStatus(error)).json({ error: error?.message || "Failed to load planning optimization run." });
   }

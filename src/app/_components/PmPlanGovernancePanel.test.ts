@@ -42,6 +42,15 @@ const snapshot = (reportingPeriods: ReportingPeriod[]): ProjectSnapshot => ({
 });
 
 describe("PmPlanGovernancePanel reporting periods", () => {
+  it("locks draft creation for a reader without removing existing period navigation", () => {
+    const props = { snapshot: snapshot([cycle("cycle", "Доступный цикл", "2026-08-01")]) };
+    const reader = renderToStaticMarkup(React.createElement(PmPlanGovernancePanel, { ...props, readOnly: true }));
+    const owner = renderToStaticMarkup(React.createElement(PmPlanGovernancePanel, props));
+    expect(reader).toContain('aria-label="Создать черновик: нет доступа"');
+    expect(owner).not.toContain('aria-label="Создать черновик: нет доступа"');
+    expect(reader).toContain("Доступный цикл");
+    expect(reader).not.toContain('role="dialog"');
+  });
   it("serializes a selected day with the canonical project-date anchor", () => {
     expect(resolvePmPlanDraftRange({
       periodKind: "day",

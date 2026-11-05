@@ -53,6 +53,17 @@ const buildSnapshot = (): ProjectSnapshot => ({
 });
 
 describe("PeriodPlanningPanel availability layout", () => {
+  it("keeps period filters readable while locking every write entry for a reader", () => {
+    const markup = renderToStaticMarkup(React.createElement(PeriodPlanningPanel, {
+      snapshot: buildSnapshot(), readOnly: true, onSnapshotApplied: () => undefined,
+    }));
+    expect(markup).toContain('aria-label="Добавить отсутствие: нет доступа"');
+    expect(markup).toContain('data-testid="period-planning-preview"');
+    expect(markup).toContain('data-testid="period-planning-manual-approve"');
+    expect(markup).toContain('data-testid="period-planning-period-select"');
+    expect(markup).toContain('inert=""');
+    expect(markup).not.toContain('role="dialog"');
+  });
   it("explains a rejected oversized request without promising an empty history or suggesting a retry", () => {
     const message = getPeriodReplanApprovalRecoveryMessage(
       new PeriodReplanClientError("<html>413 Request Entity Too Large</html>", 413, "PERIOD_REPLAN_REQUEST_TOO_LARGE"),

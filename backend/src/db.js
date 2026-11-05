@@ -2429,6 +2429,19 @@ const getProjectStateMetadata = (projectId, principal) => {
   };
 };
 
+// Table and key identifiers are fixed here, never taken from a request.
+const PROJECT_READ_OBJECTS = Object.freeze({
+  saves: ["saved_states", "id"], scenarios: ["scenarios", "id"], plans: ["plan_baselines", "id"],
+  "period-plans": ["period_plan_versions", "id"], "pm-plans": ["pm_plan_versions", "id"],
+  "period-replans": ["period_replans", "id"], "planning-optimization-runs": ["planning_optimization_runs", "run_id"],
+});
+const projectObjectExists = (resource, id, projectId) => {
+  const identifiers = Object.hasOwn(PROJECT_READ_OBJECTS, resource) ? PROJECT_READ_OBJECTS[resource] : null;
+  if (!identifiers || typeof id !== "string" || !id || typeof projectId !== "string" || !projectId) return false;
+  const [table, key] = identifiers;
+  return Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE project_id = ? AND ${key} = ?`).get(projectId, id));
+};
+
 const createProject = (id, input = {}) => {
   if (!id) {
     throw new Error("Missing project id.");
@@ -8469,6 +8482,7 @@ const commitScenarioTransferPlan = (input, projectId, principal) => {
 };
 
 module.exports = {
+  projectObjectExists,
   DB_PATH,
   initDb,
   getMigrationStatus,

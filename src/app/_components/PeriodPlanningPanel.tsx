@@ -1,5 +1,8 @@
 "use client";
 
+import { LockedControl } from "@/app/_components/ProjectAccess";
+import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
+
 import { FileLock2, Loader2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -91,6 +94,7 @@ import {
 } from "@/lib/schedule/projectTimeZone";
 
 type PeriodPlanningPanelProps = {
+  readOnly?: boolean;
   onOpenDataIssue?: (target: import("@/lib/period-planning/dataIssueNavigation").PlanningDataTarget) => void;
   projectId?: string;
   snapshot: ProjectSnapshot;
@@ -241,6 +245,7 @@ export default function PeriodPlanningPanel({
   reportingPeriods,
   onSnapshotApplied,
   disabled = false,
+  readOnly = false,
   projectRevision = 0,
   workspaceSaveStatus = "saved",
   onGanttComparisonReady,
@@ -253,7 +258,7 @@ export default function PeriodPlanningPanel({
   const effectiveReportingPeriods = reportingPeriods ?? snapshot.reportingPeriods;
   const todayRef = useRef(new Date());
   const [restoredDraft] = useState<PeriodPlanningDraftV1 | null>(() =>
-    readPeriodPlanningDraft(projectId ?? ""),
+    readOnly ? null : readPeriodPlanningDraft(projectId ?? ""),
   );
   const restoredInput = restoredDraft?.input;
   const restoredPreviewSession = restoredDraft?.previewSession;
@@ -816,7 +821,7 @@ export default function PeriodPlanningPanel({
 
   const persistLatestDraft = useCallback((uiPatch?: Parameters<typeof patchPeriodPlanningDraftUi>[1]) => {
     const current = latestDraftRef.current;
-    if (!current || suppressDraftPersistenceRef.current) return false;
+    if (readOnly || !current || suppressDraftPersistenceRef.current) return false;
     const next = uiPatch ? patchPeriodPlanningDraftUi(current, uiPatch) : current;
     latestDraftRef.current = next;
     const written = writePeriodPlanningDraft(next);
@@ -825,10 +830,10 @@ export default function PeriodPlanningPanel({
       setNoticeMessage("Локальный черновик не удалось сохранить. Текущая сессия продолжает работать.");
     }
     return written;
-  }, []);
+  }, [readOnly]);
 
   useEffect(() => {
-    if (!draftForPersistence) return;
+    if (readOnly || !draftForPersistence) return;
     if (skipNextDraftPersistenceRef.current) {
       skipNextDraftPersistenceRef.current = false;
       suppressDraftPersistenceRef.current = false;
@@ -839,7 +844,7 @@ export default function PeriodPlanningPanel({
       persistLatestDraft();
     }, 250);
     return () => window.clearTimeout(timeoutId);
-  }, [draftForPersistence, persistLatestDraft]);
+  }, [draftForPersistence, persistLatestDraft, readOnly]);
 
   useEffect(() => () => {
     if (!suppressDraftPersistenceRef.current) persistLatestDraft();
@@ -880,12 +885,12 @@ export default function PeriodPlanningPanel({
   }, [latestApplied, projectId, projectRevision]);
   const rollbackBlockedReason = workspaceSaveStatus !== "saved" ? "Сначала сохраните новые правки."
     : rollbackAvailability?.canRollback ? null : rollbackAvailability?.reason ?? "Проверяем возможность отмены…";
-  const rollbackAction = (location: string) => latestApplied && <button type="button"
+  const rollbackAction = (location: string) => latestApplied && <LockedControl locked={readOnly} label="Отменить применение плана" message={READ_ONLY_MESSAGE}><button type="button"
     data-testid={`period-rollback-${location}`} disabled={Boolean(rollbackBlockedReason) || isApplyBusy}
     onClick={() => setRollbackItem(latestApplied)}
     className="min-h-10 max-w-full whitespace-normal rounded border border-brand-gray px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-50">
     Отменить применение плана
-  </button>;
+  </button></LockedControl>;
 
   const handleBudgetTotalChange = (value: string) => {
     const nextTotal = normalizeBudgetInput(value);
@@ -1248,6 +1253,7 @@ export default function PeriodPlanningPanel({
   useEffect(() => {
     if (
       periodOptimizationRestoreAttemptedRef.current ||
+      readOnly ||
       typeof window === "undefined" ||
       !currentRequest ||
       workspaceSaveStatus !== "saved"
@@ -1285,7 +1291,7 @@ export default function PeriodPlanningPanel({
         setErrorMessage(error instanceof Error ? error.message : "Не удалось восстановить расчёт периода.");
       }
     })();
-  }, [currentRequest, projectId, projectRevision, workspaceSaveStatus]);
+  }, [currentRequest, projectId, projectRevision, workspaceSaveStatus, readOnly]);
 
   const finishAppliedResult = async (confirmed: PeriodReplanOperationResult, name: string) => {
       if (!mountedRef.current) return;
@@ -1778,13 +1784,13 @@ export default function PeriodPlanningPanel({
 
           <div className="rounded border border-brand-gray/60 bg-surface-muted/20 p-2">
             <label className="flex items-start gap-1.5 text-[11px] text-brand-black">
-              <input
+              <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
                 type="checkbox"
                 checked={freezeMode === "boundary"}
                 onChange={(event) => setFreezeMode(event.target.checked ? "boundary" : "status")}
                 className="mt-0.5 h-3.5 w-3.5 accent-brand-yellow"
                 data-testid="period-planning-freeze-boundary"
-              />
+              /></LockedControl>
               <div>
                 <span className="font-medium">Фиксировать всё до выбранной даты</span>
                 <div className="mt-0.5 text-[10px] leading-snug text-brand-black/55">
@@ -1816,7 +1822,7 @@ export default function PeriodPlanningPanel({
         <div className="grid min-w-0 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,10rem)_auto_minmax(0,1fr)] sm:items-end">
           <label className="grid min-w-0 gap-1 text-[10px] font-medium text-brand-black/65">
             Проверить WIP
-            <input
+            <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
               type="number"
               min="1"
               max="50"
@@ -1830,9 +1836,9 @@ export default function PeriodPlanningPanel({
               disabled={disabled}
               className="h-10 w-full min-w-0 rounded border border-brand-gray bg-white px-3 text-base text-brand-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="period-planning-wip-input"
-            />
+            /></LockedControl>
           </label>
-          <button
+          <LockedControl locked={readOnly} label="Вернуть WIP" message={READ_ONLY_MESSAGE}><button
             type="button"
             onClick={() => setDraftActiveBlockLimit(approvedActiveBlockLimit)}
             disabled={disabled || draftActiveBlockLimit === approvedActiveBlockLimit}
@@ -1840,7 +1846,7 @@ export default function PeriodPlanningPanel({
             data-testid="period-planning-wip-reset"
           >
             Вернуть WIP {approvedActiveBlockLimit}
-          </button>
+          </button></LockedControl>
           <div className="min-w-0 rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] leading-4 text-brand-black/65" role="status">
             {draftActiveBlockLimit === approvedActiveBlockLimit
               ? `Проверяется текущий WIP ${approvedActiveBlockLimit}. WIP ${draftActiveBlockLimit} сохраняется только вместе с утверждённым планом.`
@@ -1861,7 +1867,7 @@ export default function PeriodPlanningPanel({
           </div>
           <label className="flex items-center gap-2 text-[10px] text-brand-black/60">
             Общая сумма
-            <input
+            <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
               type="number"
               min="0"
               step="100"
@@ -1869,7 +1875,7 @@ export default function PeriodPlanningPanel({
               onChange={(event) => handleBudgetTotalChange(event.target.value)}
               className="h-8 w-32 rounded border border-brand-gray px-2 text-right text-xs text-brand-black"
               data-testid="period-planning-budget-total"
-            />
+            /></LockedControl>
           </label>
         </div>
         <div className="overflow-x-auto">
@@ -1889,7 +1895,7 @@ export default function PeriodPlanningPanel({
                     {formatDateLabel(row.startDate)} — {formatDateLabel(row.endDate)}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <input
+                    <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
                       type="number"
                       min="0"
                       step="100"
@@ -1897,7 +1903,7 @@ export default function PeriodPlanningPanel({
                       onChange={(event) => handleBudgetRowChange(row.id, event.target.value)}
                       className="h-8 w-32 rounded border border-brand-gray px-2 text-right text-xs text-brand-black"
                       data-testid={`period-planning-budget-row-${row.id}`}
-                    />
+                    /></LockedControl>
                   </td>
                 </tr>
               ))}
@@ -1938,7 +1944,7 @@ export default function PeriodPlanningPanel({
           >
             <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
               Сотрудник
-              <select
+              <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                 value={draftResourceId}
                 onChange={(event) => setDraftResourceId(event.target.value)}
                 className="h-9 w-full rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
@@ -1951,11 +1957,11 @@ export default function PeriodPlanningPanel({
                     {getResourceLabel(resource, resource.id)}
                   </option>
                 ))}
-              </select>
+              </select></LockedControl>
             </label>
             <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
               Тип
-              <select
+              <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                 value={draftType}
                 onChange={(event) => setDraftType(event.target.value as PeriodPlanningAvailabilityType)}
                 className="h-9 w-full rounded border border-brand-gray bg-white px-2 text-xs text-brand-black"
@@ -1966,11 +1972,11 @@ export default function PeriodPlanningPanel({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </select></LockedControl>
             </label>
             <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
               С
-              <InlineDatePicker
+              <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                 value={draftStartDate}
                 onChange={(date) => applyAvailabilityDateRangeBoundary("start", date)}
                 showIcon
@@ -1978,11 +1984,11 @@ export default function PeriodPlanningPanel({
                 triggerClassName="h-9 w-full min-w-[132px] justify-start"
                 dayKeyPrefix="period-planning-absence-start"
                 triggerProps={{ "data-testid": "period-planning-absence-start" }}
-              />
+              /></LockedControl>
             </label>
             <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
               По
-              <InlineDatePicker
+              <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                 value={draftEndDate}
                 onChange={(date) => applyAvailabilityDateRangeBoundary("end", date)}
                 showIcon
@@ -1990,9 +1996,9 @@ export default function PeriodPlanningPanel({
                 triggerClassName="h-9 w-full min-w-[132px] justify-start"
                 dayKeyPrefix="period-planning-absence-end"
                 triggerProps={{ "data-testid": "period-planning-absence-end" }}
-              />
+              /></LockedControl>
             </label>
-            <button
+            <LockedControl locked={readOnly} label="Добавить отсутствие" message={READ_ONLY_MESSAGE}><button
               type="button"
               onClick={handleAddAvailabilityDraft}
               disabled={!draftResourceId || disabled}
@@ -2001,7 +2007,7 @@ export default function PeriodPlanningPanel({
             >
               <Plus className="h-3.5 w-3.5" />
               Добавить отсутствие
-            </button>
+            </button></LockedControl>
           </div>
 
           <div className="overflow-x-auto">
@@ -2026,7 +2032,7 @@ export default function PeriodPlanningPanel({
                         {formatDateLabel(draft.startDate)} — {formatDateLabel(draft.endDate)}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <button
+                        <LockedControl locked={readOnly} label="Удалить draft-отсутствие" message={READ_ONLY_MESSAGE}><button
                           type="button"
                           onClick={() => {
                             setAvailabilityDrafts((drafts) => drafts.filter((item) => item.id !== draft.id));
@@ -2039,7 +2045,7 @@ export default function PeriodPlanningPanel({
                           aria-label="Удалить draft-отсутствие"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        </button></LockedControl>
                       </td>
                     </tr>
                   );
@@ -2077,7 +2083,7 @@ export default function PeriodPlanningPanel({
           <div className="flex flex-wrap items-center gap-2">
             {previewIsStale && <span className="text-[10px] font-medium text-amber-700">Preview устарел</span>}
             {preview && !previewIsStale && (
-              <button
+              <LockedControl locked={readOnly} label="Открыть проверку" message={READ_ONLY_MESSAGE}><button
                 type="button"
                 onClick={() => {
                   setPreviewDialogOpen(true);
@@ -2088,9 +2094,9 @@ export default function PeriodPlanningPanel({
               >
                 <Play className="h-3.5 w-3.5" />
                 Открыть проверку
-              </button>
+              </button></LockedControl>
             )}
-            <button
+            <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><button
               ref={manualApproveButtonRef}
               type="button"
               onClick={() => void handleBuildManualReview()}
@@ -2105,8 +2111,8 @@ export default function PeriodPlanningPanel({
                 <FileLock2 className="h-3.5 w-3.5" />
               )}
               {isManualCheckBusy ? "Проверяю…" : "Зафиксировать ручной план"}
-            </button>
-            <button
+            </button></LockedControl>
+            <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><button
               type="button"
               onClick={() => void handleBuildPreview()}
               disabled={!currentRequest || isPreviewBusy || disabled || workspaceSaveStatus !== "saved"}
@@ -2120,7 +2126,7 @@ export default function PeriodPlanningPanel({
                 <Play className="h-3.5 w-3.5" />
               )}
               {isPreviewBusy ? "Считаю…" : preview ? "Перестроить preview" : "Построить preview"}
-            </button>
+            </button></LockedControl>
           </div>
         </div>
         <div className="border-t border-brand-gray/60 px-4 py-4 text-xs text-brand-black/60">

@@ -339,7 +339,9 @@ const createApp = ({
       next();
     }, workspaceImportRouter);
     app.use(prefix, authService.requireSession, trustedOriginGuard, parseDataJson, applyMethodOverride,
-      createProjectAccessGuard({ authEnabled: authService.enabled, loadState: require("./db").loadProjectState }));
+      createProjectAccessGuard({ authEnabled: authService.enabled, loadState: require("./db").loadProjectState,
+        projectExists: (id) => require("./db").getProjectStateMetadata(id).exists,
+        projectObjectExists: require("./db").projectObjectExists }));
     app.use(`${prefix}/state`, stateRouter);
     app.use(`${prefix}/saves`, snapshotsRouter);
     app.use(`${prefix}/scenarios`, scenariosRouter);

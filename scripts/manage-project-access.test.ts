@@ -7,6 +7,17 @@ const require = createRequire(import.meta.url);
 const { hashPassword } = require("../backend/src/auth");
 const view = { kind: "projects", projects: [{ projectId: "project-safe", mode: "view", sections: ["gantt", "timeline"] }] };
 describe("operator project access preparation", () => {
+  it("adds a complete project observer without widening the existing two-section viewer", async () => {
+    const passwordHash = await hashPassword("synthetic-project-reader-password");
+    const existing = [{ username: "owner", passwordHash, access: { kind: "full" } }, { username: "kira", passwordHash, access: view }];
+    const source = `AUTH_USERS_JSON='${JSON.stringify(existing)}'\nAUTH_SESSION_SECRET='synthetic-existing-secret'\n`;
+    const reader = { kind: "projects", projects: [{ projectId: "project-safe", mode: "view", sections: ["gantt", "timeline", "dict", "budget", "planning", "analytics"] }] };
+    const preview = inspectAccessChange(source, { accounts: [{ username: "natalia", access: reader }] }, "natalia");
+    const candidate = inspectAccessChange(buildAccessCandidate(preview, passwordHash), { accounts: [] });
+    expect(candidate.accounts.slice(0, 2)).toEqual(existing);
+    expect(candidate.accounts[2].access.projects[0].sections).toHaveLength(6);
+    expect(candidate.lines.slice(1)).toEqual(source.split(/(?<=\n)/).slice(1));
+  });
   it("preserves existing hashes, secrets and unrelated lines, requiring explicit legacy rights", async () => {
     const passwordHash = await hashPassword("synthetic-test-password");
     const source = `AUTH_ENABLED=1\nAUTH_USERS_JSON='${JSON.stringify([{ username: "owner", passwordHash }])}'\nAUTH_SESSION_SECRET='test-secret-untouched'\nOTHER=unchanged\n`;

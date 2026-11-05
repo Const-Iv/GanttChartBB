@@ -8,13 +8,16 @@ const require = createRequire(import.meta.url);
 const dbPath = path.resolve("tmp", `qa-project-access-${process.pid}.sqlite`);
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 process.env.DB_PATH = dbPath;
-const { initDb, createProject, loadProjectState, saveProjectState, getProjectStateMetadata } = require("../../src/db");
+const { initDb, createProject, loadProjectState, saveProjectState, getProjectStateMetadata, createPlanBaseline, saveNamedState, exportProjectWorkspace, createPeriodPlanVersion, createPmPlanDraft } = require("../../src/db");
 const { createApp } = require("../../src/index");
 const { createAuthService, hashPassword } = require("../../src/auth");
-const { parseAccountAccess, projectVisibleSections } = require("../../src/projectAccess");
+const { parseAccountAccess, projectVisibleSections, PROJECT_READER_SECTIONS } = require("../../src/projectAccess");
+const Database = require("better-sqlite3");
 const grant = (mode) => ({ kind: "projects", projects: [{ projectId: "allowed", mode, sections: ["gantt", "timeline"] }] });
 const servers = [];
 let base, cookies, passwordHash;
+const records = {};
+const readerAccess = (mode = "view") => ({ kind: "projects", projects: [{ projectId: "allowed", mode, sections: [...PROJECT_READER_SECTIONS] }] });
 const start = (users) => {
   const authService = createAuthService({ env: { NODE_ENV: "test", AUTH_ENABLED: "1", AUTH_SESSION_SECRET: "test-only-project-access-session-secret-long-enough", AUTH_USERS_JSON: JSON.stringify(users) } });
   const server = createApp({ authService }).listen(0, "127.0.0.1");
@@ -34,10 +37,29 @@ before(async () => {
     resourceRates: [{ id: "rate-finance", resourceId: "resource-finance", effectiveDate: "2026-01-01", hourlyRate: 300 }],
     serviceExpenses: [{ id: "service-finance", name: "Service", date: "2026-11-04", amount: 125, kind: "plan" }],
   } }, "allowed", "owner");
+  for (const id of ["allowed", "hidden"]) {
+    const snapshot = loadProjectState(id);
+    records[id] = {
+      scenarios: null,
+      saves: saveNamedState("Saved " + id, exportProjectWorkspace(id), id).id,
+      plans: createPlanBaseline("Plan " + id, snapshot, id).id,
+      "period-plans": createPeriodPlanVersion({ kind: "week", rangeId: "week-1", label: "Week " + id, startDate: "2026-11-02", endDate: "2026-11-08", payload: { snapshot } }, id).id,
+      "pm-plans": createPmPlanDraft({ name: "PM " + id, scopeKind: "project", scopeKey: "project", snapshot }, id).id,
+    };
+  }
+  const fixtureDb = new Database(dbPath);
+  for (const id of ["allowed", "hidden"]) {
+    records[id].scenarios = "scenario-" + id;
+    fixtureDb.prepare("INSERT INTO scenarios (id,project_id,name,start_date,lines,created_at) VALUES (?,?,?,?,?,?)").run(records[id].scenarios, id, "Scenario " + id, "2026-11-04", "[]", "2026-11-04T00:00:00Z");
+    records[id]["planning-optimization-runs"] = "run-" + id;
+    fixtureDb.prepare("INSERT INTO planning_optimization_runs (project_id,run_id,input_fingerprint,project_revision,methodology_version,registry_version,policy_version,checkpoint_revision,writer_id,execution_state,validity,completeness,checkpoint_json,created_at,updated_at) VALUES (?,?,?,0,'1','1','1',1,?,'paused','valid','partial',?, ?, ?)").run(id, "run-" + id, "fingerprint", "private-writer-lease", JSON.stringify({ projectId: id, storedResult: true }), "2026-11-04", "2026-11-04");
+  }
+  fixtureDb.close();
   passwordHash = await hashPassword("fixture-password");
   const users = [
     { username: "owner", passwordHash, access: { kind: "full" } },
     { username: "viewer", passwordHash, access: grant("view") },
+    { username: "reader", passwordHash, access: readerAccess() },
     { username: "editor", passwordHash, access: grant("edit") },
     { username: "timeline-editor", passwordHash, access: { kind: "projects", projects: [{ projectId: "allowed", mode: "edit", sections: ["timeline"] }] } },
     { username: "unconfigured", passwordHash },
@@ -61,9 +83,56 @@ describe("project authorization on both API mounts", () => {
   it("fails closed for incomplete, unknown and malformed grants", () => {
     assert.deepEqual(parseAccountAccess(undefined), { kind: "projects", projects: [] });
     for (const access of [null, { kind: "admin" }, grant("unknown"), { kind: "projects", projects: [{ projectId: "allowed", mode: "view", sections: ["budget"] }] }]) assert.throws(() => parseAccountAccess(access));
+    assert.throws(() => parseAccountAccess(readerAccess("edit")));
+    assert.equal(parseAccountAccess(readerAccess()).projects[0].sections.length, 6);
   });
 
   for (const prefix of ["/api", "/gant/api"]) {
+    it(`${prefix}: project reader sees all project data but never widens the two-section viewer`, async () => {
+      const before = getProjectStateMetadata("allowed", "reader");
+      const reader = await request(cookies.reader, prefix + "/state?projectId=allowed");
+      assert.equal(reader.status, 200);
+      assert.equal(reader.body.viewState, null);
+      assert.deepEqual(reader.body.state.resources[0].aliases, ["private-alias"]);
+      assert.equal(reader.body.state.resources[0].telegramTag, "private-tag");
+      const viewer = await request(cookies.viewer, prefix + "/state?projectId=allowed");
+      assert.equal(JSON.stringify(viewer.body).includes("private-alias"), false);
+      assert.deepEqual(getProjectStateMetadata("allowed", "reader"), before);
+      assert.deepEqual((await request(cookies.reader, prefix + "/projects")).body.items.map(item => item.id), ["allowed"]);
+    });
+
+    it(`${prefix}: audits historical reads and checks ownership of every supplied object ID`, async () => {
+      const before = fs.readFileSync(dbPath + (fs.existsSync(dbPath + "-wal") ? "-wal" : ""));
+      for (const resource of ["scenarios", "saves", "plans", "period-plans", "pm-plans"]) {
+        assert.equal((await request(cookies.reader, `${prefix}/${resource}?projectId=allowed`)).status, 200);
+        assert.equal((await request(cookies.reader, `${prefix}/${resource}/${records.allowed[resource]}?projectId=allowed`)).status, 200, resource);
+        const foreign = await request(cookies.reader, `${prefix}/${resource}/${records.hidden[resource]}?projectId=allowed`);
+        assert.equal(foreign.status, 403, resource);
+        assert.equal(foreign.body.code, "PROJECT_ACCESS_DENIED");
+        assert.equal((await request(cookies.viewer, `${prefix}/${resource}?projectId=allowed`)).status, 403);
+      }
+      for (const suffix of ["workspace", "download"]) {
+        assert.equal((await request(cookies.reader, `${prefix}/saves/${records.allowed.saves}/${suffix}?projectId=allowed`)).status, 200);
+        assert.equal((await request(cookies.reader, `${prefix}/saves/${records.hidden.saves}/${suffix}?projectId=allowed`)).status, 403);
+      }
+      const run = await request(cookies.reader, `${prefix}/planning-optimization-runs/run-allowed?projectId=allowed`);
+      assert.equal(run.status, 200);
+      assert.equal(run.body.item.writerId, null);
+      assert.equal(run.body.item.checkpoint.storedResult, true);
+      assert.equal((await request(cookies.reader, `${prefix}/planning-optimization-runs/run-hidden?projectId=allowed`)).status, 403);
+      for (const path of ["/pm-plans/kpi", "/period-replans", "/state/workspace"]) assert.equal((await request(cookies.reader, prefix + path + "?projectId=allowed")).status, 200, path);
+      // Reading histories must not touch revisions, retention, leases or personal view rows.
+      assert.deepEqual(fs.readFileSync(dbPath + (fs.existsSync(dbPath + "-wal") ? "-wal" : "")), before);
+    });
+
+    it(`${prefix}: project reader cannot write, reach integrations or guess unreviewed operations`, async () => {
+      const before = loadProjectState("allowed");
+      const routes = ["/state", "/projects/allowed", "/projects", "/saves", "/scenarios", "/plans", "/period-plans/generate", "/period-replans/apply", "/pm-plans/draft", "/planning-optimization-runs/run-allowed/checkpoint"];
+      for (const method of ["POST", "PUT", "PATCH", "DELETE"]) for (const route of routes) assert.equal((await request(cookies.reader, prefix + route + "?projectId=allowed", { method, body: "{}" })).status, 403, method + route);
+      for (const path of ["/cross-workload", "/time-doctor/connection", "/state/resource-safety/any", "/saves/any/apply", "/period-plans/generate", "/unknown", "/scenarios/any/unreviewed"]) assert.equal((await request(cookies.reader, prefix + path + "?projectId=allowed")).status, 403, path);
+      for (const query of ["", "?projectId=hidden", "?projectId=allowed&projectId=hidden", "?projectId[foo]=allowed"]) assert.equal((await request(cookies.reader, prefix + "/state" + query)).status, 403);
+      assert.deepEqual(loadProjectState("allowed"), before);
+    });
     it(`${prefix}: filters projects and rejects foreign/default/duplicate project selectors`, async () => {
       const list = await request(cookies.viewer, prefix + "/projects/");
       assert.equal(list.status, 200);

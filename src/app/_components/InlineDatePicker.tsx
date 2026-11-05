@@ -76,6 +76,7 @@ export default function InlineDatePicker({
   const [calendarDate, setCalendarDate] = useState(
     () => normalizeProjectDate(value || new Date()) ?? createProjectDate(1970, 0, 1)
   );
+  const [popupContainer, setPopupContainer] = useState<HTMLElement | null>(null);
 
   const rows = useMemo(
     () => buildCalendarRows(calendarDate, getRowLabel),
@@ -105,6 +106,11 @@ export default function InlineDatePicker({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (triggerRef.current?.closest("dialog")) {
+          event.preventDefault();
+          event.stopPropagation();
+          triggerRef.current.focus();
+        }
         setIsOpen(false);
       }
     };
@@ -135,6 +141,8 @@ export default function InlineDatePicker({
   const handleToggle = (event: React.MouseEvent<HTMLButtonElement>) => {
     stopEvent(event);
     if (disabled) return;
+    // A native modal makes body portals inert. Keep its calendar in the same top layer.
+    setPopupContainer(triggerRef.current?.closest("dialog") ?? null);
     setCalendarDate(normalizeProjectDate(value || new Date()) ?? createProjectDate(1970, 0, 1));
     setIsOpen(open => !open);
   };
@@ -143,6 +151,7 @@ export default function InlineDatePicker({
     onChange(date);
     setCalendarDate(date);
     setIsOpen(false);
+    if (triggerRef.current?.closest("dialog")) triggerRef.current.focus();
   };
 
   const defaultActions = useMemo<CalendarPopoverAction[]>(() => {
@@ -226,7 +235,7 @@ export default function InlineDatePicker({
           className={popoverClassName}
           dayKeyPrefix={dayKeyPrefix}
         />,
-        document.body
+        popupContainer ?? document.body
       )}
     </div>
   );

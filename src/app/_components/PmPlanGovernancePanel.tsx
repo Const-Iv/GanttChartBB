@@ -1,5 +1,8 @@
 "use client";
 
+import { LockedControl } from "@/app/_components/ProjectAccess";
+import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
+
 import { ArrowUp, Calculator, Check, Loader2, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -27,6 +30,7 @@ import type {
 } from "@/lib/types";
 
 type Props = {
+  readOnly?: boolean;
   projectId?: string;
   snapshot: ProjectSnapshot;
   reportingPeriods?: ReportingPeriod[];
@@ -91,6 +95,7 @@ export default function PmPlanGovernancePanel({
   snapshot,
   reportingPeriods = snapshot.reportingPeriods,
   disabled = false,
+  readOnly = false,
 }: Props) {
   const [periodKind, setPeriodKind] = useState<PeriodScopeKind>("cycle");
   const periodOptions = useMemo(
@@ -289,23 +294,23 @@ export default function PmPlanGovernancePanel({
         </div>
         <div className="flex flex-wrap gap-1.5">
           {version.status === "draft" && (
-            <button type="button" onClick={() => setAction({ kind: "approve", version })} disabled={busy || disabled}
+            <LockedControl locked={readOnly} label="Утвердить" message={READ_ONLY_MESSAGE}><button type="button" onClick={() => setAction({ kind: "approve", version })} disabled={busy || disabled}
               className="rounded border border-brand-yellow bg-brand-yellow/25 px-2.5 py-1 text-[10px] font-medium hover:bg-brand-yellow/40 disabled:opacity-50">
               Утвердить
-            </button>
+            </button></LockedControl>
           )}
           {version.status === "approved" && !version.isCorrect && (
-            <button type="button" onClick={() => setAction({ kind: "correct", version })} disabled={busy || disabled}
+            <LockedControl locked={readOnly} label="Назначить корректной" message={READ_ONLY_MESSAGE}><button type="button" onClick={() => setAction({ kind: "correct", version })} disabled={busy || disabled}
               className="inline-flex items-center gap-1 rounded border border-green-300 bg-green-50 px-2.5 py-1 text-[10px] font-medium text-green-800 hover:bg-green-100 disabled:opacity-50">
               <Check className="h-3 w-3" /> Назначить корректной
-            </button>
+            </button></LockedControl>
           )}
           {version.status !== "archived" && (
-            <button type="button" onClick={() => { setDeleteVersion(version); setDeleteStep(1); }} disabled={busy || disabled || version.isCorrect}
+            <LockedControl locked={readOnly} label={version.isCorrect ? "Сначала назначьте корректной другую версию" : "Удалить или архивировать"} message={READ_ONLY_MESSAGE}><button type="button" onClick={() => { setDeleteVersion(version); setDeleteStep(1); }} disabled={busy || disabled || version.isCorrect}
               title={version.isCorrect ? "Сначала назначьте корректной другую версию" : "Удалить или архивировать"}
               className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[10px] text-red-700 hover:bg-red-50 disabled:opacity-40">
               <Trash2 className="h-3 w-3" /> Удалить
-            </button>
+            </button></LockedControl>
           )}
         </div>
       </div>
@@ -349,7 +354,7 @@ export default function PmPlanGovernancePanel({
         </div>
         <div className="min-w-[330px]">
           <div className="flex items-center justify-end gap-2">
-            <input
+            <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
               ref={inputRef}
               value={name}
               onChange={(event) => {
@@ -361,12 +366,12 @@ export default function PmPlanGovernancePanel({
               aria-describedby={hasNameError ? errorId : undefined}
               data-testid={`pm-plan-${draftScope}-name`}
               className={`w-44 rounded border px-2 py-1.5 text-[10px] outline-none transition ${hasNameError ? "border-red-500 bg-red-50 ring-2 ring-red-200" : "border-brand-gray focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/30"}`}
-            />
-            <button type="button" onClick={() => void createDraft(scopeKind)} disabled={busy || disabled || disabledCreate}
+            /></LockedControl>
+            <LockedControl locked={readOnly} label="Создать черновик" message={READ_ONLY_MESSAGE}><button type="button" onClick={() => void createDraft(scopeKind)} disabled={busy || disabled || disabledCreate}
               data-testid={`pm-plan-${draftScope}-create`}
               className="inline-flex items-center gap-1.5 rounded border border-brand-yellow bg-brand-yellow/30 px-3 py-1.5 text-[10px] font-medium hover:bg-brand-yellow/50 disabled:opacity-50">
               {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Создать черновик
-            </button>
+            </button></LockedControl>
           </div>
           {hasNameError && (
             <div id={errorId} role="alert" data-testid={errorId} className="mt-1.5 flex items-center justify-end gap-1 text-[10px] font-medium text-red-700">
