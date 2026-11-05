@@ -1,5 +1,18 @@
 # QA implementation log
 
+## 2026-11-05 · Полный наблюдатель одного проекта: итоговая локальная приёмка
+
+- Источник согласования: точный prompt владельца `/gant/design-review/project-reader-records/`; план `plans/2026-11-04-2016-natalia-project-reader.md`. Оба решения выполнены: шесть разделов строго для чтения, отдельное чтение существующих сценариев и сохранений.
+- Native `task:qa:agent -- --preview-mode auto`: attempt #4 PASS, exit 0, checkpoint сохранён. `qa:agent`: lint/typecheck/build PASS; 2678 tests PASS / 10 SKIP, два прежних lint warning. Smoke: 49 PASS / 7 SKIP; отдельные saved-state production-shape 1 PASS и project-open-performance 2 PASS. Пороги и тайм-ауты не ослаблялись. Evidence: `/tmp/natalia-reader-task-qa-ready-20261105.log`.
+- API contracts: 326 PASS / 1 SKIP, включая 18 project-access. Оба префикса, собственные объекты, неизвестные операции и все записи закрыты. `/tmp/natalia-reader-final-contracts.log`.
+- Итоговый critical perf: 7 frontend + 3 backend PASS; export p95=98.944 ms, replay queries=3. `/tmp/natalia-reader-perf-ready-20261105.log`. Security secret scan PASS, dependency audit high=0 / critical=0; `/tmp/natalia-reader-final-security.log`.
+- Реальный browser oracle 1440/390 PASS: все шесть разделов и Каталог, финансы и история, сведения сценария, сохранения/скачивание, замки, отказ чужому проекту, прежние права двухсекционного наблюдателя и владельца. Ошибок и запросов записи нет, page overflow=0. Evidence: `tmp/natalia-reader-ui-20261105/browser-results.json`, `last-lock-oracle.log`; DB/WAL до/после совпали побайтно, `final-read-only-db-result.json`, `last-lock-db-result.json`.
+- Временные QA-сущности очищены, исходные state/view сверены: `fixture-cleanup.json`, `last-lock-cleanup.json` в той же папке. Собственные временные браузеры и runtime завершены, прежний review runtime сохранён.
+- Native preview оставлен доступным: frontend `http://127.0.0.1:3269/gant/`, backend `http://127.0.0.1:4269/api/health`, HTTP 200. Без сессии оба API-префикса возвращают 401. Повторный реальный browser oracle 1440/390 PASS: `tmp/natalia-private-preview-20261105/browser-oracle-verified.log`, `preview-health.json`.
+- Preview использует изолированную копию проекта `project-1771832570089-doqac`, НЕ production Ст.2 `project-1792577012499-64wt5`. Локальный QA-аккаунт имеет только один проект, шесть разделов, view. Существующие секреты и аккаунты не менялись, значения учётных данных не выводились.
+- Production-аккаунт Натальи не создан, права Киры не менялись. Публикация, deploy и production-активация не выполнялись и требуют отдельной команды.
+- Codex applicability: обязательные источники AGENTS/.memory-bank/CODEX_MEMORY соблюдены; новых governance-правил нет. Текущий managed codex worktree и посторонние изменения сохранены; `git diff --check` PASS, generated tsconfig paths исключены.
+
 ## 2026-11-04 — Сводная критичность свёрнутых уроков
 
 - Финал: smoke47 PASS/7 SKIP, saved-state browser perf1 PASS, project-open perf2 PASS; critical perf7+3 PASS. Параллельный QA вызвал exit1 собственного smoke-wrapper только на защите tsconfig от чужих include-путей; после двухфазного точечного удаления своих generated paths native restore-read-back=`unchanged`, tsconfig точно равен HEAD, isolated DB и build-каталоги удалены runner'ом. `final-readback.json` подтверждает неизменность бизнес-данных и всех workspace artifacts после обоих прогонов.

@@ -2,6 +2,25 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-05 — Полный наблюдатель одного проекта: TRIZ
+- Task ID: 20261104-201643-8d88
+- Situation: нужно читать все разделы, сохраняя строгий запрет изменений; общий page содержит редакторы, расчёт, загрузку и autosave. Smoke также выявил конфликт расширенной URL-навигации со старой инициализацией владельца.
+- Task: отделить чтение от записи без роли full, новых экранов управления и изменений прежних назначений.
+- Profile/repo-RAG: page около 33,6k строк; проверены планы Киры/Натальи, QA/change ledger, CODEX_MEMORY, маршруты и реальные fixtures scenario-transfer-parity. Fixture уже задаёт activeTab=scenarios; прежде query не менял его загрузку.
+- Contradictions: все сведения нужны, но ни одно чтение не должно создавать сущности или захватывать writer lease; новые ссылки нужны reader, но прежний editor должен инициализироваться как раньше.
+- Action: разделение по условиям — точный полный набор шести разделов только view; проверенный allowlist чтений и SQL project/id до обработчика; неизвестное закрыто. Отдельные входы чтения вместо разблокировки редакторов. Новые URL только новому reader, старый контракт владельца сохранён.
+- Result: 18 contracts, 32 targeted checks, все шесть экранов на 1440/390, прямые ссылки, роль Киры и owner editor/calculation на 1280/390 PASS; DB/WAL при чтении побайтно совпадают. Полный повтор native QA ещё выполняется отдельно.
+- Scope: только текущая codex ветка; production, аккаунт Натальи и прежние пароли не менялись. Публикация/активация не выполнялись.
+
+## 2026-11-05 11:34:17 — TRIZ_TRIGGER
+- Task ID: 20261104-201643-8d88
+- Branch: codex/20261104-201643-8d88-dostupy
+- Title: Просмотр всех данных одного проекта для Натальи Расевич
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["просмотр","данных","одного","проекта","натальи","расевич","projectaccess","routes","planningoptimizationruns","contracts","projectaccesstest","manageprojectaccesstest","components","inlinedatepicker","periodplanningpaneltest","periodplanningpanel","pmplangovernancepaneltest","pmplangovernancepanel","teamplanspanel","weeklyreportpanel","202611042016nataliaprojectreader","public","designreview","projectreaderrecords","projectreader","projectrecordsdialog","projectreaderrecordsreviewtest","projectreaderrecordsreview","projectreaderreviewtest","projectreaderreview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"одного"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"}]}}
+
 ## 2026-11-04 20:08:56 — TRIZ_APPLIED
 - Task ID: 20261103-094724-754f
 - Branch: codex/20261103-094724-754f-2-stupen
