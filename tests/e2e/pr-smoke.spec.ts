@@ -3273,7 +3273,7 @@ test("PR smoke: legacy rate normalization rejects conflicts and persists equal d
             id: "qa-legacy-rate-earlier",
             resourceId: legacyResourceId,
             effectiveDate: "2026-07-07T06:00:00.000Z",
-            hourlyRate: 15,
+            hourlyRate: 10,
           },
           {
             id: "qa-legacy-rate-latest",

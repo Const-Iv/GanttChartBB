@@ -1037,7 +1037,7 @@
     "regressionGuard": "direct Analytics URL selects Analytics and emits no PATCH on initial open",
     "evidence": ["17/18 deep-link screenshot pair", "browser network log"],
     "sourceRefs": [
-      { "file": "src/app/page.tsx", "pattern": "ROUTABLE_PROJECT_TABS" },
+      { "file": "src/lib/projectAccess.ts", "pattern": "resolveRequestedProjectTab" },
       { "file": "src/lib/projectViewState.ts", "pattern": "activeTab" }
     ],
     "recommendations": ["P2-3", "P2-6"]

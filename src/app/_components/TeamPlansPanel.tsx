@@ -1,5 +1,8 @@
 "use client";
 
+import { LockedControl } from "@/app/_components/ProjectAccess";
+import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
@@ -16,6 +19,7 @@ import type { PeriodPlanKind, PeriodPlanVersion, PeriodPlanVersionSummary, Repor
 import { formatWorkHours } from "@/lib/workHoursFormat";
 
 type TeamPlansPanelProps = {
+  readOnly?: boolean;
   projectId?: string;
   reportingPeriods: ReportingPeriod[];
 };
@@ -43,7 +47,7 @@ const formatDateValue = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlansPanelProps) {
+export default function TeamPlansPanel({ projectId, reportingPeriods, readOnly = false }: TeamPlansPanelProps) {
   const [kind, setKind] = useState<PeriodPlanKind>("cycle");
   const [dayDate, setDayDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [periodId, setPeriodId] = useState("");
@@ -266,22 +270,22 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><button
             type="button"
             onClick={handleGenerate}
             disabled={loading || !selectedRange}
             className="inline-flex items-center gap-2 rounded border border-brand-yellow/70 bg-brand-yellow/30 px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-yellow/50 disabled:opacity-50"
           >
             <span>Сгенерировать черновик</span>
-          </button>
-          <button
+          </button></LockedControl>
+          <LockedControl locked={readOnly} label="Опубликовать" message={READ_ONLY_MESSAGE}><button
             type="button"
             onClick={handlePublish}
             disabled={loading || !selectedVersion || selectedVersion.status !== "draft"}
             className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
           >
             Опубликовать
-          </button>
+          </button></LockedControl>
           <button
             type="button"
             onClick={handleCopyMarkdown}
@@ -290,14 +294,14 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
           >
             {copying ? "Копирование..." : "Скопировать Markdown"}
           </button>
-          <button
+          <LockedControl locked={readOnly} label="Удалить черновик" message={READ_ONLY_MESSAGE}><button
             type="button"
             onClick={handleDelete}
             disabled={loading || !selectedVersion || selectedVersion.status === "published"}
             className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
           >
             Удалить черновик
-          </button>
+          </button></LockedControl>
           {loading && <span className="text-[10px] text-brand-black/60">Обновление...</span>}
           {error && <span className="text-[10px] text-red-600">{error}</span>}
         </div>

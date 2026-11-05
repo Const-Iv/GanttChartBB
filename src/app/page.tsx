@@ -38,7 +38,8 @@ import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
 import { LockedControl, useProjectAccess } from "@/app/_components/ProjectAccess";
 import { LockKeyhole } from "lucide-react";
-import { accessSessionKey, canAccessProjectSection, getClientProjectGrant, viewerPreferencesKey, READ_ONLY_MESSAGE, SECTION_ACCESS_MESSAGE } from "@/lib/projectAccess";
+import { accessSessionKey, canAccessProjectSection, getClientProjectGrant, isProjectReaderGrant, resolveRequestedProjectTab, viewerPreferencesKey, READ_ONLY_MESSAGE, SECTION_ACCESS_MESSAGE } from "@/lib/projectAccess";
+import ProjectRecordsDialog, { type ProjectRecordRequest } from "@/app/_components/ProjectRecordsDialog";
 import { getActiveAccessSessionKey } from "@/lib/api";
 import ScenarioDependencyPicker from "@/app/_components/ScenarioDependencyPicker";
 import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
@@ -900,7 +901,6 @@ const createProjectImportApplyAttempt = (entryPrefix: string): ProjectImportAppl
   };
 };
 
-const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget", "planning", "analytics"]);
 
 type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services" | "admin";
 
@@ -1670,6 +1670,8 @@ function ProjectApp() {
   const projectGrant = useMemo(() => getClientProjectGrant(accountAccess, projectId), [accountAccess, projectId]);
   const projectReadOnly = projectGrant?.mode !== "edit" || !projectGrant.sections.includes("gantt");
   const projectScoped = accountAccess.kind !== "full";
+  const projectReader = isProjectReaderGrant(projectGrant);
+  const [projectRecordRequest, setProjectRecordRequest] = useState<ProjectRecordRequest | null>(null);
   const localViewerPreferencesKey = viewerPreferencesKey(accessUsername, projectId);
   const isNewProject = searchParams.get("new") === "1";
   const newProjectNameParam = useMemo(() => {
@@ -1686,11 +1688,8 @@ function ProjectApp() {
     [isNewProject, newProjectNameParam, projectId]
   );
   const requestedProjectTab = useMemo(() => {
-    const rawTab = searchParams.get("tab");
-    if (!rawTab) return null;
-    if (rawTab === "tasks") return "gantt";
-    return ROUTABLE_PROJECT_TABS.has(rawTab as AppTab) ? (rawTab as AppTab) : null;
-  }, [searchParams]);
+    return resolveRequestedProjectTab(accountAccess, projectId, searchParams.get("tab"));
+  }, [accountAccess, projectId, searchParams]);
 
   const [workspaceStore, dispatchWorkspaceCommand] = useReducer(
     workspaceStoreReducer,
@@ -6394,7 +6393,7 @@ function ProjectApp() {
   };
 
   useEffect(() => {
-    if (scenarioOptimizerRestoreAttemptedRef.current || typeof window === "undefined") return;
+    if (projectReadOnly || scenarioOptimizerRestoreAttemptedRef.current || typeof window === "undefined") return;
     const query = new URL(window.location.href).searchParams;
     if (query.get("planningOptimization") !== "scenario") return;
     const runId = query.get("optimizationRunId");
@@ -6486,6 +6485,7 @@ function ProjectApp() {
     comparisonData,
     comparisonRows,
     getScenarioPlanningPeriods,
+    projectReadOnly,
     projectId,
     projectStartDate,
     scenarioCatalogView,
@@ -22263,6 +22263,7 @@ function ProjectApp() {
 
   return (
     <div className="flex h-screen flex-col bg-white overflow-hidden" data-testid="project-app-ready">
+      {projectReader && projectRecordRequest && <ProjectRecordsDialog key={`${projectId}:${projectRecordRequest.kind}:${projectRecordRequest.kind === "scenario" ? projectRecordRequest.id : "saves"}`} projectId={projectId} request={projectRecordRequest} onClose={() => setProjectRecordRequest(null)} />}
       <div className="contents bb-design-scope" data-testid="project-app-shell">
       {planningDataTarget && activeTab !== "planning" && <div className="order-[25] flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs" role="status">
         <span>{planningDataNavigationError ?? (planningDataTarget.kind === "rate" ? `Уточните ставку на ${planningDataTarget.date}. Если строки нет, задайте новую ставку с этой датой.` : planningDataTarget.kind === "task" && planningDataTarget.field === "history" ? "История завершённой задачи · менять план ради расчёта не требуется" : "После сохранения остатка вернитесь к вопросам и проверьте данные снова. Поиск и раскрытия сохранятся.")}</span>
@@ -22330,8 +22331,9 @@ function ProjectApp() {
             ))}
             </div>
             <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 lg:h-[38px] lg:w-full" data-testid="project-header-control-group">
-              <LockedControl locked={projectScoped} label="Сохранения и сценарии">
+              <LockedControl locked={projectScoped && !projectReader} label="Сохранения и сценарии">
               <div className={`${segmentedShellClassName} lg:h-full lg:w-full`}>
+                <LockedControl locked={projectScoped} label="Сохранить и загрузить состояние" message={projectReader ? READ_ONLY_MESSAGE : SECTION_ACCESS_MESSAGE}>
                 {savedStatesEntryPoint ? (
                   savedStatesEntryPoint === "save" ? (
                     <SavedStatesDialogController
@@ -22394,6 +22396,7 @@ function ProjectApp() {
                     </button>
                   </>
                 )}
+                </LockedControl>
                 <button
                   type="button"
                   onMouseDown={stopMouseDown}
@@ -22643,7 +22646,7 @@ function ProjectApp() {
               )}
             </div>
             <div className="relative shrink-0" data-testid="project-header-deadline">
-              <LockedControl locked={projectScoped} label="Настройка дедлайна"><button
+              <LockedControl locked={projectScoped} label="Настройка дедлайна" message={projectReader ? READ_ONLY_MESSAGE : SECTION_ACCESS_MESSAGE}><button
                 ref={deadlinePolicyTriggerRef}
                 onMouseDown={stopMouseDown}
                 onClick={(e) => {
@@ -22882,7 +22885,7 @@ function ProjectApp() {
           )}
         </div>
         </div>
-        {projectScoped && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="project-access-mode"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />{projectReadOnly ? "Только просмотр" : "Редактирование"} · {projectGrant?.sections.length ?? 0} раздела</div>}
+        {projectScoped && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="project-access-mode"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />{projectReader ? "Только просмотр · весь проект" : `${projectReadOnly ? "Только просмотр" : "Редактирование"} · ${projectGrant?.sections.length ?? 0} раздела`}</div>}
         {accessNotice && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-brand-gray bg-white px-3 py-2 text-xs" data-testid="project-access-notice">{accessNotice}<button type="button" onClick={() => setAccessNotice("")} className="underline">Скрыть сообщение</button></div>}
       </header>
       {projectCalculationState.status !== "fresh" && (
@@ -26009,19 +26012,19 @@ function ProjectApp() {
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-semibold text-brand-black">Роли</span>
-                  <button
+                  <LockedControl locked={projectReadOnly} label="+ Роль" message={READ_ONLY_MESSAGE}><button
                     onClick={addRole}
                     className="text-xs text-brand-black hover:text-brand-yellow"
                   >
                     + Роль
-                  </button>
+                  </button></LockedControl>
                 </div>
                 {roles
                   .slice()
                   .sort((a, b) => a.name.localeCompare(b.name, "ru"))
                   .map(role => (
                     <div key={role.id} className="flex items-center gap-2 mb-2">
-                      <ColorPalettePicker
+                      <LockedControl locked={projectReadOnly} label="Цвет" message={READ_ONLY_MESSAGE}><ColorPalettePicker
                         value={role.color}
                         onChange={(nextColor) => updateRole(role.id, { color: nextColor })}
                         ariaLabel={`Изменить цвет роли ${role.name || "без названия"}`}
@@ -26029,19 +26032,19 @@ function ProjectApp() {
                         className="flex-shrink-0"
                         triggerClassName="h-6 w-6 rounded"
                         swatchClassName="h-4 w-4 rounded-[4px]"
-                      />
-                      <ResponsiveInput
+                      /></LockedControl>
+                      <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                         type="text"
                         value={role.name}
                         onChange={(e) => updateRole(role.id, { name: e.target.value })}
                         className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                      />
-                      <button
+                      /></LockedControl>
+                      <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                         onClick={() => deleteRole(role.id)}
                         className="text-[10px] text-red-500 hover:text-red-600"
                       >
                         Удалить
-                      </button>
+                      </button></LockedControl>
                     </div>
                   ))}
                 {roles.length === 0 && (
@@ -26056,12 +26059,12 @@ function ProjectApp() {
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-semibold text-brand-black">Типы задач</span>
-                  <button
+                  <LockedControl locked={projectReadOnly} label="+ Тип" message={READ_ONLY_MESSAGE}><button
                     onClick={addTaskType}
                     className="text-xs text-brand-black hover:text-brand-yellow"
                   >
                     + Тип
-                  </button>
+                  </button></LockedControl>
                 </div>
                 {taskTypes.map(taskType => {
                   const norm = getWorkNormForTaskType(taskType.id);
@@ -26069,22 +26072,22 @@ function ProjectApp() {
                   return (
                     <div key={taskType.id} data-planning-norm={taskType.id} className="border border-brand-gray rounded p-2 mb-2">
                       <div className="flex items-center gap-2">
-                        <ResponsiveInput
+                        <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                           type="text"
                           value={taskType.name}
                           onChange={(e) => updateTaskTypeEntry(taskType.id, { name: e.target.value })}
                           className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                        />
-                        <button
+                        /></LockedControl>
+                        <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                           onClick={() => deleteTaskType(taskType.id)}
                           className="text-[10px] text-red-500 hover:text-red-600"
                         >
                           Удалить
-                        </button>
+                        </button></LockedControl>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-2">
                         <span className="text-[10px] font-semibold text-brand-black/70">Норматив:</span>
-                        <ResponsiveInput
+                        <LockedControl locked={projectReadOnly} label="Количество единиц измерения" message={READ_ONLY_MESSAGE}><ResponsiveInput
                           type="text"
                           inputMode="decimal"
                           value={formatDecimalInput(norm ? norm.unitCount : null, 1)}
@@ -26096,8 +26099,8 @@ function ProjectApp() {
                           className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Кол-во"
                           title="Количество единиц измерения"
-                        />
-                        <ResponsiveInput
+                        /></LockedControl>
+                        <LockedControl locked={projectReadOnly} label="Единица измерения (до 15 символов)" message={READ_ONLY_MESSAGE}><ResponsiveInput
                           type="text"
                           value={norm?.unitName || ""}
                           maxLength={15}
@@ -26107,8 +26110,8 @@ function ProjectApp() {
                           className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Единица"
                           title="Единица измерения (до 15 символов)"
-                        />
-                        <ResponsiveInput
+                        /></LockedControl>
+                        <LockedControl locked={projectReadOnly} label="Минут на единицу" message={READ_ONLY_MESSAGE}><ResponsiveInput
                           type="text"
                           inputMode="decimal"
                           value={formatDecimalInput(norm ? norm.minutesPerUnit : null, 1)}
@@ -26122,17 +26125,17 @@ function ProjectApp() {
                           className="w-16 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Мин"
                           title="Минут на единицу"
-                        />
+                        /></LockedControl>
                         <span className="text-[10px] text-brand-black/40">
                           мин/{norm?.unitName || "ед"}
                         </span>
                         {norm && (
-                          <button
+                          <LockedControl locked={projectReadOnly} label="Удалить норматив" message={READ_ONLY_MESSAGE}><button
                             onClick={() => deleteWorkNorm(taskType.id)}
                             className="text-[10px] text-red-500 hover:text-red-600"
                           >
                             Удалить норматив
-                          </button>
+                          </button></LockedControl>
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2 mt-2">
@@ -26140,7 +26143,7 @@ function ProjectApp() {
                           const isPreferred = taskType.preferredRoleIds.includes(role.id);
                           return (
                             <label key={role.id} className="flex items-center gap-1 text-[10px] text-brand-black/70">
-                              <input
+                              <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
                                 type="checkbox"
                                 checked={isPreferred}
                                 onChange={() => {
@@ -26150,7 +26153,7 @@ function ProjectApp() {
                                   updateTaskTypeEntry(taskType.id, { preferredRoleIds: nextIds });
                                 }}
                                 className="w-3 h-3 cursor-pointer"
-                              />
+                              /></LockedControl>
                               {role.name}
                             </label>
                           );
@@ -26176,12 +26179,12 @@ function ProjectApp() {
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-semibold text-brand-black">Типы эпиков</span>
-                  <button
+                  <LockedControl locked={projectReadOnly} label="+ Тип эпика" message={READ_ONLY_MESSAGE}><button
                     onClick={addEpicTemplate}
                     className="text-xs text-brand-black hover:text-brand-yellow"
                   >
                     + Тип эпика
-                  </button>
+                  </button></LockedControl>
                 </div>
 
                 <div className="border border-brand-gray rounded p-3 mb-4 space-y-3">
@@ -26189,7 +26192,7 @@ function ProjectApp() {
                   <div className="grid grid-cols-3 gap-2 items-end">
                     <div className="col-span-2">
                       <div className="text-[10px] text-brand-black/60 mb-1">Тип эпика</div>
-                      <select
+                      <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                         value={epicTemplateToCreateId}
                         onChange={(e) => setEpicTemplateToCreateId(e.target.value)}
                         className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
@@ -26203,27 +26206,27 @@ function ProjectApp() {
                             {template.name}
                           </option>
                         ))}
-                      </select>
+                      </select></LockedControl>
                     </div>
                     <div>
                       <div className="text-[10px] text-brand-black/60 mb-1">Номер урока</div>
-                      <ResponsiveInput
+                      <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                         type="text"
                         value={epicLessonNumberDraft}
                         onChange={(e) => setEpicLessonNumberDraft(e.target.value)}
                         placeholder="1.1"
                         className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
-                      />
+                      /></LockedControl>
                     </div>
                     <div className="col-span-3 flex items-center justify-between gap-2">
                       <span className="text-[10px] text-red-600">{epicCreateError || ""}</span>
-                      <button
+                      <LockedControl locked={projectReadOnly} label="Создать эпик" message={READ_ONLY_MESSAGE}><button
                         onClick={createEpicFromTemplate}
                         className="px-3 py-1 text-xs bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 disabled:opacity-60"
                         disabled={!epicTemplateToCreateId}
                       >
                         Создать эпик
-                      </button>
+                      </button></LockedControl>
                     </div>
                   </div>
                 </div>
@@ -26231,18 +26234,18 @@ function ProjectApp() {
                 {epicTemplates.map(template => (
                   <div key={template.id} className="border border-brand-gray rounded p-3 mb-3">
                     <div className="flex items-center gap-2 mb-2">
-                      <ResponsiveInput
+                      <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                         type="text"
                         value={template.name}
                         onChange={(e) => updateEpicTemplate(template.id, { name: e.target.value })}
                         className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                      />
-                      <button
+                      /></LockedControl>
+                      <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                         onClick={() => deleteEpicTemplate(template.id)}
                         className="text-[10px] text-red-500 hover:text-red-600"
                       >
                         Удалить
-                      </button>
+                      </button></LockedControl>
                     </div>
                     <datalist id={`epic-tasktype-names-${template.id}`}>
                       {taskTypes
@@ -26255,7 +26258,7 @@ function ProjectApp() {
                     <div className="space-y-2">
                       {template.tasks.map(task => (
                         <div key={task.id} className="flex items-center gap-2">
-                          <ResponsiveInput
+                          <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                             type="text"
                             list={`epic-tasktype-names-${template.id}`}
                             value={task.title}
@@ -26273,8 +26276,8 @@ function ProjectApp() {
                             }}
                             className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
                             placeholder="Введите название (можно выбрать из списка)"
-                          />
-                          <select
+                          /></LockedControl>
+                          <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                             value={task.taskTypeId ?? ""}
                             onChange={(e) =>
                               updateEpicTemplateTask(template.id, task.id, {
@@ -26292,13 +26295,13 @@ function ProjectApp() {
                                   {taskType.name}
                                 </option>
                               ))}
-                          </select>
-                          <button
+                          </select></LockedControl>
+                          <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                             onClick={() => deleteEpicTemplateTask(template.id, task.id)}
                             className="text-[10px] text-red-500 hover:text-red-600"
                           >
                             Удалить
-                          </button>
+                          </button></LockedControl>
                         </div>
                       ))}
                       {template.tasks.length === 0 && (
@@ -26307,12 +26310,12 @@ function ProjectApp() {
                         </div>
                       )}
                     </div>
-                    <button
+                    <LockedControl locked={projectReadOnly} label="+ Задача" message={READ_ONLY_MESSAGE}><button
                       onClick={() => addEpicTemplateTask(template.id)}
                       className="mt-2 text-xs text-brand-black hover:text-brand-yellow"
                     >
                       + Задача
-                    </button>
+                    </button></LockedControl>
                   </div>
                 ))}
                 {epicTemplates.length === 0 && (
@@ -26361,7 +26364,7 @@ function ProjectApp() {
                           </div>
                           <div className="flex min-w-[10rem] flex-col gap-1 text-[10px] text-brand-black/60">
                             <span>Действует с</span>
-                            <InlineDatePicker
+                            <LockedControl locked={projectReadOnly} label="Действует с" message={READ_ONLY_MESSAGE}><InlineDatePicker
                               value={parseProjectDateKey(draft.effectiveDate)}
                               disabled={firstNewProjectNorm || isProjectArchived}
                               onChange={date =>
@@ -26377,14 +26380,14 @@ function ProjectApp() {
                               triggerClassName="h-8 w-full justify-between rounded border border-brand-gray bg-white px-2 text-xs text-brand-black disabled:bg-surface-muted"
                               textClassName="text-xs"
                               getRowLabel={getWeekCycleLabelByDate}
-                            />
+                            /></LockedControl>
                           </div>
                         </div>
 
                         <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(11rem,0.8fr)_minmax(0,2.2fr)_auto] lg:items-end">
                           <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
                             <span>Режим</span>
-                            <select
+                            <LockedControl locked={projectReadOnly} label={`Режим административной нормы ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><select
                               value={draft.mode}
                               disabled={isProjectArchived}
                               onChange={event =>
@@ -26398,7 +26401,7 @@ function ProjectApp() {
                               <option value="percent">% от effective weekly capacity</option>
                               <option value="hours">Часы в неделю</option>
                               <option value="detailed">Подробно</option>
-                            </select>
+                            </select></LockedControl>
                           </label>
 
                           <div className="min-w-0">
@@ -26406,7 +26409,7 @@ function ProjectApp() {
                               <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
                                 <span>Процент эффективной недельной нагрузки</span>
                                 <div className="flex items-center gap-2">
-                                  <ResponsiveInput
+                                  <LockedControl locked={projectReadOnly} label={`Процент административной нормы ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                     type="text"
                                     inputMode="decimal"
                                     value={draft.capacityPercent}
@@ -26418,7 +26421,7 @@ function ProjectApp() {
                                     }
                                     aria-label={`Процент административной нормы ${getResourceDisplayName(resource)}`}
                                     className="h-8 min-w-0 flex-1 rounded border border-brand-gray px-2 text-xs"
-                                  />
+                                  /></LockedControl>
                                   <span className="text-xs text-brand-black/50">%</span>
                                 </div>
                               </label>
@@ -26426,7 +26429,7 @@ function ProjectApp() {
                             {draft.mode === "hours" && (
                               <label className="flex flex-col gap-1 text-[10px] text-brand-black/60">
                                 <span>Фиксированные часы в неделю</span>
-                                <ResponsiveInput
+                                <LockedControl locked={projectReadOnly} label={`Административные часы в неделю ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                   type="text"
                                   inputMode="decimal"
                                   value={draft.fixedWeeklyHours}
@@ -26438,14 +26441,14 @@ function ProjectApp() {
                                   }
                                   aria-label={`Административные часы в неделю ${getResourceDisplayName(resource)}`}
                                   className="h-8 w-full rounded border border-brand-gray px-2 text-xs"
-                                />
+                                /></LockedControl>
                               </label>
                             )}
                             {draft.mode === "detailed" && (
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                 <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
                                   <span>Daily, мин/раб. день</span>
-                                  <ResponsiveInput
+                                  <LockedControl locked={projectReadOnly} label={`Daily, минут в рабочий день ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                     type="text"
                                     inputMode="decimal"
                                     value={draft.dailyMinutesPerWorkingDay}
@@ -26457,11 +26460,11 @@ function ProjectApp() {
                                     }
                                     aria-label={`Daily, минут в рабочий день ${getResourceDisplayName(resource)}`}
                                     className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
-                                  />
+                                  /></LockedControl>
                                 </label>
                                 <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
                                   <span>Weekly, мин/нед.</span>
-                                  <ResponsiveInput
+                                  <LockedControl locked={projectReadOnly} label={`Weekly, минут в неделю ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                     type="text"
                                     inputMode="decimal"
                                     value={draft.weeklyCategoryMinutes}
@@ -26473,11 +26476,11 @@ function ProjectApp() {
                                     }
                                     aria-label={`Weekly, минут в неделю ${getResourceDisplayName(resource)}`}
                                     className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
-                                  />
+                                  /></LockedControl>
                                 </label>
                                 <label className="flex min-w-0 flex-col gap-1 text-[10px] text-brand-black/60">
                                   <span>Прочая, ч/нед.</span>
-                                  <ResponsiveInput
+                                  <LockedControl locked={projectReadOnly} label={`Прочая админка ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                     type="text"
                                     inputMode="decimal"
                                     value={draft.otherWeeklyHours}
@@ -26489,20 +26492,20 @@ function ProjectApp() {
                                     }
                                     aria-label={`Прочая админка ${getResourceDisplayName(resource)}`}
                                     className="h-8 min-w-0 rounded border border-brand-gray px-2 text-xs"
-                                  />
+                                  /></LockedControl>
                                 </label>
                               </div>
                             )}
                           </div>
 
-                          <button
+                          <LockedControl locked={projectReadOnly} label="Сохранить норму" message={READ_ONLY_MESSAGE}><button
                             type="button"
                             onClick={() => saveAdministrativeWorkloadNorm(resource)}
                             disabled={isProjectArchived}
                             className="h-8 rounded bg-brand-black px-3 text-xs font-semibold text-white hover:bg-brand-black/90 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             Сохранить норму
-                          </button>
+                          </button></LockedControl>
                         </div>
 
                         {message && (
@@ -26623,12 +26626,12 @@ function ProjectApp() {
 
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-brand-black">Команда</h3>
-              <button
+              <LockedControl locked={projectReadOnly} label="+ Добавить сотрудника" message={READ_ONLY_MESSAGE}><button
                 onClick={addResource}
                 className="text-xs text-brand-black hover:text-brand-yellow"
               >
                 + Добавить сотрудника
-              </button>
+              </button></LockedControl>
             </div>
 
             <div className="grid grid-cols-4 gap-3 mb-4">
@@ -26873,21 +26876,21 @@ function ProjectApp() {
                                 <section aria-label="Данные сотрудника" className="rounded border border-brand-gray/60 bg-white p-2">
                                   <div className="mb-2 text-[10px] font-semibold text-brand-black/70">Сотрудник</div>
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <ResponsiveInput
+                                    <LockedControl locked={projectReadOnly} label={`Имя сотрудника ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       value={resource.firstName}
                                       onChange={(e) => updateResource(resource.id, { firstName: e.target.value })}
                                       className="w-24 rounded border border-brand-gray px-2 py-1 text-xs"
                                       aria-label={`Имя сотрудника ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <ResponsiveInput
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Фамилия сотрудника ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       value={resource.lastName}
                                       onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
                                       className="w-28 rounded border border-brand-gray px-2 py-1 text-xs"
                                       aria-label={`Фамилия сотрудника ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <ColorPalettePicker
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Цвет" message={READ_ONLY_MESSAGE}><ColorPalettePicker
                                       value={resource.color}
                                       onChange={(nextColor) => updateResource(resource.id, { color: nextColor })}
                                       ariaLabel={`Изменить цвет сотрудника ${getResourceDisplayName(resource)}`}
@@ -26895,24 +26898,24 @@ function ProjectApp() {
                                       className="flex-shrink-0"
                                       triggerClassName="h-7 w-7 rounded"
                                       swatchClassName="h-4 w-4 rounded-[4px]"
-                                    />
-                                    <ResponsiveInput
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Time Doctor сотрудника ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       value={resource.nickname || ""}
                                       onChange={(e) => updateResource(resource.id, { nickname: e.target.value })}
                                       className="w-32 rounded border border-brand-gray px-2 py-1 text-xs"
                                       placeholder="Time Doctor"
                                       aria-label={`Time Doctor сотрудника ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <ResponsiveInput
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Telegram сотрудника ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       value={resource.telegramTag || ""}
                                       onChange={(e) => updateResource(resource.id, { telegramTag: e.target.value })}
                                       className="w-32 rounded border border-brand-gray px-2 py-1 text-xs"
                                       placeholder="@telegram"
                                       aria-label={`Telegram сотрудника ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <select
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Роль сотрудника ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><select
                                       value={resource.roleId || ""}
                                       onChange={(e) => updateResource(resource.id, { roleId: e.target.value || null })}
                                       className="rounded border border-brand-gray px-2 py-1 text-xs"
@@ -26927,7 +26930,7 @@ function ProjectApp() {
                                             {role.name}
                                           </option>
                                         ))}
-                                    </select>
+                                    </select></LockedControl>
                                   </div>
                                 </section>
                                 <section aria-label="Редактор загрузки" className="rounded border border-brand-gray/60 bg-white p-2">
@@ -26935,7 +26938,7 @@ function ProjectApp() {
                                     Загрузка · <span className="font-semibold text-brand-black">{formatLoadValue(currentLoad)} ч/нед</span>
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <ResponsiveInput
+                                    <LockedControl locked={projectReadOnly} label={`Новая загрузка ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       inputMode="decimal"
                                       value={loadDraft?.load || ""}
@@ -26943,8 +26946,8 @@ function ProjectApp() {
                                       className="w-20 rounded border border-brand-gray px-1 py-1 text-xs"
                                       placeholder="Новая"
                                       aria-label={`Новая загрузка ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <ResponsiveInput
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Дата загрузки ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       inputMode="numeric"
                                       value={loadDraft?.date || formatShortDateWithYear(new Date())}
@@ -26952,14 +26955,14 @@ function ProjectApp() {
                                       className="w-[88px] rounded border border-brand-gray px-1 py-1 text-xs"
                                       placeholder="дд.мм.гг"
                                       aria-label={`Дата загрузки ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <button
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Обновить" message={READ_ONLY_MESSAGE}><button
                                       type="button"
                                       onClick={() => applyLoadDraft(resource.id)}
                                       className="min-h-7 rounded border border-brand-yellow/60 px-2 text-[10px] hover:bg-brand-yellow/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                                     >
                                       Обновить
-                                    </button>
+                                    </button></LockedControl>
                                   </div>
                                 </section>
                                 <section aria-label="Редактор ставки" className="rounded border border-brand-gray/60 bg-white p-2">
@@ -26967,7 +26970,7 @@ function ProjectApp() {
                                     Ставка · <span className="font-semibold text-brand-black">{formatMoney(currentRate)}/ч</span>
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <ResponsiveInput
+                                    <LockedControl locked={projectReadOnly} label={`Новая ставка ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="number"
                                       min="0"
                                       step="50"
@@ -26976,8 +26979,8 @@ function ProjectApp() {
                                       className="w-20 rounded border border-brand-gray px-1 py-1 text-xs"
                                       placeholder="Новая"
                                       aria-label={`Новая ставка ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <ResponsiveInput
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Дата ставки ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       inputMode="numeric"
                                       value={rateDraft?.date || formatShortDateWithYear(new Date())}
@@ -26985,14 +26988,14 @@ function ProjectApp() {
                                       className="w-[88px] rounded border border-brand-gray px-1 py-1 text-xs"
                                       placeholder="дд.мм.гг"
                                       aria-label={`Дата ставки ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <button
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Обновить" message={READ_ONLY_MESSAGE}><button
                                       type="button"
                                       onClick={() => applyRateDraft(resource.id)}
                                       className="min-h-7 rounded border border-brand-yellow/60 px-2 text-[10px] hover:bg-brand-yellow/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                                     >
                                       Обновить
-                                    </button>
+                                    </button></LockedControl>
                                   </div>
                                   {resourceRateFormErrorByResourceId[resource.id] && (
                                     <div className="mt-1 text-[10px] leading-relaxed text-red-600" role="alert">
@@ -27005,7 +27008,7 @@ function ProjectApp() {
                                     Новая выплата · <span className="font-semibold text-brand-black">{formatMoney(metrics.intervalPaid)} за интервал</span>
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <ResponsiveInput
+                                    <LockedControl locked={projectReadOnly} label={`Сумма выплаты ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="number"
                                       min="0"
                                       step="50"
@@ -27014,8 +27017,8 @@ function ProjectApp() {
                                       className="w-20 rounded border border-brand-gray px-1 py-1 text-xs"
                                       placeholder="Сумма"
                                       aria-label={`Сумма выплаты ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <ResponsiveInput
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label={`Дата выплаты ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       inputMode="numeric"
                                       value={paymentDraft?.date || formatShortDateWithYear(new Date())}
@@ -27023,14 +27026,14 @@ function ProjectApp() {
                                       className="w-[88px] rounded border border-brand-gray px-1 py-1 text-xs"
                                       placeholder="дд.мм.гг"
                                       aria-label={`Дата выплаты ${getResourceDisplayName(resource)}`}
-                                    />
-                                    <button
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="+ Выплата" message={READ_ONLY_MESSAGE}><button
                                       type="button"
                                       onClick={() => applyPaymentDraft(resource.id)}
                                       className="min-h-7 rounded border border-brand-gray px-2 text-[10px] hover:bg-brand-gray/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                                     >
                                       + Выплата
-                                    </button>
+                                    </button></LockedControl>
                                   </div>
                                 </section>
                               </div>
@@ -27044,7 +27047,7 @@ function ProjectApp() {
                                 className="flex min-w-[900px] flex-wrap items-center gap-x-4 gap-y-2"
                                 aria-label={`Дополнительные действия для ${getResourceDisplayName(resource)}`}
                               >
-                                <button
+                                <LockedControl locked={projectReadOnly} label="Изменить сотрудника" message={READ_ONLY_MESSAGE}><button
                                   type="button"
                                   aria-controls={`team-editor-${resource.id}`}
                                   aria-expanded={isExpanded}
@@ -27056,7 +27059,7 @@ function ProjectApp() {
                                   className="text-[10px] font-medium text-brand-black/65 hover:text-brand-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                                 >
                                   {isExpanded ? "Скрыть правки" : "Изменить"}
-                                </button>
+                                </button></LockedControl>
                                 <button
                                   type="button"
                                   aria-expanded={isCalendarOpen}
@@ -27097,16 +27100,16 @@ function ProjectApp() {
                                   );
                                 })}
                                 <label className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[10px] font-medium text-brand-black/65">
-                                  <input
+                                  <LockedControl locked={projectReadOnly} label={`Активность сотрудника ${getResourceDisplayName(resource)}`} message={READ_ONLY_MESSAGE}><input
                                     type="checkbox"
                                     checked={resource.isActive !== false}
                                     onChange={(e) => updateResource(resource.id, { isActive: e.target.checked })}
                                     className="h-3 w-3 cursor-pointer"
                                     aria-label={`Активность сотрудника ${getResourceDisplayName(resource)}`}
-                                  />
+                                  /></LockedControl>
                                   Активен
                                 </label>
-                                <button
+                                <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                                   type="button"
                                   onClick={() => {
                                     closeResourceActionPanels();
@@ -27115,7 +27118,7 @@ function ProjectApp() {
                                   className="text-[10px] font-medium text-red-500 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
                                 >
                                   Удалить
-                                </button>
+                                </button></LockedControl>
                               </div>
                             </td>
                           </tr>
@@ -27142,7 +27145,7 @@ function ProjectApp() {
                                   const isChecked = calendar.workingDays.includes(day.id);
                                   return (
                                     <label key={day.id} className="flex items-center gap-1 text-[10px] text-brand-black/70">
-                                      <input
+                                      <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><input
                                         type="checkbox"
                                         checked={isChecked}
                                         onChange={() => {
@@ -27152,7 +27155,7 @@ function ProjectApp() {
                                           updateResourceCalendar(resource.id, { workingDays: nextDays });
                                         }}
                                         className="w-3 h-3 cursor-pointer"
-                                      />
+                                      /></LockedControl>
                                       {day.label}
                                     </label>
                                   );
@@ -27162,16 +27165,16 @@ function ProjectApp() {
                               <div className="mt-3">
                                 <div className="flex items-center justify-between">
                                   <span className="text-[10px] text-brand-black/60">Отсутствия</span>
-                                  <button
+                                  <LockedControl locked={projectReadOnly} label="+ Добавить" message={READ_ONLY_MESSAGE}><button
                                     onClick={() => addCalendarException(resource.id)}
                                     className="text-[10px] text-brand-black/60 hover:text-brand-black"
                                   >
                                     + Добавить
-                                  </button>
+                                  </button></LockedControl>
                                 </div>
                                 {calendar.exceptions.map(exception => (
                                   <div key={exception.id} className="flex flex-wrap items-center gap-2 mt-2">
-                                    <InlineDatePicker
+                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                                       value={exception.startDate}
                                       onChange={(date) => {
                                         if (!date) return;
@@ -27182,8 +27185,8 @@ function ProjectApp() {
                                       textClassName="text-xs text-brand-black"
                                       format="long"
                                       getRowLabel={getWeekCycleLabelByDate}
-                                    />
-                                    <InlineDatePicker
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                                       value={exception.endDate}
                                       onChange={(date) => {
                                         if (!date) return;
@@ -27194,8 +27197,8 @@ function ProjectApp() {
                                       textClassName="text-xs text-brand-black"
                                       format="long"
                                       getRowLabel={getWeekCycleLabelByDate}
-                                    />
-                                    <select
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                                       value={exception.type}
                                       onChange={(e) =>
                                         updateCalendarException(resource.id, exception.id, {
@@ -27207,8 +27210,8 @@ function ProjectApp() {
                                       <option value="vacation">Отпуск</option>
                                       <option value="sick">Больничный</option>
                                       <option value="dayoff">Отгул</option>
-                                    </select>
-                                    <ResponsiveInput
+                                    </select></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                                       type="text"
                                       value={exception.description || ""}
                                       onChange={(e) =>
@@ -27218,8 +27221,8 @@ function ProjectApp() {
                                       }
                                       className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
                                       placeholder="Комментарий"
-                                    />
-                                    <button
+                                    /></LockedControl>
+                                    <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                                       onClick={() =>
                                         setCalendarExceptionDeletePrompt({
                                           resourceId: resource.id,
@@ -27229,7 +27232,7 @@ function ProjectApp() {
                                       className="text-[10px] text-red-500 hover:text-red-600"
                                     >
                                       Удалить
-                                    </button>
+                                    </button></LockedControl>
                                   </div>
                                 ))}
                                 {calendar.exceptions.length === 0 && (
@@ -27283,7 +27286,7 @@ function ProjectApp() {
                                               return (
                                                 <tr key={entry.id}>
                                                   <td className="px-2 py-1">
-                                                    <InlineDatePicker
+                                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                                                       value={entry.effectiveDate}
                                                       onChange={(date) => {
                                                         if (!date) return;
@@ -27296,10 +27299,10 @@ function ProjectApp() {
                                                       textClassName="text-[10px] text-brand-black"
                                                       format="long"
                                                       getRowLabel={getWeekCycleLabelByDate}
-                                                    />
+                                                    /></LockedControl>
                                                   </td>
                                                   <td className="px-2 py-1">
-                                                    <input
+                                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE} key={`resource-load-${entry.id}-${entry.maxUnits}`}><input
                                                       type="text"
                                                       inputMode="decimal"
                                                       defaultValue={formatWorkHoursInputValue(entry.maxUnits)}
@@ -27320,7 +27323,7 @@ function ProjectApp() {
                                                         }
                                                       }}
                                                       className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
-                                                    />
+                                                    /></LockedControl>
                                                   </td>
                                                   <td className="px-2 py-1">
                                                     {isBackdated && (
@@ -27330,12 +27333,12 @@ function ProjectApp() {
                                                     )}
                                                   </td>
                                                   <td className="px-2 py-1">
-                                                    <button
+                                                    <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                                                       onClick={() => requestCrewEntryDelete("load", resource.id, entry.id)}
                                                       className="text-[10px] text-red-500 hover:text-red-600"
                                                     >
                                                       Удалить
-                                                    </button>
+                                                    </button></LockedControl>
                                                   </td>
                                                 </tr>
                                               );
@@ -27397,7 +27400,7 @@ function ProjectApp() {
                                               return (
                                                 <tr key={entry.id} data-planning-rate={entry.id}>
                                                   <td className="px-2 py-1">
-                                                    <InlineDatePicker
+                                                    <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                                                       value={entry.effectiveDate}
                                                       onChange={(date) => {
                                                         if (!date) return;
@@ -27410,10 +27413,10 @@ function ProjectApp() {
                                                       textClassName="text-[10px] text-brand-black"
                                                       format="long"
                                                       getRowLabel={getWeekCycleLabelByDate}
-                                                    />
+                                                    /></LockedControl>
                                                   </td>
                                                   <td className="px-2 py-1">
-                                                    <ResponsiveInput
+                                                    <LockedControl locked={projectReadOnly} label="Ставка за час" message={READ_ONLY_MESSAGE}><ResponsiveInput
                                                       type="text"
                                                       inputMode="decimal"
                                                       data-planning-rate-value="true"
@@ -27427,7 +27430,7 @@ function ProjectApp() {
                                                         });
                                                       }}
                                                       className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
-                                                    />
+                                                    /></LockedControl>
                                                   </td>
                                                   <td className="px-2 py-1">
                                                     {isBackdated && (
@@ -27437,12 +27440,12 @@ function ProjectApp() {
                                                     )}
                                                   </td>
                                                   <td className="px-2 py-1">
-                                                    <button
+                                                    <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                                                       onClick={() => requestCrewEntryDelete("rate", resource.id, entry.id)}
                                                       className="text-[10px] text-red-500 hover:text-red-600"
                                                     >
                                                       Удалить
-                                                    </button>
+                                                    </button></LockedControl>
                                                   </td>
                                                 </tr>
                                               );
@@ -27498,7 +27501,7 @@ function ProjectApp() {
                                             return (
                                               <tr key={entry.id}>
                                                 <td className="px-2 py-1">
-                                                  <InlineDatePicker
+                                                  <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                                                     value={entry.date}
                                                     onChange={(date) => {
                                                       if (!date) return;
@@ -27511,10 +27514,10 @@ function ProjectApp() {
                                                     textClassName="text-[10px] text-brand-black"
                                                     format="long"
                                                     getRowLabel={getWeekCycleLabelByDate}
-                                                  />
+                                                  /></LockedControl>
                                                 </td>
                                                 <td className="px-2 py-1">
-                                                  <ResponsiveInput
+                                                  <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                                                     type="text"
                                                     inputMode="decimal"
                                                     value={formatDecimalInput(entry.amount ?? null, 2)}
@@ -27526,7 +27529,7 @@ function ProjectApp() {
                                                       });
                                                     }}
                                                     className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
-                                                  />
+                                                  /></LockedControl>
                                                 </td>
                                                 <td className="px-2 py-1">
                                                   {isBackdated && (
@@ -27536,12 +27539,12 @@ function ProjectApp() {
                                                   )}
                                                 </td>
                                                 <td className="px-2 py-1">
-                                                  <button
+                                                  <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                                                     onClick={() => requestCrewEntryDelete("payment", resource.id, entry.id)}
                                                     className="text-[10px] text-red-500 hover:text-red-600"
                                                   >
                                                     Удалить
-                                                  </button>
+                                                  </button></LockedControl>
                                                 </td>
                                               </tr>
                                             );
@@ -27625,21 +27628,21 @@ function ProjectApp() {
             <div data-planning-service-context tabIndex={-1} className="flex items-center justify-between gap-4">
               <h3 className="text-sm font-semibold text-brand-black">Сервисы</h3>
               <div className="flex items-center gap-2">
-                <button
+                <LockedControl locked={projectReadOnly} label="+ Добавить план" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   data-planning-service-add="plan"
                   onClick={() => addServiceExpense("plan")}
                   className="px-3 py-1.5 text-[10px] rounded-md border border-brand-black/60 text-brand-black hover:bg-brand-black/10"
                 >
                   + Добавить план
-                </button>
-                <button
+                </button></LockedControl>
+                <LockedControl locked={projectReadOnly} label="+ Добавить расход" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={() => addServiceExpense("actual")}
                   className="px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow/60 text-brand-black hover:bg-brand-yellow/10"
                 >
                   + Добавить расход
-                </button>
+                </button></LockedControl>
               </div>
             </div>
 
@@ -27690,15 +27693,15 @@ function ProjectApp() {
                       {serviceExpensesByKind.plan.map(expense => (
                         <tr key={expense.id} data-planning-service={expense.id} tabIndex={-1} className="border-b border-brand-gray/60">
                           <td className="px-3 py-2">
-                            <ResponsiveInput
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                               type="text"
                               value={expense.name}
                               onChange={(e) => updateServiceExpense(expense.id, { name: e.target.value })}
                               className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2">
-                            <InlineDatePicker
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                               value={expense.date}
                               onChange={(date) => {
                                 if (!date) return;
@@ -27709,10 +27712,10 @@ function ProjectApp() {
                               textClassName="text-xs text-brand-black"
                               format="long"
                               getRowLabel={getWeekCycleLabelByDate}
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <ResponsiveInput
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                               type="text"
                               inputMode="decimal"
                               value={formatDecimalInput(expense.amount, 2)}
@@ -27721,24 +27724,24 @@ function ProjectApp() {
                                 updateServiceExpense(expense.id, { amount: parsed ? roundUpTo(parsed, 2) : 0 });
                               }}
                               className="w-28 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2">
-                            <ResponsiveInput
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                               type="text"
                               value={expense.note ?? ""}
                               onChange={(e) => updateServiceExpense(expense.id, { note: e.target.value })}
                               className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2">
-                            <button
+                            <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                               type="button"
                               onClick={() => setServiceExpenseDeletePrompt({ expenseId: expense.id })}
                               className="text-[10px] text-red-500 hover:text-red-600"
                             >
                               Удалить
-                            </button>
+                            </button></LockedControl>
                           </td>
                         </tr>
                       ))}
@@ -27771,15 +27774,15 @@ function ProjectApp() {
                       {serviceExpensesByKind.actual.map(expense => (
                         <tr key={expense.id} data-planning-service={expense.id} tabIndex={-1} className="border-b border-brand-gray/60">
                           <td className="px-3 py-2">
-                            <ResponsiveInput
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                               type="text"
                               value={expense.name}
                               onChange={(e) => updateServiceExpense(expense.id, { name: e.target.value })}
                               className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2">
-                            <InlineDatePicker
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                               value={expense.date}
                               onChange={(date) => {
                                 if (!date) return;
@@ -27790,10 +27793,10 @@ function ProjectApp() {
                               textClassName="text-xs text-brand-black"
                               format="long"
                               getRowLabel={getWeekCycleLabelByDate}
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <ResponsiveInput
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                               type="text"
                               inputMode="decimal"
                               value={formatDecimalInput(expense.amount, 2)}
@@ -27802,24 +27805,24 @@ function ProjectApp() {
                                 updateServiceExpense(expense.id, { amount: parsed ? roundUpTo(parsed, 2) : 0 });
                               }}
                               className="w-28 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2">
-                            <ResponsiveInput
+                            <LockedControl locked={projectReadOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                               type="text"
                               value={expense.note ?? ""}
                               onChange={(e) => updateServiceExpense(expense.id, { note: e.target.value })}
                               className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                            />
+                            /></LockedControl>
                           </td>
                           <td className="px-3 py-2">
-                            <button
+                            <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                               type="button"
                               onClick={() => setServiceExpenseDeletePrompt({ expenseId: expense.id })}
                               className="text-[10px] text-red-500 hover:text-red-600"
                             >
                               Удалить
-                            </button>
+                            </button></LockedControl>
                           </td>
                         </tr>
                       ))}
@@ -27919,6 +27922,7 @@ function ProjectApp() {
                   type="file"
                   accept=".csv,text/csv"
                   data-testid="payment-import-file-input"
+              disabled={projectReadOnly}
                   className="hidden"
                   onChange={handlePaymentFileChange}
                 />
@@ -27927,17 +27931,18 @@ function ProjectApp() {
                   type="file"
                   accept=".csv,text/csv"
                   data-testid="time-doctor-import-file-input"
+              disabled={projectReadOnly}
                   className="hidden"
                   onChange={handleTimeDoctorFileChange}
                 />
-                <button
+                <LockedControl locked={projectReadOnly} label="Импорт выплат" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={() => paymentFileInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] rounded-md border border-brand-gray text-brand-black hover:bg-surface-muted"
                 >
                   Импорт выплат
-                </button>
-                <button
+                </button></LockedControl>
+                <LockedControl locked={projectReadOnly} label="Load file TD" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={() => void openTimeDoctorFileImport()}
                   disabled={timeDoctorImportPreflight || timeDoctorImportParsing}
@@ -27948,8 +27953,8 @@ function ProjectApp() {
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
                   Load file TD
-                </button>
-                <button
+                </button></LockedControl>
+                <LockedControl locked={projectReadOnly} label="Connect TD API" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={openTimeDoctorConnect}
                   disabled={
@@ -27964,7 +27969,7 @@ function ProjectApp() {
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
                   Connect TD API
-                </button>
+                </button></LockedControl>
               </div>
               <p
                 className="w-full text-[10px] leading-4 text-brand-black/60 xl:w-auto xl:whitespace-nowrap"
@@ -28172,7 +28177,7 @@ function ProjectApp() {
                       но не попали в строки Budget. Parent-задачи остаются контейнерами, поэтому такие часы нужно перенести на leaf-задачи.
                     </div>
                   </div>
-                  <button
+                  <LockedControl locked={projectReadOnly} label="Перенести факты родительских задач" message={READ_ONLY_MESSAGE}><button
                     type="button"
                     data-testid="budget-repair-parent-actuals"
                     disabled
@@ -28180,7 +28185,7 @@ function ProjectApp() {
                     className="inline-flex shrink-0 cursor-not-allowed items-center justify-center rounded border border-red-300 bg-white px-3 py-1.5 text-[11px] font-medium text-red-700 opacity-70"
                   >
                     Нужен manifest и решение ({budgetParentActualRepairPlan.repairableIssues.length})
-                  </button>
+                  </button></LockedControl>
                 </div>
                 <div className="mt-3 divide-y divide-red-100 rounded border border-red-100 bg-white/70">
                   {visibleBudgetUnbudgetedFacts.map((fact, index) => (
@@ -28427,14 +28432,14 @@ function ProjectApp() {
                                 Показать весь период
                               </button>
                             ) : (
-                              <button
+                              <LockedControl locked={projectReadOnly} label="Импортировать Time Doctor" message={READ_ONLY_MESSAGE}><button
                                 type="button"
                                 onClick={() => void openTimeDoctorFileImport()}
                                 disabled={timeDoctorImportPreflight || timeDoctorImportParsing}
                                 className="rounded border border-brand-yellow bg-brand-yellow/20 px-3 py-1.5 text-[10px] font-semibold text-brand-black hover:bg-brand-yellow/35"
                               >
                                 Импортировать Time Doctor
-                              </button>
+                              </button></LockedControl>
                             )}
                           </div>
                         </td>
@@ -28573,6 +28578,7 @@ function ProjectApp() {
           data-project-panel="planning"
         >
           <PeriodPlanningPanel
+            readOnly={projectReadOnly}
             key={projectId ?? "period-planning-without-project"}
             projectId={projectId}
             snapshot={currentSnapshotForPlanning}
@@ -28590,12 +28596,14 @@ function ProjectApp() {
           />
           <div className="px-4 pb-4 xl:px-6 xl:pb-6">
             <TeamPlansPanel
+              readOnly={projectReadOnly}
               key={`${projectId || "default"}:${teamPlansPanelRevision}`}
               projectId={projectId}
               reportingPeriods={canonicalReportingPeriods}
             />
           </div>
           <PmPlanGovernancePanel
+            readOnly={projectReadOnly}
             projectId={projectId}
             snapshot={currentSnapshotForAnalytics}
             reportingPeriods={canonicalReportingPeriods}
@@ -29262,6 +29270,7 @@ function ProjectApp() {
             </details>
 
             <WeeklyReportPanel
+              readOnly={projectReadOnly}
               projectId={projectId}
               snapshot={currentSnapshotForAnalytics}
               reportingPeriods={canonicalReportingPeriods}
@@ -30284,7 +30293,8 @@ function ProjectApp() {
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Сценарии оценки</h3>
               <div className="flex flex-wrap items-center gap-2">
-                <button
+                {projectReader && <button type="button" onClick={() => setProjectRecordRequest({ kind: "saves" })} className="min-h-9 rounded border border-brand-gray px-3 py-1 text-xs focus-visible:outline-2 focus-visible:outline-black">Сохранения</button>}
+                <LockedControl locked={projectReadOnly} label="Текущий проект как план" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={handleSaveCurrentProjectAsPlanVersion}
                   disabled={isProjectArchived || isActionBusy("scenarios-save-current-plan")}
@@ -30297,8 +30307,8 @@ function ProjectApp() {
                     <Save className="h-3 w-3" aria-hidden="true" />
                   )}
                   Текущий проект как план
-                </button>
-                <button
+                </button></LockedControl>
+                <LockedControl locked={projectReadOnly} label="Новый сценарий" message={READ_ONLY_MESSAGE}><button
                   onClick={() => {
                     refreshScenarios();
                     handleCreateNewScenario();
@@ -30308,7 +30318,7 @@ function ProjectApp() {
                 >
                   <Plus className="w-3 h-3" />
                   Новый сценарий
-                </button>
+                </button></LockedControl>
               </div>
             </div>
 
@@ -30324,7 +30334,7 @@ function ProjectApp() {
             )}
 
             {/* Scenario Editor */}
-            {(editingScenario !== null || scenarioNameDraft.trim().length > 0) && (
+            {!projectReadOnly && (editingScenario !== null || scenarioNameDraft.trim().length > 0) && (
               <div className="border border-brand-gray rounded-lg p-4 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-3">
@@ -31963,7 +31973,8 @@ function ProjectApp() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1">
-                          <button
+                          {projectReader && <button type="button" onClick={() => setProjectRecordRequest({ kind: "scenario", id: scenario.id })} className="min-h-9 rounded border border-brand-gray px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-black">Просмотр</button>}
+                          <LockedControl locked={projectReadOnly} label="Сохранить сценарий как версию плана без замены задач проекта" message={READ_ONLY_MESSAGE}><button
                             type="button"
                             onClick={() => {
                               void runWithBusy(`scenarios-save-plan:${scenario.id}`, async () => {
@@ -31981,8 +31992,8 @@ function ProjectApp() {
                               <Save className="h-3 w-3" aria-hidden="true" />
                             )}
                             <span>Сохранить как план</span>
-                          </button>
-                          <button
+                          </button></LockedControl>
+                          <LockedControl locked={projectReadOnly} label="Сделать сценарий рабочим и сохранить baseline-план" message={READ_ONLY_MESSAGE}><button
                             type="button"
                             onClick={() => {
                               void runWithBusy(`scenarios-open-convert:${scenario.id}`, async () => {
@@ -31996,8 +32007,8 @@ function ProjectApp() {
                           >
                             {renderBusySpinner(isActionBusy(`scenarios-open-convert:${scenario.id}`), "h-3 w-3")}
                             <span>В проект + план</span>
-                          </button>
-                          <button
+                          </button></LockedControl>
+                          <LockedControl locked={projectReadOnly} label="Редактировать" message={READ_ONLY_MESSAGE}><button
                             onClick={() => {
                               void runWithBusy(`scenarios-edit:${scenario.id}`, async () => {
                                 await handleEditScenario(scenario.id);
@@ -32013,8 +32024,8 @@ function ProjectApp() {
                             ) : (
                               <FolderOpen className="w-4 h-4" />
                             )}
-                          </button>
-                          <button
+                          </button></LockedControl>
+                          <LockedControl locked={projectReadOnly} label="Клонировать" message={READ_ONLY_MESSAGE}><button
                             onClick={() => {
                               void runWithBusy(`scenarios-clone:${scenario.id}`, async () => {
                                 await handleCloneScenario(scenario.id);
@@ -32030,8 +32041,8 @@ function ProjectApp() {
                             ) : (
                               <Plus className="w-4 h-4" />
                             )}
-                          </button>
-                          <button
+                          </button></LockedControl>
+                          <LockedControl locked={projectReadOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                             type="button"
                             onClick={() => {
                               requestDeleteScenario(scenario);
@@ -32046,7 +32057,7 @@ function ProjectApp() {
                             ) : (
                               <Trash2 className="w-4 h-4" />
                             )}
-                          </button>
+                          </button></LockedControl>
                         </div>
                       </div>
                     </div>
@@ -32058,7 +32069,7 @@ function ProjectApp() {
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-semibold text-brand-black">Сравнение</h4>
                       <div className="flex items-center gap-2">
-                        <button
+                        <LockedControl locked={projectReadOnly} label="Доступно, когда выбран ровно один сценарий" message={READ_ONLY_MESSAGE}><button
                           type="button"
                           onClick={() => {
                             if (!singleSelectedScenarioForOptimization) return;
@@ -32072,7 +32083,7 @@ function ProjectApp() {
                           title="Доступно, когда выбран ровно один сценарий"
                         >
                           <span>Оптимизировать выбранный</span>
-                        </button>
+                        </button></LockedControl>
                         <button
                           type="button"
                           onClick={() => {

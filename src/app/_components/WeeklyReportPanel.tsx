@@ -1,5 +1,8 @@
 "use client";
 
+import { LockedControl } from "@/app/_components/ProjectAccess";
+import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
+
 import { useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 
@@ -35,6 +38,7 @@ import type {
 import { formatWorkHours } from "@/lib/workHoursFormat";
 
 type WeeklyReportPanelProps = {
+  readOnly?: boolean;
   projectId?: string;
   snapshot: ProjectSnapshot;
   reportingPeriods: ReportingPeriod[];
@@ -112,6 +116,7 @@ const buildNextNarrative = (
 });
 
 export default function WeeklyReportPanel({
+  readOnly = false,
   projectId,
   snapshot,
   reportingPeriods,
@@ -283,7 +288,7 @@ export default function WeeklyReportPanel({
   const inferredDeadlineDate = resolvedProfile.deadlineDate ? null : generatedDraftEntry?.snapshot?.deadlineDate || null;
 
   const syncGeneratedEntry = (entry: WeeklyReportHistoryEntry | null) => {
-    if (!entry) return;
+    if (readOnly || !entry) return;
     onWeeklyReportHistoryChange(upsertWeeklyReportHistoryEntry(weeklyReportHistory, entry));
     setSelectedHistoryEntryId(entry.id);
   };
@@ -509,17 +514,17 @@ export default function WeeklyReportPanel({
     return (
       <label className="space-y-1">
         <span className="text-[10px] font-semibold text-brand-black">{label}</span>
-        <ResponsiveTextarea
+        <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveTextarea
           value={displayedNarrative[key]}
           onChange={(event) => handleNarrativeChange(key, event.target.value)}
           disabled={!editableGeneratedEntry}
           rows={6}
           className="w-full rounded border border-brand-gray px-3 py-2 text-[10px] text-brand-black disabled:bg-surface-muted/50"
-        />
+        /></LockedControl>
         {narrativeLines.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {narrativeLines.map((line) => (
-              <button
+              <LockedControl locked={readOnly} label="Убрать:" message={READ_ONLY_MESSAGE} key={`remove-${key}-${line}`}><button
                 key={`remove-${key}-${line}`}
                 type="button"
                 onClick={() => handleRemoveNarrativeLine(key, line)}
@@ -527,7 +532,7 @@ export default function WeeklyReportPanel({
                 className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black/70 hover:bg-brand-gray/20 disabled:opacity-50"
               >
                 Убрать: {line.replace(/^[🔥🥲🎯]\s*/u, "").slice(0, 42)}
-              </button>
+              </button></LockedControl>
             ))}
           </div>
         )}
@@ -538,22 +543,22 @@ export default function WeeklyReportPanel({
               <div key={`rec-${key}-${line}`} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-brand-black/70">{line}</span>
                 <span className="flex gap-1">
-                  <button
+                  <LockedControl locked={readOnly} label="Добавить" message={READ_ONLY_MESSAGE}><button
                     type="button"
                     onClick={() => handleAddRecommendationLine(key, line)}
                     disabled={!editableGeneratedEntry}
                     className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
                   >
                     Добавить
-                  </button>
-                  <button
+                  </button></LockedControl>
+                  <LockedControl locked={readOnly} label="Отклонить" message={READ_ONLY_MESSAGE}><button
                     type="button"
                     onClick={() => handleDismissRecommendationLine(key, line)}
                     disabled={!editableGeneratedEntry}
                     className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
                   >
                     Отклонить
-                  </button>
+                  </button></LockedControl>
                 </span>
               </div>
             ))}
@@ -589,15 +594,16 @@ export default function WeeklyReportPanel({
             </select>
           </label>
 
-          <button
+          <LockedControl locked={readOnly} label="Импортировать legacy md" message={READ_ONLY_MESSAGE}><button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20"
           >
             Импортировать legacy md
-          </button>
+          </button></LockedControl>
           <input
             ref={fileInputRef}
+                disabled={readOnly}
             type="file"
             accept=".md,text/markdown"
             className="hidden"
@@ -642,25 +648,25 @@ export default function WeeklyReportPanel({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[10px]">
               <label className="space-y-1">
                 <span className="text-brand-black/60">Старт</span>
-                <InlineDatePicker
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                   value={resolvedProfile.kickoffDate}
                   onChange={(date) => applyWeeklyProfileDateRangeBoundary("start", date)}
                   ariaLabel="Старт weekly profile"
                   triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                   textClassName="text-[10px] text-brand-black"
                   format="long"
-                />
+                /></LockedControl>
               </label>
               <label className="space-y-1">
                 <span className="text-brand-black/60">Дедлайн</span>
-                <InlineDatePicker
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><InlineDatePicker
                   value={resolvedProfile.deadlineDate}
                   onChange={(date) => applyWeeklyProfileDateRangeBoundary("end", date)}
                   ariaLabel="Дедлайн weekly profile"
                   triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                   textClassName="text-[10px] text-brand-black"
                   format="long"
-                />
+                /></LockedControl>
                 {inferredDeadlineDate && (
                   <div className="text-[10px] text-brand-black/45">
                     Если пусто: {formatDateLabel(inferredDeadlineDate)} по крайней задаче проекта
@@ -669,48 +675,48 @@ export default function WeeklyReportPanel({
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Описание финиша</span>
-                <ResponsiveInput
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                   type="text"
                   value={resolvedProfile.finishLabel}
                   onChange={(event) => handleProfileField("finishLabel", event.target.value)}
                   className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                />
+                /></LockedControl>
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Заголовок прогресса</span>
-                <ResponsiveInput
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                   type="text"
                   value={resolvedProfile.overallProgressLabel}
                   onChange={(event) => handleProfileField("overallProgressLabel", event.target.value)}
                   className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                />
+                /></LockedControl>
               </label>
               <label className="space-y-1 md:col-span-2">
                 <span className="text-brand-black/60">Проджект</span>
-                <ResponsiveInput
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                   type="text"
                   value={resolvedProfile.projectManagerName}
                   onChange={(event) => handleProfileField("projectManagerName", event.target.value)}
                   className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                />
+                /></LockedControl>
               </label>
               <label className="space-y-1">
                 <span className="text-brand-black/60">ИК URL</span>
-                <ResponsiveInput
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                   type="url"
                   value={resolvedProfile.idealConceptUrl}
                   onChange={(event) => handleProfileField("idealConceptUrl", event.target.value)}
                   className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                />
+                /></LockedControl>
               </label>
               <label className="space-y-1">
                 <span className="text-brand-black/60">Проект URL</span>
-                <ResponsiveInput
+                <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                   type="url"
                   value={resolvedProfile.projectLinkUrl}
                   onChange={(event) => handleProfileField("projectLinkUrl", event.target.value)}
                   className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                />
+                /></LockedControl>
               </label>
             </div>
           </div>
@@ -719,21 +725,21 @@ export default function WeeklyReportPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[10px] font-semibold text-brand-black">Конфиг строк «Прогресс по курсам»</div>
               <div className="flex flex-wrap gap-1">
-                <button
+                <LockedControl locked={readOnly} label="Добавить строку" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={handleAddLineConfig}
                   disabled={Boolean(newLineDraft)}
                   className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
                 >
                   Добавить строку
-                </button>
-                <button
+                </button></LockedControl>
+                <LockedControl locked={readOnly} label="Заполнить курсы с прогрессом" message={READ_ONLY_MESSAGE}><button
                   type="button"
                   onClick={handleFillCourseLineConfig}
                   className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
                 >
                   Заполнить курсы с прогрессом
-                </button>
+                </button></LockedControl>
               </div>
             </div>
             <div className="space-y-2">
@@ -761,14 +767,14 @@ export default function WeeklyReportPanel({
                   <div className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/50">
                     {getEditableLineConfigBase().length + 1}
                   </div>
-                  <ResponsiveInput
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                     type="text"
                     value={newLineDraft.title}
                     onChange={(event) => setNewLineDraft({ ...newLineDraft, title: event.target.value })}
                     placeholder="Название строки"
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                  />
-                  <select
+                  /></LockedControl>
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                     value={newLineDraft.sourceType}
                     onChange={(event) =>
                       setNewLineDraft({
@@ -781,8 +787,8 @@ export default function WeeklyReportPanel({
                   >
                     <option value="group">group</option>
                     <option value="milestone">milestone</option>
-                  </select>
-                  <select
+                  </select></LockedControl>
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                     value={newLineDraft.sourceId}
                     onChange={(event) => setNewLineDraft({ ...newLineDraft, sourceId: event.target.value })}
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
@@ -793,50 +799,50 @@ export default function WeeklyReportPanel({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </select></LockedControl>
                   <div className="flex gap-1">
-                    <button
+                    <LockedControl locked={readOnly} label="Сохранить" message={READ_ONLY_MESSAGE}><button
                       type="button"
                       onClick={handleSaveNewLineConfig}
                       disabled={!newLineDraft.title.trim() || !newLineDraft.sourceId}
                       className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
                     >
                       Сохранить
-                    </button>
-                    <button
+                    </button></LockedControl>
+                    <LockedControl locked={readOnly} label="Отмена" message={READ_ONLY_MESSAGE}><button
                       type="button"
                       onClick={() => setNewLineDraft(null)}
                       className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
                     >
                       Отмена
-                    </button>
+                    </button></LockedControl>
                   </div>
                 </div>
               )}
               {weeklyReportLineConfig.map((line, index) => (
                 <div key={line.id} className="grid grid-cols-1 md:grid-cols-[36px_minmax(0,1fr)_120px_minmax(0,1fr)_auto] gap-2">
-                  <ResponsiveInput
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                     type="number"
                     value={index + 1}
                     onChange={(event) => handleLineConfigChange(line.id, "order", Math.max(0, Number(event.target.value) - 1))}
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                  />
-                  <ResponsiveInput
+                  /></LockedControl>
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><ResponsiveInput
                     type="text"
                     value={line.title}
                     onChange={(event) => handleLineConfigChange(line.id, "title", event.target.value)}
                     placeholder="Название строки"
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                  />
-                  <select
+                  /></LockedControl>
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                     value={line.sourceType}
                     onChange={(event) => handleLineConfigChange(line.id, "sourceType", event.target.value)}
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                   >
                     <option value="group">group</option>
                     <option value="milestone">milestone</option>
-                  </select>
-                  <select
+                  </select></LockedControl>
+                  <LockedControl locked={readOnly} label="Изменить данные проекта" message={READ_ONLY_MESSAGE}><select
                     value={line.sourceId}
                     onChange={(event) => handleLineConfigChange(line.id, "sourceId", event.target.value)}
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
@@ -847,14 +853,14 @@ export default function WeeklyReportPanel({
                         {option.label}
                       </option>
                     ))}
-                  </select>
-                  <button
+                  </select></LockedControl>
+                  <LockedControl locked={readOnly} label="Удалить" message={READ_ONLY_MESSAGE}><button
                     type="button"
                     onClick={() => handleRemoveLineConfig(line.id)}
                     className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black hover:bg-brand-gray/20"
                   >
                     Удалить
-                  </button>
+                  </button></LockedControl>
                 </div>
               ))}
             </div>
@@ -904,7 +910,7 @@ export default function WeeklyReportPanel({
                       <span>{line.title}</span>
                     </div>
                     <div className="text-right text-brand-black/70">{line.progressPercent.toFixed(1)}%</div>
-                    <button
+                    <LockedControl locked={readOnly} label="Удалить строку прогресса" message={READ_ONLY_MESSAGE}><button
                       type="button"
                       onClick={() => handleRemovePreviewLine(line.configId)}
                       className="inline-flex h-6 w-6 items-center justify-center rounded border border-brand-gray text-brand-black/60 hover:bg-red-50 hover:text-red-600"
@@ -912,7 +918,7 @@ export default function WeeklyReportPanel({
                       aria-label={`Удалить строку прогресса ${line.title}`}
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
-                    </button>
+                    </button></LockedControl>
                   </div>
                 ))}
               </div>
@@ -921,14 +927,14 @@ export default function WeeklyReportPanel({
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
+          <LockedControl locked={readOnly} label="Обновить рекомендации" message={READ_ONLY_MESSAGE}><button
             type="button"
             onClick={handleApplyRecommendations}
             disabled={!editableGeneratedEntry}
             className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
           >
             Обновить рекомендации
-          </button>
+          </button></LockedControl>
         </div>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {renderNarrativeEditor("goodNews", "Хорошие новости")}
@@ -940,14 +946,14 @@ export default function WeeklyReportPanel({
         <div className="bb-panel">
           <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
             <span>История weekly</span>
-            <button
+            <LockedControl locked={readOnly} label="Сохранить отчет в историю" message={READ_ONLY_MESSAGE}><button
               type="button"
               onClick={handleSaveGeneratedReport}
               disabled={!generatedDraftEntry}
               className="rounded border border-brand-gray bg-white px-3 py-1.5 text-[10px] font-normal text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
             >
               Сохранить отчет в историю
-            </button>
+            </button></LockedControl>
           </div>
           <div className="divide-y divide-brand-gray/60">
             {weeklyReportHistory.length === 0 && (
