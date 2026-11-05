@@ -2,6 +2,187 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-04 11:57:53 — TRIZ_TRIGGER
+- Task ID: 20261104-101255-430d
+- Branch: codex/20261104-101255-430d-dostupy
+- Title: доступы
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["доступы","tsconfig","output","playwright","projectaccessbaseline","202611041128kiraprojectviewer","public","designreview","projectaccess","projectaccessreviewtest","projectaccessreview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"playwright"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"playwright"}]}}
+
+### T0: анализ доступа и изоляции preview-тестов
+
+- Основание: согласованный план `plans/2026-11-04-1128-kira-project-viewer.md`, раздел «STAR, профиль и TRIZ для текущего этапа».
+- Решение: отделить чтение и запись на сервере, видимость вкладки и получение данных; до выбора UI реализована только изолированная review-страница.
+- Проверка environment leak: внешний путь auth не должен заменять синтетический fixture. Изоляция через `vi.stubEnv` с восстановлением окружения; профильные тесты 18/18 PASS.
+- Статус фичи: основной доступ и production-аккаунт ещё не реализованы; системный TRIZ/finish gate не объявляется закрытым этим промежуточным результатом.
+
+### T1–T3: серверная граница и отдельное представление наблюдателя
+
+- Основание реализации: exact generated prompt владельца из `/gant/design-review/project-access/` и согласованный продуктовый план.
+- Разрешение противоречия: чтение назначенного проекта выдаёт только зависимости разрешённых представлений; общая проверка API отделяет это чтение от записи и запрещённых операций. Названия закрытых разделов видны без права получить их содержимое. Параметры просмотра наблюдателя сохраняются локально с ключом аккаунта и проекта.
+- Смена полномочий проверяется сервером для текущего аккаунта; клиентский ключ аккаунт+права отделяет очереди, кэши и состояние. Это предотвращает обход через старую вкладку и повтор старой очереди после повышения прав.
+- Доказательства: оба API-префикса, смешанные запрещённые поля, неизменность состояния наблюдателя, task round-trip с сохранением скрытого provenance, same-cookie view→edit→view и owner→viewer с закрытым проектом. Профильные access contracts 12/12 PASS, общие API contracts 320 PASS/1 SKIP. Browser evidence и проверка исходного JTBD/AC — в основном плане.
+- Production не менялся. Запись фиксирует выбранное и проверенное локальное решение; native finish/TRIZ state не редактировался вручную, общий smoke и публикационные gates остаются отдельными.
+
+### Продолжение: сверка двух smoke с актуальными правилами
+
+- Разрешение: прямой запрос владельца исправить два сбоя и получить зелёные проверки без деплоя.
+- STAR/repo-RAG: оба прежних сбоя воспроизведены. План `2026-11-02-1900-workload-white.md` подтверждает белый диапазон; `architecture-map.md` и commit `fcefd098` подтверждают запрет выбора разных сумм по effectiveDate. Менять продукт обратно под устаревший тест нельзя.
+- TRIZ: противоречие теста и продукта разрешено разделением допустимого схлопывания равных дублей и отказа при разных суммах. Positive fixture проверяет одинаковые 15; 25 профильных contracts сохраняют строгий отказ, а легенда проверяется также по computed CSS.
+- Область исправления — 3 добавленные/2 заменённые строки smoke, без правок приложения и БД; исходные изменения доступа сохранены. Targeted browser и qa:agent PASS; общий последовательный smoke фиксируется в основном плане после завершения. Native pipeline state вручную не редактируется.
+
+### Дополнительный perf-blocker общего smoke
+
+- Общий runner выявил устойчивое небольшое превышение ready budget: 952.1/943.3 ms против 934 ms; остальные метрики были в пределах. Read-only complexity-разбор локализовал избыточную работу в новых компонентах доступа.
+- Противоречие: ограничения нужны назначенным аккаунтам, но их hook/route работа выполнялась и при полном доступе. Разделение по условию применимости: состояние замка создаётся только для закрытого control, RouteGate выполняется только для ограниченного аккаунта; общий Provider, ключ аккаунт+права и серверная проверка сохранены.
+- Лишние state/useId allocations раньше росли O(V) с числом видимых controls; для разрешённых controls теперь их 0. Общая отрисовка строк остаётся O(V), алгоритм расчёта не менялся.
+- Проверка: isolated benchmark PASS, median ready 662.4 ms, max long task 80 ms, пороги не менялись. Реальный viewer/full owner/scoped editor browser oracle и owner→viewer PASS, API contracts дополнили full→view по прежней cookie на обоих mount. После восстановления исходного QA business state закрывающий qa:agent PASS (2614), общий contracts PASS (320/1 SKIP). Полный smoke финальной версии выполняется отдельно без параллельной браузерной нагрузки.
+- Итог финальной версии: весь smoke runner exit 0, 52 PASS/7 SKIP/0 FAIL; большой проект median ready 639.5 ms, max long task 79 ms при прежних budget 934/100 ms. QA-данные очищены с read-back, исходные изменения доступа сохранены. Сон Mac во время прежнего прогона устранён временным `caffeinate -is` на время QA-команды, системные настройки не менялись. Публикации и деплоя не было.
+
+## 2026-11-04 18:37:24 — TRIZ_APPLIED
+- Task ID: 20261104-101255-430d
+- Branch: codex/20261104-101255-430d-dostupy
+- Title: доступы
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены серверные права чтения и записи в пределах проекта и разделов; неизвестные права закрыты. Локальные настройки просмотра отделены от общего плана; смена аккаунта и политики сбрасывает очереди. Общие компоненты не создают лишние hooks для полного доступа. Smoke сверены с утвержденными правилами белого диапазона нагрузки и запрета разных ставок на одну дату; защита и performance budgets сохранены.
+- Details: {"applied_at":"2026-11-04 18:37:24"}
+
+## 2026-11-04 13:52:09 — TRIZ_APPLIED
+- Task ID: 20261104-131805-634d
+- Branch: codex/20261104-131805-634d-publikatsiya
+- Title: Исправить три браузерные проверки перед очисткой
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделение по условиям: конфликтующие ставки отклоняются без записи, одинаковые дубли нормализуются. Проверки надписи и белого фона приведены к утверждённому UI; обратная связь и ограниченное ожидание актуального DOM устранили race при resize без изменения продукта и обхода проверок.
+- Details: {"applied_at":"2026-11-04 13:52:09"}
+
+## Исправление трёх браузерных проверок перед очисткой
+
+- Источник разрешения: прямое сообщение владельца «Разберись с этими тремя сбоями и исправь их, сохранив согласованное поведение интерфейса. После проверок опубликуй исправления и повтори очистку рабочей папки».
+- Charter: безопасное планирование, понятная загрузка и сохранность проекта. Новое продуктовое поведение не вводится.
+- STAR — Situation: опубликованная задача не получала допуск к очистке из-за трёх устаревших browser-oracle ожиданий. Task: восстановить проверки без отката согласованного UI. Action: актуализировать надпись и белый цвет; проверить отказ конфликтующим ставкам и объединение одинаковых дублей; синхронизировать чтение DOM после смены ширины. Result: записывается отдельной QA-записью после завершения общего прогона.
+- Profile: единственный изменяемый tracked файл — tests/e2e/pr-smoke.spec.ts (5316 строк после правки). Продуктовый код, API, данные, зависимости и правила агента не изменяются. Временный tsconfig восстанавливает изолированный runner.
+- Repo-RAG: plans/2026-11-02-1900-workload-white.md подтверждает согласованный белый фон; CODEX_MEMORY.md и backend/tests/contracts/resource-rate-normalization.test.mjs подтверждают отказ разным ставкам одного дня и объединение одинаковых. Historical recurrence подтверждён.
+- Топология: single/sequential. Делегирование не запрошено; все изменения в одном тестовом файле и общем browser runner. Публикация и очистка выполняются последовательно штатными командами.
+- Класс дефекта: ожидания и входные примеры теста разошлись с действующим контрактом; однократное чтение DOM не переживало responsive rerender.
+- Инвариант: тест подтверждает согласованное поведение и сохранность данных; неверный файл ставок не выбирает произвольное значение и не изменяет состояние или projectRevision.
+- TRIZ-вклад: применено. Противоречие — получить рабочие строгие проверки, сохранив изменившийся согласованный интерфейс. Разделение по условиям: разные ставки отклоняются, одинаковые нормализуются. Обратная связь: точный ответ preflight, read-back состояния, фактический CSS-цвет и видимость элемента после resize.
+- Ограниченный повтор применяется только к чтению и прокрутке актуального DOM, с сохранённой проверкой нахождения текста в viewport; пользовательские записи и Apply не повторяются.
+- В консоли допускается только предварительно проверенный единичный HTTP 400 точного preflight URL; все остальные ошибки остаются блокирующими.
+- Fallback/долг: обходов и нового долга нет; при любом провале публикация и очистка останавливаются.
+- Eval applicability: новые правила, рекомендации и поведение агента не меняются; новый Eval spec не требуется. Codex applicability: обязательные правила не добавлялись в compatibility-only источники.
+
+## 2026-11-04 13:39:02 — TRIZ_TRIGGER
+- Task ID: 20261104-131805-634d
+- Branch: codex/20261104-131805-634d-publikatsiya
+- Title: Исправить три браузерные проверки перед очисткой
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","браузерные","проверки","перед","очисткой","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проверки"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверки"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверки"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"проверки"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверки"}]}}
+
+## 2026-11-04 11:54:55 — TRIZ_APPLIED
+- Task ID: 20261102-143303-18a7
+- Branch: codex/20261102-143303-18a7-publikatsiya
+- Title: публикация
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Разделены доказательства проверок, служебные записи и подтверждение публикации. Повторная отправка использует проверку только при полном совпадении входных данных; итоговая сборка проверяется для точного отправляемого коммита.
+- Details: {"applied_at":"2026-11-04 11:54:55"}
+
+## 2026-11-04 — TRIZ contribution: публикация без лишних повторов
+
+- Источник: повторяемый класс из прежнего аудита конвейера и новых regression fixtures.
+- Противоречие: сокращение повторов не должно ухудшить доказательство проверенного результата.
+- Метод: разделение по условиям и времени; проверяемые входы, служебные записи и Git-публикация имеют отдельные доказательства.
+- Решение: строгий input-bound PASS, полный QA нового final SHA, direct operational artifacts; используются existing helper/lock/history, отдельная оркестрация не вводится.
+- Fallback: private/unknown environment не даёт reusable PASS; non-secret execution proof проверяется до/после полного QA. Предшествующая terminal publication history не переименовывается в новую проверку.
+- Статус работы: локальная реализация и deterministic QA завершены; native publication/activation/cleanup не выполнялись.
+
+## 2026-11-04 11:15:20 — TRIZ_TRIGGER
+- Task ID: 20261102-143303-18a7
+- Branch: codex/20261102-143303-18a7-publikatsiya
+- Title: публикация
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["публикация","coderules","evalspecs","postcommitconveyorresidue","projectcontext","qaplaybook","agents","dependencypreflight","dependencypreflighttest","triztrigger","triztriggertest","worktreefinishcore","worktreefinishcoretest","worktreemergemain","worktreeoperationaldocs","worktreeoperationaldocstest","worktreeqaagent","worktreeqaagenttest","publicationqareuse","worktreepublicationcheckpointintegrationtest","worktreeqacheckpoint","worktreeqacheckpointtest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-11-04 — task 20261104-101928-8df9
+
+- Event: TRIZ_TRIGGER / TRIZ_APPLIED
+- Status: applied
+- Reasons: historical_recurrence; SSH path drift previously recorded in Docs/qa-implementation-log.md:11244 and :13916.
+- Contradiction: automatic fallback improves relocation tolerance but can restore a retired identity.
+- Principles: separation by condition (default vs explicit override), taking out the key location from the repository/worktree layout, reuse of the existing shared resolver.
+- Result: stable homedir-based Ed25519 default without automatic RSA fallback; default/override/no-fallback regressions and live read-only SSH oracle verify the seam.
+- Fallback/debt: explicit DEPLOY_SSH_KEY remains available; old worktrees and credential archive are handled separately with exact-path evidence.
+
+## 2026-11-04 10:41:19 — TRIZ_TRIGGER
+- Task ID: 20261104-101928-8df9
+- Branch: codex/20261104-101928-8df9-zakrepit-ed25519-dlya-deploya-i-obnovit-navyk
+- Title: Закрепить Ed25519 для деплоя и обновить навык
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["закрепить","ed25519","деплоя","обновить","навык","skills","ganttlocaldeploy","skill","references","failureplaybook","evalspecs","ganttlocaldeployskill","projectcontext","qaplaybook","codexmemory","deploy","qaimplementationlog","trizusagelog","deployagent","deployagenttest","202611041019deployed25519default"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"обновить"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"обновить"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"обновить"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"обновить"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"обновить"}]}}
+
+## 2026-11-03 16:19:25 — TRIZ_APPLIED
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделены явное назначение и снимок: единая операция сотрудник/день заменяет прежнюю ставку, сохраняя остальные даты, ревизии и точный import rollback. Неоднозначная старая история требует явного выбора с offline backup. Редактор и история проверены в браузере. Повторный QA blocker локализован в Node 24.12.0: неизменённые 23 release-bundle tests PASS под локальным Node 24.22.2; применено process-scoped восстановление runtime без изменения release кода.
+- Details: {"applied_at":"2026-11-03 16:19:25"}
+
+## 2026-11-02 17:08:16 — TRIZ_APPLIED
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены разделение явного назначения и снимка и единая операция сотрудник/день. Новая ставка заменяет целевой день; остальные даты, проверка ревизий и импортный rollback сохраняются. Старые неоднозначные суммы требуют явного выбора и offline backup. Редактор, история, импорт, API и browser guards проверены.
+- Details: {"applied_at":"2026-11-02 17:08:16"}
+
+## 2026-11-02 17:09:27 — TRIZ_TRIGGER
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: applied
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #4
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["добавление","сотрудника","architecturemap","productcharter","trizusagelog","resourceratenormalization","contracts","dbprojectimportrollbacktest","dbresourceratedaypolicytest","resourceratenormalizationtest","staterestoreroutetest","pagebudgetuitest","import","paymentimportplannertest","paymentimportplanner","resourceratedaypolicytest","resourceratedaypolicy","scenarios","catalogsync","prsmokespec","teamrateupdateflow","repairresourceratesnapshot","repairresourceratesnapshottest","catalogsyncratetest","teamaddresourceflow"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудника"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-11-02 — TRIZ-анализ системной записи ставок, task 20261102-140949-fc3c
+
+- Historical recurrence подтверждён plans/2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md и plans/2026-10-21-1500-team-rate-update.md: прежнее исправление сняло запрет только с редактора, оставив историю и API с другой семантикой.
+- STAR: дубли одного дня блокировали проект; требуется единое назначение/расчёт; внедрён общий helper и effective patch до записи/rollback; editor/history/import/API/day-boundary/reload guards PASS.
+- Противоречие: запрещать неоднозначные снимки и одновременно разрешать замену явным назначением. ИКР: старые нецелевые даты сохраняются, явная новая ставка сама делает целевой день уникальным.
+- Рассмотрены разделение по условию (операция/снимок), посредник (новый диалог), использование существующего ресурса (единый backend/TS helper). Выбраны разделение и общая точка; UI не расширялся.
+- Profile: монолиты page.tsx/db.js не рефакторились; Map helper и CSV batch O(n+k), без N+1; perf guard PASS. Recovery offline, с точной копией и без изменения БД. Три независимых review и регрессионные защиты закрывают найденные края.
+- Анализ завершён; lifecycle TRIZ_APPLIED остаётся для канонического finish --triz-summary после зелёного QA. Сейчас общий QA блокируется двумя независимыми release rollback tests; commit/publish не выполнялись.
+
+## 2026-11-02 — Разбор добавления сотрудника, task 20261102-140949-fc3c
+
+- Trigger: cross_module_conflict, historical_recurrence; общий page.tsx классифицируется как core/ui, совпадения по общим словам не доказывают повтор этого дефекта.
+- STAR: сотрудник создавался вне видимой области без редактора; требуются немедленные правки при прежнем автосохранении; раскрыт существующий редактор и дан одноразовый фокус; desktop/390px и API/UI reload PASS.
+- Противоречие/ИКР: сделать создание заметным без дополнительной формы и нового жизненного цикла сохранения. Уже имеющийся редактор должен появляться сам.
+- Concepts: посредник (новый диалог), использование имеющегося ресурса (редактор строки), разделение во времени (одноразовый фокус). Выбраны два последних: pending ref очищается до focus; дальнейший ввод не перехватывается.
+- Result: app diff 18 строк, dependencies 0, browser PASS. Общий QA BLOCKED на двух baseline rollback-тестах вне утверждённого scope. Анализ завершён; lifecycle TRIZ_APPLIED оставлен для канонического finish --triz-summary после устранения блокера.
+
+## 2026-11-02 14:32:13 — TRIZ_TRIGGER
+- Task ID: 20261102-140949-fc3c
+- Branch: codex/20261102-140949-fc3c-dobavlenie-sotrudnika
+- Title: добавление сотрудника
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["добавление","сотрудника","prsmokespec","teamaddresourceflow"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"сотрудника"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"добавление"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"добавление"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"добавление"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"добавление"}]}}
+
 ## 2026-11-02 15:15:52 — TRIZ_TRIGGER
 - Task ID: 20261102-150907-2dd6
 - Branch: codex/20261102-150907-2dd6-tsvet

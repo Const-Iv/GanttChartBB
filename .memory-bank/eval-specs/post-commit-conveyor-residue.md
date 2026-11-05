@@ -10,7 +10,7 @@
 - Поздние append-only записи из QA/TRIZ и разрешённых секций `CODEX_MEMORY.md` попадают в runtime artifacts, а tracked snapshots восстанавливаются до task-коммита.
 - `tsconfig.json` восстанавливается только если baseline и worktree отличаются исключительно task-specific `preview-*` include paths по shared classifier.
 - Любой другой source/config/governance diff останавливает finish с точным списком файлов.
-- Если task-коммит уже находится в `origin/main`, pending artifact переоткрывает только publish recovery: local-main QA, sync, allowlisted auto-commit и push.
+- Если task-коммит уже находится в `origin/main`, pending artifact переоткрывает только publish recovery: sync, allowlisted candidate commit, exact-SHA local-main QA/checkpoint и push/read-back.
 - Повторный запуск после успешного sync не создаёт новый commit и не повторяет task QA/task commit.
 
 ## Failure Modes

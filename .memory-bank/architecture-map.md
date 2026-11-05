@@ -31,6 +31,14 @@
 - `backend/src/db-maintenance.js` owns stopped-writer candidate/quarantine/rename primitives; active-runtime restore and direct DB overwrite are forbidden.
 - `/srv/gant/frontend` is a symlink to `/srv/gant/releases/frontend/<release-id>`; `/srv/gant/rollback` is private manifest-owned storage outside the Docker data volume. The same-host store is not disaster recovery.
 
+## Daily Resource Rates
+
+- Ключ ставки — сотрудник и календарный день проекта; правило периода закреплено в `product-charter.md`.
+- `backend/src/lib/resourceRateNormalization.js` владеет явными упорядоченными назначениями (`applyResourceRatePatchByCalendarDay`) и отдельной строгой проверкой снимков. Дата начала действия не доказывает порядок назначения старых записей.
+- `src/lib/resourceRateDayPolicy.ts` — общий вход редактора, истории, импорта ставок и сценариев; обычное назначение сохраняет ID дня, перенос истории сохраняет ID редактируемой записи. Проверка ввода выполняется до dispatch в workspace store.
+- `backend/src/db.js` выводит фактический PATCH ставок до записи и формирования импортного rollback; удаление замещённых ID входит в тот же атомарный пакет. Неоднозначные полные снимки отклоняются до изменений.
+- `scripts/repair-resource-rate-snapshot.mjs` готовит offline исправленную копию экспорта по явным решениям, точную резервную копию и проверенный receipt. Команда не записывает в БД; исходный экспорт и другие даты сохраняются.
+
 ## Workspace Store
 
 - Editable workspace entities must have one in-memory writable source: `workspaceStore` in `src/app/page.tsx` backed by `src/lib/workspace-store/*`.

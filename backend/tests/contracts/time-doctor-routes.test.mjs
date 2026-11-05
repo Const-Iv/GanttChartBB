@@ -29,7 +29,7 @@ const authService = {
   requireSession: (req, res, next) => {
     const username = req.get("x-test-user");
     if (!username) return res.status(401).json({ error: "unauthorized" });
-    req.auth = { username };
+    req.auth = { username, access: { kind: "full" } };
     next();
   },
   login: (_req, res) => res.status(501).json({ error: "not_implemented" }),

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import { withWorkspaceMutation } from "./workspace-cycles.mjs";
-import { assertSafeTaskStatePath, assertSafeTaskStateDirectory } from "./workspace-lock.mjs";
+import { assertSafeTaskStatePath, assertSafeTaskStateDirectory, assertSafeLifecyclePath } from "./workspace-lock.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -642,6 +642,9 @@ export const hasPendingOperationalArtifacts = (state) => {
 
 export const assertOperationalArtifactIntegrity = ({ commonDir, state }) => {
   const artifactPaths = resolveOperationalArtifactPaths(commonDir, state.taskId);
+  for (const file of [artifactPaths.qaLog, artifactPaths.trizLog, artifactPaths.memoryLearned, artifactPaths.memoryNotes]) {
+    assertSafeLifecyclePath(commonDir, file);
+  }
   const artifactPathByFile = {
     [OPERATIONAL_ARTIFACT_FILES.qaLog]: artifactPaths.qaLog,
     [OPERATIONAL_ARTIFACT_FILES.trizLog]: artifactPaths.trizLog,
@@ -1158,11 +1161,17 @@ const parseArgs = (argv) => {
     command: argv[0] ?? null,
     taskId: null,
     branch: null,
+    kind: null,
+    entryFile: null,
     help: false,
   };
 
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
+    if (arg === "--kind" || arg === "--entry-file") {
+      parsed[arg === "--kind" ? "kind" : "entryFile"] = argv[++index] ?? null;
+      continue;
+    }
     if (arg === "--task-id") {
       parsed.taskId = argv[index + 1] ?? null;
       index += 1;
@@ -1184,6 +1193,7 @@ const parseArgs = (argv) => {
 const printUsage = () => {
   console.log("Usage:");
   console.log("  node scripts/worktree-operational-docs.mjs capture");
+  console.log("  node scripts/worktree-operational-docs.mjs append --kind qa|triz --entry-file <ignored-task-file>");
   console.log("  node scripts/worktree-operational-docs.mjs migrate [--task-id <id>|--branch <codex/*>]");
 };
 
@@ -1213,6 +1223,64 @@ export const captureOperationalDocs = (input) => withWorkspaceMutation(input.com
 export const reconcilePostCommitOperationalResidue = (input) => withWorkspaceMutation(input.commonDir, input.state, () => reconcilePostCommitOperationalResidueUnlocked(input), { checkCheckout: false });
 export const syncOperationalDocs = (input) => withWorkspaceMutation(input.commonDir, input.state, () => syncOperationalDocsUnlocked(input), { checkCheckout: false });
 
+/** Append directly to the existing bundle; tracked source snapshots stay untouched. */
+export const appendOperationalLogArtifact = (input) => withWorkspaceMutation(input.commonDir, input.state, () => {
+  const { commonDir, state, statePath, kind, content } = input;
+  if (!["qa", "triz"].includes(kind) || typeof content !== "string" || !/^## /m.test(content)) {
+    throw new Error("Operational append requires a qa/triz section.");
+  }
+  const parsed = captureTopLevelDocArtifacts({ baseContent: "", currentContent: content, fileLabel: "operational entry" });
+  if (parsed.issues.length) throw new Error("Operational entry must contain only Markdown sections.");
+  ensureOperationalDocsStateDefaults(state);
+  assertOperationalArtifactIntegrity({ commonDir, state });
+  const paths = resolveOperationalArtifactPaths(commonDir, state.taskId);
+  const artifact = kind === "qa" ? paths.qaLog : paths.trizLog;
+  const file = kind === "qa" ? OPERATIONAL_ARTIFACT_FILES.qaLog : OPERATIONAL_ARTIFACT_FILES.trizLog;
+  const next = mergeTopLevelArtifactSections({ currentContent: readArtifactFile(artifact), artifactContent: content });
+  const hash = writeArtifactFile(artifact, next);
+  state.operationalArtifactHashes[file] = hash;
+  state.operationalSyncStatus = OPERATIONAL_SYNC_STATUS.CAPTURED;
+  state.operationalSyncedAt = null;
+  if (statePath) saveState(statePath, state);
+  return artifact;
+}, { writable: true });
+
+/** Read only a bounded, single-link task-owned entry; never arbitrary ignored files. */
+export const readOperationalEntryFile = ({ repoRoot, taskId, entryFile, kind }) => {
+  if (!["qa", "triz"].includes(kind) || !/^[a-zA-Z0-9_-]+$/.test(taskId) || typeof entryFile !== "string") {
+    throw new Error("Invalid operational entry request.");
+  }
+  const root = fs.realpathSync(repoRoot);
+  const directory = path.join(root, "_bmad-output", "operational-entries", taskId);
+  const entry = path.resolve(root, entryFile);
+  const name = path.basename(entry);
+  if (path.dirname(entry) !== directory || !new RegExp(`^${kind}-[a-z0-9-]+\\.md$`).test(name)
+    || /secret|token|password|credential|auth|private|key/i.test(name)) {
+    throw new Error("Entry must be a named QA/TRIZ note in this task's operational-entries directory.");
+  }
+  if (fs.realpathSync(entry) !== entry) throw new Error("Linked operational entries are forbidden.");
+  const before = fs.lstatSync(entry);
+  const descriptor = fs.openSync(entry, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(descriptor);
+    if (before.dev !== stat.dev || before.ino !== stat.ino || fs.realpathSync(entry) !== entry) throw new Error("Operational entry changed before reading.");
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 64 * 1024) throw new Error("Operational entry must be a regular single-link file up to 64 KiB.");
+    const buffer = Buffer.alloc(64 * 1024 + 1);
+    let bytes = 0;
+    while (bytes < buffer.length) {
+      const read = fs.readSync(descriptor, buffer, bytes, buffer.length - bytes, bytes);
+      if (read === 0) break;
+      bytes += read;
+    }
+    if (bytes > 64 * 1024) throw new Error("Operational entry exceeds 64 KiB.");
+    const after = fs.fstatSync(descriptor);
+    if (bytes !== stat.size || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || after.ctimeMs !== stat.ctimeMs) {
+      throw new Error("Operational entry changed during reading.");
+    }
+    return buffer.subarray(0, bytes).toString("utf8");
+  } finally { fs.closeSync(descriptor); }
+};
+
 const runCli = () => {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.command) {
@@ -1221,7 +1289,7 @@ const runCli = () => {
   }
 
   const currentRepoRoot = process.cwd();
-  if (args.command === "capture") {
+  if (args.command === "capture" || args.command === "append") {
     const currentBranch = runGit(currentRepoRoot, ["branch", "--show-current"]).stdout.trim();
     if (!currentBranch.startsWith("codex/")) {
       throw new Error("capture разрешен только в codex/* worktree.");
@@ -1231,6 +1299,17 @@ const runCli = () => {
     const state = loadState(statePath);
     if (!state) {
       throw new Error(`State file not found: ${statePath}`);
+    }
+    if (args.command === "append") {
+      const entry = path.resolve(currentRepoRoot, args.entryFile ?? "");
+      const relative = path.relative(currentRepoRoot, entry);
+      const content = readOperationalEntryFile({ repoRoot: currentRepoRoot, taskId: state.taskId,
+        entryFile: args.entryFile, kind: args.kind });
+      if (runGit(currentRepoRoot, ["check-ignore", "--quiet", "--", relative], { allowFailure: true }).status !== 0) throw new Error("Operational entry must be ignored.");
+      const artifact = appendOperationalLogArtifact({ repoRoot: currentRepoRoot, commonDir, state, statePath,
+        kind: args.kind, content });
+      console.log(JSON.stringify({ artifact }));
+      return;
     }
     const result = captureOperationalDocs({
       repoRoot: currentRepoRoot,

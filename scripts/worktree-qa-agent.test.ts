@@ -4,9 +4,18 @@ import {
   ensureStateDefaults,
   parseArgs,
   shouldRunUiSmokeForChangedFiles,
+  shouldPreparePreviewForChangedFiles,
 } from "./worktree-qa-agent.mjs";
 
 describe("worktree-qa-agent helpers", () => {
+  it("stores non-runtime QA without starting a preview", () => {
+    expect(shouldPreparePreviewForChangedFiles(["scripts/worktree-finish-core.mjs", ".memory-bank/qa-playbook.md"])).toBe(false);
+    expect(shouldPreparePreviewForChangedFiles(["src/app/page.tsx"])).toBe(true);
+    expect(shouldPreparePreviewForChangedFiles(["backend/src/routes/projects.js"])).toBe(true);
+    for (const file of ["public/logo.svg", "next.config.ts", "package-lock.json", "middleware.ts", "backend/migrations/schema.sql"]) {
+      expect(shouldPreparePreviewForChangedFiles([file])).toBe(true);
+    }
+  });
   it("fills backward-compatible state defaults", () => {
     const state = ensureStateDefaults({
       taskId: "20260224-010101-abcd",

@@ -24,7 +24,7 @@ const createEnabledAuth = async (options = {}) => {
       AUTH_ENABLED: "1",
       AUTH_SESSION_SECRET: SESSION_SECRET,
       AUTH_USERS_JSON: JSON.stringify([
-        { username: "owner", passwordHash },
+        { username: "owner", passwordHash, access: { kind: "full" } },
         ...(options.extraUsers || []),
       ]),
     },
@@ -158,7 +158,7 @@ describe("password authentication", () => {
       body: JSON.stringify({ username: "OWNER", password: "correct horse battery staple" }),
     });
     assert.equal(login.response.status, 200);
-    assert.deepEqual(login.body, { authenticated: true, authEnabled: true, username: "owner" });
+    assert.deepEqual(login.body, { authenticated: true, authEnabled: true, username: "owner", access: { kind: "full" } });
     const cookie = (login.response.headers.get("set-cookie") || "").split(";")[0];
     assert.match(cookie, /^gantt_session=/);
     assert.equal(cookie.includes("correct horse battery staple"), false);
@@ -168,7 +168,7 @@ describe("password authentication", () => {
         headers: { Cookie: cookie },
       });
       assert.equal(active.response.status, 200);
-      assert.deepEqual(active.body, { authenticated: true, authEnabled: true, username: "owner" });
+      assert.deepEqual(active.body, { authenticated: true, authEnabled: true, username: "owner", access: { kind: "full" } });
     }
 
     const guarded = await requestJson(baseUrl, "/gant/api/projects", {

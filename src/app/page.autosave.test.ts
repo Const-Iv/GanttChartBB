@@ -28,10 +28,13 @@ const write = (changeId: string) => ({
 type QueuedWrite = ReturnType<typeof write>;
 const ack = (projectRevision: number) => ({ projectRevision, viewRevision: 0 });
 
-const setup = () => {
+const setup = ({ projectReadOnly = false } = {}) => {
   vi.useFakeTimers();
   const save = vi.fn().mockResolvedValue(ack(2));
   const scope = {
+    projectReadOnly,
+    currentAccessSessionKey: "owner-session",
+    getActiveAccessSessionKey: vi.fn((): string | null => "owner-session"),
     useCallback: (fn: () => Promise<void>) => fn,
     isSavingRef: { current: false },
     projectRevisionConflictRef: { current: null as ProjectWriteError | null },
@@ -58,6 +61,29 @@ const setup = () => {
 afterEach(() => vi.useRealTimers());
 
 describe("workspace autosave queue", () => {
+  it("never writes in viewer mode and drops both pending and retry queues", async () => {
+    const q = setup({ projectReadOnly: true });
+    q.pendingChangesRef.current = write("viewer-pending");
+    q.retryChangesRef.current.push(write("viewer-retry"));
+    await q.flush();
+    expect(q.save).not.toHaveBeenCalled();
+    expect(q.pendingChangesRef.current).toBeNull();
+    expect(q.retryChangesRef.current).toEqual([]);
+  });
+
+  it("drops old session queues even when the same account later regains editing", async () => {
+    const q = setup();
+    q.pendingChangesRef.current = write("old-session-pending");
+    q.retryChangesRef.current.push(write("old-session-retry"));
+    q.getActiveAccessSessionKey.mockReturnValue("different-account-or-permissions");
+    await q.flush();
+    q.getActiveAccessSessionKey.mockReturnValue("owner-session");
+    await q.flush();
+    expect(q.save).not.toHaveBeenCalled();
+    expect(q.pendingChangesRef.current).toBeNull();
+    expect(q.retryChangesRef.current).toEqual([]);
+  });
+
   it("sends edits queued while the previous request was in flight", async () => {
     const q = setup();
     let acknowledge!: (value: ReturnType<typeof ack>) => void;

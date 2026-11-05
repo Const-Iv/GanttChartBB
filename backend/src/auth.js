@@ -5,6 +5,7 @@ const {
   timingSafeEqual,
 } = require("node:crypto");
 const { promisify } = require("node:util");
+const { parseAccountAccess, FULL_ACCESS } = require("./projectAccess");
 
 const scrypt = promisify(scryptCallback);
 
@@ -124,7 +125,7 @@ const parseUsers = (rawUsers) => {
     }
     seen.add(key);
     parsePasswordHash(entry.passwordHash);
-    return Object.freeze({ username, key, passwordHash: entry.passwordHash });
+    return Object.freeze({ username, key, passwordHash: entry.passwordHash, access: parseAccountAccess(entry.access) });
   });
 };
 
@@ -217,9 +218,9 @@ const createAuthService = ({
   if (!enabled) {
     return {
       enabled: false,
-      requireSession: (_req, _res, next) => next(),
-      login: (_req, res) => res.json({ authenticated: true, authEnabled: false, username: null }),
-      session: (_req, res) => res.json({ authenticated: true, authEnabled: false, username: null }),
+      requireSession: (req, _res, next) => { req.auth = { username: null, access: FULL_ACCESS }; next(); },
+      login: (_req, res) => res.json({ authenticated: true, authEnabled: false, username: null, access: FULL_ACCESS }),
+      session: (_req, res) => res.json({ authenticated: true, authEnabled: false, username: null, access: FULL_ACCESS }),
       logout: (_req, res) => res.json({ authenticated: false, authEnabled: false }),
     };
   }
@@ -339,7 +340,7 @@ const createAuthService = ({
         secret: sessionSecret,
       });
       res.setHeader("Set-Cookie", serializeCookie({ value: token, maxAgeSeconds: sessionTtlSeconds, secure: secureCookie }));
-      res.json({ authenticated: true, authEnabled: true, username: user.username });
+      res.json({ authenticated: true, authEnabled: true, username: user.username, access: user.access });
     }).catch(next);
   };
 
@@ -351,7 +352,8 @@ const createAuthService = ({
       res.status(401).json({ error: "unauthorized" });
       return;
     }
-    res.json({ authenticated: true, authEnabled: true, username: activeSession.username });
+    const user = usersByKey.get(normalizeUsername(activeSession.username));
+    res.json({ authenticated: true, authEnabled: true, username: activeSession.username, access: user.access });
   };
 
   const logout = (_req, res) => {
@@ -368,7 +370,8 @@ const createAuthService = ({
       res.status(401).json({ error: "unauthorized" });
       return;
     }
-    req.auth = { username: activeSession.username };
+    const user = usersByKey.get(normalizeUsername(activeSession.username));
+    req.auth = { username: activeSession.username, access: user.access };
     next();
   };
 

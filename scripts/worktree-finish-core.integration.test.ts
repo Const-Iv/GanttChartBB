@@ -13,6 +13,7 @@ import {
 } from "./worktree-finish-core.mjs";
 import { computeWorktreeSnapshotDigest } from "./worktree-snapshot.mjs";
 import { TASK_HISTORY_PATH } from "./worktree-task-utils.mjs";
+import { writeQaFixtureDependencies } from "./qa-fixture-dependencies";
 import {
   captureOperationalDocs,
   markOperationalArtifactsSynced,
@@ -794,6 +795,7 @@ describe("worktree-finish-core main normalization integration", () => {
       "utf8",
     );
     fs.writeFileSync(path.join(localRepo, TASK_HISTORY_PATH), "# Task History\n", "utf8");
+    writeQaFixtureDependencies(localRepo);
     runCommand(localRepo, "git", ["add", "."]);
     runCommand(localRepo, "git", ["commit", "-m", "base"]);
     runCommand(localRepo, "git", ["push", "-u", "origin", "main"]);
@@ -836,6 +838,7 @@ describe("worktree-finish-core main normalization integration", () => {
       qaAttempts: [],
       qaFinalStatus: "pass",
       localMainMergeStatus: "done",
+      localMainMergeCommitSha: publishedTaskMainSha,
       mainMergeStatus: "done",
       mainPublishStatus: "done",
       mainPublishedAt: "2026-07-14 10:10:00",
@@ -850,7 +853,7 @@ describe("worktree-finish-core main normalization integration", () => {
 
     fs.mkdirSync(stubBin, { recursive: true });
     const npmStub = path.join(stubBin, "npm");
-    fs.writeFileSync(npmStub, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    fs.writeFileSync(npmStub, "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 11.0.0; fi\nif [ \"$1\" = \"config\" ]; then echo node-options=null; echo script-shell=null; fi\nexit 0\n", { mode: 0o755 });
     const finishEnv = {
       ...process.env,
       PATH: `${stubBin}:${process.env.PATH ?? ""}`,
@@ -879,7 +882,7 @@ describe("worktree-finish-core main normalization integration", () => {
     const failedPush = runFinish([]);
     expect(failedPush.status).toBe(1);
     let state = JSON.parse(fs.readFileSync(statePath, "utf8"));
-    expect(state.mainPublishStatus).toBe("fail");
+    expect(state.mainPublishStatus, failedPush.stdout + failedPush.stderr).toBe("fail");
     expect(state.operationalSyncStatus).toBe("applied");
     expect(state.mainAutoCommitSha).toBeTruthy();
     expect(runCommand(localRepo, "git", ["ls-remote", "origin", "refs/heads/main"])).toContain(publishedTaskMainSha);

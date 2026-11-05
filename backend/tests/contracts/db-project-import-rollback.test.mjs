@@ -89,6 +89,29 @@ after(() => {
 });
 
 describe("atomic project import rollback", () => {
+  it("restores the replaced daily rate id and date after an import with a new id", () => {
+    const projectId = "project-rate-day-replacement";
+    saveProjectState({ ...baseState, resources: [{ id: "r1", firstName: "Rate", lastName: "QA", color: "#111111", maxUnits: 40, hourlyRate: 10 }],
+      resourceRates: [
+        { id: "rate-before", resourceId: "r1", effectiveDate: "2026-07-10T07:00:00.000Z", hourlyRate: 10 },
+        { id: "rate-future", resourceId: "r1", effectiveDate: "2026-07-20T07:00:00.000Z", hourlyRate: 30 },
+      ] }, projectId);
+    const before = loadProjectState(projectId);
+    const revision = getProjectStateMetadata(projectId).projectRevision;
+    const applied = applyImport({ projectId, changeId: "replace-rate-import", kind: "time-doctor",
+      entry: { ...timeDoctorEntry("rate-import"), actualHours: 0 }, baseProjectRevision: revision,
+      changes: { resourceRates: { upsert: [
+        { id: "rate-imported", resourceId: "r1", effectiveDate: "2026-07-10T17:00:00.000Z", hourlyRate: 20 },
+      ] } } });
+    const after = loadProjectState(projectId);
+    assert.equal(after.resourceRates.length, 2);
+    assert.equal(after.resourceRates.some(entry => entry.id === "rate-before"), false);
+    assert.equal(after.resourceRates.find(entry => entry.id === "rate-imported").hourlyRate, 20);
+    rollbackImport({ projectId, changeId: "rollback-replaced-rate", importId: "rate-import", baseProjectRevision: applied.projectRevision });
+    const byId = entries => [...entries].sort((a, b) => a.id.localeCompare(b.id));
+    assert.deepEqual(byId(loadProjectState(projectId).resourceRates), byId(before.resourceRates));
+  });
+
   it("applies mixed imports atomically and rolls them back in global LIFO order", () => {
     const projectId = "project-lifo";
     saveProjectState(baseState, projectId);

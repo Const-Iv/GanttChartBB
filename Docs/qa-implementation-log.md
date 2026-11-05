@@ -1,5 +1,86 @@
 # QA implementation log
 
+## Три браузерные проверки: исправлено и проверено
+
+- Владелец разрешил исправление трёх сбоев, публикацию и повторную очистку; согласованное поведение UI сохранено. Cycle 20261104-131805-634d, workspace 20261102-143303-18a7, исходный SHA 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b.
+- Единственный tracked diff: tests/e2e/pr-smoke.spec.ts, 44 добавленные и 4 удалённые строки. Продуктовый код, API, DB, зависимости и governance rules не изменены.
+- Baseline: три выбранных теста FAIL (/tmp/ganttbb-smoke-regressions-baseline-634d.log). Надпись ожидала точку вместо двоеточия; легенда ожидала серый вместо утверждённого белого; fixture ошибочно ждала выбора одной из разных ставок дня.
+- После первой правки выбранные три теста PASS (/tmp/ganttbb-smoke-regressions-fixed-634d.log). Общий прогон выявил отдельный responsive rerender race при scrollIntoViewIfNeeded; добавлен ограниченный повтор только чтения/прокрутки с обязательным toBeInViewport, без повторных записей и Apply.
+- Повтор resize-сценария: 3/3 PASS на 1280px и 390px (/tmp/ganttbb-smoke-resize-repeat-634d.log).
+- Полный task:qa:agent PASS: lint, typecheck, 340 test files / 2654 tests passed, 7 files / 10 tests skipped, build PASS; native checkpoint сохранён (/tmp/ganttbb-task-qa-634d.log).
+- Итоговый полный qa:smoke:pr PASS: 49 функциональных + 1 saved-state + 2 project-open сценария, 7 предусмотренных skips, exit 0 (/tmp/ganttbb-smoke-full-final-634d.log). После прогона runner восстановил generated tsconfig paths; fixture cleanup не сообщил ошибок.
+- Отказ разным ставкам проверяет точный HTTP 400, текст ошибки в UI, отсутствие pending dialog и неизменность state/projectRevision. Единственная ожидаемая ошибка консоли проверяется по exact URL и статусу; остальные блокируют тест. Одинаковые ставки проходят подтверждение, нормализацию, сохранение и reload.
+- Белый фон проверяется по class и фактическому rgb(255, 255, 255). Надпись и отсутствие горизонтального overflow проверяются на desktop/narrow; после Preview состояние и revision не изменились.
+- git diff --check PASS. Новых skip, библиотек, ослаблений проверок, изменений правил или agent behavior нет; Eval spec не требуется. Развёртывание/production вне scope.
+
+## 2026-11-04 — Упрощение публикации: локальная реализация проверена
+
+- Разрешение: прямое «согласен - делай», annotation 1, три ранее предложенных улучшения; публикация и production не разрешены.
+- Связь с charter: безопасная разработка и доказательство проверенного результата объединения.
+- AC1 PASS: root/backend manifests, lock graph и установленные пакеты сверяются до дорогого QA; stale, extra, nested/optional и repair cases покрыты tests.
+- AC2 PASS: обе native команды в disposable bare-origin fixtures проверяют exact отправляемый SHA; unchanged rejected-push retry не повторяет QA/commit, dependency bytes drift и remote ancestor без proof требуют проверки; cleanup choice сохраняется.
+- AC3 PASS: managed QA/TRIZ append работает через existing artifacts без tracked snapshot drift; идемпотентность, integrity и private-path/link/size guards проверены.
+- Полный gate: process-scoped существующий Node 24.22.2, npm run task:qa:agent — PASS. Lint, typecheck, tests (2624 passed / 10 skipped), build PASS; QA checkpoint сохранён, preview не запущен.
+- Evidence: _bmad-output/implementation-artifacts/publication-qa-node2422-run2.log; предыдущий FAIL сохранён в publication-final-qa.log. Node 24.12 baseline release-bundle error устраняется выбором уже имеющегося runtime, без release source patch или системных изменений.
+- Профильные проверки: native retry 6 scenarios; последний reader/checkpoint/native batch 40 PASS; typecheck PASS.
+- Метрики: в fixture неизменный retry сохраняет 1 запуск QA и число commits; изменённые dependency bytes дают 2 запуска. Новая реальная публикация/экономия wall-clock не измерялись.
+- Eval: publication-qa-reuse.md; независимые blind/edge/acceptance reviews выполнены, найденные defects исправлены. Golden-prompt live agent trials не запускались и не заявляются PASS.
+- Codex applicability PASS: правила в AGENTS.md и .memory-bank; обязательных новых правил только в .cursorrules нет.
+- Откат: task-owned diff от base 698dbc6958e7f0d6661c716e579787962945d626; начальные копии в _bmad-output/rollback/publication. Native state/history не переписываются.
+- Commit, merge, push, fetch, pull, deploy, cleanup, установка новых зависимостей и production не выполнялись в реальном репозитории. Git effects тестов ограничены disposable fixtures.
+
+## 2026-11-04 — Ed25519 deploy default and skill
+
+- Task: 20261104-101928-8df9; approved by owner's direct request to persist the new identity, audit/archive the old key and update the deployment skill.
+- Invariant: deploy, release and production-DB commands share the same private-key default; an explicit override is preserved and a retired key is never selected automatically.
+- Change: homedir-based Ed25519 default, removed RSA fallback candidates, updated deploy skill/failure reference, DEPLOY.md, project context and Eval spec.
+- Baseline: 48/48 focused tests PASS. RED: new default/no-RSA regression expectations failed twice as expected. GREEN: 48/48 focused tests PASS.
+- Skill validation: PASS using isolated uv PyYAML dependency after system Python lacked yaml. Project dependencies were not modified.
+- Runtime oracle: resolveConfig without DEPLOY_SSH_KEY from the managed worktree selected the new private key; SSH returned ubuntu, exit 0.
+- Full qa:agent: BLOCKED by existing release-bundle macOS symlink-cleanup failures. Lint/typecheck PASS; 2601 tests PASS, 2 FAIL, 10 SKIP; build not run. Clean canonical main independently reproduced both failures (21 PASS / 2 FAIL), source/test Git blobs match, main stayed clean. Logs: task artifacts qa-agent.log and baseline-release-bundle.log.
+- Source and runtime rollout are separate; no commit, publication, production deploy or DB mutation. The unrelated release/rollback seam was not patched and no QA bypass was introduced.
+- Audit: task artifact ssh-key-audit.json records searched roots, exclusions and matching paths without credential contents. Verified byte-identical backup at ~/.ssh/archive/20261104-101928-8df9/bbai-vibe.pem (file 400, enclosing directory 700); original remains until accepted defaults. References in older worktrees and historical docs were preserved.
+- Rollback: restore the shared default and its documentation together only after separately verifying the intended credential; private key bytes are not edited.
+- Codex applicability: shared rule is in .memory-bank/project-context.md and its Eval spec; no new mandatory rule exists only in .cursorrules.
+
+### 2026-11-04 — Owner-authorized completion and runtime recovery
+
+- Owner explicitly authorized resolving the two failures, verification, publication through worktree-finish and then archiving the old source key.
+- Refined cause: Node 24.12.0 on macOS fails symlink cleanup; process-scoped Node 24.22.2 passes all 23 unchanged release-bundle tests. No release/rollback source patch is needed.
+- Runtime recovery is documented in qa-playbook and the deploy failure reference; full native finish uses the same process-scoped Node.
+- System Node, production runtime, SQLite and authorized_keys are not changed. Final native task/main QA, publication and archive receipts follow in ignored task artifacts.
+- Full task QA on Node 24.22.2: lint/typecheck/tests/build PASS; 2603 tests PASS, 10 existing skips. Focused suite: 71/71 PASS.
+- Operational capture initially rejected own entries before the Learned Rules template; moved them after Entries without changing historical content. Pure native capture validation now reports zero issues for CODEX_MEMORY, QA and TRIZ logs.
+
+## 2026-11-02 — Finish attempt: blocked before task commit
+
+- Owner invoked worktree-finish; locked task 20261102-140949-fc3c, exact codex/20261102-140949-fc3c-dobavlenie-sotrudnika, HEAD 5928ec254ea436efd1ea7d44741b51514f80b50b. Native command: task:finish:core --task-id 20261102-140949-fc3c --preview-mode auto --triz-summary (actual shared daily-rate resolution).
+- Exit 32. Native task QA FAIL at tests; commitSha null, push pending, main merge/publication null, cleanup pending. Native classifier labels task_regression/overlaps_changed_scope because this failure is not registered in qa-baseline; state was not edited or overridden. The two release-bundle source/test paths remain unchanged from task HEAD and failed before the rate implementation.
+- Local main and origin/main read-back: 698dbc6958e7f0d6661c716e579787962945d626, main clean. Remote task branch absent. No commit, merge, push, deploy or cleanup performed.
+- Independent temporary-filesystem reproduction on current Node v24.12.0: fs.rmSync(directorySymlink,{force:true}) -> ERR_FS_EISDIR; fs.unlinkSync removes the link and preserves target sentinel. This masks injected rename failures at release-bundle.test.ts:465/502 and stops legacy rollback restoration.
+- Prepared, NOT APPLIED: finish-symlink-cleanup-proposal.diff replaces only two temporary-link cleanup calls with lstat(throwIfNoEntry:false)/isSymbolicLink/unlink. Source/candidate/diff digests sealed in finish-symlink-proposal-manifest.json. Candidate-only isolated checks PASS: ordinary switch rollback, legacy rollback, failure before symlink creation; target contents preserved. Production/source module unchanged.
+- New decision required only for expanding this rate task into shared deployment rollback logic. On approval, apply reviewed source-bound patch, run release tests/full QA and resume the already-authorized native finish; no second publication approval, no QA bypass, no cleanup/deploy permission inferred.
+
+## 2026-11-02 — Системная замена ставки сотрудника за день
+
+- Task: 20261102-140949-fc3c. Владелец прямо поручил единое правило замены ставки выбранного дня во всех путях записи, расчёт по новой ставке с этого дня и логику без макета. Первоначальное исправление добавления сотрудника и его browser guard сохранены без изменений.
+- Общая точка: backend resourceRateNormalization explicit ordered patch и отдельный строгий snapshot normalizer; TS facade используют редактор, история, CSV master-data rates и сценарии. API подготавливает фактические удаления/изменения до invariant/noop/revision/SQL/import rollback. Ставки других дат и сотрудников сохраняются; граница дня — календарь проекта UTC+3.
+- Старые разные суммы одного дня не выбираются по effectiveDate/порядку массива. Offline CLI repair-resource-rate-snapshot.mjs требует явный ID для неоднозначности, сохраняет точный source-backup.json, repaired.json и receipt.json с read-back SHA256, режимами 700/600 и отказом перезаписи. Ни CLI, ни задача не применяли данные к пользовательской/production БД.
+- Test-first и targeted: shared helper 5 PASS/9 FAIL до фикса, затем PASS; DB/API 38 PASS с обоими route mounts, stale revision/replay/noop и точным импортным rollback; caller regressions PASS; recovery 21 PASS; saved-state performance 3 PASS. Review выявил и закрыл stale ID/day map, ожидаемое исключение в reducer при -1 и padded resource identity. Три повторных независимых review — замечаний нет.
+- Browser: editor/day replacement, history collision move, backdate cancel/confirm, future date, отрицательный ввод без изменения данных/падения, API+UI reload; addResource desktop/390px. Exact final rate run 1 PASS/32.0s, http://127.0.0.1:64137, backend http://127.0.0.1:64147; console/page errors 0, QA-managed cleanup PASS. Screenshot: .agent-optimization/outputs/browser-oracles/nightly-1793623243562-10722-1/resource-rate-day-policy/daily-rate-history.png.
+- Closing QA BLOCKED: lint/typecheck PASS, 2552 tests PASS, 2 FAIL/10 skipped; только неизменённые scripts/release-bundle.test.ts:465/502, Path is a directory вместо injected failure. Это baseline_debt, подтверждённое до системной правки. Build/checkpoint preview не выполнялись; без skip, commit/publish/deploy.
+- Правило сохранено в product-charter.md, общая архитектурная точка — architecture-map.md. Codex applicability PASS; Eval не нужен для бизнес-логики ставок. Финальный статус in-review/closing; после устранения отдельного release blocker повторить task:qa:agent --preview-mode auto.
+
+## 2026-11-02 — Добавление сотрудника: видимый редактор и фокус
+
+- Task: 20261102-140949-fc3c; source approval: прямое «Да, исправить так без макета» для открытия существующей формы, прокрутки и фокуса при прежнем автосохранении.
+- Reproduce: до исправления browser guard падает в длинной команде (фокус в старом редакторе) и пустой (новый редактор отсутствует). После: существующий редактор раскрывается, имя выделено и видно, чужие панели закрыты. Схема/API/финансовые данные не меняются.
+- PASS: unit 5/5; isolated browser desktop/390px 2/2; рядом team-rate flow PASS; сохранение имени/фамилии/роли и связанных календаря/ставки/загрузки; API+UI reload; повторное добавление Enter; закрытие истории/календаря; console/page errors 0; QA-managed project cleanup PASS. Три независимых read-only review: замечаний нет.
+- Browser URL: http://127.0.0.1:60389; backend http://127.0.0.1:60399 (завершённый isolated run). Скриншоты: `.agent-optimization/outputs/browser-oracles/nightly-1793618963218-58675-1/team-add-resource/`.
+- BLOCKED: `task:qa:agent -- --preview-mode auto`: lint/typecheck PASS, 2524 tests PASS, 2 FAIL, 10 skipped; build/preview checkpoint не запускались. `task:test -- scripts/release-bundle.test.ts`: те же 2 FAIL/21 PASS в неизменённых baseline-файлах; ошибка macOS `Path is a directory` вместо injected rollback failure. Классификация baseline_debt, не исправлялась в UI-задаче; commit/publish запрещены до зелёного общего QA.
+- Данные MBA RUS не менялись: существующий конфликт ставок 1000/7 за 23.04.2026 требует отдельного выбора владельца. Автоматически удалять финансовую историю нельзя.
+- Codex applicability: AGENTS.md и .memory-bank остаются каноническими источниками, обязательных изменений только в .cursorrules нет. Полный статус и TRIZ-анализ: `_bmad-output/implementation-artifacts/spec-team-add-resource.md` (local scratch).
+
 ## 2026-11-02 — Финальная браузерная проверка критического пути
 - Task ID: 20261102-104122-7233. UI smoke PASS: 42 основных сценария + 1 saved-state performance + 2 project-open performance, 7 штатно пропущено. Runner exit=0; isolated DB и sidecars отсутствуют, generated tsconfig paths восстановлены.
 

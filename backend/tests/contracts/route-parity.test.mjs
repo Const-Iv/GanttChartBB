@@ -349,7 +349,7 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
           res.status(401).json({ error: "unauthorized" });
           return;
         }
-        req.auth = { username };
+        req.auth = { username, access: { kind: "full" } };
         next();
       },
     };

@@ -102,7 +102,7 @@ describe("saved-state routes", () => {
           res.status(401).json({ error: "unauthorized" });
           return;
         }
-        req.auth = { username };
+        req.auth = { username, access: { kind: "full" } };
         next();
       },
     };

@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitConflictQaRepair, resumeTaskConflictResolution } from "./worktree-finish-core.mjs";
+import { writeQaFixtureDependencies } from "./qa-fixture-dependencies";
 
 const roots: string[] = [];
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
@@ -19,6 +20,7 @@ const fixture = (qaExit = 0) => {
   git(main, "config", "user.name", "Test");
   git(main, "config", "user.email", "test@example.test");
   fs.writeFileSync(path.join(main, "package.json"), JSON.stringify({ scripts: { "qa:agent": `node -e 'process.exit(${qaExit})'` } }));
+  writeQaFixtureDependencies(main);
   git(main, "add", ".");
   git(main, "commit", "-m", "base");
   const startedSha = git(main, "rev-parse", "HEAD");
@@ -132,12 +134,12 @@ describe("sealed conflict QA repair", () => {
 
   it("blocks QA that exits successfully but changes the sealed files", () => {
     const f = fixture();
-    fs.writeFileSync(path.join(f.repoRoot, "package.json"), JSON.stringify({ scripts: {
+    fs.writeFileSync(path.join(f.repoRoot, "package.json"), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(f.repoRoot, "package.json"), "utf8")), scripts: {
       "qa:agent": "node -e 'require(\"fs\").appendFileSync(\"fix.txt\",\"drift\")'",
     } }));
     git(f.repoRoot, "add", "package.json");
     f.treeSha = git(f.repoRoot, "write-tree");
-    expect(() => resumeTaskConflictResolution({ ...f, requested: `repair:${f.treeSha}` })).toThrow(/post-QA guard/);
+    expect(() => resumeTaskConflictResolution({ ...f, requested: `repair:${f.treeSha}` })).toThrow(/не прошёл task QA/);
     expect(f.state.commitSha).toBe(f.originalTaskSha);
     expect(f.state.conflictResolutionStatus).toBe("qa_pending");
   });

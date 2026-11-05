@@ -71,7 +71,7 @@ export const buildAuthEnvContent = ({ accounts, sessionSecret }) => {
   ].join("\n");
 };
 
-const readHiddenLine = (prompt) => new Promise((resolve, reject) => {
+export const readHiddenLine = (prompt) => new Promise((resolve, reject) => {
   if (!process.stdin.isTTY || !process.stdout.isTTY || typeof process.stdin.setRawMode !== "function") {
     reject(new Error("Команда требует интерактивный терминал."));
     return;
@@ -178,7 +178,7 @@ const run = async () => {
   console.log("Содержимое не выводится. Передайте файл на сервер через защищенный канал.");
 };
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   run().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[auth:generate] ${message}`);

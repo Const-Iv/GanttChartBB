@@ -8,6 +8,7 @@ import "./scenario-transfer-parity.flow";
 import "./time-doctor-batch.flow";
 import "./team-rate-update.flow";
 import "./budget-reserve.flow";
+import "./team-add-resource.flow";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -55,7 +56,11 @@ test("PR smoke: period constraint copy explains an employee absence without appl
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await card.getByText(/^Доступность сотрудников\./).first().scrollIntoViewIfNeeded();
+      await expect(async () => {
+        const availabilityImpact = card.getByText(/^Доступность сотрудников:/).first();
+        await availabilityImpact.scrollIntoViewIfNeeded({ timeout: 5_000 });
+        await expect(availabilityImpact).toBeInViewport();
+      }).toPass({ timeout: 15_000 });
       const artifact = buildBrowserOracleArtifactPath(`constraint-absence-${width}.png`);
       mkdirSync(path.dirname(artifact), { recursive: true });
       await page.screenshot({ path: artifact });
@@ -1760,7 +1765,11 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
       const item = resourceLoadLegend.locator(`[data-load-range='${range}']`);
       await expect(item).toHaveText(label);
       await expect(item.locator("span").first()).toHaveClass(new RegExp(`(?:^|\\s)${swatchClass.replace("/", "\\/")}(?:\\s|$)`));
+      if (range === "80-100") {
+        await expect(item.locator("span").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      }
     }
+    await expect(resourceLoadLegend.locator("[data-load-range='80-100'] span").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
     const scrollContainer = page.locator("[data-gantt-scroll-container='true']");
     const loadMapHeaderLeft = resourceLoadMap.getByTestId("resource-load-map-header-left");
     const activeResourceHeader = resourceLoadMap.getByTestId("resource-load-active-header");
@@ -3227,11 +3236,12 @@ test("PR smoke: time doctor keeps 28 source rows truthful on desktop and 390px",
   expect(canonicalScheduleWarnings).toEqual([]);
 });
 
-test("PR smoke: legacy rate normalization is visible and persists one daily rate", async ({ page, request }) => {
+test("PR smoke: legacy rate normalization rejects conflicts and persists equal daily rates", async ({ page, request }) => {
   const runtimeErrors: string[] = [];
+  const consoleErrors: Array<{ text: string; url: string }> = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => {
-    if (message.type() === "error") runtimeErrors.push(message.text());
+    if (message.type() === "error") consoleErrors.push({ text: message.text(), url: message.location().url });
   });
 
   await withQaWorkspaceViaApi(page, request, async workspace => {
@@ -3263,7 +3273,7 @@ test("PR smoke: legacy rate normalization is visible and persists one daily rate
             id: "qa-legacy-rate-earlier",
             resourceId: legacyResourceId,
             effectiveDate: "2026-07-07T06:00:00.000Z",
-            hourlyRate: 0,
+            hourlyRate: 15,
           },
           {
             id: "qa-legacy-rate-latest",
@@ -3281,10 +3291,41 @@ test("PR smoke: legacy rate normalization is visible and persists one daily rate
     await header.getByRole("button", { name: "Загрузить", exact: true }).click();
     const loadDialog = page.getByTestId("load-state-dialog");
     await expect(loadDialog).toBeVisible();
+    const beforeRejectedImport = await loadQaProjectState(page, workspace.projectId);
+    const rejectedImportResponse = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith("/api/workspace-import")
+        && url.searchParams.get("projectId") === workspace.projectId
+        && response.request().headers()["x-workspace-import-mode"] === "preflight";
+    });
     await loadDialog.locator('input[type="file"]').setInputFiles({
       name: "legacy-rates.json",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(legacyWorkspace)),
+    });
+    const rejection = await rejectedImportResponse;
+    expect(rejection.status()).toBe(400);
+    const conflictMessage = "Нельзя однозначно выбрать ставку сотрудника Игорь Иванов за 2026-07-07. Оставьте одну запись этого дня и повторите загрузку.";
+    expect(await rejection.json()).toEqual({ error: conflictMessage });
+    await expect(loadDialog.getByText(conflictMessage, { exact: true })).toBeVisible();
+    await expect(page.getByTestId("pending-load-dialog")).toHaveCount(0);
+    const afterRejectedImport = await loadQaProjectState(page, workspace.projectId);
+    expect(afterRejectedImport.state).toEqual(beforeRejectedImport.state);
+    expect(requireQaRevision(afterRejectedImport).projectRevision)
+      .toBe(requireQaRevision(beforeRejectedImport).projectRevision);
+    await expect.poll(() => consoleErrors).toEqual([{
+      text: expect.stringMatching(/^Failed to load resource:.*400/),
+      url: rejection.url(),
+    }]);
+    consoleErrors.splice(0, 1);
+
+    const equalRateWorkspace = { ...legacyWorkspace, state: { ...legacyWorkspace.state,
+      resourceRates: legacyWorkspace.state.resourceRates.map(rate => ({ ...rate, hourlyRate: 15 })),
+    } };
+    await loadDialog.locator('input[type="file"]').setInputFiles({
+      name: "equal-legacy-rates.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(equalRateWorkspace)),
     });
 
     const pendingDialog = page.getByTestId("pending-load-dialog");
@@ -3345,6 +3386,7 @@ test("PR smoke: legacy rate normalization is visible and persists one daily rate
   });
 
   expect(runtimeErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
 });
 
 test("PR smoke: time doctor import normalizes structured unknown title and applies import", async ({ page }) => {
