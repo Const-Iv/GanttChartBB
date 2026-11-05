@@ -39915,6 +39915,15 @@
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### PUSH_MAIN — 2026-11-05 10:26:55
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: true
+- autocommit_sha: a10eb239c988155a10710b31c967ce6f5513f0d3
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20261103-094724-754f -->
 
 ## Task 20261104-101255-430d — доступы
