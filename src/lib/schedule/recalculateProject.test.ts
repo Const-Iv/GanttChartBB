@@ -50,6 +50,8 @@ describe("buildProjectRollupFromTasks", () => {
       startDate: new Date("2026-03-01T00:00:00.000Z"),
       duration: 20,
       isParent: true,
+      isCritical: true,
+      float: 0,
       earlyFinish: new Date("2026-04-01T00:00:00.000Z"),
     });
     const leafA = makeTask({

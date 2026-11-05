@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recalculateProject } from "./recalculateProject";
+import { buildProjectRollupFromTasks, recalculateProject } from "./recalculateProject";
 import type { Resource, Task } from "@/lib/types";
 import { calculateSchedule } from "./calculateSchedule";
 import { calculateResourceCriticalPath } from "./resourceCriticalPath";
@@ -16,7 +16,7 @@ const analyze = (input: Task[], hours = 8, resources: Record<string, string[]> =
   const before = JSON.stringify(tasks);
   const allocation: PlannedResourceAllocation = { resourceLoadMap: new Map(), taskResourceLoadMap: new Map(), spilloverByTaskId: new Map() };
   for (const task of tasks) {
-    if (task.id === "finish") continue;
+    if (task.id === "finish" || task.isParent) continue;
     const profile = new Map<string, Record<string, number>>();
     for (const resourceId of resources[task.id] ?? ["r"]) {
       const days = dailyHours[task.id] ?? Object.fromEntries(getTaskWorkingDates(task).map(date => [formatDateKey(date), hours]));
@@ -34,6 +34,23 @@ const analyze = (input: Task[], hours = 8, resources: Record<string, string[]> =
 };
 
 describe("resource-constrained latest dates", () => {
+  it("rolls resource-critical leaves up after the resource backward pass", () => {
+    const input = [
+      { ...make("parent", "2026-01-05"), isParent: true },
+      { ...make("1", "2026-01-05"), parentId: "parent" },
+      make("2", "2026-01-06"),
+    ];
+    expect(calculateSchedule(input, parseDateKey("2026-01-05"))[0].float).toBe(1);
+    const result = analyze(input);
+    expect(result[0]).toMatchObject({ float: 0, isCritical: true });
+    expect(result[1]).toMatchObject({ float: 0, isCritical: true });
+    expect(buildProjectRollupFromTasks(result)).toMatchObject({
+      criticalCountLeaf: 2,
+      taskCountLeaf: 2,
+      criticalPercentLeaf: 100,
+    });
+  });
+
   it("propagates a full resource queue and explicit dependencies without changing the plan", () => {
     const result = analyze([make("1", "2026-01-05"), make("2", "2026-01-06"), make("3", "2026-01-07"), make("finish", "2026-01-08", 1, [{ predecessorId: "3", type: "FS", lag: 1 }])]);
     expect(result.map(t => t.float)).toEqual([0, 0, 0, 0]);

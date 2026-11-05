@@ -160,7 +160,7 @@ export const applyPeriodPlanScheduleToSnapshot = ({
     resourceCalendars: slice.catalog.resourceCalendars,
     planningPolicy: activeBlockLimitPerResource == null
       ? snapshot.planningPolicy
-      : createProjectPlanningPolicyFromPeriodReplan(activeBlockLimitPerResource),
+      : createProjectPlanningPolicyFromPeriodReplan(activeBlockLimitPerResource, snapshot.planningPolicy),
   };
   const reconciliation = reconcilePeriodWork({ source: snapshot, candidate, request: slice.request });
   if (!reconciliation.consistent) {

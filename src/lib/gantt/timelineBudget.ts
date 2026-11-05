@@ -35,6 +35,7 @@ export const createEmptyTimelineBudgetModel = (): TimelineBudgetModel => ({
 type BuildTimelineBudgetModelParams = {
   snapshot: ProjectSnapshot;
   periods: ReportingPeriod[];
+  projectDeadline: Date;
 };
 
 const SUPPORTED_PERIOD_KINDS = new Set<ReportingPeriod["kind"]>(["week", "cycle", "quarter"]);
@@ -62,6 +63,7 @@ const addCost = (costsByPeriodId: Map<string, Map<string, number>>, periodId: st
 export const buildTimelineBudgetModel = ({
   snapshot,
   periods,
+  projectDeadline,
 }: BuildTimelineBudgetModelParams): TimelineBudgetModel => {
   const periodTotalsById = new Map<string, TimelineBudgetPeriodTotal>();
   const groupCostsByPeriodId = new Map<string, Map<string, number>>();
@@ -72,7 +74,11 @@ export const buildTimelineBudgetModel = ({
 
   periods.filter(isTimelineBudgetPeriod).forEach((period) => {
     const range = toPeriodReportRange(period);
-    const report = buildPeriodPlanReport({ baseline: snapshot, range });
+    const report = buildPeriodPlanReport({
+      baseline: snapshot,
+      range,
+      administrativeProjectRange: { startDate: snapshot.projectStartDate, endDate: projectDeadline },
+    });
 
     periodTotalsById.set(period.id, {
       periodId: period.id,

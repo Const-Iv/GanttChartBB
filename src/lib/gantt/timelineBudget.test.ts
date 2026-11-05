@@ -187,9 +187,63 @@ const createSnapshot = (overrides: Partial<ProjectSnapshot> = {}): ProjectSnapsh
 });
 
 describe("gantt/timelineBudget", () => {
+  it.each(["week", "cycle", "quarter"] as const)("limits administrative hours and cost to the project in a %s", (kind) => {
+    const snapshot = createSnapshot({
+      administrativeWorkloadNorms: [{
+        id: "admin-1",
+        resourceId: "resource-1",
+        effectiveDate: new Date(2025, 3, 1),
+        mode: "hours",
+        fixedWeeklyHours: 5,
+        capacityPercent: 0,
+        dailyHoursPerWorkingDay: 0,
+        weeklyCategoryHours: 0,
+        otherWeeklyHours: 0,
+      }],
+      serviceExpenses: [{ id: "after-deadline", name: "Service", date: new Date(2025, 3, 7), amount: 50, kind: "plan" }],
+    });
+    const model = buildTimelineBudgetModel({
+      snapshot,
+      projectDeadline: new Date(2025, 3, 3, 1),
+      periods: [{ ...reportingPeriods[1], kind, startDate: new Date(2025, 3, 1),
+        endDate: kind === "week" ? new Date(2025, 3, 7) : reportingPeriods[1].endDate }],
+    });
+
+    // April 2 and 3 are included; the task on April 5 and service on April 7 retain their costs.
+    expect(model.periodTotalsById.get("cycle-1")).toMatchObject({
+      plannedHours: 11,
+      plannedLaborCost: 1400,
+      plannedServiceCost: 50,
+      plannedCost: 1450,
+    });
+    expect(model.groupCostsByPeriodId.get("cycle-1")?.get("group-a")).toBe(600);
+    expect(model.groupCostsByPeriodId.get("cycle-1")?.get("group-b")).toBe(600);
+  });
+
+  it("does not accrue administration in periods outside the project", () => {
+    const snapshot = createSnapshot({
+      administrativeWorkloadNorms: [{
+        id: "admin-1", resourceId: "resource-1", effectiveDate: new Date(2025, 2, 1),
+        mode: "hours", fixedWeeklyHours: 5, capacityPercent: 0,
+        dailyHoursPerWorkingDay: 0, weeklyCategoryHours: 0, otherWeeklyHours: 0,
+      }],
+    });
+    const model = buildTimelineBudgetModel({
+      snapshot,
+      projectDeadline: new Date(2025, 3, 3),
+      periods: [
+        { ...reportingPeriods[0], id: "before", startDate: new Date(2025, 2, 24), endDate: new Date(2025, 2, 28) },
+        reportingPeriods[2],
+      ],
+    });
+    expect(model.periodTotalsById.get("before")).toMatchObject({ plannedHours: 0, plannedCost: 0 });
+    expect(model.periodTotalsById.get("cycle-2")).toMatchObject({ plannedHours: 0, plannedLaborCost: 0, plannedCost: 70 });
+  });
+
   it("builds project totals with labor and planned services by period", () => {
     const model = buildTimelineBudgetModel({
       snapshot: createSnapshot(),
+      projectDeadline: new Date(2025, 3, 29),
       periods: [reportingPeriods[1], reportingPeriods[2]],
     });
 
@@ -211,6 +265,7 @@ describe("gantt/timelineBudget", () => {
   it("aggregates group and epic labor without spreading services", () => {
     const model = buildTimelineBudgetModel({
       snapshot: createSnapshot(),
+      projectDeadline: new Date(2025, 3, 29),
       periods: [reportingPeriods[1]],
     });
 
@@ -226,6 +281,7 @@ describe("gantt/timelineBudget", () => {
         assignments: [],
         serviceExpenses: [],
       }),
+      projectDeadline: new Date(2025, 3, 29),
       periods: [
         reportingPeriods[0],
         {

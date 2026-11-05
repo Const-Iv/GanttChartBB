@@ -36,6 +36,8 @@ const normalizeProjectPlanningPolicy = (value, missingSource = "legacy_default")
     ? record.sourceScenarioId.trim() || null
     : null;
   return {
+    ...(typeof record?.budgetReservePercent === "number" && Number.isFinite(record.budgetReservePercent)
+      && record.budgetReservePercent > 0 ? { budgetReservePercent: record.budgetReservePercent } : {}),
     activeBlockLimitPerResource: normalizeActiveBlockLimit(record?.activeBlockLimitPerResource),
     deadlineBufferMode,
     deadlineBufferValue: normalizeDeadlineBufferValue(

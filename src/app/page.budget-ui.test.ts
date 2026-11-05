@@ -20,6 +20,17 @@ const savedStatesDialogControllerSource = () =>
   );
 
 describe("Budget tab UI contracts", () => {
+  it("bounds project administrative totals by the business deadline, not timeline padding", () => {
+    const source = pageSource();
+    const start = source.indexOf("const budgetSummary = useMemo");
+    const end = source.indexOf("const budgetSummaryHoursDelta", start);
+    const summary = source.slice(start, end);
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(summary).toContain("endDate: projectDeadline,");
+    expect(summary).not.toContain("totalProjectDays");
+  });
+
   it("checks the current project revision before opening the Time Doctor file picker", () => {
     const source = pageSource();
     const preflightStart = source.indexOf("const openTimeDoctorFileImport = useCallback");

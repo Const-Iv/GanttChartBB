@@ -12,10 +12,13 @@ process.env.DB_PATH = dbPath;
 
 const {
   applyProjectChanges,
+  exportProjectWorkspace,
+  restoreProjectWorkspace,
   getProjectStateMetadata,
   initDb,
   loadProjectState,
   saveProjectState,
+  setProjectArchived,
 } = require("../../src/db");
 
 const projectId = "qa-project-planning-policy";
@@ -59,6 +62,28 @@ after(() => {
 });
 
 describe("project planning policy persistence", () => {
+  it("persists a budget reserve, isolates projects and round-trips workspace export", () => {
+    const reserveId = `${projectId}-reserve`;
+    const importedId = `${projectId}-reserve-import`;
+    saveProjectState({ ...baseState, planningPolicy: { ...baseState.planningPolicy, budgetReservePercent: 12.5 } }, reserveId);
+    const exported = exportProjectWorkspace(reserveId);
+    restoreProjectWorkspace(exported, importedId);
+    assert.equal(loadProjectState(importedId).planningPolicy.budgetReservePercent, 12.5);
+    applyProjectChanges({ project: { name: baseState.projectName, startDate: baseState.projectStartDate,
+      planningPolicy: { ...baseState.planningPolicy, budgetReservePercent: 15 } }, changes: {} }, reserveId);
+    assert.equal(loadProjectState(reserveId).planningPolicy.budgetReservePercent, 15);
+    assert.equal(loadProjectState(importedId).planningPolicy.budgetReservePercent, 12.5);
+    assert.deepEqual({ ...loadProjectState(reserveId), planningPolicy: undefined },
+      { ...loadProjectState(importedId), planningPolicy: undefined });
+    applyProjectChanges({ project: { name: baseState.projectName, startDate: baseState.projectStartDate,
+      planningPolicy: { ...baseState.planningPolicy, budgetReservePercent: 0 } }, changes: {} }, reserveId);
+    assert.equal(loadProjectState(reserveId).planningPolicy.budgetReservePercent ?? 0, 0);
+    setProjectArchived(reserveId, true);
+    assert.throws(() => applyProjectChanges({ project: { name: baseState.projectName,
+      startDate: baseState.projectStartDate, planningPolicy: { ...baseState.planningPolicy, budgetReservePercent: 25 } },
+      changes: {} }, reserveId), /archived/);
+    assert.equal(loadProjectState(reserveId).planningPolicy.budgetReservePercent ?? 0, 0);
+  });
   it("keeps scenario WIP provenance through a full project save and load", () => {
     saveProjectState(baseState, projectId);
 

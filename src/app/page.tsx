@@ -45,6 +45,7 @@ import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
+import BudgetReserve from "@/app/_components/BudgetReserve";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
 import type {
   PlanningOptimizationCard,
@@ -483,6 +484,10 @@ import {
   toggleTableMultiFilterValue,
 } from "@/lib/tableFilters";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import {
+  createAdministrativeLoadHoursResolver,
+  resolveResourceLoadHours,
+} from "@/lib/resources/resourceLoadHours";
 import {
   ADMINISTRATIVE_WORKLOAD_CATEGORY_LABELS,
   buildAdministrativeFactId,
@@ -7346,6 +7351,7 @@ function ProjectApp() {
     const scenarioProjectPlanningPolicy = createProjectPlanningPolicyFromScenario({
       scenarioId: scenario.id,
       planningConstraint: scenario.planningConstraint ?? null,
+      previousPolicy: planningPolicy,
     });
 
     const scenarioSnapshot: ProjectSnapshot = {
@@ -13959,8 +13965,9 @@ function ProjectApp() {
     return buildTimelineBudgetModel({
       snapshot: createSnapshot(),
       periods: timelineScalePeriodsForPositions,
+      projectDeadline: projectRollup.deadlineDate ?? projectStartDate,
     });
-  }, [createSnapshot, timelineBudgetEnabled, timelineScalePeriodsForPositions]);
+  }, [createSnapshot, projectRollup.deadlineDate, projectStartDate, timelineBudgetEnabled, timelineScalePeriodsForPositions]);
 
   const [visibleDayRange, setVisibleDayRange] = useState(() => {
     const initialEnd = Math.min(totalProjectDays - 1, 30);
@@ -16003,6 +16010,34 @@ function ProjectApp() {
     (resourceId: string, date: Date) => getResourceLoadForDate(resourceId, date).percent,
     [getResourceLoadForDate]
   );
+
+  const getAdministrativeLoadHours = useMemo(
+    () => createAdministrativeLoadHoursResolver({
+      resources,
+      resourceLoads,
+      resourceCalendars,
+      administrativeWorkloadNorms,
+      administrativeWorkloadFacts,
+      projectStartDate,
+      projectDeadline,
+    }),
+    [resources, resourceLoads, resourceCalendars, administrativeWorkloadNorms,
+      administrativeWorkloadFacts, projectStartDate, projectDeadline]
+  );
+
+  // Free-time checks use net productive capacity; the heatmap needs gross occupied hours.
+  const getResourceTotalLoadForDate = useCallback((resourceId: string, date: Date) => {
+    const dateKey = formatDateKey(date);
+    const actualLoad = resourceActualDailyMap.get(resourceId) || {};
+    return resolveResourceLoadHours({
+      plannedTaskHours: resourceLoadMap.get(resourceId)?.[dateKey],
+      actualTaskHours: Object.prototype.hasOwnProperty.call(actualLoad, dateKey)
+        ? actualLoad[dateKey]
+        : undefined,
+      administrativeHours: getAdministrativeLoadHours(resourceId, date),
+      dailyCapacity: getResourceMaxUnitsForDate(resourceId, date) / 5,
+    });
+  }, [getAdministrativeLoadHours, getResourceMaxUnitsForDate, resourceActualDailyMap, resourceLoadMap]);
 
   const getTaskAssignmentRequiredHoursOnDate = useCallback((
     task: Task,
@@ -18095,7 +18130,7 @@ function ProjectApp() {
     const { startIndex, endIndex } = getTimelineColumnRange(column);
     if (startIndex === endIndex) {
       const date = getDateFromDayIndex(startIndex);
-      const load = getResourceLoadForDate(resourceId, date);
+      const load = getResourceTotalLoadForDate(resourceId, date);
       return {
         available: isResourceAvailableOnDate(resourceId, date),
         totalHours: load.totalHours,
@@ -18108,7 +18143,7 @@ function ProjectApp() {
     let available = false;
     for (let dayIndex = startIndex; dayIndex <= endIndex; dayIndex += 1) {
       const date = getDateFromDayIndex(dayIndex);
-      const load = getResourceLoadForDate(resourceId, date);
+      const load = getResourceTotalLoadForDate(resourceId, date);
       const dayAvailable = isResourceAvailableOnDate(resourceId, date);
       available = available || dayAvailable;
       totalHours += load.totalHours;
@@ -18119,7 +18154,11 @@ function ProjectApp() {
     return {
       available,
       totalHours,
-      percent: totalCapacity > 0 ? (totalHours / totalCapacity) * 100 : 0,
+      percent: resolveResourceLoadHours({
+        plannedTaskHours: totalHours,
+        administrativeHours: 0,
+        dailyCapacity: totalCapacity,
+      }).percent,
     };
   };
 
@@ -18376,11 +18415,10 @@ function ProjectApp() {
     }
     totalActual += serviceActualToDate;
 
-    const projectEndDate = addCalendarDays(projectStartDate, Math.max(0, totalProjectDays - 1));
     const administrativeProject = buildAdministrativeWorkloadAnalytics({
       snapshot: currentSnapshotForAnalytics,
       startDate: projectStartDate,
-      endDate: projectEndDate,
+      endDate: projectDeadline,
     });
     const administrativeToDate = buildAdministrativeWorkloadAnalytics({
       snapshot: currentSnapshotForAnalytics,
@@ -18472,12 +18510,12 @@ function ProjectApp() {
     groups,
     getResourceRateForDate,
     isBudgetTabActive,
+    projectDeadline,
     projectStartDate,
     resources,
     serviceExpenses,
     taskResourceLoadMap,
     tasksData,
-    totalProjectDays,
   ]);
 
   const budgetSummaryHoursDelta = budgetSummary.totalActualHours - budgetSummary.totalPlanHours;
@@ -28017,6 +28055,20 @@ function ProjectApp() {
                     <div className="text-[10px] text-brand-black/60">План всего проекта</div>
                     <div className="bb-kpi-value text-right">{formatMoney(budgetSummary.totalProjectPlan)}</div>
                   </div>
+                  <BudgetReserve
+                    key={`${projectId}:${normalizedPlanningPolicy.budgetReservePercent ?? 0}`}
+                    savedPercent={normalizedPlanningPolicy.budgetReservePercent ?? 0}
+                    base={budgetSummary.totalProjectPlan}
+                    complete={budgetHasExactPlannedLoad && !calculationBlocksScheduleActions}
+                    readOnly={isProjectArchived || workspaceBackgroundLoadStatus !== "ready"}
+                    saveStatus={workspaceSaveStatus}
+                    onSave={percent => {
+                      if (isProjectArchived || !budgetHasExactPlannedLoad || calculationBlocksScheduleActions
+                        || !autosaveEnabledRef.current) return;
+                      setWorkspaceSaveStatus("dirty");
+                      setPlanningPolicy(previous => ({ ...previous, budgetReservePercent: percent }));
+                    }}
+                  />
                   <div className="flex items-baseline justify-between gap-3 py-2">
                     <div className="text-[10px] text-brand-black/60">План на дату</div>
                     <div className="bb-kpi-value text-right">
