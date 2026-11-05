@@ -1,5 +1,17 @@
 # QA implementation log
 
+## 2026-11-05 · Finish остановлен до публикации: новый блок резерва в main
+
+- Situation: текущая задача `20261104-201643-8d88`, исходный task HEAD `8bb8465ec24f9656fbaa1582e6c9e057c827ee80`. Штатный `task:finish:core` повторил полный task QA: 2678 PASS / 10 SKIP, lint/typecheck/build PASS; создал и отправил task commit `acb6cd592cd12ef7edaf8dc007591461976b36e2`.
+- Task: сохранить строгий просмотр всех данных одного проекта, включая замки на любых изменениях; не публиковать известную несовместимость.
+- Объединение без конфликтов: merge `b1bb513c88eb03690b973dad367e21353591bf94`, local main operational candidate `dace4630d320deaecc86a510ea5bfb5958791b26`.
+- При read-only сверке кандидата обнаружен новый, отсутствовавший в task baseline блок `BudgetReserve` (`src/app/page.tsx` около строки 28063). Его `readOnly` учитывает только archive/background-load, без `projectReadOnly`; поле и действие сохранения не обёрнуты `LockedControl`. Сам `onSave` содержит `autosaveEnabledRef` guard, сервер также запрещает запись. Проблема подтверждена кодом; браузерная проверка именно объединённого блока ещё не выполнялась. Успешная запись или изменение пользовательских сущностей не утверждаются.
+- Action: остановлена только подтверждённая собственная process group 31809 текущего finish (QA на main был в build), после проверки PID/cwd и состава группы. Существующие task/review preview runtime не останавливались. Ручных правок canonical main, task-state JSON, reset/rebase/stash/force-push не было.
+- Result: exit 143 — намеренная отмена, НЕ успешный finish. Повторное `ls-remote` подтвердило task branch `acb6cd592cd12ef7edaf8dc007591461976b36e2`, origin/main по-прежнему `587a01a325ffd3e66f3d4438a85d299ef12cf457`. State: localMainMergeStatus=done, mainPublishStatus=null, mainPublishCommitSha=null, mainQaCheckpoint=null, mainPublishQaStatus=fail; локальный и task working tree чистые. Наличие локального merge не является подтверждением публикации.
+- Блокер: согласованная блокировка всех действий записи не охватывает добавленный параллельным main блок. Без исправления нельзя принимать объединённый результат. После task commit нет разрешённого автоматического пути менять source вне документированного recovery; не создавать искусственный QA FAIL и не править state ради обхода.
+- Следующий безопасный этап: исправление интеграции с сохранением роли владельца, проверка строгого просмотра на desktop/390 и новые deterministic gates через поддерживаемый repository recovery. Только затем штатный publish resume `npm run task:finish:core -- --publish-main retry`; не запускать его до устранения несовместимости. Production deploy/активация и cleanup не выполнялись.
+- Native evidence: `/tmp/natalia-reader-finish-20261105.log`; поздняя запись хранится в operational artifact bundle и должна быть учтена следующим single-writer publish stage. Cleanup pending, workspace и local-only данные сохранены.
+
 ## 2026-11-05 · Полный наблюдатель одного проекта: итоговая локальная приёмка
 
 - Источник согласования: точный prompt владельца `/gant/design-review/project-reader-records/`; план `plans/2026-11-04-2016-natalia-project-reader.md`. Оба решения выполнены: шесть разделов строго для чтения, отдельное чтение существующих сценариев и сохранений.
