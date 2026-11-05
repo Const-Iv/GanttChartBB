@@ -40147,4 +40147,40 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-05 13:44:32
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: true
+- autocommit_sha: 742f65a89697d199bf05173719bfde7428f0a2d9
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #6 — 2026-11-05 14:16:26
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-05 14:16:26
+- qa_status: PASS
+- commit_sha: d633232596fa69dcdbc2ca040383868e35609063
+- previous_commit_sha: acb6cd592cd12ef7edaf8dc007591461976b36e2
+- commit_message: Ver. 7.08 fix: lock budget reserve for project viewers | билд прошел
+- changed_files: src/app/_components/BudgetReserve.test.tsx, src/app/_components/BudgetReserve.tsx, src/app/page.tsx
+- push_status: ok
+- resume_reason: linear task head after failed local-main QA
+
+### MERGE_MAIN — 2026-11-05 14:16:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261104-201643-8d88-dostupy
+- merge_commit_sha: 6dbb6d8c0659b573277ef831e01ebb3f34eeea6e
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261104-201643-8d88 -->
