@@ -700,6 +700,7 @@ export const buildPeriodPlanFactSummaryIndex = (params: {
 export const buildPeriodPlanReport = (params: {
   baseline: ProjectSnapshot;
   range: PeriodReportRange;
+  administrativeProjectRange?: Pick<PeriodReportRange, "startDate" | "endDate">;
 }): PeriodPlanReport => {
   const range = normalizeRange(params.range);
   const baselinePoints = collectPlannedAssignmentPoints(params.baseline);
@@ -740,10 +741,15 @@ export const buildPeriodPlanReport = (params: {
     resourceTaskRows.set(rowKey, row);
   });
 
+  const administrativeProjectRange = params.administrativeProjectRange;
   const administrative = buildAdministrativeWorkloadAnalytics({
     snapshot: params.baseline,
-    startDate: range.startDate,
-    endDate: range.endDate,
+    startDate: administrativeProjectRange
+      ? new Date(Math.max(range.startDate.getTime(), normalizePeriodDate(administrativeProjectRange.startDate).getTime()))
+      : range.startDate,
+    endDate: administrativeProjectRange
+      ? new Date(Math.min(range.endDate.getTime(), normalizePeriodDate(administrativeProjectRange.endDate).getTime()))
+      : range.endDate,
   });
   const plannedHours = getRangeSeries(baselineHoursSeries, range.startDate, range.endDate) + administrative.plannedHours;
   const plannedLaborCost = roundMoney(

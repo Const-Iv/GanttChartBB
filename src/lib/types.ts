@@ -840,6 +840,7 @@ export type ProjectPlanningPolicySource =
   | "period_replan";
 
 export interface ProjectPlanningPolicy {
+  budgetReservePercent?: number;
   activeBlockLimitPerResource: number;
   source: ProjectPlanningPolicySource;
   sourceScenarioId: string | null;

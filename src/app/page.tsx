@@ -41,6 +41,7 @@ import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
 import EpicAssigneeReplacementDialog from "@/app/_components/EpicAssigneeReplacementDialog";
 import BudgetImportHistoryPanel from "@/app/_components/BudgetImportHistoryPanel";
+import BudgetReserve from "@/app/_components/BudgetReserve";
 import ImportRollbackDialog from "@/app/_components/ImportRollbackDialog";
 import type {
   PlanningOptimizationCard,
@@ -7296,6 +7297,7 @@ function ProjectApp() {
     const scenarioProjectPlanningPolicy = createProjectPlanningPolicyFromScenario({
       scenarioId: scenario.id,
       planningConstraint: scenario.planningConstraint ?? null,
+      previousPolicy: planningPolicy,
     });
 
     const scenarioSnapshot: ProjectSnapshot = {
@@ -13937,8 +13939,9 @@ function ProjectApp() {
     return buildTimelineBudgetModel({
       snapshot: createSnapshot(),
       periods: timelineScalePeriodsForPositions,
+      projectDeadline: projectRollup.deadlineDate ?? projectStartDate,
     });
-  }, [createSnapshot, timelineBudgetEnabled, timelineScalePeriodsForPositions]);
+  }, [createSnapshot, projectRollup.deadlineDate, projectStartDate, timelineBudgetEnabled, timelineScalePeriodsForPositions]);
 
   const [visibleDayRange, setVisibleDayRange] = useState(() => {
     const initialEnd = Math.min(totalProjectDays - 1, 30);
@@ -28014,6 +28017,20 @@ function ProjectApp() {
                     <div className="text-[10px] text-brand-black/60">План всего проекта</div>
                     <div className="bb-kpi-value text-right">{formatMoney(budgetSummary.totalProjectPlan)}</div>
                   </div>
+                  <BudgetReserve
+                    key={`${projectId}:${normalizedPlanningPolicy.budgetReservePercent ?? 0}`}
+                    savedPercent={normalizedPlanningPolicy.budgetReservePercent ?? 0}
+                    base={budgetSummary.totalProjectPlan}
+                    complete={budgetHasExactPlannedLoad && !calculationBlocksScheduleActions}
+                    readOnly={isProjectArchived || workspaceBackgroundLoadStatus !== "ready"}
+                    saveStatus={workspaceSaveStatus}
+                    onSave={percent => {
+                      if (isProjectArchived || !budgetHasExactPlannedLoad || calculationBlocksScheduleActions
+                        || !autosaveEnabledRef.current) return;
+                      setWorkspaceSaveStatus("dirty");
+                      setPlanningPolicy(previous => ({ ...previous, budgetReservePercent: percent }));
+                    }}
+                  />
                   <div className="flex items-baseline justify-between gap-3 py-2">
                     <div className="text-[10px] text-brand-black/60">План на дату</div>
                     <div className="bb-kpi-value text-right">

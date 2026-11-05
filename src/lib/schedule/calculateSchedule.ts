@@ -463,5 +463,46 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
     }
   });
 
+  // Summary metrics describe the descendant work, not a movable parent window.
+  // Resolve bottom-up by ID so nested parents never contribute their own CPM
+  // values, regardless of row order. Keep the existing date rollup unchanged.
+  const childrenByParentId = new Map<string, Task[]>();
+  result.forEach(task => {
+    if (!task.parentId) return;
+    const children = childrenByParentId.get(task.parentId) ?? [];
+    children.push(task);
+    childrenByParentId.set(task.parentId, children);
+  });
+  type CriticalSummary = { float: number; isCritical: boolean };
+  const summaries = new Map<string, CriticalSummary | null>();
+  const visiting = new Set<string>();
+  const summarize = (task: Task): CriticalSummary | null => {
+    if (summaries.has(task.id)) return summaries.get(task.id)!;
+    if (visiting.has(task.id)) return null;
+    if (!task.isParent) {
+      return { float: task.float ?? Number.POSITIVE_INFINITY, isCritical: task.isCritical === true };
+    }
+    visiting.add(task.id);
+    let hasLeaf = false;
+    let float = Number.POSITIVE_INFINITY;
+    let isCritical = false;
+    for (const child of childrenByParentId.get(task.id) ?? []) {
+      const childSummary = summarize(child);
+      if (!childSummary) continue;
+      hasLeaf = true;
+      float = Math.min(float, childSummary.float);
+      isCritical ||= childSummary.isCritical;
+    }
+    visiting.delete(task.id);
+    const summary = hasLeaf ? { float, isCritical } : null;
+    summaries.set(task.id, summary);
+    if (summary) {
+      task.float = Number.isFinite(summary.float) ? summary.float : undefined;
+      task.isCritical = summary.isCritical;
+    }
+    return summary;
+  };
+  result.filter(task => task.isParent).forEach(summarize);
+
   return result;
 }

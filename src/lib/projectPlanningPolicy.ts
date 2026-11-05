@@ -47,6 +47,8 @@ export const normalizeProjectPlanningPolicy = (
     : null;
 
   return {
+    ...(typeof record?.budgetReservePercent === "number" && Number.isFinite(record.budgetReservePercent)
+      && record.budgetReservePercent > 0 ? { budgetReservePercent: record.budgetReservePercent } : {}),
     activeBlockLimitPerResource: normalizeScenarioActiveBlockLimit(
       record?.activeBlockLimitPerResource
     ),
@@ -65,20 +67,25 @@ export const createDefaultProjectPlanningPolicy = (): ProjectPlanningPolicy =>
 export const createProjectPlanningPolicyFromScenario = ({
   scenarioId,
   planningConstraint,
+  previousPolicy,
 }: {
   scenarioId: string;
   planningConstraint: Pick<ScenarioPlanningConstraint, "activeBlockLimitPerResource"> | null;
+  previousPolicy?: ProjectPlanningPolicy;
 }): ProjectPlanningPolicy =>
   normalizeProjectPlanningPolicy({
+    budgetReservePercent: previousPolicy?.budgetReservePercent,
     activeBlockLimitPerResource: planningConstraint?.activeBlockLimitPerResource,
     source: "scenario",
     sourceScenarioId: scenarioId,
   });
 
 export const createProjectPlanningPolicyFromPeriodReplan = (
-  activeBlockLimitPerResource: number | null | undefined
+  activeBlockLimitPerResource: number | null | undefined,
+  previousPolicy?: ProjectPlanningPolicy
 ): ProjectPlanningPolicy =>
   normalizeProjectPlanningPolicy({
+    budgetReservePercent: previousPolicy?.budgetReservePercent,
     activeBlockLimitPerResource,
     source: "period_replan",
     sourceScenarioId: null,

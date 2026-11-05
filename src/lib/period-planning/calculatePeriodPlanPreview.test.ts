@@ -113,6 +113,24 @@ const fittingBudgetRequest: PeriodPlanningRequest = {
 };
 
 describe("period planning preview and apply adapter", () => {
+  it("preserves the budget reserve without changing planned expenses or optimizer limits", () => {
+    const original = snapshot();
+    const policy = { activeBlockLimitPerResource: 5, source: "project_default" as const,
+      sourceScenarioId: null, deadlineBufferMode: "none" as const, deadlineBufferValue: 0 };
+    const without = calculatePeriodPlanPreview({ snapshot: { ...original, planningPolicy: policy }, request: fittingBudgetRequest });
+    const withReserve = calculatePeriodPlanPreview({ snapshot: { ...original,
+      planningPolicy: { ...policy, budgetReservePercent: 15 } }, request: fittingBudgetRequest });
+    expect(withReserve.applyAllowed).toBe(true);
+    const after = withReserve.application!.afterProjectState;
+    expect(after.planningPolicy?.budgetReservePercent).toBe(15);
+    const cost = getProjectPlannedCost({ snapshot: after, deadline: withReserve.newDeadline });
+    expect(cost).toBeGreaterThan(0);
+    expect(cost).toBe(getProjectPlannedCost({ snapshot: without.application!.afterProjectState, deadline: without.newDeadline }));
+    expect(after.tasksData).toEqual(without.application!.afterProjectState.tasksData);
+    expect(after.assignments).toEqual(without.application!.afterProjectState.assignments);
+    expect(after.resourcePayments).toEqual(original.resourcePayments);
+    expect(after.serviceExpenses).toEqual(original.serviceExpenses);
+  });
   it("shows the task, date and external reason when a partial placement cannot be applied", () => {
     const base = snapshot();
     base.tasksData[0] = task({ constraintType: "MSO", constraintDate: new Date("2026-05-01T12:00:00.000Z"),

@@ -40,6 +40,7 @@ let baseUrl = "";
 const projectId = "qa-period-replans";
 
 const basePlanningPolicy = {
+  budgetReservePercent: 12.5,
   activeBlockLimitPerResource: 3,
   deadlineBufferMode: "none",
   deadlineBufferValue: 0,
@@ -48,6 +49,7 @@ const basePlanningPolicy = {
 };
 
 const replannedPlanningPolicy = {
+  budgetReservePercent: 12.5,
   activeBlockLimitPerResource: 6,
   deadlineBufferMode: "none",
   deadlineBufferValue: 0,

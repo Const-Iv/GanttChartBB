@@ -47,6 +47,62 @@ const runWithDependency = (type: DependencyType, lag = 0) => {
 };
 
 describe("calculateSchedule dependency semantics", () => {
+  it("uses only terminal work for nested noncritical summaries, ignoring empty parents", () => {
+    const result = calculateSchedule([
+      createTask("root", { isParent: true }),
+      createTask("middle", { isParent: true, parentId: "root" }),
+      createTask("empty", { isParent: true, parentId: "root", constraintDate: new Date(2026, 0, 8) }),
+      createTask("early", { parentId: "root", constraintDate: new Date(2026, 0, 5) }),
+      createTask("later", { parentId: "middle", constraintDate: new Date(2026, 0, 6) }),
+      createTask("finish", { constraintDate: new Date(2026, 0, 8) }),
+    ], new Date(2026, 0, 5));
+    for (const id of ["root", "middle"]) {
+      expect(result.find(task => task.id === id)).toMatchObject({ float: 2, isCritical: false });
+    }
+    expect(result.find(task => task.id === "empty")).toMatchObject({ float: 0, isCritical: true });
+  });
+
+  it.each([
+    { name: "one critical leaf", days: [8], float: 0, critical: true },
+    { name: "mixed leaves", days: [5, 8], float: 0, critical: true },
+    { name: "noncritical leaves", days: [5, 6], float: 2, critical: false },
+  ])("summarizes $name without changing leaf calculations", ({ days, float, critical }) => {
+    const parent = createTask("parent", { isParent: true });
+    const leaves = days.map((day, index) => createTask(`child-${index}`, {
+      parentId: parent.id,
+      constraintDate: new Date(2026, 0, day),
+    }));
+    const finish = createTask("finish", { constraintDate: new Date(2026, 0, 8) });
+    const input = [parent, ...leaves, finish];
+    const before = structuredClone(input);
+    const result = calculateSchedule(input, new Date(2026, 0, 5));
+
+    expect(result.find(task => task.id === parent.id)).toMatchObject({ float, isCritical: critical });
+    expect(result.filter(task => !task.isParent)).toEqual(
+      calculateSchedule([...leaves, finish], new Date(2026, 0, 5))
+    );
+    expect(input).toEqual(before);
+  });
+
+  it.each([["root", "middle", "early", "critical", "finish"], ["critical", "early", "middle", "finish", "root"], ["middle", "finish", "root", "critical", "early"]])(
+    "summarizes nested leaves independently of input order %j",
+    (...order) => {
+      const tasks = [
+        createTask("root", { isParent: true }),
+        createTask("middle", { isParent: true, parentId: "root" }),
+        createTask("early", { parentId: "root", constraintDate: new Date(2026, 0, 5) }),
+        createTask("critical", { parentId: "middle", constraintDate: new Date(2026, 0, 8) }),
+        createTask("finish", { constraintDate: new Date(2026, 0, 8) }),
+      ];
+      const byId = new Map(tasks.map(task => [task.id, task]));
+      const result = calculateSchedule(order.map(id => byId.get(id)!), new Date(2026, 0, 5));
+      for (const id of ["root", "middle", "critical"]) {
+        expect(result.find(task => task.id === id)).toMatchObject({ float: 0, isCritical: true });
+      }
+      expect(result.find(task => task.id === "early")).toMatchObject({ float: 3, isCritical: false });
+    }
+  );
+
   it("allows FS lag=0 start on the same completion day", () => {
     const { successor } = runWithDependency("FS", 0);
     expect(toDateKey(successor.startDate)).toBe("2026-01-05");
