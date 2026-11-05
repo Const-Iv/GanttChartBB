@@ -2,6 +2,31 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-04 20:08:56 — TRIZ_APPLIED
+- Task ID: 20261103-094724-754f
+- Branch: codex/20261103-094724-754f-2-stupen
+- Title: Сводная критичность уроков
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Критичность свёрнутых уроков: сведение float/isCritical по конечным потомкам после CPM, отдельно от дат; 35 targeted tests PASS, native calculation preservation and C7 browser PASS.
+- Details: Разделение работы и сводного контейнера; использование готовых метрик листьев; даты и процент не меняются. Fallback/долг отсутствуют.
+
+## 2026-11-04 — TRIZ_APPLIED: полная загрузка карты
+- Task ID: 20261103-094724-754f
+- Противоречие: карта должна показывать все занятые часы, а включение админки в общий task-only map задвоит бюджет и вычитание свободного времени.
+- Принцип: разделение по назначению; отдельная сумма представления и общий resolver норм/фактов. Кеш по ресурсу/дате сохраняет скорость.
+- Результат: управленческие часы видны, budget/state/scenarios сохранены; 140 ячеек и 812 ресурс-дней сверены, full QA/browser/perf PASS.
+- Fallback/долг: без локального обхода и новых задач; прежний знаменатель процентов нестандартной недели вынесен в ignored deferred-work, пятидневка текущего проекта проверена.
+
+## 2026-11-04 10:47:29 — TRIZ_TRIGGER
+- Task ID: 20261103-094724-754f
+- Branch: codex/20261103-094724-754f-2-stupen
+- Title: 2 ступень
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ступень","resources","resourceloadhourstest","resourceloadhours"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"resources"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"resources"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"resources"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"resources"},{"source":"plans/2026-05-18-1206-planirovanie-perioda.md","token":"resources"}]}}
+
 ## 2026-11-04 11:57:53 — TRIZ_TRIGGER
 - Task ID: 20261104-101255-430d
 - Branch: codex/20261104-101255-430d-dostupy

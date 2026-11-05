@@ -39738,6 +39738,174 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261103-094724-754f-2-stupen-dev-all.log
 - prepared_sha: 3ab57891e1cdc30f000715c93e01d7c8383bad00
 
+### QA_ATTEMPT #5 — 2026-11-04 19:43:56
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #6 — 2026-11-04 19:47:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-11-04 19:47:27
+- status: PASS
+- head_sha: 92e4d5384169b9d5356bd1a5d11614a941276c0d
+- qa_last_pass_at: 2026-11-04 19:47:27
+
+### QA_ATTEMPT #7 — 2026-11-04 19:52:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-04 20:07:18
+- status: PASS
+- head_sha: 92e4d5384169b9d5356bd1a5d11614a941276c0d
+- qa_last_pass_at: 2026-11-04 20:07:18
+
+### TRIZ_APPLIED — 2026-11-04 20:08:56
+- status: applied
+- reasons: historical_recurrence
+- summary: Критичность свёрнутых уроков: сведение float/isCritical по конечным потомкам после CPM, отдельно от дат; 35 targeted tests PASS, native calculation preservation and C7 browser PASS.
+- plan: plans/2026-11-04-1943-parent-critical-summary.md
+
+### PREVIEW_READY — 2026-11-04 20:08:56
+- source: parent_critical_auth_recovery
+- status: RUNNING
+- frontend_url: http://127.0.0.1:3423/gant
+- backend_url: http://127.0.0.1:4423/api/health
+- reused: true
+- acceptance_frontend: http://127.0.0.1:3422/gant/p/budget-plan-bb6-stage2-v6-2-20261104/
+
+### QA_ATTEMPT #8 — 2026-11-04 20:21:15
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: lintInitial
+- failed_stages: lintInitial, lintRecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #9 — 2026-11-04 20:23:06
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #10 — 2026-11-04 20:28:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-04 20:43:13
+- status: PASS
+- head_sha: 92e4d5384169b9d5356bd1a5d11614a941276c0d
+- qa_last_pass_at: 2026-11-04 20:43:13
+
+### PREVIEW_READY — 2026-11-04 20:43:14
+- source: qa_cycle
+- status: RUNNING
+- pid: 8152
+- frontend_url: http://127.0.0.1:3423/gant
+- backend_url: http://127.0.0.1:4423/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261103-094724-754f-2-stupen-dev-all.log
+- prepared_sha: 92e4d5384169b9d5356bd1a5d11614a941276c0d
+
+### QA_ATTEMPT #11 — 2026-11-05 09:57:50
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: lintInitial
+- failed_stages: lintInitial, lintRecheck
+- failure_class: task_regression
+- failure_fingerprint: baf11800b79998b1
+- scope_relation: overlaps_changed_scope
+- baseline_entry_id: -
+
+### QA_ATTEMPT #12 — 2026-11-05 10:00:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_ATTEMPT #13 — 2026-11-05 10:03:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-05 10:03:58
+- qa_status: PASS
+- commit_sha: ce61f80def75bb15875fcf4b6f2f55582bcca68c
+- commit_message: Ver. 7.06 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/lib/projectPlanningPolicy.js, backend/tests/contracts/period-replans.test.mjs, backend/tests/contracts/project-planning-policy.test.mjs, plans/2026-11-04-1943-parent-critical-summary.md, plans/2026-11-04-1948-timeline-admin-deadline.md, plans/2026-11-04-2010-budget-reserve-percent.md, src/app/_components/BudgetReserve.test.tsx, src/app/_components/BudgetReserve.tsx, src/app/page.tsx, src/lib/budgetReserve.test.ts, src/lib/budgetReserve.ts, src/lib/gantt/timelineBudget.test.ts, src/lib/gantt/timelineBudget.ts, src/lib/period-planning/applyPeriodPlan.ts, src/lib/period-planning/calculatePeriodPlanPreview.test.ts, src/lib/projectPlanningPolicy.ts, src/lib/reports/periodReports.ts, src/lib/schedule/calculateSchedule.dependency.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/recalculateProject.test.ts, src/lib/schedule/resourceCriticalPath.test.ts, src/lib/types.ts, tests/e2e/budget-reserve.flow.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### TASK_CONFLICT_PREPARED — 2026-11-05 10:04:02
+- main_sha: 8bb8465ec24f9656fbaa1582e6c9e057c827ee80
+- task_sha: ce61f80def75bb15875fcf4b6f2f55582bcca68c
+- conflict_files: tests/e2e/pr-smoke.spec.ts
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### MERGE_MAIN — 2026-11-05 10:04:02
+- mode: auto-local
+- status: TASK_CONFLICT_PREPARED
+- source_branch: codex/20261103-094724-754f-2-stupen
+- merge_commit_sha: -
+- reason: Конфликты tests/e2e/pr-smoke.spec.ts подготовлены в task worktree; main остался чистым. Разрешите их и выполните npm run task:finish:core -- --resolve-conflicts resume.
+- resume_command: npm run task:finish:core -- --resolve-conflicts resume
+
+### QA_ATTEMPT #14 — 2026-11-05 10:07:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### TASK_CONFLICT_RESOLVED — 2026-11-05 10:07:50
+- original_task_sha: ce61f80def75bb15875fcf4b6f2f55582bcca68c
+- resolved_task_sha: 7d5561e9637ca9ad3707d47d8fcd00e6f0675ae5
+- merged_main_sha: 8bb8465ec24f9656fbaa1582e6c9e057c827ee80
+- qa_status: PASS
+
+### MERGE_MAIN — 2026-11-05 10:07:53
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261103-094724-754f-2-stupen
+- merge_commit_sha: 56eb761541b6c627a0e748d3934c9d0c8ab1ad38
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261103-094724-754f -->
 
 ## Task 20261104-101255-430d — доступы
@@ -39833,4 +40001,32 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-04 18:42:43
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8bb8465ec24f9656fbaa1582e6c9e057c827ee80
+- autocommit_applied: true
+- autocommit_sha: 8bb8465ec24f9656fbaa1582e6c9e057c827ee80
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261104-101255-430d -->
+
+## Task 20261104-201643-8d88 — Просмотр всех данных одного проекта для Натальи Расевич
+<!-- TASK:20261104-201643-8d88 -->
+- Task ID: `20261104-201643-8d88`
+- Title: Просмотр всех данных одного проекта для Натальи Расевич
+- Branch: `codex/20261104-201643-8d88-dostupy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261104-101255-430d/gantt-bb-dostupy`
+- Created At: 2026-11-04 20:16:43
+- Base Ref: `main`
+- Start SHA: `8bb8465ec24f9656fbaa1582e6c9e057c827ee80`
+
+### CYCLE_START — 2026-11-04 20:16:43
+- workspace_id: 20261104-101255-430d
+- previous_task_id: 20261104-101255-430d
+- cycle_number: 2
+- receipt_digest: c208dc07728a618c599c5b4a0a45f0093f9d3e055669c1d8b0c58aa5d0f51b77
+- base_sha: 8bb8465ec24f9656fbaa1582e6c9e057c827ee80
+
+<!-- /TASK:20261104-201643-8d88 -->

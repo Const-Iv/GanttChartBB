@@ -1,5 +1,35 @@
 # QA implementation log
 
+## 2026-11-04 — Сводная критичность свёрнутых уроков
+
+- Финал: smoke47 PASS/7 SKIP, saved-state browser perf1 PASS, project-open perf2 PASS; critical perf7+3 PASS. Параллельный QA вызвал exit1 собственного smoke-wrapper только на защите tsconfig от чужих include-путей; после двухфазного точечного удаления своих generated paths native restore-read-back=`unchanged`, tsconfig точно равен HEAD, isolated DB и build-каталоги удалены runner'ом. `final-readback.json` подтверждает неизменность бизнес-данных и всех workspace artifacts после обоих прогонов.
+- Preview восстановлен штатным helper под lifecycle lock с прежним private auth env: existing3423/4423 reused=true, пользовательский3422/4422 проверен отдельно. Native TRIZ_APPLIED/PREVIEW_READY записаны. Полный task:qa wrapper после preview error повторно не заявляется PASS; будущий publish требует свежий snapshot-checkpoint. Эта задача завершена локально, без публикации.
+- Разрешение: прямой запрос владельца исправить родительские float/isCritical проекта `budget-plan-bb6-stage2-v6-2-20261104` без изменения расписания и данных. Цикл `20261103-094724-754f` ещё не опубликован; работа в прежней codex-папке.
+- Воспроизведение C7 в браузере и native calculation: parent40/false, leaf0/true. Systemic fix: сведение метрик по конечным потомкам в `calculateSchedule`, после обычного/ресурсного прохода; даты и leaf CPM не меняются. Класс дефекта — устаревшие производные показатели контейнера. Инвариант — минимум float и OR критичности листьев, независимо от порядка строк.
+- Baseline27 PASS; 7 регрессионных FAIL до исправления; после исправления35 PASS, включая вложенность, перестановки, пустых родителей, сохранность листьев и leaf-only процент. Первая полная проверка выявила TS2339 в накопителе; после исправления typecheck PASS.
+- `npm run qa:agent` внутри `task:qa:agent`: lint/typecheck/2604tests/build PASS, 10 штатных skipped. Security PASS (0high/0critical), critical coverage PASS, schedule85.06%. Логи: `tmp/parent-critical-20261104/`. Подготовка дополнительного preview сначала остановилась из-за отсутствующего GANTTBB_LOCAL_AUTH_ENV_FILE; действующий пользовательский preview3422/API4422 работает и проверен.
+- Browser oracle PASS на `http://127.0.0.1:3422/gant/p/budget-plan-bb6-stage2-v6-2-20261104/?tab=gantt`: C7 collapsed/expanded0/true; C1 leaf floats2/3/0/3/7 -> parent0/true; CP toggle off/on сохраняет107/884(12%). Console/page errors=[] после входа. Отдельная headless-сессия; пользовательские диалоги не затронуты, delivery — отдельная вкладка Codex.
+- Сравнение всех полей расчёта: изменились только float/isCritical108 родителей и calculatedAt. Сохранённый workspace (включая личный view после восстановления масштаба) равен исходному; state SHA256 `4d422342812e7ae543a2c272be0d720051a03dbf0510292b18ef408ba2b574c5`. Бюджет15748.45/18110.72, дедлайн30.12.2026, листьев884, критических107 сохранены. Файлы: `preservation.json`, `calculation-before/after.json`, `browser-oracle.json` в указанной папке evidence.
+- Параллельно появилась отдельная задача `timeline-admin-deadline`: её page.tsx/timelineBudget/periodReports/tsconfig/план сохранены; они не входят в этот patch. Без публикации, импорта или удаления пользовательских данных. Откат — обратный patch четырёх изменённых schedule-файлов этой задачи. Baseline debt не добавлен; Standing Orders и Codex applicability PASS, governance не менялся.
+
+## 2026-11-04 — Карточка бюджета: деловая граница административных расходов
+
+Прямой запрос владельца: убрать графические запасные дни из полного административного бюджета, не меняя задачи и расписание. У `budgetSummary` источник endDate заменён с totalProjectDays на projectDeadline, зависимость useMemo обновлена. Layout, interaction и форматирование валюты сохранены.
+
+Проверка: baseline 42 PASS, новая регрессия RED, после исправления 45 PASS. Полный qa:agent PASS: lint, typecheck, 2596 passed /10 skipped, build. Первое выполнение остановилось на CommonJS-импортах прежних local-only расчётных артефактов; исправлены только их файловые lint-комментарии, расширения глобального ignore нет.
+
+Реальный браузер на http://127.0.0.1:3422/gant/p/budget-plan-bb6-stage2-v6-2-20261104/?tab=budget : $15,748.5 /1531:18, ошибок нет; независимая сумма до экранного округления $15,748.45. Фоновая QA-вкладка закрыта, открытое владельцем окно сохранения не изменено. Native read-back подтверждает идентичность всех 999 строк, назначений, дат, норм, сценария и истории; state SHA-256 4d422342812e7ae543a2c272be0d720051a03dbf0510292b18ef408ba2b574c5. Три read-only review без findings. Новых mandatory rules нет, .cursorrules не менялась. Доказательства: _bmad-output/implementation-artifacts/budget-admin-end и Docs/context/BB6_Ступень_2/карточка-бюджета-2026-11-04.
+
+## 2026-11-04 — Полная загрузка в карте BB6, задача 20261103-094724-754f
+
+- Прямое согласование владельца: показывать задачи вместе с администрированием без двойного бюджета; exact-task UI-review opt-out сохранён в локальном контексте.
+- Исправлен отдельный слой отображения: общий task-only allocation и предупреждения свободного времени сохранены. Нормы/факты администрирования индексируются по ресурсу/дате/категории; факт заменяет план категории, включая явный ноль. Часы не теряются при нулевой доступности. Погрешность около 100% не создаёт ложную перегрузку.
+- Targeted 5 файлов / 50 тестов PASS. Полный task:qa:agent PASS: lint, typecheck, 2593 tests PASS / 10 SKIP, build; browser 47 PASS / 7 SKIP, saved-state production 1 PASS, project-open production 2 PASS. qa:perf:critical: 7 frontend + 3 backend PASS.
+- Browser oracle: http://127.0.0.1:3422/gant/p/budget-plan-bb6-stage2-v6-1-20261103/?tab=gantt — 140 недельных ячеек совпали с независимым расчётом; дни/циклы согласованы; Константин 2:00/нед. и 16:48 всего, Никита 15:00/нед. и 126:00. Console errors/warnings=[]; все 812 ресурс-дней без перегрузок.
+- Сохранённые state и scenarios до/после совпадают. Native cost $15590.45, с резервом15% $17929.02; 838 задач и контрольных отметок сохранены. QA runner удалил собственные временные сущности/SQLite, generated tsconfig paths восстановлены; owner-preview 3423/4423 оставлен штатно.
+- Устранены baseline QA помехи: старый цвет легенды в e2e ожидании, наследование внешнего auth path тестовой фикстурой; runtime и доступ не ослаблялись. Локальные ignored CJS-расчёты допускают только штатный require; application lint не ослаблен.
+- Evidence: Docs/context/BB6_Ступень_2/карта-все-часы-review-2026-11-04; ignored BMAD spec-heatmap-total-hours.md. Codex applicability PASS: AGENTS/.memory-bank/CODEX_MEMORY применены, правил только в .cursorrules нет; новые правила/Eval не вводились. Внешняя публикация не выполнялась.
+
 ## Три браузерные проверки: исправлено и проверено
 
 - Владелец разрешил исправление трёх сбоев, публикацию и повторную очистку; согласованное поведение UI сохранено. Cycle 20261104-131805-634d, workspace 20261102-143303-18a7, исходный SHA 0be8c88038eff8ae6d2b370a9d08ffa3b3056c0b.

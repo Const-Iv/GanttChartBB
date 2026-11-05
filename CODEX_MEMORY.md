@@ -132,6 +132,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -140,6 +141,10 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-11-04: В `calculateSchedule` родительские `float/isCritical` сводятся после окончательного CPM по конечным потомкам, отдельно от дат. Порядок строк не должен влиять на сведение; родители исключаются из процента. Guards: calculateSchedule.dependency/resourceCriticalPath/recalculateProject tests; контекст — `plans/2026-11-04-1943-parent-critical-summary.md`.
+
+- 2026-11-04: При показе полной занятости сохранять task-only allocation для бюджета и net-capacity предупреждений; администрирование складывается отдельным helper карты с заменой плана фактом по категории/дате. Regression resourceLoadHours.test.ts покрывает явный ноль, календарь, горизонт, нулевую доступность и погрешность 100%.
 
 - 2026-11-04 — When unchanged release-bundle tests fail on macOS while cleaning a temporary directory symlink, reproduce from clean main and verify the Node runtime boundary. Node 24.12.0 reproduced both failures; process-scoped Node 24.22.2 passed 23/23 unchanged tests. Continue full QA/native finish using that runtime, without changing system Node, patching rollback solely from the symptom or bypassing the gate.
 
@@ -1302,6 +1307,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1310,6 +1316,16 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-11-04: C7 v6.2 исправлен локально: parent40/false -> 0/true; 108 родительских сводок обновляются без изменения листьев, дат или сохранённого проекта. 107/884=12%, 30.12.2026, бюджет15748.45/18110.72; evidence `tmp/parent-critical-20261104/`. Реализация и проверки — в плане сводной критичности; публикация не выполнялась.
+
+- 2026-11-04
+  - Task: Correct full-project administrative budget without modifying the BB6 plan.
+  - Decision: Budget totals use the canonical projectDeadline; totalProjectDays remains a visual timeline range with padding.
+  - Impact: Removed two extra administrative days from the local BB6 budget: $15,913.26 -> $15,748.45, with unchanged business-state SHA-256 and schedule.
+  - Follow-up: Keep financial and display horizons separate; guard the budget wiring and inclusive last working day. Existing one-decimal currency formatting remains unchanged.
+
+- 2026-11-04: Локальная карта BB6 v6/v6.1 исправлена: Константин 2 ч/нед., Никита 15 ч/нед.; данные/бюджет сохранены. Full task QA, browser и perf PASS; доказательства в Docs/context/BB6_Ступень_2/карта-все-часы-review-2026-11-04. Для поурочных связей USA ещё нужен обещанный список C-кодов; зависимости не менялись.
 
 - 2026-11-02 — Task 20261102-140949-fc3c дополнен системной записью ставок: общий employee/project-day helper, editor/history/CSV/scenario/API, effective patch для rollback/revision и strict snapshots; offline recovery backup/candidate/receipt 21 PASS, UI/API/day/reload PASS. Общий QA: lint/typecheck и 2552 tests PASS, 2 прежних release rollback failures; без commit/publish/deploy и изменения пользовательской БД. Бизнес-инвариант в product-charter.md, seam в architecture-map.md.
 
