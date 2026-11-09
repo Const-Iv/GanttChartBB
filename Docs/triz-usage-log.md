@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-09 14:41:07 — TRIZ_APPLIED
+- Task ID: 20261109-094903-0d65
+- Branch: codex/20261109-094903-0d65-filtr
+- Title: фильтр
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Заметность фильтра без изменения геометрии кнопки: общий helper применённых условий и один компонент в трёх видах. Разделение по условию: без ограничений — контур, только скрытые завершённые — точка, отбор групп или сотрудников — жёлтая плашка. Черновик не влияет на индикатор; специальный обход учитывает текущий вид. Подтверждено 44 целевыми тестами, 3 браузерными сценариями desktop/390px, qa:perf:critical и qa:agent; источник — plans/2026-11-09-0955-active-filter-indicator.md.
+- Details: {"applied_at":"2026-11-09 14:41:07"}
+
+## 2026-11-09 09:58:42 — TRIZ_TRIGGER
+- Task ID: 20261109-094903-0d65
+- Branch: codex/20261109-094903-0d65-filtr
+- Title: фильтр
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["фильтр","202611090955activefilterindicator","designreview","activefilter","activefilterreviewtest","activefilterreview"],"matches":[{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"фильтр"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"фильтр"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"фильтр"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"фильтр"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"фильтр"}]}}
+
+## 2026-11-09 09:56:35 — TRIZ_TRIGGER
+- Task ID: 20261109-094903-0d65
+- Branch: codex/20261109-094903-0d65-filtr
+- Title: фильтр
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["фильтр","202611090955activefilterindicator","designreview","activefilter","activefilterreviewtest","activefilterreview"],"matches":[{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"фильтр"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"фильтр"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"фильтр"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"фильтр"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"фильтр"}]}}
+
 ## 2026-11-05 — Полный наблюдатель одного проекта: TRIZ
 - Task ID: 20261104-201643-8d88
 - Situation: нужно читать все разделы, сохраняя строгий запрет изменений; общий page содержит редакторы, расчёт, загрузку и autosave. Smoke также выявил конфликт расширенной URL-навигации со старой инициализацией владельца.
