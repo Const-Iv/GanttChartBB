@@ -36,6 +36,7 @@ import dynamic from "next/dynamic";
 import React from "react";
 import { createPortal } from "react-dom";
 import ResponsiveInput from "@/app/_components/ResponsiveInput";
+import { TaskViewFilterButton } from "@/app/_components/TaskViewFilterButton";
 import { LockedControl, useProjectAccess } from "@/app/_components/ProjectAccess";
 import { LockKeyhole } from "lucide-react";
 import { accessSessionKey, canAccessProjectSection, getClientProjectGrant, isProjectReaderGrant, resolveRequestedProjectTab, viewerPreferencesKey, READ_ONLY_MESSAGE, SECTION_ACCESS_MESSAGE } from "@/lib/projectAccess";
@@ -542,6 +543,7 @@ import {
   type ActiveGanttDragPreview,
 } from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
+import { getTaskViewFilterIndicator } from "@/lib/gantt/taskViewFilterIndicator";
 import {
   collectDownstreamSuccessorIds,
   collectEpicLeafTaskIds,
@@ -10769,6 +10771,21 @@ function ProjectApp() {
     () => sortedResources.map(resource => resource.id),
     [sortedResources]
   );
+  const taskViewFiltersBypassed = planningDataTaskIds.size > 0
+    && (activeTab === "timeline" || ganttPresentationMode === "grouped");
+  const taskViewFilterIndicator = useMemo(() => getTaskViewFilterIndicator({
+    allGroupIds: allGanttGroupIds,
+    selectedGroupIds: ganttGroupFilterIds,
+    groupImplicitAll: ganttGroupFilterImplicitAll,
+    allResourceIds: allGanttResourceIds,
+    selectedResourceIds: ganttResourceFilterIds,
+    resourceImplicitAll: ganttResourceFilterImplicitAll,
+    includeUnassigned: ganttIncludeUnassigned,
+    showCompleted: taskViewShowCompleted,
+    bypassed: taskViewFiltersBypassed,
+  }), [allGanttGroupIds, allGanttResourceIds, ganttGroupFilterIds, ganttGroupFilterImplicitAll,
+    ganttResourceFilterIds, ganttResourceFilterImplicitAll, ganttIncludeUnassigned,
+    taskViewShowCompleted, taskViewFiltersBypassed]);
   const isGanttGroupDraftSelected = (groupId: string) =>
     ganttGroupFilterDraftImplicitAll || ganttGroupFilterDraftIds.includes(groupId);
   const isGanttResourceDraftSelected = (resourceId: string) =>
@@ -32432,13 +32449,11 @@ function ProjectApp() {
                       <Plus className="w-3.5 h-3.5" />
                       <span>Добавить группу</span>
                     </button></LockedControl>
-                    <button
+                    <TaskViewFilterButton
+                      indicator={taskViewFilterIndicator}
                       onClick={openTaskViewFilter}
                       className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName}`}
-                    >
-                      <Filter className="w-3.5 h-3.5" />
-                      <span>Фильтр</span>
-                    </button>
+                    />
                   </div>
                 ) : (
                   <>
@@ -32457,13 +32472,11 @@ function ProjectApp() {
                       </select>
                     </label>
                     <div className={segmentedShellClassName}>
-                      <button
+                      <TaskViewFilterButton
+                        indicator={taskViewFilterIndicator}
                         onClick={openTaskViewFilter}
                         className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName}`}
-                      >
-                        <Filter className="w-3.5 h-3.5" />
-                        <span>Фильтр</span>
-                      </button>
+                      />
                       <button
                         onClick={openTimelineCreateTaskModal}
                         disabled={groups.length === 0}
@@ -32718,13 +32731,11 @@ function ProjectApp() {
                   </button>
                 </div>
                 <div className={segmentedShellClassName}>
-                  <button
+                  <TaskViewFilterButton
+                    indicator={taskViewFilterIndicator}
                     onClick={openTaskViewFilter}
                     className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName}`}
-                  >
-                    <Filter className="w-3.5 h-3.5" />
-                    <span>Фильтр</span>
-                  </button>
+                  />
                 </div>
               </div>
 
