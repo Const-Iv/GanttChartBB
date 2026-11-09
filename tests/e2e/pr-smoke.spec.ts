@@ -9,6 +9,7 @@ import "./time-doctor-batch.flow";
 import "./team-rate-update.flow";
 import "./budget-reserve.flow";
 import "./team-add-resource.flow";
+import "./active-filter-indicator.flow";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
