@@ -1,0 +1,12 @@
+[Unit]
+Description=Bounded unused build cache cleanup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bb-storage-policy cache
+TimeoutStartSec=10min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=bb-storage-policy
+UMask=0077

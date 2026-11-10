@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily verified backup in owner timezone
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Europe/Kirov
+Persistent=true
+RandomizedDelaySec=5min
+Unit=bb-storage-backup.service
+
+[Install]
+WantedBy=timers.target

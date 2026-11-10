@@ -895,7 +895,7 @@ const buildRetentionPlan = ({ now = new Date(), currentReleaseId, previousReleas
 
   additionalSuccessful.sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   let keptRecentSuccessful = 0;
-  const availableSuccessfulSlots = Math.max(0, 3 - protectedSuccessfulIds.size);
+  const availableSuccessfulSlots = Math.max(0, 2 - protectedSuccessfulIds.size);
   for (const bundle of additionalSuccessful) {
     const hours = ageHours(now, bundle.createdAt);
     if (hours >= 0 && hours <= 168 && keptRecentSuccessful < availableSuccessfulSlots) {

@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "bb-storage-policy/v1",
+  "state_root": "/var/lib/bb-storage-policy",
+  "disk_path": "/srv",
+  "minimum_free_bytes": 10000000000,
+  "cache_max_bytes": 1000000000,
+  "keep_backups": 2,
+  "config_path": "/etc/bb-storage-policy/policy.json",
+  "node_path": "/opt/bb-storage-policy/runtime/node",
+  "release_retention_script": "/opt/bb-storage-policy/current/release_retention.mjs",
+  "profiles": [
+    {
+      "name": "gantt",
+      "kind": "sqlite",
+      "container": "gantt-bb-backend",
+      "compose_project": "backend",
+      "volume": "backend_gantt-bb-backend-data",
+      "mount_destination": "/data",
+      "database_path": "/var/lib/docker/volumes/backend_gantt-bb-backend-data/_data/gantt-bb.sqlite",
+      "backup_dir": "/var/lib/docker/volumes/backend_gantt-bb-backend-data/_data/backups",
+      "production_lock": "/srv/gant/rollback/locks/production.lock",
+      "lock_owner": "ubuntu",
+      "versions": { "kind": "gantt" }
+    },
+    {
+      "name": "businessmind",
+      "kind": "postgres",
+      "container": "businessmind-postgres-1",
+      "compose_project": "businessmind",
+      "volume": "businessmind_postgres-data",
+      "mount_destination": "/var/lib/postgresql",
+      "database": "business_mind",
+      "user": "postgres",
+      "backup_dir": "/srv/businessmind/backups",
+      "deploy_lock": "/srv/businessmind/deploy.lock",
+      "versions": {
+        "kind": "previous-current",
+        "root": "/srv/businessmind/releases",
+        "current": "/srv/businessmind/current",
+        "adopt": [
+          "/srv/businessmind/releases/20261105-c63f42bb-r157-previous-current",
+          "/srv/businessmind/releases/20261105-8fe7af19-r158-previous-current",
+          "/srv/businessmind/releases/20261105-56855685-r159-previous-current"
+        ],
+        "containers": ["businessmind-app-1", "businessmind-migrate-1", "businessmind-money-mart"],
+        "repositories": ["businessmind-core", "businessmind-migrate", "businessmind-money-mart"]
+      }
+    },
+    {
+      "name": "datalens",
+      "kind": "postgres",
+      "container": "datalens-postgres-1",
+      "compose_project": "datalens",
+      "volume": "datalens_metadata_data",
+      "mount_destination": "/var/lib/postgresql/data",
+      "database": "analytics_app",
+      "user": "analytics",
+      "backup_dir": "/srv/datalens-backups",
+      "deploy_lock": "/srv/datalens-backups/storage-deploy.lock",
+      "versions": {
+        "kind": "images",
+        "containers": ["datalens-api-1", "datalens-web-1"],
+        "repositories": ["datalens-api", "datalens-web"],
+        "adopt_previous_images": [
+          "sha256:132e386b419ddaeb4173c19078ac00928c8ad4a3a49e143185ad8ed6235fa594",
+          "sha256:8dea259def8f6bcf74cc38e574177240509e1a5efaa73f0a470176f302d68bd6"
+        ]
+      }
+    }
+  ]
+}

@@ -574,13 +574,13 @@ describe("release-bundle core", () => {
       "overflow",
       "prepared-old",
       "quarantine-old",
+      "recent-1",
       "recent-2",
     ]);
     expect(plan.protectedSet.map((entry) => entry.releaseId)).toEqual(
       expect.arrayContaining([
         "current",
         "previous",
-        "recent-1",
         "hold",
         "unverified",
         "rollback-failed",
@@ -588,7 +588,7 @@ describe("release-bundle core", () => {
       ]),
     );
     expect(plan.planSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(plan.deleteBytes).toBe(600);
+    expect(plan.deleteBytes).toBe(700);
     expect(createRetentionConfirmation(plan.planSha256)).toBe(`prune:${plan.planSha256}`);
 
     const sameEligibilityLater = buildRetentionPlan({

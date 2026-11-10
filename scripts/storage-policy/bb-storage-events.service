@@ -1,0 +1,17 @@
+[Unit]
+Description=Trigger cache maintenance after image builds and loads
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/bb-storage-policy watch
+Restart=always
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=bb-storage-policy
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
