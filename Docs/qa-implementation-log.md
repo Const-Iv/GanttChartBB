@@ -1,5 +1,37 @@
 # QA implementation log
 
+## 2026-11-11 — Low disk warning implementation
+
+- Approval: reviewed popup explicitly approved for implementation in current chat; product/UI evidence SHA256 72de4f6c6a71f9c070ff602d52ab26eccb5acb8f76e6dd5b7a96e2df725c4214.
+- Scope: ui/api/backend/core; no production/main/publication. New migration20261111_storage_warning_receipts remains manual for production.
+- `npm exec --yes --package=node@24.22.2 -- npm run task:qa:agent -- --preview-mode restart` with private task-preview profile: PASS. Internal qa:agent lint/typecheck/build PASS; 2778 tests PASS,10 standard skips. Main smoke53 PASS,7 standard skips; saved-state performance browser1 PASS; project-open performance browser2 PASS. QA checkpoint saved.
+- `npm exec --yes --package=node@24.22.2 -- npm run qa:contracts`: 344 PASS,1 standard skip,0 FAIL. Post-lint service targeted17/17 PASS.
+- `npm exec --yes --package=node@24.22.2 -- npm run qa:perf:critical`: frontend7/7 and backend3/3 PASS.
+- Real UI oracle desktop1440x1000/390x844 on http://127.0.0.1:3292/gant/design-review/storage-warning/: PASS. Strict threshold, floor formatting, full clipboard and fallback, close/Escape/focus/Tab, no overflow, reload/second-tab quota, existing-modal delay, POST-modal/hidden release, unknown outcome read-back, unavailable check, account switch. Two intentional failed-network cases, zero unexpected console/runtime errors. All fixture state cleaned.
+- Native preview restarted. Real http://127.0.0.1:4292 API health/status/claim/release tested for /api and /gant/api, actual statfs, no-store and contract: PASS. Local project table counts unchanged; private fixture permit cleaned.
+- Three independent review roles repeated after quota correction: no findings. Remaining lint warnings pre-existing or ignored browser-scratch expressions; no lint errors. Own scratch CJS lint error was corrected before successful final run.
+- Exact raw source snapshot matched native qaLastPassSnapshotDigest after patch removal of only generated preview tsconfig includes; git diff --check PASS.
+- AC1-AC5 covered by backend/unit/browser/live read-back. Metrics: shared per-account min12h/max2rolling24 enforced; periodic5min plus focus/visibility status checks; message completeness checked by unit/actual clipboard. Production telemetry/activation not verified or authorized.
+- Codex applicability: no rules changed, no mandatory rule only in .cursorrules. Operational evidence is native ignored artifact, no shared-doc edits in task.
+- Evidence: .agent-optimization/outputs/storage-warning-review/runtime-full-qa-final.log, runtime-contracts.log, runtime-perf.log, runtime-browser/oracle.log, runtime-readback.json.
+
+## 2026-11-10 · Финальная защита публикации резервных копий
+
+- Добавлены no-replace публикация через hardlink, синхронизация файла и каталогов до ротации, inode proof и recovery собственного промежуточного hardlink; unlink старой копии синхронизируется до сокращения ledger. Проверки unknown target, чужого inode и sync failure сохраняют данные. Python 38 PASS, targeted Node 133 PASS.
+- Активный пакет обновлён до `864be0d79a90e6601c498f077730be40a7e955a73d815522434aeee20e24d4f3`, source tree `4ef040a5dcd9af592d346bab00622303cc0aad44a4c33ac50cbaee1bee959891`. Реальный новый DataLens dump прошёл публикацию, проверку и ротацию; затем systemd check success/0, status сверил все шесть архивов. Свободно 30,054 ГБ, cache 0, schedule healthy. Rollback receipt `/opt/bb-storage-policy/installations/20261110T155649Z-864be0d79a90-ce264081/rollback.json`.
+- Две удобные npm aliases удалены: package.json совпадает с baseline, установка вызывается напрямую Node. Их первоначальное добавление вызвало лишний UI smoke в native wrapper; только собственный Playwright PID с проверенным ancestor/cwd остановлен SIGINT после 19 PASS. Runner удалил isolated DB/sidecars, восстановил tsconfig, собственные ports закрыты. Этот намеренно прерванный запуск не используется как итоговая QA.
+- Финальная проверка — task:qa:agent по ops-only diff, без UI/preview; результат и checkpoint сохраняет native runner. Обычный qa:agent ранее проходил полностью; финальный коммит разрешён только после текущего native PASS.
+
+## 2026-11-10 · Серверная ротация копий и контроль диска
+
+- Согласование: «хорошо, реализуй»; предупреждения только в журнале. Три профиля, две проверенные копии по каждому, daily 03:15 Киров, hourly check, cache <=1 ГБ, reserve >=10 ГБ. Код и правило: `plans/2026-11-10-1720-server-storage-policy.md`, `.memory-bank/server-storage-policy.md`, соответствующий Eval.
+- Baseline 92 PASS; две итерации независимого read-only review с совпавшими fingerprints; исправлены backup/install crash recovery, целостность файлов, блокировка всего managed deploy, private staging, mount guards и настоящий systemd status. Python 35 PASS; targeted Node 133 PASS; заключительный storage 8 PASS. Полный qa:agent PASS: lint/typecheck/2770 PASS, 10 SKIP/build, 352 files PASS / 7 SKIP.
+- Один промежуточный тест существующего access helper требовал отсутствующую ignored `tmp`; папка восстановлена, targeted и полный QA прошли. Source этого helper не менялся. Предыдущие два lint warning остались.
+- Активирован пакет `d9f47abfa70950ec1d72896b93586237a5865eeafe3b899ecf9d64155732deb2`, source tree `f42f67ed384501b68c253b72216d0cddc3e6fd953a1431a5b17070eb0067662b`. Штатные services success/0, timers/watcher enabled/active. Следующий backup 11.11 03:16 Киров. Low-space oracle отказал до backup, ledgers совпали.
+- Итог: 30,054 ГБ свободно, кэш 0; GanttBB 2 standalone копии и 2 полных пакета отката, BusinessMind/DataLens по 2 dump. Все 11 проектов, 12 315 задач и 74 сохранения совпали по логическим SHA до/после; frontend и все 11 container ID/image/StartedAt не менялись. GanttBB health обеих локальных mounts и публичного URL — 200/ok.
+- Историческое ограничение: старые готовые образы BusinessMind отсутствовали до настройки; предыдущие исходники сохранены, готовый старый пакет не реконструирован. Следующие managed updates сохраняют прежние image IDs. Ручные root-команды вне managed entrypoints не перехватываются; hooks GanttBB в task-ветке до публикации.
+- UI/preview не требуется для ops/scripts по qa-playbook. Runtime evidence: `.agent-optimization/outputs/storage-policy/`. Возврат настройки: `/opt/bb-storage-policy/installations/20261110T153706Z-d9f47abfa709-c7c5b60b/rollback.json`, отключение только собственных units. Рабочие БД и credential files не менялись; на Mac базы не выгружались.
+
 ## 2026-11-05 · Резерв бюджета: полные проверки перед publish retry
 
 - Исправление `d6332325`: только `src/app/_components/BudgetReserve.tsx`, `BudgetReserve.test.tsx`, `src/app/page.tsx`. QA выполнен до коммита, snapshot source после него не менялся. Это новый task HEAD для документированного failed-main-QA retry, не переписывание прежнего коммита.

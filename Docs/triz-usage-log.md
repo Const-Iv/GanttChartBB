@@ -2,6 +2,44 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-11 — TRIZ_APPLIED — предупреждение о месте
+
+- Task: 20261110-152133-0651, source approval: owner explicitly approved reviewed popup/current-chat implementation.
+- STAR: риск отказа сохранения при полном диске; задача — редкое предупреждение каждому аккаунту; действие — общее измерение/ограничение/диалог; результат — backend59/59, frontend5/5, browser desktop/390 PASS.
+- Profile/repo-RAG: db.js316817 bytes, AuthGate11863 bytes до изменений; существующие review и server-storage-policy, готового shared limiter не было. Никаких обходов задач; PK lookup/upsert O(log U), statfs O(1).
+- Trigger: cross_module_conflict, historical_recurrence.
+- Противоречие: несколько вкладок/устройств должны видеть предупреждение, но пользователь не должен получать частые повторы; запись может завершиться без известного ответа, а другой диалог — открыться во время запроса.
+- Концепты: browser counter отвергнут (нет общей квоты); слепой server claim отвергнут (задержка actual show нарушает12ч); выбран SQL CAS с conservative latest-display upper bound и освобождением только known-unshown token.
+- Принципы: использовать существующий ресурс SQLite; разделить резервирование и UI показ; обратная связь через fresh GET; предварительная защита 30 секунд.
+- Устранено: конкурентные повторы, обход лимита reload/restart, интервал менее12ч из-за задержки, расход known-unshown permit при скрытии/другом окне.
+- Новый вред/fallback: неизвестный исход и SQLITE_FULL остаются fail-closed до следующего допустимого окна; без слепого release/retry. Это защита данных и лимита, не разрешение ослаблять их. Серверный журнал ограничен по частоте.
+- Проверка: real multi-process CAS/restart/delayed-display contracts, origin/roles/both mounts/project unchanged; browser exact modal/hidden races, unknown outcome read-back, copy/fallback, account switch. Evidence: .agent-optimization/outputs/storage-warning-review/runtime-browser/oracle.log; runtime-contracts.log; runtime-perf.log.
+
+## 2026-11-11 10:25:29 — TRIZ_TRIGGER
+- Task ID: 20261110-152133-0651
+- Branch: codex/20261110-152133-0651-seyvbag
+- Title: сейвбаг
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сейвбаг","202611101921lowdiskuserwarning","designreview","storagewarning","storagewarningreviewtest","storagewarningreview"],"matches":[{"source":"plans/2026-11-10-1921-low-disk-user-warning.md","token":"storagewarning"}]}}
+
+## 2026-11-10 18:53:19 — TRIZ_TRIGGER
+- Task ID: 20261110-152133-0651
+- Branch: codex/20261110-152133-0651-seyvbag
+- Title: сейвбаг
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["сейвбаг","package","deployagent","releaseagent","releasebundle","releasebundletest","releaseproductionadapter","releaseproductionadaptertest","remoteshell","evalspecs","serverstoragepolicy","202611101720serverstoragepolicy","storagepolicyinstall","storagepolicy","storagepolicytest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"package"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"package"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"package"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"package"}]}}
+
+## 2026-11-10 · Копии без переполнения диска
+
+- Противоречие: больше копий повышает сохранность и одновременно расходует место для живых записей. Разделение во времени: создание новой → проверка → удаление третьей; предыдущие не удаляются при ошибке.
+- Предварительное действие: verified backup и запас до обновления. Посредник: точный ledger и immutable IDs, без glob/prune пользовательских данных. Обратная связь: hourly hash/free-space/systemd check и journal-only предупреждения.
+- Repo-RAG: прежние release rollback и saved-state retention планы. Использован shared native helper с сохранением holds/rollback dependencies; UI saved-state 20/10 не меняется.
+- Результат: две проверенные копии по трём профилям, 30,054 ГБ свободно, byte/logical guards и low-space oracle PASS. Codex-primary правило и Eval добавлены; внешние уведомления не включены.
+
 ## 2026-11-09 14:41:07 — TRIZ_APPLIED
 - Task ID: 20261109-094903-0d65
 - Branch: codex/20261109-094903-0d65-filtr
