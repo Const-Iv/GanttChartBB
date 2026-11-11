@@ -1,5 +1,6 @@
 import { compactPlanningReceipt } from "@/lib/planning-optimization/receiptTransport";
 import { accessSessionKey, parseClientAccess, PROJECT_ACCESS_EVENT, type AccountAccess } from "@/lib/projectAccess";
+import { parseStorageMeasurement, STORAGE_WARNING_FRESH_MS, STORAGE_WARNING_THRESHOLD_BYTES, type StorageWarningClaim, type StorageWarningStatus } from "@/lib/storageWarning";
 import proofTransport from "../../backend/src/lib/planningProofTransport";
 import type {
   AdministrativeWorkloadFact,
@@ -1347,6 +1348,38 @@ export const logoutFromSession = async (): Promise<void> => {
     throw new AuthRequestError("Не удалось завершить сессию.", response.status);
   }
   activeAccessSessionKey = null;
+};
+
+export const getStorageWarningStatus = async (signal?: AbortSignal): Promise<StorageWarningStatus | null> => {
+  const response = await fetchWithSession(buildGlobalUrl("/api/system/storage-warning"), { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("Storage check unavailable");
+  const payload = await response.json();
+  if (payload?.available === false) return null;
+  const measurement = parseStorageMeasurement(payload);
+  if (!measurement || payload.available !== true || typeof payload.low !== "boolean" || typeof payload.eligible !== "boolean"
+    || payload.low !== (measurement.freeBytes < STORAGE_WARNING_THRESHOLD_BYTES) || (payload.eligible && !payload.low)) throw new Error("Invalid storage check");
+  return { ...measurement, available: true, low: payload.low, eligible: payload.eligible };
+};
+
+export const claimStorageWarning = async (principal: string, signal?: AbortSignal): Promise<StorageWarningClaim | null> => {
+  const response = await fetchWithSession(buildGlobalUrl("/api/system/storage-warning/claim"), {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ principal }), signal, cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Storage warning unavailable");
+  const payload = await response.json();
+  if (payload?.show === false) return null;
+  const measurement = parseStorageMeasurement(payload);
+  if (!measurement || payload.show !== true || payload.code !== "SERVER_DISK_LOW" || measurement.principal !== principal
+    || typeof payload.claimToken !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.claimToken) || payload.validForMs !== STORAGE_WARNING_FRESH_MS
+    || measurement.freeBytes >= STORAGE_WARNING_THRESHOLD_BYTES) throw new Error("Invalid storage warning");
+  return { ...measurement, show: true, code: "SERVER_DISK_LOW", claimToken: payload.claimToken, validForMs: payload.validForMs };
+};
+
+export const releaseStorageWarning = async (principal: string, claimToken: string): Promise<void> => {
+  const response = await fetchWithSession(buildGlobalUrl("/api/system/storage-warning/release"), {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ principal, claimToken }), cache: "no-store", keepalive: true,
+  });
+  if (!response.ok) throw new Error("Storage warning release unavailable");
 };
 
 const appendQueryParam = (url: string, key: string, value: string) => {

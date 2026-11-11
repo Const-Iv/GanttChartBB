@@ -17,6 +17,8 @@ const { initDb } = require("./db");
 const { createAuthService } = require("./auth");
 const { createProjectAccessGuard, denyProjectAccess } = require("./projectAccess");
 const { createTimeDoctorConnectionService } = require("./timeDoctorConnectionService");
+const { createStorageWarningService } = require("./storageWarningService");
+const { normalizeStorageWarningPrincipal, isStorageWarningClaimToken } = require("./db");
 
 const PORT = process.env.PORT || 4000;
 const BACKEND_HOST = String(process.env.BACKEND_HOST || "").trim() || null;
@@ -304,6 +306,7 @@ const createApp = ({
   authService = createAuthService(),
   frontendOrigin = process.env.FRONTEND_ORIGIN,
   timeDoctorConnectionService = createTimeDoctorConnectionService(),
+  storageWarningService = createStorageWarningService(),
 } = {}) => {
   const app = express();
   const trustedOriginGuard = createTrustedOriginGuard({
@@ -334,6 +337,37 @@ const createApp = ({
   mountPublicApi("/gant/api");
 
   const mountProtectedApi = (prefix) => {
+    const requireWarningPrincipal = (req, res, next) => {
+      if (!normalizeStorageWarningPrincipal(req.auth?.username)) {
+        return res.status(401).json({ code: "AUTH_REQUIRED" });
+      }
+      res.set("Cache-Control", "no-store");
+      next();
+    };
+    app.get(`${prefix}/system/storage-warning`, authService.requireSession, trustedOriginGuard,
+      requireWarningPrincipal, (req, res) => {
+        const result = storageWarningService.check(req.auth.username);
+        res.status(result.available ? 200 : 503).json(result);
+      });
+    app.post(`${prefix}/system/storage-warning/claim`, authService.requireSession, trustedOriginGuard,
+      parseAuthJson, requireWarningPrincipal, (req, res) => {
+        if (normalizeStorageWarningPrincipal(req.body?.principal) !== normalizeStorageWarningPrincipal(req.auth.username)) {
+          return res.status(409).json({ show: false, code: "STORAGE_WARNING_PRINCIPAL_MISMATCH" });
+        }
+        const result = storageWarningService.claim(req.auth.username);
+        res.status(result.code === "STORAGE_WARNING_UNAVAILABLE" ? 503 : 200).json(result);
+      });
+    app.post(`${prefix}/system/storage-warning/release`, authService.requireSession, trustedOriginGuard,
+      parseAuthJson, requireWarningPrincipal, (req, res) => {
+        if (normalizeStorageWarningPrincipal(req.body?.principal) !== normalizeStorageWarningPrincipal(req.auth.username)) {
+          return res.status(409).json({ released: false, code: "STORAGE_WARNING_PRINCIPAL_MISMATCH" });
+        }
+        if (!isStorageWarningClaimToken(req.body?.claimToken)) {
+          return res.status(400).json({ released: false, code: "STORAGE_WARNING_INVALID_TOKEN" });
+        }
+        const result = storageWarningService.release(req.auth.username, req.body.claimToken);
+        res.status(result.code === "STORAGE_WARNING_UNAVAILABLE" ? 503 : 200).json(result);
+      });
     app.use(`${prefix}/workspace-import`, authService.requireSession, trustedOriginGuard, (req, res, next) => {
       if (authService.enabled && req.auth?.access?.kind !== "full") return denyProjectAccess(res, "SECTION_ACCESS_DENIED");
       next();
