@@ -15,6 +15,7 @@ import { buildFrontendTreeManifest, redactSensitiveText } from "./release-bundle
 import { createDeployReleaseController } from "./release-agent.mjs";
 import { createProductionReleaseAdapter } from "./release-production-adapter.mjs";
 import { buildRemoteShellCommand } from "./remote-shell.mjs";
+import { runStoragePolicyAfterDeploy, runStoragePolicyBeforeDeploy, STORAGE_MINIMUM_FREE_BYTES } from "./storage-policy.mjs";
 
 const CANONICAL_SSH_KEY = path.join(os.homedir(), ".ssh", "gantt-bb-deploy-ed25519-20261103");
 
@@ -843,6 +844,7 @@ const prepareReleaseForPipeline = (runtime) => {
       if (runtime.args.fromStep === 1) {
         imageArtifact = prepareBackendImageArtifact(runtime, runtime.releaseSha);
       }
+      runStoragePolicyBeforeDeploy(runtime);
       resumed = runtime.releaseController.resume({
         releaseId: runtime.args.releaseId,
         targetSha: runtime.releaseSha,
@@ -873,6 +875,7 @@ const prepareReleaseForPipeline = (runtime) => {
 
   const imageArtifact = prepareBackendImageArtifact(runtime, runtime.releaseSha);
   try {
+    runStoragePolicyBeforeDeploy(runtime);
     const staged = stageBackendImageArtifact(runtime, runtime.releaseSha, imageArtifact);
     runtime.preparedTargetImageId = staged.imageId;
     const prepared = runtime.releaseController.prepare({
@@ -1056,6 +1059,9 @@ const runPipeline = (runtime) => {
     throw failure;
   }
 
+  if (!runtime.args.prepareOnly && runtime.args.toStep === 2) {
+    results.push({ step: "storage-policy", result: runStoragePolicyAfterDeploy(runtime) });
+  }
   return results;
 };
 
@@ -1081,6 +1087,7 @@ const runCli = () => {
     adapter: createProductionReleaseAdapter({ runtime, config }),
     dryRun: args.dryRun,
     logger: console.log,
+    minimumFreeAfterBytes: STORAGE_MINIMUM_FREE_BYTES,
   });
 
   console.log("[deploy-agent] Запуск конвейера деплоя 1→2");

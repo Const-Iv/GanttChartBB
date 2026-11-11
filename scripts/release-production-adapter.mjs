@@ -746,6 +746,7 @@ const createProductionReleaseAdapter = ({ runtime, config, now = () => new Date(
           imageRef: maintenanceImageId ?? toolingImageRef,
           dataVolume,
           command: "evidence",
+          dataReadOnly: true,
         }),
         false,
       ).stdout,

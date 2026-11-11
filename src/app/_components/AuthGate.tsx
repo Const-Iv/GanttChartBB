@@ -15,6 +15,7 @@ import {
 import { shouldShowAuthLogout } from "@/lib/authLogoutVisibility";
 import { ProjectAccessContext, ProjectAccessRouteGate } from "./ProjectAccess";
 import { accessSessionKey, NO_PROJECT_ACCESS, PROJECT_ACCESS_EVENT, type AccountAccess } from "@/lib/projectAccess";
+import { StorageWarning } from "./StorageWarning";
 
 type AuthState =
   | { status: "loading" }
@@ -299,6 +300,7 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
       <ProjectAccessContext.Provider key={accessSessionKey(authState.username, authState.access)} value={authState}>
         {authState.access.kind === "full" ? children : <Suspense fallback={null}><ProjectAccessRouteGate>{children}</ProjectAccessRouteGate></Suspense>}
       </ProjectAccessContext.Provider>
+      {authState.authEnabled && authState.username && <StorageWarning key={authState.username.toLowerCase()} principal={authState.username} />}
       {authState.authEnabled && error && (
         <div
           className="fixed bottom-16 right-4 z-[1500] max-w-xs rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow-md"

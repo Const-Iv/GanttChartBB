@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { createHash } = require("crypto");
+const { createHash, randomUUID } = require("crypto");
 const Database = require("better-sqlite3");
 const taskLoadModel = require("./lib/taskLoadModel");
 const { assertTaskWorkMetadata } = require("./lib/taskWorkPersistence");
@@ -2121,7 +2121,61 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    id: "20261111_storage_warning_receipts",
+    description: "Persist account-scoped server storage warning receipts",
+    apply: () => db.exec(`
+      CREATE TABLE storage_warning_receipts (
+        username_key TEXT PRIMARY KEY,
+        last_shown_ms INTEGER NOT NULL CHECK (last_shown_ms >= 0),
+        claim_token TEXT NOT NULL
+      );
+    `),
+  },
 ];
+
+const STORAGE_WARNING_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const STORAGE_WARNING_DISPLAY_GRACE_MS = 30_000;
+const isStorageWarningClaimToken = (token) => typeof token === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token);
+const normalizeStorageWarningPrincipal = (username) =>
+  typeof username === "string" ? username.trim().toLowerCase() : "";
+
+const validateStorageWarningClaim = (username, nowMs) => {
+  const principal = normalizeStorageWarningPrincipal(username);
+  if (!principal || !Number.isSafeInteger(nowMs) || nowMs < 0) {
+    throw new Error("Invalid storage warning principal or timestamp");
+  }
+  return principal;
+};
+
+const isStorageWarningEligible = (username, nowMs) => {
+  const principal = validateStorageWarningClaim(username, nowMs);
+  const row = db.prepare("SELECT last_shown_ms FROM storage_warning_receipts WHERE username_key = ?").get(principal);
+  return !row || row.last_shown_ms <= nowMs - STORAGE_WARNING_INTERVAL_MS;
+};
+
+const claimStorageWarning = (username, nowMs) => {
+  const principal = validateStorageWarningClaim(username, nowMs);
+  const token = randomUUID();
+  // last_shown_ms is the conservative upper bound for the eventual display time.
+  const latestDisplayMs = nowMs + STORAGE_WARNING_DISPLAY_GRACE_MS;
+  if (!Number.isSafeInteger(latestDisplayMs)) throw new Error("Invalid storage warning timestamp");
+  // A single conditional statement arbitrates tabs, processes and server restarts.
+  const accepted = db.prepare(`
+    INSERT INTO storage_warning_receipts (username_key, last_shown_ms, claim_token) VALUES (?, ?, ?)
+    ON CONFLICT(username_key) DO UPDATE SET last_shown_ms = excluded.last_shown_ms, claim_token = excluded.claim_token
+    WHERE storage_warning_receipts.last_shown_ms <= ?
+  `).run(principal, latestDisplayMs, token, nowMs - STORAGE_WARNING_INTERVAL_MS).changes === 1;
+  return accepted ? token : null;
+};
+
+const releaseStorageWarning = (username, claimToken) => {
+  const principal = normalizeStorageWarningPrincipal(username);
+  if (!principal || !isStorageWarningClaimToken(claimToken)) throw new Error("Invalid storage warning release");
+  return db.prepare("DELETE FROM storage_warning_receipts WHERE username_key = ? AND claim_token = ?")
+    .run(principal, claimToken).changes === 1;
+};
 
 const ensureSchemaMigrationsTable = () => {
   db.exec(`
@@ -8484,6 +8538,13 @@ const commitScenarioTransferPlan = (input, projectId, principal) => {
 module.exports = {
   projectObjectExists,
   DB_PATH,
+  STORAGE_WARNING_INTERVAL_MS,
+  STORAGE_WARNING_DISPLAY_GRACE_MS,
+  isStorageWarningClaimToken,
+  normalizeStorageWarningPrincipal,
+  isStorageWarningEligible,
+  claimStorageWarning,
+  releaseStorageWarning,
   initDb,
   getMigrationStatus,
   getMigrationStatusForPath,

@@ -8,6 +8,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `connection-access-policy.md` is the canonical structured-access routing policy: local/connector/API channels precede browser and Computer Use, while GanttBB runtime stays behind project-native adapters.
 
+`server-storage-policy.md` owns the approved per-application two-backup rotation, current/previous version retention, 1 GB cache budget, 10 GB disk reserve and server-only schedules/journaling. Safety cases live in `eval-specs/server-storage-policy.md`.
+
 `ui-design-code.md` is the canonical visual design-code memory for GanttBB frontend surfaces: Business Booster logo treatment, compact work-tool shell, segmented controls, KPI chips, tables, Gantt, workload heatmap, and section-level styling.
 
 `feature-handoff-standard.md` is the GanttBB-only standard used by the explicit-only `$gantt-feature-handoff` skill. Its owner-approved quality reference is `Docs/examples/feature-handoff/ganttbb-planning-pm-guide-2026-09-08.html`: ordered actions, annotated real screens, plain-language methods, primary data and a verified exit condition at each step. It requires text first and PDF only after owner approval; it must not run automatically after features or be promoted to global user memory or other repositories.

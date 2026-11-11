@@ -1318,7 +1318,7 @@ const runReleaseCli = async (argv = process.argv.slice(2)) => {
   throw new Error(`Unsupported release command: ${parsed.command}`);
 };
 
-const createDeployReleaseController = ({ adapter, dryRun = false, logger = () => {}, now = () => new Date() }) => {
+const createDeployReleaseController = ({ adapter, dryRun = false, logger = () => {}, now = () => new Date(), minimumFreeAfterBytes = undefined }) => {
   let context = null;
 
   if (dryRun) {
@@ -1355,7 +1355,7 @@ const createDeployReleaseController = ({ adapter, dryRun = false, logger = () =>
   };
 
   const prepare = ({ target }) => {
-    const prepared = prepareReleasePoint({ adapter, target, now: now() });
+    const prepared = prepareReleasePoint({ adapter, target, now: now(), minimumFreeAfterBytes });
     context = { ...prepared, target: prepared.manifest.target };
     return { ...prepared, target: prepared.manifest.target };
   };

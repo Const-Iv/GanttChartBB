@@ -1234,7 +1234,7 @@ describe("release production adapter command safety", () => {
     expect(evidenceCommand).toContain(manifest.target.backendImageId);
     expect(evidenceCommand).not.toContain(manifest.target.backendImageRef);
     expect(evidenceCommand).not.toContain(manifest.previous.backendImageRef);
-    expect(evidenceCommand).toContain(`${manifest.runtime.dataVolume}:/data:rw`);
+    expect(evidenceCommand).toContain(`${manifest.runtime.dataVolume}:/data:ro`);
   });
 
   it("blocks DB evidence before execution when sealed target tooling identity drifts", () => {
