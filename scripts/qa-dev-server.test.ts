@@ -2,9 +2,24 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cleanupLegacyQaDistDirs, resolveQaDevServerConfig } from "./qa-dev-server.mjs";
+import { buildQaBackendEnv, cleanupLegacyQaDistDirs, resolveQaDevServerConfig } from "./qa-dev-server.mjs";
 
 describe("qa-dev-server helpers", () => {
+  it("always routes a QA backend to its isolated DB instead of an inherited working DB", () => {
+    const config = resolveQaDevServerConfig({}, "/tmp/gantt-bb");
+    const env = buildQaBackendEnv(config, { DB_PATH: "/private/working.sqlite", QA_E2E_DB_PATH: "/tmp/qa.sqlite" });
+    expect(env.DB_PATH).toBe("/tmp/qa.sqlite");
+    expect(env.BACKEND_HOST).toBe("127.0.0.1");
+    expect(env.PORT).toBe("4000");
+  });
+
+  it("resolves a relative QA path from the repository and preserves normal preview DB selection", () => {
+    const config = resolveQaDevServerConfig({}, "/tmp/gantt-bb");
+    expect(buildQaBackendEnv(config, { QA_E2E_DB_PATH: "tmp/isolated.sqlite" }).DB_PATH).toBe("/tmp/gantt-bb/tmp/isolated.sqlite");
+    expect(buildQaBackendEnv(config, { DB_PATH: "/private/preview.sqlite" }).DB_PATH).toBe("/private/preview.sqlite");
+    expect(buildQaBackendEnv(config, {}).DB_PATH).toBeUndefined();
+  });
+
   it("resolves isolated frontend/backend ports from env", () => {
     const config = resolveQaDevServerConfig(
       {

@@ -119,7 +119,7 @@ export interface ResourcePayment {
   note?: string;
 }
 
-export type ProjectImportHistoryKind = "time-doctor" | "payment-csv";
+export type ProjectImportHistoryKind = "time-doctor" | "time-tracker" | "payment-csv";
 
 export type TimeDoctorImportRowReceiptStatus =
   | "applied"
@@ -128,7 +128,7 @@ export type TimeDoctorImportRowReceiptStatus =
   | "blocked"
   | "conflict";
 
-export type TimeDoctorImportRowReceiptOperation = "append" | "sum" | "replace" | "skip";
+export type TimeDoctorImportRowReceiptOperation = "append" | "sum" | "replace" | "skip" | "remove";
 
 export interface TimeDoctorImportRowReceipt {
   sourceRowId: string;
@@ -140,6 +140,9 @@ export interface TimeDoctorImportRowReceipt {
   status: TimeDoctorImportRowReceiptStatus;
   operation: TimeDoctorImportRowReceiptOperation;
   reason?: string | null;
+  previousSeconds?: number;
+  deltaSeconds?: number;
+  previous?: { taskId: string | null; resourceId: string; dateKey: string; category?: AdministrativeWorkloadCategory };
 }
 
 export interface TimeDoctorImportReceiptSummary {
@@ -152,6 +155,9 @@ export interface TimeDoctorImportReceiptSummary {
   sourceSeconds: number;
   appliedSeconds: number;
   parity: "verified" | "failed";
+  removedRowCount?: number;
+  deltaSeconds?: number;
+  timeTrackerScope?: { companyId: string; projectId: string; from: string; to: string; timezone: string };
 }
 
 export interface ProjectImportHistoryEntry {
@@ -192,8 +198,21 @@ export interface TaskAssignment {
   actualProvenance?: Record<string, ActualWorkSourceRef[]>;
 }
 
+export interface TimeTrackerSourceSlice {
+  id: string;
+  sourceId: string;
+  startSec: number;
+  endSec: number;
+  originalStartSec: number;
+  originalEndSec: number;
+  seconds: number;
+  timeSource: "tracked" | "manual" | "restored";
+  platformOrigin: "windows" | "macos" | "linux" | "android" | "ios" | "web_manual";
+  revision?: number;
+}
+
 export interface ActualWorkSourceRef {
-  source: "time-doctor";
+  source: "time-doctor" | "time-tracker";
   sourceFileName: string;
   sourceHash: string;
   batchId: string;
@@ -201,6 +220,14 @@ export interface ActualWorkSourceRef {
   importedAt: string;
   operation: "append" | "sum" | "replace";
   seconds: number;
+  sourceCompanyId?: string;
+  sourceProjectId?: string;
+  sourceTimezone?: string;
+  sourceMemberId?: string;
+  sourceTaskId?: string;
+  sourceMemberName?: string;
+  sourceTaskName?: string;
+  sourceSlices?: TimeTrackerSourceSlice[];
 }
 
 export type TaskSegmentStatus = "todo" | "in-progress" | "done";
