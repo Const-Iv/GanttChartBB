@@ -6,24 +6,32 @@ const { getTaskPlannedDailyMap } = require("../periodPlans");
 const { createPeriodRateResolver } = require("./periodPricing");
 const { sumWorkHours, sameHours } = require("./taskWorkEstimate");
 const { normalizeProjectDate, formatProjectDateKey, getProjectCalendarDayDiff, isProjectDateKey } = require("./projectTimeZone");
+const { createTimeTrackerRefValidator, indexTimeTrackerSegments } = require("../timeTrackerImport");
 
 const COST_MODEL_VERSION = "period-dated-costs-v4";
 const validAmount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
-// Legacy Time Doctor imports rounded daily values and their total independently.
+// Imported facts round daily values and their exact source-second total independently.
 // Accept only a discrepancy fully explained by the recorded source seconds.
 const hasFullyDatedImportedActual = (assignment) => {
   const daily = Object.entries(assignment.actualDaily || {});
   if (!daily.length) return false;
   const importedHours = (seconds) => Math.round(seconds / 3600 * 1e8) / 1e8;
   let totalSeconds = 0;
+  const trackerValidator = createTimeTrackerRefValidator();
+  const trackerEntries = [];
   for (const [date, hours] of daily) {
     const rows = assignment.actualProvenance?.[date];
     if (!Array.isArray(rows) || !rows.length || rows.some((row) =>
-      row?.source !== "time-doctor" || !Number.isSafeInteger(row.seconds) || row.seconds < 0)) return false;
+      !["time-doctor", "time-tracker"].includes(row?.source) || !Number.isSafeInteger(row.seconds) || row.seconds < 0)) return false;
     const seconds = rows.reduce((sum, row) => sum + row.seconds, 0);
+    for (const row of rows) if (row.source === "time-tracker") {
+      try { trackerValidator.slices(row, date); } catch { return false; }
+      trackerEntries.push({ ref: row, date });
+    }
     if (!Number.isSafeInteger(seconds) || hours !== importedHours(seconds)) return false;
     totalSeconds += seconds;
   }
+  try { indexTimeTrackerSegments(trackerEntries); } catch { return false; }
   return Number.isSafeInteger(totalSeconds) && assignment.actualHours === importedHours(totalSeconds);
 };
 const dateKey = (value) => {

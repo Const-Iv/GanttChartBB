@@ -148,7 +148,7 @@ describe("Time Doctor receipt and dated-fact contracts", () => {
             ...baseState.assignments[0],
             actualHours: 2,
             actualDaily: { "2026-08-03": 2 },
-            actualProvenance: { "2026-08-03": [{ sourceRowId: "td-row-1", seconds: 7200 }] },
+            actualProvenance: { "2026-08-03": [{ source: "time-doctor", sourceRowId: "td-row-1", seconds: 7200 }] },
           }],
         },
       },
@@ -159,7 +159,7 @@ describe("Time Doctor receipt and dated-fact contracts", () => {
     assert.equal(ack.projectRevision, baseProjectRevision + 1);
     assert.deepEqual(state.assignments[0].actualDaily, { "2026-08-03": 2 });
     assert.deepEqual(state.assignments[0].actualProvenance, {
-      "2026-08-03": [{ sourceRowId: "td-row-1", seconds: 7200 }],
+      "2026-08-03": [{ source: "time-doctor", sourceRowId: "td-row-1", seconds: 7200 }],
     });
     assert.deepEqual(state.importHistory[0].rowReceipts, [receipt()]);
     assert.deepEqual(state.importHistory[0].receiptSummary, receiptSummary());
@@ -180,7 +180,7 @@ describe("Time Doctor receipt and dated-fact contracts", () => {
               ...baseState.assignments[0],
               actualHours: 2,
               actualDaily: { "2026-08-03": 2 },
-              actualProvenance: { "2026-08-03": [{ sourceRowId: "different-row", seconds: 7200 }] },
+              actualProvenance: { "2026-08-03": [{ source: "time-doctor", sourceRowId: "different-row", seconds: 7200 }] },
             }],
           },
         },
@@ -227,7 +227,7 @@ describe("Time Doctor receipt and dated-fact contracts", () => {
             date: "2026-08-04T12:00:00.000Z",
             category: "daily",
             hours: 0.25,
-            provenance: [{ sourceRowId: "td-admin-row-1", seconds: 900 }],
+            provenance: [{ source: "time-doctor", sourceRowId: "td-admin-row-1", seconds: 900 }],
           }],
         },
       },
@@ -261,5 +261,19 @@ describe("Time Doctor receipt and dated-fact contracts", () => {
       loadProjectState(projectId).assignments.map(stripOptionalAssignmentFields),
       baseState.assignments
     );
+  });
+
+  it("rejects receipts backed by absent or foreign providers, including administrative facts", () => {
+    for (const source of [undefined, "time-tracker", "manual"]) for (const administrative of [false, true]) {
+      const projectId = `provider-${source || "missing"}-${administrative}`;
+      saveProjectState(baseState, projectId);
+      const ref = { ...(source ? { source } : {}), sourceRowId: "td-row-1", seconds: 7200 };
+      const changes = administrative ? { administrativeWorkloadFacts: { upsert: [{ id: "admin-provider", resourceId: "resource-1", date: "2026-08-03T12:00:00Z", category: "daily", hours: 2, provenance: [ref] }] } } : { assignments: { upsert: [{ ...baseState.assignments[0], actualHours: 2, actualDaily: { "2026-08-03": 2 }, actualProvenance: { "2026-08-03": [ref] } }] } };
+      const entry = timeDoctorEntry(`import-${projectId}`, { rowReceipts: [receipt({ taskId: administrative ? null : "task-1" })] });
+      assert.throws(() => applyProjectChanges({ write: { changeId: `change-${projectId}`, baseProjectRevision: getProjectStateMetadata(projectId).projectRevision }, project: projectPayload, changes, importOperation: { type: "apply", kind: "time-doctor", entry } }, projectId));
+      assert.equal(loadProjectState(projectId).importHistory.length, 0);
+      assert.equal(loadProjectState(projectId).assignments[0].actualHours, 0);
+      assert.equal(loadProjectState(projectId).administrativeWorkloadFacts.length, 0);
+    }
   });
 });

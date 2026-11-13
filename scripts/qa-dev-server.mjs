@@ -89,6 +89,17 @@ const stopChildProcess = (child) => {
   }
 };
 
+/**
+ * @param {{ repoRoot: string; host: string; backendPort: number }} config
+ * @param {Record<string, string | undefined>} [parentEnv]
+ */
+export const buildQaBackendEnv = (config, parentEnv = process.env) => ({
+  ...parentEnv,
+  BACKEND_HOST: config.host,
+  PORT: String(config.backendPort),
+  ...(parentEnv.QA_E2E_DB_PATH ? { DB_PATH: path.resolve(config.repoRoot, parentEnv.QA_E2E_DB_PATH) } : {}),
+});
+
 const run = () => {
   const config = resolveQaDevServerConfig();
   const useProductionFrontend = process.env.QA_E2E_FRONTEND_MODE === "production";
@@ -151,11 +162,7 @@ const run = () => {
   const backend = spawn(nodeCommand, ["src/index.js"], {
     cwd: config.backendCwd,
     stdio: "inherit",
-    env: {
-      ...process.env,
-      BACKEND_HOST: config.host,
-      PORT: String(config.backendPort),
-    },
+    env: buildQaBackendEnv(config),
   });
 
   let shuttingDown = false;

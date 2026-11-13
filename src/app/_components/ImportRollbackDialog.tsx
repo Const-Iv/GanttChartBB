@@ -80,7 +80,7 @@ export default function ImportRollbackDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [busy, onClose]);
 
-  const source = entry.kind === "time-doctor" ? "Time Doctor" : "Импорт выплат";
+  const source = entry.kind === "time-doctor" ? "Time Doctor" : entry.kind === "time-tracker" ? "Time Tracker" : "Импорт выплат";
   const actualMetrics = [
     entry.actualHours === null ? null : `Часы: ${formatSigned(entry.actualHours, formatHours)}`,
     entry.actualAccruedAmount === null

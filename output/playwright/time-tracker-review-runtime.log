@@ -1,0 +1,23 @@
+Backend listening on http://127.0.0.1:62581
+▲ Next.js 16.4.3 (Turbopack)
+- Local:         http://127.0.0.1:62571
+- Network:       http://127.0.0.1:62571
+✓ Ready in 407ms
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Running next.config.ts took 68ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add 'tmp/qa-next-runs/time-tracker-review-1794401397919/types/**/*.ts'
+  	- include was updated to add 'tmp/qa-next-runs/time-tracker-review-1794401397919/dev/types/**/*.ts'
+
+
+○ Compiling / ...
+ GET / 200 in 295ms (next.js: 96ms, application-code: 199ms)
+ GET /p/project-1794401404079-ynel7/?new=1&name=Codex+QA+Time+Tracker+review+1794401404033 200 in 11ms (next.js: 1.2ms, application-code: 9ms)
+ GET /p/project-1794401404079-ynel7/?tab=budget 200 in 13ms (next.js: 0.6ms, application-code: 12ms)
+ GET /design-review/time-tracker-connector/ 200 in 17ms (next.js: 3ms, application-code: 14ms)
+ GET /design-review/time-tracker-connector/ 200 in 13ms (next.js: 0.5ms, application-code: 12ms)
+ GET /design-review/time-tracker-connector/ 200 in 11ms (next.js: 0.5ms, application-code: 11ms)
+[?25h

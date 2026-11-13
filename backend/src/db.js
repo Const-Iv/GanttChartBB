@@ -10,6 +10,8 @@ const { buildPeriodPlanPayload, buildPeriodPlanSnapshotComparison } = require(".
 const { buildPmPlanManifest, isTaskComplete } = require("./pmKpi");
 const { buildManualPmPlanReview } = require("./manualPmPlan");
 const { buildResourceOperationPlan } = require("./resourceSafety");
+const { applyTimeTrackerHistoryMigration } = require("./timeTrackerHistoryMigration");
+const { validateTimeTrackerImportTransition, assertTimeTrackerFactsPreserved } = require("./timeTrackerImportValidation");
 const { normalizeProjectPlanningPolicy } = require("./lib/projectPlanningPolicy");
 const { assertPeriodPlanCertificate, snapshotHash: periodCertificateSnapshotHash,
   snapshotIdentity: periodCertificateSnapshotIdentity } = require("./lib/periodPlanCertificate");
@@ -395,6 +397,7 @@ const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
       const sourceRowId = typeof ref?.sourceRowId === "string" ? ref.sourceRowId.trim() : "";
       if (!sourceRowId || administrativeRefBySourceRowId.has(sourceRowId)) return;
       administrativeRefBySourceRowId.set(sourceRowId, {
+        source: ref?.source,
         resourceId,
         dateKey,
         seconds: Number(ref?.seconds),
@@ -448,6 +451,7 @@ const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
       const administrativeRef = administrativeRefBySourceRowId.get(sourceRowId);
       if (
         !administrativeRef ||
+        administrativeRef.source !== "time-doctor" ||
         administrativeRef.resourceId !== resourceId ||
         administrativeRef.dateKey !== dateKey ||
         administrativeRef.seconds !== seconds
@@ -462,7 +466,7 @@ const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
     const assignment = assignmentByKey.get(`${taskId}::${resourceId}`);
     const refs = assignment?.actualProvenance?.[dateKey];
     const matchingRef = Array.isArray(refs)
-      ? refs.find((ref) => ref?.sourceRowId === sourceRowId)
+      ? refs.find((ref) => ref?.sourceRowId === sourceRowId && ref?.source === "time-doctor")
       : null;
     if (!matchingRef || Number(matchingRef.seconds) !== seconds) {
       throw createImportRollbackError(
@@ -2131,6 +2135,11 @@ const MIGRATIONS = [
         claim_token TEXT NOT NULL
       );
     `),
+  },
+  {
+    id: "20261111_time_tracker_import_history",
+    description: "Preserve import history and rollback manifests while adding Time Tracker imports",
+    apply: () => applyTimeTrackerHistoryMigration(db),
   },
 ];
 
@@ -5268,6 +5277,12 @@ const applyProjectChanges = (payload, projectId, principal) => {
     ? getProjectUserViewRow(resolvedProjectId, principal)
     : null;
   const currentProjectRevision = Number(existingProjectRow?.business_revision ?? 0);
+  if (
+    (importOperation || resourceOperation) && Number.isInteger(write?.baseProjectRevision)
+    && write.baseProjectRevision >= 0 && write.baseProjectRevision !== currentProjectRevision
+  ) {
+    throw createImportRollbackError("PROJECT_REVISION_CONFLICT", "Project changed after the guarded operation preview.");
+  }
   const operationTimestamp = new Date().toISOString();
   let pendingImportApply = null;
   let pendingImportRollback = null;
@@ -6300,26 +6315,37 @@ const applyProjectChanges = (payload, projectId, principal) => {
       WHERE project_id = ? AND id = ? AND status = 'todo' AND is_parent = 0`);
     const readTaskFacts = db.prepare(`SELECT actual_hours AS actualHours, actual_daily AS actualDaily
       FROM assignments WHERE project_id = ? AND task_id = ?`);
+    const implicitlyStartedTaskIds = new Set();
     for (const taskId of actualStatusTaskIds) {
       const hasFact = readTaskFacts.all(resolvedProjectId, taskId).some(row => hasActualWork({
         actualHours: row.actualHours, actualDaily: JSON.parse(row.actualDaily || '{}'),
       }));
-      if (hasFact) startWrittenTask.run(resolvedProjectId, taskId);
+      if (hasFact && startWrittenTask.run(resolvedProjectId, taskId).changes > 0) implicitlyStartedTaskIds.add(taskId);
     }
 
     if (pendingImportApply) {
       const afterState = loadProjectState(resolvedProjectId);
       if (pendingImportApply.kind === "time-doctor") {
+        assertTimeTrackerFactsPreserved({ beforeState: pendingImportApply.beforeState, afterState });
         validateTimeDoctorImportReceipts({
           entry: pendingImportApply.entry,
           afterState,
         });
+      } else if (pendingImportApply.kind === "time-tracker") {
+        validateTimeTrackerImportTransition({ entry: pendingImportApply.entry, beforeState: pendingImportApply.beforeState, afterState });
+      }
+      let rollbackChanges = pendingImportApply.changes;
+      if (implicitlyStartedTaskIds.size > 0) {
+        const patch = rollbackChanges.tasks || {};
+        const explicitIds = new Set([...(patch.upsert || []).map(task => task.id), ...(patch.delete || [])]);
+        const implicitTasks = afterState.tasksData.filter(task => implicitlyStartedTaskIds.has(task.id) && !explicitIds.has(task.id));
+        rollbackChanges = { ...rollbackChanges, tasks: { ...patch, upsert: [...(patch.upsert || []), ...implicitTasks] } };
       }
       const rollback = createImportRollbackManifest({
         kind: pendingImportApply.kind,
         beforeState: pendingImportApply.beforeState,
         afterState,
-        changes: pendingImportApply.changes,
+        changes: rollbackChanges,
       });
       db.prepare(`
         INSERT INTO project_import_rollbacks (

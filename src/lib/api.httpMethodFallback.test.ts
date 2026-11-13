@@ -41,6 +41,13 @@ describe("api method fallback", () => {
     vi.unstubAllEnvs();
   });
 
+  it("does not repeat an uncertain incremental save when transport fallback is disabled", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    await expect(saveProjectChanges({ write: { changeId: "time-tracker-once", baseProjectRevision: 7 }, project: { name: "Demo", startDate: null }, changes: {} }, "project-1", { transportFallback: false })).rejects.toThrow("fetch failed");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("PATCH");
+  });
+
   it("retries archive toggle via POST method override when PATCH is blocked", async () => {
     fetchMock
       .mockResolvedValueOnce(emptyResponse(405))

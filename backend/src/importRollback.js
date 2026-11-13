@@ -68,6 +68,7 @@ const ALLOWED_SECTIONS_BY_KIND = {
     "resourceCalendars",
   ]),
   "payment-csv": new Set(["resourcePayments"]),
+  "time-tracker": new Set(["tasks", "groups", "resources", "resourceRates", "resourceLoads", "administrativeWorkloadFacts", "assignments", "resourceCalendars"]),
 };
 
 const normalizeStableValue = (value) => {

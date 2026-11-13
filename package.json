@@ -64,6 +64,7 @@
     "linear:agent:watch": "node scripts/linear-orchestrator.mjs watch",
     "linear:agent:status": "node scripts/linear-orchestrator.mjs status",
     "timedoctor:companion:start": "node scripts/time-doctor-companion.mjs",
+    "timetracker:companion:start": "node scripts/time-tracker-companion.mjs",
     "timedoctor:companion:status": "node scripts/time-doctor-companion-install.mjs --status",
     "timedoctor:companion:install": "node scripts/time-doctor-companion-install.mjs",
     "timedoctor:companion:uninstall": "node scripts/time-doctor-companion-install.mjs --uninstall",

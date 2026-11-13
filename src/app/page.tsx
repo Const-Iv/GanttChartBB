@@ -171,6 +171,8 @@ import {
   normalizeActualDaily,
 } from "@/lib/assignments/assignmentFactSafety";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
+import type { TimeTrackerSnapshot } from "@/lib/import/timeTrackerImport";
+import type { TimeTrackerConnectDialogProps } from "@/app/_components/TimeTrackerConnectDialog";
 import {
   createPaymentImportHistoryEntry,
   createTimeDoctorImportHistoryEntry,
@@ -689,6 +691,9 @@ const WeeklyReportPanel = dynamic(
 );
 const TimeDoctorConnectDialog = dynamic(
   () => import("@/app/_components/TimeDoctorConnectDialog")
+);
+const TimeTrackerConnectDialog = dynamic(
+  () => import("@/app/_components/TimeTrackerConnectDialog"), { ssr: false }
 );
 const PeriodPlanningPanel = dynamic(
   () => import("@/app/_components/PeriodPlanningPanel")
@@ -2539,6 +2544,7 @@ function ProjectApp() {
   const projectImportApplyAttemptsRef = useRef(new WeakMap<object, ProjectImportApplyAttempt>());
   const projectImportRollbackChangeIdsRef = useRef(new Map<string, string>());
   const [timeDoctorConnectOpen, setTimeDoctorConnectOpen] = useState(false);
+  const [timeTrackerConnectOpen, setTimeTrackerConnectOpen] = useState(false);
   const [timeDoctorConnectionStatus, setTimeDoctorConnectionStatus] = useState<TimeDoctorConnectionStatus>({
     status: "disconnected",
   });
@@ -3946,7 +3952,7 @@ function ProjectApp() {
 
   const applyWorkspaceStateRef = useRef(applyWorkspaceState);
   const buildEmptySnapshotRef = useRef(buildEmptySnapshot);
-  const resetWorkspacePersistenceSession = useCallback(() => {
+  const resetWorkspacePersistenceSession = useCallback((options?: { preserveReady?: boolean }) => {
     autosaveSessionRef.current += 1;
     autosaveEnabledRef.current = false;
     resetModuleHistory();
@@ -3973,12 +3979,12 @@ function ProjectApp() {
     workspaceCriticalBundleRef.current = null;
     workspaceCriticalDomainRef.current = null;
     setWorkspaceBackgroundLoadStatus("idle");
-    setIsStateReady(false);
+    if (!options?.preserveReady) setIsStateReady(false);
   }, [clearPreviousEntityCaches, resetModuleHistory]);
 
   const reloadWorkspaceFromServer = useCallback(
-    async (options?: { allowNewProjectFallback?: boolean }) => {
-      resetWorkspacePersistenceSession();
+    async (options?: { allowNewProjectFallback?: boolean; preserveReady?: boolean }) => {
+      resetWorkspacePersistenceSession(options);
       const loaded = await loadProjectState(projectId);
       if (loaded?.state) {
         projectRevisionRef.current = loaded.revision.projectRevision;
@@ -4028,12 +4034,16 @@ function ProjectApp() {
       changes: ProjectChangesInput["changes"],
       importOperation: ProjectImportOperation,
       changeId: string,
+      expectedProjectRevision?: number,
     ) => {
       await drainPendingProjectWrites();
+      if (expectedProjectRevision !== undefined && projectRevisionRef.current !== expectedProjectRevision) {
+        throw new ProjectWriteError("Проект изменился после предпросмотра.", 409, "PROJECT_REVISION_CONFLICT");
+      }
       const acknowledgment = await saveProjectChanges({
         write: {
           changeId,
-          baseProjectRevision: projectRevisionRef.current,
+          baseProjectRevision: expectedProjectRevision ?? projectRevisionRef.current,
           baseViewRevision: viewRevisionRef.current,
         },
         project: {
@@ -4042,10 +4052,10 @@ function ProjectApp() {
         },
         changes,
         importOperation,
-      }, projectId);
+      }, projectId, { transportFallback: expectedProjectRevision === undefined });
       projectRevisionRef.current = acknowledgment.projectRevision;
       viewRevisionRef.current = acknowledgment.viewRevision;
-      const reloaded = await reloadWorkspaceFromServer();
+      const reloaded = await reloadWorkspaceFromServer({ preserveReady: expectedProjectRevision !== undefined });
       if (!reloaded?.state) {
         throw new Error(
           "Операция сохранена, но экран не удалось обновить. Обновите страницу перед следующими изменениями."
@@ -4055,6 +4065,56 @@ function ProjectApp() {
     },
     [drainPendingProjectWrites, projectId, projectName, projectStartDate, reloadWorkspaceFromServer]
   );
+
+  const captureTimeTrackerSnapshot = useCallback(async (): Promise<TimeTrackerSnapshot> => {
+    if (projectReadOnly) throw new Error(READ_ONLY_MESSAGE);
+    await drainPendingProjectWrites();
+    const loaded = await reloadWorkspaceFromServer({ preserveReady: true });
+    if (!loaded?.state) throw new Error("Не удалось обновить проект перед импортом.");
+    const state = loaded.state;
+    return {
+      domain: {
+        tasks: state.tasksData,
+        groups: state.groups,
+        resources: state.resources,
+        resourceRates: state.resourceRates ?? [],
+        resourceLoads: state.resourceLoads ?? [],
+        resourceCalendars: state.resourceCalendars ?? [],
+        assignments: state.assignments ?? [],
+        administrativeWorkloadFacts: state.administrativeWorkloadFacts ?? [],
+      },
+      projectRevision: loaded.revision.projectRevision,
+      attempt: createProjectImportApplyAttempt("import-time-tracker"),
+    };
+  }, [drainPendingProjectWrites, projectReadOnly, reloadWorkspaceFromServer]);
+
+  const applyTimeTrackerImport = useCallback<TimeTrackerConnectDialogProps["onApply"]>(async input => {
+    if (projectReadOnly) throw new Error(READ_ONLY_MESSAGE);
+    const confirmed = (loaded: Awaited<ReturnType<typeof reloadWorkspaceFromServer>>) => {
+      const persisted = loaded?.state?.importHistory?.find(entry => entry.id === input.entry.id);
+      return persisted?.kind === "time-tracker"
+        && persisted.appliedRevision === input.expectedRevision + 1
+        && persisted.sourceHash === input.entry.sourceHash
+        && persisted.actualHours === input.entry.actualHours
+        && persisted.actualAccruedAmount === input.entry.actualAccruedAmount
+        && JSON.stringify(persisted.rowReceipts ?? []) === JSON.stringify(input.entry.rowReceipts ?? [])
+        && JSON.stringify(persisted.receiptSummary) === JSON.stringify(input.entry.receiptSummary);
+    };
+    try {
+      const loaded = await commitProjectImportTransaction(input.changes, {
+        type: "apply", kind: "time-tracker", entry: input.entry, rowReceipts: input.entry.rowReceipts,
+      }, input.changeId, input.expectedRevision);
+      if (confirmed(loaded)) return;
+    } catch (error) {
+      if (error instanceof ProjectWriteError && error.status >= 400 && error.status < 500) throw error;
+      // A failed acknowledgment does not prove the write failed. Read back without retrying it.
+      const loaded = await reloadWorkspaceFromServer({ preserveReady: true }).catch(() => null);
+      if (confirmed(loaded)) return;
+    }
+    throw Object.assign(new Error("Результат сохранения не подтверждён. Проверьте историю проекта перед повтором."), {
+      code: "time_tracker_write_unknown",
+    });
+  }, [commitProjectImportTransaction, projectReadOnly, reloadWorkspaceFromServer]);
 
   const commitProjectResourceOperation = useCallback(
     async (resourceOperation: ProjectResourceOperation, changeId: string) => {
@@ -8097,6 +8157,9 @@ function ProjectApp() {
       }
       if (error.code === "IMPORT_ROLLBACK_CORRUPT") {
         return "Резервная копия импорта повреждена. Откат остановлен без изменения проекта.";
+      }
+      if (error.code === "IMPORT_RECEIPT_INVALID") {
+        return "Подтверждение импорта не совпало с фактами проекта. Проверьте сопоставление и соседние записи TimeDoctor, Time Tracker или ручные часы; импорт не применён.";
       }
     }
     return error instanceof Error ? error.message : "Операция импорта не выполнена.";
@@ -24773,6 +24836,14 @@ function ProjectApp() {
 
       {/* Модальное окно удаления исключения календаря сценария удалено - сценарии используют каталог проекта */}
 
+      {timeTrackerConnectOpen && (
+        <TimeTrackerConnectDialog
+          onCaptureSnapshot={captureTimeTrackerSnapshot}
+          onApply={applyTimeTrackerImport}
+          onClose={() => setTimeTrackerConnectOpen(false)}
+        />
+      )}
+
       {timeDoctorConnectOpen && (
         <TimeDoctorConnectDialog
           connectionStatus={timeDoctorConnectionStatus}
@@ -27933,7 +28004,7 @@ function ProjectApp() {
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap" data-testid="budget-toolbar-actions">
+              <div className="flex flex-wrap items-center gap-2" data-testid="budget-toolbar-actions">
                 <input
                   ref={paymentFileInputRef}
                   type="file"
@@ -27986,6 +28057,14 @@ function ProjectApp() {
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
                   )}
                   Connect TD API
+                </button></LockedControl>
+                <LockedControl locked={projectReadOnly} label="Connect Time Tracker API" message={READ_ONLY_MESSAGE}><button
+                  type="button"
+                  onClick={() => setTimeTrackerConnectOpen(true)}
+                  data-testid="time-tracker-connect-button"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow bg-brand-yellow/20 text-brand-black hover:bg-brand-yellow/35"
+                >
+                  Connect Time Tracker API
                 </button></LockedControl>
               </div>
               <p

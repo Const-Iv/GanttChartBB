@@ -39,11 +39,12 @@ const formatImportedAt = (value: Date) => new Intl.DateTimeFormat("ru-RU", {
 }).format(value);
 
 const sourceLabel = (entry: ProjectImportHistoryEntry) =>
-  entry.kind === "time-doctor" ? "Time Doctor" : "Импорт выплат";
+  entry.kind === "time-doctor" ? "Time Doctor" : entry.kind === "time-tracker" ? "Time Tracker" : "Импорт выплат";
 
 const receiptLabel = (entry: ProjectImportHistoryEntry) => {
-  if (entry.kind !== "time-doctor") return null;
+  if (entry.kind !== "time-doctor" && entry.kind !== "time-tracker") return null;
   const summary = getTimeDoctorImportReceiptHistorySummary(entry);
+  if (entry.kind === "time-tracker") return `Строки: ${summary.appliedRowCount} применено · ${summary.duplicateRowCount} без изменений · ${summary.excludedRowCount} исключено · ${summary.removedRowCount ?? 0} удалено`;
   return `Строки: ${summary.appliedRowCount} применено · ${summary.duplicateRowCount} дубликатов · ${summary.excludedRowCount} исключено · ${summary.conflictRowCount} конфликтов`;
 };
 
@@ -92,7 +93,7 @@ function HistoryColumn({
                   <div className="min-w-0">
                     <div className="text-[11px] text-brand-black/70">{formatImportedAt(entry.importedAt)}</div>
                     <div className="text-[10px] text-brand-black/50">{sourceLabel(entry)}</div>
-                    {metric === "hours" && entry.kind === "time-doctor" && (
+                    {metric === "hours" && (entry.kind === "time-doctor" || entry.kind === "time-tracker") && (
                       <div className="mt-1 text-[10px] leading-tight text-brand-black/45" data-testid="budget-import-history-receipt">
                         <div>{receiptLabel(entry)}</div>
                         <div>{entry.sourceFileName || "файл без имени"} · receipt {entry.receiptSummary?.parity === "verified" ? "проверен" : "legacy"}</div>

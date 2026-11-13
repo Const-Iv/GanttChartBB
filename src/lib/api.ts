@@ -1820,11 +1820,13 @@ export const loadProjectRevision = async (projectId?: string): Promise<ProjectSt
 
 export const saveProjectChanges = async (
   changes: ProjectChangesInput,
-  projectId?: string
+  projectId?: string,
+  options?: { transportFallback?: boolean },
 ): Promise<ProjectWriteAcknowledgment> => {
   const url = buildProjectUrl("/api/state", projectId);
   const payload = serializeProjectChanges(changes);
-  const response = await fetchWithMethodOverride(url, {
+  const send = options?.transportFallback === false ? fetchWithSession : fetchWithMethodOverride;
+  const response = await send(url, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",

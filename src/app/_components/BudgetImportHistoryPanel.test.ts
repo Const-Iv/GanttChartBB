@@ -73,6 +73,18 @@ describe("BudgetImportHistoryPanel", () => {
     expect(render([])).toBe("");
   });
 
+  it("distinguishes Time Tracker removals and signed history from Time Doctor", () => {
+    const html = render([entry({ kind: "time-tracker", previewHours: -1, actualHours: -1, rollbackAvailable: true, receiptSummary: {
+      sourceRowCount: 1, appliedRowCount: 1, duplicateRowCount: 0, excludedRowCount: 0, blockedRowCount: 0, conflictRowCount: 0,
+      sourceSeconds: 0, appliedSeconds: 0, parity: "verified", removedRowCount: 1, deltaSeconds: -3600,
+    } })]);
+    expect(html).toContain("Удалить последний импорт: Time Tracker");
+    expect(html).toContain("1 удалено");
+    expect(html).toContain("−1:00");
+    expect(html).not.toContain("Time Doctor");
+    expect(html).not.toContain("Импорт выплат");
+  });
+
   it("shows Time Doctor receipt provenance without exposing raw CSV", () => {
     const html = render([entry({
       sourceFileName: "td-2026-08.csv",
