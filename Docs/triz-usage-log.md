@@ -2,6 +2,35 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-11 — Time Tracker: независимый источник и общий безопасный откат
+
+- Триггеры: cross_module_conflict, historical_recurrence. STAR Situation: команда перешла на Time Tracker; нужен точный факт без удаления TimeDoctor. Task: отдельные кнопка/ключ/источник и обратимая запись. Action: строгий API adapter, Keychain helper, reconciliation собственных секунд, независимый серверный proof, общий rollback manifest. Result: живое чтение API и целевые/browser проверки подтвердили точность, повтор, исправление, удаление и откат; итог полного gate фиксируется в native state.
+- Противоречие: сменить источник, сохранив прежние данные и доступ, без второго набора финансовых правил. Приём: разделение секретов/источников и объединение проверки/отката. Повтор не меняет секунды; смешанные/необъяснимые ячейки блокируются.
+- Repo-RAG: планы `2026-07-23-1633-connect-time-doctor-api.md`, `2026-07-29-1536-time-doctor-personal-api.md`, `2026-08-18-1218-time-doctor-import-truthful-preview-safe-save.md`; текущие code-rules/qa-playbook, CODEX_MEMORY и прежний журнал задачи. Общие API/date/rate/receipt/rollback seams переиспользованы там, где контракты совпадают; CSV для TT не эмулируется.
+- Profile: существующие db.js ~321 KB, page.tsx ~1.6 MB. Новое окно загружается динамически и владеет своим состоянием; общие файлы изменены точечно. Reconciliation использует Map/Set; измерение 10 000 ссылок/1000 дат — 103–119 мс. Critical performance gates прошли.
+- Системный rollback defect воспроизведён тестом: неявное начало задачи не попадало в manifest assignment-only импорта. Серверные task changes теперь явно включаются в manifest; implicit/explicit/already-started варианты и настоящий UI rollback прошли.
+- Изоляция QA: ошибочный одноразовый runner использовал рабочую SQLite. После полного backup и прямого разрешения владельца удалены 8 собственных QA-проектов, 32 защищённые таблицы не изменились. Общий buildQaBackendEnv теперь выбирает QA_E2E_DB_PATH; sentinel/browser guard доказал выбор до UI-записей. Миграция локальной рабочей копии сохранена по решению владельца; main/production не менялись.
+- Capture race закрыт синхронным operation guard: поздний reload не может примениться поверх правок после закрытия окна. Задержанный GET и все способы закрытия проверены в браузере.
+- Rollback: штатный откат последнего импорта; для QA восстановления сохранена отдельная консистентная SQLite 0600 и exact manifest/result. Новые правила агента не вводились; Codex applicability — PASS, обязательных правил только в .cursorrules нет.
+
+## 2026-11-11T13:10:45.802Z — TRIZ_APPLIED
+- Task ID: 20261111-153751-1ff3
+- Trigger: cross_module_conflict, historical_recurrence
+- Противоречие: новый источник нужен при сохранении прежнего без дублирования расчёта и смешения фактов.
+- Приём: разделение источников/секретов и общая проверка импорта.
+- Проверка концепции: независимая кнопка и ключ, явное происхождение, блокировка спорных пересечений.
+- Результат: план и интерактивный макет; реализация коннектора ждёт согласования.
+- Fallback/долг: реальное чтение после добавления ключа; исходный release-код сохранён, QA — process-scoped Node 24.22.2.
+
+## 2026-11-11 15:47:07 — TRIZ_TRIGGER
+- Task ID: 20261111-153751-1ff3
+- Branch: codex/20261111-153751-1ff3-timetracker
+- Title: timetracker
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["timetracker","202611111845timetrackerconnector","designreview","timetrackerconnector","timetrackerconnectorreviewtest","timetrackerconnectorreview"],"matches":[{"source":"plans/2026-11-11-1845-time-tracker-connector.md","token":"timetracker"}]}}
+
 ## 2026-11-11 — TRIZ_APPLIED — предупреждение о месте
 
 - Task: 20261110-152133-0651, source approval: owner explicitly approved reviewed popup/current-chat implementation.

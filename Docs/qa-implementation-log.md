@@ -1,5 +1,30 @@
 # QA implementation log
 
+## 2026-11-11 — Time Tracker connector: реализация и финальная проверка
+
+- Продуктовый источник: plans/2026-11-11-1845-time-tracker-connector.md; прямое согласование реализации и exact-task UI opt-out сохранены в ignored spec с проверенными SHA-256. Отдельные TT кнопка/окно/API/Keychain record реализованы, TD сохранён.
+- Целевые проверки по партиям PASS; финальный `task:qa:agent -- --preview-mode restart` на Node 24.22.2 PASS: lint/typecheck, 2952 unit tests PASS/10 existing skips, build; PR smoke 53 PASS/7 existing skips; browser performance 1+2 PASS. Native QA snapshot после нормализации только двух точных preview include paths совпал с рабочим деревом.
+- API/backend: 363 contract tests,362 PASS/1 existing skip; реальные TT import/read-back/proof rejection проверены на /api и /gant/api. Security gate PASS, root dependency audit high=0/critical=0. Critical coverage gate PASS по шести текущим порогам. Critical performance: 7 frontend+3 backend PASS.
+- Browser oracle: .agent-optimization/outputs/browser-oracles/time-tracker/run.mjs, evidence time-tracker-impl-1794411154577-evidence.json; frontend51279/backend51289. Desktop/390px, оба подключения, native-dialog focus/Tab/Escape, оба календаря, Keychain cancel/403, preview/new/existing mappings/exclusions, confirm/cancel/apply/reload/no-op/correction/remove/history/rollback, stale409, unknown write exactly once. Delayed capture блокирует Close/Cancel/Escape; undo первого факта возвращает todo и исходные planned units. Console/page unexpected errors=0. Обе изолированные DB и текущие QA-проекты удалены после остановки.
+- Реальный ключ введён владельцем в защищённое окно macOS и сохранён в отдельной записи Keychain. Авторизация и полный каталог Business Booster/Europe-Moscow подтверждены; отчёт2строки/2447секунд совпал точно с totals до/после. Через HTTP companion /catalog и /report=200. Реальные часы в проект не применялись, API secret не выводился, строки сотрудников не сохранялись в артефактах.
+- Отклонение QA: отдельный ранний runner использовал рабочую SQLite. Полный backup0600 сохранён; по прямому разрешению владельца удалены ровно8 собственных QA-проектов/6 TT imports. Read-back:32 protected tables неизменны, integrity ok/FK errors0; локальная миграция сохранена по решению владельца. Main/production DB не менялись.
+- Learned Rule: общий buildQaBackendEnv обязан применять QA_E2E_DB_PATH перед унаследованным DB_PATH. Проверены абсолютный/относительный QA path, обычный preview и sentinel DB до UI-записи. Default QA entrypoint больше не может случайно проигнорировать переданную QA-базу.
+- Дополнительные regression guards: общий import manifest захватывает server-derived status; implicit/explicit/already-started варианты PASS. Синхронный operation ref предотвращает потерю правок после закрытия capture.
+- Owner-preview3422/gant, backend4422/api/health:200; auth без cookie401. Backend открывает отдельную консистентную копию четырёх рабочих проектов, подтверждено PID/open-file read-back. TT companion47832 запущен вручную для prod origin и текущего preview; системный LaunchAgent не устанавливался.
+- Codex applicability PASS: обязательные источники AGENTS.md/.memory-bank/CODEX_MEMORY, новых правил только в .cursorrules нет. Правила не менялись, существующая изоляция исправлена кодом и guards. Публикация/merge/deploy не выполнялись; изменения готовы для отдельного conveyor finish.
+
+## 2026-11-11T13:10:45.802Z — Time Tracker: план и интерактивное согласование
+- Task ID: 20261111-153751-1ff3
+- Scope: plans/2026-11-11-1845-time-tracker-connector.md; src/app/design-review/time-tracker-connector/page.tsx; src/lib/design-review/timeTrackerConnectorReview.ts и тест; output/playwright/time-tracker-* evidence.
+- Baseline: 11 тестов клиентов TimeDoctor PASS. Профильные: 14 PASS; отдельные release/review: 26 PASS.
+- task:qa:agent: PASS на Node 24.22.2; lint/typecheck/build и 2781 тест PASS (10 существующих skips); 60 smoke + 1 saved-state + 2 project-open browser tests PASS. Native checkpoint совпадает с текущим снимком.
+- Ранние попытки: Node 24.12.0 — два известных release-bundle сбоя; первая на 24.22.2 — qaInputDrift при параллельной подготовке. Итоговый последовательный запуск стабилен, проверки не ослаблялись.
+- Browser oracle: http://127.0.0.1:62571/gant/design-review/time-tracker-connector/ ; 1440/390px; modal/keyboard/focus/close, persistence/clear/reload, Clipboard read-back и fallback PASS; black/white 14px/24px, zero horizontal overflow, no console/page errors.
+- Cleanup: временный проект, изолированная QA-база/sidecars и owned QA runtimes очищены; smoke runner restored tsconfig. Автодобавленные exact preview include paths восстановлены тем же guarded helper, baseline snapshot повторно подтверждён; wildcard preview paths сохранены.
+- Owner preview: http://127.0.0.1:3422/gant/design-review/time-tracker-connector/ ; backend http://127.0.0.1:4422/api/health.
+- Ограничения: коннектор не реализован; продукт/UI ждут согласования; реальное чтение без ключа не проверено; production, ключи и пользовательские данные не менялись.
+- Codex applicability: новых правил нет; canonical — AGENTS.md/.memory-bank/CODEX_MEMORY; новых mandatory rules только в .cursorrules нет.
+
 ## 2026-11-11 — Low disk warning implementation
 
 - Approval: reviewed popup explicitly approved for implementation in current chat; product/UI evidence SHA256 72de4f6c6a71f9c070ff602d52ab26eccb5acb8f76e6dd5b7a96e2df725c4214.
