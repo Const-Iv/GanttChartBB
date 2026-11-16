@@ -172,7 +172,9 @@ import {
 } from "@/lib/assignments/assignmentFactSafety";
 import { roundMoneyForDisplay } from "@/lib/budget/money";
 import type { TimeTrackerSnapshot } from "@/lib/import/timeTrackerImport";
-import type { TimeTrackerConnectDialogProps } from "@/app/_components/TimeTrackerConnectDialog";
+import { buildTimeTrackerReviewPreview } from "@/lib/import/timeTrackerReview";
+import { prepareTimeTrackerReviewBase, appendTimeTrackerReviewReferences, getTimeTrackerReviewAssignmentHours } from "@/lib/import/timeTrackerReviewSource";
+import { buildTimeTrackerReviewProof } from "@/lib/import/timeTrackerReviewProof";
 import {
   createPaymentImportHistoryEntry,
   createTimeDoctorImportHistoryEntry,
@@ -2542,6 +2544,7 @@ function ProjectApp() {
     step: 1 | 2;
   } | null>(null);
   const projectImportApplyAttemptsRef = useRef(new WeakMap<object, ProjectImportApplyAttempt>());
+  const timeTrackerUnknownApplyIdsRef = useRef(new Set<string>());
   const projectImportRollbackChangeIdsRef = useRef(new Map<string, string>());
   const [timeDoctorConnectOpen, setTimeDoctorConnectOpen] = useState(false);
   const [timeTrackerConnectOpen, setTimeTrackerConnectOpen] = useState(false);
@@ -3982,11 +3985,8 @@ function ProjectApp() {
     if (!options?.preserveReady) setIsStateReady(false);
   }, [clearPreviousEntityCaches, resetModuleHistory]);
 
-  const reloadWorkspaceFromServer = useCallback(
-    async (options?: { allowNewProjectFallback?: boolean; preserveReady?: boolean }) => {
-      resetWorkspacePersistenceSession(options);
-      const loaded = await loadProjectState(projectId);
-      if (loaded?.state) {
+  const acceptLoadedWorkspace = useCallback((loaded: Awaited<ReturnType<typeof loadProjectState>>) => {
+    if (!loaded?.state) return null;
         projectRevisionRef.current = loaded.revision.projectRevision;
         viewRevisionRef.current = loaded.revision.viewRevision;
         hasLoadedRemoteStateRef.current = true;
@@ -4003,7 +4003,13 @@ function ProjectApp() {
         setWorkspaceBackgroundLoadStatus("ready");
         setIsStateReady(true);
         return loaded;
-      }
+  }, [buildLoadedProjectPayloadSignature, projectReadOnly]);
+
+  const reloadWorkspaceFromServer = useCallback(
+    async (options?: { allowNewProjectFallback?: boolean; preserveReady?: boolean }) => {
+      resetWorkspacePersistenceSession(options);
+      const loaded = await loadProjectState(projectId);
+      if (loaded?.state) return acceptLoadedWorkspace(loaded);
       if (options?.allowNewProjectFallback && isNewProject) {
         const emptySnapshot = buildEmptySnapshotRef.current(newProjectNameParam);
         canPersistWorkspaceRef.current = !projectReadOnly;
@@ -4026,7 +4032,7 @@ function ProjectApp() {
       setIsStateReady(false);
       return null;
     },
-    [buildLoadedProjectPayloadSignature, isNewProject, newProjectNameParam, projectId, projectReadOnly, resetWorkspacePersistenceSession]
+    [acceptLoadedWorkspace, isNewProject, newProjectNameParam, projectId, projectReadOnly, resetWorkspacePersistenceSession]
   );
 
   const commitProjectImportTransaction = useCallback(
@@ -4055,7 +4061,9 @@ function ProjectApp() {
       }, projectId, { transportFallback: expectedProjectRevision === undefined });
       projectRevisionRef.current = acknowledgment.projectRevision;
       viewRevisionRef.current = acknowledgment.viewRevision;
-      const reloaded = await reloadWorkspaceFromServer({ preserveReady: expectedProjectRevision !== undefined });
+      const reloaded = expectedProjectRevision !== undefined
+        ? acceptLoadedWorkspace(await loadProjectState(projectId))
+        : await reloadWorkspaceFromServer();
       if (!reloaded?.state) {
         throw new Error(
           "Операция сохранена, но экран не удалось обновить. Обновите страницу перед следующими изменениями."
@@ -4063,7 +4071,7 @@ function ProjectApp() {
       }
       return reloaded;
     },
-    [drainPendingProjectWrites, projectId, projectName, projectStartDate, reloadWorkspaceFromServer]
+    [acceptLoadedWorkspace, drainPendingProjectWrites, projectId, projectName, projectStartDate, reloadWorkspaceFromServer]
   );
 
   const captureTimeTrackerSnapshot = useCallback(async (): Promise<TimeTrackerSnapshot> => {
@@ -4073,7 +4081,7 @@ function ProjectApp() {
     if (!loaded?.state) throw new Error("Не удалось обновить проект перед импортом.");
     const state = loaded.state;
     return {
-      domain: {
+      domain: structuredClone({
         tasks: state.tasksData,
         groups: state.groups,
         resources: state.resources,
@@ -4082,13 +4090,13 @@ function ProjectApp() {
         resourceCalendars: state.resourceCalendars ?? [],
         assignments: state.assignments ?? [],
         administrativeWorkloadFacts: state.administrativeWorkloadFacts ?? [],
-      },
+      }),
       projectRevision: loaded.revision.projectRevision,
       attempt: createProjectImportApplyAttempt("import-time-tracker"),
     };
   }, [drainPendingProjectWrites, projectReadOnly, reloadWorkspaceFromServer]);
 
-  const applyTimeTrackerImport = useCallback<TimeTrackerConnectDialogProps["onApply"]>(async input => {
+  const applyTimeTrackerImport = useCallback<(input: { changes: ProjectChangesInput["changes"]; entry: ProjectImportHistoryEntry; expectedRevision: number; changeId: string }) => Promise<void>>(async input => {
     if (projectReadOnly) throw new Error(READ_ONLY_MESSAGE);
     const confirmed = (loaded: Awaited<ReturnType<typeof reloadWorkspaceFromServer>>) => {
       const persisted = loaded?.state?.importHistory?.find(entry => entry.id === input.entry.id);
@@ -4100,21 +4108,31 @@ function ProjectApp() {
         && JSON.stringify(persisted.rowReceipts ?? []) === JSON.stringify(input.entry.rowReceipts ?? [])
         && JSON.stringify(persisted.receiptSummary) === JSON.stringify(input.entry.receiptSummary);
     };
+    const unknownOutcome = () => Object.assign(new Error("Результат сохранения не подтверждён. Проверьте историю проекта перед повтором."), { code: "time_tracker_write_unknown" });
+    if (timeTrackerUnknownApplyIdsRef.current.has(input.changeId)) {
+      const loaded = await loadProjectState(projectId).catch(() => null);
+      if (confirmed(loaded)) { acceptLoadedWorkspace(loaded); timeTrackerUnknownApplyIdsRef.current.delete(input.changeId); return; }
+      canPersistWorkspaceRef.current = false;
+      throw unknownOutcome();
+    }
+    timeTrackerUnknownApplyIdsRef.current.add(input.changeId);
     try {
       const loaded = await commitProjectImportTransaction(input.changes, {
         type: "apply", kind: "time-tracker", entry: input.entry, rowReceipts: input.entry.rowReceipts,
       }, input.changeId, input.expectedRevision);
-      if (confirmed(loaded)) return;
+      if (confirmed(loaded)) { acceptLoadedWorkspace(loaded); timeTrackerUnknownApplyIdsRef.current.delete(input.changeId); return; }
     } catch (error) {
-      if (error instanceof ProjectWriteError && error.status >= 400 && error.status < 500) throw error;
+      if (error instanceof ProjectWriteError && error.status >= 400 && error.status < 500) {
+        timeTrackerUnknownApplyIdsRef.current.delete(input.changeId);
+        throw error;
+      }
       // A failed acknowledgment does not prove the write failed. Read back without retrying it.
-      const loaded = await reloadWorkspaceFromServer({ preserveReady: true }).catch(() => null);
-      if (confirmed(loaded)) return;
+      const loaded = await loadProjectState(projectId).catch(() => null);
+      if (confirmed(loaded)) { acceptLoadedWorkspace(loaded); timeTrackerUnknownApplyIdsRef.current.delete(input.changeId); return; }
     }
-    throw Object.assign(new Error("Результат сохранения не подтверждён. Проверьте историю проекта перед повтором."), {
-      code: "time_tracker_write_unknown",
-    });
-  }, [commitProjectImportTransaction, projectReadOnly, reloadWorkspaceFromServer]);
+    canPersistWorkspaceRef.current = false;
+    throw unknownOutcome();
+  }, [acceptLoadedWorkspace, commitProjectImportTransaction, projectId, projectReadOnly]);
 
   const commitProjectResourceOperation = useCallback(
     async (resourceOperation: ProjectResourceOperation, changeId: string) => {
@@ -7897,6 +7915,10 @@ function ProjectApp() {
   const updateTimeDoctorColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
+      if (prev.timeTracker) return buildTimeTrackerReviewPreview({
+        ...prev.timeTracker, sourceHash: prev.sourceHash!, getMappedGroupName,
+        columnOverrides: { ...prev.columnOverrides, [role]: nextIndex },
+      });
       return buildTimeDoctorPreview(
         prev.rawCsvText,
         prev.fileName,
@@ -8229,11 +8251,13 @@ function ProjectApp() {
       );
       return;
     }
-    let importAttempt = projectImportApplyAttemptsRef.current.get(preview);
+    const originalPreview = preview;
+    let importAttempt = preview.timeTracker?.snapshot.attempt ?? projectImportApplyAttemptsRef.current.get(preview);
     if (!importAttempt) {
       importAttempt = createProjectImportApplyAttempt("import-time-doctor");
       projectImportApplyAttemptsRef.current.set(preview, importAttempt);
     }
+    preview = prepareTimeTrackerReviewBase(preview);
     const createdAt = importAttempt.createdAt;
     const createdDate = importAttempt.importedAt;
     const importedAt = createdDate.toISOString();
@@ -8292,6 +8316,7 @@ function ProjectApp() {
       sourceRows: TimeDoctorImportDecisionItem["sourceRows"],
       collisionPolicy: TimeDoctorCollisionPolicy | null,
     ): TaskAssignment["actualProvenance"] => {
+      if (preview.timeTracker) return appendTimeTrackerReviewReferences({ assignment, rows: sourceRows ?? [], policy: collisionPolicy });
       const next = Object.fromEntries(
         Object.entries(assignment?.actualProvenance ?? {}).map(([dateKey, refs]) => [
           dateKey,
@@ -8316,13 +8341,14 @@ function ProjectApp() {
       return Object.keys(next).length > 0 ? next : undefined;
     };
     let administrativeWorkloadFactsNext = cloneAdministrativeWorkloadFacts(
-      administrativeWorkloadFacts
+      preview.timeTracker ? preview.administrativeWorkloadFactsSnapshot ?? [] : administrativeWorkloadFacts
     );
-    const resourcesNext = resources.map(resource => ({ ...resource }));
+    const persistedDomain = originalPreview.timeTracker?.snapshot.domain;
+    const resourcesNext = (persistedDomain?.resources ?? resources).map(resource => ({ ...resource }));
     const resourceByIdNext = new Map(resourcesNext.map(resource => [resource.id, resource]));
-    const resourceRatesNext = [...resourceRates];
-    const resourceLoadsNext = [...resourceLoads];
-    const resourceCalendarsNext = [...resourceCalendars];
+    const resourceRatesNext = [...(persistedDomain?.resourceRates ?? resourceRates)];
+    const resourceLoadsNext = [...(persistedDomain?.resourceLoads ?? resourceLoads)];
+    const resourceCalendarsNext = [...(persistedDomain?.resourceCalendars ?? resourceCalendars)];
     const resourceIdMap = new Map<string, string>();
 
     const materializationPlan = buildTimeDoctorMaterializationPlan(preview);
@@ -8402,7 +8428,7 @@ function ProjectApp() {
       return created;
     };
 
-    const importGroupName = formatTimeDoctorGroupLabel(new Date());
+    const importGroupName = preview.timeTracker ? `Time Tracker — ${preview.timeTracker.report.projectName}` : formatTimeDoctorGroupLabel(new Date());
 
     const tasksNext: Task[] = preview.tasksSnapshot.map(task => {
       const assignedResources = (task.assignedResources || []).map(resourceId => resourceIdMap.get(resourceId) || resourceId);
@@ -8492,12 +8518,15 @@ function ProjectApp() {
       currentResourceIdByTaskId.set(taskId, resourceId);
     };
 
+    const effectiveCollisionPolicyByDecisionId = new Map<string, TimeDoctorCollisionPolicy | null>();
     materializationPlan.decisions
       .forEach(decision => {
         const resolvedResourceId = resourceIdMap.get(decision.resourceId) || decision.resourceId;
         const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision);
         const batchKey = getTimeDoctorDecisionBatchKey(decision, resolvedResourceId);
         const isBatchContinuation = appliedBatchDateKeys.has(batchKey);
+        const effectiveCollisionPolicy = isBatchContinuation ? "sum" : decision.collisionPolicy;
+        effectiveCollisionPolicyByDecisionId.set(decision.id, effectiveCollisionPolicy);
         const previouslyCreatedTaskId = createdTaskIdByTargetIdentity.get(targetIdentityKey) ?? null;
         const selectedTargetTaskId =
           decision.selectedTargetTaskId && tasksByIdNext.has(decision.selectedTargetTaskId)
@@ -8510,13 +8539,15 @@ function ProjectApp() {
             ...decision,
             resourceId: resolvedResourceId,
             selectedTargetTaskId,
-            collisionPolicy: isBatchContinuation ? "sum" : decision.collisionPolicy,
+            collisionPolicy: effectiveCollisionPolicy,
           },
           {
             tasksSnapshot: Array.from(tasksByIdNext.values()),
             assignmentsSnapshot: Array.from(assignmentByKey.values()),
             administrativeWorkloadFactsSnapshot: administrativeWorkloadFactsNext,
             groupsSnapshot: groupsNext,
+            timeTracker: preview.timeTracker,
+            timeTrackerBasePrepared: preview.timeTrackerBasePrepared,
           },
           { batchContinuation: isBatchContinuation },
         );
@@ -8525,23 +8556,27 @@ function ProjectApp() {
 
         if (decision.administrativeCategory) {
           assessment.appliedSourceRows.forEach(row => {
-            const provenance = appendActualProvenance(undefined, [row], null)?.[row.dateKey];
-            administrativeWorkloadFactsNext = mergeAdministrativeWorkloadFact(
-              administrativeWorkloadFactsNext,
-              {
-                id: buildAdministrativeFactId(
-                  resolvedResourceId,
-                  row.dateKey,
-                  decision.administrativeCategory!
-                ),
-                resourceId: resolvedResourceId,
-                date: parseProjectDateKey(row.dateKey),
-                category: decision.administrativeCategory!,
-                hours: row.hours,
-                provenance,
-              }
-            );
+            if (preview.timeTracker && row.hours === 0) return;
+            const policy = effectiveCollisionPolicy;
+            const sameCell = (fact: AdministrativeWorkloadFact) => fact.resourceId === resolvedResourceId && fact.category === decision.administrativeCategory && formatProjectDateInput(fact.date) === row.dateKey;
+            const existingFact = administrativeWorkloadFactsNext.find(sameCell);
+            const originalFact = originalPreview.administrativeWorkloadFactsSnapshot?.find(sameCell);
+            const nextFact: AdministrativeWorkloadFact = {
+              ...originalFact, ...existingFact,
+              id: existingFact?.id ?? originalFact?.id ?? buildAdministrativeFactId(resolvedResourceId, row.dateKey, decision.administrativeCategory!),
+              resourceId: resolvedResourceId, date: parseProjectDateKey(row.dateKey), category: decision.administrativeCategory!,
+              hours: preview.timeTracker ? assessment.mergedDaily[row.dateKey] ?? row.hours : row.hours,
+              provenance: preview.timeTracker
+                ? appendTimeTrackerReviewReferences({ assignment: assessment.targetAssignment ?? undefined, rows: [row], policy, destination: { taskId: null, resourceId: resolvedResourceId } })?.[row.dateKey]
+                : appendActualProvenance(undefined, [row], null)?.[row.dateKey],
+            };
+            if (preview.timeTracker) {
+              administrativeWorkloadFactsNext = existingFact
+                ? administrativeWorkloadFactsNext.map(fact => fact === existingFact ? nextFact : fact)
+                : [...administrativeWorkloadFactsNext, nextFact];
+            } else administrativeWorkloadFactsNext = mergeAdministrativeWorkloadFact(administrativeWorkloadFactsNext, nextFact);
           });
+          if (preview.timeTracker) appliedBatchDateKeys.add(batchKey);
           return;
         }
 
@@ -8617,7 +8652,7 @@ function ProjectApp() {
             actualProvenance: appendActualProvenance(
               undefined,
               assessment.appliedSourceRows,
-              decision.collisionPolicy,
+              effectiveCollisionPolicy,
             ),
           });
           appliedBatchDateKeys.add(batchKey);
@@ -8651,7 +8686,7 @@ function ProjectApp() {
           actualProvenance: appendActualProvenance(
             existingAssignment,
             assessment.appliedSourceRows,
-            decision.collisionPolicy,
+            effectiveCollisionPolicy,
           ),
         });
         appliedBatchDateKeys.add(batchKey);
@@ -8714,7 +8749,7 @@ function ProjectApp() {
         actualProvenance: appendActualProvenance(
           assignmentByKey.get(`${task.id}|${resolvedResourceId}`),
           conflict.appliedSourceRows,
-          "sum",
+          preview.timeTracker ? effectiveCollisionPolicyByDecisionId.get(conflict.decisionId ?? "") ?? null : "sum",
         ),
       });
       registerManualCurrentResource(conflict.decisionId, task.id, resolvedResourceId);
@@ -8780,6 +8815,30 @@ function ProjectApp() {
       currentResourceIdByTaskId,
     });
     assignmentsNext = currentAssigneeResult.assignments;
+    if (preview.timeTracker) {
+      // Preserve existing fact containers when the old assignee policy removes an empty assignment.
+      const kept = new Set(assignmentsNext.map(item => `${item.taskId}|${item.resourceId}`));
+      for (const previous of preview.assignmentsSnapshot) {
+        if (!kept.has(`${previous.taskId}|${previous.resourceId}`)) assignmentsNext.push({ ...previous, units: 0 });
+      }
+      const touchedDates = new Set<string>();
+      const touchedAssignments = new Set<string>();
+      const selectedIds = new Set(originalPreview.decisions.filter(decision => decision.include).flatMap(decision => (decision.sourceRows ?? []).map(row => row.sourceRowId)));
+      for (const decision of originalPreview.decisions.filter(item => item.include)) for (const row of decision.sourceRows ?? []) {
+        const old = row.timeTracker?.previous;
+        if (old?.taskId) { touchedDates.add(`${old.taskId}|${old.resourceId}|${old.dateKey}`); touchedAssignments.add(`${old.taskId}|${old.resourceId}`); }
+      }
+      for (const item of assignmentsNext) for (const [dateKey, refs] of Object.entries(item.actualProvenance ?? {})) {
+        if (refs.some(ref => selectedIds.has(ref.sourceRowId))) { touchedDates.add(`${item.taskId}|${item.resourceId}|${dateKey}`); touchedAssignments.add(`${item.taskId}|${item.resourceId}`); }
+      }
+      assignmentsNext = assignmentsNext.map(item => ({
+        ...item,
+        actualDaily: item.actualDaily ? Object.fromEntries(Object.entries(item.actualDaily).filter(([dateKey, hours]) => hours > 0 || !touchedDates.has(`${item.taskId}|${item.resourceId}|${dateKey}`))) : item.actualDaily,
+        actualProvenance: item.actualProvenance ? Object.fromEntries(Object.entries(item.actualProvenance).filter(([dateKey, refs]) => refs.length || !touchedDates.has(`${item.taskId}|${item.resourceId}|${dateKey}`))) : item.actualProvenance,
+      }));
+      assignmentsNext = assignmentsNext.map(item => touchedAssignments.has(`${item.taskId}|${item.resourceId}`)
+        ? { ...item, actualHours: getTimeTrackerReviewAssignmentHours(item) } : item);
+    }
 
     const actualDailyByTaskId = new Map<string, Record<string, number>>();
     currentAssigneeResult.tasks.forEach(task => {
@@ -8788,7 +8847,7 @@ function ProjectApp() {
       actualDailyByTaskId.set(task.id, actualDaily);
     });
 
-    const tasksFinal = currentAssigneeResult.tasks.map(task => {
+    let tasksFinal = currentAssigneeResult.tasks.map(task => {
       const actualDaily = actualDailyByTaskId.get(task.id);
       if (!explicitLifecycleTaskIds.has(task.id)) return task;
 
@@ -8798,6 +8857,19 @@ function ProjectApp() {
           })
         : task;
     });
+    if (preview.timeTracker) {
+      const oldTasks = new Map(originalPreview.tasksSnapshot.map(task => [task.id, task]));
+      tasksFinal = tasksFinal.map(task => {
+        const old = oldTasks.get(task.id);
+        if (!old) return task;
+        const next = { ...task };
+        for (const field of ["constraintMetadata", "constraintType", "constraintDate"] as const) {
+          if (Object.prototype.hasOwnProperty.call(old, field)) Object.assign(next, { [field]: old[field] });
+          else delete next[field];
+        }
+        return next;
+      });
+    }
     const actualAfter = buildCanonicalBudgetActualSummary({
       tasks: tasksFinal,
       assignments: assignmentsNext,
@@ -8809,49 +8881,48 @@ function ProjectApp() {
       resourcesFinal,
       resourceRatesNext,
     );
-    const rowReceipts = buildTimeDoctorImportRowReceipts({
-      preview,
-      assignmentsBefore: preview.assignmentsSnapshot,
-      assignmentsAfter: assignmentsNext,
+    // Validate against the revision's persisted state, before display-only schedule normalization.
+    const beforeDomain = originalPreview.timeTracker?.snapshot.domain ?? { tasks: tasksData, groups, resources, resourceRates, resourceLoads, administrativeWorkloadFacts, assignments, resourceCalendars };
+    const afterDomain = { tasks: tasksFinal, groups: groupsNext, resources: resourcesFinal, resourceRates: resourceRatesNext, resourceLoads: resourceLoadsNext, administrativeWorkloadFacts: administrativeWorkloadFactsNext, assignments: assignmentsNext, resourceCalendars: resourceCalendarsNext };
+    let trackerProof: ReturnType<typeof buildTimeTrackerReviewProof> | null = null;
+    if (preview.timeTracker) {
+      try {
+        trackerProof = buildTimeTrackerReviewProof({ preview: originalPreview, before: beforeDomain, after: afterDomain, resourceIdMap, completedConflicts, currentResourceIdByTaskId, explicitLifecycleTaskIds });
+      } catch {
+        setProjectImportMutationError("Результат импорта не совпал с проверкой. Обновите отчёт Time Tracker перед сохранением.");
+        return;
+      }
+      if (!trackerProof.changed) {
+        setProjectImportMutationError(null);
+        setTimeDoctorPreview(null);
+        setTimeDoctorImportStep("tasks");
+        return;
+      }
+    }
+    const rowReceipts = trackerProof?.rowReceipts ?? buildTimeDoctorImportRowReceipts({
+      preview, assignmentsBefore: preview.assignmentsSnapshot, assignmentsAfter: assignmentsNext,
       administrativeWorkloadFactsBefore: preview.administrativeWorkloadFactsSnapshot ?? [],
-      administrativeWorkloadFactsAfter: administrativeWorkloadFactsNext,
-      resourceIdMap,
+      administrativeWorkloadFactsAfter: administrativeWorkloadFactsNext, resourceIdMap,
     });
-    const receiptSummary = summarizeTimeDoctorImportReceipts(rowReceipts, "verified");
+    const receiptSummary = trackerProof?.receiptSummary ?? summarizeTimeDoctorImportReceipts(rowReceipts, "verified");
     if (receiptSummary.conflictRowCount > 0) {
-      setProjectImportMutationError(
-        `Импорт остановлен: ${receiptSummary.conflictRowCount} включённых строк не нашли подтверждения в итоговой provenance.`
-      );
+      setProjectImportMutationError(`Импорт остановлен: ${receiptSummary.conflictRowCount} включённых строк не нашли подтверждения в итоговом факте.`);
       return;
     }
-    const previewSummary = buildTimeDoctorImportEffectSummary({ preview, resources, resourceRates });
-    const historyEntry = createTimeDoctorImportHistoryEntry({
-      id: importAttempt.entryId,
-      importedAt: createdDate,
-      sourceHash: preview.sourceHash ?? null,
-      sourceFileName: preview.fileName ?? null,
-      previewHours: previewSummary.totalHours,
-      actualHours:
-        actualAfter.totalHours + administrativeActualAfter.totalHours
-        - actualBefore.totalHours - administrativeActualBefore.totalHours,
-      previewAccruedAmount: previewSummary.totalAmount,
-      actualAccruedAmount:
-        actualAfter.totalCost + administrativeActualAfter.totalCost
-        - actualBefore.totalCost - administrativeActualBefore.totalCost,
-      rowReceipts,
-      receiptSummary,
-    });
+    const previewSummary = buildTimeDoctorImportEffectSummary({ preview: originalPreview, resources, resourceRates });
+    const historyEntry = {
+      ...createTimeDoctorImportHistoryEntry({
+        id: importAttempt.entryId, importedAt: createdDate, sourceHash: preview.sourceHash ?? null,
+        sourceFileName: preview.fileName ?? null, previewHours: previewSummary.totalHours,
+        actualHours: trackerProof?.deltaHours ?? actualAfter.totalHours + administrativeActualAfter.totalHours - actualBefore.totalHours - administrativeActualBefore.totalHours,
+        previewAccruedAmount: previewSummary.totalAmount,
+        actualAccruedAmount: trackerProof?.deltaAmount ?? actualAfter.totalCost + administrativeActualAfter.totalCost - actualBefore.totalCost - administrativeActualBefore.totalCost,
+        rowReceipts, receiptSummary,
+      }),
+      ...(preview.timeTracker ? { kind: "time-tracker" as const } : {}),
+    };
     const changes = buildTimeDoctorImportChanges({
-      before: {
-        tasks: tasksData,
-        groups,
-        resources,
-        resourceRates,
-        resourceLoads,
-        administrativeWorkloadFacts,
-        assignments,
-        resourceCalendars,
-      },
+      before: beforeDomain,
       after: {
         tasks: tasksFinal,
         groups: groupsNext,
@@ -8865,6 +8936,9 @@ function ProjectApp() {
     });
     setProjectImportMutationError(null);
     try {
+      if (originalPreview.timeTracker) {
+        await applyTimeTrackerImport({ changes, entry: historyEntry, changeId: importAttempt.changeId, expectedRevision: originalPreview.timeTracker.snapshot.projectRevision });
+      } else {
       const reloaded = await commitProjectImportTransaction(changes, {
         type: "apply",
         kind: "time-doctor",
@@ -8878,6 +8952,7 @@ function ProjectApp() {
         JSON.stringify(persistedEntry.rowReceipts ?? []) !== JSON.stringify(rowReceipts)
       ) {
         throw new Error("Импорт сохранён, но read-back receipt/revision не совпал с подтверждённой операцией.");
+      }
       }
     } catch (error) {
       setProjectImportMutationError(describeProjectImportMutationError(error));
@@ -21952,7 +22027,7 @@ function ProjectApp() {
                   className="block truncate text-[10px] font-normal text-brand-black/60"
                   title={`${decision.sourceTaskName} → ${decision.effectiveTaskName}`}
                 >
-                  TD: {decision.sourceTaskName} → Импорт: {decision.effectiveTaskName}
+                  {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}: {decision.sourceTaskName} → Импорт: {decision.effectiveTaskName}
                 </span>
               )}
             </span>
@@ -21990,13 +22065,13 @@ function ProjectApp() {
                     className="max-w-[280px] truncate"
                     title={`${decision.sourceTaskName} → ${decision.effectiveTaskName}`}
                   >
-                    TD: <span className="font-medium text-brand-black">{decision.sourceTaskName}</span> → Импорт:{" "}
+                    {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}: <span className="font-medium text-brand-black">{decision.sourceTaskName}</span> → Импорт:{" "}
                     <span className="font-medium text-brand-black">{decision.effectiveTaskName}</span>
                   </div>
                 )}
                 {decision.isForeignProject && (
                   <div className="max-w-[280px] truncate">
-                    Исходный TD-проект:{" "}
+                    Исходный {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}-проект:{" "}
                     <span className="font-medium text-brand-black">{decision.sourceProjectName}</span>
                   </div>
                 )}
@@ -22010,7 +22085,7 @@ function ProjectApp() {
               className="truncate text-[10px] text-brand-black/60"
               title={`${decision.sourceTaskName} → ${decision.effectiveTaskName}`}
             >
-              TD: <span className="font-medium text-brand-black">{decision.sourceTaskName}</span> → Импорт:{" "}
+              {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}: <span className="font-medium text-brand-black">{decision.sourceTaskName}</span> → Импорт:{" "}
               <span className="font-medium text-brand-black">{decision.effectiveTaskName}</span>
             </div>
             {completionControl}
@@ -22129,8 +22204,9 @@ function ProjectApp() {
                 )}
               </div>
             {shouldShowTargetControls && assessment &&
-              decision.selectedTargetTaskId &&
-              assessment.conflictDateKeys.length > 0 && (
+              (decision.selectedTargetTaskId || (timeDoctorPreview?.timeTracker && decision.administrativeCategory)) &&
+              assessment.conflictDateKeys.length > 0 &&
+              (!timeDoctorPreview?.timeTracker || decision.sourceRows?.some(row => row.hours > 0)) && (
                 <div>
                   <div className="mb-1 text-[10px] text-brand-black/60">Политика конфликта по времени</div>
                   <select
@@ -24839,7 +24915,22 @@ function ProjectApp() {
       {timeTrackerConnectOpen && (
         <TimeTrackerConnectDialog
           onCaptureSnapshot={captureTimeTrackerSnapshot}
-          onApply={applyTimeTrackerImport}
+          onReportLoaded={input => {
+            const preview = buildTimeTrackerReviewPreview({ ...input, getMappedGroupName });
+            setTimeDoctorProjectNameOverride(input.report.projectName);
+            setTimeDoctorPreview(preview);
+            setTimeDoctorImportStep("tasks");
+            setTimeDoctorColumnMappingExpanded(false);
+            setTimeDoctorEffectSummaryCollapsed(false);
+            setTimeDoctorDecisionSearch({});
+            setTimeDoctorPinnedTargetDecisionIdSet(new Set());
+            setTimeDoctorConflictResolutionByKey({});
+            setPaymentImportPreview(null);
+            setPaymentImportShowColumnMapping(false);
+            setTimeDoctorImportError(null);
+            setProjectImportMutationError(null);
+            setTimeTrackerConnectOpen(false);
+          }}
           onClose={() => setTimeTrackerConnectOpen(false)}
         />
       )}
@@ -24912,7 +25003,7 @@ function ProjectApp() {
           <div className="flex max-h-[85vh] w-full max-w-[95vw] flex-col gap-3 overflow-hidden rounded-lg bg-white p-3 shadow-xl sm:gap-4 sm:p-6">
             <div className="flex items-center justify-between gap-4 shrink-0">
               <div className="flex min-w-0 items-baseline gap-2">
-                <h3 className="shrink-0 text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
+                <h3 className="shrink-0 text-lg font-semibold text-brand-black">Импорт {timeDoctorPreview?.timeTracker ? "Time Tracker" : "Time Doctor"}</h3>
                 <span
                   className="min-w-0 truncate text-xs text-brand-black/60"
                   title={`Файл: ${timeDoctorPreview.fileName}`}
@@ -24944,7 +25035,7 @@ function ProjectApp() {
             {timeDoctorImportStep === "tasks" && (
               <>
                 {renderImportColumnResolutionPanel({
-                  title: "Сопоставление колонок Time Doctor",
+                  title: `Сопоставление колонок ${timeDoctorPreview?.timeTracker ? "Time Tracker" : "Time Doctor"}`,
                   preview: timeDoctorPreview,
                   roles: ["project", "task", "user", "date", "time"],
                   onChange: updateTimeDoctorColumnOverride,
@@ -25078,7 +25169,7 @@ function ProjectApp() {
                       return (
                         <div key={resource.id} className="border border-brand-gray/60 rounded p-2">
                           <div className="text-[10px] text-brand-black/60 mb-2">
-                            TD ник: {resource.sourceName}
+                            {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"} ник: {resource.sourceName}
                           </div>
                           <div className="grid grid-cols-6 gap-2 items-start">
                             <div className="col-span-2">
@@ -25142,7 +25233,7 @@ function ProjectApp() {
                                       checked={nicknameAction === "update"}
                                       onChange={() => updateTimeDoctorNewResource(resource.id, { nicknameAction: "update" })}
                                     />
-                                    Обновить из TD
+                                    Обновить из {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}
                                   </label>
                                   <label className="flex items-center gap-1 text-[10px]">
                                     <input
@@ -25156,7 +25247,7 @@ function ProjectApp() {
                                 </>
                               ) : (
                                 <div className="text-[10px] text-brand-black/60">
-                                  Будет создан новый сотрудник с данными из TD.
+                                  Будет создан новый сотрудник с данными из {timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}.
                                 </div>
                               )}
                             </div>

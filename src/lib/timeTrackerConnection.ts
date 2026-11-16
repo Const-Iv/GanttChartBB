@@ -135,9 +135,24 @@ const parseReport = (payload: unknown): TimeTrackerReport => {
 export const loadTimeTrackerCatalog = async (signal?: AbortSignal) => parseCatalog(await request("/catalog", undefined, signal, 330_000));
 export const loadTimeTrackerReport = async (input: { projectId: string; from: string; to: string; expectedCompanyId: string; expectedTimezone: string }, signal?: AbortSignal) => {
   if (![input.projectId, input.expectedCompanyId].every(text) || !timezone(input.expectedTimezone) || !/^\d{4}-\d{2}-\d{2}$/.test(input.from) || !/^\d{4}-\d{2}-\d{2}$/.test(input.to)) throw failure("invalid_request");
-  const result = parseReport(await request("/report", { projectId: input.projectId, from: input.from, to: input.to }, signal, 330_000));
-  if (result.companyId !== input.expectedCompanyId || result.companyTimezone !== input.expectedTimezone || result.projectId !== input.projectId || result.from !== input.from || result.to !== input.to) throw failure("selector_mismatch");
-  return result;
+  const validDate = (date: string) => Number.isFinite(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+  if (!validDate(input.from) || !validDate(input.to) || input.from > input.to) throw failure("invalid_request");
+  let combined: TimeTrackerReport | null = null;
+  let size = 0;
+  for (let from = input.from; from <= input.to;) {
+    const end = new Date(Date.parse(`${from}T00:00:00Z`) + 92 * 86400000).toISOString().slice(0, 10);
+    const to = end < input.to ? end : input.to;
+    const result = parseReport(await request("/report", { projectId: input.projectId, from, to }, signal, 330_000));
+    if (result.companyId !== input.expectedCompanyId || result.companyTimezone !== input.expectedTimezone || result.projectId !== input.projectId || result.from !== from || result.to !== to || (combined && combined.projectName !== result.projectName)) throw failure("selector_mismatch");
+    size += new TextEncoder().encode(JSON.stringify(result)).byteLength;
+    if (size > 32 * 1024 * 1024) throw failure("response_too_large");
+    if (!combined) combined = { ...result, to: input.to, rows: [...result.rows] };
+    else { combined.rows.push(...result.rows); combined.countedSeconds += result.countedSeconds; }
+    from = new Date(Date.parse(`${to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  }
+  if (!combined) throw failure("invalid_response");
+  // Validate the complete range again: totals, stable row IDs and cross-part segment provenance.
+  return parseReport(combined);
 };
 export const requestTimeTrackerKeyPrompt = async (signal?: AbortSignal): Promise<{ status: "saved" | "cancelled" }> => {
   const result = await request("/keychain/prompt", {}, signal, 500_000);

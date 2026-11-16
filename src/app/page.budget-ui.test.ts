@@ -242,7 +242,7 @@ describe("Budget tab UI contracts", () => {
   it("keeps the Time Doctor file name inline with the modal title", () => {
     const source = pageSource();
     const headerIndex = source.indexOf('<div className="flex min-w-0 items-baseline gap-2">');
-    const titleIndex = source.indexOf("Импорт Time Doctor</h3>", headerIndex);
+    const titleIndex = source.indexOf('Импорт {timeDoctorPreview?.timeTracker ? "Time Tracker" : "Time Doctor"}</h3>', headerIndex);
     const fileIndex = source.indexOf('data-testid="time-doctor-import-file-name"', titleIndex);
     const headerEndIndex = source.indexOf("</div>", fileIndex);
 
@@ -381,7 +381,7 @@ describe("Budget tab UI contracts", () => {
     );
     expect(cardHeaderSource).toContain('data-testid={`time-doctor-exact-card-names-${decision.id}`}');
     expect(cardHeaderSource).toContain('title={`${decision.sourceTaskName} → ${decision.effectiveTaskName}`}');
-    expect(cardHeaderSource).toContain("TD: {decision.sourceTaskName} → Импорт: {decision.effectiveTaskName}");
+    expect(cardHeaderSource).toContain('{timeDoctorPreview?.timeTracker ? "Time Tracker" : "TD"}: {decision.sourceTaskName} → Импорт: {decision.effectiveTaskName}');
     expect(cardHeaderSource).toContain("truncate");
     expect(cardHeaderSource.match(/data-testid={`time-doctor-exact-card-names-/g)).toHaveLength(1);
   });
@@ -389,7 +389,7 @@ describe("Budget tab UI contracts", () => {
   it("keeps Time Doctor column mapping available after automatic resolution", () => {
     const source = pageSource();
     const modalIndex = source.indexOf('{timeDoctorImportStep === "tasks" && (');
-    const mappingIndex = source.indexOf('title: "Сопоставление колонок Time Doctor"', modalIndex);
+    const mappingIndex = source.indexOf('title: `Сопоставление колонок ${timeDoctorPreview?.timeTracker ? "Time Tracker" : "Time Doctor"}`', modalIndex);
     const conditionalIndex = source.lastIndexOf("timeDoctorPreview.columnIssues.length > 0", mappingIndex);
 
     expect(mappingIndex).toBeGreaterThan(modalIndex);

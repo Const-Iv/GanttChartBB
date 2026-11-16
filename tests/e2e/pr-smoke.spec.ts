@@ -6,6 +6,7 @@ import "./planning-progress.flow";
 import "./planning-reasons.flow";
 import "./scenario-transfer-parity.flow";
 import "./time-doctor-batch.flow";
+import "./time-tracker-restore.flow";
 import "./team-rate-update.flow";
 import "./budget-reserve.flow";
 import "./team-add-resource.flow";
