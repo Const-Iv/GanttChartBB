@@ -15,7 +15,7 @@ describe("directed date-range alignment consumers", () => {
   it("routes component-owned ranges through the shared invariant", () => {
     const periodPlanning = readSource("src/app/_components/PeriodPlanningPanel.tsx");
     const crossProjectWorkload = readSource("src/app/_components/CrossProjectWorkload.tsx");
-    const timeDoctor = readSource("src/app/_components/TimeDoctorConnectDialog.tsx");
+    const timeDoctor = readSource("src/app/_components/TimeImportConnectDialog.tsx");
     const weeklyReport = readSource("src/app/_components/WeeklyReportPanel.tsx");
 
     expectWiring(periodPlanning, [

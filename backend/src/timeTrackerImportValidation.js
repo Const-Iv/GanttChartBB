@@ -199,12 +199,14 @@ const validateTimeTrackerImportTransition = ({ entry, beforeState, afterState })
   const changes = differences(before, after);
   const scope = entry?.receiptSummary?.timeTrackerScope;
   if (entry?.kind !== "time-tracker" || !object(scope) || ![scope.companyId, scope.projectId, scope.timezone].every(text) || !Array.isArray(entry.rowReceipts)) fail();
-  try { companyDayBounds({ from: scope.from, to: scope.to, timezone: scope.timezone }); } catch { fail(); }
+  try { if (scope.from > scope.to) fail(); companyDayBounds({ from: scope.from, to: scope.from, timezone: scope.timezone }); companyDayBounds({ from: scope.to, to: scope.to, timezone: scope.timezone }); } catch { fail(); }
   const inScope = item => item.ref.sourceCompanyId === scope.companyId && item.ref.sourceProjectId === scope.projectId && item.ref.sourceTimezone === scope.timezone && item.date >= scope.from && item.date <= scope.to;
   const counts = { sourceRowCount: 0, appliedRowCount: 0, duplicateRowCount: 0, excludedRowCount: 0, blockedRowCount: 0, conflictRowCount: 0, removedRowCount: 0, sourceSeconds: 0, appliedSeconds: 0, deltaSeconds: 0 };
   const covered = new Set();
   const seen = new Set();
   const changedCells = new Set();
+  const review = entry?.receiptSummary?.timeTrackerReview?.version === 1
+    ? require("./timeTrackerReviewProof") : null;
   for (const receipt of entry.rowReceipts) {
     if (!object(receipt) || !text(receipt.sourceRowId) || seen.has(receipt.sourceRowId) || !safe(receipt.seconds) || !safe(receipt.previousSeconds) || !Number.isSafeInteger(receipt.deltaSeconds) || !Number.isSafeInteger(receipt.rowNumber) || receipt.rowNumber <= 0 || !["applied", "duplicate", "excluded", "conflict", "blocked"].includes(receipt.status)) fail();
     seen.add(receipt.sourceRowId);
@@ -245,7 +247,7 @@ const validateTimeTrackerImportTransition = ({ entry, beforeState, afterState })
     }
   }
   if (covered.size !== changes.size) fail();
-  for (const key of new Set([...before.cells.keys(), ...after.cells.keys()])) {
+  if (!review) for (const key of new Set([...before.cells.keys(), ...after.cells.keys()])) {
     const old = before.cells.get(key);
     const next = after.cells.get(key);
     const unchanged = (!old && !next?.fact && next?.hours === 0 && next.refs.length === 0) || (!next && !old?.fact && old?.hours === 0 && old.refs.length === 0) || (old && next && old.hours === next.hours && equal(old.refs, next.refs) && old.fact?.id === next.fact?.id);
@@ -256,12 +258,16 @@ const validateTimeTrackerImportTransition = ({ entry, beforeState, afterState })
     }
     if (old?.fact && next?.fact && old.fact.id !== next.fact.id) fail();
   }
-  assertDomainMaterialization({ beforeState, afterState, before, after, changedCells });
+  const reviewedDelta = review?.validateTimeTrackerReviewDomain({ entry, beforeState, afterState, before, after, changedCells });
+  if (!review) assertDomainMaterialization({ beforeState, afterState, before, after, changedCells });
   for (const [key, value] of Object.entries(counts)) if (entry.receiptSummary[key] !== value) fail();
   if (entry.receiptSummary.parity !== "verified") fail();
   const delta = deltaFromIndexes(beforeState, afterState, changes);
-  if (delta.deltaSeconds !== counts.deltaSeconds || entry.actualHours !== round(delta.deltaSeconds / 3600, 4) || entry.previewHours !== round(delta.deltaSeconds / 3600, 4) || entry.actualAccruedAmount !== delta.deltaAmount || entry.previewAccruedAmount !== delta.deltaAmount || entry.actualPaidAmount !== null || entry.previewPaidAmount !== null) fail();
-  return delta;
+  const hours = reviewedDelta?.deltaHours ?? round(delta.deltaSeconds / 3600, 4);
+  const amount = reviewedDelta?.deltaAmount ?? delta.deltaAmount;
+  if (delta.deltaSeconds !== counts.deltaSeconds || entry.actualHours !== hours || entry.previewHours !== hours || entry.actualAccruedAmount !== amount || entry.previewAccruedAmount !== amount || entry.actualPaidAmount !== null || entry.previewPaidAmount !== null) fail();
+  return { ...delta, deltaAmount: amount, ...(reviewedDelta ? { deltaHours: hours } : {}) };
 };
 
-module.exports = { validateTimeTrackerImportTransition, assertTimeTrackerFactsPreserved, getTimeTrackerImportDelta };
+module.exports = { validateTimeTrackerImportTransition, assertTimeTrackerFactsPreserved, getTimeTrackerImportDelta,
+  timeTrackerReviewInternals: { fail, text, safe, round, equal, omit, keyFor, referenceEqual, checkedSum, indexState, differences, assignmentTotal } };

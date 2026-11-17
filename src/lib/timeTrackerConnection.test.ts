@@ -94,3 +94,27 @@ describe("local Time Tracker client", () => {
     await expect(loadTimeTrackerCatalog()).rejects.toMatchObject({ code: "invalid_response" });
   });
 });
+
+
+describe("Time Tracker complete long periods", () => {
+  it("loads consecutive 93-day parts and validates the assembled period", async () => {
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const part = JSON.parse(init.body as string);
+      return response({ ...report, from: part.from, to: part.to });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const whole = await loadTimeTrackerReport({ ...input, from: "2026-01-01", to: "2026-07-31" });
+    expect(whole).toMatchObject({ from: "2026-01-01", to: "2026-07-31", countedSeconds: 0, complete: true });
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string))).toEqual([
+      { projectId: "p", from: "2026-01-01", to: "2026-04-03" },
+      { projectId: "p", from: "2026-04-04", to: "2026-07-05" },
+      { projectId: "p", from: "2026-07-06", to: "2026-07-31" },
+    ]);
+  });
+  it("fails the whole period when a later part fails, without returning partial rows", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ ...report, from: "2026-01-01", to: "2026-04-03" })).mockResolvedValueOnce(response({ error: { code: "upstream_changed" } }, 409));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadTimeTrackerReport({ ...input, from: "2026-01-01", to: "2026-07-31" })).rejects.toMatchObject({ code: "upstream_changed" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

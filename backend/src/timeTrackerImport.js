@@ -81,7 +81,7 @@ const indexSegments = entries => {
 
 const prepare = ({ report, assignments, administrativeWorkloadFacts = [] }) => {
   if (!object(report) || report.source !== "time-tracker" || report.complete !== true || ![report.companyId, report.companyTimezone, report.projectId, report.projectName].every(text) || !seconds(report.countedSeconds) || !Array.isArray(report.rows) || !Array.isArray(assignments) || !Array.isArray(administrativeWorkloadFacts)) fail();
-  try { companyDayBounds({ from: report.from, to: report.to, timezone: report.companyTimezone }); } catch { fail(); }
+  try { if (report.from > report.to) fail(); companyDayBounds({ from: report.from, to: report.from, timezone: report.companyTimezone }); companyDayBounds({ from: report.to, to: report.to, timezone: report.companyTimezone }); } catch { fail(); }
   const validator = createValidator();
   const incoming = [];
   const rowIds = new Set();
