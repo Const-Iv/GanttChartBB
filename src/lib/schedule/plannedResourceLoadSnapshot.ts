@@ -1,4 +1,4 @@
-import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import { createResourceCalendarResolver } from "@/lib/resources/resourceCalendar";
 import {
   buildTaskLoadModelForAllocation,
   calculatePlannedResourceAllocation,
@@ -19,8 +19,6 @@ import type {
   TaskAssignment,
   WorkNorm,
 } from "@/lib/types";
-
-const DEFAULT_HOURS_PER_DAY = 8;
 
 export type PlannedResourceLoadSnapshot = {
   tasks: Task[];
@@ -70,37 +68,6 @@ const isDateInRange = (date: Date, start: Date, end: Date) => {
   return target >= rangeStart && target <= rangeEnd;
 };
 
-const getResourceCalendarForSnapshot = (
-  resourceId: string,
-  date: Date,
-  snapshot: PlannedResourceLoadSnapshot
-): ResourceCalendar =>
-  resolveResourceCalendarForDate(resourceId, date, {
-    resourceCalendars: snapshot.resourceCalendars,
-    resources: snapshot.resources,
-    resourceLoads: snapshot.resourceLoads,
-    administrativeWorkloadNorms: snapshot.administrativeWorkloadNorms ?? [],
-    defaultHoursPerDay: snapshot.defaultHoursPerDay ?? DEFAULT_HOURS_PER_DAY,
-  });
-
-const isResourceAvailableOnSnapshotDate = (
-  resourceId: string,
-  date: Date,
-  snapshot: PlannedResourceLoadSnapshot,
-  resourceByIdMap: Map<string, Resource>
-) => {
-  const resource = resourceByIdMap.get(resourceId);
-  if (!resource || resource.isActive === false) return false;
-
-  const calendar = getResourceCalendarForSnapshot(resourceId, date, snapshot);
-  const dayOfWeek = getProjectCalendarDayOfWeek(date);
-  if (dayOfWeek === null || !calendar.workingDays.includes(dayOfWeek)) return false;
-
-  return !calendar.exceptions.some((exception) =>
-    isDateInRange(date, exception.startDate, exception.endDate)
-  );
-};
-
 export const buildEmptyPlannedResourceAllocation = (
   resources: Array<Pick<Resource, "id">> = []
 ): PlannedResourceAllocation => {
@@ -114,7 +81,8 @@ export const buildEmptyPlannedResourceAllocation = (
 };
 
 export const calculatePlannedResourceAllocationFromSnapshot = (
-  snapshot: PlannedResourceLoadSnapshot
+  snapshot: PlannedResourceLoadSnapshot,
+  getResourceCalendar = createResourceCalendarResolver(snapshot),
 ): PlannedResourceAllocation => {
   const resourceByIdMap = new Map(snapshot.resources.map((resource) => [resource.id, resource]));
   const activeResources = snapshot.resources.filter((resource) => resource.isActive !== false);
@@ -132,10 +100,15 @@ export const calculatePlannedResourceAllocationFromSnapshot = (
         snapshot.maxAllocationDays,
         findWorkNormForTask(task, snapshot.workNorms)
       ),
-    getResourceCalendar: (resourceId, date) =>
-      getResourceCalendarForSnapshot(resourceId, date, snapshot),
-    isResourceAvailableOnDate: (resourceId, date) =>
-      isResourceAvailableOnSnapshotDate(resourceId, date, snapshot, resourceByIdMap),
+    getResourceCalendar,
+    isResourceAvailableOnDate: (resourceId, date) => {
+      const resource = resourceByIdMap.get(resourceId);
+      if (!resource || resource.isActive === false) return false;
+      const calendar = getResourceCalendar(resourceId, date);
+      const dayOfWeek = getProjectCalendarDayOfWeek(date);
+      return dayOfWeek !== null && calendar.workingDays.includes(dayOfWeek) &&
+        !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
+    },
     maxAllocationDays: snapshot.maxAllocationDays,
     skipParentTasks: true,
   });

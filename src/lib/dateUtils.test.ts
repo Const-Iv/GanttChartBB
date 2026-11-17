@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   findEffectiveEntry,
+  createEffectiveEntryResolver,
   getCalendarDaySpanInclusive,
   isSameLocalDay,
   normalizeToProjectDate,
@@ -12,6 +13,27 @@ import { formatProjectDateKey, parseProjectDateKey } from "@/lib/schedule/projec
 const formatBusinessKey = (date: Date) => formatProjectDateKey(normalizeToLocalMidnight(date));
 
 describe("dateUtils", () => {
+  it("prepares dated history once and keeps stable same-day ties without changing the input", () => {
+    const rows = [
+      { value: 3, date: new Date("2026-03-20T12:00:00Z") },
+      { value: 1, date: new Date("2026-03-16T01:00:00Z") },
+      { value: 2, date: new Date("2026-03-16T02:00:00Z") },
+      { value: 4, date: new Date("2026-03-16T02:00:00Z") },
+    ];
+    const before = structuredClone(rows);
+    let reads = 0;
+    const resolve = createEffectiveEntryResolver(rows, row => { reads += 1; return row.date; });
+    for (let day = 14; day < 24; day += 1) {
+      const date = new Date(Date.UTC(2026, 2, day, 12));
+      expect(resolve(date)).toBe(findEffectiveEntry(rows, date, row => row.date));
+    }
+    expect(reads).toBe(rows.length);
+    expect(rows).toEqual(before);
+    expect(createEffectiveEntryResolver([], row => row)(new Date())).toBeNull();
+    expect(() => resolve(new Date(Number.NaN))).toThrow(RangeError);
+    expect(() => createEffectiveEntryResolver([new Date(Number.NaN)], row => row)(new Date())).toThrow(RangeError);
+  });
+
   it("normalizes business dates to the stable UTC+3 calendar anchor", () => {
     const date = new Date("2026-01-05T21:30:45.123Z");
     const normalized = normalizeToProjectDate(date);
