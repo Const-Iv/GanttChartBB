@@ -1,4 +1,4 @@
-import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import { createResourceCalendarResolver } from "@/lib/resources/resourceCalendar";
 import {
   deserializePlannedResourceAllocation,
   serializePlannedResourceAllocation,
@@ -112,14 +112,13 @@ export const calculateProjectFromSnapshot = (
   const taskByIdMap = new Map(snapshot.tasksData.map((task) => [task.id, task]));
   const resourceByIdMap = new Map(snapshot.resources.map((resource) => [resource.id, resource]));
   const activeResources = snapshot.resources.filter((resource) => resource.isActive !== false);
-  const getResourceCalendar = (resourceId: string, date: Date) =>
-    resolveResourceCalendarForDate(resourceId, date, {
-      resourceCalendars: snapshot.resourceCalendars,
-      resources: snapshot.resources,
-      resourceLoads: snapshot.resourceLoads,
-      administrativeWorkloadNorms: snapshot.administrativeWorkloadNorms,
-      defaultHoursPerDay: DEFAULT_HOURS_PER_DAY,
-    });
+  const getResourceCalendar = createResourceCalendarResolver({
+    resourceCalendars: snapshot.resourceCalendars,
+    resources: snapshot.resources,
+    resourceLoads: snapshot.resourceLoads,
+    administrativeWorkloadNorms: snapshot.administrativeWorkloadNorms,
+    defaultHoursPerDay: DEFAULT_HOURS_PER_DAY,
+  });
   const isResourceAvailableOnDate = (resourceId: string, date: Date) => {
     const resource = resourceByIdMap.get(resourceId);
     if (!resource || resource.isActive === false) return false;
@@ -166,7 +165,7 @@ export const calculateProjectFromSnapshot = (
     administrativeWorkloadNorms: snapshot.administrativeWorkloadNorms,
     workNorms: snapshot.workNorms,
     maxAllocationDays: snapshot.maxAllocationDays,
-  });
+  }, getResourceCalendar);
 
   return { schedule, plannedResourceLoad };
 };

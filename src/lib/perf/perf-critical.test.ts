@@ -1,6 +1,9 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { buildHistoryHeavyProjectCalculationFixture } from "@/lib/perf/historyHeavyProjectFixture";
+import { calculateProjectFromSnapshot } from "@/lib/calculation/projectCalculation";
 
 import {
   resolvePerfEnvironmentKey,
@@ -269,6 +272,26 @@ const buildScenarioLinesFixture = (count: number): ScenarioLine[] =>
   }));
 
 perfGuardDescribe("critical performance baseline", () => {
+  it("calculates a history-heavy project within five seconds without changing the legacy result", () => {
+    const durations: number[] = [];
+    for (let run = 0; run < 6; run += 1) {
+      const snapshot = buildHistoryHeavyProjectCalculationFixture();
+      const startedAt = performance.now();
+      const result = calculateProjectFromSnapshot(snapshot);
+      if (run > 0) durations.push(performance.now() - startedAt);
+      const serialized = JSON.stringify(result, (key, value) =>
+        key === "calculatedAt" ? undefined : value instanceof Map ? Object.fromEntries(value) : value);
+      // Captured from the original complete calculation, before calendar optimization.
+      expect(createHash("sha256").update(serialized).digest("hex"))
+        .toBe("7f5178ece24f7f2f2d91f58b2aea4dc01628c42da641c7037f29b42c84766359");
+    }
+    const ordered = durations.toSorted((left, right) => left - right);
+    console.info("[history-heavy-calculation]", JSON.stringify({
+      durations, medianMs: ordered[2], maxMs: Math.max(...durations), budgetMs: 5_000,
+    }));
+    expect(ordered[2]).toBeLessThanOrEqual(5_000);
+  });
+
   it("calculateSchedule should not degrade over 20% from baseline", () => {
     const scheduleBaseline = resolvePerfTargetBaselineMs(
       perfBaseline.targets.calculateSchedule,

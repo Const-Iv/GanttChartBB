@@ -1577,7 +1577,10 @@ const fetchProjectStateSections = async (
   try {
     const response = await fetchWithSession(url, { signal: options.signal });
     if (!response.ok) return null;
+    const bodyStartedAt = performance.now();
     const payload = await response.json() as Record<string, unknown>;
+    performance.measure("ganttbb:state-body", { start: bodyStartedAt, end: performance.now(),
+      detail: { sections: normalizedSections.join(",") } });
     const revision = parseProjectStateRevision(payload.revision);
     if (!revision || !payload.sections || typeof payload.sections !== "object") return null;
     const rawSections = payload.sections as Record<string, unknown>;
@@ -1691,6 +1694,7 @@ export const mergeProjectStateSectionBundles = (
     viewState = fallbackViewState as PersistedProjectViewStateDto;
   }
 
+  const deserializeStartedAt = performance.now();
   const state: ProjectSnapshot = {
     ...deserializeShellSection(mergedState),
     ...deserializeScheduleSection(mergedState),
@@ -1698,6 +1702,7 @@ export const mergeProjectStateSectionBundles = (
     ...deserializeBudgetSection(mergedState),
     ...deserializeReportingSection(mergedState),
   };
+  performance.measure("ganttbb:state-deserialize", { start: deserializeStartedAt, end: performance.now() });
 
   return {
     state,

@@ -1,7 +1,8 @@
 import { expect, test, type APIResponse, type Page, type Response } from "@playwright/test";
 
 import { buildProjectOpenPerformanceFixture } from "../fixtures/project-open-performance";
-import { openQaWorkspaceRoute, withQaWorkspaceViaApi } from "./helpers";
+import { buildHistoryHeavyProjectSnapshot } from "@/lib/perf/historyHeavyProjectFixture";
+import { openQaWorkspaceRoute, openTaskDrawerForTaskId, withQaWorkspaceViaApi } from "./helpers";
 
 type BrowserMeasurement = {
   shellReadyMs: number;
@@ -104,6 +105,13 @@ const readBrowserPerformance = async (page: Page) => page.evaluate(() => {
     initialJsBytes: resources
       .filter((entry) => entry.initiatorType === "script")
       .reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+    phases: performance.getEntriesByType("measure")
+      .filter(entry => entry.name.startsWith("ganttbb:"))
+      .map(entry => ({ name: entry.name, startTime: entry.startTime, duration: entry.duration,
+        computeMs: (entry as PerformanceMeasure).detail?.computeMs as number | undefined })),
+    stateRequests: resources.filter(entry => new URL(entry.name).pathname.endsWith("/api/state"))
+      .map(entry => ({ sections: new URL(entry.name).searchParams.get("sections"),
+        startTime: entry.startTime, responseEnd: entry.responseEnd, duration: entry.duration })),
   };
 });
 
@@ -334,6 +342,165 @@ test("large project opens responsively with revision-safe sections and viewport 
 
   expect(consoleErrors).toEqual([]);
   expect(runtimeErrors).toEqual([]);
+});
+
+test("history-heavy project keeps calculation and interactions within the opening budget", async ({
+  page, request, context,
+}, testInfo) => {
+  test.setTimeout(480_000);
+  const errors: string[] = [];
+  page.on("pageerror", error => { errors.push(error.message); console.log("[history-heavy-runtime-error]", error.stack); });
+  page.on("console", message => { if (message.type() === "error") { errors.push(message.text()); console.log("[history-heavy-console-error]", message.text()); } });
+  await installPerformanceCollector(page);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  type HeavyMeasurement = Awaited<ReturnType<typeof readBrowserPerformance>> & { stateResponseBytes: number };
+  const samples: HeavyMeasurement[] = [];
+  let cold: HeavyMeasurement | undefined;
+  await withQaWorkspaceViaApi(page, request, async workspace => {
+    if (!workspace.projectId) throw new Error("Managed QA project id is missing.");
+    const stateUrl = `${resolveBackendOrigin()}/api/state?projectId=${encodeURIComponent(workspace.projectId)}`;
+    const seed = buildHistoryHeavyProjectSnapshot();
+    await expectApiOk(await request.put(stateUrl, {
+      data: { state: seed, viewState: null, write: { changeId: `qa-history-heavy-${Date.now()}` } },
+    }), "history-heavy seed");
+    const writes: string[] = [];
+    const collectWrites = (req: import("@playwright/test").Request) => {
+      if (!["GET", "HEAD", "OPTIONS"].includes(req.method())) {
+        const route = new URL(req.url()).pathname;
+        writes.push(`${req.method()} ${route}`);
+        console.log("[history-heavy-unexpected-write]", req.method(), route);
+      }
+    };
+    page.on("request", collectWrites);
+    for (let run = 0; run < 7; run += 1) {
+      const responseSizes: Promise<number>[] = [];
+      const collectStateResponse = (response: Response) => {
+        if (new URL(response.url()).pathname.endsWith("/api/state") && response.request().method() === "GET") {
+          responseSizes.push(response.body().then(body => body.byteLength));
+        }
+      };
+      page.on("response", collectStateResponse);
+      await cdp.send("Network.setCacheDisabled", { cacheDisabled: run === 0 });
+      if (run === 0 && process.env.QA_HISTORY_HEAVY_PROFILE === "1") {
+        await cdp.send("Profiler.enable");
+        await cdp.send("Profiler.start");
+      }
+      let profileCapture: Promise<void> | undefined;
+      const captureProfile = () => profileCapture ??= (async () => {
+        if (run !== 0 || process.env.QA_HISTORY_HEAVY_PROFILE !== "1") return;
+        const { profile } = await cdp.send("Profiler.stop");
+        await testInfo.attach("history-heavy-opening-cpu-profile", {
+          body: JSON.stringify(profile), contentType: "application/json",
+        });
+        await cdp.send("Profiler.disable");
+      })();
+      const profileTimer = setTimeout(() => { void captureProfile(); }, 10_000);
+      try {
+        await page.goto(`/gant/p/${encodeURIComponent(workspace.projectId)}/?tab=gantt`, { waitUntil: "domcontentloaded" });
+        await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 120_000 });
+        await expect(page.getByTestId("project-header-recalculate")).toHaveAttribute(
+          "data-calculation-status", "fresh", { timeout: 120_000 },
+        );
+      } finally {
+        clearTimeout(profileTimer);
+        await captureProfile();
+      }
+      const measurement = { ...await readBrowserPerformance(page),
+        stateResponseBytes: (await Promise.all(responseSizes)).reduce((sum, bytes) => sum + bytes, 0) };
+      page.off("response", collectStateResponse);
+      console.log("[history-heavy-opening-run]", JSON.stringify({ run, ...measurement }));
+      if (run === 0) cold = measurement;
+      else if (run > 1) samples.push(measurement);
+      expect(await countTaskRows(page)).toBeLessThanOrEqual(250);
+      expect(measurement.stateRequests).toHaveLength(3);
+      expect(measurement.phases.filter(entry => entry.name === "ganttbb:calculation")).toHaveLength(1);
+      expect(measurement.stateResponseBytes).toBeGreaterThan(1_000_000);
+      for (const phase of ["state-body", "state-deserialize", "state-hydrate", "calculation", "calculation-apply", "calculation-render"]) {
+        expect(measurement.phases.some(entry => entry.name === `ganttbb:${phase}`)).toBe(true);
+      }
+    }
+    page.off("request", collectWrites);
+    expect(writes).toEqual([]);
+    const persisted = await (await request.get(stateUrl)).json();
+    expect(persisted.state.tasksData).toHaveLength(seed.tasksData.length);
+    expect(persisted.state.resourceLoads).toHaveLength(seed.resourceLoads.length);
+    await expect(page.getByRole("button", { name: /Дедлайн: 25\.11\.2026/ })).toBeVisible();
+    // Assistive activation can dispatch click without pointerdown, keydown or input.
+    const firstSave = page.waitForRequest(req => req.method() === "PATCH" && new URL(req.url()).pathname.endsWith("/api/state"));
+    await page.getByRole("button", { name: "Добавить группу", exact: true }).dispatchEvent("click");
+    const firstChanges = (await firstSave).postDataJSON().changes;
+    expect(firstChanges.resources).toBeUndefined();
+    expect(firstChanges.tasks).toBeUndefined();
+    expect(firstChanges.groups.upsert).toHaveLength(1);
+    await expect.poll(async () => (await (await request.get(stateUrl)).json()).state.groups.length)
+      .toBe(seed.groups.length + 1);
+    const scroller = page.locator('[data-gantt-scroll-container="true"]');
+    await scroller.evaluate(element => { element.scrollTop = 0; });
+    const taskId = "history-heavy-task-1";
+    await openTaskDrawerForTaskId(page, taskId);
+    const drawer = page.getByTestId("task-drawer");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-task-drawer-segment-start-trigger='true']").first())
+      .toHaveAttribute("data-date-key", "2026-01-05");
+    await expect(drawer.locator("button").first()).toBeEnabled();
+    await drawer.locator("[data-task-drawer-close='true']").click();
+    await expect(drawer).toHaveCount(0);
+    await openTaskDrawerForTaskId(page, taskId);
+    const editedTaskId = await drawer.getAttribute("data-task-id");
+    const nameInput = drawer.getByPlaceholder("Название задачи");
+    await nameInput.fill("Synthetic edited task");
+    await nameInput.press("Enter");
+    await expect(page.getByTestId("workspace-save-status-segment")).toHaveAttribute(
+      "data-save-status", "saved", { timeout: 30_000 },
+    );
+    await expect.poll(async () => {
+      const saved = await (await request.get(stateUrl)).json();
+      return saved.state.tasksData.find((task: { id: string }) => task.id === editedTaskId)?.name;
+    }, { timeout: 30_000 }).toBe("Synthetic edited task");
+    const closeButton = drawer.locator("[data-task-drawer-close='true']");
+    await closeButton.focus();
+    await expect(closeButton).toBeFocused();
+    await closeButton.press("Enter");
+    await expect(drawer).toHaveCount(0);
+    await page.getByRole("button", { name: "Дни", exact: true }).click();
+    await page.getByRole("button", { name: "Старт", exact: true }).click();
+    const firstDayLoad = page.locator('[data-resource-load-id="history-heavy-resource-1"] [data-load-date-key="2026-01-05"]');
+    await firstDayLoad.scrollIntoViewIfNeeded();
+    await expect(firstDayLoad).toHaveText("0:34");
+    const calculationsBeforeCalendar = await page.evaluate(() => performance.getEntriesByName("ganttbb:calculation").length);
+    await page.getByTestId("project-tab-dict").click();
+    await page.getByRole("button", { name: "Команда", exact: true }).click();
+    await page.locator('[aria-controls="team-actions-history-heavy-resource-1"]').click();
+    await page.locator("#team-actions-history-heavy-resource-1").getByRole("button", { name: "Календарь", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Пн", exact: true }).uncheck();
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByName("ganttbb:calculation").length))
+      .toBeGreaterThan(calculationsBeforeCalendar);
+    await expect(page.getByTestId("project-header-recalculate")).toHaveAttribute("data-calculation-status", "fresh", { timeout: 30_000 });
+    await expect.poll(async () => {
+      const state = (await (await request.get(stateUrl)).json()).state;
+      return state.resourceCalendars.find((calendar: { resourceId: string }) => calendar.resourceId === "history-heavy-resource-1").workingDays;
+    }).toEqual([2, 3, 4, 5]);
+    await page.getByTestId("project-tab-gantt").click();
+    await page.getByRole("button", { name: "Старт", exact: true }).click();
+    await firstDayLoad.scrollIntoViewIfNeeded();
+    await expect(firstDayLoad).toHaveText("0:15");
+    await scroller.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await expect.poll(() => countTaskRows(page)).toBeGreaterThan(0);
+    await page.getByTestId("project-tab-budget").click();
+    await expect(page.getByTestId("project-tab-budget")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("project-tab-gantt").click();
+    await expect(page.getByTestId("project-header-recalculate")).toHaveAttribute("data-calculation-status", "fresh");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await testInfo.attach("history-heavy-narrow", { body: await page.screenshot(), contentType: "image/png" });
+  });
+  const summary = { cold, samples, medianReadyMs: median(samples.map(item => item.calculationFreshMs)) };
+  console.log("[history-heavy-project-open]", JSON.stringify(summary));
+  await testInfo.attach("history-heavy-opening-measurements", { body: JSON.stringify(summary), contentType: "application/json" });
+  expect(errors).toEqual([]);
+  expect(samples).toHaveLength(5);
+  expect(summary.medianReadyMs).toBeLessThanOrEqual(8_000);
 });
 
 test("background sections never block Gantt and recover locally without duplicate reloads", async ({

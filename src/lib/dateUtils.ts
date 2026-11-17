@@ -72,6 +72,26 @@ export const findEffectiveEntry = <T>(
   return matched;
 };
 
+// Prepare immutable snapshot history once; preserve the legacy stable last-entry tie break.
+export const createEffectiveEntryResolver = <T>(entries: T[], getEntryDate: (entry: T) => Date) => {
+  let prepared: Array<{ entry: T; day: number; instant: number }> | undefined;
+  return (targetDate: Date): T | null => {
+    const target = normalizeToProjectDate(targetDate).getTime();
+    prepared ??= entries.map(entry => {
+      const date = getEntryDate(entry);
+      return { entry, day: normalizeToProjectDate(date).getTime(), instant: date.getTime() };
+    }).sort((a, b) => a.day - b.day || a.instant - b.instant);
+    let low = 0;
+    let high = prepared.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (prepared[middle].day <= target) low = middle + 1;
+      else high = middle;
+    }
+    return prepared[low - 1]?.entry ?? null;
+  };
+};
+
 export const getCalendarDaySpanInclusive = (startDate: Date, endDate: Date): number => {
   const normalizedStart = normalizeToProjectDate(startDate);
   const normalizedEnd = normalizeToProjectDate(endDate);

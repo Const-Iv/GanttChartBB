@@ -48,6 +48,10 @@ export const startProjectCalculation = <TSnapshot>(
   };
 };
 
+export const isProjectCalculationRequestCurrent = <TSnapshot>(
+  state: ProjectCalculationState<TSnapshot>, requestId: string, sourceRevision: number,
+) => requestId === state.requestId && sourceRevision === state.sourceRevision && sourceRevision === state.inputRevision;
+
 export const completeProjectCalculation = <TSnapshot>({
   state,
   requestId,
@@ -59,11 +63,7 @@ export const completeProjectCalculation = <TSnapshot>({
   sourceRevision: number;
   snapshot: TSnapshot;
 }): ProjectCalculationCompletion<TSnapshot> => {
-  if (
-    requestId !== state.requestId ||
-    sourceRevision !== state.sourceRevision ||
-    sourceRevision !== state.inputRevision
-  ) {
+  if (!isProjectCalculationRequestCurrent(state, requestId, sourceRevision)) {
     return {
       accepted: false,
       state,

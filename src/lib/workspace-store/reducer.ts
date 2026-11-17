@@ -6,6 +6,11 @@ import {
 } from "@/lib/workspace-store/model";
 import actualStatus from "../../../backend/src/lib/taskActualStatus";
 
+// React can replay an action during a transition. Keep its domain identity stable
+// so layout effects do not repeatedly invalidate calculations for the same update.
+const domainUpdateResults = new WeakMap<WorkspaceCommand,
+  WeakMap<WorkspaceStoreState["domain"], WorkspaceStoreState["domain"]>>();
+
 export const applyWorkspaceCommand = (
   state: WorkspaceStoreState,
   command: WorkspaceCommand
@@ -17,11 +22,26 @@ export const applyWorkspaceCommand = (
         view: command.state.view,
         scenario: cloneWorkspaceScenarioState(command.state.scenario),
       });
-    case "update-domain":
+    case "update-domain": {
+      let results = domainUpdateResults.get(command);
+      if (!results) {
+        results = new WeakMap();
+        domainUpdateResults.set(command, results);
+      }
+      let domain = results.get(state.domain);
+      if (!domain) {
+        const nextDomain: WorkspaceStoreState["domain"] = actualStatus.reconcileWrittenActualStatus(
+          state.domain, command.updater(state.domain),
+        );
+        results.set(state.domain, nextDomain);
+        domain = nextDomain;
+      }
+      if (domain === state.domain) return state;
       return {
         ...state,
-        domain: actualStatus.reconcileWrittenActualStatus(state.domain, command.updater(state.domain)),
+        domain,
       };
+    }
     case "update-view":
       return {
         ...state,

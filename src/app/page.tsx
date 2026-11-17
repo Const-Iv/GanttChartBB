@@ -489,7 +489,7 @@ import {
   matchesTableFilterValue,
   toggleTableMultiFilterValue,
 } from "@/lib/tableFilters";
-import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import { createResourceCalendarResolver, resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import {
   createAdministrativeLoadHoursResolver,
   resolveResourceLoadHours,
@@ -2407,6 +2407,7 @@ function ProjectApp() {
   );
   const scenarioMetricsWorkerRef = useRef<Worker | null>(null);
   const projectCalculationWorkerRef = useRef<Worker | null>(null);
+  const latestProjectCalculationRequestRef = useRef<string | null>(null);
   const projectCalculationWorkerResolversRef = useRef(new Map<string, {
     resolve: (response: ProjectCalculationWorkerResponse) => void;
     reject: (error: Error) => void;
@@ -2529,6 +2530,9 @@ function ProjectApp() {
     if (projectCalculationState.status !== "fresh" || typeof performance === "undefined") return;
     if (performance.getEntriesByName("ganttbb:calculation-fresh").length === 0) {
       performance.mark("ganttbb:calculation-fresh");
+      if (performance.getEntriesByName("ganttbb:calculation-result-ready").length) {
+        performance.measure("ganttbb:calculation-render", { start: "ganttbb:calculation-result-ready" });
+      }
     }
   }, [projectCalculationState.status]);
 
@@ -3824,6 +3828,7 @@ function ProjectApp() {
       options?: { seedRemoteBaseline?: boolean }
     ) => {
       resetModuleHistory();
+      const hydrateStartedAt = performance.now();
       const baseDomain = hydrateWorkspaceDomainSnapshot(snapshot);
       let localView: PersistedProjectViewState | null = null;
       if (projectReadOnly) {
@@ -3876,6 +3881,7 @@ function ProjectApp() {
       setGanttIncludeUnassignedDraft(hydratedView.ganttIncludeUnassigned);
       setTaskViewShowCompletedDraft(hydratedView.taskViewShowCompleted);
       setSnapshotRevision(previous => previous + 1);
+      performance.measure("ganttbb:state-hydrate", { start: hydrateStartedAt, end: performance.now() });
       return hydratedDomain;
     },
     [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory, seedPreviousEntitiesFromSnapshot, projectReadOnly, localViewerPreferencesKey]
@@ -4177,11 +4183,13 @@ function ProjectApp() {
       hasUserWorkspaceInteractionRef.current = true;
     };
     window.addEventListener("pointerdown", markUserInteraction, true);
+    window.addEventListener("click", markUserInteraction, true);
     window.addEventListener("keydown", markUserInteraction, true);
     window.addEventListener("input", markUserInteraction, true);
     window.addEventListener("change", markUserInteraction, true);
     return () => {
       window.removeEventListener("pointerdown", markUserInteraction, true);
+      window.removeEventListener("click", markUserInteraction, true);
       window.removeEventListener("keydown", markUserInteraction, true);
       window.removeEventListener("input", markUserInteraction, true);
       window.removeEventListener("change", markUserInteraction, true);
@@ -4406,6 +4414,8 @@ function ProjectApp() {
       serialize: (item: T) => string = serializeForDiff
     ) {
       const { upsert, deletions } = computeDiff(items, previousMap, getKey, mapDeleteKey, serialize);
+      // Loading-derived projections update the local baseline, not the saved project.
+      if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       if (upsert.length || deletions.length) {
         appendEntityChanges(key, { upsert, delete: deletions });
       }
@@ -9280,15 +9290,14 @@ function ProjectApp() {
     </div>
   );
 
-  const getResourceCalendar = useCallback(
-    (resourceId: string, date: Date = new Date()): ResourceCalendar =>
-      resolveResourceCalendarForDate(resourceId, date, {
-        resourceCalendars,
-        resources,
-        resourceLoads,
-        administrativeWorkloadNorms,
-        defaultHoursPerDay: HOURS_PER_DAY,
-      }),
+  const getResourceCalendar = useMemo(
+    () => createResourceCalendarResolver({
+      resourceCalendars,
+      resources,
+      resourceLoads,
+      administrativeWorkloadNorms,
+      defaultHoursPerDay: HOURS_PER_DAY,
+    }),
     [administrativeWorkloadNorms, resourceCalendars, resourceLoads, resources]
   );
 
@@ -10104,6 +10113,7 @@ function ProjectApp() {
   );
 
   const resetProjectCalculationWorker = useCallback((message = "Расчёт был заменён более новой ревизией.") => {
+    latestProjectCalculationRequestRef.current = null;
     projectCalculationWorkerRef.current?.terminate();
     projectCalculationWorkerRef.current = null;
     const error = new Error(message);
@@ -10130,7 +10140,7 @@ function ProjectApp() {
 
   useEffect(() => () => {
     resetProjectCalculationWorker("Экран проекта закрыт до завершения расчёта.");
-  }, [resetProjectCalculationWorker]);
+  }, [resetProjectCalculationWorker, workspaceLoadKey]);
 
   const runProjectCalculation = useCallback(async () => {
     if (isProjectArchived) return Promise.resolve();
@@ -10142,6 +10152,7 @@ function ProjectApp() {
       resetProjectCalculationWorker();
     }
     projectCalculationStateRef.current = started;
+    latestProjectCalculationRequestRef.current = requestId;
     setProjectCalculationState(started);
     const sourceRevision = started.sourceRevision;
     const calculationInput: ProjectCalculationInputSnapshot = {
@@ -10162,7 +10173,9 @@ function ProjectApp() {
 
     try {
       await waitForBrowserPaint();
+      if (latestProjectCalculationRequestRef.current !== requestId) return;
       const request = { requestId, sourceRevision, snapshot: calculationInput };
+      const calculationStartedAt = performance.now();
       let response: ProjectCalculationWorkerResponse;
       if (shouldUseProjectCalculationWorker(calculationInput)) {
         const worker = ensureProjectCalculationWorker();
@@ -10180,6 +10193,9 @@ function ProjectApp() {
         throw new Error("Получен ответ расчёта для другой ревизии проекта.");
       }
       if (!response.ok) throw new Error(response.error);
+      performance.measure("ganttbb:calculation", { start: calculationStartedAt, end: performance.now(),
+        detail: { computeMs: response.computeMs } });
+      const applyStartedAt = performance.now();
       const result = deserializeProjectCalculationResult(response, resources);
       const analyticsSnapshot: ProjectSnapshot = {
         tasksData: result.schedule.scheduledTasks,
@@ -10212,7 +10228,9 @@ function ProjectApp() {
         computeMs: response.computeMs,
       };
 
+      performance.measure("ganttbb:calculation-apply", { start: applyStartedAt, end: performance.now() });
       await waitForBrowserPaint();
+      performance.mark("ganttbb:calculation-result-ready");
       updateProjectCalculationState(current =>
         completeProjectCalculation({
           state: current,
@@ -10807,7 +10825,7 @@ function ProjectApp() {
   );
   const renderHeatmapResourceRow = (resource: Resource) => {
     return (
-      <div key={resource.id} className="flex border-b border-brand-gray">
+      <div key={resource.id} data-resource-load-id={resource.id} className="flex border-b border-brand-gray">
         <div
           className="flex items-center gap-2 px-3 border-r border-brand-gray bg-white sticky left-0"
           style={{
@@ -10863,6 +10881,7 @@ function ProjectApp() {
             return (
               <div
                 key={getTimelineColumnKey(column, resource.id)}
+                data-load-date-key={formatDateKey(getDateFromDayIndex(startIndex))}
                 className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
                   finalCellClass === "bg-workload-overload" ? "text-brand-black" : available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
                 }`}

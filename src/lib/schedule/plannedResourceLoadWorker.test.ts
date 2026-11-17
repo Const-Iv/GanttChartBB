@@ -6,6 +6,7 @@ import {
   type PlannedResourceLoadSnapshot,
 } from "@/lib/schedule/plannedResourceLoadSnapshot";
 import { processPlannedResourceLoadWorkerRequest } from "@/lib/schedule/plannedResourceLoadWorker";
+import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import type { Group, Resource, ResourceCalendar, ResourceLoadEntry, Task, TaskAssignment, WorkNorm } from "@/lib/types";
 
 const groups: Group[] = [{ id: "group-1", name: "Group", color: "#000000", isCollapsed: false, order: 0 }];
@@ -70,6 +71,20 @@ const makeSnapshot = (tasks: Task[], assignments: TaskAssignment[]): PlannedReso
 });
 
 describe("plannedResourceLoadWorker", () => {
+  it("keeps prepared calendars equivalent to the legacy resolver for the complete allocation", () => {
+    const input = makeSnapshot([makeTask("dated", 0, 20)], [{ taskId: "dated", resourceId: "res-1", units: 100, actualHours: 0 }]);
+    input.resourceLoads = [
+      { id: "initial", resourceId: "res-1", effectiveDate: new Date("2026-01-01T12:00:00Z"), maxUnits: 40 },
+      { id: "later", resourceId: "res-1", effectiveDate: new Date("2026-01-07T12:00:00Z"), maxUnits: 20 },
+    ];
+    const before = structuredClone(input);
+    const prepared = calculatePlannedResourceAllocationFromSnapshot(input);
+    const legacy = calculatePlannedResourceAllocationFromSnapshot(input,
+      (id, date = new Date()) => resolveResourceCalendarForDate(id, date, input));
+    expect(prepared).toEqual(legacy);
+    expect(input).toEqual(before);
+  });
+
   it("matches the direct planned allocation result", () => {
     const snapshot = makeSnapshot(
       [makeTask("task-1", 0, 4), makeTask("task-2", 1, 2)],

@@ -51,8 +51,12 @@ test("planning data links preserve hidden task context and recheck after save", 
     await expect(drawer).toHaveAttribute("data-task-id", "qa-task-1");
     await expect(drawer.getByLabel("Осталось, часы", { exact: true })).toBeFocused();
     await page.screenshot({ path: "tmp/planning-data-implementation/browser/target-drawer-390.png", fullPage: true });
+    let failedSaveAttempts = 0;
     await page.route(stateUrl, async route => {
-      if (route.request().method() !== "GET") await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "QA: сохранение недоступно" }) });
+      if (route.request().method() !== "GET") {
+        failedSaveAttempts += 1;
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "QA: сохранение недоступно" }) });
+      }
       else await route.continue();
     });
     await drawer.getByLabel("Осталось, часы", { exact: true }).fill("4");
@@ -62,6 +66,9 @@ test("planning data links preserve hidden task context and recheck after save", 
     await page.getByTestId("planning-data-return").click();
     await expect(list.getByRole("button", { name: "Проверить данные снова" })).toBeDisabled();
     await expect(list).toContainText("Осталось, часы");
+    // Exhaust automatic retries before checking the separate manual-retry path.
+    await expect.poll(() => failedSaveAttempts).toBe(3);
+    await expect(page.getByTestId("workspace-save-status-segment")).toHaveAttribute("data-save-status", "error");
     await page.unroute(stateUrl);
     await list.locator('[data-planning-target-id="qa-task-1"]').click();
     await expect(drawer).toBeVisible();

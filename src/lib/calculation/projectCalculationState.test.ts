@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isProjectCalculationRequestCurrent,
   completeProjectCalculation,
   createProjectCalculationState,
   failProjectCalculation,
@@ -10,6 +11,17 @@ import {
 } from "@/lib/calculation/projectCalculationState";
 
 describe("project calculation revision state", () => {
+  it("rejects an obsolete request before it can be posted after yielding to paint", () => {
+    const first = startProjectCalculation(createProjectCalculationState(), "first");
+    expect(isProjectCalculationRequestCurrent(first, "first", 0)).toBe(true);
+    const invalidated = invalidateProjectCalculation(first);
+    expect(isProjectCalculationRequestCurrent(invalidated, "first", 0)).toBe(false);
+    const second = startProjectCalculation(invalidated, "second");
+    expect(isProjectCalculationRequestCurrent(second, "first", 0)).toBe(false);
+    expect(isProjectCalculationRequestCurrent(second, "first", 1)).toBe(false);
+    expect(isProjectCalculationRequestCurrent(second, "second", 1)).toBe(true);
+  });
+
   it("keeps the last good snapshot while inputs become stale", () => {
     const started = startProjectCalculation(createProjectCalculationState<string>());
     const fresh = completeProjectCalculation({

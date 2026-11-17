@@ -1,4 +1,4 @@
-import { findEffectiveEntry } from "@/lib/dateUtils";
+import { createEffectiveEntryResolver, findEffectiveEntry } from "@/lib/dateUtils";
 import { resolveAdministrativeHoursForDate } from "@/lib/administrativeWorkload";
 import {
   getProjectCalendarDayOfWeek,
@@ -60,6 +60,56 @@ export const resolveResourceCalendarForDate = (
     workingDays,
     workingHoursPerDay: Math.max(0, baseDailyHours - administrativeHours),
     exceptions: existing?.exceptions || [],
+  };
+};
+
+// The resolver belongs to one immutable calculation snapshot, never to a global cache.
+export const createResourceCalendarResolver = (context: ResourceCalendarContext) => {
+  const groupByResource = <T extends { resourceId: string }>(entries: T[]) => {
+    const grouped = new Map<string, T[]>();
+    for (const entry of entries) {
+      const list = grouped.get(entry.resourceId) ?? [];
+      list.push(entry);
+      grouped.set(entry.resourceId, list);
+    }
+    return grouped;
+  };
+  const loads = groupByResource(context.resourceLoads);
+  const norms = groupByResource(context.administrativeWorkloadNorms ?? []);
+  const resolvers = new Map<string, ReturnType<typeof createEffectiveEntryResolver<ResourceLoadEntry>>>();
+  const calendars = new Map<string, Map<number, ResourceCalendar>>();
+  const copyCalendar = (calendar: ResourceCalendar): ResourceCalendar => ({
+    ...calendar,
+    workingDays: [...calendar.workingDays],
+    exceptions: calendar.exceptions.map(exception => ({
+      ...exception, startDate: new Date(exception.startDate), endDate: new Date(exception.endDate),
+    })),
+  });
+  return (resourceId: string, date: Date = new Date()): ResourceCalendar => {
+    const day = normalizeProjectDate(date)?.getTime();
+    if (day === undefined) return resolveResourceCalendarForDate(resourceId, date, context);
+    let cache = calendars.get(resourceId);
+    const cached = cache?.get(day);
+    if (cached) return copyCalendar(cached);
+    let resolveLoad = resolvers.get(resourceId);
+    if (!resolveLoad) {
+      resolveLoad = createEffectiveEntryResolver(loads.get(resourceId) ?? [], entry => entry.effectiveDate);
+      resolvers.set(resourceId, resolveLoad);
+    }
+    const load = resolveLoad(date);
+    const resource = context.resources.find(item => item.id === resourceId);
+    const calendar = context.resourceCalendars.find(item => item.resourceId === resourceId);
+    const result = resolveResourceCalendarForDate(resourceId, date, {
+      ...context,
+      resources: resource ? [resource] : [],
+      resourceCalendars: calendar ? [calendar] : [],
+      resourceLoads: load ? [load] : [],
+      administrativeWorkloadNorms: norms.get(resourceId) ?? [],
+    });
+    cache ??= new Map();
+    cache.set(day, result);
+    calendars.set(resourceId, cache);
+    return copyCalendar(result);
   };
 };
 
