@@ -37,11 +37,11 @@ export const getTaskPlannedHours = (task: Task, workNorms: WorkNorm[]) => {
   return Number.isFinite(hours) && hours > 0 ? hours : 0;
 };
 
-export const buildProgressRollup = (tasks: Task[], workNorms: WorkNorm[]): ProgressRollup => {
+const rollupTasks = (tasks: Task[], plannedHoursForTask: (task: Task) => number): ProgressRollup => {
   const leafTasks = getLeafTasks(tasks);
   const weighted = leafTasks.reduce(
     (accumulator, task) => {
-      const plannedHours = getTaskPlannedHours(task, workNorms);
+      const plannedHours = plannedHoursForTask(task);
       if (plannedHours <= 0) return accumulator;
       const progress = getTaskProgressPercent(task);
       return {
@@ -70,6 +70,55 @@ export const buildProgressRollup = (tasks: Task[], workNorms: WorkNorm[]): Progr
   };
 };
 
+export const buildProgressRollup = (tasks: Task[], workNorms: WorkNorm[]): ProgressRollup =>
+  rollupTasks(tasks, task => getTaskPlannedHours(task, workNorms));
+
+/** Reuse hierarchy and task weights only within one immutable project snapshot. */
+export const createProjectProgressResolver = (
+  snapshot: Pick<ProjectSnapshot, "tasksData" | "workNorms">
+) => {
+  const childrenByParentId = new Map<string, Task[]>();
+  const tasksByGroupId = new Map<string, Task[]>();
+  snapshot.tasksData.forEach(task => {
+    if (task.parentId) {
+      const children = childrenByParentId.get(task.parentId) ?? [];
+      children.push(task);
+      childrenByParentId.set(task.parentId, children);
+    }
+    const group = tasksByGroupId.get(task.groupId) ?? [];
+    group.push(task);
+    tasksByGroupId.set(task.groupId, group);
+  });
+  const plannedHours = new WeakMap<Task, number>();
+  const resolvePlannedHours = (task: Task) => {
+    let hours = plannedHours.get(task);
+    if (hours === undefined) {
+      hours = getTaskPlannedHours(task, snapshot.workNorms);
+      plannedHours.set(task, hours);
+    }
+    return hours;
+  };
+  return {
+    project: () => rollupTasks(snapshot.tasksData, resolvePlannedHours),
+    group: (groupId: string) => rollupTasks(tasksByGroupId.get(groupId) ?? [], resolvePlannedHours),
+    epic: (epicId: string) => rollupTasks(collectDescendantLeafTasks(childrenByParentId, epicId), resolvePlannedHours),
+  };
+};
+
+const collectDescendantLeafTasks = (childrenByParentId: Map<string, Task[]>, parentId: string) => {
+  const descendants: Task[] = [];
+  const queue = [...(childrenByParentId.get(parentId) ?? [])];
+  for (let index = 0; index < queue.length; index += 1) {
+    const current = queue[index];
+    if (current.isParent) {
+      queue.push(...(childrenByParentId.get(current.id) ?? []));
+    } else {
+      descendants.push(current);
+    }
+  }
+  return descendants;
+};
+
 export const getDescendantLeafTasks = (tasks: Task[], parentId: string) => {
   const childrenByParentId = new Map<string, Task[]>();
   tasks.forEach((task) => {
@@ -79,18 +128,7 @@ export const getDescendantLeafTasks = (tasks: Task[], parentId: string) => {
     childrenByParentId.set(task.parentId, current);
   });
 
-  const descendants: Task[] = [];
-  const queue = [...(childrenByParentId.get(parentId) ?? [])];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (!current) continue;
-    if (current.isParent) {
-      queue.push(...(childrenByParentId.get(current.id) ?? []));
-    } else {
-      descendants.push(current);
-    }
-  }
-  return descendants;
+  return collectDescendantLeafTasks(childrenByParentId, parentId);
 };
 
 export const buildProjectProgressRollup = (snapshot: ProjectSnapshot) =>

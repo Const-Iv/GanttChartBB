@@ -122,10 +122,12 @@ const resolveQaCredentials = () => {
   return { username, password };
 };
 
-const authenticateQaApiContext = async (apiContext: APIRequestContext) => {
+export const authenticateQaApiContext = async (apiContext: APIRequestContext) => {
   const { username, password } = resolveQaCredentials();
   const response = await apiContext.post(`${resolveQaBackendOrigin()}/api/auth/login`, {
     data: { username, password },
+    // The shared HTTP agent can reuse a server-closed idle socket. Retry only ECONNRESET.
+    maxRetries: 1,
   });
   if (!response.ok()) {
     throw new Error(`QA API authentication failed with HTTP ${response.status()}.`);

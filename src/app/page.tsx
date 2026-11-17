@@ -277,10 +277,8 @@ import {
   getTaskWorkHours as getTaskWorkHoursModel,
 } from "@/lib/schedule/taskWorkHours";
 import {
-  buildEpicProgressRollup,
-  buildGroupProgressRollup,
+  createProjectProgressResolver,
   buildProjectProgressDelta,
-  buildProjectProgressRollup,
   calculateCalendarElapsedPercent,
   type ProgressRollup,
 } from "@/lib/progress/projectProgress";
@@ -473,6 +471,7 @@ import {
 } from "@/lib/metrics/metricFormatters";
 import {
   alignDateRangeOnBoundaryChange,
+  createEffectiveEntryResolver,
   findEffectiveEntry,
   getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
@@ -16112,12 +16111,17 @@ function ProjectApp() {
   const plannedResourceLoad = plannedResourceLoadState.allocation ?? emptyPlannedResourceLoad;
   const resourceLoadMap = plannedResourceLoad.resourceLoadMap;
   const taskResourceLoadMap = plannedResourceLoad.taskResourceLoadMap;
+  const resourceLoadHistoryResolvers = useMemo(
+    () => new Map([...resourceLoadsByResource].map(([resourceId, entries]) => [
+      resourceId, createEffectiveEntryResolver(entries, entry => entry.effectiveDate),
+    ])),
+    [resourceLoadsByResource]
+  );
   const getResourceMaxUnitsForDate = useCallback((resourceId: string, date: Date) => {
-    const entries = resourceLoadsByResource.get(resourceId) || [];
     const defaultUnits = resourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
-    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+    const matched = resourceLoadHistoryResolvers.get(resourceId)?.(date);
     return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultUnits;
-  }, [resourceById, resourceLoadsByResource]);
+  }, [resourceById, resourceLoadHistoryResolvers]);
 
   const resourceActualDailyMap = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
@@ -17453,9 +17457,13 @@ function ProjectApp() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [isStateReady, markProjectRevisionConflict, projectId, workspaceSaveStatus]);
-  const projectWorkProgressRollup = useMemo(
-    () => buildProjectProgressRollup(currentSnapshotForAnalytics),
+  const projectProgressResolver = useMemo(
+    () => createProjectProgressResolver(currentSnapshotForAnalytics),
     [currentSnapshotForAnalytics]
+  );
+  const projectWorkProgressRollup = useMemo(
+    () => projectProgressResolver.project(),
+    [projectProgressResolver]
   );
   const projectPmKpiRevisionMatches =
     !projectPmKpi || projectPmKpi.revision.projectRevision === projectRevisionRef.current;
@@ -17485,19 +17493,19 @@ function ProjectApp() {
   const groupProgressById = useMemo(() => {
     const map = new Map<string, ProgressRollup>();
     groups.forEach((group) => {
-      map.set(group.id, buildGroupProgressRollup(currentSnapshotForAnalytics, group.id));
+      map.set(group.id, projectProgressResolver.group(group.id));
     });
     return map;
-  }, [currentSnapshotForAnalytics, groups]);
+  }, [projectProgressResolver, groups]);
   const epicProgressById = useMemo(() => {
     const map = new Map<string, ProgressRollup>();
     tasksData
       .filter((task) => task.isParent)
       .forEach((task) => {
-        map.set(task.id, buildEpicProgressRollup(currentSnapshotForAnalytics, task.id));
+        map.set(task.id, projectProgressResolver.epic(task.id));
       });
     return map;
-  }, [currentSnapshotForAnalytics, tasksData]);
+  }, [projectProgressResolver, tasksData]);
 
   const reconciliationData = useMemo(() => {
     if (!selectedPlanBaseline) return null;

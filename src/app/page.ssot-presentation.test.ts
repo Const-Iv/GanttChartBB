@@ -81,11 +81,12 @@ describe("owner-facing SSOT presentation contract", () => {
     const source = readSource("src/app/page.tsx");
     const calculationBlock = sliceBetween(
       source,
-      "const projectWorkProgressRollup = useMemo(",
+      "const projectProgressResolver = useMemo(",
       "const groupProgressById = useMemo(",
     );
 
-    expect(calculationBlock).toContain("buildProjectProgressRollup(currentSnapshotForAnalytics)");
+    expect(calculationBlock).toContain("createProjectProgressResolver(currentSnapshotForAnalytics)");
+    expect(calculationBlock).toContain("projectProgressResolver.project()");
     expect(calculationBlock).toContain(
       "buildProjectProgressDelta(projectWorkProgressRollup.progressPercent, projectElapsedProgressPercent)",
     );

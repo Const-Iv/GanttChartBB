@@ -1,12 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildEpicProgressRollup,
   buildGroupProgressRollup,
   buildProgressRollup,
   buildProjectProgressDelta,
+  buildProjectProgressRollup,
   calculateCalendarElapsedPercent,
+  createProjectProgressResolver,
 } from "@/lib/progress/projectProgress";
+import * as taskWorkHours from "@/lib/schedule/taskWorkHours";
 import type { ProjectSnapshot, Task } from "@/lib/types";
 
 const date = (value: string) => new Date(`${value}T00:00:00`);
@@ -62,6 +65,65 @@ const createSnapshot = (tasksData: Task[]): ProjectSnapshot => ({
 });
 
 describe("projectProgress", () => {
+  it("matches independent rollups for nested, interleaved and missing groups/epics", () => {
+    const snapshot = createSnapshot([
+      createTask({ id: "epic", isParent: true }),
+      createTask({ id: "nested", isParent: true, parentId: "epic" }),
+      createTask({ id: "nested-leaf", parentId: "nested", work: 13.337, progress: 33.333 }),
+      createTask({ id: "direct", parentId: "epic", groupId: "group-b", work: 7.777, progress: 99.96 }),
+      createTask({ id: "unparented", work: 9.999, progress: 120 }),
+      createTask({ id: "no-hours", parentId: "nested", work: 0, duration: 0 }),
+    ]);
+    const before = JSON.stringify(snapshot);
+    const resolver = createProjectProgressResolver(snapshot);
+    expect(resolver.project()).toEqual(buildProjectProgressRollup(snapshot));
+    for (const id of ["group-a", "group-b", "missing"]) {
+      expect(resolver.group(id)).toEqual(buildGroupProgressRollup(snapshot, id));
+    }
+    for (const id of ["epic", "nested", "missing"]) {
+      expect(resolver.epic(id)).toEqual(buildEpicProgressRollup(snapshot, id));
+    }
+    expect(JSON.stringify(snapshot)).toBe(before);
+  });
+
+  it("indexes the hierarchy once and evaluates each leaf weight once across all rollups", () => {
+    let parentReads = 0;
+    const tasks = Array.from({ length: 100 }, (_, index) => [
+      createTask({ id: `epic-${index}`, isParent: true }),
+      createTask({ id: `leaf-${index}`, parentId: `epic-${index}`, work: index + 1 }),
+    ]).flat().map(task => {
+      const parentId = task.parentId;
+      return Object.defineProperty(task, "parentId", { get: () => { parentReads += 1; return parentId; } });
+    });
+    const spy = vi.spyOn(taskWorkHours, "getTaskWorkHours");
+    try {
+      const resolver = createProjectProgressResolver(createSnapshot(tasks));
+      expect(resolver.project().totalTaskCount).toBe(100);
+      expect(resolver.group("group-a").totalTaskCount).toBe(100);
+      for (let index = 0; index < 100; index += 1) {
+        expect(resolver.epic(`epic-${index}`).plannedHours).toBe(index + 1);
+      }
+      expect(parentReads).toBeLessThanOrEqual(tasks.length * 2);
+      expect(spy).toHaveBeenCalledTimes(100);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("rebuilds snapshot-scoped weights for changed work, progress and hierarchy", () => {
+    const task = createTask({ id: "leaf", work: 10, progress: 25, parentId: "a" });
+    const first = createProjectProgressResolver(createSnapshot([task]));
+    expect(first.epic("a").progressPercent).toBe(25);
+    const next = createProjectProgressResolver(createSnapshot([
+      { ...task, work: 20, progress: 50, parentId: "b", groupId: "group-b" },
+    ]));
+    expect(next.epic("a").totalTaskCount).toBe(0);
+    expect(next.epic("b")).toMatchObject({ plannedHours: 20, progressPercent: 50 });
+    expect(next.group("group-a").totalTaskCount).toBe(0);
+    expect(next.group("group-b")).toEqual(next.project());
+    expect(first.epic("a")).toMatchObject({ plannedHours: 10, progressPercent: 25 });
+  });
+
   it("weights progress by planned hours and ignores tasks without planned hours", () => {
     const rollup = buildProgressRollup(
       [
