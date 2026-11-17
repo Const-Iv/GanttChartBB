@@ -40,6 +40,66 @@ const place = (source: ProjectSnapshot, planningRequest = request, wip = 1) => {
 };
 
 describe("whole-project constrained period placement", () => {
+  it.each([0, 12.5, 15])("includes a %s percent reserve when placing work across budget windows", percent => {
+    const source = snapshot([task("budgeted", { plannedDailyHours: { "2026-09-07": 8 } })]);
+    source.planningPolicy = { activeBlockLimitPerResource: 1, deadlineBufferMode: "none", deadlineBufferValue: 0,
+      budgetReservePercent: percent, source: "project_default", sourceScenarioId: null };
+    const req = { ...request, budgetRows: [
+      { id: "first", label: "First day", startDate: "2026-09-07", endDate: "2026-09-07", budget: 80 },
+      { id: "later", label: "Later", startDate: "2026-09-08", endDate: "2026-09-30", budget: 100 },
+    ] };
+    const schedule = place(source, req);
+    expect(schedule.slots.reduce((sum, slot) => sum + slot.totalHours, 0)).toBe(8);
+    if (percent > 0) expect(schedule.forecastFinish).toBe("2026-09-08");
+    else expect(schedule.forecastFinish).toBe("2026-09-07");
+  });
+
+  it("reserves fixed services and new labor together without reserving administration", () => {
+    const source = snapshot([task("budgeted", { plannedDailyHours: { "2026-09-07": 8 } })]);
+    source.resources = source.resources.filter(resource => resource.id === "r1");
+    source.planningPolicy = { activeBlockLimitPerResource: 1, deadlineBufferMode: "none", deadlineBufferValue: 0,
+      budgetReservePercent: 15, source: "project_default", sourceScenarioId: null };
+    source.serviceExpenses = [{ id: "service", name: "Service", kind: "plan", amount: 20, date: parseProjectDateKey("2026-09-07") }];
+    source.administrativeWorkloadNorms = [{ id: "admin", resourceId: "r1", effectiveDate: parseProjectDateKey("2026-09-07"),
+      mode: "hours", fixedWeeklyHours: 5, capacityPercent: 0, dailyHoursPerWorkingDay: 0, weeklyCategoryHours: 0, otherWeeklyHours: 0 }];
+    const req = { ...request, budgetRows: [
+      { id: "first", label: "First day", startDate: "2026-09-07", endDate: "2026-09-07", budget: 80 },
+      { id: "later", label: "Later", startDate: "2026-09-08", endDate: "2026-09-09", budget: 100 },
+    ] };
+    const schedule = place(source, req);
+    expect(schedule.forecastFinish).toBe("2026-09-08");
+    expect(schedule.slots[0].hoursPerDay["2026-09-07"]).toBeGreaterThan(4);
+  });
+
+  it("keeps the unfinished current plan when planning a future period", () => {
+    const source = snapshot([
+      task("current", { startDate: parseProjectDateKey("2026-09-04"), work: 4, plannedDailyHours: { "2026-09-04": 4 } }),
+      task("crossing", { startDate: parseProjectDateKey("2026-09-04"), duration: 2, work: 8,
+        plannedDailyHours: { "2026-09-04": 4, "2026-09-07": 4 } }),
+    ]);
+    const req = { ...request, freezeMode: "boundary" as const };
+    const slice = adaptProjectSliceToScenarioInput({ snapshot: source, request: req });
+    expect(slice.taskMap.map(item => [item.taskId, item.remainingHours])).toEqual([["crossing", 4]]);
+    const placed = placePeriodQueue({ snapshot: source, slice, lines: slice.lines, activeBlockLimitPerResource: 1 });
+    const applied = applyPeriodPlanScheduleToSnapshot({ snapshot: source, slice, schedule: placed.schedule,
+      freezeBoundary: req.freezeBoundary, activeBlockLimitPerResource: 1 });
+    if (!applied.ok) throw new Error(applied.reason);
+    expect(applied.snapshot.tasksData[0]).toEqual(source.tasksData[0]);
+    expect(applied.snapshot.tasksData[1].plannedDailyHours).toEqual({ "2026-09-04": 4, "2026-09-07": 4 });
+    expect(validatePeriodPlan({ source, candidate: applied.snapshot, request: req, activeBlockLimitPerResource: 1 }).violations).toEqual([]);
+  });
+
+  it("finishes an inherited personal block before opening another one", () => {
+    const source = snapshot([task("parent-a", { isParent: true }), task("parent-b", { isParent: true }),
+      task("a-done", { parentId: "parent-a", status: "done", startDate: parseProjectDateKey("2026-09-04"),
+        plannedDailyHours: { "2026-09-04": 1 }, work: 1, actualFinish: parseProjectDateKey("2026-09-04") }),
+      task("b-new", { parentId: "parent-b", work: 1, order: 0 }),
+      task("a-next", { parentId: "parent-a", work: 1, constraintType: "SNET", constraintDate: parseProjectDateKey("2026-09-09") })]);
+    const schedule = place(source);
+    expect(schedule.slots.find(slot => slot.lineId === "period-task-a-next")?.startDate).toBe("2026-09-09");
+    expect(schedule.slots.find(slot => slot.lineId === "period-task-b-new")?.startDate).toBe("2026-09-10");
+  });
+
   it.each(["MSO", "SNET", "SNLT"] as const)("places the remainder of an actually started task under %s without changing history", constraintType => {
     let source = snapshot([task("started", { status: "in-progress", work: 8, remainingHours: 4,
       actualStart: parseProjectDateKey("2026-08-03"), constraintType,
@@ -93,7 +153,7 @@ describe("whole-project constrained period placement", () => {
     const initial = structuredClone(source);
     let history: Task["planningHistory"];
     for (const date of ["2026-09-09", "2026-09-16"]) {
-      const req = { ...request, freezeMode: "boundary" as const, freezeBoundary: date,
+      const req = { ...request, freezeMode: "status" as const, freezeBoundary: date,
         range: { ...request.range, startDate: date } };
       const slice = adaptProjectSliceToScenarioInput({ snapshot: source, request: req });
       const result = placePeriodQueue({ snapshot: source, slice, lines: slice.lines, activeBlockLimitPerResource: 1 });

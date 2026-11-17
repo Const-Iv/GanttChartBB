@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
 
 import { deserializeSnapshot, serializeSnapshot } from "@/lib/api";
 import { calculateProjectFromSnapshot } from "@/lib/calculation/projectCalculation";
@@ -14,6 +15,7 @@ import { buildProjectProgressRollup } from "@/lib/progress/projectProgress";
 import { calculateProjectForecast } from "./periodForecast";
 import { validatePeriodPlan } from "./validatePeriodPlan";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, Task } from "@/lib/types";
+import { calculatePeriodPlanPreview } from "./calculatePeriodPlanPreview";
 
 const task = (overrides: Partial<Task> = {}): Task => ({
   id: "replanned",
@@ -173,7 +175,7 @@ describe("approved period schedule survives canonical recalculation", () => {
     ]);
     base.assignments[0] = { ...base.assignments[0], actualHours: 16, actualDaily: { "2026-09-03": 8, "2026-09-04": 8 } };
     const original = serializeSnapshot(base);
-    const applied = apply(base, { "2026-09-10": 8, "2026-09-14": 8 }, { ...request, freezeMode: "boundary", freezeBoundary: "2026-09-07" });
+    const applied = apply(base, { "2026-09-10": 8, "2026-09-14": 8 }, { ...request, freezeMode: "status", freezeBoundary: "2026-09-07" });
     const result = reloadAndCalculate(applied);
     const expectedDates = ["2026-09-03", "2026-09-04", "2026-09-10", "2026-09-14"];
 
@@ -202,7 +204,7 @@ describe("approved period schedule survives canonical recalculation", () => {
         { id: "future-day", startDate: parseDateKey("2026-09-21"), duration: 1, loadHours: 8, status: "todo" },
       ],
     })]);
-    const applied = apply(base, { "2026-09-22": 8 }, { ...request, freezeMode: "boundary", freezeBoundary: "2026-09-21" });
+    const applied = apply(base, { "2026-09-22": 8 }, { ...request, freezeMode: "status", freezeBoundary: "2026-09-21" });
     const result = reloadAndCalculate(applied);
     const past = result.scheduledTasks[0].segments?.filter(segment => formatDateKey(segment.startDate) < "2026-09-21") ?? [];
 
@@ -220,7 +222,7 @@ describe("approved period schedule survives canonical recalculation", () => {
       segments: [{ id: "old-weekend-span", startDate: parseDateKey("2026-09-04"), duration: 3, loadHours: 24, status: "todo" }],
       plannedDailyHours: { "2026-09-04": 4, "2026-09-05": 4, "2026-09-07": 8, "2026-09-08": 8 },
     })]);
-    const applied = apply(base, { "2026-09-09": 8 }, { ...request, freezeMode: "boundary", freezeBoundary: "2026-09-08" });
+    const applied = apply(base, { "2026-09-09": 8 }, { ...request, freezeMode: "status", freezeBoundary: "2026-09-08" });
     const result = reloadAndCalculate(applied);
 
     expect(dateKeys(applied.tasksData[0])).toEqual(["2026-09-09"]);
@@ -241,7 +243,7 @@ describe("approved period schedule survives canonical recalculation", () => {
       progress: 33,
       plannedDailyHours: { "2026-09-04": 4, "2026-09-05": 4, "2026-09-08": 16 },
     })]);
-    const applied = apply(base, { "2026-09-10": 8, "2026-09-11": 8 }, { ...request, freezeMode: "boundary", freezeBoundary: "2026-09-07" });
+    const applied = apply(base, { "2026-09-10": 8, "2026-09-11": 8 }, { ...request, freezeMode: "status", freezeBoundary: "2026-09-07" });
     const result = reloadAndCalculate(applied);
 
     expect(dateKeys(result.scheduledTasks[0])).toEqual(["2026-09-10", "2026-09-11"]);
@@ -258,7 +260,7 @@ it("replans a calculated remainder twice without duplicating work or changing th
   base.assignments[0].actualHours = 1;
   base.assignments[0].actualDaily = { "2026-09-01": 1 };
   const before = serializeSnapshot(base);
-  const firstRequest = { ...request, freezeMode: "boundary" as const, freezeBoundary: "2026-09-09" };
+  const firstRequest = { ...request, freezeMode: "status" as const, freezeBoundary: "2026-09-09" };
   const first = apply(base, { "2026-09-09": 8, "2026-09-10": 1 }, firstRequest);
   expect(buildPeriodWorkLedger({ snapshot: first, request: firstRequest }).entries[0]).toMatchObject({
     estimateHours: 10, actualHours: 1, remainingHours: 9, remainingSource: "plan_minus_actual" });
@@ -277,12 +279,77 @@ it("replans a calculated remainder twice without duplicating work or changing th
   expect(forecast.forecastAtCompletion?.hours).toBe(10);
 });
 
+it("preserves protected confirmed segment remainder after boundary apply and reload", () => {
+  const base = snapshot([task({ status: "in-progress", work: 16, progress: 0,
+    startDate: parseDateKey("2026-09-03"), constraintDate: undefined, duration: 4,
+    plannedDailyHours: { "2026-09-03": 8, "2026-09-08": 8 },
+    segments: [
+      { id: "started", status: "in-progress", startDate: parseDateKey("2026-09-03"), duration: 1, loadHours: 8, remainingHours: 4 },
+      { id: "future", status: "todo", startDate: parseDateKey("2026-09-08"), duration: 1, loadHours: 8, remainingHours: 8 },
+    ] })]);
+  base.assignments[0].actualHours = 4;
+  base.assignments[0].actualDaily = { "2026-09-03": 4 };
+  const before = serializeSnapshot(base);
+  const planningRequest = { ...request, freezeMode: "boundary" as const, freezeBoundary: "2026-09-07",
+    range: { ...request.range, startDate: "2026-09-07" } };
+  const first = apply(base, { "2026-09-09": 8 }, planningRequest);
+  const reloaded = deserializeSnapshot(JSON.parse(JSON.stringify(serializeSnapshot(first))));
+  const work = buildPeriodWorkLedger({ snapshot: reloaded, request: planningRequest });
+  expect(work.consistent).toBe(true);
+  expect(work.entries[0]).toMatchObject({ remainingHours: 12, remainingSource: "segments", protectedRemainingHours: 4 });
+  expect(reloaded.tasksData[0].segments?.find(segment => formatDateKey(segment.startDate) === "2026-09-03"))
+    .toMatchObject({ status: "in-progress", remainingHours: 4, loadHours: 8 });
+  const second = apply(reloaded, { "2026-09-10": 8 }, planningRequest);
+  expect(buildPeriodWorkLedger({ snapshot: second, request: planningRequest }).entries[0].remainingHours).toBe(12);
+  expect(validatePeriodPlan({ source: reloaded, candidate: second, request: planningRequest, activeBlockLimitPerResource: 1 }).valid).toBe(true);
+  expect(serializeSnapshot(base)).toEqual(before);
+});
+
+it("keeps different confirmed remainders on separate protected segments", () => {
+  const base = snapshot([task({ status: "in-progress", work: 24, progress: 0,
+    startDate: parseDateKey("2026-09-02"), constraintDate: undefined, duration: 5,
+    plannedDailyHours: { "2026-09-02": 8, "2026-09-03": 8, "2026-09-08": 8 },
+    segments: [
+      { id: "first", status: "in-progress", startDate: parseDateKey("2026-09-02"), duration: 1, loadHours: 8, remainingHours: 1 },
+      { id: "second", status: "in-progress", startDate: parseDateKey("2026-09-03"), duration: 1, loadHours: 8, remainingHours: 3 },
+      { id: "future", status: "todo", startDate: parseDateKey("2026-09-08"), duration: 1, loadHours: 8, remainingHours: 8 },
+    ] })]);
+  base.assignments[0].actualHours = 12;
+  base.assignments[0].actualDaily = { "2026-09-02": 7, "2026-09-03": 5 };
+  const planningRequest = { ...request, freezeMode: "boundary" as const, freezeBoundary: "2026-09-07" };
+  const after = apply(base, { "2026-09-09": 8 }, planningRequest);
+  expect(after.tasksData[0].segments?.filter(segment => segment.status === "in-progress").map(segment => segment.remainingHours)).toEqual([1, 3]);
+  expect(buildPeriodWorkLedger({ snapshot: after, request: planningRequest }).entries[0].remainingHours).toBe(12);
+});
+
+it("passes independent server evidence for a boundary plan with protected remainder", () => {
+  const base = snapshot([task({ status: "in-progress", work: 16, progress: 0,
+    startDate: parseDateKey("2026-09-03"), constraintDate: undefined, duration: 4,
+    plannedDailyHours: { "2026-09-03": 8, "2026-09-08": 8 },
+    segments: [
+      { id: "started", status: "in-progress", startDate: parseDateKey("2026-09-03"), duration: 1, loadHours: 8, remainingHours: 4 },
+      { id: "future", status: "todo", startDate: parseDateKey("2026-09-08"), duration: 1, loadHours: 8, remainingHours: 8 },
+    ] })]);
+  base.assignments[0].actualHours = 4;
+  base.assignments[0].actualDaily = { "2026-09-03": 4 };
+  const planningRequest = { ...request, freezeMode: "boundary" as const, freezeBoundary: "2026-09-07",
+    range: { ...request.range, startDate: "2026-09-07" } };
+  const preview = calculatePeriodPlanPreview({ snapshot: base, request: planningRequest, projectId: "qa", projectRevision: 1 });
+  expect(preview.applyAllowed).toBe(true);
+  if (!preview.application) throw new Error("Expected an applicable plan");
+  const { assertPeriodCandidateEvidence } = createRequire(import.meta.url)("../../../backend/src/lib/periodCandidateEvidence");
+  expect(() => assertPeriodCandidateEvidence({ source: serializeSnapshot(base),
+    candidate: serializeSnapshot(preview.application!.afterProjectState), request: preview.application!.manifest.request,
+    receipt: preview.optimizationReceipt, candidateId: preview.optimizationCandidateId,
+    evidence: preview.application!.manifest.candidateEvidence })).not.toThrow();
+});
+
 it("preserves confirmed segment remainder across successive planning versions", () => {
   const base = snapshot([task({ status: "in-progress", work: 10, progress: 0,
     startDate: parseDateKey("2026-09-01"), constraintDate: undefined, duration: 1,
     segments: [{ id: "confirmed", status: "in-progress", startDate: parseDateKey("2026-09-01"), duration: 1, loadHours: 10, remainingHours: 2 }] })]);
   base.assignments[0].actualHours = 12;
-  const planningRequest = { ...request, freezeMode: "boundary" as const, freezeBoundary: "2026-09-09" };
+  const planningRequest = { ...request, freezeMode: "status" as const, freezeBoundary: "2026-09-09" };
   const first = apply(base, { "2026-09-09": 2 }, planningRequest);
   expect(first.tasksData[0].remainingHours).toBeUndefined();
   expect(buildPeriodWorkLedger({ snapshot: first, request: planningRequest }).entries[0]).toMatchObject({ remainingHours: 2, remainingSource: "segments" });

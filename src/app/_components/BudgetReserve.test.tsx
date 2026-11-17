@@ -4,6 +4,14 @@ import { describe, expect, it } from "vitest";
 import BudgetReserve from "./BudgetReserve";
 
 describe("budget reserve calculation state", () => {
+  it("excludes administration in the visible reserve while retaining it in the total", () => {
+    const html = renderToStaticMarkup(<BudgetReserve base={300} administrativeCost={100} savedPercent={15}
+      complete readOnly={false} saveStatus="saved" onSave={() => undefined} />);
+    expect(html).toContain("$30.00");
+    expect(html).toContain("$330.00");
+    expect(html).toContain("Администрирование исключено");
+  });
+
   it("hides amounts and disables saving until the full calculation is ready", () => {
     const html = renderToStaticMarkup(<BudgetReserve base={15748.45} savedPercent={15}
       complete={false} readOnly={false} saveStatus="saved" onSave={() => undefined} />);

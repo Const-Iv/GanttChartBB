@@ -15,6 +15,7 @@ const calculateBudgetRows = ({ source, snapshot, request, excludeMovableLabor = 
   return { id: row.id, label: row.label, startDate: row.startDate, endDate: row.endDate, budgetLimit: row.budget,
     costBasis: "forecastAtCompletion", plannedCost: costs.planned?.totalCost ?? null,
     actualCost: costs.actual?.totalCost ?? null, remainingForecastCost: costs.remainingForecast?.totalCost ?? null,
+    ...(costs.remainingForecast?.reserveBaseCost !== undefined ? { reserveBaseCost: costs.remainingForecast.reserveBaseCost } : {}),
     laborCost: total?.laborCost ?? null, serviceCost: total?.serviceCost ?? null,
     totalCost: total?.totalCost ?? null,
     remainingBudget: total ? roundMoney(row.budget - total.totalCost) : null,

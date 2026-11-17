@@ -6,6 +6,7 @@ import {
   parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import type { ProjectSnapshot } from "@/lib/types";
+import { applyPlanningDeadlineBuffer } from "@/lib/projectPlanningPolicy";
 
 export type ProjectPlanCostComparison = {
   previousTotalCost: number;
@@ -24,13 +25,16 @@ export const roundProjectPlanMoney = (value: number): number => {
 
 export const getProjectPlanDeadline = (snapshot: ProjectSnapshot): string | null => {
   let latest: Date | null = null;
+  let earliest: Date | null = null;
   for (const task of snapshot.tasksData) {
     if (task.isParent) continue;
+    if (!earliest || task.startDate < earliest) earliest = task.startDate;
     const date = getTaskWorkingDates(task).at(-1);
     if (!date) continue;
     if (!latest || date.getTime() > latest.getTime()) latest = date;
   }
-  return latest ? formatProjectDateKey(latest) : null;
+  return latest ? formatProjectDateKey(applyPlanningDeadlineBuffer(latest,
+    earliest ? getProjectCalendarDayDiff(earliest, latest) + 1 : 0, snapshot.planningPolicy)) : null;
 };
 
 export const getProjectPlanDurationDays = ({

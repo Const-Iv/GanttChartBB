@@ -73,6 +73,7 @@ export const migrateLegacyScenarioLines = (lines: ScenarioLine[]): ScenarioLine[
   });
 
 type ScenarioScheduleValidationContext = {
+  activeBlockLimitPerResource?: number | null;
   projectStartDate: Date;
   projectDeadline?: Date | null;
   resources: Resource[];
@@ -103,6 +104,7 @@ export const calculateScenarioScheduleWithValidation = (
     schedulingPolicy: planningContext?.planningConstraint ?? null,
   };
   const validationContext: ScenarioScheduleValidationContext = {
+    activeBlockLimitPerResource: planningContext?.planningConstraint?.activeBlockLimitPerResource,
     projectStartDate: startDate,
     projectDeadline,
     resources: projectCatalog.resources,

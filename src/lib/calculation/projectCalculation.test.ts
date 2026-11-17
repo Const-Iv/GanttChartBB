@@ -75,6 +75,22 @@ const snapshot: ProjectCalculationInputSnapshot = {
 };
 
 describe("project calculation worker seam", () => {
+  it.each([false, true])("reports invalid WIP without changing the manual plan (lightweight: %s)", lightweight => {
+    const children = [0, 1].map(index => ({ ...tasksData[index], id: `child-${index}`,
+      dependencies: [], parentId: `epic-${index}`, work: 1, workUnits: 1,
+      plannedDailyHours: { "2026-01-05": 1 } }));
+    const input = { ...snapshot, shouldUseLightweightResourceCalcs: lightweight,
+      planningPolicy: { ...snapshot.planningPolicy, activeBlockLimitPerResource: 1 },
+      tasksData: [...children.map((child, index) => ({ ...child, id: `epic-${index}`, isParent: true, parentId: null })), ...children],
+      assignments: children.map(child => ({ ...assignments[0], taskId: child.id })) };
+    const before = structuredClone(input);
+    const result = calculateProjectFromSnapshot(input);
+    expect(result.schedule).toHaveProperty("planningErrors", expect.arrayContaining([
+      expect.objectContaining({ code: "wip_exceeded", resourceId: "resource-1", actual: 2, expected: 1 }),
+    ]));
+    expect(input).toEqual(before);
+  });
+
   it("keeps direct and serialized worker results equivalent", () => {
     const direct = calculateProjectFromSnapshot(snapshot);
     const response = processProjectCalculationRequest({

@@ -1,3 +1,4 @@
+import sharedPolicy from "../../backend/src/lib/projectPlanningPolicy";
 import { normalizeScenarioActiveBlockLimit } from "@/lib/scenarios/scenarioSchedulingOrder";
 import type {
   ProjectPlanningPolicy,
@@ -64,6 +65,10 @@ export const normalizeProjectPlanningPolicy = (
 export const createDefaultProjectPlanningPolicy = (): ProjectPlanningPolicy =>
   normalizeProjectPlanningPolicy(null, "project_default");
 
+export const applyPlanningDeadlineBuffer = sharedPolicy.applyPlanningDeadlineBuffer as (
+  baseDeadline: Date, projectDaysCalendar: number, policy?: ProjectPlanningPolicy
+) => Date;
+
 export const createProjectPlanningPolicyFromScenario = ({
   scenarioId,
   planningConstraint,
@@ -87,6 +92,8 @@ export const createProjectPlanningPolicyFromPeriodReplan = (
   normalizeProjectPlanningPolicy({
     budgetReservePercent: previousPolicy?.budgetReservePercent,
     activeBlockLimitPerResource,
+    deadlineBufferMode: previousPolicy?.deadlineBufferMode,
+    deadlineBufferValue: previousPolicy?.deadlineBufferValue,
     source: "period_replan",
     sourceScenarioId: null,
   });

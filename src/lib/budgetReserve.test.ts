@@ -6,6 +6,10 @@ import { createProjectPlanningPolicyFromPeriodReplan, createProjectPlanningPolic
   normalizeProjectPlanningPolicy } from "./projectPlanningPolicy";
 
 describe("budget reserve", () => {
+  it("excludes administration but includes services without reserving actuals", () => {
+    expect(calculateBudgetReserve(...[300, 15, 100] as [number, number, number])).toEqual({ reserve: 30, total: 330 });
+  });
+
   it("uses the full unrounded plan and rounds money to cents", () => {
     expect(calculateBudgetReserve(15748.45, 15)).toEqual({ reserve: 2362.27, total: 18110.72 });
     expect(calculateBudgetReserve(15748.45, 0)).toEqual({ reserve: 0, total: 15748.45 });

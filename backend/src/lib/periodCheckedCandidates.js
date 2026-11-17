@@ -16,7 +16,7 @@ const verifyPeriodCheckedCandidates = ({ source, request, receipt }) => {
   const violations = [];
   const calendar = { getWorkingDateKeys: getTaskWorkingDateKeys, getSegmentWorkingDateKeys: getTaskSegmentWorkingDateKeys };
   const sourceLedger = buildPeriodWorkLedger({ snapshot: source, request, ...calendar });
-  const movable = sourceLedger.entries.filter(entry => entry.scope !== "fixed" && entry.remainingHours > 0);
+  const movable = sourceLedger.entries.filter(entry => entry.scope !== "fixed" && (entry.movableRemainingHours ?? entry.remainingHours) > 0);
   const sourcePlacement = new Map(movable.map(entry => [entry.taskId, buildSemanticHash(positiveProfile(entry.derivedDailyHours))]));
   const expectedLines = movable.map(entry => `period-task-${entry.taskId}`).sort();
   const cache = receipt.periodExplanations;
@@ -74,7 +74,7 @@ const verifyPeriodCheckedCandidates = ({ source, request, receipt }) => {
       const slotProfile = slot && Object.fromEntries(positiveProfile(slot.hoursPerDay));
       const dates = profile && Object.keys(profile).sort();
       if (!slot || !profile || buildSemanticHash(profile) !== buildSemanticHash(slotProfile) ||
-        Math.round(slot.totalHours * 10000) !== Math.round(entry.remainingHours * 10000) ||
+        Math.round(slot.totalHours * 10000) !== Math.round((entry.movableRemainingHours ?? entry.remainingHours) * 10000) ||
         slot.startDate !== dates[0] || slot.endDate !== dates.at(-1) || !entry.resourceIds.includes(slot.resourceId)) {
         fail("checked_candidate_slot_mismatch");
         break;

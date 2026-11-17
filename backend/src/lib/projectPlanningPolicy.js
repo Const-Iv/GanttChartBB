@@ -1,3 +1,4 @@
+const { addProjectCalendarDays } = require("./projectTimeZone");
 const DEFAULT_ACTIVE_BLOCK_LIMIT_PER_RESOURCE = 5;
 const MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE = 1;
 const MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE = 50;
@@ -48,6 +49,15 @@ const normalizeProjectPlanningPolicy = (value, missingSource = "legacy_default")
   };
 };
 
+const applyPlanningDeadlineBuffer = (baseDeadline, projectDaysCalendar, value) => {
+  const policy = normalizeProjectPlanningPolicy(value);
+  const days = policy.deadlineBufferMode === "percent"
+    ? Math.round(Math.max(0, projectDaysCalendar || 0) * policy.deadlineBufferValue / 100)
+    : policy.deadlineBufferMode === "days" ? Math.round(policy.deadlineBufferValue) : 0;
+  return baseDeadline ? addProjectCalendarDays(baseDeadline, days) : null;
+};
+
 module.exports = {
+  applyPlanningDeadlineBuffer,
   normalizeProjectPlanningPolicy,
 };

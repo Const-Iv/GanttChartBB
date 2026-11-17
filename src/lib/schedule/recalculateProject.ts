@@ -9,11 +9,13 @@ import type {
 } from "@/lib/types";
 import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
-import { addProjectCalendarDays } from "@/lib/schedule/projectTimeZone";
+import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
+import { collectProjectActiveBlocks, validateActiveBlockIntervals, type ActiveBlockViolation } from "./activeBlockPolicy";
 import {
   getTaskBreakDateSet,
   getTaskFinishDateByDuration,
   getTaskManualWorkingDateSet,
+  getTaskWorkingDates,
   shiftTaskWorkingDaysWithBreaks,
 } from "@/lib/schedule/dates";
 import {
@@ -27,7 +29,7 @@ import {
   hasTaskPlannedDailyProfile,
 } from "@/lib/schedule/segmentProfiles";
 import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
-import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
+import { applyPlanningDeadlineBuffer, normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
 import { calculateResourceCriticalPath } from "@/lib/schedule/resourceCriticalPath";
 
 export type RecalculateProjectParams = {
@@ -49,6 +51,7 @@ export type RecalculateProjectParams = {
 };
 
 export type RecalculateProjectResult = {
+  planningErrors?: ActiveBlockViolation[];
   tasksForSchedule: Task[];
   scheduledTasks: Task[];
   projectRollup: ProjectRollup;
@@ -56,36 +59,17 @@ export type RecalculateProjectResult = {
 
 const toCanonicalTask = (task: Task) => syncTaskToCanonicalSchedule(task).task;
 
-const normalizeDeadlineBufferValue = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
-
-const resolveDeadlineBufferDays = (
-  planningPolicy: ProjectPlanningPolicy,
-  criticalPathDays: number | null
-) => {
-  if (planningPolicy.deadlineBufferMode === "none" || criticalPathDays == null) return 0;
-  if (planningPolicy.deadlineBufferMode === "percent") {
-    return Math.max(
-      0,
-      Math.round((Math.max(0, criticalPathDays) * planningPolicy.deadlineBufferValue) / 100)
-    );
-  }
-  return Math.max(0, Math.round(normalizeDeadlineBufferValue(planningPolicy.deadlineBufferValue)));
-};
 
 export const applyDeadlineBufferToRollup = (
   projectRollup: ProjectRollup,
   planningPolicy: ProjectPlanningPolicy
 ) => {
   const baseDeadlineDate = projectRollup.baseDeadlineDate;
-  const additionalCalendarDays = resolveDeadlineBufferDays(
-    planningPolicy,
-    projectRollup.projectDaysCalendar
-  );
-  if (baseDeadlineDate === null || additionalCalendarDays === 0) return projectRollup;
+  if (baseDeadlineDate === null) return projectRollup;
 
   return {
     ...projectRollup,
-    deadlineDate: addProjectCalendarDays(baseDeadlineDate, additionalCalendarDays) ?? projectRollup.deadlineDate,
+    deadlineDate: applyPlanningDeadlineBuffer(baseDeadlineDate, projectRollup.projectDaysCalendar ?? 0, planningPolicy),
   };
 };
 
@@ -275,5 +259,12 @@ export const recalculateProject = ({
     tasksForSchedule,
     scheduledTasks,
     projectRollup,
+    planningErrors: validateActiveBlockIntervals(collectProjectActiveBlocks({
+      tasks: scheduledTasks,
+      assignments: [...assignmentsByTaskIdMap.values()].flat(),
+      getDailyHours: task => task.plannedDailyHours ?? Object.fromEntries(
+        getTaskWorkingDates(task).map(date => [formatProjectDateKey(date), getTaskWorkHours(task)])
+      ),
+    }), normalizedPlanningPolicy.activeBlockLimitPerResource),
   };
 };

@@ -80,6 +80,18 @@ const baseSlots: ScenarioCalculatedSlot[] = [
 ];
 
 describe("validateSchedule FS semantics", () => {
+  it("rejects overlapping personal blocks even when daily capacity fits", () => {
+    const lines = buildLines(0).map((line, index) => ({ ...line, epicId: `epic-${index}`, dependencies: [] }));
+    const result = validateSchedule(buildSchedule(baseSlots), lines, {
+      projectStartDate: new Date(2026, 0, 5), resources: baseResources,
+      resourceLoads: baseLoads, resourceCalendars: baseCalendars,
+      ...{ activeBlockLimitPerResource: 1 },
+    });
+    expect(result.isValid).toBe(false);
+    expect(result.unfixableErrors).toContainEqual(expect.objectContaining({ type: "constraint_violation",
+      resourceId: "res-1", message: expect.stringContaining("WIP") }));
+  });
+
   it("accepts same-day start for FS lag=0", () => {
     const result = validateSchedule(buildSchedule(baseSlots), buildLines(0), {
       projectStartDate: new Date(2026, 0, 5),

@@ -5,6 +5,17 @@ import { createInitialSnapshot } from "@/lib/initialState";
 import * as projectPlanningPolicyModule from "@/lib/projectPlanningPolicy";
 
 describe("project planning policy", () => {
+  it.each(["percent", "days"] as const)("preserves the %s deadline buffer across a period replan", mode => {
+    const previous = projectPlanningPolicyModule.normalizeProjectPlanningPolicy({
+      deadlineBufferMode: mode, deadlineBufferValue: 15, budgetReservePercent: 15,
+    });
+    const next = projectPlanningPolicyModule.createProjectPlanningPolicyFromPeriodReplan(7, previous);
+    expect(next).toMatchObject({ activeBlockLimitPerResource: 7, deadlineBufferMode: mode,
+      deadlineBufferValue: 15, budgetReservePercent: 15, source: "period_replan" });
+    const snapshot = { ...createInitialSnapshot(), planningPolicy: next };
+    expect(deserializeSnapshot(serializeSnapshot(snapshot)).planningPolicy).toEqual(next);
+  });
+
   it("hydrates a legacy project with an explicit WIP default and provenance", () => {
     const legacyDto = serializeSnapshot(createInitialSnapshot()) as Record<string, unknown>;
     delete legacyDto.planningPolicy;

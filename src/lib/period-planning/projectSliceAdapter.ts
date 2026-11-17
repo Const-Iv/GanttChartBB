@@ -116,14 +116,16 @@ export const adaptProjectSliceToScenarioInput = ({
 
   snapshot.tasksData.forEach((task) => {
     const freeze = freezeByTaskId.get(task.id);
-    if (!freeze || freeze.scope === "fixed" || freeze.remainingHours <= 0) return;
+    const remainingHours = freeze && "movableRemainingHours" in freeze
+      ? Number(freeze.movableRemainingHours) : freeze?.remainingHours ?? 0;
+    if (!freeze || freeze.scope === "fixed" || remainingHours <= 0) return;
     const lineId = getTaskLineId(task.id);
     lineIdByTaskId.set(task.id, lineId);
     taskMap.push({
       taskId: task.id,
       lineId,
       scope: freeze.scope,
-      remainingHours: freeze.remainingHours,
+      remainingHours,
     });
   });
 

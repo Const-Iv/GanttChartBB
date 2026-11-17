@@ -51,6 +51,9 @@ test("constraint provenance: existing editor, reload, external conflict and ordi
       await page.goto(`/gant/p/${encodeURIComponent(workspace.projectId!)}/?tab=planning`);
       await expect(page.getByTestId("period-planning-panel")).toBeVisible({ timeout: 60_000 });
       await page.getByTestId("period-kind-custom").click();
+      // This scenario replans unfinished work even when its old dates precede the period.
+      await page.getByTestId("period-planning-freeze-boundary").uncheck();
+      await expect(page.getByTestId("period-planning-freeze-boundary")).not.toBeChecked();
       await page.getByTestId("period-planning-budget-total").fill("10000");
       await expect(page.getByTestId("workspace-save-status-label")).toHaveText("Сохранено", { timeout: 30_000 });
       await page.getByTestId("period-planning-preview").click();
@@ -58,7 +61,10 @@ test("constraint provenance: existing editor, reload, external conflict and ordi
     await calculate();
     await expect(page.getByRole("button", { name: "Применить вариант", exact: true })).toBeDisabled();
     await page.getByText(/Данные и история:/).click();
-    await expect(page.getByText(/Задача «QA Привязка»/)).toBeVisible();
+    const constraintIssue = page.getByTestId("planning-optimization-scroll-body")
+      .getByRole("listitem").filter({ hasText: /^Задача «QA Привязка»/ });
+    await expect(constraintIssue).toBeVisible();
+    await expect(constraintIssue).toContainText("обязательная дата 2026-08-03, MSO");
     await page.screenshot({ path: `${artifactDir}/external-conflict.png` });
     await page.getByRole("dialog", { name: /Расчёт плана/ }).getByRole("button", { name: "Назад", exact: true }).click();
     await expect(page.getByRole("dialog", { name: /Расчёт плана/ })).toBeHidden();

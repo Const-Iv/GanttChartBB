@@ -56,6 +56,13 @@ const costSnapshot = (): ProjectSnapshot => ({
 });
 
 describe("period planning project comparison", () => {
+  it("uses the same buffered deadline as the ordinary project", () => {
+    const snapshot = costSnapshot();
+    snapshot.planningPolicy = { activeBlockLimitPerResource: 5, deadlineBufferMode: "days", deadlineBufferValue: 2,
+      source: "project_default", sourceScenarioId: null };
+    expect(getProjectPlanDeadline(snapshot)).toBe("2026-05-21");
+  });
+
   it("normalizes a candidate against a stable baseline", () => {
     expect(getComparableRatio(75, 100)).toBe(0.75);
     expect(getComparableRatio(100, 100)).toBe(1);

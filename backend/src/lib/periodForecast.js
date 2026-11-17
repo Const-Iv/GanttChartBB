@@ -1,13 +1,15 @@
 "use strict";
 
 const { calculatePeriodCosts, roundMoney } = require("./periodCosts");
+const { calculateBudgetReserve } = require("./budgetReserve");
+const { applyPlanningDeadlineBuffer, normalizeProjectPlanningPolicy } = require("./projectPlanningPolicy");
 const { createPeriodRateResolver } = require("./periodPricing");
 const { buildPeriodWorkLedger, sameValue, historicalIssueFingerprint } = require("./periodWorkLedger");
 const { sumWorkHours } = require("./taskWorkEstimate");
 const { distributePlannedHours } = require("./taskLoadModel");
 const { getTaskWorkingDateKeys, getTaskSegmentWorkingDateKeys, getTaskPlannedDailyMap } = require("../periodPlans");
 const { resolveAdministrativePlanForDate } = require("./administrativeWorkloadModel");
-const { normalizeProjectDate, formatProjectDateKey, addProjectCalendarDays, isProjectDateKey } = require("./projectTimeZone");
+const { normalizeProjectDate, formatProjectDateKey, addProjectCalendarDays, getProjectCalendarDayDiff, isProjectDateKey } = require("./projectTimeZone");
 
 const FORECAST_MODEL_VERSION = "period-forecast-v4";
 const ZERO_ACTUAL_ISSUE = "consumed_work_without_actual_cost";
@@ -70,6 +72,7 @@ const calculatePeriodForecast = ({ source, snapshot = source, request, startDate
       ? { hours: sumWorkHours([storedCosts.actual.hours, remainingForecast.hours]),
         laborCost: roundMoney(storedCosts.actual.laborCost + remainingForecast.laborCost),
         serviceCost: roundMoney(storedCosts.actual.serviceCost + remainingForecast.serviceCost),
+        ...(remainingForecast.reserveCost !== undefined ? { reserveCost: remainingForecast.reserveCost } : {}),
         totalCost: roundMoney(storedCosts.actual.totalCost + remainingForecast.totalCost) } : null,
     issues });
   if (!start || !end || !isProjectDateKey(request.freezeBoundary) || storedCosts.issues.some(row => row.kind === "all")) {
@@ -98,17 +101,30 @@ const calculatePeriodForecast = ({ source, snapshot = source, request, startDate
         && receipt.fingerprint === zeroActualFingerprint(task, assignments.get(task.id) || []));
       if (!confirmed) issue(ZERO_ACTUAL_ISSUE, { taskId: task.id });
     }
-    if (entry.remainingHours <= 0 || excludeMovableLabor) continue;
+    const remainingHours = excludeMovableLabor ? entry.protectedRemainingHours || 0 : entry.remainingHours;
+    if (remainingHours <= 0) continue;
+    const rawDates = Object.entries(entry.rawDailyHours).filter(([, hours]) => hours > 0).map(([date]) => date);
+    if (entry.actualHours > 0 && rawDates.length
+      && rawDates.every(date => date < request.freezeBoundary)
+      && (snapshot === source || sameValue(task, sourceTasks.get(task.id)))) {
+      issue("unscheduled_remaining_work", { taskId: task.id, hours: remainingHours });
+      continue;
+    }
     const profile = snapshot === source || sameValue(task, sourceTasks.get(task.id))
       ? entry.derivedDailyHours : getTaskPlannedDailyMap(task, norms);
     // Dated actuals consume the historical part of a started task. An untouched
     // overdue plan retains its original rates as the published comparison basis.
-    const dates = Object.entries(profile).filter(([date, amount]) => amount > 0
-      && (entry.actualHours === 0 || date >= request.freezeBoundary)
-      && !Object.hasOwn(entry.protectedDailyHours, date)).sort(([a], [b]) => a.localeCompare(b));
-    if (!dates.length) { issue("unscheduled_remaining_work", { taskId: task.id, hours: entry.remainingHours }); continue; }
-    const allocated = distributePlannedHours(entry.remainingHours, dates.map(([, amount]) => amount));
-    remainingTasks.push({ ...task, work: entry.remainingHours, workUnits: undefined,
+    let consumedProfile = request.freezeMode === "boundary" ? Math.max(0, sumWorkHours(Object.values(profile)) - entry.remainingHours) : 0;
+    const dates = Object.entries(profile).sort(([a], [b]) => a.localeCompare(b)).map(([date, amount]) => {
+      const consumed = Math.min(amount, consumedProfile);
+      consumedProfile -= consumed;
+      return [date, amount - consumed];
+    }).filter(([date, amount]) => amount > 0 && (request.freezeMode === "boundary"
+      ? !excludeMovableLabor || Object.hasOwn(entry.protectedDailyHours, date)
+      : (entry.actualHours === 0 || date >= request.freezeBoundary) && !Object.hasOwn(entry.protectedDailyHours, date)));
+    if (!dates.length) { issue("unscheduled_remaining_work", { taskId: task.id, hours: remainingHours }); continue; }
+    const allocated = distributePlannedHours(remainingHours, dates.map(([, amount]) => amount));
+    remainingTasks.push({ ...task, work: remainingHours, workUnits: undefined,
       plannedDailyHours: Object.fromEntries(dates.map(([date], index) => [date, allocated[index]])) });
   }
   const remainingIds = new Set(remainingTasks.map(task => task.id));
@@ -189,15 +205,28 @@ const calculatePeriodForecast = ({ source, snapshot = source, request, startDate
     remainingHours.push(row.hours);
     remainingLaborCost += roundMoney(row.cost);
   }
-  return finish({ hours: sumWorkHours(remainingHours), laborCost: roundMoney(remainingLaborCost),
-    serviceCost: roundMoney(remainingServices), totalCost: roundMoney(remainingLaborCost + roundMoney(remainingServices)) });
+  const remaining = { hours: sumWorkHours(remainingHours), laborCost: roundMoney(remainingLaborCost),
+    serviceCost: roundMoney(remainingServices), totalCost: roundMoney(remainingLaborCost + roundMoney(remainingServices)) };
+  const reservePercent = normalizeProjectPlanningPolicy(snapshot.planningPolicy).budgetReservePercent || 0;
+  if (reservePercent > 0) {
+    const administration = roundMoney([...adminRows.values()].reduce((sum, row) => sum + roundMoney(row.cost), 0));
+    const budget = calculateBudgetReserve(remaining.totalCost, reservePercent, administration);
+    if (!budget) { issue("invalid_budget_reserve"); return finish(null); }
+    remaining.reserveBaseCost = roundMoney(remaining.totalCost - administration);
+    remaining.reserveCost = budget.reserve;
+    remaining.totalCost = budget.total;
+  }
+  return finish(remaining);
 };
 
 const calculateProjectForecast = ({ source, snapshot = source, request }) => {
   const workDates = snapshot.tasksData.filter(task => !task.isParent).flatMap(getTaskWorkingDateKeys).sort();
-  const deadline = workDates.at(-1) || null;
+  const baseDeadline = workDates.at(-1) || null;
+  const projectStarts = snapshot.tasksData.filter(task => !task.isParent).map(task => dateKey(task.startDate)).filter(Boolean).sort();
+  const deadline = baseDeadline ? formatProjectDateKey(applyPlanningDeadlineBuffer(baseDeadline,
+    getProjectCalendarDayDiff(projectStarts[0] || baseDeadline, baseDeadline) + 1, snapshot.planningPolicy)) : null;
   const projectStart = dateKey(snapshot.projectStartDate);
-  const recordedDates = [projectStart, ...workDates,
+  const recordedDates = [projectStart, deadline, ...workDates,
     ...snapshot.assignments.flatMap(assignment => Object.keys(assignment.actualDaily || {})),
     ...(snapshot.administrativeWorkloadFacts || []).map(fact => dateKey(fact.date)),
     ...(snapshot.serviceExpenses || []).map(service => dateKey(service.date)),

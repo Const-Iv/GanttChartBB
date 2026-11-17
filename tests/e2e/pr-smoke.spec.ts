@@ -8,6 +8,7 @@ import "./scenario-transfer-parity.flow";
 import "./time-doctor-batch.flow";
 import "./team-rate-update.flow";
 import "./budget-reserve.flow";
+import "./planning-policy.flow";
 import "./team-add-resource.flow";
 import "./active-filter-indicator.flow";
 import { mkdirSync, writeFileSync } from "node:fs";

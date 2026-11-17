@@ -56,7 +56,7 @@ describe("period planning freeze policy", () => {
     expect(result.fixedReason).toBe("done_status");
   });
 
-  it("keeps unfinished work pending when its old planned dates are frozen", () => {
+  it("fixes the unfinished current plan without pretending it is completed", () => {
     const result = classifyTaskForPeriodPlanning({
       task: task({
         startDate: new Date("2026-05-01T00:00:00.000Z"),
@@ -69,9 +69,9 @@ describe("period planning freeze policy", () => {
       freezeBoundary: new Date("2026-05-04T00:00:00.000Z"),
     });
 
-    expect(result.scope).toBe("remainder");
+    expect(result.scope).toBe("fixed");
     expect(result.remainingHours).toBe(24);
-    expect(result.fixedReason).toBe(null);
+    expect(result.fixedReason).toBe("boundary_plan");
   });
 
   it("preserves all uncompleted work independently of a date boundary", () => {

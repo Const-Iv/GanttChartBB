@@ -407,7 +407,7 @@ describe("optimizer", () => {
     });
 
     const selected = result.selectedCandidate;
-    expect(selected).toBeTruthy();
+    expect(selected, JSON.stringify(result)).toBeTruthy();
     if (!selected) return;
     expect(selected.lines[0]).toMatchObject({
       units: originalLine.units,

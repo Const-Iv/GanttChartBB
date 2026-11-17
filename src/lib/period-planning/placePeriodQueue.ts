@@ -12,8 +12,11 @@ import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 
 import constraintPolicy from "../../../backend/src/lib/taskConstraintPolicy";
 import actualStatus from "../../../backend/src/lib/taskActualStatus";
+import sharedCosts from "../../../backend/src/lib/periodCosts";
+import { calculateBudgetReserve } from "@/lib/budgetReserve";
+import { normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
 
-export const PERIOD_PLACEMENT_VERSION = "period-placement-v5";
+export const PERIOD_PLACEMENT_VERSION = "period-placement-v6";
 const { sumWorkHours, sameHours } = workEstimate;
 const withinLimit = (value: number, limit: number) => value <= limit || sameHours(value, limit);
 const addDays = (date: string, count: number) => {
@@ -85,6 +88,22 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
     blocks.set(key, range);
     if (range.end > (latestBlockEnd.get(resourceId) ?? "")) latestBlockEnd.set(resourceId, range.end);
   };
+  const inheritedBlocks = new Set<string>();
+  for (const entry of slice.workLedger.entries) {
+    const task = tasks.get(entry.taskId)!;
+    const historicalDates = Object.entries(entry.derivedDailyHours)
+      .filter(([date, hours]) => date < request.range.startDate && hours > 0);
+    const actualStart = constraintPolicy.actualStartDate(task);
+    if (!(actualStart && actualStart < request.range.startDate)
+      && !(historicalDates.length && (task.status === "done" || request.freezeMode === "boundary"))) continue;
+    for (const row of assignments.get(task.id) ?? []) {
+      const key = blockKey(row.resourceId, task);
+      if (key && row.units > 0 && (pendingBlockTasks.get(key) ?? 0) > 0) {
+        inheritedBlocks.add(key);
+        addBlockDate(row.resourceId, task, request.range.startDate);
+      }
+    }
+  }
   for (const entry of slice.workLedger.entries) {
     const task = tasks.get(entry.taskId)!;
     if (task.isParent || actualStatus.isTaskCompletedBefore(task, request.range.startDate)) continue;
@@ -102,7 +121,16 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
     }
   }
   const fixedCosts = buildPeriodFixedBudgetCosts({ snapshot: sourceWithCalendars, request, ledger: slice.workLedger });
-  const budgetUsed = fixedCosts.map(row => row.totalCost ?? Infinity);
+  const reservePercent = normalizeProjectPlanningPolicy(snapshot.planningPolicy).budgetReservePercent ?? 0;
+  const budgetLabor = fixedCosts.map(() => 0);
+  const budgetCost = (index: number, labor: number) => {
+    const fixed = fixedCosts[index];
+    if (reservePercent === 0) return (fixed.totalCost ?? Infinity) + labor;
+    const base = fixed.reserveBaseCost ?? 0;
+    const initial = calculateBudgetReserve(base, reservePercent);
+    const next = calculateBudgetReserve(sharedCosts.roundMoney(base + labor), reservePercent);
+    return initial && next ? (fixed.totalCost ?? Infinity) - initial.total + next.total : Infinity;
+  };
   const budgetDates = new Map<string, number[]>();
   const budgetsAt = (date: string): number[] => {
     if (!budgetDates.has(date)) budgetDates.set(date, request.budgetRows.flatMap((row, index) =>
@@ -130,8 +158,13 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
     fixedSuccessors.set(dep.predecessorId, rows);
   }));
   while (pending.size > 0) {
+    const continuesInherited = (id: string) => (assignments.get(id) ?? []).some(row => {
+      const key = blockKey(row.resourceId, tasks.get(id)!);
+      return key && inheritedBlocks.has(key);
+    });
     const ready = [...pending].filter(id => tasks.get(id)!.dependencies.every(dep => !pending.has(dep.predecessorId)))
-      .sort((a, b) => rank.get(a)! - rank.get(b)! || a.localeCompare(b));
+      .sort((a, b) => Number(continuesInherited(b)) - Number(continuesInherited(a))
+        || rank.get(a)! - rank.get(b)! || a.localeCompare(b));
     if (ready.length === 0) {
       errors.push({ type: "cyclic_dependency", lineId: items.get([...pending][0])!.lineId,
         message: "Цикл зависимостей не позволяет построить очередь.", fixable: false, details: {} });
@@ -175,7 +208,7 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
     }
     let remaining = item.remainingHours;
     const daily: Record<string, number> = {};
-    const taskBudget = budgetUsed.map(() => 0);
+    const taskBudget = budgetLabor.map(() => 0);
     const manual = new Set(task.manualWorkingDates ?? []);
     let first: string | null = null;
     let last: string | null = null;
@@ -203,8 +236,8 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
       const costPerHour = prices.reduce<number>((sum, price, index) => sum + (price ?? 0) * weights[index] / totalWeight, 0);
       const periodIndices = budgetsAt(date);
       if (costPerHour > 0) periodIndices.forEach(index => {
-        const reserve = request.budgetRows[index].budget - budgetUsed[index] - taskBudget[index];
-        amount = Math.min(amount, Math.max(0, reserve / costPerHour));
+        const availableBudget = request.budgetRows[index].budget - budgetCost(index, budgetLabor[index] + taskBudget[index]);
+        amount = Math.min(amount, Math.max(0, availableBudget / (costPerHour * (1 + reservePercent / 100))));
       });
       if (amount <= 0) continue;
       if (amount === remaining && date < minimumFinish) {
@@ -219,9 +252,20 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
         const shares = allocate(value, rows, date);
         const cost = shares.reduce((sum, share, index) => sum + share * (prices[index] ?? 0), 0);
         return shares.every((share, index) => withinLimit(share, available[index]))
-          && periodIndices.every(index => withinLimit(budgetUsed[index] + taskBudget[index] + cost, request.budgetRows[index].budget));
+          && periodIndices.every(index => withinLimit(budgetCost(index, budgetLabor[index] + taskBudget[index] + cost), request.budgetRows[index].budget));
       };
-      if (!fits(amount)) continue;
+      if (!fits(amount)) {
+        let low = 0;
+        let high = amount;
+        // Find the largest share using the same rounded reserve as validation.
+        for (let iteration = 0; iteration < 48; iteration += 1) {
+          const middle = (low + high) / 2;
+          if (fits(middle)) low = middle;
+          else high = middle;
+        }
+        amount = low;
+      }
+      if (amount <= 0) continue;
       const shares = allocate(amount, rows, date);
       const wipFits = shares.every((share, index) => {
         if (share <= 0) return true;
@@ -283,7 +327,7 @@ export const placePeriodQueue = ({ snapshot, slice, lines, activeBlockLimitPerRe
       load.set(key, (load.get(key) ?? 0) + amount);
       addBlockDate(rows[index].resourceId, task, date);
     });
-    taskBudget.forEach((cost, index) => { budgetUsed[index] += cost; });
+    taskBudget.forEach((cost, index) => { budgetLabor[index] += cost; });
     const previous = windows.get(id)!;
     windows.set(id, { start: item.scope === "remainder" && previous.start < request.freezeBoundary ? previous.start : first, end: last });
     slots.push({ lineId: item.lineId, unitIndex: 0, resourceId: lineById.get(item.lineId)?.assignments?.[0]?.resourceId ?? null,

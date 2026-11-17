@@ -1042,6 +1042,7 @@ type BudgetSummaryGroupRow = {
 
 type BudgetSummary = {
   totalProjectPlan: number;
+  administrativeProjectPlan: number;
   totalProjectPlanHours: number;
   totalPlan: number;
   totalActual: number;
@@ -1053,6 +1054,7 @@ type BudgetSummary = {
 
 const createEmptyBudgetSummary = (): BudgetSummary => ({
   totalProjectPlan: 0,
+  administrativeProjectPlan: 0,
   totalProjectPlanHours: 0,
   totalPlan: 0,
   totalActual: 0,
@@ -9959,6 +9961,12 @@ function ProjectApp() {
 
   const isCalculationCurrent = isProjectCalculationCurrent(projectCalculationState);
   const calculationSnapshot = projectCalculationState.snapshot;
+  const planningViolations = calculationSnapshot?.schedule.planningErrors ?? [];
+  const firstPlanningViolation = planningViolations[0];
+  const planningViolationResource = resources.find(resource => resource.id === firstPlanningViolation?.resourceId);
+  const planningWarning = firstPlanningViolation ? `Нарушен WIP плана: ${planningViolationResource
+    ? `${planningViolationResource.firstName} ${planningViolationResource.lastName}`.trim()
+    : firstPlanningViolation.resourceId ?? "исполнитель"}, ${firstPlanningViolation.date ?? "дата неизвестна"} — ${firstPlanningViolation.actual ?? "—"} при лимите ${firstPlanningViolation.expected ?? "—"}.` : null;
   const hasLastGoodProjectCalculation = calculationSnapshot !== null;
   const calculationBlocksScheduleActions = projectCalculationState.status !== "fresh";
   const applyLiveCollapseState = useCallback(
@@ -18573,6 +18581,7 @@ function ProjectApp() {
 
     return {
       totalProjectPlan,
+      administrativeProjectPlan: administrativeProject.plannedCost,
       totalProjectPlanHours,
       totalPlan,
       totalActual,
@@ -22968,7 +22977,7 @@ function ProjectApp() {
         {projectScoped && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="project-access-mode"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />{projectReader ? "Только просмотр · весь проект" : `${projectReadOnly ? "Только просмотр" : "Редактирование"} · ${projectGrant?.sections.length ?? 0} раздела`}</div>}
         {accessNotice && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-brand-gray bg-white px-3 py-2 text-xs" data-testid="project-access-notice">{accessNotice}<button type="button" onClick={() => setAccessNotice("")} className="underline">Скрыть сообщение</button></div>}
       </header>
-      {projectCalculationState.status !== "fresh" && (
+      {(projectCalculationState.status !== "fresh" || planningWarning) && (
         <div
           className={`order-20 flex min-w-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
             projectCalculationState.status === "error"
@@ -22982,8 +22991,8 @@ function ProjectApp() {
           role="status"
         >
           <div className="min-w-0">
-            <div className="truncate font-semibold">
-              {projectCalculationState.status === "error"
+            <div className="break-words font-semibold">
+              {projectCalculationState.status === "fresh" && planningWarning ? planningWarning : projectCalculationState.status === "error"
                 ? hasLastGoodProjectCalculation
                   ? "Не удалось обновить расчёт · показан предыдущий результат"
                   : "Не удалось рассчитать проект"
@@ -28160,6 +28169,7 @@ function ProjectApp() {
                     key={`${projectId}:${normalizedPlanningPolicy.budgetReservePercent ?? 0}`}
                     savedPercent={normalizedPlanningPolicy.budgetReservePercent ?? 0}
                     base={budgetSummary.totalProjectPlan}
+                    administrativeCost={budgetSummary.administrativeProjectPlan}
                     complete={budgetHasExactPlannedLoad && !calculationBlocksScheduleActions}
                     readOnly={isProjectArchived || workspaceBackgroundLoadStatus !== "ready"}
                     accessReadOnly={projectReadOnly}

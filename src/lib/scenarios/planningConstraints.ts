@@ -716,6 +716,7 @@ const simulateOptimizedCandidate = ({
   budgetLimit,
   fixedCosts,
   catalog,
+  canStartOnDate,
 }: {
   unit: BudgetTaskUnit;
   resourceId: string | null;
@@ -727,6 +728,7 @@ const simulateOptimizedCandidate = ({
   budgetLimit: number | null;
   fixedCosts: (startDate: Date, endDate: Date) => ReturnType<typeof calculateScenarioFixedCosts>;
   catalog: ScenarioCatalog;
+  canStartOnDate: (date: string) => boolean;
 }): OptimizedCandidatePlan => {
   const nextLedgers = cloneLedgers(ledgers);
   const nextCycles = cloneCycles(cycles);
@@ -793,6 +795,15 @@ const simulateOptimizedCandidate = ({
       const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
       state.currentDate = nextDay;
       state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
+      continue;
+    }
+
+    // A finished block still occupies its inclusive finishing day. Recheck
+    // after budget/calendar jumps as well as at the initial candidate date.
+    if (Object.keys(hoursPerDay).length === 0 && !canStartOnDate(formatDateKey(state.currentDate))) {
+      const next = addDays(state.currentDate, 1);
+      state.currentDate = getNextWorkingDay(next, getCalendarAt(next));
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
       continue;
     }
 
@@ -1243,6 +1254,7 @@ const calculateOptimizedPlanningSchedule = ({
   let cycles = buildInitialCycles(reportingPeriods, startDate, budgetLimits);
   let ledgers = new Map<string, CycleLedger>();
   const { units, unitsByLineId } = buildBudgetTaskUnits(lines, catalog, constraint);
+  const blockByUnitKey = new Map(units.map(unit => [getUnitKey(unit), unit.blockKey]));
   const dependencyKeys = buildUnitDependencyKeys(units, unitsByLineId);
   const remaining = new Map(units.map((unit) => [getUnitKey(unit), unit]));
   const unitFinishDates = new Map<string, Date>();
@@ -1334,7 +1346,6 @@ const calculateOptimizedPlanningSchedule = ({
 
     let selectedPlan: OptimizedCandidatePlan | null = null;
     let selectedScore: number[] | null = null;
-    for (const ignoreWip of [false, true]) {
       for (const unit of readyUnits) {
         for (const resourceId of getCandidateResourceIds(unit, catalog, resourceIdByEpicRoleKey)) {
           const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context, unitStartDates);
@@ -1349,7 +1360,7 @@ const calculateOptimizedPlanningSchedule = ({
             activeAvailableResourceKeys,
             activeBlockLimitPerResource,
           });
-          if (closurePriority.blockedByWip && !ignoreWip) {
+          if (closurePriority.blockedByWip) {
             continue;
           }
           const plan = simulateOptimizedCandidate({
@@ -1363,6 +1374,16 @@ const calculateOptimizedPlanningSchedule = ({
             budgetLimit,
             fixedCosts,
             catalog,
+            canStartOnDate: date => {
+              if (!unit.blockKey) return true;
+              const blocks = new Set(activeBlocksByResource.get(resourceId ?? NO_RESOURCE_KEY));
+              for (const slot of slots) {
+                if (slot.resourceId !== resourceId || slot.totalHours <= 0 || slot.startDate > date || slot.endDate < date) continue;
+                const block = blockByUnitKey.get(getScenarioUnitKey(slot.lineId, slot.unitIndex));
+                if (block) blocks.add(block);
+              }
+              return blocks.has(unit.blockKey) || blocks.size < activeBlockLimitPerResource;
+            },
           });
           const score = getCandidateScore(plan, mode, targetDate, resourceHours, catalog, closurePriority.priority);
           if (!selectedScore || compareScores(score, selectedScore) < 0) {
@@ -1371,8 +1392,7 @@ const calculateOptimizedPlanningSchedule = ({
           }
         }
       }
-      if (selectedPlan) break;
-    }
+
 
     const plan = selectedPlan as OptimizedCandidatePlan | null;
     if (!plan) break;

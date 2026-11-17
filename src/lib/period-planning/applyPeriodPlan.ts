@@ -12,9 +12,11 @@ import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
 import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
 import {
   formatProjectDateKey,
+  parseProjectDateKey,
 } from "@/lib/schedule/projectTimeZone";
 import type { ProjectSnapshot, ScenarioCalculatedSchedule, ScenarioCalculatedSlot, Task, TaskSegment } from "@/lib/types";
 import planningHistory from "../../../backend/src/lib/taskPlanningHistory";
+import workEstimate from "../../../backend/src/lib/taskWorkEstimate";
 
 export type ApplyPeriodPlanResult =
   | { ok: true; snapshot: ProjectSnapshot; changedTaskIds: string[] }
@@ -63,7 +65,7 @@ export const applyPeriodPlanScheduleToSnapshot = ({
   activeBlockLimitPerResource?: number | null;
 }): ApplyPeriodPlanResult => {
   const slotsByLineId = getSlotByLineId(schedule);
-  const remainingSources = new Map(slice.workLedger.entries.map(entry => [entry.taskId, entry.remainingSource]));
+  const workByTask = new Map(slice.workLedger.entries.map(entry => [entry.taskId, entry]));
   const taskIndexById = new Map(snapshot.tasksData.map((task, index) => [task.id, index]));
   const resourceByLineId = new Map(slice.lines.map((line) => [line.id, line.assignments?.[0]?.resourceId]));
   const assignmentsByTask = new Map<string, ProjectSnapshot["assignments"]>();
@@ -116,7 +118,7 @@ export const applyPeriodPlanScheduleToSnapshot = ({
       (taskId, index) => `period-plan-${taskId}-${slot.startDate}-${index}`,
     ).map((segment) => ({
       ...segment,
-      ...(remainingSources.get(current.id) === "segments" ? {
+      ...(workByTask.get(current.id)?.remainingSource === "segments" ? {
         remainingHours: getSegmentDates(segment, futureWindow.manualWorkingDates)
           .reduce((sum, date) => sum + (slot.hoursPerDay[formatDateKey(date)] ?? 0), 0),
       } : {}),
@@ -124,10 +126,34 @@ export const applyPeriodPlanScheduleToSnapshot = ({
         .reduce((sum, date) => sum + (slot.hoursPerDay[formatDateKey(date)] ?? 0), 0),
     }));
     const completedSegments = current.segments?.filter(segment => segment.status === "done") ?? [];
-    const plannedDailyHours = { ...slot.hoursPerDay };
+    const work = workByTask.get(current.id)!;
+    const protectedDailyHours = work.protectedDailyHours;
+    const completedDates = new Set(completedSegments.flatMap(segment => getSegmentDates(segment, current.manualWorkingDates).map(formatDateKey)));
+    const unclaimedProtectedDates = new Set(Object.keys(protectedDailyHours).filter(date => !completedDates.has(date)));
+    const protectedSegments = (current.segments ?? []).filter(segment => segment.status !== "done").flatMap(original => {
+      const dates = getSegmentDates(original, current.manualWorkingDates).filter(date => unclaimedProtectedDates.has(formatDateKey(date)));
+      dates.forEach(date => unclaimedProtectedDates.delete(formatDateKey(date)));
+      return buildSegmentsFromWorkingDates(current.id, dates,
+        (taskId, index) => `period-protected-${taskId}-${original.id}-${freezeBoundary}-${index}`,
+      ).map(segment => ({ ...segment, status: original.status,
+        ...(original.remainingHours != null ? { remainingHours: original.remainingHours } : {}) }));
+    });
+    protectedSegments.push(...buildSegmentsFromWorkingDates(current.id,
+      [...unclaimedProtectedDates].sort().map(parseProjectDateKey),
+      (taskId, index) => `period-protected-${taskId}-${freezeBoundary}-${index}`));
+    const protectedLoads = protectedSegments.map(segment => workEstimate.sumWorkHours(
+      getSegmentDates(segment, current.manualWorkingDates).map(date => protectedDailyHours[formatDateKey(date)] ?? 0)));
+    const protectedRemainders = workEstimate.distributeWorkHours(work.protectedRemainingHours ?? 0,
+      protectedSegments.map((segment, index) => segment.remainingHours ?? protectedLoads[index]));
+    protectedSegments.forEach((segment, index) => {
+      segment.loadHours = protectedLoads[index];
+      if (work.remainingSource === "segments") segment.remainingHours = protectedRemainders[index];
+    });
+    const plannedDailyHours = { ...protectedDailyHours, ...slot.hoursPerDay };
     const window = buildTaskScheduleFromSegments(
-      [...completedSegments, ...futureSegments],
-      [...(current.manualWorkingDates ?? []).filter(date => completedSegments.some(segment => getSegmentDates(segment, current.manualWorkingDates).some(day => formatDateKey(day) === date))), ...futureWindow.manualWorkingDates],
+      [...completedSegments, ...protectedSegments, ...futureSegments],
+      [...(current.manualWorkingDates ?? []).filter(date => Object.hasOwn(protectedDailyHours, date)
+        || completedDates.has(date)), ...futureWindow.manualWorkingDates],
     );
     const storedConstraintType = constraintPolicy.isPlanningAnchor(current) ? "ASAP" : current.constraintType || "ASAP";
     nextTasks[taskIndex] = syncTaskToCanonicalSchedule({

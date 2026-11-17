@@ -21,7 +21,7 @@ export const narrativeMoney = (value: number) => `$${new Intl.NumberFormat("ru-R
 export const narrativeDate = (value: string) => new Intl.DateTimeFormat("ru-RU", {
   day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
 }).format(parseProjectDateKey(value)).replace(/\sг\.$/u, "");
-type CostParts = { tasks: number; admin: number; services: number; total: number };
+type CostParts = { tasks: number; admin: number; services: number; reserve: number; total: number };
 type MeasuredCosts = { parts: CostParts; snapshot: ProjectSnapshot; administrativeEnd: string | null };
 export type CandidateNarrative = {
   summary: string[];
@@ -82,7 +82,7 @@ export function createCandidateNarrativeReader(receipt: PlanningOptimizationRece
         const labor = taskOnly.forecastAtCompletion?.laborCost;
         measured.set(key, labor == null ? null : { snapshot, administrativeEnd: full.ranges.administrativeForecastEndDate,
           parts: { tasks: labor, admin: (cents(total.laborCost) - cents(labor)) / 100,
-            services: total.serviceCost, total: total.totalCost } });
+            services: total.serviceCost, reserve: total.reserveCost ?? 0, total: total.totalCost } });
       }
     }
     const result = measured.get(key) ?? null;
@@ -129,7 +129,11 @@ export function createCandidateNarrativeReader(receipt: PlanningOptimizationRece
         const beforePreserved = Math.abs(beforeHours - row.estimateHours) < 1e-6 ||
           row.actualHours > 0 && Math.abs(beforeHours - row.remainingHours) < 1e-6;
         const expectedAfter = row.change === "unchanged" ? beforeHours : row.actualHours > 0 ? row.remainingHours : row.estimateHours;
-        return beforePreserved && Math.abs(afterHours - expectedAfter) < 1e-6 &&
+        const protectedPrefix = Object.entries(row.before).filter(([date]) => date < after.materialization.request.freezeBoundary);
+        const fullProtectedPlan = after.materialization.request.freezeMode === "boundary"
+          && protectedPrefix.length > 0 && protectedPrefix.every(([date, hours]) => row.after[date] === hours)
+          && Math.abs(afterHours - row.estimateHours) < 1e-6;
+        return beforePreserved && (Math.abs(afterHours - expectedAfter) < 1e-6 || fullProtectedPlan) &&
           Math.abs(row.actualHours + row.remainingHours - row.estimateHours) < 1e-6;
       });
     const volume = preserved
@@ -149,6 +153,7 @@ export function createCandidateNarrativeReader(receipt: PlanningOptimizationRece
           cents(left.parts.admin) === cents(right.parts.admin) ? `Административные расходы остались ${narrativeMoney(left.parts.admin)}.`
             : `Административные расходы ${right.parts.admin < left.parts.admin ? "уменьшились" : "увеличились"} с ${narrativeMoney(left.parts.admin)} до ${narrativeMoney(right.parts.admin)}.`];
         const days = administrativeDays(left, right, before, after);
+        if (left.parts.reserve !== 0 || right.parts.reserve !== 0) paragraphs.push(`Резерв без администрирования: ${narrativeMoney(left.parts.reserve)} → ${narrativeMoney(right.parts.reserve)}.`);
         if (days) {
           paragraphs.push(`После нового финиша не начисляются административные расходы за ${days.map(row => narrativeDate(row.day)).join(", ")}.`);
           const daily = days.every(row => cents(row.cost) === cents(days[0].cost));
@@ -177,8 +182,8 @@ export function createCandidateNarrativeReader(receipt: PlanningOptimizationRece
       : "Финиш или база сравнения не сохранены. Причину изменения срока подтвердить нельзя."];
     const delta = explanation.reconciliation.total.fullCost;
     if (costs && delta != null) {
-      const differences = [costs.after.tasks - costs.before.tasks, costs.after.admin - costs.before.admin, costs.after.services - costs.before.services].map(cents);
-      const labels = ["стоимости задач", "административных расходов", "стоимости услуг"];
+      const differences = [costs.after.tasks - costs.before.tasks, costs.after.admin - costs.before.admin, costs.after.services - costs.before.services, costs.after.reserve - costs.before.reserve].map(cents);
+      const labels = ["стоимости задач", "административных расходов", "стоимости услуг", "денежного резерва"];
       const nonzero = differences.map((value, index) => value ? index : -1).filter(index => index >= 0);
       summary.push(delta < 0 && nonzero.length === 1 && nonzero[0] === 1 && costs.administrativeDays
         ? `Экономия ${narrativeMoney(Math.abs(delta))} полностью приходится на ${narrativeWorkingDays(costs.administrativeDays.length)} административных расходов.`

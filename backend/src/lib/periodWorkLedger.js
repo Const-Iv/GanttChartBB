@@ -7,7 +7,7 @@ const { isProjectDateKey, normalizeProjectDate, formatProjectDateKey } = require
 const { sumWorkHours, sameHours, resolveRemainingWork } = require("./taskWorkEstimate");
 
 const { captureTaskPlanningHistory } = require("./taskPlanningHistory");
-const WORK_LEDGER_VERSION = "period-work-ledger-v5";
+const WORK_LEDGER_VERSION = "period-work-ledger-v6";
 const HOUR_SCALE = 1;
 const finiteHours = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const sumHours = sumWorkHours;
@@ -29,10 +29,24 @@ const classifyResolvedPeriodWork = ({ task, freezeMode, freezeBoundary, load, ac
   if (task.status === "done") return fixed("done_status");
   const profile = task.plannedDailyHours || load.dailyHoursByDate;
   const hasProtectedDates = freezeMode === "boundary" && Object.keys(profile).some(date => date < freezeBoundary);
+  const protectedPlanHours = hasProtectedDates
+    ? sumHours(Object.entries(profile).filter(([date]) => date < freezeBoundary).map(([, hours]) => hours)) : 0;
+  const profileIsRemainder = Boolean(task.planningHistory?.activeFrom)
+    && sameHours(sumHours(Object.values(profile)), remaining.hours);
+  const consumedHours = profileIsRemainder ? 0 : Math.max(0, load.totalHours - (remaining.hours ?? 0));
+  const protectedRemainingHours = remaining.hours === null ? 0
+    : Math.min(remaining.hours, Math.max(0, protectedPlanHours - consumedHours));
+  if (hasProtectedDates && !Object.keys(profile).some(date => date >= freezeBoundary)) {
+    return { ...fixed("boundary_plan"), remainingHours: remaining.hours ?? 0,
+      movableRemainingHours: 0, protectedRemainingHours };
+  }
   const hasDoneSegments = task.segments?.some(segment => segment.status === "done");
-  const full = !hasProtectedDates && !hasDoneSegments && task.status === "todo" && actualHours === 0;
+  const full = !hasProtectedDates && !hasDoneSegments && task.status === "todo" && actualHours === 0
+    && sameHours(remaining.hours, load.totalHours);
   return { taskId: task.id, scope: full ? "full" : "remainder",
-    remainingHours: remaining.hours ?? 0, resolvedRemainingHours: remaining.hours,
+    remainingHours: remaining.hours ?? 0,
+    movableRemainingHours: (remaining.hours ?? 0) - protectedRemainingHours, protectedRemainingHours,
+    resolvedRemainingHours: remaining.hours,
     remainingSource: remaining.source, remainingIssue: remaining.issue, fixedReason: null };
 };
 
@@ -132,7 +146,9 @@ const buildPeriodWorkLedger = ({ snapshot, request, ...calendar }) => {
     const correctedProfile = savedRemainderProfile ? profile : canNormalize && drift !== "none"
       ? resolveTaskLoadModel({ ...planningTask, work: freeze.remainingHours, workPlan: { source: "manual" }, plannedDailyHours: undefined, segments: undefined }, { norm, ...calendar }).dailyHoursByDate
       : historicalProfileExplained ? profile : load.dailyHoursByDate;
-    const protectedDailyHours = freeze.scope === "fixed" ? { ...correctedProfile } : {};
+    const protectedDailyHours = freeze.scope === "fixed" ? { ...correctedProfile }
+      : request.freezeMode === "boundary" ? Object.fromEntries(Object.entries(correctedProfile)
+        .filter(([date]) => date < request.freezeBoundary)) : {};
     entries.push({ ...freeze, estimateHours: load.totalHours, actualHours,
       estimateSource: load.estimate.source,
       planningWorkPlan: planningTask.workPlan,
@@ -266,12 +282,18 @@ const reconcilePeriodWork = ({ source, candidate, request, baseline = false, ...
         : resolveTaskLoadModel(before, { norm: norms.get(before.taskTypeId) || null, ...calendar }).dailyHoursByDate;
       if (!sameValue(past(beforeProfile), past(profile))) fail("frozen_profile_changed", id);
     }
-    if (!baseline && Object.keys(profile).some(date => date < request.freezeBoundary)) fail("remaining_before_boundary", id);
+    if (!baseline && Object.keys(profile).some(date => date < request.freezeBoundary
+      && !Object.hasOwn(entry.protectedDailyHours, date))) fail("remaining_before_boundary", id);
     const allocatedHours = sumHours(Object.values(future));
-    if (!baseline && !sameHours(allocatedHours, entry.remainingHours)) {
-      fail("remaining_hours_changed", id, { expected: entry.remainingHours, actual: allocatedHours });
+    const expectedHours = entry.movableRemainingHours ?? entry.remainingHours;
+    if (!baseline && !sameHours(allocatedHours, expectedHours)) {
+      fail("remaining_hours_changed", id, { expected: expectedHours, actual: allocatedHours });
     }
     const rendered = resolveTaskLoadModel(after, { norm: norms.get(after.taskTypeId) || null, ...calendar });
+    const savedRemaining = resolveRemainingWork(after, rendered.estimate, entry.actualHours);
+    if (!baseline && (savedRemaining.issue || !sameHours(savedRemaining.hours, entry.resolvedRemainingHours))) {
+      fail("remaining_estimate_changed", id, { expected: entry.resolvedRemainingHours, actual: savedRemaining.hours });
+    }
     if (rendered.overflowHours > 0 || !sameValue(rendered.dailyHoursByDate,
       Object.fromEntries(Object.entries(profile).filter(([, value]) => value > 0)))) {
       fail("materialized_profile_mismatch", id);

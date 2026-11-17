@@ -822,7 +822,7 @@ describe("period planning preview and apply adapter", () => {
     };
     const boundaryRequest: PeriodPlanningRequest = {
       ...request,
-      freezeMode: "boundary",
+      freezeMode: "status",
       freezeBoundary: "2026-05-18",
     };
     const slice = adaptProjectSliceToScenarioInput({ snapshot: base, request: boundaryRequest });

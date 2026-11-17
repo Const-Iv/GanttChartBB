@@ -119,6 +119,6 @@ describe("Cedar existing planning protections", () => {
     const task = s.tasksData.find(t => t.status === "in-progress")!;
     task.plannedDailyHours = { "2026-11-10": task.work! };
     const forecast = calculatePeriodForecast({ source: s, request, startDate: asOf, endDate: "2027-02-09" });
-    expect(forecast.forecastAtCompletion).toBeNull();
+    expect(forecast.forecastAtCompletion, JSON.stringify({ task, request, entry: buildPeriodWorkLedger({ snapshot: s, request }).entries.find(row => row.taskId === task.id) })).toBeNull();
   });
 });

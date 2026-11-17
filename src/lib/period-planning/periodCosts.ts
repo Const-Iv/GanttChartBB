@@ -5,6 +5,8 @@ export interface PeriodCostTotals {
   hours: number;
   laborCost: number;
   serviceCost: number;
+  reserveCost?: number;
+  reserveBaseCost?: number;
   totalCost: number;
 }
 

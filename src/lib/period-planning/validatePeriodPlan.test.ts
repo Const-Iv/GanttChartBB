@@ -32,6 +32,21 @@ const codes = (source: ProjectSnapshot, candidate = source, wip = 1, planningReq
   validate(source, candidate, wip, planningRequest).violations.map((issue) => issue.code);
 
 describe("independent whole-snapshot period validation", () => {
+  it.each(["status", "boundary"] as const)("carries personal started blocks across the %s boundary", freezeMode => {
+    const source = snapshot([task("parent-a", { isParent: true }), task("parent-b", { isParent: true }),
+      ...["a", "b"].map(id => task(`${id}-done`, { parentId: `parent-${id}`, status: "done",
+        startDate: parseProjectDateKey("2026-09-01"), actualFinish: parseProjectDateKey("2026-09-01"),
+        plannedDailyHours: { "2026-09-01": 4 } })),
+      task("a-next", { parentId: "parent-a", startDate: parseProjectDateKey("2026-09-03"), plannedDailyHours: { "2026-09-03": 4 } }),
+      task("b-next", { parentId: "parent-b", startDate: parseProjectDateKey("2026-09-04"), plannedDailyHours: { "2026-09-04": 4 } })]);
+    expect(validate(source, source, 1, { ...request, freezeMode }).violations)
+      .toContainEqual(expect.objectContaining({ code: "wip_exceeded", resourceId: "resource", date: "2026-09-02", actual: 2 }));
+    expect(validate(source, source, 2, { ...request, freezeMode }).valid).toBe(true);
+    source.tasksData = source.tasksData.filter(row => row.id !== "b-next");
+    source.assignments = source.assignments.filter(row => row.taskId !== "b-next");
+    expect(validate(source, source, 1, { ...request, freezeMode }).valid).toBe(true);
+  });
+
   it.each(["MSO", "SNET", "SNLT"] as const)("records a violated actual %s start as history and rejects forged actuals", constraintType => {
     const actual = constraintType === "SNET" ? "2026-08-03" : "2026-08-05";
     const source = snapshot([task("started", { status: "in-progress", remainingHours: 4,

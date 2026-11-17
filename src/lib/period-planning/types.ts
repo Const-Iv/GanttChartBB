@@ -113,6 +113,7 @@ export interface PeriodPlanningBudgetDiagnostic {
   plannedCost?: number | null;
   actualCost?: number | null;
   remainingForecastCost?: number | null;
+  reserveBaseCost?: number;
   issues?: import("./periodForecast").PeriodForecast["issues"];
   id: string;
   label: string;

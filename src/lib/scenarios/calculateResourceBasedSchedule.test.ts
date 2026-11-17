@@ -17,6 +17,24 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
     isActive: true,
   };
 
+  it.each([1, 2, 3])("enforces inclusive daily WIP %s even for short completed blocks", limit => {
+    const schedule = calculateResourceBasedSchedule([{ id: "daily-wip", taskTypeId: "tt-1", units: 7,
+      customHoursPerUnit: 1, epicId: "epic", assignments: [{ resourceId: "res-1" }], dependencies: [] }], {
+      projectStartDate: new Date(2026, 0, 5), taskTypes, workNorms, resources: [baseResource],
+      resourceLoads: [], resourceCalendars: [], schedulingPolicy: { activeBlockLimitPerResource: limit },
+    });
+    expect(schedule.slots).toHaveLength(7);
+    const blocksByDay = new Map<string, Set<number>>();
+    for (const slot of schedule.slots) for (const [day, hours] of Object.entries(slot.hoursPerDay)) {
+      if (hours <= 0) continue;
+      const blocks = blocksByDay.get(day) ?? new Set<number>();
+      blocks.add(slot.unitIndex);
+      blocksByDay.set(day, blocks);
+    }
+    expect(Math.max(...[...blocksByDay.values()].map(blocks => blocks.size))).toBeLessThanOrEqual(limit);
+    expect(schedule.slots.reduce((sum, slot) => sum + slot.totalHours, 0)).toBe(7);
+  });
+
   it("учитывает изменение weeklyHours по дате (resourceLoads) при распределении по дням", () => {
     const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
     const resourceLoads: ResourceLoadEntry[] = [

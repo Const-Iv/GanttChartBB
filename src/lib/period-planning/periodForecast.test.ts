@@ -75,6 +75,24 @@ describe("explicit completed zero actual confirmation", () => {
 });
 
 describe("separate planned, actual, remaining and completion cost", () => {
+  it("reserves only remaining production and services, keeping administration and actuals unchanged", () => {
+    const snapshot = source([task("task", { work: 8, remainingHours: 4, status: "in-progress",
+      plannedDailyHours: { "2026-09-07": 4 } })]);
+    snapshot.planningPolicy = { activeBlockLimitPerResource: 5, deadlineBufferMode: "none", deadlineBufferValue: 0,
+      budgetReservePercent: 15, source: "project_default", sourceScenarioId: null };
+    snapshot.assignments[0].actualHours = 4;
+    snapshot.assignments[0].actualDaily = { "2026-09-01": 4 };
+    snapshot.administrativeWorkloadNorms = [{ id: "norm", resourceId: "r", effectiveDate: parseProjectDateKey("2026-09-01"),
+      mode: "hours", fixedWeeklyHours: 10, capacityPercent: 0, dailyHoursPerWorkingDay: 0, weeklyCategoryHours: 0, otherWeeklyHours: 0 }];
+    snapshot.serviceExpenses = [{ id: "service", name: "Service", kind: "plan", amount: 60, date: parseProjectDateKey("2026-09-07") }];
+    const result = calculatePeriodForecast({ source: snapshot, request, startDate: "2026-09-07", endDate: "2026-09-07" });
+    expect(result.actual?.totalCost).toBe(0);
+    expect(result.remainingForecast).toMatchObject({ laborCost: 60, serviceCost: 60, reserveCost: 15, totalCost: 135 });
+    expect(result.planned?.totalCost).toBe(120);
+    expect(result.forecastAtCompletion?.totalCost).toBe(135);
+    expect(calculateProjectForecast({ source: snapshot, request }).actual?.totalCost).toBe(40);
+  });
+
   it("keeps exact minutes across the ledger, dated cost and completion forecast", () => {
     const snapshot = source(Array.from({ length: 3000 }, (_, index) => task(`small-${index}`, {
       work: 1 / 30, plannedDailyHours: { "2026-09-07": 1 / 30 },

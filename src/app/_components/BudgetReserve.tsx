@@ -13,6 +13,7 @@ const money = (value: number) => value.toLocaleString("en-US", {
 type Props = {
   savedPercent: number;
   base: number;
+  administrativeCost?: number;
   complete: boolean;
   readOnly: boolean;
   accessReadOnly?: boolean;
@@ -21,10 +22,10 @@ type Props = {
 };
 
 // The parent keys this editor by project and saved percentage to discard stale drafts.
-export default function BudgetReserve({ savedPercent, base, complete, readOnly, accessReadOnly = false, saveStatus, onSave }: Props) {
+export default function BudgetReserve({ savedPercent, base, administrativeCost = 0, complete, readOnly, accessReadOnly = false, saveStatus, onSave }: Props) {
   const [draft, setDraft] = useState(String(savedPercent));
   const percent = parseBudgetReservePercent(draft);
-  const amounts = percent === null ? null : calculateBudgetReserve(base, percent);
+  const amounts = percent === null ? null : calculateBudgetReserve(base, percent, administrativeCost);
   const dirty = percent !== savedPercent;
   const invalid = percent === null || (complete && amounts === null);
   const isReadOnly = readOnly || accessReadOnly;
@@ -47,7 +48,7 @@ export default function BudgetReserve({ savedPercent, base, complete, readOnly, 
         <output data-testid="budget-reserve-amount" className="font-semibold">{complete && amounts ? money(amounts.reserve) : "—"}</output>
       </div>
       <p id="budget-reserve-note" className="mb-2 text-[10px] leading-4 text-muted-foreground">
-        От полной плановой стоимости, включая администрирование и услуги.
+        Резерв начисляется на работы и услуги. Администрирование исключено.
       </p>
       <LockedControl locked={accessReadOnly} label="Сохранить резерв" message={READ_ONLY_MESSAGE}><button type="button" disabled={!canSave} onClick={() => { if (canSave && percent !== null) onSave(percent); }}
         className={`rounded border border-brand-gray bg-white ${accessReadOnly ? "pl-3 pr-6" : "px-3"} py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-50`}>

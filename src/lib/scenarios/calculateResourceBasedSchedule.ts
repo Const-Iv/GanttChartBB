@@ -553,6 +553,25 @@ export const calculateResourceBasedSchedule = (
       state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
     }
     
+    // Closed blocks still occupy their inclusive finishing day. A completed
+    // short block must not free a daily WIP slot in the middle of that day.
+    if (unit.blockKey && unit.totalHours > 0) {
+      const activeBlocks = buildActiveBlocksByResource().get(resourceKey) ?? new Set<string>();
+      while (true) {
+        const blocksToday = new Set(activeBlocks);
+        const day = formatDateKey(state.currentDate);
+        for (const slot of slots) {
+          if (slot.resourceId !== unit.resourceId || slot.totalHours <= 0 || slot.startDate > day || slot.endDate < day) continue;
+          const block = unitOrderPlan.metadataByUnitKey.get(getUnitKey(slot.lineId, slot.unitIndex))?.blockKey;
+          if (block) blocksToday.add(block);
+        }
+        if (blocksToday.has(unit.blockKey) || blocksToday.size < activeBlockLimitPerResource) break;
+        const next = addDays(state.currentDate, 1);
+        state.currentDate = getNextWorkingDay(next, getCalendarAt(next));
+        state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
+      }
+    }
+
     // Захватываем дату начала ПОСЛЕ возможного переноса на следующий день
     const taskStartDate = state.currentDate;
     let taskEndDate = state.currentDate;
@@ -643,7 +662,7 @@ export const calculateResourceBasedSchedule = (
     const candidates = buildReadyCandidatePriority(selectableUnits).sort((left, right) =>
       compareNumberArrays(left.priority, right.priority)
     );
-    const selectedCandidate = candidates.find((candidate) => !candidate.blockedByWip) ?? candidates[0];
+    const selectedCandidate = candidates.find((candidate) => !candidate.blockedByWip);
     if (!selectedCandidate) break;
 
     scheduleUnit(selectedCandidate.unit, selectedCandidate.earliestStart);

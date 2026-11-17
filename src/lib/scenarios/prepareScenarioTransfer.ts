@@ -72,6 +72,7 @@ export const prepareScenarioTransfer = ({ schedule, lines, startDate, catalog, p
   const summary = summarizeScenarioSchedule({ startDate, slots: schedule.slots });
   if (Object.entries(summary).some(([key, value]) => schedule[key as keyof typeof summary] !== value)) return invalid();
   const validation = validateSchedule(schedule, activeLines, {
+    activeBlockLimitPerResource: constraint.activeBlockLimitPerResource,
     projectStartDate: startDate, resources: catalog.resources, resourceLoads: catalog.resourceLoads,
     projectDeadline: targetDeadline ? parseDateKey(targetDeadline) : null,
     resourceCalendars: catalog.resourceCalendars, administrativeWorkloadNorms: catalog.administrativeWorkloadNorms,

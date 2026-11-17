@@ -14,8 +14,11 @@ import { formatWorkHours } from "@/lib/workHoursFormat";
 import { createResourceDailyCapacityResolver } from "@/lib/resources/resourceCalendar";
 import { buildScenarioUnitDependencies, getScenarioDependencyBoundary, isScenarioDependencySatisfied, isSupportedScenarioDependencyLag } from "./dependencyPolicy";
 import { formatDateKey, parseDateKey } from "@/lib/schedule/dates";
+import { validateActiveBlockIntervals } from "@/lib/schedule/activeBlockPolicy";
+import { buildScenarioUnitOrderPlan, getScenarioUnitKey, normalizeScenarioActiveBlockLimit } from "./scenarioSchedulingOrder";
 
 type ValidationContext = {
+  activeBlockLimitPerResource?: number | null;
   projectStartDate: Date;
   projectDeadline?: Date | null;
   resources: Resource[];
@@ -259,6 +262,21 @@ function detectCyclicDependencies(lines: ScenarioLine[]): ScheduleValidationErro
 /**
  * Main validation function that runs all checks
  */
+export const validateScenarioActiveBlocks = (schedule: ScenarioCalculatedSchedule, lines: ScenarioLine[], limit?: number | null): ScheduleValidationError[] => {
+  const metadata = buildScenarioUnitOrderPlan(lines, line => Math.max(0, Math.round(line.units))).metadataByUnitKey;
+  const intervals = schedule.slots.flatMap(slot => {
+    const blockId = metadata.get(getScenarioUnitKey(slot.lineId, slot.unitIndex))?.blockKey;
+    const dates = Object.entries(slot.hoursPerDay).filter(([, hours]) => hours > 0).map(([date]) => date).sort();
+    return blockId && slot.resourceId && dates.length
+      ? [{ resourceId: slot.resourceId, blockId, start: dates[0], end: dates.at(-1)! }] : [];
+  });
+  return validateActiveBlockIntervals(intervals, normalizeScenarioActiveBlockLimit(limit)).map(issue => ({
+    type: "constraint_violation", lineId: schedule.slots.find(slot => slot.resourceId === issue.resourceId)?.lineId ?? "",
+    resourceId: issue.resourceId, message: `WIP ${issue.resourceId}: ${issue.actual} открытых блоков ${issue.date} при лимите ${issue.expected}.`,
+    fixable: false, details: { actualDate: issue.date },
+  }));
+};
+
 export function validateSchedule(
   schedule: ScenarioCalculatedSchedule,
   lines: ScenarioLine[],
@@ -290,6 +308,7 @@ export function validateSchedule(
 
   // 5. Check deadline
   allErrors.push(...validateDeadline(schedule, context));
+  allErrors.push(...validateScenarioActiveBlocks(schedule, lines, context.activeBlockLimitPerResource));
 
   return {
     isValid: allErrors.length === 0,

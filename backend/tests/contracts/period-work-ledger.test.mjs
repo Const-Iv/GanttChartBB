@@ -40,7 +40,7 @@ test('server rejects a changed volume or assignment independently of client evid
   assert.deepEqual(result.violations.map((item) => item.code).sort(), ['assignment_changed', 'remaining_hours_changed']);
 });
 
-test('serialized dates retain sparse profiles and historical manual weekends', () => {
+test('status mode moves the physical remainder while keeping the serialized historical source', () => {
   const original = source();
   original.tasksData[0] = { id: 'task', name: 'Work', work: 24, remainingHours: 8, status: 'in-progress', duration: 3,
     startDate: '2026-09-04T00:00:00.000Z',
@@ -50,6 +50,41 @@ test('serialized dates retain sparse profiles and historical manual weekends', (
     planningHistory: captureTaskPlanningHistory(original.tasksData[0], '2026-09-08'),
     plannedDailyHours: { '2026-09-09': 8 } };
   const result = reconcilePeriodWork({ source: original, candidate,
-    request: { freezeMode: 'boundary', freezeBoundary: '2026-09-08' }, ...calendar });
+    request: { freezeMode: 'status', freezeBoundary: '2026-09-08' }, ...calendar });
   assert.deepEqual(result.violations, []);
+});
+
+test('boundary mode retains sparse protected hours and a historical manual weekend', () => {
+  const original = source();
+  original.tasksData[0] = { id: 'task', name: 'Work', work: 24, remainingHours: 8, status: 'in-progress', duration: 4,
+    startDate: '2026-09-04T00:00:00.000Z', manualWorkingDates: ['2026-09-05'],
+    plannedDailyHours: { '2026-09-04': 4, '2026-09-05': 4, '2026-09-07': 8, '2026-09-08': 8 } };
+  const candidate = structuredClone(original);
+  candidate.tasksData[0] = { ...candidate.tasksData[0], breakDates: ['2026-09-08'],
+    planningHistory: captureTaskPlanningHistory(original.tasksData[0], '2026-09-08'),
+    plannedDailyHours: { '2026-09-04': 4, '2026-09-05': 4, '2026-09-07': 8, '2026-09-09': 8 } };
+  const options = { source: original, candidate,
+    request: { freezeMode: 'boundary', freezeBoundary: '2026-09-08' }, ...calendar };
+  assert.deepEqual(reconcilePeriodWork(options).violations, []);
+  delete candidate.tasksData[0].plannedDailyHours['2026-09-05'];
+  assert.ok(reconcilePeriodWork(options).violations.some(item => item.code === 'frozen_profile_changed' && item.date === '2026-09-05'));
+});
+
+test('server rejects loss of confirmed protected segment remainder', () => {
+  const original = source();
+  original.tasksData[0] = { id: 'task', name: 'Work', work: 16, status: 'in-progress', duration: 4,
+    startDate: '2026-09-03T12:00:00.000Z', dependencies: [],
+    plannedDailyHours: { '2026-09-03': 8, '2026-09-08': 8 }, segments: [
+      { id: 'protected', status: 'in-progress', startDate: '2026-09-03T12:00:00.000Z', duration: 1, loadHours: 8, remainingHours: 4 },
+      { id: 'future', status: 'todo', startDate: '2026-09-08T12:00:00.000Z', duration: 1, loadHours: 8, remainingHours: 8 },
+    ] };
+  original.assignments[0].actualHours = 4;
+  const candidate = structuredClone(original);
+  const options = { source: original, candidate,
+    request: { freezeMode: 'boundary', freezeBoundary: '2026-09-07' }, ...calendar };
+  assert.equal(reconcilePeriodWork(options).consistent, true);
+  delete candidate.tasksData[0].segments[0].remainingHours;
+  assert.ok(reconcilePeriodWork(options).violations.some(row => row.code === 'remaining_estimate_changed'));
+  candidate.tasksData[0].segments[0].remainingHours = 3;
+  assert.ok(reconcilePeriodWork(options).violations.some(row => row.code === 'remaining_estimate_changed'));
 });

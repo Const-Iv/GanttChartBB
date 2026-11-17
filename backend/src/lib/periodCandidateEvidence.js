@@ -77,7 +77,7 @@ const assertPeriodCandidateEvidence = (input) => {
     if (quality.complete && (quality.plannedCandidateCount !== checked.length || checked.some(item => !item.complete))) fail("search_quality_incomplete");
     if (byId.get(candidateId)?.strategy !== explanation.policy.strategy) fail("search_quality_policy_mismatch");
   }
-  const expectedAlgorithms = ["period-queues-v1", "period-placement-v5", PERIOD_VALIDATOR_VERSION, PERIOD_OBJECTIVE_VERSION, FORECAST_MODEL_VERSION];
+  const expectedAlgorithms = ["period-queues-v1", "period-placement-v6", PERIOD_VALIDATOR_VERSION, PERIOD_OBJECTIVE_VERSION, FORECAST_MODEL_VERSION];
   if (buildSemanticHash(quality.algorithmVersions) !== buildSemanticHash(expectedAlgorithms) || quality.objectiveVersion !== PERIOD_OBJECTIVE_VERSION ||
     quality.status !== (quality.complete ? "best_in_checked_space" : "feasible_not_exhaustive") ||
     quality.stopReason !== (quality.complete ? "checked_space_exhausted" : "work_remaining") ||

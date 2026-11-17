@@ -25,6 +25,8 @@ export interface PeriodWorkEntry {
   scope: "fixed" | "remainder" | "full";
   remainingHours: number;
   resolvedRemainingHours: number | null;
+  protectedRemainingHours?: number;
+  movableRemainingHours?: number;
   remainingSource: string;
   remainingIssue: string | null;
   fixedReason: string | null;

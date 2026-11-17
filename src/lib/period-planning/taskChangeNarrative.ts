@@ -80,7 +80,8 @@ export function buildTaskChangeNarrative(row: PeriodExplanationTaskChange, conte
     && workEstimate.sameHours(hours(row.before) - hours(futureBefore), row.actualHours);
   const oldRemainderKnown = row.actualHours <= 0 || wholeBeforeIsRemainder || futureBeforeIsRemainder;
   const before = { ...(futureBeforeIsRemainder && !wholeBeforeIsRemainder ? futureBefore : row.before) };
-  const after = { ...row.after };
+  const after = context.request.freezeMode === "boundary" && futureBeforeIsRemainder && !wholeBeforeIsRemainder
+    ? Object.fromEntries(Object.entries(row.after).filter(([key]) => key >= boundary)) : { ...row.after };
   const beforeDates = profileDates(before), afterDates = profileDates(after);
   for (const profile of [before, after]) {
     if (Object.entries(profile).some(([key, value]) => !isProjectDateKey(key) || !Number.isFinite(value) || value < 0)) {

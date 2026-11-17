@@ -8,9 +8,10 @@ const { resolveTaskLoadModel } = require("./taskLoadModel");
 const { createPlannedAssignmentAllocator } = require("./plannedAssignmentAllocation");
 const { formatProjectDateKey, normalizeProjectDate, isProjectDateKey, addProjectCalendarDays } = require("./projectTimeZone");
 const { getReportingDayOfWeek } = require("./reportingCalendar");
+const { collectProjectActiveBlocks, validateActiveBlockIntervals } = require("./activeBlockPolicy");
 
 const { periodConstraintType, actualStartDate } = require("./taskConstraintPolicy");
-const PERIOD_VALIDATOR_VERSION = "period-validator-v8";
+const PERIOD_VALIDATOR_VERSION = "period-validator-v9";
 const dateKey = (value) => {
   if (value == null || value === "") return null;
   const date = normalizeProjectDate(value);
@@ -84,7 +85,7 @@ const validatePeriodSchedule = ({ source, candidate, request, getCapacity, getHo
   const resourceIds = new Set(candidate.resources.map((resource) => resource.id));
   const inactiveResources = new Set(candidate.resources.filter((resource) => resource.isActive === false).map((resource) => resource.id));
   const loadByResourceDate = new Map();
-  const blocks = new Map();
+
   for (const task of candidate.tasksData) {
     const taskBounds = bounds.get(task.id);
     for (const dependency of task.dependencies || []) {
@@ -162,13 +163,7 @@ const validatePeriodSchedule = ({ source, candidate, request, getCapacity, getHo
           && (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0)) {
           fail("unknown_cost", task.id, { resourceId: assignment.resourceId, date });
         }
-        if (task.parentId && tasks.get(task.parentId)?.isParent) {
-          const blockKey = JSON.stringify([assignment.resourceId, task.parentId]);
-          const block = blocks.get(blockKey) || { resourceId: assignment.resourceId, start: date, end: date };
-          if (date < block.start) block.start = date;
-          if (date > block.end) block.end = date;
-          blocks.set(blockKey, block);
-        }
+
       });
     }
   }
@@ -187,23 +182,9 @@ const validatePeriodSchedule = ({ source, candidate, request, getCapacity, getHo
     else if (load.hours > capacity && !sameHours(load.hours, capacity)) fail("resource_overload", null,
       { resourceId: load.resourceId, date: load.date, taskIds: load.taskIds, expected: capacity, actual: load.hours });
   }
-  // Sweep inclusive block intervals: each semantic parent counts once per resource.
-  const eventsByResource = new Map();
-  for (const block of blocks.values()) {
-    const events = eventsByResource.get(block.resourceId) || new Map();
-    const afterEnd = formatProjectDateKey(addProjectCalendarDays(normalizeProjectDate(block.end), 1));
-    events.set(block.start, (events.get(block.start) || 0) + 1);
-    events.set(afterEnd, (events.get(afterEnd) || 0) - 1);
-    eventsByResource.set(block.resourceId, events);
-  }
-  if (!Number.isInteger(activeBlockLimitPerResource) || activeBlockLimitPerResource < 1) fail("invalid_wip", null);
-  else for (const [resourceId, events] of eventsByResource) {
-    let active = 0;
-    for (const [date, delta] of [...events].sort(([a], [b]) => a.localeCompare(b))) {
-      active += delta;
-      if (active > activeBlockLimitPerResource) fail("wip_exceeded", null, { resourceId, date, expected: activeBlockLimitPerResource, actual: active });
-    }
-  }
+  const blocks = collectProjectActiveBlocks({ tasks: candidate.tasksData, assignments: candidate.assignments,
+    getDailyHours: task => resolveTaskLoadModel(task, { norm: norms.get(task.taskTypeId) || null, ...calendar }).dailyHoursByDate });
+  violations.push(...validateActiveBlockIntervals(blocks, activeBlockLimitPerResource, request.range.startDate));
   const budgetById = new Map(budgetDiagnostics.map((row) => [row.id, row]));
   for (const limit of request.budgetRows) {
     const row = budgetById.get(limit.id);
