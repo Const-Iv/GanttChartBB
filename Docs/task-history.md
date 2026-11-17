@@ -43047,4 +43047,182 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-17 12:43:36
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+- autocommit_applied: true
+- autocommit_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261116-145152-02e5 -->
+
+## Task 20261117-124629-e93f — доступ
+<!-- TASK:20261117-124629-e93f -->
+- Task ID: `20261117-124629-e93f`
+- Title: доступ
+- Branch: `codex/20261117-124629-e93f-dostup`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261117-124629-e93f/gantt-bb-dostup`
+- Created At: 2026-11-17 12:46:30
+- Base Ref: `origin/main`
+- Start SHA: `3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2`
+
+### START — 2026-11-17 12:46:30
+- task_id: 20261117-124629-e93f
+- title: доступ
+- branch: codex/20261117-124629-e93f-dostup
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261117-124629-e93f/gantt-bb-dostup
+- base_ref: origin/main
+- start_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) доступ
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-11-17 12:46:47
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+<!-- /TASK:20261117-124629-e93f -->
+
+## Task 20261117-135628-ed56 — скорость сайта
+<!-- TASK:20261117-135628-ed56 -->
+- Task ID: `20261117-135628-ed56`
+- Title: скорость сайта
+- Branch: `codex/20261117-135628-ed56-skorost-sayta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261117-135628-ed56/gantt-bb-skorost-sayta`
+- Created At: 2026-11-17 13:56:28
+- Base Ref: `origin/main`
+- Start SHA: `3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2`
+
+### START — 2026-11-17 13:56:28
+- task_id: 20261117-135628-ed56
+- title: скорость сайта
+- branch: codex/20261117-135628-ed56-skorost-sayta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261117-135628-ed56/gantt-bb-skorost-sayta
+- base_ref: origin/main
+- start_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) скорость сайта
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-11-17 13:56:45
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+### QA_ATTEMPT #1 — 2026-11-17 15:21:56
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-11-17 15:21:57
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/calculation/projectCalculation.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/perf/perf-critical.test.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/plannedResourceLoadWorker.test.ts, src/lib/workspace-store/reducer.ts, tests/e2e/project-open-performance.spec.ts, plans/2026-11-17-1422-large-project-performance-fixes.md, src/lib/perf/historyHeavyProjectFixture.test.ts, src/lib/perf/historyHeavyProjectFixture.ts, src/lib/workspace-store/reducer.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["скорость","сайта","calculation","projectcalculation","dateutilstest","dateutils","perfcriticaltest","resources","resourcecalendartest","resourcecalendar","schedule","plannedresourceloadsnapshot","plannedresourceloadworkertest","workspacestore","reducer","projectopenperformancespec","202611171422largeprojectperformancefixes","historyheavyprojectfixturetest","historyheavyprojectfixture","reducertest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"resources"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-17 15:36:27
+- status: FAIL
+- exit_code: 130
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 130
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #3 — 2026-11-17 15:49:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-17 16:05:32
+- status: PASS
+- head_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+- qa_last_pass_at: 2026-11-17 16:05:32
+
+### PREVIEW_READY — 2026-11-17 16:05:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 85891
+- frontend_url: http://127.0.0.1:3346/gant
+- backend_url: http://127.0.0.1:4346/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261117-135628-ed56-skorost-sayta-dev-all.log
+- prepared_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+
+### QA_ATTEMPT #4 — 2026-11-17 16:12:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-17 16:13:07
+- status: PASS
+- head_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+- qa_last_pass_at: 2026-11-17 16:13:07
+
+### PREVIEW_READY — 2026-11-17 16:13:07
+- source: qa_cycle
+- status: RUNNING
+- pid: 85891
+- frontend_url: http://127.0.0.1:3346/gant
+- backend_url: http://127.0.0.1:4346/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261117-135628-ed56-skorost-sayta-dev-all.log
+- prepared_sha: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2
+
+### TRIZ_APPLIED — 2026-11-17 16:19:37
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Ускорение без изменения точности: история календарей подготавливается один раз на неизменяемый снимок и переиспользуется обоими проходами распределения; оба прохода сохранены, календарные ответы изолированы, результат совпадает с исходным.
+
+### QA_ATTEMPT #5 — 2026-11-17 16:21:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-17 16:21:06
+- qa_status: PASS
+- commit_sha: c4f5a9b8ed2d66f745b88b1062e81b2963d9e1f0
+- commit_message: Ver. 7.19 fix: ускорить расчёт и открытие больших проектов | билд прошел
+- changed_files: plans/2026-11-17-1422-large-project-performance-fixes.md, src/app/page.tsx, src/lib/api.ts, src/lib/calculation/projectCalculation.ts, src/lib/calculation/projectCalculationState.test.ts, src/lib/calculation/projectCalculationState.ts, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/perf/historyHeavyProjectFixture.test.ts, src/lib/perf/historyHeavyProjectFixture.ts, src/lib/perf/perf-critical.test.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/plannedResourceLoadWorker.test.ts, src/lib/workspace-store/reducer.test.ts, src/lib/workspace-store/reducer.ts, tests/e2e/planning-data.flow.ts, tests/e2e/project-open-performance.spec.ts
+- commit_range: 3395bb83e8b0e3c3d038a5cd04ed4241ace0dff2..c4f5a9b8ed2d66f745b88b1062e81b2963d9e1f0
+- commit_count: 1
+- commit_source: existing_task_head
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-17 16:21:09
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261117-135628-ed56-skorost-sayta
+- merge_commit_sha: 8d3aa9531acec069ea0ed8652daabbed35433759
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261117-135628-ed56 -->

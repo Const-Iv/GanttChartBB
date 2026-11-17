@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-17 16:19:37 — TRIZ_APPLIED
+- Task ID: 20261117-135628-ed56
+- Branch: codex/20261117-135628-ed56-skorost-sayta
+- Title: скорость сайта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Ускорение без изменения точности: история календарей подготавливается один раз на неизменяемый снимок и переиспользуется обоими проходами распределения; оба прохода сохранены, календарные ответы изолированы, результат совпадает с исходным.
+- Details: {"applied_at":"2026-11-17 16:19:37"}
+
+## 2026-11-17 15:21:57 — TRIZ_TRIGGER
+- Task ID: 20261117-135628-ed56
+- Branch: codex/20261117-135628-ed56-skorost-sayta
+- Title: скорость сайта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["скорость","сайта","calculation","projectcalculation","dateutilstest","dateutils","perfcriticaltest","resources","resourcecalendartest","resourcecalendar","schedule","plannedresourceloadsnapshot","plannedresourceloadworkertest","workspacestore","reducer","projectopenperformancespec","202611171422largeprojectperformancefixes","historyheavyprojectfixturetest","historyheavyprojectfixture","reducertest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"resources"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
 ## 2026-11-16 17:23:16 — TRIZ_APPLIED
 - Task ID: 20261116-145152-02e5
 - Branch: codex/20261116-145152-02e5-timetracker
