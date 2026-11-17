@@ -43225,4 +43225,101 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-17 16:22:59
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2a98e05f9518f0a70f869e30ea6010f4083579c2
+- autocommit_applied: true
+- autocommit_sha: 2a98e05f9518f0a70f869e30ea6010f4083579c2
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261117-135628-ed56 -->
+
+## Task 20261117-183134-79ea — Сжатие статики и ускорение отрисовки большого проекта
+<!-- TASK:20261117-183134-79ea -->
+- Task ID: `20261117-183134-79ea`
+- Title: Сжатие статики и ускорение отрисовки большого проекта
+- Branch: `codex/20261117-183134-79ea-skorost-sayta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261117-135628-ed56/gantt-bb-skorost-sayta`
+- Created At: 2026-11-17 18:31:34
+- Base Ref: `main`
+- Start SHA: `2a98e05f9518f0a70f869e30ea6010f4083579c2`
+
+### CYCLE_START — 2026-11-17 18:31:34
+- workspace_id: 20261117-135628-ed56
+- previous_task_id: 20261117-135628-ed56
+- cycle_number: 2
+- receipt_digest: 4681e3f0cccc769d441ca1e7fd0011a977fe60925d5043508deddda6c3ecd4b4
+- base_sha: 2a98e05f9518f0a70f869e30ea6010f4083579c2
+
+### QA_ATTEMPT #1 — 2026-11-17 18:51:06
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-11-17 19:06:16
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: DEPLOY.md, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/progress/projectProgress.test.ts, src/lib/progress/projectProgress.ts, deploy/, plans/2026-11-17-1834-static-compression-render.md, scripts/gantt-static-compression.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сжатие","статики","ускорение","отрисовки","большого","проекта","deploy","pagessotpresentationtest","progress","projectprogresstest","projectprogress","202611171834staticcompressionrender","ganttstaticcompressiontest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"статики"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"progress"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-17 19:14:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-17 19:29:57
+- status: PASS
+- head_sha: 2a98e05f9518f0a70f869e30ea6010f4083579c2
+- qa_last_pass_at: 2026-11-17 19:29:57
+
+### PREVIEW_READY — 2026-11-17 19:29:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 30974
+- frontend_url: http://127.0.0.1:3267/gant
+- backend_url: http://127.0.0.1:4267/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261117-183134-79ea-skorost-sayta-dev-all.log
+- prepared_sha: 2a98e05f9518f0a70f869e30ea6010f4083579c2
+
+### TRIZ_APPLIED — 2026-11-17 19:30:28
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Подготовка общих индексов и историй один раз на снимок вместо повторных обходов; сжатие публичных файлов без изменения содержимого. Показатели сохранены, локальная задержка после расчёта уменьшена на 52%; ограниченный retry применяется только к тестовой авторизации при ECONNRESET.
+
+### QA_ATTEMPT #3 — 2026-11-17 19:32:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-17 19:32:10
+- qa_status: PASS
+- commit_sha: b7c7c6e973f948ace26031a4c6098b1c13b90ea0
+- commit_message: Ver. 7.21 fix: compress static assets and reuse presentation indexes | билд прошел
+- changed_files: DEPLOY.md, deploy/nginx/gantt-static.conf, plans/2026-11-17-1834-static-compression-render.md, scripts/gantt-static-compression.test.ts, scripts/qa-api-auth.test.ts, src/app/page.ssot-presentation.test.ts, src/app/page.tsx, src/lib/progress/projectProgress.test.ts, src/lib/progress/projectProgress.ts, tests/e2e/helpers.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-17 19:32:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261117-183134-79ea-skorost-sayta
+- merge_commit_sha: def9f2039928f795328406a44a0da78b386649a4
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261117-183134-79ea -->

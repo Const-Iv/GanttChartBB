@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-17 19:30:28 — TRIZ_APPLIED
+- Task ID: 20261117-183134-79ea
+- Branch: codex/20261117-183134-79ea-skorost-sayta
+- Title: Сжатие статики и ускорение отрисовки большого проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Подготовка общих индексов и историй один раз на снимок вместо повторных обходов; сжатие публичных файлов без изменения содержимого. Показатели сохранены, локальная задержка после расчёта уменьшена на 52%; ограниченный retry применяется только к тестовой авторизации при ECONNRESET.
+- Details: {"applied_at":"2026-11-17 19:30:28"}
+
+## 2026-11-17 19:06:16 — TRIZ_TRIGGER
+- Task ID: 20261117-183134-79ea
+- Branch: codex/20261117-183134-79ea-skorost-sayta
+- Title: Сжатие статики и ускорение отрисовки большого проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сжатие","статики","ускорение","отрисовки","большого","проекта","deploy","pagessotpresentationtest","progress","projectprogresstest","projectprogress","202611171834staticcompressionrender","ganttstaticcompressiontest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"статики"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"progress"}]}}
+
 ## 2026-11-17 16:19:37 — TRIZ_APPLIED
 - Task ID: 20261117-135628-ed56
 - Branch: codex/20261117-135628-ed56-skorost-sayta
