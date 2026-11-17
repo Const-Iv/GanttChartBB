@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-11-11 15:16:47
+- Created At: 2026-11-13 21:03:39
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1781,6 +1781,13 @@
 ### DB_PROD_MIGRATE — 2026-11-11 15:16:47
 - label: local-4791875
 - backup_path: /data/backups/local-4791875-2026-11-11T12-14-24-367Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-11-13 21:03:39
+- label: local-ea68426
+- backup_path: /data/backups/local-ea68426-2026-11-13T18-01-07-378Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -42910,4 +42917,134 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-13 16:30:28
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+- autocommit_applied: true
+- autocommit_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261111-153751-1ff3 -->
+
+## Task 20261116-145152-02e5 — Возврат привычного импорта с Time Tracker
+<!-- TASK:20261116-145152-02e5 -->
+- Task ID: `20261116-145152-02e5`
+- Title: Возврат привычного импорта с Time Tracker
+- Branch: `codex/20261116-145152-02e5-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-11-16 14:51:52
+- Base Ref: `main`
+- Start SHA: `ea684267f0d143004c1ac29327235bb77ced9cc6`
+
+### CYCLE_START — 2026-11-16 14:51:52
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261111-153751-1ff3
+- cycle_number: 2
+- receipt_digest: 0d77725a5bed9ac0ab091b499208489b625a75a84fe824d6b5e734530096db1e
+- base_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+
+### QA_ATTEMPT #1 — 2026-11-16 15:07:33
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-11-16 15:07:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: output/playwright/time-tracker-restore-task-qa-20261116.log, plans/2026-11-16-1452-time-tracker-restore-import-flow.md, src/app/design-review/time-tracker-restore/, src/lib/design-review/timeTrackerRestoreReview.test.ts, src/lib/design-review/timeTrackerRestoreReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["возврат","привычного","импорта","tracker","output","playwright","timetrackerrestoretaskqa20261116","202611161452timetrackerrestoreimportflow","designreview","timetrackerrestore","timetrackerrestorereviewtest","timetrackerrestorereview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"playwright"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-16 15:12:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-16 15:27:37
+- status: PASS
+- head_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+- qa_last_pass_at: 2026-11-16 15:27:37
+
+### PREVIEW_READY — 2026-11-16 15:27:38
+- source: qa_cycle
+- status: RUNNING
+- pid: 47472
+- frontend_url: http://127.0.0.1:3259/gant
+- backend_url: http://127.0.0.1:4259/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261116-145152-02e5-timetracker-dev-all.log
+- prepared_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+
+### QA_ATTEMPT #3 — 2026-11-16 17:00:24
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-11-16 17:03:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-16 17:19:48
+- status: PASS
+- head_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+- qa_last_pass_at: 2026-11-16 17:19:48
+
+### PREVIEW_READY — 2026-11-16 17:19:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 47472
+- frontend_url: http://127.0.0.1:3259/gant
+- backend_url: http://127.0.0.1:4259/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261116-145152-02e5-timetracker-dev-all.log
+- prepared_sha: ea684267f0d143004c1ac29327235bb77ced9cc6
+
+### TRIZ_APPLIED — 2026-11-16 17:23:16
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделены источник данных и привычные экраны: общий мастер использует адаптер Time Tracker и независимую сверку точных секунд.
+
+### QA_ATTEMPT #5 — 2026-11-16 17:24:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-16 17:24:54
+- qa_status: PASS
+- commit_sha: bbb29735772a579fd9ae9a84555e932d23cd053f
+- commit_message: Ver. 7.17 feat: восстановлен прежний мастер импорта для Time Tracker | билд прошел
+- changed_files: backend/src/timeTrackerImport.js, backend/src/timeTrackerImportValidation.js, backend/src/timeTrackerReviewProof.js, backend/tests/contracts/time-tracker-review-proof.test.mjs, plans/2026-11-16-1452-time-tracker-restore-import-flow.md, scripts/time-tracker-review-proof.test.ts, src/app/_components/TimeDoctorConnectDialog.tsx, src/app/_components/TimeImportConnectDialog.test.ts, src/app/_components/TimeImportConnectDialog.tsx, src/app/_components/TimeTrackerConnectDialog.test.ts, src/app/_components/TimeTrackerConnectDialog.tsx, src/app/dateRangeAlignmentConsumers.test.ts, src/app/design-review/time-tracker-restore/page.tsx, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/design-review/timeTrackerRestoreReview.test.ts, src/lib/design-review/timeTrackerRestoreReview.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeTrackerReview.ts, src/lib/import/timeTrackerReviewPlanner.test.ts, src/lib/import/timeTrackerReviewProof.test.ts, src/lib/import/timeTrackerReviewProof.ts, src/lib/import/timeTrackerReviewSource.test.ts, src/lib/import/timeTrackerReviewSource.ts, src/lib/timeTrackerConnection.test.ts, src/lib/timeTrackerConnection.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/time-tracker-restore.flow.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-17 12:41:39
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261116-145152-02e5-timetracker
+- merge_commit_sha: e2326c3e803d9a0b35b2886d63da08373150d613
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261116-145152-02e5 -->

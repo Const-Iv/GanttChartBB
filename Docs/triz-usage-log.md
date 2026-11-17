@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-16 17:23:16 — TRIZ_APPLIED
+- Task ID: 20261116-145152-02e5
+- Branch: codex/20261116-145152-02e5-timetracker
+- Title: Возврат привычного импорта с Time Tracker
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены источник данных и привычные экраны: общий мастер использует адаптер Time Tracker и независимую сверку точных секунд.
+- Details: {"applied_at":"2026-11-16 17:23:16"}
+
+## 2026-11-16 15:07:33 — TRIZ_TRIGGER
+- Task ID: 20261116-145152-02e5
+- Branch: codex/20261116-145152-02e5-timetracker
+- Title: Возврат привычного импорта с Time Tracker
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["возврат","привычного","импорта","tracker","output","playwright","timetrackerrestoretaskqa20261116","202611161452timetrackerrestoreimportflow","designreview","timetrackerrestore","timetrackerrestorereviewtest","timetrackerrestorereview"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"playwright"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"playwright"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"playwright"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"playwright"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"}]}}
+
 ## 2026-11-11 — Time Tracker: независимый источник и общий безопасный откат
 
 - Триггеры: cross_module_conflict, historical_recurrence. STAR Situation: команда перешла на Time Tracker; нужен точный факт без удаления TimeDoctor. Task: отдельные кнопка/ключ/источник и обратимая запись. Action: строгий API adapter, Keychain helper, reconciliation собственных секунд, независимый серверный proof, общий rollback manifest. Result: живое чтение API и целевые/browser проверки подтвердили точность, повтор, исправление, удаление и откат; итог полного gate фиксируется в native state.
