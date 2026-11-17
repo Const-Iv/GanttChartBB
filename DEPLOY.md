@@ -207,6 +207,31 @@ location /gant/ {
 }
 ```
 
+#### Сжатие публичных JS/CSS
+
+Канонический фрагмент — `deploy/nginx/gantt-static.conf`: один `location ^~ /gant/_next/static/` с существующим static alias, gzip уровня 6 для `application/javascript`, `text/javascript`, `text/css`, порогом 1024 байта и `Vary: Accept-Encoding`. Он не меняет API, SPA fallback или политику кеширования. Фрагмент предназначен ровно для одного включения **внутри существующего `server`**, который обслуживает GanttBB.
+
+Перед применением прочитайте effective nginx config и сохраните exact backup `/etc/nginx/apps/gant.conf` с правами и владельцем в уникальный файл, например `/etc/nginx/gantt-config-backups/gant-<timestamp>.conf`. Backup должен находиться **вне** `/etc/nginx/apps/*.conf` и других активных include wildcard. Не создавайте рядом второй `*.conf` с фрагментом одновременно с его вставкой в `gant.conf`: это даст duplicate location. Если static location уже существует, добавьте gzip-директивы в него; если отсутствует — точечно добавьте только этот блок в существующий app config, не заменяя остальные location. Не включайте фрагмент дважды.
+
+До reload выполните `sudo nginx -t`. При ошибке восстановите exact backup и повторите проверку; ошибочную конфигурацию не перезагружайте. Только после успешной проверки выполните `sudo systemctl reload nginx`. Встроенный тип `text/html` nginx сжимает независимо от списка `gzip_types`, поэтому `_next/static/` должен содержать только публичные build assets, без HTML; основной `/gant/index.html` остаётся вне нового location. См. [документацию nginx gzip_types](https://nginx.org/en/docs/http/ngx_http_gzip_module.html#gzip_types).
+
+После reload проверьте GET для одного актуального JS и одного CSS размером больше 1024 байт. Для каждого URL выполните два запроса без cookie/auth и без `--compressed`, чтобы сохранить реальные переданные байты:
+
+```bash
+curl --fail --silent --show-error -H 'Accept-Encoding: gzip' \
+  -D gzip.headers -o asset.gz '<public-origin>/gant/_next/static/<exact-asset-path>'
+curl --fail --silent --show-error -H 'Accept-Encoding: identity' \
+  -D identity.headers -o asset.identity '<public-origin>/gant/_next/static/<exact-asset-path>'
+gzip -dc asset.gz > asset.decoded
+sha256sum asset.decoded asset.identity
+cmp asset.decoded asset.identity
+wc -c asset.gz asset.identity
+```
+
+Файлы evidence создавайте в отдельном пустом каталоге для каждого asset. В gzip-ответе должны быть `Content-Encoding: gzip` и `Vary: Accept-Encoding`, в identity — отсутствие `Content-Encoding`; `Content-Type` должен соответствовать JS/CSS. SHA-256 и `cmp` должны подтвердить идентичные распакованные байты, а gzip размер — быть минимум на 50% меньше identity. Дополнительно сравните с сохранённым baseline GET `/gant/` и разрешённого read-only API endpoint: статус, тип и `Content-Encoding` не должны измениться. Отсутствующий static asset должен возвращать 404, без HTML fallback.
+
+При ошибке синтаксиса или runtime read-back восстановите **именно сохранённый exact backup** в `/etc/nginx/apps/gant.conf`, выполните `sudo nginx -t`, затем reload и повторите baseline GET. Не откатывайте конфигурацию других приложений и не заменяйте app config содержимым фрагмента. Локальная contract-проверка: `npm run task:test -- --run scripts/gantt-static-compression.test.ts`; она не заменяет server-side `nginx -t` и GET read-back.
+
 ## Rollback
 
 Read-only status и preview:
