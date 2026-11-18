@@ -2,6 +2,51 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-18 14:10:15 — TRIZ_APPLIED
+- Task ID: 20261118-110307-3b56
+- Branch: codex/20261118-110307-3b56-diagnostika-oshibok-i-zhurnal-sobytiy-ganttbb
+- Title: Диагностика ошибок и журнал событий GanttBB
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разобран повторяющийся разрыв связи между действием клиента, запросом API и подтверждением записи. Применены общие идентификаторы как посредник, разделение диагностических метаданных и пользовательских данных, обратная связь через подтверждения, пропуски и состояние журнала. Инвариант: неподтвержденная запись не объявляется успешной; диагностика не повторяет бизнес-запросы. Проверены приватность, ограничения объема, нагрузка и реальные браузерные сценарии. Ограничения: журнал и SQLite не атомарны, закрытие вкладки может потерять буфер.
+- Details: {"applied_at":"2026-11-18 14:10:15"}
+
+## 2026-11-18 13:15:49 — TRIZ_TRIGGER
+- Task ID: 20261118-110307-3b56
+- Branch: codex/20261118-110307-3b56-diagnostika-oshibok-i-zhurnal-sobytiy-ganttbb
+- Title: Диагностика ошибок и журнал событий GanttBB
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["диагностика","ошибок","журнал","событий","ganttbb","diagnosticsoperator","dockercomposeprod","package","routes","crossworkload","periodplans","periodreplans","planningoptimizationruns","pmplans","projects","scenarios","snapshots","state","timedoctor","workspaceimport","nextconfig","components","authgate","periodplanningpanel","nextconfigtest","prsmokespec","diagnostics","contracts","diagnosticshttptest","diagnosticsstoretest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"журнал"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"журнал"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"диагностика"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"}]}}
+
+## 2026-11-18 — Диагностика GanttBB: применён TRIZ
+
+План: plans/2026-11-18-1110-diagnostika-i-zhurnal-sobytiy.md. Владелец согласовал реализацию и запретил деплой. Managed task: 20261118-110307-3b56; работа одного агента, без публикации/main/production.
+
+Триггеры: historical_recurrence (общее сообщение restore и потеря причины за boolean), cross_module_conflict (клиент/API/БД). Источники: CODEX_MEMORY.md, планы revision-safe-named-state-capture/server-storage-policy/large-project-performance-fixes, Docs/qa-implementation-log.md и Docs/change-ledger.md. STAR и профиль приведены в основном плане до выбора реализации.
+
+Противоречие: подробная история нужна для объяснения сбоя, но повышает риск утечки данных, шум, трафик и задержку. Идеальный результат — восстановить подтверждённую цепочку по небольшим метаданным, не копируя проект.
+
+Применены: посредник — общие request/operation/change IDs; разделение — белый список метаданных, независимое хранение с резервом ошибок, бизнес-данные остаются в SQLite/backup; обратная связь — явные confirmation, unknown, gap и состояние самого журнала.
+
+Системное исправление: общая схема, middleware обоих API-префиксов, безопасное захватывание catch, клиентский буфер и CLI. Инвариант: потерянный ответ и клиентский успех не доказывают отсутствие/наличие commit; диагностика не запускает бизнес-повторы и не меняет результат операции.
+
+Трафик проверяется на настоящих действиях, а не только микрозамером: устранены лишние успешные GET-заголовки, дублирующие autosave-события и повтор метаданных в пакетах. Неточный таймер не должен удваивать интервал отправки — отдельный тест 500 событий с ранними тиками подтверждает отсутствие потерь.
+
+Guards: backend diagnostics HTTP/store contracts, client diagnostics tests, реальный браузерный oracle, API benchmark 3000 задач и standalone network trace 100 правок. Отказ журнала, низкий диск, очередь, чужие файлы, перезапуск процесса и приватность покрыты отдельно. Итог QA фиксируется отдельным QA artifact.
+
+Fallback/долг: между SQLite и внешним файлом нет атомарности, память закрытой вкладки теряется. Эти границы не скрываются и не заменяются обещанием полной истории. Production volume только подготовлен; проверка после смены production-контейнера отложена до отдельного разрешения деплоя.
+
+## 2026-11-18 11:51:15 — TRIZ_TRIGGER
+- Task ID: 20261118-110307-3b56
+- Branch: codex/20261118-110307-3b56-diagnostika-oshibok-i-zhurnal-sobytiy-ganttbb
+- Title: Диагностика ошибок и журнал событий GanttBB
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["диагностика","ошибок","журнал","событий","ganttbb","diagnosticsoperator","dockercomposeprod","package","routes","crossworkload","periodplans","periodreplans","planningoptimizationruns","pmplans","projects","scenarios","snapshots","state","timedoctor","workspaceimport","nextconfig","components","authgate","periodplanningpanel","nextconfigtest","prsmokespec","diagnostics","contracts","diagnosticshttptest","diagnosticsstoretest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"package"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"журнал"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"журнал"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"диагностика"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"}]}}
+
 ## 2026-11-18 12:34:16 — TRIZ_APPLIED
 - Task ID: 20261118-114357-018a
 - Branch: codex/20261118-114357-018a-timetracker

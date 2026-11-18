@@ -1,5 +1,25 @@
 # QA implementation log
 
+## 2026-11-18 — Диагностика GanttBB: локальная приёмка завершена
+
+Task 20261118-110307-3b56, HEAD d226783682a4472420e2beaf9754b3821bd4aa53, изменения не закоммичены и не опубликованы. Согласование: «Согласую план, реализуй с указанными ограничениями. Деплой пока не делай.» План: plans/2026-11-18-1110-diagnostika-i-zhurnal-sobytiy.md.
+
+JS-1/JS-2 и AC-1…AC-10 сверены: общий приватный журнал, операторский CLI, связи client/action/request/change, подтверждения и unknown, ротация/квоты/отказ диска/очередь/перезапуск, приватность и авторизация. UI и бизнес-алгоритмы не менялись; новый внешний сервис, зависимости и миграции не добавлены.
+
+Проверки: baseline 39 client/API +31 backend PASS; diagnostics HTTP/store 12 PASS; полный backend 402 PASS /1 SKIP; финальный qa:agent 3075 PASS /11 SKIP, 374 файла PASS /7 SKIP, lint 0 ошибок (2 прежних предупреждения), typecheck/build PASS. Основной browser smoke 60 PASS /7 SKIP; saved-state performance 1 PASS; project-open performance 4 PASS. Последний native task QA PASS с QA_E2E_PERFORMANCE_SPEC=project-open после test-only корректировки oracle. Его environment/profile не выдаётся за новый полный default-smoke checkpoint; общий smoke прошёл на том же приложении отдельно.
+
+Первоначальные препятствия сохранены в плане: input drift guard, известная planning-data нестабильность (повтор и общий final smoke PASS), прежнее test assumption «любая POST — бизнес-запись». Для последнего исключён только точный diagnostic endpoint с проверкой metadata shape, добавлен контроль неизменности projectRevision/updatedAt; пороги не ослаблены. Native auth preview восстановлен через существующий private env (mode 600), без редактирования/печати credentials и без публичных QA credentials.
+
+Метрики: холодный CLI-разбор 19,188 с; API 3000 задач/200 замеров на режим p95 3,764/3,778/3,749 мс при +5 мс допуске; реальный браузер 100 правок/100 действий/100 сохранений/0 пробелов, 1944,2 байта на действие с HTTP-заголовками; максимум сборщика 0,6 мс. Performance large-project medianReady 560,8 мс при лимите 934; JS 1963877 байт при лимите 2002097. Исходная проблема расследования проверена без опасного повтора бизнес-операции.
+
+Evidence: tmp/diagnostics-delivery-final.log; tmp/diagnostics-native-final.log; tmp/diagnostics-performance-oracle-pass.log; tmp/diagnostics-real-traffic.json; tmp/diagnostics-performance-final.json; tmp/diagnostics-operator-result.json; tmp/diagnostics-final-source-proof.json. Проверенный snapshot и execution inputs восстановлены после удаления только дублирующих preview include; затем изменены только итоговые документы.
+
+Preview: http://127.0.0.1:3144/gant/ и http://127.0.0.1:4144/api/health — 200. Неавторизованные auth/session и projects — 401. Owner delivery через Codex IAB, экран входа, visibility=true, вкладка deliverable. QA DB очищены runner; рабочий preview оставлен.
+
+WARNING: qa:security — прежние 18 HIGH dev dependencies, 0 CRITICAL; root/backend audit --omit=dev — 0. Secret scan PASS. Безопасное продолжение — отдельное совместимое обновление dev-инструментов; forced audit fix не применён.
+
+TRIZ применён, подробности в task TRIZ artifact: посредник/разделение/обратная связь. Границы не скрыты: нет атомарности журнала с SQLite, закрытая вкладка может потерять память, production volume read-back отложен до разрешённой активации. Codex applicability PASS, governance/eval правила не изменялись. Commit/publish/main/deploy/production/cleanup worktree не выполнялись.
+
 ## 2026-11-18 — Восстановление подключения Time Tracker
 
 - Запрос владельца: самостоятельно исправить подключение на рабочей странице GanttBB. Цикл `20261118-114357-018a`, исходный main `d226783682a4472420e2beaf9754b3821bd4aa53`. P1: каталог полностью недоступен.
