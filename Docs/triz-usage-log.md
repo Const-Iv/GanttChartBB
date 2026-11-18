@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-18 10:13:16 — TRIZ_APPLIED
+- Task ID: 20261118-085511-bf61
+- Branch: codex/20261118-085511-bf61-skorost-sayta
+- Title: Исправить задержку завершения задачи и ошибку сохранения состояния
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Ограниченные автоматические повторы отделены от одной попытки восстановления по явному действию; исходная ревизия и идентификатор записи сохраняются.
+- Details: {"applied_at":"2026-11-18 10:13:16"}
+
+## 2026-11-18 09:48:11 — TRIZ_TRIGGER
+- Task ID: 20261118-085511-bf61
+- Branch: codex/20261118-085511-bf61-skorost-sayta
+- Title: Исправить задержку завершения задачи и ошибку сохранения состояния
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","задержку","завершения","ошибку","сохранения","состояния","pageautosavetest","projectopenperformancespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"ошибку"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"состояния"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"состояния"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"состояния"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"завершения"}]}}
+
 ## 2026-11-17 19:30:28 — TRIZ_APPLIED
 - Task ID: 20261117-183134-79ea
 - Branch: codex/20261117-183134-79ea-skorost-sayta
