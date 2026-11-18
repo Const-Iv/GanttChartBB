@@ -1,4 +1,4 @@
-const { companyDayBounds } = require("./timeTrackerApi");
+const { companyDayBounds, TIME_TRACKER_PLATFORM_ORIGINS } = require("./timeTrackerApi");
 const { formatProjectDateKey, parseProjectDateKey, isProjectDateKey } = require("./lib/projectTimeZone");
 
 class TimeTrackerImportError extends Error {
@@ -51,7 +51,7 @@ const createValidator = () => {
     const seen = new Set();
     const canonical = new Map();
     for (const slice of ref.sourceSlices) {
-      if (!object(slice) || !text(slice.id) || !text(slice.sourceId) || seen.has(slice.id) || !Number.isSafeInteger(slice.originalStartSec) || !Number.isSafeInteger(slice.originalEndSec) || slice.originalStartSec < -62135596800 || slice.originalEndSec > 253402300799 || slice.originalStartSec >= slice.originalEndSec || !Number.isSafeInteger(slice.startSec) || !Number.isSafeInteger(slice.endSec) || slice.startSec !== Math.max(slice.originalStartSec, bounds.startSec) || slice.endSec !== Math.min(slice.originalEndSec, bounds.endSec) || !positive(slice.seconds) || slice.seconds !== slice.endSec - slice.startSec || !["tracked", "manual", "restored"].includes(slice.timeSource) || !["windows", "macos", "linux", "android", "ios", "web_manual"].includes(slice.platformOrigin) || (slice.revision !== undefined && !seconds(slice.revision))) fail();
+      if (!object(slice) || !text(slice.id) || !text(slice.sourceId) || seen.has(slice.id) || !Number.isSafeInteger(slice.originalStartSec) || !Number.isSafeInteger(slice.originalEndSec) || slice.originalStartSec < -62135596800 || slice.originalEndSec > 253402300799 || slice.originalStartSec >= slice.originalEndSec || !Number.isSafeInteger(slice.startSec) || !Number.isSafeInteger(slice.endSec) || slice.startSec !== Math.max(slice.originalStartSec, bounds.startSec) || slice.endSec !== Math.min(slice.originalEndSec, bounds.endSec) || !positive(slice.seconds) || slice.seconds !== slice.endSec - slice.startSec || !["tracked", "manual", "restored"].includes(slice.timeSource) || !TIME_TRACKER_PLATFORM_ORIGINS.includes(slice.platformOrigin) || (slice.revision !== undefined && !seconds(slice.revision))) fail();
       seen.add(slice.id);
       canonical.set(slice.id, JSON.stringify([slice.id, slice.sourceId, slice.startSec, slice.endSec, slice.originalStartSec, slice.originalEndSec, slice.seconds, slice.timeSource, slice.platformOrigin, slice.revision ?? null]));
     }

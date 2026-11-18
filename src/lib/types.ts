@@ -207,7 +207,7 @@ export interface TimeTrackerSourceSlice {
   originalEndSec: number;
   seconds: number;
   timeSource: "tracked" | "manual" | "restored";
-  platformOrigin: "windows" | "macos" | "linux" | "android" | "ios" | "web_manual";
+  platformOrigin: "windows" | "macos" | "linux" | "android" | "ios" | "web_manual" | "timedoctor";
   revision?: number;
 }
 

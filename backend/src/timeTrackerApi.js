@@ -1,4 +1,5 @@
 const TIME_TRACKER_API_BASE_URL = "https://timetracker.bbooster.io/api/v1";
+const TIME_TRACKER_PLATFORM_ORIGINS = Object.freeze(["windows", "macos", "linux", "android", "ios", "web_manual", "timedoctor"]);
 const MAX_REPORT_DAYS = 93;
 const MAX_RESOURCE_ROWS = 10_000;
 const MAX_REPORT_SLICES = 100_000;
@@ -28,6 +29,11 @@ const requiredString = (value) => { if (!string(value)) fail(); return value; };
 const boolean = (value) => { if (typeof value !== "boolean") fail(); return value; };
 const oneOf = (value, values) => { if (!values.includes(value)) fail(); return value; };
 const timestamp = (value) => string(value) && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
+const snapshotIdentity = (value) => {
+  // Cursor snapshots retain microseconds; Date.parse alone loses the last three digits.
+  const fraction = value.match(/\.(\d+)/)?.[1] || "";
+  return `${Date.parse(value)}:${fraction.padEnd(6, "0").slice(3, 6)}`;
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const limitError = () => new TimeTrackerApiError("report_too_large", "Отчёт Time Tracker слишком большой. Выберите более короткий период.", 413);
 const temporaryNetworkError = (error) => ["AbortError", "TimeoutError"].includes(error?.name) || (["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"].includes(error?.cause?.code || error?.code)) || (error instanceof TypeError && ["fetch failed", "terminated"].includes(error.message) && error.cause?.message !== "unexpected redirect");
@@ -134,8 +140,9 @@ const loadPages = async (api, path, query = {}) => {
     if (Date.now() - started >= MAX_OPERATION_MS) throw limitError();
     const result = await api.request(path, { ...query, limit: 1000, ...(cursor === undefined ? {} : { cursor }) });
     if (!object(result) || !Array.isArray(result.data) || result.data.length > 1000 || !timestamp(result.as_of) || typeof result.next_cursor !== "string" || typeof result.has_more !== "boolean" || result.complete === false) fail();
-    if (asOf !== undefined && asOf !== result.as_of) fail();
-    asOf = result.as_of;
+    const pageAsOf = snapshotIdentity(result.as_of);
+    if (asOf !== undefined && asOf !== pageAsOf) fail();
+    asOf = pageAsOf;
     for (const item of result.data) {
       if (!object(item) || !string(item.id) || ids.has(item.id)) fail();
       ids.add(item.id);
@@ -251,7 +258,7 @@ const loadTimeTrackerReport = async ({ api, catalog, projectId, from, to }) => {
     if (segment.company_id !== company.id || !task || task.companyId !== company.id || task.projectId !== projectId || !member || task.memberId !== member.id || (segment.project_id !== undefined && segment.project_id !== projectId) || !string(segment.source_id) || !Number.isSafeInteger(segment.start_sec) || !Number.isSafeInteger(segment.end_sec) || segment.start_sec >= segment.end_sec || segment.start_sec < -62135596800 || segment.end_sec > 253402300799) fail();
     if (segment.title !== undefined) requiredString(segment.title);
     oneOf(segment.time_source, ["tracked", "manual", "restored"]);
-    oneOf(segment.platform_origin, ["windows", "macos", "linux", "android", "ios", "web_manual"]);
+    oneOf(segment.platform_origin, TIME_TRACKER_PLATFORM_ORIGINS);
     if (segment.revision !== undefined) revision(segment.revision);
     for (const day of bounds.days) {
       const startSec = Math.max(segment.start_sec, day.startSec);
@@ -276,4 +283,4 @@ const loadTimeTrackerReport = async ({ api, catalog, projectId, from, to }) => {
   return { source: "time-tracker", companyId: company.id, companyTimezone: company.timezone, projectId, projectName: project.name, from, to, countedSeconds, complete: true, rows: sorted };
 };
 
-module.exports = { TIME_TRACKER_API_BASE_URL, MAX_REPORT_DAYS, MAX_RESOURCE_ROWS, TimeTrackerApiError, createTimeTrackerApiClient, loadTimeTrackerCatalog, loadTimeTrackerReport, companyDayBounds };
+module.exports = { TIME_TRACKER_API_BASE_URL, TIME_TRACKER_PLATFORM_ORIGINS, MAX_REPORT_DAYS, MAX_RESOURCE_ROWS, TimeTrackerApiError, createTimeTrackerApiClient, loadTimeTrackerCatalog, loadTimeTrackerReport, companyDayBounds };

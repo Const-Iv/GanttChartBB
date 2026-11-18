@@ -61,6 +61,12 @@ describe("Time Tracker catalog and exact report", () => {
     expect(totalsCalls[0][1]).toEqual({ from: "2026-11-10T00:00:00.000Z", to: "2026-11-11T00:00:00.000Z", timezone: "UTC", project_id: "p1" });
   });
 
+  it("preserves the documented timedoctor segment origin and exact report seconds", async () => {
+    const result = await report(mockApi({ segments: page([{ ...segment, platform_origin: "timedoctor" }]) }));
+    expect(result).toMatchObject({ source: "time-tracker", countedSeconds: 60 });
+    expect(result.rows[0]).toMatchObject({ seconds: 60, sources: [{ platformOrigin: "timedoctor", seconds: 60 }] });
+  });
+
   it("loads every opaque cursor page, allows independent resource snapshots, and aggregates slices", async () => {
     const api = mockApi();
     const base = api.request.getMockImplementation()!;
@@ -76,6 +82,51 @@ describe("Time Tracker catalog and exact report", () => {
     expect(result.rows[0].seconds).toBe(120);
     expect(result.rows[0].sources).toHaveLength(2);
     expect(result.rows[0].sources[1].revision).toBe(8);
+  });
+
+  it("loads a catalog beyond 1000 tasks when cursor snapshots lose nanosecond precision", async () => {
+    const api = mockApi();
+    const base = api.request.getMockImplementation()!;
+    api.request.mockImplementation(async (path: string, query?: { cursor?: string }) => {
+      if (path !== "/tasks") return base(path);
+      return query?.cursor
+        ? page([{ ...task, id: "task-1000" }], "", "2026-11-18T08:42:34.505062Z")
+        : page(Array.from({ length: 1000 }, (_, i) => ({ ...task, id: `task-${i}` })), "next", "2026-11-18T08:42:34.505062159Z");
+    });
+    const catalog = await loadTimeTrackerCatalog({ api });
+    expect(catalog.tasks).toHaveLength(1001);
+    expect(catalog.tasks[1000].id).toBe("task-1000");
+  });
+
+  describe.each(["/tasks", "/time/segments"])("snapshot identity for %s", (resourcePath) => {
+    it.each([
+      ["2026-11-18T08:42:34.505062159Z", "2026-11-18T08:42:34.505062Z", true],
+      ["2026-11-18T08:42:34.505062Z", "2026-11-18T08:42:34.505062000Z", true],
+      ["2026-11-18T08:42:34Z", "2026-11-18T08:42:34.000000Z", true],
+      ["2026-11-18T08:42:34.5Z", "2026-11-18T08:42:34.500000Z", true],
+      ["2026-11-18T08:42:34.505062159Z", "2026-11-18T11:42:34.505062+03:00", true],
+      ["2026-11-18T08:42:34.505062Z", "2026-11-18T03:12:34.505062-05:30", true],
+      ["2026-11-18T08:42:34.505062159Z", "2026-11-18T08:42:34.505063Z", false],
+      ["2026-11-18T08:42:34.505062Z", "2026-11-18T08:42:34.505061999Z", false],
+    ])("compares %s with %s at microsecond precision (same: %s)", async (firstAsOf, secondAsOf, sameSnapshot) => {
+      const api = mockApi();
+      const base = api.request.getMockImplementation()!;
+      const item = resourcePath === "/tasks" ? task : segment;
+      api.request.mockImplementation(async (path: string, query?: { cursor?: string }) => {
+        if (path === resourcePath) return query?.cursor ? page([{ ...item, id: "second" }], "", secondAsOf) : page([item], "next", firstAsOf);
+        if (path === "/time/totals") return { counted_seconds: 120 };
+        return base(path);
+      });
+      const result = resourcePath === "/tasks" ? loadTimeTrackerCatalog({ api }) : report(api);
+      if (!sameSnapshot) {
+        await expect(result).rejects.toMatchObject({ code: "invalid_upstream_response" });
+      } else if (resourcePath === "/tasks") {
+        expect((await result).tasks).toHaveLength(2);
+      } else {
+        expect((await result).countedSeconds).toBe(120);
+        expect((await result).rows[0].sources).toHaveLength(2);
+      }
+    });
   });
 
   it("clips at the selected period and splits at midnight without losing a second", async () => {
