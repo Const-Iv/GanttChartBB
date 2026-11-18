@@ -14,6 +14,9 @@ const chooseReport = async (page: Page) => {
   await search.press("ArrowDown");
   await search.press("Enter");
   await expect(page.getByTestId("time-tracker-connect-project")).toHaveValue("project");
+  // Exercise an explicit historical period; the production default remains yesterday.
+  await page.getByTestId("time-tracker-connect-from").click();
+  await page.locator('[data-calendar-day-key="2026-11-15"]').click();
   await page.getByTestId("time-tracker-connect-submit").click();
   await expect(page.getByRole("heading", { name: "Импорт Time Tracker", exact: true })).toBeVisible();
 };
@@ -29,24 +32,60 @@ const finish = async (page: Page) => {
 
 test("PR smoke: time tracker restores shared wizard, exact replay, corrections and removals", async ({ page, request }) => {
   test.setTimeout(300_000);
+  page.setDefaultTimeout(30_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  page.on("console", message => {
+    const expectedKeyFailure = message.location().url.includes("/api/time-tracker/connection") && /status of 409|net::ERR_FAILED/.test(message.text());
+    if (message.type() === "error" && !expectedKeyFailure) errors.push(message.text());
+  });
   let seconds = 3601;
   let memberName = "Polina Efremova";
   let memberId = "member";
   let taskName = "6.1.1 Проверка видео";
   let extraDay = false;
   let threeAdminTasks = false;
-  await page.route("http://127.0.0.1:47832/**", async route => {
+  let connected = true;
+  let connectionSaves = 0;
+  let rejectedReplacements = 0;
+  let disconnectWrites = 0;
+  let reportGate: Promise<void> | null = null;
+  let onReportRequest: (() => void) | null = null;
+  const localRequests: string[] = [];
+  page.on("request", request => { if (new URL(request.url()).port === "47832") localRequests.push(request.url()); });
+  await page.clock.setFixedTime(new Date("2026-11-17T12:00:00Z"));
+  await page.route(/\/api\/time-tracker\//, async route => {
     const url = new URL(route.request().url());
-    const headers = { "Access-Control-Allow-Origin": "*" };
-    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { ...headers, "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" } });
-    if (url.pathname === "/catalog") return route.fulfill({ json: { source: "time-tracker", company: { id: "company", name: "QA Company", timezone: "UTC" }, projects: [
+    const headers = { "Access-Control-Allow-Origin": new URL(page.url()).origin, "Access-Control-Allow-Credentials": "true" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { ...headers, "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "GET,PUT,DELETE,POST,OPTIONS" } });
+    if (url.pathname.endsWith("/connection")) {
+      if (route.request().method() === "DELETE") {
+        connected = false;
+        disconnectWrites++;
+        // The server applied DELETE, but the browser lost its acknowledgment.
+        if (disconnectWrites === 1) return route.abort("failed");
+      }
+      if (route.request().method() === "PUT") {
+        if (route.request().postDataJSON().token === "qa-rejected-key") {
+          rejectedReplacements++;
+          return route.fulfill({ status: 409, json: { error: { code: "time_tracker_authorization_failed", message: "Time Tracker rejected the key." } }, headers });
+        }
+        expect(route.request().postDataJSON()).toEqual({ token: "qa-only-time-tracker-key" });
+        connected = true; connectionSaves++;
+      }
+      return route.fulfill({ json: connected
+        ? { status: "connected", authType: "api_key", accountLabel: "QA Company", lastVerifiedAt: "2026-11-17T12:00:00.000Z" }
+        : { status: "disconnected" }, headers });
+    }
+    if (url.pathname.endsWith("/catalog")) return route.fulfill({ json: { source: "time-tracker", company: { id: "company", name: "QA Company", timezone: "UTC" }, projects: [
       { id: "clone", companyId: "company", name: "(Clone) unrelated", archived: false },
       { id: "mba", companyId: "company", name: "MBA Rus", archived: false },
       { id: "project", companyId: "company", name: "mini MBA Uzbekistan", archived: false },
+      { id: "archived", companyId: "company", name: "MBA archived", archived: true },
     ] }, headers });
+    expect(url.pathname.endsWith("/report")).toBe(true);
+    onReportRequest?.();
+    if (reportGate) await reportGate;
     const input = route.request().postDataJSON();
     expect(input.projectId).toBe("project");
     const days = threeAdminTasks ? [date, date, date] : extraDay ? [date, "2026-11-15"] : [date];
@@ -66,12 +105,34 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     }, viewState: initial.viewState } });
     expect(seeded.ok(), await seeded.text()).toBe(true);
     await openQaWorkspaceRoute(page, workspace, "budget");
+    await page.getByTestId("time-tracker-connect-button").click();
+    await page.getByRole("button", { name: "Заменить ключ", exact: true }).click();
+    await page.getByTestId("time-tracker-connect-token").fill("qa-rejected-key");
+    await page.getByTestId("time-tracker-connect-save-token").click();
+    await expect(page.getByTestId("time-tracker-connect-dialog").getByRole("alert")).toContainText("Time Tracker отклонил ключ");
+    await expect(page.getByTestId("auth-login-screen")).toHaveCount(0);
+    await page.getByRole("button", { name: "Отмена замены", exact: true }).click();
+    await expect(page.getByTestId("time-tracker-connect-project-search")).toBeVisible();
+    await page.getByRole("button", { name: "Отключить", exact: true }).click();
+    const tokenInput = page.getByTestId("time-tracker-connect-token");
+    await expect(tokenInput).toHaveAttribute("type", "password");
+    await expect(page.getByText("Открыть защищённое окно", { exact: true })).toHaveCount(0);
+    await tokenInput.fill("qa-only-time-tracker-key");
+    await page.getByTestId("time-tracker-connect-save-token").click();
+    await expect(page.getByTestId("time-tracker-connect-project-search")).toBeVisible();
+    await expect(tokenInput).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible();
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.getByTestId("time-tracker-connect-button").click();
       const dialog = page.getByTestId("time-tracker-connect-dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText("Ключ хранится в связке ключей macOS")).toHaveCount(0);
+      await expect(tokenInput).toHaveCount(0);
+      await expect(page.getByTestId("time-tracker-connect-from")).toContainText(date);
+      await expect(page.getByTestId("time-tracker-connect-to")).toContainText(date);
       const search = page.getByTestId("time-tracker-connect-project-search");
       await search.fill("MBA");
       await expect(page.getByTestId("time-tracker-connect-project-results").getByRole("option")).toHaveCount(2);
@@ -91,7 +152,19 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     await page.setViewportSize({ width: 1440, height: 1000 });
     const read = async () => (await (await request.get(stateUrl)).json()).state;
     const total = (state: Awaited<ReturnType<typeof read>>) => Math.round(state.assignments.reduce((sum: number, item: { actualDaily?: Record<string, number> }) => sum + Object.values(item.actualDaily ?? {}).reduce((a, b) => a + b, 0), 0) * 3600);
-    await chooseReport(page);
+    let releaseReport: () => void = () => {};
+    reportGate = new Promise<void>(resolve => { releaseReport = resolve; });
+    const reportStarted = new Promise<void>(resolve => { onReportRequest = resolve; });
+    const loadingReport = chooseReport(page);
+    await reportStarted;
+    await expect(page.getByTestId("time-tracker-connect-submit")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("time-tracker-connect-dialog")).toBeVisible();
+    await expect(page.getByTestId("time-tracker-connect-dialog").getByRole("button", { name: "Отмена", exact: true })).toBeDisabled();
+    releaseReport();
+    await loadingReport;
+    reportGate = null;
+    onReportRequest = null;
     await expect(page.getByTestId("time-doctor-import-decision-row")).toHaveCount(1);
     await page.screenshot({ path: "tmp/time-tracker-restore/shared-review.png" });
     await page.setViewportSize({ width: 390, height: 1000 });
@@ -217,6 +290,10 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     expect((await prefixed.json()).state.administrativeWorkloadFacts).toEqual(three.administrativeWorkloadFacts);
     for (const prefix of ["/api", "/gant/api"]) expect((await request.get(`${process.env.QA_BACKEND_ORIGIN}${prefix}/health`)).ok()).toBe(true);
     expect(errors).toEqual([]);
+    expect(localRequests).toEqual([]);
+    expect(connectionSaves).toBe(1);
+    expect(rejectedReplacements).toBe(1);
+    expect(disconnectWrites).toBe(1);
     // Inject a lost save acknowledgment and failed read-back; repeated confirmation may only read again.
     seconds = 2;
     await chooseReport(page);

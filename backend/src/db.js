@@ -1815,6 +1815,21 @@ const applyTimeDoctorConnectionsMigration = () => {
   `);
 };
 
+const applyTimeTrackerConnectionsMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS time_tracker_connections (
+      username_key TEXT PRIMARY KEY,
+      envelope_json TEXT NOT NULL,
+      auth_type TEXT NOT NULL,
+      account_label TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_verified_at TEXT NOT NULL,
+      reconnect_required INTEGER NOT NULL DEFAULT 0 CHECK (reconnect_required IN (0, 1))
+    );
+  `);
+};
+
 const applySavedStateRetentionMigration = () => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS saved_states (
@@ -2141,6 +2156,11 @@ const MIGRATIONS = [
     description: "Preserve import history and rollback manifests while adding Time Tracker imports",
     apply: () => applyTimeTrackerHistoryMigration(db),
   },
+  {
+    id: "20261118_time_tracker_connections",
+    description: "Store encrypted personal Time Tracker connections by authenticated principal",
+    apply: applyTimeTrackerConnectionsMigration,
+  },
 ];
 
 const STORAGE_WARNING_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -2425,6 +2445,89 @@ const markTimeDoctorConnectionReconnectRequired = (username) => {
     SET reconnect_required = 1, updated_at = ?
     WHERE username_key = ?
   `).run(new Date().toISOString(), usernameKey).changes > 0;
+};
+
+const normalizeTimeTrackerUsername = (username) => {
+  const normalized = typeof username === "string" ? username.trim().toLowerCase() : "";
+  if (!normalized) throw new Error("Authenticated username is required for Time Tracker connection.");
+  return normalized;
+};
+
+const mapTimeTrackerConnectionRow = (row) => {
+  if (!row) return null;
+  return {
+    usernameKey: row.username_key,
+    envelope: parseJsonField(row.envelope_json, null, {
+      mode: "critical",
+      table: "time_tracker_connections",
+      field: "envelope_json",
+      rowId: row.username_key,
+    }),
+    authType: row.auth_type,
+    accountLabel: row.account_label,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastVerifiedAt: row.last_verified_at,
+    reconnectRequired: Number(row.reconnect_required) === 1,
+  };
+};
+
+const getTimeTrackerConnection = (username) => {
+  const usernameKey = normalizeTimeTrackerUsername(username);
+  const row = db
+    .prepare("SELECT * FROM time_tracker_connections WHERE username_key = ?")
+    .get(usernameKey);
+  return mapTimeTrackerConnectionRow(row);
+};
+
+const upsertTimeTrackerConnection = (username, {
+  envelope,
+  authType = "api_key",
+  accountLabel = null,
+  verifiedAt,
+} = {}) => {
+  const usernameKey = normalizeTimeTrackerUsername(username);
+  const timestamp = typeof verifiedAt === "string" && verifiedAt ? verifiedAt : new Date().toISOString();
+  const envelopeJson = JSON.stringify(envelope);
+  db.prepare(`
+    INSERT INTO time_tracker_connections (
+      username_key, envelope_json, auth_type, account_label,
+      created_at, updated_at, last_verified_at, reconnect_required
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+    ON CONFLICT(username_key) DO UPDATE SET
+      envelope_json = excluded.envelope_json,
+      auth_type = excluded.auth_type,
+      account_label = excluded.account_label,
+      updated_at = excluded.updated_at,
+      last_verified_at = excluded.last_verified_at,
+      reconnect_required = 0
+  `).run(
+    usernameKey,
+    envelopeJson,
+    String(authType || "api_key"),
+    typeof accountLabel === "string" && accountLabel.trim() ? accountLabel.trim() : null,
+    timestamp,
+    timestamp,
+    timestamp,
+  );
+  return getTimeTrackerConnection(usernameKey);
+};
+
+const deleteTimeTrackerConnection = (username) => {
+  const usernameKey = normalizeTimeTrackerUsername(username);
+  return db
+    .prepare("DELETE FROM time_tracker_connections WHERE username_key = ?")
+    .run(usernameKey).changes > 0;
+};
+
+const markTimeTrackerConnectionReconnectRequired = (username, expectedEnvelope) => {
+  if (expectedEnvelope === undefined || expectedEnvelope === null) return false;
+  const usernameKey = normalizeTimeTrackerUsername(username);
+  return db.prepare(`
+    UPDATE time_tracker_connections
+    SET reconnect_required = 1, updated_at = ?
+    WHERE username_key = ? AND envelope_json = ?
+  `).run(new Date().toISOString(), usernameKey, JSON.stringify(expectedEnvelope)).changes > 0;
 };
 
 // ============ Project Archive & Timestamp Helpers ============
@@ -8580,6 +8683,10 @@ module.exports = {
   upsertTimeDoctorConnection,
   deleteTimeDoctorConnection,
   markTimeDoctorConnectionReconnectRequired,
+  getTimeTrackerConnection,
+  upsertTimeTrackerConnection,
+  deleteTimeTrackerConnection,
+  markTimeTrackerConnectionReconnectRequired,
   loadProjectState,
   loadProjectStateSections,
   PROJECT_STATE_SECTION_NAMES,

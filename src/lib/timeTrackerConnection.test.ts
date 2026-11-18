@@ -1,24 +1,60 @@
+import { readFileSync } from "node:fs";
+import { buildGlobalUrl } from "@/lib/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadTimeTrackerCatalog, loadTimeTrackerReport, requestTimeTrackerKeyPrompt, resolveTimeTrackerCompanionUrl, TimeTrackerConnectionError } from "./timeTrackerConnection";
+import { loadTimeTrackerCatalog, loadTimeTrackerReport, getTimeTrackerConnectionStatus, connectTimeTracker, disconnectTimeTracker, TimeTrackerConnectionError } from "./timeTrackerConnection";
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 const catalog = { source: "time-tracker", company: { id: "c", name: "Company", timezone: "UTC" }, projects: [{ id: "p", companyId: "c", name: "Project", archived: false }] };
 const input = { projectId: "p", from: "2026-11-10", to: "2026-11-10", expectedCompanyId: "c", expectedTimezone: "UTC" };
 const report = { source: "time-tracker", companyId: "c", companyTimezone: "UTC", projectId: "p", projectName: "Project", from: input.from, to: input.to, countedSeconds: 0, complete: true, rows: [] };
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-describe("local Time Tracker client", () => {
-  it("uses only the fixed local companion and sends selectors, never a key", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(response(catalog)).mockResolvedValueOnce(response(report)).mockResolvedValueOnce(response({ status: "saved" })).mockResolvedValueOnce(response({ status: "cancelled" }));
+const connected = { status: "connected", authType: "api_key", accountLabel: null, lastVerifiedAt: "2026-11-18T12:00:00.000Z" };
+
+describe("personal Time Tracker server client", () => {
+  it("uses authenticated server endpoints for status, connect, catalog, report and disconnect", async () => {
+    const token = "test-only-api-key";
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ status: "disconnected" })).mockResolvedValueOnce(response(connected)).mockResolvedValueOnce(response(catalog)).mockResolvedValueOnce(response(report)).mockResolvedValueOnce(response({ status: "disconnected" }));
     vi.stubGlobal("fetch", fetchMock);
+    expect(await getTimeTrackerConnectionStatus()).toEqual({ status: "disconnected" });
+    expect(await connectTimeTracker({ token })).toEqual(connected);
     expect(await loadTimeTrackerCatalog()).toEqual(catalog);
     expect(await loadTimeTrackerReport(input)).toEqual(report);
-    expect(await requestTimeTrackerKeyPrompt()).toEqual({ status: "saved" });
-    expect(await requestTimeTrackerKeyPrompt()).toEqual({ status: "cancelled" });
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["http://127.0.0.1:47832/catalog", "http://127.0.0.1:47832/report", "http://127.0.0.1:47832/keychain/prompt", "http://127.0.0.1:47832/keychain/prompt"]);
-    expect(fetchMock.mock.calls[1][1].body).toBe(JSON.stringify({ projectId: "p", from: input.from, to: input.to }));
-    expect(fetchMock.mock.calls[2][1].body).toBe("{}");
-    expect(fetchMock.mock.calls[1][1]).toMatchObject({ credentials: "omit", cache: "no-store", redirect: "error" });
+    expect(await disconnectTimeTracker()).toEqual({ status: "disconnected" });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/connection", "/connection", "/catalog", "/report", "/connection"].map(path => buildGlobalUrl(`/api/time-tracker${path}`)));
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "PUT", "GET", "POST", "DELETE"]);
+    expect(fetchMock.mock.calls[1][1].body).toBe(JSON.stringify({ token }));
+    expect(fetchMock.mock.calls[3][1].body).toBe(JSON.stringify({ projectId: "p", from: input.from, to: input.to }));
+    for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ credentials: "include", cache: "no-store", redirect: "error" });
+    expect(JSON.stringify(fetchMock.mock.calls.filter((_, index) => index !== 1))).not.toContain(token);
     expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("expectedCompanyId");
+  });
+
+  it("has no native or loopback transport exports", () => {
+    const source = readFileSync(new URL("./timeTrackerConnection.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/127\.0\.0\.1|localhost|COMPANION|keychain|requestTimeTrackerKeyPrompt|resolveTimeTrackerCompanionUrl/);
+  });
+
+  it.each([
+    null, [], { status: "unknown" }, { status: "disconnected", token: "private" },
+    { ...connected, authType: "legacy_jwt" }, { ...connected, accountLabel: 42 },
+    { ...connected, accountLabel: "bad\nlabel" }, { ...connected, accountLabel: "x".repeat(129) },
+    { ...connected, lastVerifiedAt: "invalid" }, { ...connected, lastVerifiedAt: "2026-02-30T00:00:00.000Z" },
+    { ...connected, token: "private" }, { status: "connected", authType: "api_key" },
+  ])("rejects malformed or secret-bearing connection statuses", async value => {
+    vi.stubGlobal("fetch", vi.fn(async () => response(value)));
+    await expect(getTimeTrackerConnectionStatus()).rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it.each(["connected", "reconnect_required"])("accepts the api_key status %s without any credential", async status => {
+    vi.stubGlobal("fetch", vi.fn(async () => response({ ...connected, status, accountLabel: "Рабочий аккаунт" })));
+    expect(await getTimeTrackerConnectionStatus()).toEqual({ ...connected, status, accountLabel: "Рабочий аккаунт" });
+  });
+
+  it("rejects a mutation result that does not confirm its requested state", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response({ status: "disconnected" })));
+    await expect(connectTimeTracker({ token: "test-only-key" })).rejects.toMatchObject({ code: "invalid_response" });
+    vi.stubGlobal("fetch", vi.fn(async () => response(connected)));
+    await expect(disconnectTimeTracker()).rejects.toMatchObject({ code: "invalid_response" });
   });
 
   it.each(["timedoctor", "unknown"])("validates report origin %s while preserving exact seconds and provider", async platformOrigin => {
@@ -33,9 +69,6 @@ describe("local Time Tracker client", () => {
     }
   });
 
-  it.each(["https://127.0.0.1:47832", "http://evil.example", "http://127.0.0.1:47832/path", "http://user:pass@localhost:47832", "http://localhost:47832?token=x", "http://localhost:47832#x"])("rejects unsafe companion URL: %s", url => {
-    expect(() => resolveTimeTrackerCompanionUrl(url)).toThrow(TimeTrackerConnectionError);
-  });
 
   it.each([
     { ...catalog, source: "time-doctor" }, { ...catalog, company: { ...catalog.company, timezone: "Bad/Zone" } },
@@ -63,20 +96,20 @@ describe("local Time Tracker client", () => {
     await expect(loadTimeTrackerReport(input)).rejects.toMatchObject({ code: "invalid_response" });
   });
 
-  it.each(["time_tracker_token_missing", "time_tracker_permission_denied", "time_tracker_authorization_failed", "keychain_prompt_outcome_unknown"])("uses static safe error wording for %s", async code => {
+  it.each(["time_tracker_token_missing", "time_tracker_permission_denied", "time_tracker_authorization_failed", "reconnect_required", "integration_requires_auth", "integration_not_configured", "credential_unavailable", "invalid_token", "unknown_error"])("uses static safe error wording for %s", async code => {
     const fetchMock = vi.fn(async () => response({ error: { code, message: "secret-key and raw upstream body" } }, 403));
     vi.stubGlobal("fetch", fetchMock);
-    const error = await requestTimeTrackerKeyPrompt().catch((value: Error) => value);
+    const error = await connectTimeTracker({ token: "test-only-key" }).catch((value: Error) => value);
     expect(error).toBeInstanceOf(TimeTrackerConnectionError);
     if (!(error instanceof Error)) throw new Error("expected connection error");
     expect(error.message + error.stack).not.toContain("secret-key");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects unknown native outcomes and never automatically retries POST", async () => {
-    const fetchMock = vi.fn(async () => response({ status: "saved", token: "unexpected" }));
+  it("never retries connection mutations when their outcome is unknown", async () => {
+    const fetchMock = vi.fn(async () => { throw new Error("private network details"); });
     vi.stubGlobal("fetch", fetchMock);
-    await expect(requestTimeTrackerKeyPrompt()).rejects.toMatchObject({ code: "invalid_response" });
+    await expect(connectTimeTracker({ token: "test-only-key" })).rejects.toMatchObject({ code: "server_unavailable" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -91,9 +124,9 @@ describe("local Time Tracker client", () => {
     const timeout = expect(loadTimeTrackerReport(input)).rejects.toMatchObject({ code: "request_timeout" });
     await vi.advanceTimersByTimeAsync(330000);
     await timeout;
-    const promptTimeout = expect(requestTimeTrackerKeyPrompt()).rejects.toMatchObject({ code: "request_timeout" });
-    await vi.advanceTimersByTimeAsync(500000);
-    await promptTimeout;
+    const connectTimeout = expect(connectTimeTracker({ token: "test-only-key" })).rejects.toMatchObject({ code: "request_timeout" });
+    await vi.advanceTimersByTimeAsync(330000);
+    await connectTimeout;
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
@@ -101,7 +134,7 @@ describe("local Time Tracker client", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { headers: { "Content-Length": String(33 * 1024 * 1024) } })));
     await expect(loadTimeTrackerCatalog()).rejects.toMatchObject({ code: "response_too_large" });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("secret-key"); }));
-    await expect(loadTimeTrackerCatalog()).rejects.toMatchObject({ code: "companion_unavailable" });
+    await expect(loadTimeTrackerCatalog()).rejects.toMatchObject({ code: "server_unavailable" });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("secret-key invalid JSON")));
     await expect(loadTimeTrackerCatalog()).rejects.toMatchObject({ code: "invalid_response" });
   });

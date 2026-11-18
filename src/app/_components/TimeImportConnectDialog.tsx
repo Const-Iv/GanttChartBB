@@ -122,8 +122,8 @@ export default function TimeImportConnectDialog({
   const [token, setToken] = useState("");
   const [replaceMode, setReplaceMode] = useState(false);
   const availableProjects = useMemo(
-    () => projects.filter(project => project.companyId === companyId && (source === "time-tracker" || !project.archived)),
-    [companyId, projects, source]
+    () => projects.filter(project => project.companyId === companyId && !project.archived),
+    [companyId, projects]
   );
   const selectedProject = availableProjects.find(project => project.id === projectId) || null;
   const [projectSearch, setProjectSearch] = useState(() => selectedProject?.name || "");
@@ -136,7 +136,7 @@ export default function TimeImportConnectDialog({
   const busy = loadingReport || mutatingConnection;
   const showTokenForm = connectionStatus.status !== "connected" || replaceMode;
   const showCatalog = connectionStatus.status === "connected" && !replaceMode;
-  const canClose = Boolean(nativeConnection) || !busy;
+  const canClose = !busy;
   const canSubmit = Boolean(companyId && selectedProject && projectSearch === selectedProject.name && from && to && from <= to && !loadingCatalog && !busy);
 
   const applyTimeDoctorDateRangeBoundary = (boundary: DateRangeBoundary, value: Date | null) => {
@@ -226,7 +226,7 @@ export default function TimeImportConnectDialog({
               {`Connect ${sourceLabel}`}
             </h3>
             <p className="mt-1 text-[11px] leading-relaxed text-brand-black/60">
-              {nativeConnection ? "Выберите проект и период отчёта." : "Подключите личный API-токен, затем выберите проект и период. Токен не возвращается в браузер после сохранения."}
+              {nativeConnection ? "Выберите проект и период отчёта." : source === "time-tracker" ? "Подключите личный API-ключ, затем выберите проект и период. Ключ не возвращается в браузер после сохранения." : "Подключите личный API-токен, затем выберите проект и период. Токен не возвращается в браузер после сохранения."}
             </p>
           </div>
           <button
@@ -256,7 +256,7 @@ export default function TimeImportConnectDialog({
               {connectionStatus.status === "reconnect_required"
                 ? "Требуется переподключение"
                 : replaceMode
-                  ? nativeConnection ? "Подключено — замените ключ в защищённом окне" : "Подключено — введите новый токен для замены"
+                  ? nativeConnection ? "Подключено — замените ключ в защищённом окне" : source === "time-tracker" ? "Подключено — введите новый ключ для замены" : "Подключено — введите новый токен для замены"
                   : "Не подключено"}
             </div>
             {nativeConnection ? (
@@ -270,10 +270,10 @@ export default function TimeImportConnectDialog({
             ) : (
               <>
                 <label className="block text-xs font-medium text-brand-black">
-                  Личный Time Doctor API-токен
-                  <input ref={tokenRef} type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="new-password" spellCheck={false} disabled={mutatingConnection} data-testid="time-doctor-connect-token" className="mt-1 w-full rounded-md border border-brand-gray bg-white px-3 py-2 text-xs" />
+                  {source === "time-tracker" ? "Личный Time Tracker API-ключ" : "Личный Time Doctor API-токен"}
+                  <input ref={tokenRef} type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="new-password" spellCheck={false} disabled={mutatingConnection} data-testid={`${prefix}-connect-token`} className="mt-1 w-full rounded-md border border-brand-gray bg-white px-3 py-2 text-xs" />
                 </label>
-                <p className="text-[10px] leading-relaxed text-brand-black/55">Нужен legacy JWT пользователя Time Doctor с доступом к Open API. Пароль и код 2FA сюда вводить нельзя.</p>
+                <p className="text-[10px] leading-relaxed text-brand-black/55">{source === "time-tracker" ? "Нужен API-ключ Time Tracker с правами company.read, projects.read, people.read, tasks.read, time.read. Пароль и код 2FA сюда вводить нельзя." : "Нужен legacy JWT пользователя Time Doctor с доступом к Open API. Пароль и код 2FA сюда вводить нельзя."}</p>
               </>
             )}
             <div className="flex justify-end gap-2">
@@ -327,7 +327,7 @@ export default function TimeImportConnectDialog({
                   disabled={busy}
                   className="underline underline-offset-2 disabled:opacity-50"
                 >
-                  {nativeConnection ? "Заменить ключ" : "Заменить токен"}
+                  {nativeConnection || source === "time-tracker" ? "Заменить ключ" : "Заменить токен"}
                 </button>
                 {onDisconnect && <button
                   type="button"
