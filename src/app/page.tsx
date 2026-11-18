@@ -3321,6 +3321,7 @@ function ProjectApp() {
       flushTimeoutRef.current = null;
     }
     const deadline = Date.now() + 15_000;
+    let retriedExhaustedWrite = false;
     while (
       isSavingRef.current ||
       pendingChangesRef.current ||
@@ -3329,22 +3330,26 @@ function ProjectApp() {
       if (projectRevisionConflictRef.current) {
         throw projectRevisionConflictRef.current;
       }
-      if ((retryChangesRef.current[0]?.attempts ?? 0) >= 3) {
-        throw new ProjectWriteError(
-          "Не удалось сохранить текущие изменения проекта. Операция не выполнена.",
-          409,
-          "PENDING_PROJECT_WRITE_FAILED"
-        );
-      }
-      if (!isSavingRef.current) {
-        await flushChanges();
-      }
       if (Date.now() >= deadline) {
         throw new ProjectWriteError(
           "Сохранение текущих изменений заняло слишком много времени. Операция не выполнена.",
           409,
           "PENDING_PROJECT_WRITE_TIMEOUT"
         );
+      }
+      if (!isSavingRef.current && (retryChangesRef.current[0]?.attempts ?? 0) >= 3) {
+        if (retriedExhaustedWrite) {
+          throw new ProjectWriteError(
+            "Не удалось сохранить текущие изменения проекта. Операция не выполнена.",
+            409,
+            "PENDING_PROJECT_WRITE_FAILED"
+          );
+        }
+        // An explicit action may recover one exhausted write using its original id and revision.
+        retriedExhaustedWrite = true;
+      }
+      if (!isSavingRef.current) {
+        void flushChanges();
       }
       await new Promise<void>(resolve => setTimeout(resolve, 25));
     }
