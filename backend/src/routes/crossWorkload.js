@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const { listProjects, loadProjectState } = require("../db");
 const taskLoadModel = require("../lib/taskLoadModel");
@@ -288,7 +289,7 @@ router.get("/", (req, res) => {
       dateRange: { from, to },
     });
   } catch (error) {
-    console.error("cross-workload error:", error);
+    captureError(error);
     res.status(500).json({ error: error?.message || "Internal server error." });
   }
 });

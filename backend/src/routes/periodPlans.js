@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const {
   loadProjectState,
@@ -128,6 +129,7 @@ router.post("/generate", (req, res) => {
     );
     res.status(201).json({ item });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to generate period plan.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });
@@ -195,6 +197,7 @@ router.post("/snapshot", (req, res) => {
     );
     res.status(201).json({ item });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to save period plan snapshot.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });
@@ -273,6 +276,7 @@ router.post("/scenario-transfer", (req, res) => {
     );
     res.status(201).json(result);
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to transfer scenario to project.";
     const status =
       error?.code === "PROJECT_NOT_FOUND"
@@ -303,6 +307,7 @@ router.post("/:id/publish", (req, res) => {
     const item = publishPeriodPlanVersion(req.params.id, projectId);
     res.json({ item });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to publish period plan.";
     const status =
       message === "Period plan not found."
@@ -324,6 +329,7 @@ router.delete("/:id", (req, res) => {
     }
     res.json({ success: true });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to delete period plan.";
     const status =
       message === "Published period plan cannot be deleted."

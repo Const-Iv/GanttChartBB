@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const crypto = require("crypto");
 const { projectVisibleSections } = require("../projectAccess");
@@ -293,6 +294,7 @@ router.put("/", (req, res) => {
       viewRevision: metadata.viewRevision,
     });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to save state.";
     res.status(getProjectWriteErrorStatus(error)).json({
       error: message,
@@ -312,6 +314,7 @@ router.patch("/", (req, res) => {
     const acknowledgment = applyProjectChanges(payload, projectId, req.auth?.username);
     res.json(acknowledgment);
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to save changes.";
     res.status(getProjectWriteErrorStatus(error)).json({
       error: message,
@@ -331,6 +334,7 @@ router.post("/restore-workspace", (req, res) => {
     const result = restoreProjectWorkspace(payload, projectId, req.auth?.username);
     res.json(result);
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to restore workspace.";
     const writeStatus = getProjectWriteErrorStatus(error);
     res.status(writeStatus === 500 ? 400 : writeStatus).json({

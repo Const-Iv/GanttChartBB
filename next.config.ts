@@ -65,6 +65,7 @@ export const createNextConfig = (
   trailingSlash: true,
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
+    NEXT_PUBLIC_RELEASE_SHA: resolveGitHeadBuildId(options.runGitHead),
   },
   images: {
     // Required for static export when using `next/image`

@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const crypto = require("crypto");
 const express = require("express");
 const {
@@ -51,6 +52,7 @@ router.post("/", rawWorkspaceJson, (req, res) => {
       manifest,
     });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Workspace import failed.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });

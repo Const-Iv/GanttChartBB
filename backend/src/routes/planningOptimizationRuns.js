@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const { isProjectReaderGrant } = require("../projectAccess");
 const { decodePlanningPayload } = require("../lib/planningProofTransport");
@@ -26,6 +27,7 @@ router.get("/:runId", (req, res) => {
     // Writer leases are capabilities, not project information for an observer.
     return res.json({ item: isProjectReaderGrant(req.projectGrant) ? { ...item, writerId: null } : item });
   } catch (error) {
+    captureError(error);
     return res.status(getErrorStatus(error)).json({ error: error?.message || "Failed to load planning optimization run." });
   }
 });
@@ -38,6 +40,7 @@ router.put("/:runId/checkpoint", (req, res) => {
     );
     return res.json({ item });
   } catch (error) {
+    captureError(error);
     return res.status(getErrorStatus(error)).json({
       error: error?.message || "Failed to save planning optimization checkpoint.",
       code: error?.code ?? null,
@@ -58,6 +61,7 @@ router.post("/:runId/release", (req, res) => {
     if (!item) return res.status(409).json({ error: "Planning optimization writer does not match." });
     return res.json({ item });
   } catch (error) {
+    captureError(error);
     return res.status(getErrorStatus(error)).json({ error: error?.message || "Failed to release planning optimization writer." });
   }
 });

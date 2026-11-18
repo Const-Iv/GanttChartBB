@@ -1,6 +1,9 @@
 const express = require("express");
 const cors = require("cors");
 const zlib = require("zlib");
+const path = require("node:path");
+const { createDiagnosticStore } = require("./diagnostics/store");
+const { captureError, createDiagnosticMiddleware, createClientDiagnosticHandler, noopStore } = require("./diagnostics/http");
 const stateRouter = require("./routes/state");
 const snapshotsRouter = require("./routes/snapshots");
 const scenariosRouter = require("./routes/scenarios");
@@ -292,6 +295,7 @@ const createJsonParser = (limit) => {
         next();
         return;
       }
+      captureError(error);
       res.status(error.type === "entity.too.large" ? 413 : 400).json({
         error: error.type === "entity.too.large" ? "request_too_large" : "invalid_json",
       });
@@ -307,6 +311,7 @@ const createApp = ({
   frontendOrigin = process.env.FRONTEND_ORIGIN,
   timeDoctorConnectionService = createTimeDoctorConnectionService(),
   storageWarningService = createStorageWarningService(),
+  diagnosticStore = noopStore,
 } = {}) => {
   const app = express();
   const trustedOriginGuard = createTrustedOriginGuard({
@@ -315,6 +320,7 @@ const createApp = ({
   });
 
   app.set("trust proxy", ["loopback", "linklocal", "uniquelocal"]);
+  app.use(createDiagnosticMiddleware(diagnosticStore));
 
   app.use(
     cors({
@@ -337,6 +343,8 @@ const createApp = ({
   mountPublicApi("/gant/api");
 
   const mountProtectedApi = (prefix) => {
+    app.post(`${prefix}/diagnostics/events`, authService.requireSession, trustedOriginGuard,
+      createJsonParser("32kb"), createClientDiagnosticHandler(diagnosticStore));
     const requireWarningPrincipal = (req, res, next) => {
       if (!normalizeStorageWarningPrincipal(req.auth?.username)) {
         return res.status(401).json({ code: "AUTH_REQUIRED" });
@@ -396,6 +404,13 @@ const createApp = ({
   // Support deployment under /gant (nginx: location /gant/api -> backend)
   mountProtectedApi("/gant/api");
 
+  app.use((error, _req, res, next) => {
+    captureError(error);
+    if (res.headersSent) return next(error);
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    res.status(status).json({ error: "Request failed.", code: "REQUEST_FAILED" });
+  });
+
   return app;
 };
 
@@ -407,7 +422,12 @@ const startServer = () => {
       "Pending DB migrations detected. Run manual migration before startup."
     );
   }
-  const app = createApp();
+  const diagnosticStore = createDiagnosticStore({
+    directory: process.env.DIAGNOSTICS_DISABLED === "1" ? null
+      : process.env.DIAGNOSTICS_DIR || `${process.env.DB_PATH || path.join(__dirname, "../data/gantt-bb.sqlite")}.diagnostics`,
+    release: process.env.GANTTBB_RELEASE_SHA?.split(":").at(-1) || "development",
+  });
+  const app = createApp({ diagnosticStore });
   const onListening = () => {
     console.log(`Backend listening on http://${BACKEND_HOST || "localhost"}:${PORT}`);
   };

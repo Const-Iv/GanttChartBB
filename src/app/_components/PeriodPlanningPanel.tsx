@@ -1,4 +1,5 @@
 "use client";
+import { recordDiagnostic, recordDiagnosticAction } from "@/lib/diagnostics";
 
 import { LockedControl } from "@/app/_components/ProjectAccess";
 import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
@@ -1044,6 +1045,8 @@ export default function PeriodPlanningPanel({
       return;
     }
     const generation = options.generation ?? ++buildGenerationRef.current;
+    const diagnosticOperationId = recordDiagnosticAction({ event: "planning.started", scope: "planning", phase: "calculate", outcome: "started" }, projectId);
+    let diagnosticCompleted = false;
     setIsPreviewBusy(true);
     setErrorMessage(null);
     setNoticeMessage(null);
@@ -1230,7 +1233,13 @@ export default function PeriodPlanningPanel({
           writerId: periodOptimizationWriterIdRef.current,
         });
       }
+      recordDiagnostic({ event: "planning.finished", scope: "planning", operationId: diagnosticOperationId,
+        outcome: generation === buildGenerationRef.current ? "success" : "cancelled" }, projectId);
+      diagnosticCompleted = true;
     } catch (error) {
+      recordDiagnostic({ event: "planning.error", scope: "planning", operationId: diagnosticOperationId,
+        level: "error", outcome: generation === buildGenerationRef.current ? "error" : "cancelled", code: "CLIENT_ERROR" }, projectId);
+      diagnosticCompleted = true;
       if (generation !== buildGenerationRef.current) return;
       setPreview(current => current?.dataIssues?.length ? current : null);
       setApprovalPreview(null);
@@ -1239,6 +1248,8 @@ export default function PeriodPlanningPanel({
       setRestoredPreviewFreshness("stale");
       setErrorMessage(error instanceof Error ? error.message : "Не удалось построить preview.");
     } finally {
+      if (!diagnosticCompleted) recordDiagnostic({ event: "planning.finished", scope: "planning",
+        operationId: diagnosticOperationId, outcome: "cancelled" }, projectId);
       if (generation === buildGenerationRef.current) {
       periodOptimizationWorkerRef.current?.terminate();
       periodOptimizationWorkerRef.current = null;

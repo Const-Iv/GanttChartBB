@@ -10,6 +10,8 @@ services:
       DB_PATH: "/data/gantt-bb.sqlite"
       DB_AUTO_MIGRATE: "0"
       DB_STRICT_SCHEMA: "1"
+      DIAGNOSTICS_DIR: "/diagnostics/journal"
+      GANTTBB_RELEASE_SHA: "${GANTT_BB_BACKEND_IMAGE}"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-}"
       AUTH_ENABLED: "${AUTH_ENABLED:-}"
       AUTH_USERS_JSON: "${AUTH_USERS_JSON:-}"
@@ -17,6 +19,7 @@ services:
       TIME_DOCTOR_CREDENTIALS_KEY_BASE64: "${TIME_DOCTOR_CREDENTIALS_KEY_BASE64:-}"
     volumes:
       - gantt-bb-backend-data:/data
+      - gantt-bb-diagnostics:/diagnostics
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -25,4 +28,5 @@ services:
 
 volumes:
   gantt-bb-backend-data:
+  gantt-bb-diagnostics:
 

@@ -48,12 +48,11 @@ describe("createNextConfig", () => {
     await expect(config.generateBuildId?.()).resolves.toBe(
       "abcdef1234567890abcdef1234567890abcdef12",
     );
+    expect(config.env?.NEXT_PUBLIC_RELEASE_SHA).toBe("abcdef1234567890abcdef1234567890abcdef12");
   });
 
-  it("rejects a malformed build ID from the injected git reader", async () => {
-    const config = createNextConfig({ runGitHead: () => "deadbeef" });
-
-    await expect(config.generateBuildId?.()).rejects.toThrow(
+  it("rejects a malformed release before embedding it in the client", () => {
+    expect(() => createNextConfig({ runGitHead: () => "deadbeef" })).toThrow(
       /full 40-character lowercase git SHA/i,
     );
   });
