@@ -1,5 +1,19 @@
 # QA implementation log
 
+## 2026-11-18 — Персональное серверное подключение Time Tracker
+
+- Задача:20261118-144147-14d9; исходный b03b1179efca45478b28a00dfdabb6017779097b. Владелец согласовал серверную модель для себя/Никиты, тот же ключ, точный прежний UI Time Doctor и UI opt-out.
+- Реализация: отдельная encrypted personal table, HKDF provider isolation на существующем master, session-only owner, два API prefix, общий прежний UI/master import. Удалена активная Mac/loopback зависимость; восстановлены yesterday/archive/close/disconnect semantics TD.
+- Исправлены stale401/403 invalidation CAS, connect/disconnect ordering, provider401/403→409 без сброса Gantt auth, server/client label contract и lost-write acknowledgment GET-only read-back.
+- Native task:qa:agent PASS:3123unitPASS/11skip;59smokePASS/7skip;1saved-stateperf+4project-openperfPASS. Backend contracts428PASS/1skip. Critical coverage и perf PASS. Node24.22.2.
+- Browser: masked API-key form, incorrect replacement сохраняет доступ/сессию, lostDELETEack не повторяет DELETE, reload, desktop1440/narrow390, no overflow/focus/Escape/loading regressions; прежние replay/correction/removal/collision/rollback сценарии; zero47832requests.
+- Реальный API через новый серверный service на memory DB:224проекта,189строк,639234секунды; exact totals/provenance/timedoctor origin сохранены. Это не выдаётся за production или настоящий вход Никиты.
+- Review: три независимых слоя, исправления повторно проверены; source fingerprints PASS. Operator helper selftest+reviewPASS, verify read-only even on upstream403, exact2 existing full-access principals before firstwrite. Credentials/Keychain/env не менялись.
+- Security exception: тот же baseline18high/0critical, advisorydigest84260cbe18c063e132757a8d9c3218e9f1b83b0b8ff9d5cd7d89906c9d87fb9e; manifests/locks unchanged, secret scanPASS. Unrelated dependency upgrades не выполнялись.
+- Пока не выполнены production migration/rollout/provision. Владелец оставил настоящий вход Никиты ему самому и просит настроить сохранённое подключение и дать шаги. Production metadata:обааккаунтаfull; newtableabsent;AUTH_ENABLED1/DB_AUTO_MIGRATE0/DB_STRICT_SCHEMA1.
+- Preview: frontend http://127.0.0.1:3100/gant; backend health http://127.0.0.1:4100/api/health. QA log /tmp/ganttbb-tt-account-task-qa.log; native checkpoint saved.
+- Codex applicability: governance не менялась, mandatory rules AGENTS/.memory-bank; нет правил только в .cursorrules. Data rollback: обычный native sealed release; production migration только после отдельного exact release-bound решения.
+
 ## 2026-11-18 — Диагностика GanttBB: локальная приёмка завершена
 
 Task 20261118-110307-3b56, HEAD d226783682a4472420e2beaf9754b3821bd4aa53, изменения не закоммичены и не опубликованы. Согласование: «Согласую план, реализуй с указанными ограничениями. Деплой пока не делай.» План: plans/2026-11-18-1110-diagnostika-i-zhurnal-sobytiy.md.

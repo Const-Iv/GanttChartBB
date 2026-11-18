@@ -2,6 +2,35 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-18 18:45:05 — TRIZ_APPLIED
+- Task ID: 20261118-144147-14d9
+- Branch: codex/20261118-144147-14d9-timetracker
+- Title: Подключение Time Tracker через аккаунт GanttBB без локальной установки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Использован существующий серверный ресурс Time Doctor; сохранены UI и импорт, разделены провайдеры и ошибки доступа, устранена привязка к Mac
+- Details: {"applied_at":"2026-11-18 18:45:05"}
+
+## 2026-11-18 — Time Tracker без привязки к Mac
+
+- Situation: исходная замена источника получила отдельную Mac-архитектуру, вследствие чего сохранённый доступ не переносился между компьютерами.
+- Task: два персональных серверных подключения тем же ключом; сохранить прежние UI и импорт Time Doctor.
+- Trigger: historical_recurrence (планы11.11/16.11), cross_module_conflict (ui/api/core).
+- Противоречие: секрет должен оставаться защищённым, а подключение должно работать с любого компьютера.
+- Подход: использовать существующий ресурс — encrypted server credentials и session principal TD; разделить провайдеры таблицей/HKDF; переиспользовать общий UI/master вместо нового сценария.
+- Action: убрать loopback/native из активного TT frontend, сохранить native IDs/seconds/proof и старый Time Doctor; CAS для старых ошибок, последовательность персональных мутаций, отдельные provider/auth errors, GET-only reconciliation неизвестного результата.
+- Result: deterministic+browser gatesPASS; direct API189rows639234seconds, zero-loopback browser. Production ещё требует штатных release/migration gates; не заявлять runtimeготовность по публикации.
+- Fallback/долг: старый Keychain/LaunchAgent/Time Doctor сохранены; старые TD гонки вне scope не менялись. Existing dependency audit baseline18high/0critical не ухудшен. Настоящий вход Никиты по просьбе владельца проверит он сам после настройки.
+
+## 2026-11-18 18:40:04 — TRIZ_TRIGGER
+- Task ID: 20261118-144147-14d9
+- Branch: codex/20261118-144147-14d9-timetracker
+- Title: Подключение Time Tracker через аккаунт GanttBB без локальной установки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["подключение","tracker","через","аккаунт","ganttbb","локальной","установки","components","timeimportconnectdialogtest","timeimportconnectdialog","timetrackerconnectdialogtest","timetrackerconnectdialog","timetrackerconnectiontest","timetrackerconnection","timetrackerrestoreflow","routes","timetracker","timetrackerconnectionservice","timetrackercredentialcrypto","contracts","timetrackerconnectionservicetest","timetrackerconnectionstoretest","timetrackercredentialcryptotest","timetrackerroutestest","202611181438timetrackeraccountconnection"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"через"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"через"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"через"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"через"}]}}
+
 ## 2026-11-18 14:10:15 — TRIZ_APPLIED
 - Task ID: 20261118-110307-3b56
 - Branch: codex/20261118-110307-3b56-diagnostika-oshibok-i-zhurnal-sobytiy-ganttbb
