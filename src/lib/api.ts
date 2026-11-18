@@ -1,4 +1,6 @@
 import { compactPlanningReceipt } from "@/lib/planning-optimization/receiptTransport";
+import { configureDiagnostics, diagnosticFetch, diagnosticHeaders, diagnosticWriteLink, recordDiagnostic, recordDiagnosticAction } from "@/lib/diagnostics";
+import { summarizeChanges } from "../../backend/src/diagnostics/schema";
 import { accessSessionKey, parseClientAccess, PROJECT_ACCESS_EVENT, type AccountAccess } from "@/lib/projectAccess";
 import { parseStorageMeasurement, STORAGE_WARNING_FRESH_MS, STORAGE_WARNING_THRESHOLD_BYTES, type StorageWarningClaim, type StorageWarningStatus } from "@/lib/storageWarning";
 import proofTransport from "../../backend/src/lib/planningProofTransport";
@@ -67,6 +69,7 @@ const API_URL =
   process.env.NODE_ENV === "development"
     ? DEV_API_URL
     : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || BASE_PATH);
+configureDiagnostics(API_URL);
 
 export type RestoreProjectWorkspaceResult =
   | { ok: true; rateNormalizations: ResourceRateNormalizationNotice[] }
@@ -1269,7 +1272,7 @@ export const fetchWithSession = async (
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> => {
-  const response = await globalThis.fetch(input, {
+  const response = await diagnosticFetch(input, {
     ...init,
     credentials: "include",
   });
@@ -1414,7 +1417,8 @@ const shouldRetryWithMethodOverride = (response: Response) =>
   METHOD_OVERRIDE_RETRY_STATUSES.has(response.status);
 
 const fetchWithMethodOverride = async (url: string, request: MethodOverrideRequest): Promise<Response> => {
-  const { method, headers, body } = request;
+  const { method, body } = request;
+  const headers = diagnosticHeaders(request.headers);
   try {
     const response = await fetchWithSession(url, {
       method,
@@ -1831,14 +1835,35 @@ export const saveProjectChanges = async (
   const url = buildProjectUrl("/api/state", projectId);
   const payload = serializeProjectChanges(changes);
   const send = options?.transportFallback === false ? fetchWithSession : fetchWithMethodOverride;
-  const response = await send(url, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-  return parseProjectWriteAcknowledgment(response, payload.write.changeId);
+  const link = diagnosticWriteLink(projectId ?? null, payload.write.changeId);
+  const metadata = { ...link, baseProjectRevision: payload.write.baseProjectRevision,
+    baseViewRevision: payload.write.baseViewRevision, counts: summarizeChanges(changes.changes) };
+  recordDiagnostic({ event: "autosave.started", outcome: "started", ...metadata }, projectId);
+  if (changes.importOperation) recordDiagnostic({ event: "import.started", phase: "apply", outcome: "started", ...metadata }, projectId);
+  try {
+    const response = await send(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...(link ? { "X-Diagnostic-Operation": link.operationId } : {}) },
+      body: JSON.stringify(payload),
+    });
+    const acknowledgment = await parseProjectWriteAcknowledgment(response, payload.write.changeId);
+    recordDiagnostic({ event: "autosave.finished", operationId: link?.operationId, attempt: link?.attempt,
+      requestId: response.headers.get("X-Request-ID") ?? undefined,
+      projectRevision: acknowledgment.projectRevision, viewRevision: acknowledgment.viewRevision,
+      outcome: acknowledgment.replayed ? "replayed" : acknowledgment.applied ? "success" : "noop" }, projectId);
+    if (changes.importOperation) recordDiagnostic({ event: "import.finished", phase: "apply", ...metadata,
+      outcome: acknowledgment.replayed ? "replayed" : acknowledgment.applied ? "success" : "noop",
+      projectRevision: acknowledgment.projectRevision }, projectId);
+    return acknowledgment;
+  } catch (error) {
+    if (changes.importOperation) recordDiagnostic({ event: "import.error", phase: "apply", level: "error", ...metadata,
+      outcome: error instanceof ProjectWriteError && error.status >= 400 && error.status < 500 ? "rejected" : "unknown",
+      code: error instanceof ProjectWriteError ? error.code : "NETWORK_ERROR" }, projectId);
+    recordDiagnostic({ event: "autosave.error", level: "error", ...metadata,
+      outcome: error instanceof ProjectWriteError && error.status >= 400 && error.status < 500 ? "rejected" : "unknown",
+      code: error instanceof ProjectWriteError ? error.code : "NETWORK_ERROR" }, projectId);
+    throw error;
+  }
 };
 
 export const loadResourceSafetyPreflight = async (
@@ -2417,6 +2442,8 @@ const requestProjectWorkspaceImport = async ({
   const fallbackMessage = mode === "preflight"
     ? "Не удалось проверить файл workspace."
     : "Не удалось импортировать workspace.";
+  const operationId = recordDiagnosticAction({ event: "import.started", phase: mode, outcome: "started" }, projectId);
+  let diagnosticOutcome = "unknown";
   try {
     const requestBody = await prepareCompressedJsonRequestBody(text);
     const headers = new Headers({
@@ -2425,12 +2452,14 @@ const requestProjectWorkspaceImport = async ({
     });
     if (sourceHash) headers.set("X-Workspace-Source-Sha256", sourceHash);
     if (requestBody.contentEncoding) headers.set("Content-Encoding", requestBody.contentEncoding);
+    if (operationId) headers.set("X-Diagnostic-Operation", operationId);
     const response = await fetchWithSession(buildProjectUrl("/api/workspace-import", projectId), {
       method: "POST",
       headers,
       body: requestBody.body,
     });
     if (!response.ok) {
+      diagnosticOutcome = response.status < 500 ? "rejected" : "unknown";
       return { ok: false, error: await readApiErrorMessage(response, fallbackMessage) };
     }
     const payload = await response.json();
@@ -2443,6 +2472,7 @@ const requestProjectWorkspaceImport = async ({
     ) {
       return { ok: false, error: `${fallbackMessage} Backend вернул неполный manifest.` };
     }
+    diagnosticOutcome = "success";
     return {
       ok: true,
       sourceHash: payload.sourceHash,
@@ -2457,6 +2487,9 @@ const requestProjectWorkspaceImport = async ({
   } catch (error) {
     console.warn("Не удалось выполнить workspace import.", error);
     return { ok: false, error: `${fallbackMessage} Проверьте доступность backend и повторите попытку.` };
+  } finally {
+    recordDiagnostic({ event: diagnosticOutcome === "success" ? "import.finished" : "import.error", phase: mode, operationId,
+      outcome: diagnosticOutcome, level: diagnosticOutcome === "success" ? "info" : "warn" }, projectId);
   }
 };
 

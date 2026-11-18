@@ -4,6 +4,15 @@ import { buildProjectOpenPerformanceFixture } from "../fixtures/project-open-per
 import { buildHistoryHeavyProjectSnapshot } from "@/lib/perf/historyHeavyProjectFixture";
 import { openQaWorkspaceRoute, openTaskDrawerForTaskId, withQaWorkspaceViaApi } from "./helpers";
 
+const isDiagnosticDelivery = (request: import("@playwright/test").Request) => {
+  if (request.method() !== "POST" || !/^\/(?:gant\/)?api\/diagnostics\/events$/.test(new URL(request.url()).pathname)) return false;
+  const payload = request.postDataJSON();
+  expect(Object.keys(payload).every(key => ["projectId", "sessionId", "clientRelease", "events"].includes(key))).toBe(true);
+  expect(Array.isArray(payload.events)).toBe(true);
+  expect(payload.events.length).toBeLessThanOrEqual(32);
+  return true;
+};
+
 type BrowserMeasurement = {
   shellReadyMs: number;
   calculationFreshMs: number;
@@ -239,7 +248,9 @@ test("large project opens responsively with revision-safe sections and viewport 
 
     const fullResponse = await request.get(`${backendOrigin}/api/state?${projectQuery}`);
     await expectApiOk(fullResponse, "full-state baseline");
-    const fullPayloadBytes = Buffer.byteLength(await fullResponse.text());
+    const fullBody = await fullResponse.text();
+    const fullPayloadBytes = Buffer.byteLength(fullBody);
+    const initialRevision = JSON.parse(fullBody).revision;
     const measurements: BrowserMeasurement[] = [];
 
     for (let runIndex = 0; runIndex < coldRunCount; runIndex += 1) {
@@ -249,7 +260,7 @@ test("large project opens responsively with revision-safe sections and viewport 
       const stateBodyPromises: Array<Promise<{ url: string; bytes: number }>> = [];
       const onRequest = (browserRequest: import("@playwright/test").Request) => {
         const method = browserRequest.method();
-        if (!["GET", "HEAD", "OPTIONS"].includes(method)) nonReadMethods.push(method);
+        if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isDiagnosticDelivery(browserRequest)) nonReadMethods.push(method);
         const url = new URL(browserRequest.url());
         if (url.pathname.endsWith("/api/state") && method === "GET") {
           stateRequestUrls.push(url.toString());
@@ -399,6 +410,8 @@ test("large project opens responsively with revision-safe sections and viewport 
       expect(measurement.shellPayloadBytes).toBeLessThan(fullPayloadBytes * 0.7);
     });
     expect(measurements[0]?.optionalChunkLoadedOnAction).toBe(true);
+    const unchanged = await (await request.get(`${backendOrigin}/api/state/revision?${projectQuery}`)).json();
+    expect(unchanged.revision).toMatchObject({ projectRevision: initialRevision.projectRevision, updatedAt: initialRevision.updatedAt });
 
     const readySamples = measurements.map((item) => item.calculationFreshMs);
     const totalLongTaskSamples = measurements.map((item) => item.totalLongTaskMs);
@@ -451,9 +464,10 @@ test("history-heavy project keeps calculation and interactions within the openin
     await expectApiOk(await request.put(stateUrl, {
       data: { state: seed, viewState: null, write: { changeId: `qa-history-heavy-${Date.now()}` } },
     }), "history-heavy seed");
+    const initialRevision = (await (await request.get(`${resolveBackendOrigin()}/api/state/revision?projectId=${encodeURIComponent(workspace.projectId)}`)).json()).revision;
     const writes: string[] = [];
     const collectWrites = (req: import("@playwright/test").Request) => {
-      if (!["GET", "HEAD", "OPTIONS"].includes(req.method())) {
+      if (!["GET", "HEAD", "OPTIONS"].includes(req.method()) && !isDiagnosticDelivery(req)) {
         const route = new URL(req.url()).pathname;
         writes.push(`${req.method()} ${route}`);
         console.log("[history-heavy-unexpected-write]", req.method(), route);
@@ -510,6 +524,7 @@ test("history-heavy project keeps calculation and interactions within the openin
     page.off("request", collectWrites);
     expect(writes).toEqual([]);
     const persisted = await (await request.get(stateUrl)).json();
+    expect(persisted.revision).toMatchObject({ projectRevision: initialRevision.projectRevision, updatedAt: initialRevision.updatedAt });
     expect(persisted.state.tasksData).toHaveLength(seed.tasksData.length);
     expect(persisted.state.resourceLoads).toHaveLength(seed.resourceLoads.length);
     await expect(page.getByRole("button", { name: /Дедлайн: 25\.11\.2026/ })).toBeVisible();

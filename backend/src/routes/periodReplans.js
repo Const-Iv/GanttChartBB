@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const { decodePlanningPayload } = require("../lib/planningProofTransport");
 const {
@@ -56,6 +57,7 @@ router.get("/", (req, res) => {
     const projectId = req.query.projectId;
     res.json({ items: listPeriodReplans(projectId, { summaryOnly: req.query.view === "summary" }) });
   } catch (error) {
+    captureError(error);
     sendPeriodReplanError(res, error, "Failed to list period replans.", 500);
   }
 });
@@ -66,6 +68,7 @@ router.post("/preview-comparison", (req, res) => {
     const item = comparePeriodPlanCandidate(decodePlanningPayload(req.body), projectId);
     res.json({ item });
   } catch (error) {
+    captureError(error);
     sendPeriodReplanError(res, error, "Failed to compare period plan preview.");
   }
 });
@@ -76,6 +79,7 @@ router.post("/apply", (req, res) => {
     const item = applyPeriodReplan(decodePlanningPayload(req.body), projectId);
     res.status(201).json({ item });
   } catch (error) {
+    captureError(error);
     sendPeriodReplanError(res, error, "Failed to apply period replan.");
   }
 });
@@ -84,6 +88,7 @@ router.get("/:id/rollback-availability", (req, res) => {
   try {
     res.json({ item: getPeriodReplanRollbackAvailability(req.params.id, req.query.projectId) });
   } catch (error) {
+    captureError(error);
     sendPeriodReplanError(res, error, "Failed to check rollback availability.");
   }
 });
@@ -92,6 +97,7 @@ router.get("/:id/result", (req, res) => {
   try {
     res.json({ item: getPeriodReplanOperationResult(req.params.id, req.query.operation || "apply", req.query.projectId) });
   } catch (error) {
+    captureError(error);
     sendPeriodReplanError(res, error, "Failed to read period operation result.");
   }
 });
@@ -102,6 +108,7 @@ router.post("/:id/rollback", (req, res) => {
     const item = rollbackPeriodReplan(req.params.id, projectId, req.body);
     res.json({ item });
   } catch (error) {
+    captureError(error);
     sendPeriodReplanError(res, error, "Failed to rollback period replan.");
   }
 });

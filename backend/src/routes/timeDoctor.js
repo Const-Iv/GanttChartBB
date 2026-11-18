@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 
 const AUTH_REQUIRED_ERROR = {
@@ -43,6 +44,7 @@ const createTimeDoctorRouter = ({ service, authEnabled }) => {
       const result = await operation(req);
       res.json(result);
     } catch (error) {
+    captureError(error);
       const normalized = normalizeError(error);
       res.status(normalized.status).json(normalized.body);
     }

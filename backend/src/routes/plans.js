@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const {
   listPlanBaselines,
@@ -27,6 +28,7 @@ router.post("/", (req, res) => {
     const item = createPlanBaseline(name, state, projectId, metadata);
     res.status(201).json({ item });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to create plan baseline.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });
@@ -55,6 +57,7 @@ router.delete("/:id", (req, res) => {
     }
     res.json({ success: true });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to delete plan baseline.";
     const status = message === "Project is archived." || message === "Plan baseline v2 is immutable." ? 409 : 500;
     res.status(status).json({ error: message });

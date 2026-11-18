@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const {
   listScenarios,
@@ -55,6 +56,7 @@ router.post("/", (req, res) => {
     );
     res.status(201).json({ scenario, projectRevision });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to create scenario.";
     const status = message === "Project is archived." || error?.code === "PROJECT_REVISION_CONFLICT"
       ? 409
@@ -81,6 +83,7 @@ router.put("/:id", (req, res) => {
     );
     res.json({ scenario, projectRevision });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to update scenario.";
     const status = message === "Project is archived." || error?.code === "PROJECT_REVISION_CONFLICT" ? 409 : 400;
     res.status(status).json({ error: message, code: error?.code ?? "SCENARIO_UPDATE_FAILED" });
@@ -95,6 +98,7 @@ router.put("/:id/schedule", (req, res) => {
     const scenario = updateScenarioSchedule(req.params.id, calculatedSchedule, projectId);
     res.json({ scenario });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to update scenario schedule.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });
@@ -112,6 +116,7 @@ router.delete("/:id", (req, res) => {
     }
     res.json({ success: true });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to delete scenario.";
     const status = message === "Project is archived." ? 409 : 500;
     res.status(status).json({ error: message });
@@ -126,6 +131,7 @@ router.post("/:id/clone", (req, res) => {
     const scenario = cloneScenario(req.params.id, name, projectId);
     res.status(201).json({ scenario });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to clone scenario.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });

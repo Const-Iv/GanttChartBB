@@ -1,6 +1,7 @@
 "use client";
 
 import { planningAnchor } from "@/lib/schedule/taskConstraintPolicy";
+import { diagnosticImportReadback, recordDiagnostic, recordDiagnosticAction, setDiagnosticProject } from "@/lib/diagnostics";
 import {
   Plus,
   Minus,
@@ -1677,6 +1678,10 @@ function ProjectApp() {
 
     return "default";
   }, [pathname, searchParams]);
+  useEffect(() => {
+    setDiagnosticProject(projectId);
+    return () => setDiagnosticProject(null);
+  }, [projectId]);
   const projectGrant = useMemo(() => getClientProjectGrant(accountAccess, projectId), [accountAccess, projectId]);
   const projectReadOnly = projectGrant?.mode !== "edit" || !projectGrant.sections.includes("gantt");
   const projectScoped = accountAccess.kind !== "full";
@@ -3476,6 +3481,7 @@ function ProjectApp() {
       retryChangesRef.current.push(pendingChanges);
       pendingChangesRef.current = null;
     }
+    recordDiagnosticAction({ event: "workspace.edit", outcome: "success", counts: { viewState: businessTouched ? 0 : 1 } }, projectId);
     if (!pendingChangesRef.current) {
       pendingChangesRef.current = {
         projectId,
@@ -3521,6 +3527,8 @@ function ProjectApp() {
       const hasUpsert = Array.isArray(patch.upsert) && patch.upsert.length > 0;
       const hasDelete = Array.isArray(patch.delete) && patch.delete.length > 0;
       if (!hasUpsert && !hasDelete) return;
+      recordDiagnosticAction({ event: "workspace.edit", outcome: "success",
+        counts: { [key]: (patch.upsert?.length ?? 0) + (patch.delete?.length ?? 0) } }, projectId);
       const pendingChanges = pendingChangesRef.current;
       if (pendingChanges && pendingChanges.projectId !== projectId) {
         retryChangesRef.current.push(pendingChanges);
@@ -4058,6 +4066,7 @@ function ProjectApp() {
       if (expectedProjectRevision !== undefined && projectRevisionRef.current !== expectedProjectRevision) {
         throw new ProjectWriteError("Проект изменился после предпросмотра.", 409, "PROJECT_REVISION_CONFLICT");
       }
+      const importActionId = recordDiagnosticAction({ event: "import.started", phase: "apply", outcome: "started" }, projectId);
       const acknowledgment = await saveProjectChanges({
         write: {
           changeId,
@@ -4070,18 +4079,24 @@ function ProjectApp() {
         },
         changes,
         importOperation,
-      }, projectId, { transportFallback: expectedProjectRevision === undefined });
+      }, projectId, { transportFallback: expectedProjectRevision === undefined }).catch(error => {
+        recordDiagnostic({ event: "import.error", phase: "apply", operationId: importActionId, level: "error",
+          outcome: error instanceof ProjectWriteError && error.status >= 400 && error.status < 500 ? "rejected" : "unknown" }, projectId);
+        throw error;
+      });
       projectRevisionRef.current = acknowledgment.projectRevision;
       viewRevisionRef.current = acknowledgment.viewRevision;
-      const reloaded = expectedProjectRevision !== undefined
-        ? acceptLoadedWorkspace(await loadProjectState(projectId))
-        : await reloadWorkspaceFromServer();
-      if (!reloaded?.state) {
-        throw new Error(
-          "Операция сохранена, но экран не удалось обновить. Обновите страницу перед следующими изменениями."
-        );
-      }
-      return reloaded;
+      return diagnosticImportReadback(async () => {
+        const reloaded = expectedProjectRevision !== undefined
+          ? acceptLoadedWorkspace(await loadProjectState(projectId))
+          : await reloadWorkspaceFromServer();
+        if (!reloaded?.state) {
+          throw new Error(
+            "Операция сохранена, но экран не удалось обновить. Обновите страницу перед следующими изменениями."
+          );
+        }
+        return reloaded;
+      }, importActionId, acknowledgment.projectRevision, projectId);
     },
     [acceptLoadedWorkspace, drainPendingProjectWrites, projectId, projectName, projectStartDate, reloadWorkspaceFromServer]
   );
@@ -6368,6 +6383,7 @@ function ProjectApp() {
         setScenarioOptimizerLoading(true);
         setScenarioOptimizerDraftSaved(false);
         setScenarioOptimizerProgress({ completed: 0, total: 2 });
+        const diagnosticOperationId = recordDiagnosticAction({ event: "planning.started", scope: "scenarios", phase: "calculate", outcome: "started" }, projectId);
         try {
           await waitForBrowserPaint();
           const target = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId) ?? null;
@@ -6471,7 +6487,9 @@ function ProjectApp() {
             });
           }
           setScenarioOptimizerReportCandidateId(null);
+          recordDiagnostic({ event: "planning.finished", scope: "scenarios", operationId: diagnosticOperationId, outcome: "success" }, projectId);
         } catch (error) {
+          recordDiagnostic({ event: "planning.error", scope: "scenarios", operationId: diagnosticOperationId, level: "error", outcome: "error", code: "CLIENT_ERROR" }, projectId);
           setScenarioOptimizerDialog(prev => prev ? {
             ...prev,
             error: error instanceof Error ? error.message : "Не удалось рассчитать оптимизацию.",
@@ -10152,6 +10170,7 @@ function ProjectApp() {
     const requestId = `project-calculation-${previous.inputRevision}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const started = startProjectCalculation(previous, requestId);
     if (started === previous || started.sourceRevision === null || !started.requestId) return;
+    const diagnosticOperationId = recordDiagnosticAction({ event: "planning.started", outcome: "started" }, projectId);
     if (previous.requestId && previous.requestId !== started.requestId) {
       resetProjectCalculationWorker();
     }
@@ -10177,7 +10196,10 @@ function ProjectApp() {
 
     try {
       await waitForBrowserPaint();
-      if (latestProjectCalculationRequestRef.current !== requestId) return;
+      if (latestProjectCalculationRequestRef.current !== requestId) {
+        recordDiagnostic({ event: "planning.finished", operationId: diagnosticOperationId, outcome: "cancelled" }, projectId);
+        return;
+      }
       const request = { requestId, sourceRevision, snapshot: calculationInput };
       const calculationStartedAt = performance.now();
       let response: ProjectCalculationWorkerResponse;
@@ -10235,6 +10257,9 @@ function ProjectApp() {
       performance.measure("ganttbb:calculation-apply", { start: applyStartedAt, end: performance.now() });
       await waitForBrowserPaint();
       performance.mark("ganttbb:calculation-result-ready");
+      recordDiagnostic({ event: "planning.finished", operationId: diagnosticOperationId,
+        outcome: latestProjectCalculationRequestRef.current === requestId ? "success" : "skipped",
+        durationMs: response.computeMs }, projectId);
       updateProjectCalculationState(current =>
         completeProjectCalculation({
           state: current,
@@ -10246,6 +10271,7 @@ function ProjectApp() {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
+      recordDiagnostic({ event: "planning.error", operationId: diagnosticOperationId, level: "error", outcome: "error", code: "CLIENT_ERROR" }, projectId);
       updateProjectCalculationState(current =>
         failProjectCalculation({ state: current, requestId, sourceRevision, error: message })
       );
@@ -10259,6 +10285,7 @@ function ProjectApp() {
     groups,
     isProjectArchived,
     projectName,
+    projectId,
     projectStartDate,
     normalizedPlanningPolicy,
     reportingPeriods,
@@ -10598,15 +10625,22 @@ function ProjectApp() {
       const scopeHistory = historyRef.current[activeHistoryScope];
       const sourceStack = direction === "undo" ? scopeHistory.past : scopeHistory.future;
       const targetStack = direction === "undo" ? scopeHistory.future : scopeHistory.past;
-      if (sourceStack.length === 0) return;
+      if (sourceStack.length === 0) {
+        recordDiagnostic({ event: "history.finished", direction, scope: activeHistoryScope, outcome: "noop", appliedCount: 0, skippedCount: 0 }, projectId);
+        return;
+      }
 
       let nextSnapshot = createSnapshot();
       let hasApplied = false;
+      let diagnosticApplied = 0;
+      let diagnosticSkipped = 0;
 
       while (sourceStack.length > 0) {
         const entry = sourceStack.pop();
         if (!entry) break;
         const result = applyHistoryEntryWithConflictSkip(nextSnapshot, entry, direction);
+        diagnosticApplied += result.appliedChanges.length;
+        diagnosticSkipped += result.skippedChanges.length;
         targetStack.push(entry);
         nextSnapshot = result.nextSnapshot;
         if (result.appliedChanges.length > 0) {
@@ -10615,12 +10649,15 @@ function ProjectApp() {
         }
       }
 
+      recordDiagnosticAction({ event: "history.finished", direction, scope: activeHistoryScope,
+        outcome: !hasApplied ? "skipped" : diagnosticSkipped ? "partial" : "success",
+        appliedCount: diagnosticApplied, skippedCount: diagnosticSkipped }, projectId);
       if (!hasApplied) return;
       isApplyingHistoryRef.current = true;
       historySnapshotRef.current = nextSnapshot;
       applySnapshot(nextSnapshot);
     },
-    [activeHistoryScope, applySnapshot, createSnapshot]
+    [activeHistoryScope, applySnapshot, createSnapshot, projectId]
   );
 
   const undoHistory = useCallback(() => {

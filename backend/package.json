@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node src/index.js",
     "start": "node src/index.js",
+    "diagnostics": "node src/diagnostics/cli.js",
     "db:status": "node src/db-cli.js status",
     "db:migrate": "node src/db-cli.js migrate",
     "db:integrity-check": "node src/db-cli.js integrity-check",

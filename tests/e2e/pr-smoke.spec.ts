@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import "./diagnostics.flow";
 import "./planning-data.flow";
 import "./constraint-policy.flow";
 import "./period-recovery.flow";

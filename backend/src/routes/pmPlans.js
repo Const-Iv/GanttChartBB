@@ -1,4 +1,5 @@
 "use strict";
+const { captureError } = require("../diagnostics/http");
 
 const express = require("express");
 const {
@@ -167,6 +168,7 @@ router.get("/", (req, res) => {
     const scopeKey = String(req.query.scopeKey || (scopeKind === "project" ? "project" : ""));
     res.json({ items: listPmPlanVersions(req.query.projectId, scopeKind, scopeKey) });
   } catch (error) {
+    captureError(error);
     res.status(400).json({ error: error?.message || "Failed to list PM plans." });
   }
 });
@@ -307,6 +309,7 @@ router.get("/kpi", (req, res) => {
       },
     });
   } catch (error) {
+    captureError(error);
     res.status(400).json({ error: error?.message || "Failed to calculate PM KPI." });
   }
 });
@@ -325,7 +328,7 @@ const getManualPmPlanErrorStatus = (error) => {
 
 const sendManualPmPlanError = (res, error, fallbackMessage) => {
   const status = getManualPmPlanErrorStatus(error);
-  if (status >= 500) console.error("Manual PM plan request failed.", error);
+  if (status >= 500) captureError(error);
   res.status(status).json({
     error: status >= 500 ? fallbackMessage : error?.message || fallbackMessage,
     code: status >= 500 ? "MANUAL_PM_PLAN_INTERNAL_ERROR" : error?.code,
@@ -337,6 +340,7 @@ router.post("/manual-preview", (req, res) => {
     const item = previewManualPmPlan(req.body, req.query.projectId);
     res.json({ item });
   } catch (error) {
+    captureError(error);
     sendManualPmPlanError(res, error, "Failed to check manual PM plan.");
   }
 });
@@ -346,6 +350,7 @@ router.post("/manual-approve", (req, res) => {
     const result = commitManualPmPlan(req.body, req.query.projectId);
     res.status(result.replayed ? 200 : 201).json(result);
   } catch (error) {
+    captureError(error);
     sendManualPmPlanError(res, error, "Failed to approve manual PM plan.");
   }
 });
@@ -378,6 +383,7 @@ router.post("/draft", (req, res) => {
     }, projectId);
     res.status(201).json({ item });
   } catch (error) {
+    captureError(error);
     res.status(400).json({ error: error?.message || "Failed to create PM plan draft." });
   }
 });
@@ -391,6 +397,7 @@ router.post("/:id/approve", (req, res) => {
     }
     res.json({ item });
   } catch (error) {
+    captureError(error);
     res.status(409).json({ error: error?.message || "Failed to approve PM plan." });
   }
 });
@@ -404,6 +411,7 @@ router.post("/:id/correct", (req, res) => {
     }
     res.json({ item });
   } catch (error) {
+    captureError(error);
     res.status(409).json({ error: error?.message || "Failed to select correct PM plan." });
   }
 });
@@ -445,6 +453,7 @@ router.get("/:id/breakdown", (req, res) => {
       },
     });
   } catch (error) {
+    captureError(error);
     res.status(400).json({ error: error?.message || "Failed to build PM plan cost breakdown." });
   }
 });
@@ -468,6 +477,7 @@ router.delete("/:id", (req, res) => {
     }
     res.json(result);
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to delete PM plan.";
     const status = message.includes("replacement") ? 409 : 400;
     res.status(status).json({ error: message });

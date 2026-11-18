@@ -16,6 +16,7 @@ import { shouldShowAuthLogout } from "@/lib/authLogoutVisibility";
 import { ProjectAccessContext, ProjectAccessRouteGate } from "./ProjectAccess";
 import { accessSessionKey, NO_PROJECT_ACCESS, PROJECT_ACCESS_EVENT, type AccountAccess } from "@/lib/projectAccess";
 import { StorageWarning } from "./StorageWarning";
+import { setDiagnosticIdentity, startDiagnosticListeners } from "@/lib/diagnostics";
 
 type AuthState =
   | { status: "loading" }
@@ -69,6 +70,12 @@ export default function AuthGate({ children }: Readonly<{ children: React.ReactN
   const [error, setError] = useState<string | null>(null);
   const authCheckEpoch = useRef(0);
   const authChannel = useRef<BroadcastChannel | null>(null);
+
+  useEffect(() => {
+    setDiagnosticIdentity(authState.status === "authenticated" && authState.username
+      ? accessSessionKey(authState.username, authState.access) : null);
+  }, [authState]);
+  useEffect(() => startDiagnosticListeners(), []);
 
   const showAnonymous = useCallback(() => {
     authCheckEpoch.current += 1;

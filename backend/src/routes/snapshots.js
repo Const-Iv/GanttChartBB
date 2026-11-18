@@ -1,3 +1,4 @@
+const { captureError } = require("../diagnostics/http");
 const express = require("express");
 const {
   getSavedStateCatalog,
@@ -99,6 +100,7 @@ router.post("/", (req, res) => {
     });
     res.status(result.capture.replayed ? 200 : 201).json(result);
   } catch (error) {
+    captureError(error);
     sendSavedStateError(res, error, "Failed to save state.");
   }
 });
@@ -127,6 +129,7 @@ router.patch("/:id/pin", (req, res) => {
     });
     res.json(result);
   } catch (error) {
+    captureError(error);
     if (
       error?.code === "SAVED_STATE_PIN_LIMIT" ||
       error?.code === "SAVED_STATE_UNPIN_REQUIRES_DELETE"
@@ -149,6 +152,7 @@ router.delete("/:id", (req, res) => {
     const result = deleteSavedState(req.params.id, req.query.projectId);
     res.json(result);
   } catch (error) {
+    captureError(error);
     sendSavedStateError(res, error, "Failed to delete saved state.");
   }
 });
@@ -162,6 +166,7 @@ router.get("/:id/workspace", (req, res) => {
     }
     sendRawSavedWorkspace(res, savedState);
   } catch (error) {
+    captureError(error);
     sendSavedStateError(res, error, "Failed to load saved state.");
   }
 });
@@ -182,6 +187,7 @@ router.head("/:id/download", (req, res) => {
     );
     res.status(204).end();
   } catch (error) {
+    captureError(error);
     const code = error?.code || "SAVED_STATE_WRITE_FAILED";
     res.setHeader("X-Saved-State-Error-Code", code);
     res.status(code === "SAVED_STATE_NOT_FOUND" ? 404 : 500).end();
@@ -197,6 +203,7 @@ router.get("/:id/download", (req, res) => {
     }
     sendRawSavedWorkspace(res, savedState, { download: true });
   } catch (error) {
+    captureError(error);
     sendSavedStateError(res, error, "Failed to download saved state.");
   }
 });

@@ -1,3 +1,4 @@
+const { captureError, markTransactionCommitted } = require("../diagnostics/http");
 const express = require("express");
 const { createProject, listProjects, setProjectArchived, deleteProject } = require("../db");
 
@@ -22,6 +23,7 @@ router.post("/", (req, res) => {
     const item = createProject(id.trim(), { name, startDate });
     res.status(201).json({ item });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to create project.";
     res.status(400).json({ error: message });
   }
@@ -38,6 +40,7 @@ router.patch("/:id", (req, res) => {
     const item = setProjectArchived(req.params.id, archived);
     res.json({ item });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to update project.";
     res.status(400).json({ error: message });
   }
@@ -47,8 +50,10 @@ router.patch("/:id", (req, res) => {
 router.delete("/:id", (req, res) => {
   try {
     deleteProject(req.params.id);
+    markTransactionCommitted();
     res.json({ success: true });
   } catch (error) {
+    captureError(error);
     const message = error?.message || "Failed to delete project.";
     res.status(400).json({ error: message });
   }
