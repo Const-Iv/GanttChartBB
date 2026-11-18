@@ -21,6 +21,18 @@ describe("local Time Tracker client", () => {
     expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("expectedCompanyId");
   });
 
+  it.each(["timedoctor", "unknown"])("validates report origin %s while preserving exact seconds and provider", async platformOrigin => {
+    const startSec = Date.parse(`${input.from}T12:00:00Z`) / 1000;
+    const slice = { id: "segment", sourceId: "source", startSec, endSec: startSec + 61, originalStartSec: startSec, originalEndSec: startSec + 61, seconds: 61, timeSource: "tracked", platformOrigin };
+    const payload = { ...report, countedSeconds: 61, rows: [{ projectId: "p", projectName: "Project", memberId: "member", memberName: "Иван", memberEmail: "ivan@example.org", taskId: "task", taskName: "Task", date: input.from, seconds: 61, sources: [slice] }] };
+    vi.stubGlobal("fetch", vi.fn(async () => response(payload)));
+    if (platformOrigin === "unknown") {
+      await expect(loadTimeTrackerReport(input)).rejects.toMatchObject({ code: "invalid_response" });
+    } else {
+      expect(await loadTimeTrackerReport(input)).toEqual(payload);
+    }
+  });
+
   it.each(["https://127.0.0.1:47832", "http://evil.example", "http://127.0.0.1:47832/path", "http://user:pass@localhost:47832", "http://localhost:47832?token=x", "http://localhost:47832#x"])("rejects unsafe companion URL: %s", url => {
     expect(() => resolveTimeTrackerCompanionUrl(url)).toThrow(TimeTrackerConnectionError);
   });

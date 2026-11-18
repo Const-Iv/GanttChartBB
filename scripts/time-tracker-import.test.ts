@@ -35,6 +35,22 @@ describe("Time Tracker provenance and reconciliation", () => {
     expect(result.receiptSummary).toMatchObject({ sourceRowCount: 1, sourceSeconds: 1, appliedSeconds: 1, deltaSeconds: 1, parity: "verified", timeTrackerScope: { companyId: "company", projectId: "external-project", from: DAY, to: DAY, timezone: "UTC" } });
   });
 
+  it("collects, plans and revalidates timedoctor slices without changing their provider or seconds", () => {
+    const incoming = report([row("external-task-1", "external-member-1", DAY, [{ ...source("timedoctor-segment", 61), platformOrigin: "timedoctor" }])]);
+    expect(collectTimeTrackerGroups({ report: incoming, assignments: [], administrativeWorkloadFacts: [] })[0].currentSeconds).toBe(61);
+    const result = apply(incoming);
+    expect(result).toMatchObject({ changed: true, deltaSeconds: 61 });
+    expect(result.assignments[0].actualProvenance[DAY][0]).toMatchObject({ source: "time-tracker", seconds: 61, sourceSlices: [{ platformOrigin: "timedoctor", seconds: 61 }] });
+    expect(result.receiptSummary).toMatchObject({ sourceSeconds: 61, appliedSeconds: 61, parity: "verified" });
+    expect(apply(incoming, result.assignments).changed).toBe(false);
+  });
+
+  it("rejects unknown segment origins in both collection and planning", () => {
+    const incoming = report([row("external-task-1", "external-member-1", DAY, [{ ...source(), platformOrigin: "unknown" }])]);
+    expect(() => collectTimeTrackerGroups({ report: incoming, assignments: [], administrativeWorkloadFacts: [] })).toThrow(TimeTrackerImportError);
+    expect(() => apply(incoming)).toThrow(TimeTrackerImportError);
+  });
+
   it("replays and reorders as a true no-op, preserving objects and old provenance", () => {
     const incoming = report([row("external-task-1", "external-member-1", DAY, [source("a", 12), source("b", 1, sec(`${DAY}T13:00:00Z`))])]);
     const first = apply(incoming);
