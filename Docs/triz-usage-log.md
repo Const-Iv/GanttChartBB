@@ -2,6 +2,34 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-11-18 12:34:16 — TRIZ_APPLIED
+- Task ID: 20261118-114357-018a
+- Branch: codex/20261118-114357-018a-timetracker
+- Title: Исправить подключение Time Tracker при многостраничном каталоге
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Нормализовано время снимка до точности cursor; общий список документированных платформ сохраняет секунды и происхождение при строгой проверке на обеих границах.
+- Details: {"applied_at":"2026-11-18 12:34:16"}
+
+## 2026-11-18 — Time Tracker: совместимость API без потери происхождения
+
+- Trigger: historical_recurrence и cross_module_conflict api/core; ранее существовал план полного отдельного импорта Time Tracker и совместимость с finance role API.
+- STAR: существующий пользователь не может открыть каталог после роста данных; требуется восстановить чтение каталога и отчёта, сохранив все секунды и исходное происхождение. Живой API доказывает несовпадение точности снимка и документированную платформу timedoctor.
+- ИКР: документированные ответы проходят существующий путь, а смешанные снимки, дубли, неизвестные источники и расхождение секунд отклоняются без новых UI/библиотек.
+- Противоречие: строгие, но устаревшие текстовые проверки защищают данные и одновременно отвергают корректный API.
+- Рассмотрены нормализация к точности API cursor и разделение report provider/segment origin (выбрано); общий список допустимых платформ в существующем API-модуле (выбрано); Date.parse только до миллисекунд, удаление сравнения снимков, отбрасывание или переименование интервалов (отклонено: теряется точность, полнота или происхождение).
+- Синтез: shared loadPages сравнивает UTC-время до микросекунд; frozen allowlist переиспользуется API/import, timedoctor сохраняется отдельно от provider=time-tracker. Проверки на 1 микросекунду, обе pagination ветки, exact totals, повторный импорт и unknown origin проходят.
+- TRIZ-вклад: применено; разделение по структуре, нормализация представления, использование существующих общих границ. Fallback/долг: нет; публикация и активация подтверждаются отдельно, защита работающего таймера сохраняется.
+
+## 2026-11-18 11:53:10 — TRIZ_TRIGGER
+- Task ID: 20261118-114357-018a
+- Branch: codex/20261118-114357-018a-timetracker
+- Title: Исправить подключение Time Tracker при многостраничном каталоге
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","подключение","tracker","многостраничном","каталоге","timetrackerapi","timetrackerimport","timetrackerapitest","timetrackerimporttest","timetrackerconnectiontest","types"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"подключение"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"types"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"подключение"}]}}
+
 ## 2026-11-18 10:13:16 — TRIZ_APPLIED
 - Task ID: 20261118-085511-bf61
 - Branch: codex/20261118-085511-bf61-skorost-sayta

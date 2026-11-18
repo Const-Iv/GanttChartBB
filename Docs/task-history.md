@@ -43413,4 +43413,110 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-18 10:16:51
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d226783682a4472420e2beaf9754b3821bd4aa53
+- autocommit_applied: true
+- autocommit_sha: d226783682a4472420e2beaf9754b3821bd4aa53
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261118-085511-bf61 -->
+
+## Task 20261118-114357-018a — Исправить подключение Time Tracker при многостраничном каталоге
+<!-- TASK:20261118-114357-018a -->
+- Task ID: `20261118-114357-018a`
+- Title: Исправить подключение Time Tracker при многостраничном каталоге
+- Branch: `codex/20261118-114357-018a-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-11-18 11:43:57
+- Base Ref: `main`
+- Start SHA: `d226783682a4472420e2beaf9754b3821bd4aa53`
+
+### CYCLE_START — 2026-11-18 11:43:57
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261116-145152-02e5
+- cycle_number: 3
+- receipt_digest: 5ae831927cf642ad3e1fe91b76f58812a1e11d076744a02f29d0392c2c0882fa
+- base_sha: d226783682a4472420e2beaf9754b3821bd4aa53
+
+### QA_ATTEMPT #1 — 2026-11-18 11:53:10
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-11-18 11:53:10
+- status: required
+- reasons: historical_recurrence
+- changed_files: backend/src/timeTrackerApi.js, backend/src/timeTrackerImport.js, scripts/time-tracker-api.test.ts, scripts/time-tracker-import.test.ts, src/lib/timeTrackerConnection.test.ts, src/lib/types.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["исправить","подключение","tracker","многостраничном","каталоге","timetrackerapi","timetrackerimport","timetrackerapitest","timetrackerimporttest","timetrackerconnectiontest","types"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"подключение"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"types"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"подключение"}]}}
+
+### QA_ATTEMPT #2 — 2026-11-18 11:56:05
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaInputDrift
+- failed_stages: qaInputDrift
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #3 — 2026-11-18 12:16:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-11-18 12:33:04
+- status: PASS
+- head_sha: d226783682a4472420e2beaf9754b3821bd4aa53
+- qa_last_pass_at: 2026-11-18 12:33:04
+
+### PREVIEW_READY — 2026-11-18 12:33:05
+- source: qa_cycle
+- status: RUNNING
+- pid: 11783
+- frontend_url: http://127.0.0.1:3424/gant
+- backend_url: http://127.0.0.1:4424/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261118-114357-018a-timetracker-dev-all.log
+- prepared_sha: d226783682a4472420e2beaf9754b3821bd4aa53
+
+### TRIZ_APPLIED — 2026-11-18 12:34:16
+- status: applied
+- reasons: historical_recurrence
+- summary: Нормализовано время снимка до точности cursor; общий список документированных платформ сохраняет секунды и происхождение при строгой проверке на обеих границах.
+
+### QA_ATTEMPT #4 — 2026-11-18 12:36:14
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-11-18 12:36:17
+- qa_status: PASS
+- commit_sha: 1dee3c87aa9fe3c81a7959a908030cc61ecef2f5
+- commit_message: Ver. 7.25 fix: restore Time Tracker catalog and report compatibility | билд прошел
+- changed_files: backend/src/timeTrackerApi.js, backend/src/timeTrackerImport.js, scripts/time-tracker-api.test.ts, scripts/time-tracker-import.test.ts, src/lib/timeTrackerConnection.test.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-11-18 12:36:20
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261118-114357-018a-timetracker
+- merge_commit_sha: 06b4830ec029e93fe583caf15c80965e1fd4f599
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261118-114357-018a -->
