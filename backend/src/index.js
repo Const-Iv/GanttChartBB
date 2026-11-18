@@ -13,10 +13,12 @@ const projectsRouter = require("./routes/projects");
 const crossWorkloadRouter = require("./routes/crossWorkload");
 const workspaceImportRouter = require("./routes/workspaceImport");
 const { createTimeDoctorRouter } = require("./routes/timeDoctor");
+const { createTimeTrackerRouter } = require("./routes/timeTracker");
 const { initDb } = require("./db");
 const { createAuthService } = require("./auth");
 const { createProjectAccessGuard, denyProjectAccess } = require("./projectAccess");
 const { createTimeDoctorConnectionService } = require("./timeDoctorConnectionService");
+const { createTimeTrackerConnectionService } = require("./timeTrackerConnectionService");
 const { createStorageWarningService } = require("./storageWarningService");
 const { normalizeStorageWarningPrincipal, isStorageWarningClaimToken } = require("./db");
 
@@ -306,6 +308,7 @@ const createApp = ({
   authService = createAuthService(),
   frontendOrigin = process.env.FRONTEND_ORIGIN,
   timeDoctorConnectionService = createTimeDoctorConnectionService(),
+  timeTrackerConnectionService = createTimeTrackerConnectionService(),
   storageWarningService = createStorageWarningService(),
 } = {}) => {
   const app = express();
@@ -386,6 +389,10 @@ const createApp = ({
     app.use(`${prefix}/pm-plans`, pmPlansRouter);
     app.use(`${prefix}/projects`, projectsRouter);
     app.use(`${prefix}/cross-workload`, crossWorkloadRouter);
+    app.use(`${prefix}/time-tracker`, createTimeTrackerRouter({
+      service: timeTrackerConnectionService,
+      authEnabled: authService.enabled,
+    }));
     app.use(`${prefix}/time-doctor`, createTimeDoctorRouter({
       service: timeDoctorConnectionService,
       authEnabled: authService.enabled,
