@@ -117,6 +117,93 @@ const readBrowserPerformance = async (page: Page) => page.evaluate(() => {
 
 const countTaskRows = async (page: Page) => page.locator("[data-task-row-id]").count();
 
+test("task completion recovers an exhausted autosave before capturing the current state", async ({
+  page, request,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  test.skip(process.env.QA_E2E_MODE === "prod", "Fault injection belongs only to isolated local QA.");
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() !== "error") return;
+    if (message.text().includes("500 (Internal Server Error)") &&
+      /\/api\/state\?/.test(message.location().url)) return;
+    errors.push(message.text());
+  });
+  await withQaWorkspaceViaApi(page, request, async workspace => {
+    if (!workspace.projectId) throw new Error("Managed QA project id is missing.");
+    const query = `projectId=${encodeURIComponent(workspace.projectId)}`;
+    const stateUrl = `${resolveBackendOrigin()}/api/state?${query}`;
+    await expectApiOk(await request.put(stateUrl, {
+      data: { state: buildHistoryHeavyProjectSnapshot(), viewState: null,
+        write: { changeId: `qa-completion-${Date.now()}` } },
+    }), "completion fixture seed");
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    const calculation = page.getByTestId("project-header-recalculate");
+    await expect(calculation).toHaveAttribute("data-calculation-status", "fresh", { timeout: 60_000 });
+    let transportRecovered = false;
+    const writes: Array<{ changeId: string; baseProjectRevision: number; taskCount: number }> = [];
+    await page.route("**/api/state?*", async route => {
+      const req = route.request();
+      if (req.method() !== "PATCH" || new URL(req.url()).searchParams.get("projectId") !== workspace.projectId) {
+        await route.continue();
+        return;
+      }
+      const payload = req.postDataJSON();
+      writes.push({ changeId: payload.write.changeId, baseProjectRevision: payload.write.baseProjectRevision,
+        taskCount: payload.changes.tasks?.upsert?.length ?? 0 });
+      if (transportRecovered) await route.continue();
+      else await route.fulfill({ status: 500, contentType: "text/html", body: "Internal Server Error" });
+    });
+    const completeButton = page.getByTitle("Отметить выполненной", { exact: true }).first();
+    const taskId = await completeButton.locator("xpath=ancestor::*[@data-task-row-id][1]")
+      .getAttribute("data-task-row-id");
+    if (!taskId) throw new Error("Completion target has no stable task id.");
+    const taskRow = page.locator(`[data-task-row-id="${taskId}"]`);
+    const startedAt = await completeButton.evaluate(button => {
+      const start = performance.now();
+      (button as HTMLElement).click();
+      return start;
+    });
+    await expect(taskRow.getByTitle("Переоткрыть задачу", { exact: true })).toBeVisible();
+    const completionMs = await page.evaluate(start => performance.now() - start, startedAt);
+    expect(completionMs).toBeLessThanOrEqual(readBudget("QA_TASK_COMPLETION_BUDGET_MS", 2000));
+    await expect.poll(() => writes.length).toBe(3);
+    await expect(page.getByTestId("workspace-save-status-segment")).toHaveAttribute("data-save-status", "error");
+    transportRecovered = true;
+    await page.getByTestId("project-header-control-group").getByRole("button", { name: "Сохранить", exact: true }).click();
+    const dialog = page.getByTestId("save-state-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByPlaceholder("Например: Итоги спринта").fill("QA completed after outage");
+    const captureResponse = page.waitForResponse(response => response.request().method() === "POST" &&
+      new URL(response.url()).pathname.endsWith("/api/saves"));
+    await dialog.getByTestId("save-state-submit").click();
+    await expect(dialog.getByRole("status")).toHaveText("Состояние проекта сохранено.");
+    const capture = await captureResponse;
+    expect(capture.ok()).toBe(true);
+    const captured = await capture.json();
+    expect(writes).toHaveLength(4);
+    expect(writes.every(write => write.changeId === writes[0].changeId &&
+      write.baseProjectRevision === writes[0].baseProjectRevision && write.taskCount === 1)).toBe(true);
+    for (const url of [stateUrl, `${resolveBackendOrigin()}/api/saves/${encodeURIComponent(captured.item.id)}/workspace?${query}`]) {
+      const response = await request.get(url);
+      await expectApiOk(response, "completion read-back");
+      const payload = await response.json();
+      const savedTask = payload.state.tasksData.find((task: { id: string }) => task.id === taskId);
+      expect(savedTask).toMatchObject({ status: "done", progress: 100 });
+      expect(Number.isFinite(Date.parse(savedTask.actualFinish))).toBe(true);
+    }
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(calculation).toHaveAttribute("data-calculation-status", "fresh", { timeout: 60_000 });
+    await expect(taskRow.getByTitle("Переоткрыть задачу", { exact: true })).toBeVisible();
+    expect(writes).toHaveLength(4);
+    await testInfo.attach("completion-recovery", { contentType: "application/json",
+      body: JSON.stringify({ completionMs, attempts: writes.length, taskCount: 5261, recovered: true }) });
+  });
+  expect(errors).toEqual([]);
+});
+
 test("large project opens responsively with revision-safe sections and viewport Gantt", async ({
   page,
   request,

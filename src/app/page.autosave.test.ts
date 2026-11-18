@@ -12,6 +12,12 @@ if (start < 0 || end < 0) throw new Error("Workspace autosave callback not found
 const callback = ts.transpileModule(`${source.slice(start, end)}\nreturn flushChanges;`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
+const drainStart = source.indexOf("const drainPendingProjectWrites = useCallback");
+const drainEnd = source.indexOf("const markProjectRevisionConflict =", drainStart);
+if (drainStart < 0 || drainEnd < 0) throw new Error("Workspace write drain not found.");
+const drainCallback = ts.transpileModule(`${source.slice(drainStart, drainEnd)}\nreturn drainPendingProjectWrites;`, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText;
 
 class ProjectWriteError extends Error {
   constructor(message: string, public status: number, public code: string) {
@@ -53,14 +59,85 @@ const setup = ({ projectReadOnly = false } = {}) => {
     saveProjectChanges: save,
     ProjectWriteError,
     setTimeout,
+    clearTimeout,
   };
   const flush = new Function(...Object.keys(scope), callback)(...Object.values(scope)) as () => Promise<void>;
-  return { ...scope, save, flush };
+  const drain = new Function(...Object.keys(scope), "flushChanges", drainCallback)(...Object.values(scope), flush) as () => Promise<void>;
+  return { ...scope, save, flush, drain };
 };
 
 afterEach(() => vi.useRealTimers());
 
 describe("workspace autosave queue", () => {
+  it("does not start a queued retry when the drain deadline has already elapsed", async () => {
+    const q = setup();
+    q.isSavingRef.current = true;
+    q.retryChangesRef.current.push({ ...write("queued-after-busy"), attempts: 3 });
+    const rejected = expect(q.drain()).rejects.toMatchObject({ code: "PENDING_PROJECT_WRITE_TIMEOUT" });
+    vi.setSystemTime(Date.now() + 16_000);
+    q.isSavingRef.current = false;
+    await vi.advanceTimersByTimeAsync(25);
+    await rejected;
+    expect(q.save).not.toHaveBeenCalled();
+    expect(q.retryChangesRef.current).toHaveLength(1);
+  });
+
+  it("times out a hung explicit retry without replaying or abandoning the in-flight write", async () => {
+    const q = setup();
+    let acknowledge!: (value: ReturnType<typeof ack>) => void;
+    q.save.mockImplementationOnce(() => new Promise(resolve => { acknowledge = resolve; }));
+    q.retryChangesRef.current.push({ ...write("hung-write"), attempts: 3 });
+    const drained = q.drain();
+    const rejected = expect(drained).rejects.toMatchObject({ code: "PENDING_PROJECT_WRITE_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await rejected;
+    expect(q.save).toHaveBeenCalledTimes(1);
+    expect(q.isSavingRef.current).toBe(true);
+    acknowledge(ack(2));
+    await vi.runAllTimersAsync();
+    expect(q.isSavingRef.current).toBe(false);
+    expect(q.retryChangesRef.current).toEqual([]);
+    expect(q.setWorkspaceSaveStatus).toHaveBeenLastCalledWith("saved");
+  });
+
+  it("retries an exhausted write once when an explicit save drains a recovered transport", async () => {
+    const q = setup();
+    const failed = { ...write("same-write"), attempts: 3 };
+    failed.payload.write.baseProjectRevision = 7;
+    q.projectRevisionRef.current = 99;
+    q.retryChangesRef.current.push(failed);
+    const drained = q.drain();
+    const resolved = expect(drained).resolves.toBeUndefined();
+    await vi.runAllTimersAsync();
+    await resolved;
+    expect(q.save).toHaveBeenCalledTimes(1);
+    expect(q.save.mock.calls[0][0].write).toEqual({ changeId: "same-write", baseProjectRevision: 7, baseViewRevision: 0, businessTouched: true });
+    expect(q.retryChangesRef.current).toEqual([]);
+    expect(q.setWorkspaceSaveStatus).toHaveBeenLastCalledWith("saved");
+  });
+
+  it("keeps a failing exhausted write queued without an automatic retry loop", async () => {
+    const q = setup();
+    q.save.mockRejectedValue(new Error("offline"));
+    q.retryChangesRef.current.push({ ...write("still-offline"), attempts: 3 });
+    const drained = q.drain();
+    const rejected = expect(drained).rejects.toMatchObject({ code: "PENDING_PROJECT_WRITE_FAILED" });
+    await vi.runAllTimersAsync();
+    await rejected;
+    expect(q.save).toHaveBeenCalledTimes(1);
+    expect(q.retryChangesRef.current[0]).toMatchObject({ attempts: 4, payload: { write: { changeId: "still-offline" } } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("never retries a latched revision conflict during an explicit save", async () => {
+    const q = setup();
+    const conflict = new ProjectWriteError("changed elsewhere", 409, "PROJECT_REVISION_CONFLICT");
+    q.projectRevisionConflictRef.current = conflict;
+    q.retryChangesRef.current.push({ ...write("conflicting-write"), attempts: 3 });
+    await expect(q.drain()).rejects.toBe(conflict);
+    expect(q.save).not.toHaveBeenCalled();
+    expect(q.retryChangesRef.current).toHaveLength(1);
+  });
   it("never writes in viewer mode and drops both pending and retry queues", async () => {
     const q = setup({ projectReadOnly: true });
     q.pendingChangesRef.current = write("viewer-pending");
