@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-02 14:25:33 — TRIZ_TRIGGER
+- Task ID: 20261130-111840-8129
+- Branch: codex/20261130-111840-8129-hand-plan
+- Title: hand plan
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["evalspecs","productfeatureplanning","agents","consolidatedreviewreport","designdraft","202612020952ruchnoyperenoszadach","202612021219realizatsiyaruchnogoperenosainorm","public","designreview","manualschedule","reviews","manualschedulereviewtest","manualschedulereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-11-18 18:45:05 — TRIZ_APPLIED
 - Task ID: 20261118-144147-14d9
 - Branch: codex/20261118-144147-14d9-timetracker

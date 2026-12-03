@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-11-13 21:03:39
+- Created At: 2026-11-19 16:26:01
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1788,6 +1788,13 @@
 ### DB_PROD_MIGRATE — 2026-11-13 21:03:39
 - label: local-ea68426
 - backup_path: /data/backups/local-ea68426-2026-11-13T18-01-07-378Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-11-19 16:26:01
+- label: local-2f63289ddfa6
+- backup_path: /data/backups/local-2f63289ddfa6-2026-11-19T13-23-14-930Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -43607,4 +43614,161 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-11-18 18:49:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+- autocommit_applied: true
+- autocommit_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261118-144147-14d9 -->
+
+## Task 20261118-185155-17e2 — Time Tracker: проверка совместимости с общей диагностикой
+<!-- TASK:20261118-185155-17e2 -->
+- Task ID: `20261118-185155-17e2`
+- Title: Time Tracker: проверка совместимости с общей диагностикой
+- Branch: `codex/20261118-185155-17e2-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-11-18 18:51:55
+- Base Ref: `main`
+- Start SHA: `2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd`
+
+### CYCLE_START — 2026-11-18 18:51:55
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261118-144147-14d9
+- cycle_number: 5
+- receipt_digest: a38a125475d801d9ec38a42ccb64b047465c6eafd5d7c1d8e4b26ebb50a49e5d
+- base_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+
+<!-- /TASK:20261118-185155-17e2 -->
+
+## Task 20261130-111840-8129 — hand plan
+<!-- TASK:20261130-111840-8129 -->
+- Task ID: `20261130-111840-8129`
+- Title: hand plan
+- Branch: `codex/20261130-111840-8129-hand-plan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261130-111840-8129/gantt-bb-hand-plan`
+- Created At: 2026-11-30 11:18:40
+- Base Ref: `origin/main`
+- Start SHA: `2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd`
+
+### START — 2026-11-30 11:18:40
+- task_id: 20261130-111840-8129
+- title: hand plan
+- branch: codex/20261130-111840-8129-hand-plan
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261130-111840-8129/gantt-bb-hand-plan
+- base_ref: origin/main
+- start_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) hand plan
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-11-30 11:18:57
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+### QA_ATTEMPT #1 — 2026-12-02 14:25:33
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-12-02 14:25:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/eval-specs/product-feature-planning.md, AGENTS.md, consolidated_review_report.md, design_draft.md, plans/2026-12-02-0952-ruchnoy-perenos-zadach.md, plans/2026-12-02-1219-realizatsiya-ruchnogo-perenosa-i-norm.md, public/design-review/manual-schedule/, reviews/, src/app/design-review/manual-schedule/, src/lib/design-review/manualScheduleReview.test.ts, src/lib/design-review/manualScheduleReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["evalspecs","productfeatureplanning","agents","consolidatedreviewreport","designdraft","202612020952ruchnoyperenoszadach","202612021219realizatsiyaruchnogoperenosainorm","public","designreview","manualschedule","reviews","manualschedulereviewtest","manualschedulereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #2 — 2026-12-02 14:36:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-02 14:53:50
+- status: PASS
+- head_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+- qa_last_pass_at: 2026-12-02 14:53:50
+
+### PREVIEW_READY — 2026-12-02 14:53:50
+- source: qa_cycle
+- status: RUNNING
+- pid: 98247
+- frontend_url: http://127.0.0.1:3350/gant
+- backend_url: http://127.0.0.1:4350/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261130-111840-8129-hand-plan-dev-all.log
+- prepared_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+
+### QA_ATTEMPT #3 — 2026-12-03 10:28:09
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: lintInitial
+- failed_stages: lintInitial, lintFix, lintRecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-12-03 10:30:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-03 10:50:44
+- status: PASS
+- head_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+- qa_last_pass_at: 2026-12-03 10:50:44
+
+### PREVIEW_READY — 2026-12-03 10:50:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 68437
+- frontend_url: http://127.0.0.1:3350/gant
+- backend_url: http://127.0.0.1:4350/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261130-111840-8129-hand-plan-dev-all.log
+- prepared_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
+
+### QA_ATTEMPT #5 — 2026-12-03 12:12:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-03 12:12:06
+- qa_status: PASS
+- commit_sha: 527b21074c5c0f6800cfbff586c4c62e08bd71d8
+- commit_message: Ver. 7.29 feat: Ручной перенос задач и цепочек, пробные и постоянные нормы часов | билд прошел
+- changed_files: .memory-bank/eval-specs/product-feature-planning.md, AGENTS.md, backend/src/db.js, backend/src/lib/periodPlanningStateIdentity.js, backend/src/lib/plannedAssignmentAllocation.js, backend/src/lib/taskConstraintPolicy.js, backend/src/lib/taskWorkPersistence.js, backend/src/projectAccess.js, backend/src/routes/state.js, backend/tests/contracts/scenario-planning-constraint.test.mjs, backend/tests/contracts/task-work-persistence.test.mjs, consolidated_review_report.md, design_draft.md, plans/2026-12-02-0952-ruchnoy-perenos-zadach.md, plans/2026-12-02-1219-realizatsiya-ruchnogo-perenosa-i-norm.md, public/design-review/manual-schedule/card.png, public/design-review/manual-schedule/catalog.png, public/design-review/manual-schedule/gantt.png, public/design-review/manual-schedule/scenario-epic.png, public/design-review/manual-schedule/scenario-row.png, reviews/2026-12-02-ruchnoy-perenos-zadach/2026-12-03_DRIFT_REPORT.md, reviews/2026-12-02-ruchnoy-perenos-zadach/concepts_brief.md, reviews/2026-12-02-ruchnoy-perenos-zadach/consolidated_review_report.md, src/app/_components/ManualMoveDialog.tsx, src/app/design-review/manual-schedule/examples.tsx, src/app/design-review/manual-schedule/page.tsx, src/app/design-review/manual-schedule/review.module.css, src/app/page.tsx, src/lib/api.snapshotSerialization.test.ts, src/lib/api.ts, src/lib/calculation/projectCalculation.ts, src/lib/design-review/manualScheduleReview.test.ts, src/lib/design-review/manualScheduleReview.ts, src/lib/gantt/manualMove.test.ts, src/lib/gantt/manualMove.ts, src/lib/gantt/trackTaskBarMove.ts, src/lib/gantt/useManualMove.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/trialCapacity.test.ts, src/lib/scenarios/trialCapacity.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dependencyRules.ts, src/lib/schedule/plannedAssignmentAllocation.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceAllocation.ts, src/lib/schedule/taskScheduleMove.test.ts, src/lib/schedule/taskScheduleMove.ts, src/lib/types.ts, src/workers/manualMove.worker.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/manual-move-performance.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-03 12:12:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261130-111840-8129-hand-plan
+- merge_commit_sha: 581f1fcee7edf39771000aa486610764813c648b
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261130-111840-8129 -->
