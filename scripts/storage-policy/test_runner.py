@@ -204,9 +204,11 @@ class StoragePolicyTests(unittest.TestCase):
     def test_status_reads_real_timer_flags_and_rejects_inactive_schedule(self):
         names = ["bb-storage-backup.timer", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-check.service", "bb-storage-events.service"]
         output = "\n\n".join("Id=" + name + "\nLoadState=loaded\nUnitFileState=enabled\nActiveState=active\nResult=success\nExecMainStatus=0\nNextElapseUSecRealtime=tomorrow\nLastTriggerUSec=today" for name in names).encode()
+        output += b"\n\nId=bb-storage-versions.service\nLoadState=loaded\nActiveState=failed\nResult=exit-code\nExecMainStatus=1"
         with patch.object(runner, "command", return_value=output) as command:
             status = self.policy.schedule_status()
         self.assertTrue(status["healthy"])
+        self.assertEqual(status["units"]["bb-storage-versions.service"]["Result"], "exit-code")
         self.assertEqual(status["units"][names[0]]["NextElapseUSecRealtime"], "tomorrow")
         self.assertEqual(command.call_args.args[0][:2], ["systemctl", "show"])
         with patch.object(runner, "command", return_value=output.replace(b"ActiveState=active", b"ActiveState=inactive", 1)):
@@ -321,6 +323,34 @@ class StoragePolicyTests(unittest.TestCase):
         with patch.object(runner.Policy, "backup") as backup:
             self.assertEqual(runner.main(["--config", str(config), "backup", "--app", "gantt", "--force"]), 0)
         backup.assert_called_once_with("gantt", True)
+
+    def test_scheduled_units_report_snapshot_and_version_failures_independently(self):
+        config = self.root / "config.json"
+        self.config["profiles"].append({**self.profile, "name": "datalens"})
+        config.write_text(json.dumps(self.config))
+        units = Path(__file__).parent
+        backup_unit = (units / "bb-storage-backup.service").read_text().splitlines()
+        self.assertIn("OnSuccess=bb-storage-versions.service", backup_unit)
+
+        def execute(unit):
+            start, = [line for line in unit if line.startswith("ExecStart=")]
+            self.assertTrue(start.startswith("ExecStart=/usr/local/sbin/bb-storage-policy "))
+            return runner.main(["--config", str(config), *start.split()[1:]])
+
+        versions_unit = (units / "bb-storage-versions.service").read_text().splitlines()
+        with patch.object(runner.Policy, "backup") as backup, patch.object(runner.Policy, "version_sources"), \
+                patch.object(runner.Policy, "version_images", side_effect=runner.PolicyError("image missing")) as images:
+            self.assertEqual(execute(backup_unit), 0)
+            self.assertEqual([call.args for call in backup.call_args_list], [("gantt", False), ("datalens", False)])
+            images.assert_not_called()
+            self.assertEqual(execute(versions_unit), 1)
+            self.assertEqual([call.args[0]["name"] for call in images.call_args_list], ["gantt", "datalens"])
+            self.assertEqual(backup.call_count, 2)
+
+            backup.reset_mock()
+            backup.side_effect = [runner.PolicyError("snapshot failed"), None]
+            self.assertEqual(execute(backup_unit), 1)
+            self.assertEqual(backup.call_count, 2)
 
     def source_versions(self):
         current = self.root / "current"

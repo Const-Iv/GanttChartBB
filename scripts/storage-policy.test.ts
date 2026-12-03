@@ -45,6 +45,7 @@ describe("server storage policy safety", () => {
         if (relative.startsWith("lib/")) expect(packaged.equals(fs.readFileSync(path.join("scripts", path.basename(relative))))).toBe(true);
       }
       expect(Object.keys(artifact.manifest.files)).toContain("bb-storage-backup.timer");
+      expect(Object.keys(artifact.manifest.files)).toContain("bb-storage-versions.service");
     } finally {
       fs.rmSync(path.dirname(artifact.archive), { recursive: true });
     }

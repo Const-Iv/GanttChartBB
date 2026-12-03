@@ -686,7 +686,7 @@ class Policy:
         data = {"schemaVersion": POLICY_SCHEMA, "at": utcnow(), "freeBytes": self.available(), "minimumFreeBytes": self.minimum, "lowSpace": self.available() < self.minimum, "profiles": []}
         cache = self.root / "cache-status.json"
         data["cache"] = read_json(cache) if cache.exists() else None
-        data["journalCommand"] = "journalctl -u bb-storage-check.service -u bb-storage-backup.service -u bb-storage-events.service"
+        data["journalCommand"] = "journalctl -u bb-storage-check.service -u bb-storage-backup.service -u bb-storage-versions.service -u bb-storage-events.service"
         data["schedule"] = self.schedule_status()
         for profile in self.profiles:
             ledger = self.ledger(profile)
@@ -699,7 +699,7 @@ class Policy:
 
     @staticmethod
     def schedule_status():
-        units = ["bb-storage-backup.timer", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-check.service", "bb-storage-events.service"]
+        units = ["bb-storage-backup.timer", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-check.service", "bb-storage-events.service", "bb-storage-versions.service"]
         properties = "Id,LoadState,UnitFileState,ActiveState,NextElapseUSecRealtime,NextElapseUSecMonotonic,LastTriggerUSec,Result,ExecMainStatus,ExecMainExitTimestamp"
         output = command(["systemctl", "show", *units, "--property=" + properties, "--no-pager"], timeout=15).decode()
         entries = {}
@@ -730,7 +730,7 @@ class Policy:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="/etc/bb-storage-policy/policy.json")
-    parser.add_argument("action", choices=["status", "check", "backup", "enroll", "cache", "preflight", "deploy", "recover", "post-deploy", "versions", "maintain", "watch"])
+    parser.add_argument("action", choices=["status", "check", "backup", "daily-backup", "daily-versions", "enroll", "cache", "preflight", "deploy", "recover", "post-deploy", "versions", "maintain", "watch"])
     parser.add_argument("--app")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--backup", action="store_true")
@@ -774,18 +774,22 @@ def main(argv=None):
                 with file_lock(policy.root / "maintenance.lock"), project_lock(profile):
                     ledger = policy.recover_attempt(profile, policy.ledger(profile))
                     policy.rotate(profile, ledger)
-            elif args.action == "backup":
+            elif args.action in ("backup", "daily-backup", "daily-versions"):
                 failures = []
                 for profile in policy.profiles if args.app is None else [policy.profile(args.app)]:
+                    operation = "backup"
                     try:
-                        policy.backup(profile["name"], args.force)
-                        policy.version_sources(profile)
-                        policy.version_images(profile)
+                        if args.action != "daily-versions":
+                            policy.backup(profile["name"], args.force)
+                        if args.action != "daily-backup":
+                            operation = "versions"
+                            policy.version_sources(profile)
+                            policy.version_images(profile)
                     except PolicyError as error:
-                        emit("BACKUP_FAILED", profile=profile["name"], reason=str(error))
+                        emit(operation.upper() + "_FAILED", profile=profile["name"], reason=str(error))
                         failures.append(profile["name"])
                 if failures:
-                    raise PolicyError("Backup failed for profiles: " + ",".join(failures))
+                    raise PolicyError(args.action + " failed for profiles: " + ",".join(failures))
             elif args.action in ("preflight", "deploy"):
                 policy.before_deploy(args.app, args.backup or args.action == "deploy")
                 if args.action == "deploy":

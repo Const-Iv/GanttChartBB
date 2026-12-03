@@ -18,7 +18,7 @@ CONFIG = Path("/etc/bb-storage-policy/policy.json")
 MANIFEST = ROOT / "installation.json"
 UNIT_ROOT = Path("/etc/systemd/system")
 WRAPPER_PATH = Path("/usr/local/sbin/bb-storage-policy")
-UNITS = ["bb-storage-check.service", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-backup.timer", "bb-storage-cache.service", "bb-storage-events.service"]
+UNITS = ["bb-storage-check.service", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-backup.timer", "bb-storage-versions.service", "bb-storage-cache.service", "bb-storage-events.service"]
 WRAPPER = "#!/bin/sh\n# Managed by bb-storage-policy\nexec /usr/bin/python3 /opt/bb-storage-policy/current/runner.py --config /etc/bb-storage-policy/policy.json \"$@\"\n"
 
 
