@@ -781,6 +781,7 @@ const TASK_PERSISTENCE_COLUMNS = [
   "work_plan",
   "planning_history",
   "constraint_metadata",
+  "manual_start_day",
   "remaining_hours",
   "remaining_units",
   "assigned_resources",
@@ -801,6 +802,14 @@ const TASK_PERSISTENCE_COLUMNS = [
   "is_critical",
 ];
 const TASK_COLLAPSE_COLUMN_INDEX = TASK_PERSISTENCE_COLUMNS.indexOf("is_collapsed");
+
+const preserveManualStartDay = (task, stored) => {
+  if (task.manualStartDay !== undefined || !stored?.manual_start_day) return task;
+  const previous = JSON.parse(stored.planning_history || "null");
+  const history = previous?.assignedDays ? { ...previous, ...task.planningHistory,
+    assignedDays: previous.assignedDays } : task.planningHistory;
+  return { ...task, manualStartDay: stored.manual_start_day, planningHistory: history };
+};
 
 const buildTaskPersistenceValues = (task) => {
   assertTaskWorkMetadata(task);
@@ -825,6 +834,7 @@ const buildTaskPersistenceValues = (task) => {
     toJson(task.workPlan ?? null, null),
     toJson(task.planningHistory ?? null, null),
     toJson(task.constraintMetadata ?? null, null),
+    task.manualStartDay ?? null,
     task.remainingHours ?? null,
     task.remainingUnits ?? null,
     toJson(task.assignedResources ?? [], []),
@@ -2160,6 +2170,15 @@ const MIGRATIONS = [
     id: "20261118_time_tracker_connections",
     description: "Store encrypted personal Time Tracker connections by authenticated principal",
     apply: applyTimeTrackerConnectionsMigration,
+  },
+  {
+    id: "20261203_task_manual_start_day",
+    description: "Store the selected planning day independently of external constraints",
+    apply: () => {
+      if (!db.prepare("PRAGMA table_info(tasks)").all().some(column => column.name === "manual_start_day")) {
+        db.exec("ALTER TABLE tasks ADD COLUMN manual_start_day TEXT");
+      }
+    },
   },
 ];
 
@@ -4415,7 +4434,7 @@ const saveProjectState = (state, projectId, principal) => {
     ? statePayload.weeklyReportLineConfig
     : [];
   const previousCompletionRows = db.prepare(`
-    SELECT id, status, progress, actual_finish
+    SELECT id, status, progress, actual_finish, manual_start_day, planning_history
     FROM tasks WHERE project_id = ?
   `).all(resolvedProjectId);
   const previousCompletionByTaskId = new Map(previousCompletionRows.map((row) => [row.id, row]));
@@ -4427,7 +4446,7 @@ const saveProjectState = (state, projectId, principal) => {
     return hasActualWork(row) && (!previous || previous.actual_hours !== (row.actualHours ?? null)
       || !isDeepStrictEqual(JSON.parse(previous.actual_daily || '{}'), row.actualDaily || {}));
   }).map(row => row.taskId));
-  tasks = tasks.map(task => startTaskWithActual(task, changedPositiveFactIds.has(task.id)));
+  tasks = tasks.map(task => startTaskWithActual(preserveManualStartDay(task, previousCompletionByTaskId.get(task.id)), changedPositiveFactIds.has(task.id)));
   const completionEventSource = String(state?.write?.source || "state_save");
   const completionChangeId = typeof state?.write?.changeId === "string" ? state.write.changeId : null;
   const completionTimestamp = new Date().toISOString();
@@ -4876,6 +4895,7 @@ const saveProjectState = (state, projectId, principal) => {
         work_plan,
         planning_history,
         constraint_metadata,
+        manual_start_day,
         remaining_hours,
         remaining_units,
         assigned_resources,
@@ -4895,7 +4915,7 @@ const saveProjectState = (state, projectId, principal) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     tasks.forEach((task) => {
       const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
@@ -4921,6 +4941,7 @@ const saveProjectState = (state, projectId, principal) => {
         toJson(task.workPlan ?? null, null),
         toJson(task.planningHistory ?? null, null),
     toJson(task.constraintMetadata ?? null, null),
+    task.manualStartDay ?? null,
         task.remainingHours ?? null,
         task.remainingUnits ?? null,
         toJson(task.assignedResources ?? [], []),
@@ -5047,7 +5068,7 @@ const classifyCollapseEntityPatch = ({
       return;
     }
 
-    const nextValues = buildPersistenceValues(entity);
+    const nextValues = buildPersistenceValues(preserveManualStartDay(entity, row));
     if (collapseColumnIndex < 0 || collapseColumnIndex >= columns.length) {
       throw new Error("Persistence projection is missing the collapse column.");
     }
@@ -6285,7 +6306,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
     const previousTaskCompletionRows = taskUpserts.length > 0
       ? selectProjectRowsByIds(
           "tasks",
-          ["status", "progress", "actual_finish"],
+          ["status", "progress", "actual_finish", "manual_start_day", "planning_history"],
           resolvedProjectId,
           taskUpserts.map((task) => task.id)
         )
@@ -6314,6 +6335,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
         work_plan,
         planning_history,
         constraint_metadata,
+        manual_start_day,
         remaining_hours,
         remaining_units,
         assigned_resources,
@@ -6333,7 +6355,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -6356,6 +6378,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
         work_plan = excluded.work_plan,
         planning_history = excluded.planning_history,
         constraint_metadata = excluded.constraint_metadata,
+        manual_start_day = excluded.manual_start_day,
         remaining_hours = excluded.remaining_hours,
         remaining_units = excluded.remaining_units,
         assigned_resources = excluded.assigned_resources,
@@ -6379,7 +6402,7 @@ const applyProjectChanges = (payload, projectId, principal) => {
       deleteTask.run(resolvedProjectId, id);
     });
     taskUpserts.forEach((task) => {
-      const persistenceValues = buildTaskPersistenceValues(task);
+      const persistenceValues = buildTaskPersistenceValues(preserveManualStartDay(task, previousTaskCompletionById.get(task.id)));
       if (task.isParent === true && task.level === 0) {
         persistenceValues[TASK_COLLAPSE_COLUMN_INDEX] = 0;
       }
@@ -6510,6 +6533,44 @@ const applyProjectChanges = (payload, projectId, principal) => {
     viewRevision: nextViewRevision,
     replayed: false,
   };
+};
+
+const isManualMoveId = value => typeof value === "string" && /^manual-move-[0-9a-f-]{36}$/u.test(value);
+
+const readManualMoveOutcome = (projectId, principal, id) => {
+  if (!isManualMoveId(id)) throw new Error("Invalid move identifier.");
+  const row = db.prepare(`SELECT applied FROM project_write_receipts
+    WHERE project_id = ? AND principal_key = ? AND change_id = ?`)
+    .get(resolveProjectId(projectId), normalizeProjectViewPrincipal(principal), id);
+  return row ? (row.applied < 0 ? "rejected" : "saved") : "unknown";
+};
+
+const applyRevisionCheckedChanges = (payload, projectId, principal) => {
+  const id = payload?.write?.changeId;
+  if (!isManualMoveId(id)) return applyProjectChanges(payload, projectId, principal);
+  const result = db.transaction(() => {
+    const existing = readManualMoveOutcome(projectId, principal, id);
+    if (existing === "rejected") return { rejected: true };
+    const metadata = getProjectStateMetadata(projectId, principal);
+    const reject = error => {
+      db.prepare(`INSERT INTO project_write_receipts
+        (project_id, principal_key, change_id, business_revision, view_revision, applied, created_at)
+        VALUES (?, ?, ?, ?, ?, -1, ?)`).run(resolveProjectId(projectId), normalizeProjectViewPrincipal(principal),
+          id, metadata.projectRevision, metadata.viewRevision, new Date().toISOString());
+      return { rejected: true, error };
+    };
+    if (existing !== "saved" && payload.write.baseProjectRevision !== metadata.projectRevision) return reject(null);
+    try {
+      return db.transaction(() => applyProjectChanges(payload, projectId, principal))();
+    } catch (error) {
+      if (error.code === "TASK_WORK_INVALID") return reject(error);
+      throw error;
+    }
+  }).immediate();
+  if (result.rejected) {
+    throw result.error ?? createImportRollbackError("PROJECT_REVISION_CONFLICT", "Проект изменился до сохранения переноса.");
+  }
+  return result;
 };
 
 const loadProjectViewState = (projectId, principal, options = {}) => {
@@ -6784,6 +6845,7 @@ const loadProjectScheduleSection = (context) => {
         }) ?? undefined,
         constraintType: row.constraint_type ?? undefined,
         constraintDate: row.constraint_date ?? null,
+        manualStartDay: row.manual_start_day ?? null,
         progress: row.progress ?? 0,
         actualStart: row.actual_start ?? null,
         actualFinish: row.actual_finish ?? null,
@@ -7434,6 +7496,7 @@ const restoreProjectWorkspace = (payload, projectId, principal) => {
       if (!isPlainObject(scenario) || typeof scenario.id !== "string") {
         throw new Error("Invalid scenario payload.");
       }
+      validateScenarioTrialHours(scenario.planningConstraint);
       deleteScenarioById.run(scenario.id);
       insertScenario.run(
         scenario.id,
@@ -8196,6 +8259,14 @@ const getScenario = (id, projectId, options = {}) => {
 };
 
 // catalog больше не сохраняется - сценарии используют каталог проекта
+const validateScenarioTrialHours = (constraint) => {
+  if (!constraint || !Object.hasOwn(constraint, "trialWeeklyHours")) return;
+  const trial = constraint.trialWeeklyHours;
+  if (!isPlainObject(trial) || Object.entries(trial).some(([id, hours]) => !id.trim() || !Number.isFinite(hours) || hours < 0)) {
+    throw new Error("Invalid scenario trial weekly hours.");
+  }
+};
+
 const createScenarioWithRevision = (
   name,
   lines,
@@ -8206,6 +8277,7 @@ const createScenarioWithRevision = (
   planningConstraint,
   expectedProjectRevision,
 ) => {
+  validateScenarioTrialHours(planningConstraint);
   if (!name) {
     throw new Error('Missing scenario name.');
   }
@@ -8297,6 +8369,11 @@ const updateScenario = (id, name, lines, startDate, _catalog, projectId, calcula
   if (!existing) {
     throw new Error('Scenario not found.');
   }
+  validateScenarioTrialHours(planningConstraint);
+  let nextConstraint = planningConstraint === undefined ? existing.planningConstraint : planningConstraint;
+  if (existing.planningConstraint?.trialWeeklyHours && !Object.hasOwn(nextConstraint ?? {}, "trialWeeklyHours")) {
+    nextConstraint = { ...(nextConstraint ?? { mode: "none" }), trialWeeklyHours: existing.planningConstraint.trialWeeklyHours };
+  }
   db.prepare(`
     UPDATE scenarios SET name = ?, start_date = ?, catalog = ?, lines = ?, calculated_schedule = ?, planning_constraint = ?
     WHERE project_id = ? AND id = ?
@@ -8306,7 +8383,7 @@ const updateScenario = (id, name, lines, startDate, _catalog, projectId, calcula
     toJson(null, null), // catalog не сохраняется
     toJson(lines || existing.lines, []),
     toJson(calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule, null),
-    toJson(planningConstraint !== undefined ? planningConstraint : existing.planningConstraint, null),
+    toJson(nextConstraint, null),
     resolvedProjectId,
     id
   );
@@ -8692,7 +8769,8 @@ module.exports = {
   PROJECT_STATE_SECTION_NAMES,
   getResourceSafetyPreflight,
   loadProjectViewState,
-  applyProjectChanges,
+  applyProjectChanges: applyRevisionCheckedChanges,
+  readManualMoveOutcome,
   saveProjectState,
   exportProjectWorkspace,
   validateProjectWorkspacePayload,

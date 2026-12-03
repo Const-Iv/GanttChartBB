@@ -1,4 +1,4 @@
-import type { Task } from "@/lib/types";
+import type { Dependency, Task } from "@/lib/types";
 import {
   getTaskBreakDateSet,
   getTaskFinishDateByDuration,
@@ -26,3 +26,12 @@ export const getFsRequiredStart = (predecessor: Task, lagDays: number): Date => 
   const completionDay = getTaskCompletionDay(predecessor);
   return shiftWorkingDays(completionDay, lagDays || 0);
 };
+
+export function getDependencyStart(task: Task, dep: Dependency, predecessor: Task): Date {
+  const lag = dep.lag ?? 0;
+  if (dep.type === "FS") return getFsRequiredStart(predecessor, lag);
+  if (dep.type === "SS") return shiftWorkingDays(predecessor.startDate, lag);
+  const boundary = dep.type === "FF" ? getTaskFinishDateByDuration(predecessor) : predecessor.startDate;
+  return shiftTaskWorkingDaysWithBreaks(shiftWorkingDays(boundary, lag), -task.duration,
+    getTaskBreakDateSet(task), getTaskManualWorkingDateSet(task));
+}

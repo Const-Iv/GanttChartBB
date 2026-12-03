@@ -22,7 +22,20 @@ const allocatePlannedAssignmentHours = (hours, assignments, date, getGrossCapaci
   return result;
 };
 
+const getSelectedAssignmentHours = (task, assignments, date, total, isActive = () => true) => {
+  const profile = task?.planningHistory?.assignedDays;
+  const hours = profile?.hours?.[date];
+  if (!hours || !profile.units) return null;
+  const active = assignments.filter(item => item.units > 0 && isActive(item.resourceId));
+  if (Object.keys(profile.units).length !== active.length ||
+    !active.every(item => profile.units[item.resourceId] === item.units)) return null;
+  const values = assignments.map(item => hours[item.resourceId] ?? 0);
+  return values.every(value => Number.isFinite(value) && value >= 0)
+    && Math.abs(values.reduce((sum, value) => sum + value, 0) - total) < 1e-8 ? values : null;
+};
+
 const createPlannedAssignmentAllocator = (snapshot) => {
+  const selected = new Map((snapshot.tasksData || []).filter(task => task.planningHistory?.assignedDays).map(task => [task.id, task]));
   const grossCapacity = createResourceDailyCapacityResolver({ ...snapshot, ignoreAvailability: true });
   const resources = new Map((snapshot.resources || []).map((resource) => [resource.id, resource]));
   const cache = new Map();
@@ -31,7 +44,8 @@ const createPlannedAssignmentAllocator = (snapshot) => {
     if (!cache.has(key)) cache.set(key, resources.get(resourceId)?.isActive === false ? 0 : grossCapacity(resourceId, date));
     return cache.get(key);
   };
-  return (hours, assignments, date) => allocatePlannedAssignmentHours(hours, assignments, date, getCapacity);
+  return (hours, assignments, date) => getSelectedAssignmentHours(selected.get(assignments[0]?.taskId), assignments, date, hours, id => resources.has(id) && resources.get(id).isActive !== false)
+    ?? allocatePlannedAssignmentHours(hours, assignments, date, getCapacity);
 };
 
-module.exports = { PLANNED_ASSIGNMENT_ALLOCATION_VERSION, allocatePlannedAssignmentHours, createPlannedAssignmentAllocator };
+module.exports = { PLANNED_ASSIGNMENT_ALLOCATION_VERSION, getSelectedAssignmentHours, allocatePlannedAssignmentHours, createPlannedAssignmentAllocator };

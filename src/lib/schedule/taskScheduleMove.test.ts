@@ -40,3 +40,12 @@ it("a user date move with current facts carries only remainder and archives the 
   expect(moveTaskSchedule({ ...task, remainingHours: 2 }, parseDateKey("2026-09-14"), { actualHours: 12 }).plannedDailyHours)
     .toEqual({ "2026-09-14": 2 });
 });
+
+it("places the first remaining day at the chosen date and preserves dated facts without closed segments", () => {
+  const task: Task = { ...base, id: "split", status: "in-progress", work: 7, duration: 3,
+    startDate: parseDateKey("2026-12-07"), plannedDailyHours: { "2026-12-07": 3, "2026-12-08": 2, "2026-12-10": 2 } };
+  const facts = { actualHours: 3, actualDays: ["2026-12-07"] };
+  expect(moveTaskSchedule(task, parseDateKey("2026-12-15"), facts).plannedDailyHours)
+    .toEqual({ "2026-12-15": 2, "2026-12-17": 2 });
+  expect(moveTaskSchedule(task, parseDateKey("2026-12-07"), facts)).toBe(task);
+});

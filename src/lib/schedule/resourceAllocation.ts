@@ -1,7 +1,7 @@
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
-import { allocatePlannedAssignmentHours } from "./plannedAssignmentAllocation";
+import { allocatePlannedAssignmentHours, getSelectedAssignmentHours } from "./plannedAssignmentAllocation";
 import type { Group, Resource, Task, TaskAssignment, WorkNorm } from "@/lib/types";
 
 const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
@@ -149,7 +149,7 @@ export const calculatePlannedResourceAllocation = (
       const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
       const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
       const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
-      if (taskDailyCapacity <= 0) return;
+      if (taskDailyCapacity <= 0 && !(task.manualStartDay && taskLoadModel.explicitProfile)) return;
 
       let totalHours = 0;
       if (taskWorkHours > 0 && totalDailyCapacity > 0) {
@@ -191,17 +191,18 @@ export const calculatePlannedResourceAllocation = (
 
           const allocationKey = JSON.stringify([task.id, dateKey]);
           if (!explicitAllocationCache.has(allocationKey)) {
-            explicitAllocationCache.set(allocationKey, allocatePlannedAssignmentHours(plannedTaskHours, taskAssignments, dateKey, (resourceId) =>
+            explicitAllocationCache.set(allocationKey, getSelectedAssignmentHours(task, taskAssignments, dateKey, plannedTaskHours,
+              id => resourceByIdMap.has(id) && resourceByIdMap.get(id)?.isActive !== false) ?? allocatePlannedAssignmentHours(plannedTaskHours, taskAssignments, dateKey, (resourceId) =>
               !resourceByIdMap.has(resourceId) || resourceByIdMap.get(resourceId)?.isActive === false ? 0 : getResourceCalendar(resourceId, workDate).workingHoursPerDay));
           }
           const assignmentHoursForDate = explicitAllocationCache.get(allocationKey)![taskAssignments.findIndex((item) => item.resourceId === resource.id)];
           if (assignmentHoursForDate <= 0) continue;
 
-          if (
+          if (!task.manualStartDay && (
             (!isManualTaskWorkingDate && !isResourceAvailableOnDate(resource.id, workDate)) ||
             assignmentDailyCapacity <= 0 ||
             totalCapacityForDate <= 0
-          ) {
+          )) {
             explicitProfileSpillover += assignmentHoursForDate;
             continue;
           }

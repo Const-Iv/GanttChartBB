@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { projectVisibleSections } = require("../projectAccess");
 const {
   applyProjectChanges,
+  readManualMoveOutcome,
   exportProjectWorkspace,
   getResourceSafetyPreflight,
   getProjectStateMetadata,
@@ -300,6 +301,14 @@ router.put("/", (req, res) => {
       error: message,
       code: error?.code || "WRITE_FAILED",
     });
+  }
+});
+
+router.get("/manual-move/:id", (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store").json({ outcome: readManualMoveOutcome(req.query.projectId, req.auth?.username, req.params.id) });
+  } catch {
+    res.status(400).json({ error: "Invalid move identifier." });
   }
 });
 

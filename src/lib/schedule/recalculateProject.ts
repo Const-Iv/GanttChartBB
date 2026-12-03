@@ -10,7 +10,7 @@ import type {
 import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { formatProjectDateKey } from "@/lib/schedule/projectTimeZone";
-import { collectProjectActiveBlocks, validateActiveBlockIntervals, type ActiveBlockViolation } from "./activeBlockPolicy";
+import { collectProjectActiveBlocks, validateActiveBlockIntervals, type ActiveBlockViolation, type ActiveBlockInterval } from "./activeBlockPolicy";
 import {
   getTaskBreakDateSet,
   getTaskFinishDateByDuration,
@@ -33,6 +33,7 @@ import { applyPlanningDeadlineBuffer, normalizeProjectPlanningPolicy } from "@/l
 import { calculateResourceCriticalPath } from "@/lib/schedule/resourceCriticalPath";
 
 export type RecalculateProjectParams = {
+  includeActiveBlocks?: boolean;
   tasksData: Task[];
   projectStartDate: Date;
   planningPolicy?: ProjectPlanningPolicy;
@@ -52,6 +53,7 @@ export type RecalculateProjectParams = {
 
 export type RecalculateProjectResult = {
   planningErrors?: ActiveBlockViolation[];
+  activeBlocks?: ActiveBlockInterval[];
   tasksForSchedule: Task[];
   scheduledTasks: Task[];
   projectRollup: ProjectRollup;
@@ -153,6 +155,7 @@ export const recalculateProject = ({
   getTaskDailyCapacityHours,
   getResourceCalendar,
   isResourceAvailableOnDate,
+  includeActiveBlocks = false,
 }: RecalculateProjectParams): RecalculateProjectResult => {
   const normalizedPlanningPolicy = normalizeProjectPlanningPolicy(planningPolicy);
   const hasFixedDailyProfile = (task: Task) =>
@@ -255,16 +258,13 @@ export const recalculateProject = ({
     normalizedPlanningPolicy
   );
 
-  return {
-    tasksForSchedule,
-    scheduledTasks,
-    projectRollup,
-    planningErrors: validateActiveBlockIntervals(collectProjectActiveBlocks({
-      tasks: scheduledTasks,
-      assignments: [...assignmentsByTaskIdMap.values()].flat(),
-      getDailyHours: task => task.plannedDailyHours ?? Object.fromEntries(
-        getTaskWorkingDates(task).map(date => [formatProjectDateKey(date), getTaskWorkHours(task)])
-      ),
-    }), normalizedPlanningPolicy.activeBlockLimitPerResource),
-  };
+  const activeBlocks = collectProjectActiveBlocks({
+    tasks: scheduledTasks,
+    assignments: [...assignmentsByTaskIdMap.values()].flat(),
+    getDailyHours: task => task.plannedDailyHours ?? Object.fromEntries(
+      getTaskWorkingDates(task).map(date => [formatProjectDateKey(date), getTaskWorkHours(task)])
+    ),
+  });
+  return { tasksForSchedule, scheduledTasks, projectRollup, ...(includeActiveBlocks ? {activeBlocks} : {}),
+    planningErrors: validateActiveBlockIntervals(activeBlocks, normalizedPlanningPolicy.activeBlockLimitPerResource) };
 };

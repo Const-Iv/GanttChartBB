@@ -159,6 +159,26 @@ describe("Scenario planning constraint contract", () => {
     assert.equal(cloneResponse.body.scenario.lines[0].roleId, "role-producer");
   });
 
+  it("keeps trials on legacy saves and clones, resets explicitly, and rejects invalid hours", async () => {
+    const route = "/api/scenarios";
+    const query = "?projectId=" + projectId;
+    const write = (target, method, data) => fetchJson(target + query, {
+      method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    const create = await write(route, "POST", { name: "Trial", startDate: "2026-12-14",
+      planningConstraint: { mode: "none", trialWeeklyHours: { employee: 32 } } });
+    assert.equal(create.status, 201);
+    const target = route + "/" + create.body.scenario.id;
+    const legacy = await write(target, "PUT", { name: "Legacy edit", planningConstraint: { mode: "none" } });
+    assert.deepEqual(legacy.body.scenario.planningConstraint.trialWeeklyHours, { employee: 32 });
+    const duplicate = await write(target + "/clone", "POST", { name: "Duplicate" });
+    assert.deepEqual(duplicate.body.scenario.planningConstraint.trialWeeklyHours, { employee: 32 });
+    const bad = await write(target, "PUT", { planningConstraint: { trialWeeklyHours: { employee: -1 } } });
+    assert.equal(bad.status, 400);
+    const reset = await write(target, "PUT", { planningConstraint: { mode: "none", trialWeeklyHours: {} } });
+    assert.deepEqual(reset.body.scenario.planningConstraint.trialWeeklyHours, {});
+  });
+
   it("keeps scenario list and editor fetch lightweight while preserving explicit schedule fetch", async () => {
     const calculatedSchedule = {
       calculatedAt: "2026-03-10T00:00:00.000Z",
