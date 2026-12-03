@@ -81,6 +81,9 @@ describe("serializeSnapshot", () => {
       ],
     } as unknown as ProjectSnapshot;
 
+    snapshot.tasksData[0].manualStartDay = "2026-04-04";
+    const reopened = deserializeSnapshot(JSON.parse(JSON.stringify(serializeSnapshot(snapshot))));
+    expect(reopened.tasksData[0].manualStartDay).toBe("2026-04-04");
     expect(() => serializeSnapshot(snapshot)).not.toThrow();
     expect(serializeSnapshot(snapshot).tasksData[0]?.startDate).toBe("2026-04-01T12:00:00.000Z");
     expect(serializeSnapshot(snapshot).importHistory?.[0]?.importedAt).toBe("2026-04-02T10:00:00.000Z");

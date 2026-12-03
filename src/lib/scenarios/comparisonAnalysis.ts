@@ -1,3 +1,4 @@
+import { withTrialCapacity } from "./trialCapacity";
 import type { ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
   getEffectiveLoadForDate,
@@ -641,7 +642,7 @@ export const buildScenarioComparisonRows = (
       lines: scenario.lines,
       metrics,
       startDate,
-      catalog,
+      catalog: withTrialCapacity(catalog, scenario.planningConstraint),
       serviceExpenses,
       calculatedSchedule: scenario.calculatedSchedule ?? null,
     });

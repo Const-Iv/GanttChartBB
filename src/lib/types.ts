@@ -282,6 +282,7 @@ export interface Task {
   planningHistory?: {
     version: 1;
     beforeReplan?: Record<string, unknown>;
+    assignedDays?: { units: Record<string, number>; hours: Record<string, Record<string, number>> };
     activeFrom?: string;
     acceptedIssues?: Array<{ code: string; fingerprint: string; acceptedAt: string }>;
   } | null;
@@ -297,6 +298,7 @@ export interface Task {
   constraintMetadata?: { version: 1; kind: "planning" | "external"; origin: string; reason: string } | null;
   constraintType?: ConstraintType;
   constraintDate?: Date | null;
+  manualStartDay?: string | null;
   progress: number;
   actualStart?: Date | null;
   actualFinish?: Date | null;
@@ -995,6 +997,7 @@ export interface ScenarioBudgetLimit {
 }
 
 export interface ScenarioPlanningConstraint {
+  trialWeeklyHours?: Record<string, number>;
   mode: ScenarioPlanningMode;
   cycleBudget?: number | null;
   budgetLimits?: ScenarioBudgetLimit[];

@@ -43,6 +43,8 @@ import { LockKeyhole } from "lucide-react";
 import { accessSessionKey, canAccessProjectSection, getClientProjectGrant, isProjectReaderGrant, resolveRequestedProjectTab, viewerPreferencesKey, READ_ONLY_MESSAGE, SECTION_ACCESS_MESSAGE } from "@/lib/projectAccess";
 import ProjectRecordsDialog, { type ProjectRecordRequest } from "@/app/_components/ProjectRecordsDialog";
 import { getActiveAccessSessionKey } from "@/lib/api";
+import ManualMoveControls, { type ManualMoveHandle } from "@/app/_components/ManualMoveDialog";
+import { trackTaskBarMove } from "@/lib/gantt/trackTaskBarMove";
 import ScenarioDependencyPicker from "@/app/_components/ScenarioDependencyPicker";
 import StaleProjectDataBanner from "@/app/_components/StaleProjectDataBanner";
 import EpicCreationDialog from "@/app/_components/EpicCreationDialog";
@@ -228,7 +230,7 @@ import {
   type EpicCreationDraft,
 } from "@/lib/gantt/epicCreation";
 import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
-import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
+import { getDependencyStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
 import {
   buildGroupedGanttRowModel,
@@ -240,6 +242,7 @@ import {
   createEmptyTimelineBudgetModel,
   type TimelineBudgetPeriodTotal,
 } from "@/lib/gantt/timelineBudget";
+import { withTrialCapacity } from "@/lib/scenarios/trialCapacity";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
   buildEmptyPlannedResourceAllocation,
@@ -427,8 +430,6 @@ import {
   isTaskWorkingDate,
   isWorkingDay,
   parseDateKey,
-  shiftTaskWorkingDaysWithBreaks,
-  shiftWorkingDays,
 } from "@/lib/schedule/dates";
 import {
   DEFAULT_PROJECT_REPORTING_TIMEZONE,
@@ -1182,6 +1183,7 @@ const createEmptyScenarioMetrics = (projectStartDate: Date): ScenarioMetrics => 
 });
 
 type ProjectCalculationSnapshot = {
+  input: ProjectCalculationInputSnapshot;
   schedule: RecalculateProjectResult;
   analyticsSnapshot: ProjectSnapshot;
   plannedResourceLoad: import("@/lib/schedule/resourceAllocation").PlannedResourceAllocation;
@@ -1637,6 +1639,35 @@ const normalizeDragStartDate = (
     : alignToTaskWorkingDayBackward(date, breakSet, manualSet);
 };
 
+function GanttNamePopover({ ref }: { ref: React.Ref<(value: GanttFullNamePopoverState | null) => void> }) {
+  const [ganttFullNamePopover, setPopover] = useState<GanttFullNamePopoverState | null>(null);
+  React.useImperativeHandle(ref, () => setPopover, []);
+  return <>{ganttFullNamePopover &&
+        createPortal(
+          <div
+            data-testid="gantt-full-name-popover"
+            role="tooltip"
+            className="fixed pointer-events-none rounded-md border border-brand-gray bg-white px-3 py-2 text-[11px] text-brand-black shadow-lg"
+            style={{
+              top: `${ganttFullNamePopover.top}px`,
+              left: `${ganttFullNamePopover.left}px`,
+              width: `${GANTT_FULL_NAME_POPOVER_WIDTH}px`,
+              zIndex: 1300,
+            }}
+          >
+            <div className="font-semibold leading-snug">
+              {ganttFullNamePopover.title}
+            </div>
+            {ganttFullNamePopover.detail && (
+              <div className="mt-1 text-[10px] leading-snug text-brand-black/60">
+                {ganttFullNamePopover.detail}
+              </div>
+            )}
+          </div>,
+          document.body
+        )}</>;
+}
+
 function ProjectApp() {
   const { access: accountAccess, username: accessUsername } = useProjectAccess();
   const [accessNotice, setAccessNotice] = useState("");
@@ -1721,8 +1752,11 @@ function ProjectApp() {
     0
   );
 
+  const localEditGeneration = useRef(0);
+  const readEditGeneration = useCallback(() => localEditGeneration.current, []);
   const updateWorkspaceDomain = useCallback((updater: (previous: WorkspaceDomainState) => WorkspaceDomainState, allowReadOnly = false) => {
     if (projectReadOnly && !allowReadOnly) return;
+    localEditGeneration.current++;
     dispatchWorkspaceCommand({ type: "update-domain", updater });
     bumpWorkspaceDomainRevision();
   }, [projectReadOnly]);
@@ -2861,12 +2895,11 @@ function ProjectApp() {
   const [isPanning, setIsPanning] = useState(false);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isAltPressed, setIsAltPressed] = useState(false);
-  const [hoveredDayIndex, setHoveredDayIndex] = useState<number | null>(null);
-  const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
-  const [ganttFullNamePopover, setGanttFullNamePopover] = useState<GanttFullNamePopoverState | null>(null);
-
+  const namePopover = useRef<((value: GanttFullNamePopoverState | null) => void) | null>(null);
+  const barMoveCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => { barMoveCleanup.current?.(); }, [projectId, activeTab]);
   const closeGanttFullNamePopover = useCallback(() => {
-    setGanttFullNamePopover(null);
+    if (!barMoveCleanup.current) namePopover.current?.(null);
   }, []);
 
   const openGanttFullNamePopover = useCallback(
@@ -2875,6 +2908,7 @@ function ProjectApp() {
       title: string,
       detail = ""
     ) => {
+      if (barMoveCleanup.current) return;
       const normalizedTitle = title.trim();
       if (!normalizedTitle) return;
 
@@ -2884,7 +2918,7 @@ function ProjectApp() {
         Math.min(rect.left, window.innerWidth - GANTT_FULL_NAME_POPOVER_WIDTH - 8)
       );
       const top = rect.bottom + 6;
-      setGanttFullNamePopover({
+      namePopover.current?.({
         title: normalizedTitle,
         detail,
         top,
@@ -4943,10 +4977,24 @@ function ProjectApp() {
 
   // Мемоизированное представление каталога проекта.
   // Обновляется автоматически при изменении любых данных каталога.
-  const scenarioCatalogView = useMemo(
+  const sharedScenarioCatalog = useMemo(
     () => buildScenarioCatalogSnapshot(),
     [buildScenarioCatalogSnapshot]
   );
+
+  const scenarioCatalogView = useMemo(
+    () => withTrialCapacity(sharedScenarioCatalog, scenarioPlanningConstraint),
+    [sharedScenarioCatalog, scenarioPlanningConstraint]
+  );
+
+  const setTrialHours = (resourceId: string, value: number | null) => {
+    setScenarioPlanningConstraint(previous => {
+      const trialWeeklyHours = { ...previous.trialWeeklyHours };
+      if (value === null) delete trialWeeklyHours[resourceId];
+      else trialWeeklyHours[resourceId] = value;
+      return { ...previous, trialWeeklyHours };
+    });
+  };
 
   const {
     roles: scenarioRolesView,
@@ -5187,7 +5235,7 @@ function ProjectApp() {
             setScenarioError("Выберите целевой дедлайн для расчёта");
             return;
           }
-          const projectCatalog = buildScenarioCatalogSnapshot();
+          const projectCatalog = scenarioCatalogView;
           const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDateDraft);
           const computed = calculateScenarioScheduleIteratively(
             scenarioLines,
@@ -5228,7 +5276,7 @@ function ProjectApp() {
       { yieldBeforeRun: true }
     );
   }, [
-    buildScenarioCatalogSnapshot,
+    scenarioCatalogView,
     getScenarioPlanningPeriods,
     groups,
     runWithBusy,
@@ -6124,7 +6172,8 @@ function ProjectApp() {
         scenariosLoaded.forEach(scenario => {
           const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
           const normalizedLines = normalizeScenarioLines(scenario.lines);
-          const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, comparisonCatalog);
+          const trialCatalog = withTrialCapacity(comparisonCatalog, scenario.planningConstraint);
+          const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, trialCatalog);
           const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
           const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
           if (cached && cached.hash === hash) {
@@ -6133,7 +6182,7 @@ function ProjectApp() {
           }
           const bucket = groupsByContext.get(contextFingerprint) || {
             startDate: scenarioStartDate,
-            catalog: comparisonCatalog,
+            catalog: trialCatalog,
             items: [],
           };
           bucket.items.push({ key: scenario.id, lines: normalizedLines, hash });
@@ -6227,7 +6276,7 @@ function ProjectApp() {
     if (comparisonData.length === 0) return [];
     return buildScenarioComparisonRows({
       items: comparisonData,
-      catalog: scenarioCatalogView,
+      catalog: sharedScenarioCatalog,
       serviceExpenses,
       projectStartDate,
       baselineScenarioId: comparisonBaselineScenarioId || null,
@@ -6236,7 +6285,7 @@ function ProjectApp() {
     comparisonBaselineScenarioId,
     comparisonData,
     projectStartDate,
-    scenarioCatalogView,
+    sharedScenarioCatalog,
     serviceExpenses,
   ]);
 
@@ -6393,7 +6442,7 @@ function ProjectApp() {
           const baseParams = {
             scenario: target.scenario,
             projectStartDate,
-            catalog: scenarioCatalogView,
+            catalog: withTrialCapacity(sharedScenarioCatalog, target.scenario.planningConstraint),
             serviceExpenses,
             reportingPeriods: getScenarioPlanningPeriods(new Date(target.scenario.startDate ?? projectStartDate)),
             mode,
@@ -6405,7 +6454,7 @@ function ProjectApp() {
             scenarioId: target.scenario.id,
             projectRevision: projectRevisionRef.current,
             scenario: target.scenario,
-            catalog: scenarioCatalogView,
+            catalog: withTrialCapacity(sharedScenarioCatalog, target.scenario.planningConstraint),
             serviceExpenses,
             reportingPeriods: baseParams.reportingPeriods,
           });
@@ -6562,7 +6611,7 @@ function ProjectApp() {
             params: {
               scenario: target.scenario,
               projectStartDate,
-              catalog: scenarioCatalogView,
+              catalog: withTrialCapacity(sharedScenarioCatalog, target.scenario.planningConstraint),
               serviceExpenses,
               reportingPeriods: reportingPeriodsForRun,
               mode: "balance",
@@ -6602,7 +6651,7 @@ function ProjectApp() {
     projectReadOnly,
     projectId,
     projectStartDate,
-    scenarioCatalogView,
+    sharedScenarioCatalog,
     serviceExpenses,
   ]);
 
@@ -7065,13 +7114,14 @@ function ProjectApp() {
 
     // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
     const projectCatalog = buildScenarioCatalogSnapshot();
+    const trialCatalog = withTrialCapacity(projectCatalog, scenario.planningConstraint);
     const normalizedScenarioLines = normalizeScenarioLines(scenario.lines);
     const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDate);
     const conversionScheduleResult = prepareScenarioTransfer({
       schedule: scenario.calculatedSchedule,
       lines: normalizedScenarioLines,
       startDate: scenarioStartDate,
-      catalog: projectCatalog,
+      catalog: trialCatalog,
       planningContext: {
         planningConstraint: scenario.planningConstraint ?? null,
         reportingPeriods: scenarioPlanningPeriods,
@@ -7089,9 +7139,9 @@ function ProjectApp() {
 
     const getCatalogResourceCalendar = (resourceId: string, referenceDate: Date = scenarioStartDate) =>
       resolveResourceCalendarForDate(resourceId, referenceDate, {
-        resourceCalendars: projectCatalog.resourceCalendars,
-        resources: projectCatalog.resources,
-        resourceLoads: projectCatalog.resourceLoads,
+        resourceCalendars: trialCatalog.resourceCalendars,
+        resources: trialCatalog.resources,
+        resourceLoads: trialCatalog.resourceLoads,
         administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms ?? [],
         defaultHoursPerDay: HOURS_PER_DAY,
       });
@@ -9885,7 +9935,7 @@ function ProjectApp() {
     }
     const timelineLeft = getTimelineLeftOffset();
     const startPointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
-    setGanttInteraction({
+    const interaction = {
       taskId: task.id,
       mode,
       segmentIndex,
@@ -9897,7 +9947,23 @@ function ProjectApp() {
       originDuration: task.duration,
       originBreakDates: [...(task.breakDates || [])],
       originManualWorkingDates: [...(task.manualWorkingDates || [])],
-    });
+    };
+    if (mode === "move" && !task.isParent) {
+      barMoveCleanup.current?.();
+      barMoveCleanup.current = trackTaskBarMove(event.currentTarget as HTMLElement, event.nativeEvent, {
+        threshold: SEGMENT_CLICK_DRAG_THRESHOLD_PX,
+        offset: mouse => getPointerDayIndexRef.current(mouse.clientX, timelineLeft) - startPointerDayIndex,
+        finish: (offset, mouse) => {
+          const preview = getDragPreview(task, interaction, offset, mouse.altKey || isAltPressedRef.current);
+          if (preview.startDate.getTime() !== task.startDate.getTime()) beginDateMove(task.id, preview.startDate);
+        },
+        click: () => openTaskDrawer(task.id),
+        release: () => { barMoveCleanup.current = null; segmentClickCandidateRef.current = null; },
+        dayWidth: DAY_WIDTH,
+      });
+      return;
+    }
+    setGanttInteraction(interaction);
   };
 
   const startTimelinePan = (event: React.MouseEvent) => {
@@ -10247,6 +10313,7 @@ function ProjectApp() {
         projectName,
       };
       const snapshot: ProjectCalculationSnapshot = {
+        input: calculationInput,
         schedule: result.schedule,
         analyticsSnapshot,
         plannedResourceLoad: result.plannedResourceLoad,
@@ -11122,22 +11189,15 @@ function ProjectApp() {
             ? matchedRate.hourlyRate
             : resource.hourlyRate ?? 0;
 
-        const loadEntries = resourceLoadsByResource.get(resource.id) || [];
-        const matchedLoad = findEffectiveEntry(loadEntries, today, entry => entry.effectiveDate);
-        const nextLoad =
-          typeof matchedLoad?.maxUnits === "number"
-            ? matchedLoad.maxUnits
-            : resource.maxUnits ?? HOURS_PER_DAY * 5;
-
-        if (resource.hourlyRate === nextRate && resource.maxUnits === nextLoad) {
+        if (resource.hourlyRate === nextRate) {
           return resource;
         }
         changed = true;
-        return { ...resource, hourlyRate: nextRate, maxUnits: nextLoad };
+        return { ...resource, hourlyRate: nextRate };
       });
       return changed ? next : prev;
     });
-  }, [resourceLoadsByResource, resourceRatesByResource, setResources]);
+  }, [resourceRatesByResource, setResources]);
 
   // Удалён useEffect для scenarioResources - сценарии теперь используют каталог проекта
 
@@ -11191,32 +11251,7 @@ function ProjectApp() {
     return getProjectCalendarDayDiff(dateB, dateA);
   }, []);
 
-  const getDependencyRequiredStart = useCallback((task: Task, dep: Dependency, predecessor: Task) => {
-    const depES = new Date(predecessor.startDate);
-    const depEF = getTaskFinishDateByDuration(predecessor);
-    const lagDays = dep.lag || 0;
-    const breakSet = getTaskBreakDateSet(task);
-    const manualSet = getTaskManualWorkingDateSet(task);
-
-    switch (dep.type) {
-      case "FS":
-        // lag считается от дня завершения predecessor (inclusive).
-        // Для lag=0 разрешаем same-day старт.
-        return getFsRequiredStart(predecessor, lagDays);
-      case "SS":
-        return shiftWorkingDays(depES, lagDays);
-      case "FF": {
-        const finishConstraint = shiftWorkingDays(depEF, lagDays);
-        return shiftTaskWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet, manualSet);
-      }
-      case "SF": {
-        const finishConstraint = shiftWorkingDays(depES, lagDays);
-        return shiftTaskWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet, manualSet);
-      }
-      default:
-        return shiftWorkingDays(depEF, lagDays);
-    }
-  }, []);
+  const getDependencyRequiredStart = getDependencyStart;
 
   const getMoveViolationsForStartRef = useRef<(
     task: Task,
@@ -11389,6 +11424,10 @@ function ProjectApp() {
     const targetSegment = segments[segmentIndex];
     if (!targetSegment || targetSegment.status === "done" || task.status === "done") return;
 
+    if (updates.startDate && (task.status === "in-progress" || getTaskActualHours(task.id) > 0 || segments.some(s => s.status === "done") || segments.length === 1)) {
+      beginDateMove(taskId, updates.startDate);
+      return;
+    }
     if (updates.startDate) {
       const moveResult = buildSegmentsAfterMove(task, segments, segmentIndex, updates.startDate, true);
       const nextSegments = moveResult.segments;
@@ -11736,6 +11775,27 @@ function ProjectApp() {
     return true;
   }, [getCalendarDayDiff, setTasksData, tasks, tasksData, assignments, workNorms]);
 
+  const manualMoveControls = useRef<ManualMoveHandle>(null);
+  const queuedDateMove = useRef<{ taskId: string; day: string } | null>(null);
+  const beginDateMove = useCallback((taskId: string, date: Date) => {
+    if (projectReadOnly) return;
+    const intent = { taskId, day: formatDateKey(date) };
+    const calculation = projectCalculationStateRef.current;
+    if (!isProjectCalculationCurrent(calculation) || !calculation.snapshot) {
+      queuedDateMove.current = intent;
+      manualMoveControls.current?.setMessage("Выбранная дата — " + intent.day + ". Обновляем план перед переносом.");
+      return;
+    }
+    manualMoveControls.current?.begin(intent, calculation.snapshot.input, calculation.snapshot);
+  }, [projectReadOnly]);
+  useEffect(() => {
+    const intent = queuedDateMove.current;
+    if (!intent || !isCalculationCurrent) return;
+    queuedDateMove.current = null;
+    beginDateMove(intent.taskId, parseDateKey(intent.day));
+  }, [beginDateMove, isCalculationCurrent]);
+  useEffect(() => () => { queuedDateMove.current = null; }, [projectId]);
+
   const applyTaskTimingChange = useCallback((
     taskId: string,
     changes: TaskTimingChangeChanges,
@@ -11744,6 +11804,10 @@ function ProjectApp() {
   ) => {
     const task = tasks.find(item => item.id === taskId);
     if (!task) return false;
+    if (!task.isParent && changes.startDate && (mode === "manual-start" || mode === "move") && !options?.segments) {
+      beginDateMove(taskId, changes.startDate);
+      return false;
+    }
     const nextStart = changes.startDate ?? task.startDate;
     const nextDuration = changes.duration ?? task.duration;
     const nextBreakDates = changes.breakDates ?? task.breakDates;
@@ -11824,6 +11888,7 @@ function ProjectApp() {
 
     return true;
   }, [
+    beginDateMove,
     applyPendingTaskTimingChange,
     getCalendarDayDiff,
     getSuccessorIds,
@@ -12591,10 +12656,14 @@ function ProjectApp() {
   };
 
 
+  const sameResourceLoad = (resourceId: string, maxUnits: number, date: Date, entries = resourceLoads) =>
+    maxUnits === resolveEffectiveWeeklyCapacity({ resource: resourceById.get(resourceId), resourceLoads: entries, date });
+
   const upsertResourceLoad = (resourceId: string, maxUnits: number, effectiveDate: Date) => {
     if (!Number.isFinite(maxUnits) || maxUnits < 0) return;
     const normalizedDate = normalizeDate(effectiveDate);
     setResourceLoads(prev => {
+      if (sameResourceLoad(resourceId, maxUnits, normalizedDate, prev)) return prev;
       const next = prev.filter(
         entry =>
           entry.resourceId !== resourceId ||
@@ -12710,6 +12779,10 @@ function ProjectApp() {
     if (parsed === null) return;
     const maxUnits = Math.max(0, parsed);
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (sameResourceLoad(resourceId, maxUnits, effectiveDate)) {
+      updateLoadDraft(resourceId, { load: "" });
+      return;
+    }
     if (isCrewEntryBackdatedForNew(resourceId, "load", effectiveDate)) {
       setCrewHistoryConfirm({
         kind: "load",
@@ -12721,7 +12794,6 @@ function ProjectApp() {
       return;
     }
     upsertResourceLoad(resourceId, maxUnits, effectiveDate);
-    updateResource(resourceId, { maxUnits });
     updateLoadDraft(resourceId, { load: "" });
   };
 
@@ -12858,6 +12930,8 @@ function ProjectApp() {
         ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
         : (updates as Partial<ResourceRateEntry | ResourceLoadEntry>).effectiveDate ??
           (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
+    if (kind === "load" && (updates as Partial<ResourceLoadEntry>).maxUnits === (entry as ResourceLoadEntry).maxUnits
+      && normalizeDate(nextDate).getTime() === normalizeDate((entry as ResourceLoadEntry).effectiveDate).getTime()) return;
     const isBackdated = isCrewEntryBackdated(resourceId, kind, entryId, nextDate);
     if (isBackdated) {
       setCrewHistoryConfirm({ kind, mode: "update", resourceId, entryId, updates, isBackdated });
@@ -12909,7 +12983,6 @@ function ProjectApp() {
         const next = updates as Partial<ResourceLoadEntry>;
         if (next.maxUnits !== undefined && next.effectiveDate) {
           upsertResourceLoad(resourceId, next.maxUnits, next.effectiveDate);
-          updateResource(resourceId, { maxUnits: next.maxUnits });
           updateLoadDraft(resourceId, { load: "" });
         }
       } else {
@@ -13688,6 +13761,14 @@ function ProjectApp() {
           : task
       )
     );
+  };
+
+  const clearTaskStart = (task: Task) => {
+    if (!task.manualStartDay) {
+      if (task.constraintMetadata?.kind === "planning") updateConstraint(task.id, "ASAP", null);
+      return;
+    }
+    setTasksData(previous => previous.map(item => item.id === task.id ? { ...item, manualStartDay: null } : item));
   };
 
   // Обновление ограничений дат задачи
@@ -15157,6 +15238,14 @@ function ProjectApp() {
       if (ganttDragState.mode === "segment-move") {
         const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
         const newStartDate = getDateFromDayIndexRef.current(newStartDayIndex);
+        if (task.status === "in-progress" || getTaskActualHours(task.id) > 0 || task.segments?.some(s => s.status === "done")) {
+          beginDateMove(task.id, newStartDate);
+          setSegmentDragPreview(null);
+          setGanttDragState(null);
+          segmentClickCandidateRef.current = null;
+          ganttDragMovedRef.current = false;
+          return;
+        }
         const allowWeekend = event.altKey || isAltPressedRef.current;
         const moveResult = buildSegmentsAfterMove(
           task,
@@ -15259,6 +15348,8 @@ function ProjectApp() {
     };
   }, [
     ganttDragState,
+    beginDateMove,
+    getTaskActualHours,
     openTaskDrawer,
     tasks,
     updateTaskSegments,
@@ -19205,14 +19296,11 @@ function ProjectApp() {
       }
       promoteTaskToEpicAndAddChild(task.id);
     };
-    const manualStartValue =
-      task.constraintType === 'MSO' && task.constraintDate
-        ? formatDateInput(new Date(task.constraintDate))
-        : "";
-    const manualStartDate =
-      task.constraintType === "MSO" && task.constraintDate
-        ? new Date(task.constraintDate)
-        : null;
+    const legacyChoice = task.constraintMetadata?.kind === "planning" && task.constraintType === "MSO" ? task.constraintDate : null;
+    const manualStartValue = task.manualStartDay ?? (legacyChoice ? formatDateInput(new Date(legacyChoice)) : "");
+    const manualStartDate = manualStartValue ? parseDateKey(manualStartValue) : null;
+    const remainderStart = task.manualStartDay && task.actualStart && task.plannedDailyHours
+      ? Object.keys(task.plannedDailyHours).filter(day => task.plannedDailyHours![day] > 0).sort()[0] : null;
     const baseViolations = violationsByTaskId.get(task.id) || [];
     const overloadViolation = resourceOverloadByTaskId.get(task.id);
     const {
@@ -19739,14 +19827,20 @@ function ProjectApp() {
                     {/* Dates & Duration */}
                     <div className="space-y-1.5">
                       <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Даты и длительность</div>
+                      {task.manualStartDay && task.manualStartDay !== formatDateInput(task.startDate) && (
+                        <p className="text-xs">{remainderStart
+                          ? `Фактическое начало ${formatDateInput(task.actualStart!)}. Остаток по расчёту с ${remainderStart}.`
+                          : `Выбрано ${task.manualStartDay}. По расчёту ${formatDateInput(task.startDate)}.`}</p>
+                      )}
                       <div className="flex items-center gap-1.5">
                         <InlineDatePicker
-                          value={task.startDate}
+                          value={manualStartDate ?? task.startDate}
                           onChange={(date) => {
                             if (!date) return;
                             updateTaskStartDateInline(task, formatDateInput(date));
                           }}
                           ariaLabel={`Дата старта задачи «${task.name}»`}
+                          title={`Выбрано: ${manualStartValue || "автоматически"}. По расчёту: ${formatDateInput(task.startDate)}`}
                           className="flex-shrink-0"
                           triggerClassName="h-6 w-[120px] justify-between rounded-md border border-brand-gray px-1.5 text-[10px] text-brand-black/80"
                           textClassName="truncate text-[10px] text-brand-black/80"
@@ -19828,7 +19922,7 @@ function ProjectApp() {
                         </div>
                         {manualStartValue && (
                           <button
-                            onClick={() => updateConstraint(task.id, "ASAP", null)}
+                            onClick={() => clearTaskStart(task)}
                             onMouseDown={stopMouseDown}
                             className="text-[10px] text-brand-black/40 hover:text-brand-black"
                             title="Сбросить старт"
@@ -20916,7 +21010,7 @@ function ProjectApp() {
                 <div className="flex items-center gap-1">
                   {manualStartValue && (
                     <button
-                      onClick={() => updateConstraint(task.id, "ASAP", null)}
+                      onClick={() => clearTaskStart(task)}
                       onMouseDown={stopMouseDown}
                       className="text-[9px] text-brand-black/40 hover:text-brand-black"
                       title="Сбросить старт"
@@ -20976,19 +21070,15 @@ function ProjectApp() {
             style={{ zIndex: 0 }}
             onMouseDown={startTimelinePan}
             onMouseMove={(event) => {
-              if (ganttInteraction || ganttDragState) return;
+              if (barMoveCleanup.current || ganttInteraction || ganttDragState) return;
               const rect = event.currentTarget.getBoundingClientRect();
               const localX = event.clientX - rect.left;
               const index = Math.floor(localX / DAY_WIDTH);
-              setHoveredDayIndex(index);
-              setHoveredRowId(task.id);
+              const style = event.currentTarget.style;
+              style.setProperty("--hover-line-display", index >= 0 && index < totalTimelineColumns ? "block" : "none");
+              style.setProperty("--hover-line-left", (index * DAY_WIDTH) + "px");
             }}
-            onMouseLeave={() => {
-              if (hoveredRowId === task.id) {
-                setHoveredDayIndex(null);
-                setHoveredRowId(null);
-              }
-            }}
+            onMouseLeave={event => event.currentTarget.style.removeProperty("--hover-line-display")}
           >
             {/* Grid Cells */}
             {leftSpacerWidth > 0 && (
@@ -21029,15 +21119,8 @@ function ProjectApp() {
             )}
 
             {/* Task Bars - Positioned Absolutely */}
-            {hoveredRowId === task.id &&
-              hoveredDayIndex !== null &&
-              hoveredDayIndex >= 0 &&
-              hoveredDayIndex < totalTimelineColumns && (
-                <div
-                  className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none"
-                  style={{ left: `${hoveredDayIndex * DAY_WIDTH}px`, zIndex: GANTT_LAYER_DEPENDENCIES }}
-                />
-              )}
+            <div aria-hidden="true" className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none"
+              style={{display:"var(--hover-line-display, none)", left:"var(--hover-line-left, 0px)", zIndex:GANTT_LAYER_DEPENDENCIES}} />
             {previewSegments.map((segment, previewIndex) => (
               <div
                 key={`${task.id}-preview-${previewIndex}`}
@@ -23122,6 +23205,11 @@ function ProjectApp() {
         {projectScoped && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="project-access-mode"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />{projectReader ? "Только просмотр · весь проект" : `${projectReadOnly ? "Только просмотр" : "Редактирование"} · ${projectGrant?.sections.length ?? 0} раздела`}</div>}
         {accessNotice && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-brand-gray bg-white px-3 py-2 text-xs" data-testid="project-access-notice">{accessNotice}<button type="button" onClick={() => setAccessNotice("")} className="underline">Скрыть сообщение</button></div>}
       </header>
+      {activeTab === "gantt" && ganttTimelineScale === "week" && !projectReadOnly &&
+        <div className="order-20 px-4 py-1 text-xs">Чтобы перенести задачу, <button type="button" className="underline" onClick={() => setGanttTimelineScale("day")}>перейдите к дням</button>.</div>}
+      <ManualMoveControls ref={manualMoveControls} drawerId={taskPopupOpenId} projectId={projectId} username={accessUsername} ready={isStateReady && !projectReadOnly}
+        drain={drainPendingProjectWrites} apply={applySnapshot} readEditGeneration={readEditGeneration} onReason={openTaskDrawer}
+        onRetry={intent => beginDateMove(intent.taskId, parseDateKey(intent.day))} />
       {(projectCalculationState.status !== "fresh" || planningWarning) && (
         <div
           className={`order-20 flex min-w-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
@@ -31561,8 +31649,7 @@ function ProjectApp() {
                                     return;
                                   }
                                   const nextLoad = Math.max(0, parsed);
-                                  // Обновляем загрузку в каталоге (единый источник данных)
-                                  upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
+                                  if (nextLoad !== effectiveAssigneeLoadHours) setTrialHours(effectiveAssigneeId, nextLoad);
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") {
@@ -31571,8 +31658,11 @@ function ProjectApp() {
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                 disabled={!effectiveAssigneeId}
-                                title="Загрузка (ч/нед) - изменение обновит каталог ресурсов"
+                                title="Пробная норма сценария, ч/нед"
                               />
+                              {effectiveAssigneeId && Object.hasOwn(scenarioPlanningConstraint.trialWeeklyHours ?? {}, effectiveAssigneeId) && (
+                                <button type="button" onClick={() => setTrialHours(effectiveAssigneeId, null)}>Сбросить пробу</button>
+                              )}
                             </td>
                             <td className="py-2 px-2">
                               <ScenarioDependencyPicker
@@ -32020,8 +32110,7 @@ function ProjectApp() {
                                                   return;
                                                 }
                                                 const nextLoad = Math.max(0, parsed);
-                                                // Обновляем загрузку в каталоге (единый источник данных)
-                                                upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
+                                                if (nextLoad !== effectiveAssigneeLoadHours) setTrialHours(effectiveAssigneeId, nextLoad);
                                               }}
                                               onKeyDown={(e) => {
                                                 if (e.key === "Enter") {
@@ -32030,8 +32119,11 @@ function ProjectApp() {
                                               }}
                                               className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                               disabled={!effectiveAssigneeId}
-                                              title="Загрузка (ч/нед) - изменение обновит каталог ресурсов"
+                                              title="Пробная норма сценария, ч/нед"
                                             />
+                                            {effectiveAssigneeId && Object.hasOwn(scenarioPlanningConstraint.trialWeeklyHours ?? {}, effectiveAssigneeId) && (
+                                              <button type="button" onClick={() => setTrialHours(effectiveAssigneeId, null)}>Сбросить пробу</button>
+                                            )}
                                           </td>
                                           <td className="py-2 px-2">
                                             <ScenarioDependencyPicker
@@ -33850,30 +33942,7 @@ function ProjectApp() {
           </div>
         </div>
       </div>
-      {ganttFullNamePopover &&
-        createPortal(
-          <div
-            data-testid="gantt-full-name-popover"
-            role="tooltip"
-            className="fixed pointer-events-none rounded-md border border-brand-gray bg-white px-3 py-2 text-[11px] text-brand-black shadow-lg"
-            style={{
-              top: `${ganttFullNamePopover.top}px`,
-              left: `${ganttFullNamePopover.left}px`,
-              width: `${GANTT_FULL_NAME_POPOVER_WIDTH}px`,
-              zIndex: 1300,
-            }}
-          >
-            <div className="font-semibold leading-snug">
-              {ganttFullNamePopover.title}
-            </div>
-            {ganttFullNamePopover.detail && (
-              <div className="mt-1 text-[10px] leading-snug text-brand-black/60">
-                {ganttFullNamePopover.detail}
-              </div>
-            )}
-          </div>,
-          document.body
-        )}
+      <GanttNamePopover ref={namePopover} />
       </main>
       </div>
     </div>

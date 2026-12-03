@@ -2,6 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
@@ -244,4 +245,80 @@ test("exact historical acceptance survives API reload and another period, but ma
   assert.equal(reopened.consistent, false);
   assert.equal((await fetchJson(`/api/state?projectId=${projectId}`, "PATCH", { ...prepared.patch,
     write: { ...prepared.patch.write, changeId: "stale-history" } })).status, 409);
+});
+
+test("selected dates survive older writes, guarded moves have one atomic receipt and preserve later edits", async () => {
+  const pid = "qa-manual-move-guard";
+  const route = "/api/state?projectId=" + pid;
+  const before = state([task("a"), task("b")]);
+  await fetchJson(route, "PUT", before);
+  const initial = (await fetchJson(route)).body;
+  const id = "manual-move-" + crypto.randomUUID();
+  const assignedDays = { units: { person: 100 }, hours: { "2026-12-18": {person:2} } };
+  const patch = { project: { name: before.projectName, startDate: before.projectStartDate },
+    write: { changeId: id, baseProjectRevision: initial.revision.projectRevision },
+    changes: { tasks: { upsert: initial.state.tasksData.map(t => ({ ...t, manualStartDay: "2026-12-18", planningHistory: {version:1,assignedDays} })) } } };
+  const lookup = id => fetchJson("/gant/api/state/manual-move/" + id + "?projectId=" + pid);
+  assert.equal((await lookup(id)).body.outcome, "unknown");
+  assert.equal((await fetchJson(route, "PATCH", patch)).status, 200);
+  assert.equal((await lookup(id)).body.outcome, "saved");
+  const after = (await fetchJson(route)).body;
+  assert.deepEqual(after.state.tasksData.map(t=>t.manualStartDay), ["2026-12-18","2026-12-18"]);
+  const legacy = { ...after.state.tasksData[0], name: "later" };
+  delete legacy.manualStartDay;
+  delete legacy.planningHistory;
+  assert.equal((await fetchJson(route,"PATCH",{ ...patch, write:{changeId:"rename",baseProjectRevision:after.revision.projectRevision},
+    changes:{tasks:{upsert:[legacy]}} })).status,200);
+  assert.equal((await fetchJson(route,"PATCH",patch)).body.replayed,true);
+  const rejected = "manual-move-" + crypto.randomUUID();
+  assert.equal((await fetchJson(route,"PATCH",{...patch,write:{...patch.write,changeId:rejected}})).status,409);
+  assert.equal((await lookup(rejected)).body.outcome,"rejected");
+  assert.equal((await fetchJson(route)).body.state.tasksData[0].name,"later");
+  assert.equal((await fetchJson(route,"PUT",{...before,tasksData:[legacy,before.tasksData[1]]})).status,200);
+  const legacyState = (await fetchJson(route)).body.state;
+  assert.equal(legacyState.tasksData[0].manualStartDay,"2026-12-18");
+  assert.deepEqual(legacyState.tasksData[0].planningHistory.assignedDays,assignedDays);
+  restoreProjectWorkspace(exportProjectWorkspace(pid), pid + "-copy");
+  assert.deepEqual(loadProjectState(pid+"-copy").tasksData,loadProjectState(pid).tasksData);
+  const invalidId = "manual-move-" + crypto.randomUUID();
+  const invalid = {...patch, write:{changeId:invalidId,baseProjectRevision:(await fetchJson(route)).body.revision.projectRevision},
+    changes:{tasks:{upsert:[{...legacyState.tasksData[0],name:"must-rollback"}, {...legacyState.tasksData[1],
+      planningHistory:{version:1,assignedDays:{units:{},hours:{"2026-12-18":{person:-1}}}}}]}}};
+  assert.equal((await fetchJson(route,"PATCH",invalid)).status,422);
+  assert.equal((await lookup(invalidId)).body.outcome,"rejected");
+  assert.equal((await fetchJson(route)).body.state.tasksData[0].name,"later");
+  assert.equal((await fetchJson(route,"PUT",{...before,tasksData:[{...legacy,manualStartDay:null},before.tasksData[1]]})).status,200);
+  assert.equal((await fetchJson(route)).body.state.tasksData[0].manualStartDay,null);
+});
+
+test("an isolated pre-migration SQLite backup restores the original schema and tasks", async () => {
+  const pid = "qa-migration-fixture";
+  saveProjectState(state([task("legacy")]),pid);
+  const oldPath = path.join(runDir,"older.sqlite");
+  const source = new Database(dbPath,{readonly:true});
+  await source.backup(oldPath);
+  source.close();
+  const older = new Database(oldPath);
+  older.exec("ALTER TABLE tasks DROP COLUMN manual_start_day");
+  older.prepare("DELETE FROM schema_migrations WHERE id = ?").run("20261203_task_manual_start_day");
+  const backupPath = path.join(runDir,"before-migration.sqlite");
+  await older.backup(backupPath);
+  older.close();
+  execFileSync(process.execPath, ["-e", "require('./backend/src/db').initDb()"], {
+    cwd:process.cwd(),env:{...process.env,DB_PATH:oldPath,DB_AUTO_MIGRATE:"1",DB_STRICT_SCHEMA:"0"},
+  });
+  const upgraded = new Database(oldPath);
+  assert.equal(upgraded.prepare("SELECT manual_start_day FROM tasks WHERE project_id=? AND id=?").get(pid,"legacy").manual_start_day,null);
+  upgraded.prepare("UPDATE tasks SET manual_start_day=? WHERE project_id=? AND id=?").run("2026-12-18",pid,"legacy");
+  upgraded.close();
+  const restoredPath = path.join(runDir,"restored.sqlite");
+  fs.copyFileSync(backupPath,restoredPath,fs.constants.COPYFILE_EXCL);
+  const restored = new Database(restoredPath,{readonly:true});
+  assert.equal(restored.prepare("PRAGMA integrity_check").pluck().get(),"ok");
+  assert.equal(restored.pragma("table_info(tasks)").some(c=>c.name==="manual_start_day"),false);
+  assert.equal(restored.prepare("SELECT name FROM tasks WHERE project_id=? AND id=?").pluck().get(pid,"legacy"),"legacy");
+  restored.close();
+  for (const fixture of [oldPath,backupPath,restoredPath]) {
+    for (const suffix of ["","-wal","-shm"]) fs.rmSync(fixture+suffix,{force:true});
+  }
 });

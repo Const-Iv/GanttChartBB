@@ -106,6 +106,7 @@ export const shouldUseProjectCalculationWorker = (
 
 export const calculateProjectFromSnapshot = (
   snapshot: ProjectCalculationInputSnapshot,
+  {includeActiveBlocks = false} = {},
 ): ProjectCalculationResult => {
   const assignmentsByTaskIdMap = groupAssignments(snapshot.assignments, "taskId");
   const assignmentsByResourceIdMap = groupAssignments(snapshot.assignments, "resourceId");
@@ -139,6 +140,7 @@ export const calculateProjectFromSnapshot = (
     }, 0);
   };
   const schedule = recalculateProject({
+    includeActiveBlocks,
     tasksData: snapshot.tasksData,
     projectStartDate: snapshot.projectStartDate,
     planningPolicy: snapshot.planningPolicy,
@@ -180,7 +182,7 @@ export const processProjectCalculationRequest = (
     resources: request.snapshot.resources.length,
   };
   try {
-    const result = calculateProjectFromSnapshot(request.snapshot);
+    const result = calculateProjectFromSnapshot(request.snapshot, {includeActiveBlocks:true});
     return {
       requestId: request.requestId,
       sourceRevision: request.sourceRevision,

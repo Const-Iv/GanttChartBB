@@ -44,7 +44,7 @@ const denyProjectAccess = (res, code = "PROJECT_ACCESS_DENIED") => res.status(40
   code,
 });
 
-const TASK_FIELDS = ["id", "name", "startDate", "duration", "dependencies", "status", "groupId", "parentId", "isParent", "isMilestone", "isCollapsed", "level", "order", "taskTypeId", "workUnits", "work", "workPlan", "planningHistory", "remainingHours", "remainingUnits", "assignedResources", "constraintMetadata", "constraintType", "constraintDate", "progress", "actualStart", "actualFinish", "breakDates", "manualWorkingDates", "plannedDailyHours", "segments", "earlyStart", "earlyFinish", "lateStart", "lateFinish", "float", "isCritical"];
+const TASK_FIELDS = ["id", "name", "startDate", "duration", "dependencies", "status", "groupId", "parentId", "isParent", "isMilestone", "isCollapsed", "level", "order", "taskTypeId", "workUnits", "work", "workPlan", "planningHistory", "remainingHours", "remainingUnits", "assignedResources", "manualStartDay", "constraintMetadata", "constraintType", "constraintDate", "progress", "actualStart", "actualFinish", "breakDates", "manualWorkingDates", "plannedDailyHours", "segments", "earlyStart", "earlyFinish", "lateStart", "lateFinish", "float", "isCritical"];
 const pick = (value, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(value, key)).map((key) => [key, value[key]]));
 
 // Sections are storage boundaries, not UI tabs. Project only the dependencies of the permitted views.
@@ -119,6 +119,8 @@ const createProjectAccessGuard = ({ authEnabled, loadState, projectExists, proje
     return denyProjectAccess(res, "SECTION_ACCESS_DENIED");
   }
   if (req.method === "GET" && ["/state", "/state/revision"].includes(req.path.replace(/\/$/, ""))) return next();
+  if (req.method === "GET" && grant.mode === "edit" && grant.sections.includes("gantt")
+    && /^\/state\/manual-move\/manual-move-[0-9a-f-]{36}$/u.test(req.path)) return next();
   if (req.method === "PATCH" && req.path.replace(/\/$/, "") === "/state") {
     if (grant.mode !== "edit") return denyProjectAccess(res, "PROJECT_READ_ONLY");
     // Timeline is an overview; plan mutations belong to the Gantt editor.

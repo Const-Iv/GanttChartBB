@@ -234,6 +234,7 @@ export const normalizeScenarioPlanningConstraint = (
   const mode = value?.mode ?? "none";
   return {
     mode,
+    ...(value?.trialWeeklyHours ? { trialWeeklyHours: value.trialWeeklyHours } : {}),
     cycleBudget: isFinitePositive(value?.cycleBudget) ? value.cycleBudget : null,
     budgetLimits: normalizeScenarioBudgetLimits(value?.budgetLimits),
     targetDeadline: typeof value?.targetDeadline === "string" ? value.targetDeadline : null,

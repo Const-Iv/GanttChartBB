@@ -10,6 +10,7 @@ import {
   getTaskManualWorkingDateSet,
   getTaskWorkingDates,
   isWorkingDay,
+  parseDateKey,
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
@@ -166,14 +167,18 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
     }
 
     // Apply date constraints (forward)
-    const constraintType = task.constraintType || "ASAP";
+    const hasPlanningAnchor = Boolean(task.manualStartDay) && task.constraintMetadata?.kind === "planning";
+    const constraintType = hasPlanningAnchor ? "ASAP" : task.constraintType || "ASAP";
     const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
+
+    const selectedDay = task.manualStartDay ? parseDateKey(task.manualStartDay) : null;
+    if (selectedDay && selectedDay > earliestStartDate) earliestStartDate = selectedDay;
 
     switch (constraintType) {
       case "ASAP":
         // Для ASAP с constraintDate используем её как минимальную дату (resource leveling)
         // Это позволяет учитывать результаты resource-based расчёта
-        if (constraintDate && constraintDate.getTime() > earliestStartDate.getTime()) {
+        if (!hasPlanningAnchor && constraintDate && constraintDate.getTime() > earliestStartDate.getTime()) {
           earliestStartDate = constraintDate;
         }
         break;
@@ -223,7 +228,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
     const originalStart = task.startDate ? new Date(task.startDate) : null;
     // FIX: Для ASAP не используем originalStart, чтобы задача начиналась как можно раньше
     // Только для других типов ограничений (SNET, MSO и т.д.) применяем originalStart
-    if (constraintType !== "ASAP" && originalStart && originalStart.getTime() > earliestStartDate.getTime()) {
+    if (!selectedDay && constraintType !== "ASAP" && originalStart && originalStart.getTime() > earliestStartDate.getTime()) {
       earliestStartDate = new Date(originalStart);
     }
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
@@ -361,7 +366,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
     }
 
     // Apply date constraints (backward)
-    const constraintType = task.constraintType || "ASAP";
+    const constraintType = task.manualStartDay && task.constraintMetadata?.kind === "planning" ? "ASAP" : task.constraintType || "ASAP";
     const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
 
     switch (constraintType) {

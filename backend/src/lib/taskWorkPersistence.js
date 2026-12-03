@@ -18,6 +18,15 @@ const assertTaskWorkMetadata = (task) => {
     if (typeof history !== "object" || Array.isArray(history) || history.version !== 1) invalid(task.id, "planningHistory");
     if (history.activeFrom != null && !require("./projectTimeZone").isProjectDateKey(history.activeFrom)) invalid(task.id, "planningHistory.activeFrom");
     if (history.beforeReplan != null && (typeof history.beforeReplan !== "object" || Array.isArray(history.beforeReplan))) invalid(task.id, "planningHistory.beforeReplan");
+    if (history.assignedDays != null) {
+      const {units, hours} = history.assignedDays;
+      const isMap = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+      if (!isMap(units) || !isMap(hours) || !Object.values(units).every(isHours) ||
+        Object.entries(hours).some(([day, values]) => !require("./projectTimeZone").isProjectDateKey(day) || !isMap(values)
+          || Object.entries(values).some(([id, value]) => !Object.hasOwn(units,id) || !isHours(value)))) {
+        invalid(task.id, "planningHistory.assignedDays");
+      }
+    }
     if (history.acceptedIssues != null && (!Array.isArray(history.acceptedIssues) || history.acceptedIssues.some(row =>
       !row || !["historical_work_profile", "consumed_work_without_actual_cost"].includes(row.code)
       || typeof row.fingerprint !== "string" || !row.fingerprint

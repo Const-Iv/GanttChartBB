@@ -65,6 +65,7 @@ const periodPlanningStateIdentity = (snapshot) => ({
     assignedResources: task?.assignedResources ?? [],
     constraintType: task?.constraintType ?? null,
     constraintMetadata: task?.constraintMetadata ?? null,
+    ...(task?.manualStartDay ? { manualStartDay: task.manualStartDay } : {}),
     constraintDate: task?.constraintDate ?? null,
     progress: task?.progress ?? 0,
     actualStart: task?.actualStart ?? null,

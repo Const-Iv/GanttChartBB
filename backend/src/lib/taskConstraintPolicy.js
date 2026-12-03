@@ -34,6 +34,12 @@ const planningAnchor = (task, date, origin) => {
     constraintMetadata: { version: 1, kind: "planning", origin, reason: "Обычная плановая привязка" } };
 };
 const assertConstraintMetadata = task => {
+  if (task.manualStartDay != null && (typeof task.manualStartDay !== "string"
+    || !/^\d{4}-\d{2}-\d{2}$/u.test(task.manualStartDay) || dateKey(task.manualStartDay) !== task.manualStartDay)) {
+    const error = new Error("Invalid selected planning day.");
+    error.code = "TASK_WORK_INVALID";
+    throw error;
+  }
   const value = task.constraintMetadata;
   if (value == null) return;
   if (!value || typeof value !== "object" || Array.isArray(value) || value.version !== 1

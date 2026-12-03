@@ -36,6 +36,7 @@ These instructions apply only to the `gantt-bb` project directory.
 
 ## Product Planning Communication (Mandatory)
 
+- При разборе пакета комментариев владельца сначала точечно отвечай на вопросы, поясняй непонятное и давай мнение там, где его попросили. На этом этапе допустима проверка источников только для чтения. Конкретные указания о желаемом поведении сохрани для следующего этапа. Дождись, пока владелец завершит разбор вопросов и попросит описать общую картину. Тогда учти его уточнения вместе с отложенными указаниями. После согласования общей картины составь продуктовый план. К коду переходи по действующим правилам согласования продукта и интерфейса. См. `.memory-bank/eval-specs/product-feature-planning.md`.
 - User-facing plans, questions about product changes, and solution proposals must be written in simple product language before implementation details.
 - Start with the link to the existing project charter: what part of GanttBB's mission, audience, JTBD, product boundary, or success criterion the decision preserves or improves.
 - Feature-level product plans use `plans/_feature_template.md` and must capture `Связь с charter -> Цель -> Контекст -> Основная проблема -> JTBD -> Гипотеза -> нужные Job Stories -> пользовательские возможности -> сценарии -> границы и риски -> ожидаемый результат -> критерии приемки -> метрики результата -> согласование` before technical specification or application-code implementation.

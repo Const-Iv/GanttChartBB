@@ -1827,6 +1827,13 @@ export const loadProjectRevision = async (projectId?: string): Promise<ProjectSt
   }
 };
 
+export async function readManualMoveOutcome(projectId: string, id: string): Promise<"saved" | "rejected" | "unknown"> {
+  const response = await fetchWithSession(buildProjectUrl("/api/state/manual-move/" + encodeURIComponent(id), projectId), { cache: "no-store" });
+  if (!response.ok) return "unknown";
+  const { outcome } = await response.json();
+  return outcome === "saved" || outcome === "rejected" ? outcome : "unknown";
+}
+
 export const saveProjectChanges = async (
   changes: ProjectChangesInput,
   projectId?: string,
