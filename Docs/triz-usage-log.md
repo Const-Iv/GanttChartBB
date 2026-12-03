@@ -2,6 +2,28 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-03 15:11:41 — TRIZ_TRIGGER
+- Task ID: 20261203-145548-c495
+- Branch: codex/20261203-145548-c495-ezhednevnye-rezervnye-kopii
+- Title: Ежедневные резервные копии
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["ежедневные","резервные","копии"],"matches":[{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"копии"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"копии"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"копии"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"копии"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"копии"}]}}
+
+## 2026-12-03 15:10:19 — TRIZ_APPLIED
+- Task ID: 20261203-145548-c495
+- Branch: codex/20261203-145548-c495-ezhednevnye-rezervnye-kopii
+- Title: Ежедневные резервные копии
+- Status: applied
+- Reasons: -
+- Summary: Разделили копирование баз и хранение версий на две службы. Ошибка образа видна в собственном журнале и сохраняет попытки ежедневного копирования.
+- Details: {"applied_at":"2026-12-03 15:10:19"}
+
+## 2026-12-03 — Повторяющийся сбой ежедневных копий
+
+Для сохранности баз нужны повторы после ошибки архива. Для отсутствующего образа повтор копирования бесполезен. Разделили операции во времени и по службам. Общий таймер проверяет архивы, отдельное задание хранит версии и сообщает о своей ошибке. Проверено тестом реальных команд из unit-файлов.
+
 ## 2026-12-02 14:25:33 — TRIZ_TRIGGER
 - Task ID: 20261130-111840-8129
 - Branch: codex/20261130-111840-8129-hand-plan

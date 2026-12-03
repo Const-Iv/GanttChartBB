@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-11-19 16:26:01
+- Created At: 2026-12-03 14:33:03
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1795,6 +1795,13 @@
 ### DB_PROD_MIGRATE — 2026-11-19 16:26:01
 - label: local-2f63289ddfa6
 - backup_path: /data/backups/local-2f63289ddfa6-2026-11-19T13-23-14-930Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-12-03 14:33:03
+- label: local-e74e60b0e81d
+- backup_path: /data/backups/local-e74e60b0e81d-2026-12-03T11-30-04-409Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -43771,4 +43778,94 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-03 12:14:04
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e74e60b0e81dacef1687cf91add1eb83c05b36e6
+- autocommit_applied: true
+- autocommit_sha: e74e60b0e81dacef1687cf91add1eb83c05b36e6
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261130-111840-8129 -->
+
+## Task 20261203-145548-c495 — Ежедневные резервные копии
+<!-- TASK:20261203-145548-c495 -->
+- Task ID: `20261203-145548-c495`
+- Title: Ежедневные резервные копии
+- Branch: `codex/20261203-145548-c495-ezhednevnye-rezervnye-kopii`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261203-145548-c495/gantt-bb-ezhednevnye-rezervnye-kopii`
+- Created At: 2026-12-03 14:55:48
+- Base Ref: `origin/main`
+- Start SHA: `e74e60b0e81dacef1687cf91add1eb83c05b36e6`
+
+### START — 2026-12-03 14:55:48
+- task_id: 20261203-145548-c495
+- title: Ежедневные резервные копии
+- branch: codex/20261203-145548-c495-ezhednevnye-rezervnye-kopii
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261203-145548-c495/gantt-bb-ezhednevnye-rezervnye-kopii
+- base_ref: origin/main
+- start_sha: e74e60b0e81dacef1687cf91add1eb83c05b36e6
+- seed_message_preview: /goal Название задачи: Ежедневные резервные копии Переданное исходное сообщение (дословно): ``` Сделай свежие копии BusinessMind и DataLens и проверь их. Исправь ежедневное копиров...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-12-03 14:56:06
+- trustStatus: skipped
+- trustDiagnostics: Auto-open disabled; config untouched.
+
+### TRIZ_APPLIED — 2026-12-03 15:10:19
+- status: applied
+- reasons: -
+- summary: Разделили копирование баз и хранение версий на две службы. Ошибка образа видна в собственном журнале и сохраняет попытки ежедневного копирования.
+
+### TRIZ_TRIGGER — 2026-12-03 15:11:41
+- status: applied
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["ежедневные","резервные","копии"],"matches":[{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"копии"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"копии"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"копии"},{"source":"plans/2026-04-15-1142-task-bulk-duplicate.md","token":"копии"},{"source":"plans/2026-05-08-1325-scenario-what-if-optimizer.md","token":"копии"}]}}
+
+### QA_ATTEMPT #1 — 2026-12-03 15:11:41
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- failure_class: infra_blocker
+- failure_fingerprint: 60e4d5c55933acec
+- scope_relation: unknown
+- baseline_entry_id: -
+
+### QA_ATTEMPT #2 — 2026-12-03 15:14:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-03 15:14:11
+- qa_status: PASS
+- commit_sha: 20a5bf6c70df5dae9ebbfc0dc7fd8ea7d690a628
+- commit_message: Ver. 7.31 fix: isolate scheduled backups from version maintenance | билд прошел
+- changed_files: .memory-bank/server-storage-policy.md, scripts/storage-policy-install.mjs, scripts/storage-policy.test.ts, scripts/storage-policy/bb-storage-backup.service, scripts/storage-policy/bb-storage-versions.service, scripts/storage-policy/install.py, scripts/storage-policy/runner.py, scripts/storage-policy/test_runner.py
+- commit_range: e74e60b0e81dacef1687cf91add1eb83c05b36e6..20a5bf6c70df5dae9ebbfc0dc7fd8ea7d690a628
+- commit_count: 1
+- commit_source: existing_task_head
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-03 15:14:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261203-145548-c495-ezhednevnye-rezervnye-kopii
+- merge_commit_sha: 0fb8669ad383de7255cb910f6e8234e4985e6853
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261203-145548-c495 -->
