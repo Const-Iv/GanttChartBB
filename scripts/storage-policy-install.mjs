@@ -12,7 +12,7 @@ import { redactSensitiveText } from "./release-bundle.mjs";
 
 const checksum = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 const LIBRARIES = ["release-agent.mjs", "release-bundle.mjs", "release-production-adapter.mjs", "remote-shell.mjs", "storage-policy.mjs"];
-const REQUIRED = ["runner.py", "install.py", "release_retention.mjs", "policy.json", "bb-storage-check.service", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-backup.timer", "bb-storage-cache.service", "bb-storage-events.service"];
+const REQUIRED = ["runner.py", "install.py", "release_retention.mjs", "policy.json", "bb-storage-check.service", "bb-storage-check.timer", "bb-storage-backup.service", "bb-storage-backup.timer", "bb-storage-versions.service", "bb-storage-cache.service", "bb-storage-events.service"];
 
 export const buildStoragePackage = (repoRoot) => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "bb-storage-policy-"));

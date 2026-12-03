@@ -1,0 +1,14 @@
+[Unit]
+Description=Check and retain registered application versions after daily snapshots
+After=bb-storage-backup.service docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bb-storage-policy daily-versions
+TimeoutStartSec=1h
+Nice=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=bb-storage-policy
+UMask=0077

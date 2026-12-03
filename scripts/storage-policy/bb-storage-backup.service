@@ -2,12 +2,13 @@
 Description=Verified application database snapshots and bounded retention
 After=docker.service
 Requires=docker.service
+OnSuccess=bb-storage-versions.service
 StartLimitIntervalSec=1d
 StartLimitBurst=4
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/bb-storage-policy backup
+ExecStart=/usr/local/sbin/bb-storage-policy daily-backup
 TimeoutStartSec=1h
 Nice=10
 StandardOutput=journal

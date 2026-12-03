@@ -45,7 +45,7 @@ sudo bb-storage-policy backup --app gantt --force
 sudo bb-storage-policy preflight --app businessmind --backup
 sudo bb-storage-policy deploy --app datalens -- <штатная-команда-обновления>
 sudo bb-storage-policy recover --app gantt
-journalctl -u bb-storage-check.service -u bb-storage-backup.service -u bb-storage-events.service
+journalctl -u bb-storage-check.service -u bb-storage-backup.service -u bb-storage-versions.service -u bb-storage-events.service
 ```
 
 `deploy` охватывает всю штатную команду обновления, включая сборку/изменение исходников. Для GanttBB используется `npm run deploy:agent` с собственными pre/post hooks; общий wrapper не заменяет локальную exact-SHA сборку GanttBB и не запускает production build.
@@ -55,6 +55,7 @@ journalctl -u bb-storage-check.service -u bb-storage-backup.service -u bb-storag
 ## Расписание и read-back
 
 - `bb-storage-backup.timer`: ежедневно 03:15 Europe/Kirov с задержкой до пяти минут, пропущенный запуск догоняется. Ошибки повторяются ограниченным числом попыток, успешные профили не копируются повторно в тот же день.
+- После успешной проверки копий для всех профилей systemd запускает `bb-storage-versions.service`. Ошибка хранения версий остаётся в состоянии и журнале этой службы. Повторные запуски задания копирования расходуются только на сбои самого копирования.
 - `bb-storage-check.timer`: каждый час; неуспешные/просроченные копии и недостаток свободного места дают nonzero и запись журнала.
 - `bb-storage-events.service`: события build/tag/load запускают обслуживание неиспользуемого кэша; активные данные сборок сохраняет Docker.
 - Лимиты существующих журналов Docker не изменяются; внешние получатели уведомлений не подключаются.
