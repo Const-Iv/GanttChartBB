@@ -37,6 +37,7 @@ Helper обязан до сборки доказать:
 
 - branch `main`, чистое дерево, `HEAD == origin/main`, divergence `0 0`;
 - доступный Docker daemon; если Docker выключен и Colima уже установлен, helper запускает Colima, но ничего не устанавливает;
+- если helper сам запустил Colima, он останавливает её после подготовки архива, ошибки или отмены через `SIGINT`/`SIGTERM` и проверяет состояние профиля. Выбранный пользователем Docker-контекст сохраняется. Параллельная подготовка архива в рабочих копиях одного репозитория блокируется до завершения первой;
 - сборку через обычный `docker build --platform linux/amd64`, без зависимости от buildx plugin;
 - full-SHA image tag, OCI revision равную Git SHA, architecture `amd64` и content-addressed image ID;
 - закрытый локальный archive/manifest в git-common runtime directory и SHA-256 архива.
