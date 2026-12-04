@@ -43868,4 +43868,103 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-03 15:16:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1326f22758a92e144f2741478d4c2e361d8bcee5
+- autocommit_applied: true
+- autocommit_sha: 1326f22758a92e144f2741478d4c2e361d8bcee5
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261203-145548-c495 -->
+
+## Task 20261204-095318-eeaf — Остановка Colima после локальной сборки
+<!-- TASK:20261204-095318-eeaf -->
+- Task ID: `20261204-095318-eeaf`
+- Title: Остановка Colima после локальной сборки
+- Branch: `codex/20261204-095318-eeaf-ostanovka-colima-posle-lokalnoy-sborki`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261204-095318-eeaf/gantt-bb-hand-plan-ostanovka-colima-posle-lokalnoy-sborki`
+- Created At: 2026-12-04 09:53:19
+- Base Ref: `origin/main`
+- Start SHA: `1326f22758a92e144f2741478d4c2e361d8bcee5`
+
+### START — 2026-12-04 09:53:19
+- task_id: 20261204-095318-eeaf
+- title: Остановка Colima после локальной сборки
+- branch: codex/20261204-095318-eeaf-ostanovka-colima-posle-lokalnoy-sborki
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261204-095318-eeaf/gantt-bb-hand-plan-ostanovka-colima-posle-lokalnoy-sborki
+- base_ref: origin/main
+- start_sha: 1326f22758a92e144f2741478d4c2e361d8bcee5
+- seed_message_preview: /goal Название задачи: Остановка Colima после локальной сборки Переданное исходное сообщение (дословно): ``` Делай эту правку в GanttBB. Пусть скрипт останавливает Colima после сбо...
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: disabled_by_flag
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-12-04 09:54:27
+- trustStatus: skipped
+- trustDiagnostics: Auto-open disabled; config untouched.
+
+### QA_ATTEMPT #1 — 2026-12-04 10:06:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaInputDrift
+- failed_stages: qaInputDrift
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-12-04 10:06:40
+- status: required
+- reasons: historical_recurrence
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.mjs, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, .memory-bank/eval-specs/gantt-local-deploy-skill.md, Docs/qa-implementation-log.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["остановка","colima","после","локальной","сборки","skills","ganttlocaldeploy","skill","localbackendartifact","localbackendartifacttest","evalspecs","ganttlocaldeployskill","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"после"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"после"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"после"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"после"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"после"}]}}
+
+### QA_ATTEMPT #2 — 2026-12-04 10:10:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-12-04 10:10:32
+- status: PASS
+- head_sha: 1326f22758a92e144f2741478d4c2e361d8bcee5
+- qa_last_pass_at: 2026-12-04 10:10:32
+
+### QA_ATTEMPT #3 — 2026-12-04 10:32:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-04 10:32:15
+- qa_status: PASS
+- commit_sha: 1d5734a8519141c93b6aac7cda4d0f1a7bca19b6
+- commit_message: Ver. 7.33 fix: stop Colima owned by local artifact build | билд прошел
+- changed_files: .agents/skills/gantt-local-deploy/SKILL.md, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.mjs, .agents/skills/gantt-local-deploy/scripts/local-backend-artifact.test.ts, .memory-bank/eval-specs/gantt-local-deploy-skill.md
+- commit_range: 1326f22758a92e144f2741478d4c2e361d8bcee5..1d5734a8519141c93b6aac7cda4d0f1a7bca19b6
+- commit_count: 1
+- commit_source: existing_task_head
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-04 10:33:47
+- mode: manual-publish
+- status: SUCCESS
+- source_branch: codex/20261204-095318-eeaf-ostanovka-colima-posle-lokalnoy-sborki
+- source_ref: codex/20261204-095318-eeaf-ostanovka-colima-posle-lokalnoy-sborki
+- merge_commit_sha: ab0071d1f01ac7378531a145a0d6fc435a6ba77b
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261204-095318-eeaf -->

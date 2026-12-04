@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-04 10:06:40 — TRIZ_TRIGGER
+- Task ID: 20261204-095318-eeaf
+- Branch: codex/20261204-095318-eeaf-ostanovka-colima-posle-lokalnoy-sborki
+- Title: Остановка Colima после локальной сборки
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["остановка","colima","после","локальной","сборки","skills","ganttlocaldeploy","skill","localbackendartifact","localbackendartifacttest","evalspecs","ganttlocaldeployskill","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"после"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"после"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"после"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"после"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"после"}]}}
+
 ## 2026-12-03 15:11:41 — TRIZ_TRIGGER
 - Task ID: 20261203-145548-c495
 - Branch: codex/20261203-145548-c495-ezhednevnye-rezervnye-kopii
