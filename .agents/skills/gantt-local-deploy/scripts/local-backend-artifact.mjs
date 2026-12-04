@@ -2,16 +2,19 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { pathToFileURL } from "node:url";
+import { acquireLifecycleLock } from "../../../../scripts/workspace-lock.mjs";
 
 const DEFAULT_IMAGE_REPOSITORY = "ghcr.io/const-iv/ganttchartbb-backend";
 const CONFIRMATION_PREFIX = "deploy-local";
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
 const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
+const CHILD_STOP_GRACE_MS = 5_000;
 
 const run = (command, args, { cwd, allowFailure = false, inherit = false } = {}) => {
   const result = spawnSync(command, args, {
@@ -29,6 +32,73 @@ const run = (command, args, { cwd, allowFailure = false, inherit = false } = {})
     stdout: String(result.stdout ?? ""),
     stderr: String(result.stderr ?? ""),
   };
+};
+
+const signalManagedChild = (child, signalName) => {
+  if (!child.pid) return;
+  if (process.platform === "win32") {
+    child.kill(signalName);
+    return;
+  }
+  try {
+    process.kill(-child.pid, signalName);
+  } catch (error) {
+    if (error.code !== "ESRCH") child.kill(signalName);
+  }
+};
+
+// Keep terminal signals at the parent and wait for the child's pipes to close.
+const watchManagedChild = (child, signal) => {
+  let closed = false;
+  let hardStop;
+  const terminate = (signalName) => {
+    if (closed || hardStop) return;
+    signalManagedChild(child, signalName);
+    hardStop = setTimeout(() => signalManagedChild(child, "SIGKILL"), CHILD_STOP_GRACE_MS).unref();
+  };
+  const cancel = () => terminate(signal.reason.signalName);
+  const completion = new Promise((resolve) => {
+    let spawnError;
+    child.once("error", (error) => { spawnError = error; });
+    child.once("close", (status, exitSignal) => {
+      closed = true;
+      if (hardStop) signalManagedChild(child, "SIGKILL");
+      clearTimeout(hardStop);
+      signal?.removeEventListener("abort", cancel);
+      resolve({ status, exitSignal, spawnError });
+    });
+  });
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener("abort", cancel, { once: true });
+  return { completion, terminate };
+};
+
+const runManaged = async (command, args, { cwd, env, signal, inherit = false, captureOutput = false, allowFailure = false } = {}) => {
+  signal?.throwIfAborted();
+  const child = spawn(command, args, {
+    cwd,
+    env,
+    detached: true,
+    stdio: inherit && !captureOutput ? "inherit" : ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout?.setEncoding("utf8").on("data", (chunk) => {
+    stdout += chunk;
+    if (captureOutput) process.stderr.write(chunk);
+  });
+  child.stderr?.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+    if (captureOutput) process.stderr.write(chunk);
+  });
+  const { status, exitSignal, spawnError } = await watchManagedChild(child, signal).completion;
+  signal?.throwIfAborted();
+  if (spawnError) throw spawnError;
+  if (!allowFailure && status !== 0) {
+    const detail = (stderr || stdout).trim() || (exitSignal ? `signal ${exitSignal}` : `exit ${status}`);
+    throw new Error(`${command} ${args.join(" ")} failed: ${detail}`);
+  }
+  return { status, stdout, stderr, exitSignal };
 };
 
 const resolveRepoRoot = (cwd = process.cwd()) => {
@@ -55,23 +125,70 @@ const assertLocalDeploySource = (repoRoot, runner = run) => {
   return head;
 };
 
-const ensureDocker = (repoRoot, runner = run) => {
-  const inspect = () => runner("docker", ["info", "--format", "{{.Architecture}}"], {
-    cwd: repoRoot,
-    allowFailure: true,
-  });
-  let dockerInfo = inspect();
-  if (dockerInfo.status === 0) return dockerInfo.stdout.trim();
+const findColimaProfile = async ({ cwd, profileName, signal }) => {
+  // Lima rejects a scoped list for a profile that has never been created.
+  const env = { ...process.env };
+  delete env.COLIMA_PROFILE;
+  const { stdout } = await runManaged("colima", ["list", "--json"], { cwd, env, signal });
+  const profiles = stdout.split(/\r?\n/).filter((line) => line.trim()).map((line) => JSON.parse(line));
+  if (profiles.some((profile) => typeof profile?.name !== "string" || !profile.name)) {
+    throw new Error("Cannot determine the current Colima profiles.");
+  }
+  const shortName = profileName === "colima" ? "default" : profileName.replace(/^colima-/, "");
+  const matching = profiles.filter((profile) => profile.name === shortName);
+  if (matching.length > 1) throw new Error("Colima reported the same profile more than once.");
+  return matching[0];
+};
 
-  const colima = runner("which", ["colima"], { cwd: repoRoot, allowFailure: true });
+const ensureDocker = async ({ cwd, signal, runColima, profileName, isolateColima, markColimaOwned }) => {
+  const inspect = (env) => runManaged("docker", ["info", "--format", "{{.Architecture}}"], {
+    cwd, env, signal, allowFailure: true,
+  });
+  if ((await inspect()).status === 0) return undefined;
+
+  const colima = await runManaged("which", ["colima"], { cwd, signal, allowFailure: true });
   if (colima.status !== 0) {
     throw new Error("Docker daemon is unavailable and Colima is not installed; no automatic install is allowed.");
   }
+  const profile = await findColimaProfile({ cwd, profileName, signal });
+  if (profile && profile.status !== "Stopped") {
+    throw new Error("Docker daemon is unavailable and the selected Colima profile is not stopped.");
+  }
+  signal.throwIfAborted();
+  isolateColima();
   process.stderr.write("[deploy-local] Docker daemon недоступен; запускаю установленный Colima.\n");
-  runner("colima", ["start"], { cwd: repoRoot, inherit: true });
-  dockerInfo = inspect();
-  if (dockerInfo.status !== 0) throw new Error("Docker daemon is still unavailable after colima start.");
-  return dockerInfo.stdout.trim();
+  const start = await runColima(["start", "--activate=false", "--save-config=false", "--ssh-config=false"], {
+    captureOutput: true, allowFailure: true,
+  });
+  const startOutput = `${start.stderr}\n${start.stdout}`;
+  const messages = startOutput.split(/\r?\n/).map((line) =>
+    line.match(/\bmsg="([^"]+)"/)?.[1] ?? line.replace(/^\s*(?:INFO|WARN)\[\d+\]\s+/, "").trim());
+  const alreadyRunning = messages.some((message) => message === "already running" || message === "already running, ignoring");
+  if (alreadyRunning || /\bThe instance [^\r\n]+ is already running\./.test(startOutput)) {
+    throw new Error("The Colima profile was started by another process; retry the local build after it finishes.");
+  }
+  // Lima may report a running VM before Colima has finished provisioning Docker.
+  const vmStarted = /\b(?:READY\. Run|DEGRADED\. The VM seems running)\b|\bprovisioning\b[^\n]*\bcontext=docker\b/.test(startOutput);
+  if (start.status === 0 || vmStarted) markColimaOwned();
+  if (start.status !== 0) {
+    let detail = "";
+    if (!vmStarted) {
+      const state = await findColimaProfile({ cwd, profileName })
+        .then((profile) => profile?.status ?? "absent", () => "unknown");
+      detail = `; profile status: ${state}; startup ownership unconfirmed`;
+    }
+    throw new Error(`colima start failed: ${start.exitSignal ?? start.status}${detail}`);
+  }
+  signal.throwIfAborted();
+  const status = await runColima(["status", "--json"], { signal });
+  const socket = JSON.parse(status.stdout).docker_socket;
+  if (typeof socket !== "string" || !socket.startsWith("unix:///")) {
+    throw new Error("Colima did not report a local Docker socket.");
+  }
+  const env = { ...process.env, DOCKER_HOST: socket };
+  delete env.DOCKER_CONTEXT;
+  if ((await inspect(env)).status !== 0) throw new Error("Docker daemon is still unavailable after colima start.");
+  return env;
 };
 
 const buildLocalDeployConfirmation = (gitSha, archiveSha256) => {
@@ -88,38 +205,42 @@ const parseLocalDeployConfirmation = (value) => {
   return { gitSha: match[1], archiveSha256: match[2] };
 };
 
-const hashFile = async (filePath) => {
+const hashFile = async (filePath, signal) => {
   const hash = crypto.createHash("sha256");
-  await pipeline(fs.createReadStream(filePath), hash);
+  await pipeline(fs.createReadStream(filePath), hash, { signal });
   return hash.digest("hex");
 };
 
-const saveCompressedImage = async ({ imageRef, archivePath, cwd }) => {
-  const docker = spawn("docker", ["save", imageRef], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+const saveCompressedImage = async ({ imageRef, archivePath, cwd, env, signal }) => {
+  signal.throwIfAborted();
+  const docker = spawn("docker", ["save", imageRef], { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
   docker.stderr.setEncoding("utf8");
   docker.stderr.on("data", (chunk) => {
     stderr += chunk;
   });
-  const completion = new Promise((resolve, reject) => {
-    docker.once("error", reject);
-    docker.once("close", resolve);
-  });
+  const { completion, terminate } = watchManagedChild(docker, signal);
   const output = fs.createWriteStream(archivePath, { flags: "wx", mode: 0o600 });
   try {
-    await pipeline(docker.stdout, createGzip({ level: 9, mtime: 0 }), output);
-    const exitCode = await completion;
-    if (exitCode !== 0) throw new Error(`docker save failed (${exitCode}): ${stderr.trim()}`);
+    await pipeline(docker.stdout, createGzip({ level: 9, mtime: 0 }), output, { signal });
+    const { status, exitSignal, spawnError } = await completion;
+    signal.throwIfAborted();
+    if (spawnError) throw spawnError;
+    if (status !== 0) throw new Error(`docker save failed (${exitSignal ?? status}): ${stderr.trim()}`);
   } catch (error) {
-    fs.rmSync(archivePath, { force: true });
+    if (!signal.aborted) terminate("SIGTERM");
+    await completion;
+    signal.throwIfAborted();
     throw error;
   }
 };
 
-const resolveArtifactRoot = (repoRoot, runner = run) => {
-  const commonDir = runner("git", ["rev-parse", "--git-common-dir"], { cwd: repoRoot }).stdout.trim();
-  return path.join(path.resolve(repoRoot, commonDir), "codex-task-pipeline", "local-deploy");
+const resolveCommonDir = (repoRoot) => {
+  const commonDir = run("git", ["rev-parse", "--git-common-dir"], { cwd: repoRoot }).stdout.trim();
+  return path.resolve(repoRoot, commonDir);
 };
+
+const resolveArtifactRoot = (commonDir) => path.join(commonDir, "codex-task-pipeline", "local-deploy");
 
 const listManifests = (artifactRoot) => {
   if (!fs.existsSync(artifactRoot)) return [];
@@ -136,13 +257,11 @@ const selectMatchingManifest = (entries, confirmation) => entries
     && manifest?.archiveSha256 === confirmation.archiveSha256)
   .sort((left, right) => String(right.manifest.preparedAt).localeCompare(String(left.manifest.preparedAt)))[0] ?? null;
 
-const prepareArtifact = async ({ repoRoot }) => {
-  const gitSha = assertLocalDeploySource(repoRoot);
-  ensureDocker(repoRoot);
+const buildArtifact = async ({ repoRoot, commonDir, gitSha, env, signal }) => {
   const imageRepository = process.env.DEPLOY_BACKEND_IMAGE_REPOSITORY || DEFAULT_IMAGE_REPOSITORY;
   const imageRef = `${imageRepository}:${gitSha}`;
 
-  run("docker", [
+  await runManaged("docker", [
     "build",
     "--platform",
     "linux/amd64",
@@ -151,9 +270,10 @@ const prepareArtifact = async ({ repoRoot }) => {
     "--tag",
     imageRef,
     "backend",
-  ], { cwd: repoRoot, inherit: true });
+  ], { cwd: repoRoot, env, signal, inherit: true });
 
-  const inspected = JSON.parse(run("docker", ["image", "inspect", imageRef], { cwd: repoRoot }).stdout)[0];
+  const inspectedImage = await runManaged("docker", ["image", "inspect", imageRef], { cwd: repoRoot, env, signal });
+  const inspected = JSON.parse(inspectedImage.stdout)[0];
   const imageId = String(inspected?.Id ?? "");
   const architecture = String(inspected?.Architecture ?? "");
   const revision = String(inspected?.Config?.Labels?.["org.opencontainers.image.revision"] ?? "");
@@ -161,30 +281,91 @@ const prepareArtifact = async ({ repoRoot }) => {
   if (architecture !== "amd64") throw new Error(`Built image architecture drifted (${architecture || "empty"} != amd64).`);
   if (revision !== gitSha) throw new Error(`Built image OCI revision drifted (${revision || "empty"} != ${gitSha}).`);
 
-  const artifactRoot = resolveArtifactRoot(repoRoot);
+  const artifactRoot = resolveArtifactRoot(commonDir);
   fs.mkdirSync(artifactRoot, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[-:.]/g, "").replace("Z", "Z");
   const artifactDir = path.join(artifactRoot, `${stamp}-${gitSha.slice(0, 12)}`);
   fs.mkdirSync(artifactDir, { mode: 0o700 });
   const archivePath = path.join(artifactDir, `gantt-bb-backend-${gitSha}.tar.gz`);
-  await saveCompressedImage({ imageRef, archivePath, cwd: repoRoot });
-  const archiveSha256 = await hashFile(archivePath);
-  const confirmationToken = buildLocalDeployConfirmation(gitSha, archiveSha256);
-  const manifest = {
-    schemaVersion: "gantt-bb-local-deploy-artifact/v1",
-    preparedAt: new Date().toISOString(),
-    gitSha,
-    imageRef,
-    imageId,
-    architecture,
-    revision,
-    archivePath,
-    archiveSha256,
-    confirmationToken,
-  };
-  const manifestPath = path.join(artifactDir, "manifest.json");
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600, flag: "wx" });
-  return { ...manifest, manifestPath };
+  try {
+    await saveCompressedImage({ imageRef, archivePath, cwd: repoRoot, env, signal });
+    const archiveSha256 = await hashFile(archivePath, signal);
+    signal.throwIfAborted();
+    const confirmationToken = buildLocalDeployConfirmation(gitSha, archiveSha256);
+    const manifest = {
+      schemaVersion: "gantt-bb-local-deploy-artifact/v1",
+      preparedAt: new Date().toISOString(),
+      gitSha,
+      imageRef,
+      imageId,
+      architecture,
+      revision,
+      archivePath,
+      archiveSha256,
+      confirmationToken,
+    };
+    const manifestPath = path.join(artifactDir, "manifest.json");
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+    return { ...manifest, manifestPath };
+  } catch (error) {
+    fs.rmSync(artifactDir, { recursive: true, force: true });
+    throw error;
+  }
+};
+
+const prepareArtifact = async ({ repoRoot, signal }) => {
+  const gitSha = assertLocalDeploySource(repoRoot);
+  const commonDir = resolveCommonDir(repoRoot);
+  const release = acquireLifecycleLock(commonDir, "local-deploy-prepare");
+  const profileName = process.env.COLIMA_PROFILE || "default";
+  let colimaConfigDir;
+  const runColima = (args, options) => runManaged("colima", [...args, "--profile", profileName], {
+    cwd: repoRoot,
+    ...options,
+    env: colimaConfigDir ? {
+      ...process.env,
+      DOCKER_CONFIG: colimaConfigDir,
+      KUBECONFIG: path.join(colimaConfigDir, "kubeconfig"),
+    } : undefined,
+  });
+  let startedColima = false;
+  let prepareFailed = false;
+  try {
+    const env = await ensureDocker({
+      cwd: repoRoot, signal, runColima, profileName,
+      isolateColima: () => {
+        colimaConfigDir = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-colima-config-"));
+        // Keep the existing registry trust available without sharing mutable Docker context files.
+        const certs = path.resolve(process.env.DOCKER_CONFIG || path.join(os.homedir(), ".docker"), "certs.d");
+        if (fs.existsSync(certs)) fs.symlinkSync(certs, path.join(colimaConfigDir, "certs.d"), "dir");
+      },
+      markColimaOwned: () => { startedColima = true; },
+    });
+    return await buildArtifact({ repoRoot, commonDir, gitSha, env, signal });
+  } catch (error) {
+    prepareFailed = true;
+    throw error;
+  } finally {
+    try {
+      if (startedColima) {
+        const stop = await runColima(["stop"], { inherit: true, allowFailure: true });
+        const profile = await findColimaProfile({ cwd: repoRoot, profileName });
+        if (stop.status !== 0) {
+          throw new Error(`colima stop failed (${stop.exitSignal ?? stop.status}); profile status: ${profile?.status ?? "absent"}.`);
+        }
+        if (profile && profile.status !== "Stopped") throw new Error("Colima did not stop after the local build.");
+      }
+    } catch (error) {
+      if (!prepareFailed && !signal.aborted) throw error;
+      console.error(`[deploy-local] ${error.message}`);
+    } finally {
+      try {
+        if (colimaConfigDir) fs.rmSync(colimaConfigDir, { recursive: true, force: true });
+      } finally {
+        release();
+      }
+    }
+  }
 };
 
 const verifyArtifact = async ({ repoRoot, token }) => {
@@ -193,7 +374,7 @@ const verifyArtifact = async ({ repoRoot, token }) => {
   if (currentSha !== confirmation.gitSha) {
     throw new Error(`Confirmation SHA ${confirmation.gitSha} does not match current main ${currentSha}.`);
   }
-  const selected = selectMatchingManifest(listManifests(resolveArtifactRoot(repoRoot)), confirmation);
+  const selected = selectMatchingManifest(listManifests(resolveArtifactRoot(resolveCommonDir(repoRoot))), confirmation);
   if (!selected) throw new Error("No local artifact manifest matches the exact confirmation token.");
   const { manifest, manifestPath } = selected;
   if (!path.isAbsolute(manifest.archivePath) || !fs.existsSync(manifest.archivePath)) {
@@ -231,8 +412,31 @@ const runCli = async () => {
   }
   const repoRoot = resolveRepoRoot();
   if (args[0] === "prepare") {
-    const result = await prepareArtifact({ repoRoot });
-    console.log(JSON.stringify(result));
+    const controller = new AbortController();
+    const onCancel = (signalName, exitCode) => {
+      if (controller.signal.aborted) return;
+      process.exitCode = exitCode;
+      const error = new Error(`Local backend artifact preparation cancelled (${signalName}).`);
+      controller.abort(Object.assign(error, { signalName }));
+    };
+    const interrupt = () => onCancel("SIGINT", 130);
+    const terminate = () => onCancel("SIGTERM", 143);
+    process.on("SIGINT", interrupt);
+    process.on("SIGTERM", terminate);
+    try {
+      const result = await prepareArtifact({ repoRoot, signal: controller.signal });
+      controller.signal.throwIfAborted();
+      console.log(JSON.stringify(result));
+    } catch (error) {
+      if (controller.signal.aborted && error !== controller.signal.reason) {
+        console.error(`[deploy-local] ${error.message}`);
+      }
+      controller.signal.throwIfAborted();
+      throw error;
+    } finally {
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", terminate);
+    }
     return;
   }
   if (args[0] === "verify") {
@@ -248,7 +452,7 @@ const runCli = async () => {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   runCli().catch((error) => {
     console.error(`[deploy-local] ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
+    process.exitCode ??= 1;
   });
 }
 

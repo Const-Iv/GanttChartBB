@@ -46,6 +46,7 @@
 
 - GitHub billing blocker с `runner_id=0`: переход в local mode, а не product failure.
 - Docker daemon выключен, Colima установлен: запуск и повторный `docker info`; Colima отсутствует — blocker без установки.
+- Helper остановит только Colima, которую запустила эта подготовка архива, при успехе, ошибке и отмене через `SIGINT`/`SIGTERM`, и подтвердит состояние профиля после остановки. При отмене сначала завершается команда Docker. Уже работающий Docker сохраняется, даже если доступ к нему потерян. Выбранный пользователем Docker-контекст не меняется. Второй `prepare` в рабочих копиях того же репозитория завершается сообщением о занятой сборке.
 - Buildx plugin отсутствует: обычный `docker build --platform linux/amd64` остаётся рабочим путём.
 - Archive digest меняется между prepare и resume: stop, новый artifact/token/confirmation.
 - `deploy:status` до staging не видит target main image, но active health зелёный: expected pre-stage gap.
