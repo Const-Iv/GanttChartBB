@@ -119,8 +119,9 @@ const createProjectAccessGuard = ({ authEnabled, loadState, projectExists, proje
     return denyProjectAccess(res, "SECTION_ACCESS_DENIED");
   }
   if (req.method === "GET" && ["/state", "/state/revision"].includes(req.path.replace(/\/$/, ""))) return next();
-  if (req.method === "GET" && grant.mode === "edit" && grant.sections.includes("gantt")
-    && /^\/state\/manual-move\/manual-move-[0-9a-f-]{36}$/u.test(req.path)) return next();
+  if (grant.mode === "edit" && grant.sections.includes("gantt") &&
+    ((req.method === "GET" && /^\/state\/manual-move\/manual-move-[0-9a-f-]{36}$/u.test(req.path)) ||
+     (req.method === "POST" && /^\/state\/manual-move\/manual-move-[0-9a-f-]{36}\/close$/u.test(req.path)))) return next();
   if (req.method === "PATCH" && req.path.replace(/\/$/, "") === "/state") {
     if (grant.mode !== "edit") return denyProjectAccess(res, "PROJECT_READ_ONLY");
     // Timeline is an overview; plan mutations belong to the Gantt editor.

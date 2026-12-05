@@ -32,7 +32,10 @@ import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
 import { applyPlanningDeadlineBuffer, normalizeProjectPlanningPolicy } from "@/lib/projectPlanningPolicy";
 import { calculateResourceCriticalPath } from "@/lib/schedule/resourceCriticalPath";
 
+import { buildWorkingSchedule } from "./workingSchedule";
+
 export type RecalculateProjectParams = {
+  workingPlacement?: boolean;
   includeActiveBlocks?: boolean;
   tasksData: Task[];
   projectStartDate: Date;
@@ -52,6 +55,7 @@ export type RecalculateProjectParams = {
 };
 
 export type RecalculateProjectResult = {
+  forecastStartDays?: Record<string, string>;
   planningErrors?: ActiveBlockViolation[];
   activeBlocks?: ActiveBlockInterval[];
   tasksForSchedule: Task[];
@@ -140,6 +144,7 @@ export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
 };
 
 export const recalculateProject = ({
+  workingPlacement = false,
   tasksData,
   projectStartDate,
   planningPolicy,
@@ -180,7 +185,14 @@ export const recalculateProject = ({
       return toCanonicalTask({ ...task, duration: computedDuration, work: workHours });
     });
 
-  const base = applyAutoDurations(tasksData);
+  const forecastInput = workingPlacement ? tasksData.map(task => {
+    if (task.status !== "todo") return task;
+    if (task.constraintMetadata?.kind === "planning") {
+      return { ...task, manualStartDay: null, constraintType: "ASAP" as const, constraintDate: null, constraintMetadata: null };
+    }
+    return task.manualStartDay ? { ...task, manualStartDay: null } : task;
+  }) : tasksData;
+  const base = applyAutoDurations(forecastInput);
   let tasksForSchedule = base;
 
   if (!shouldUseLightweightResourceCalcs) {
@@ -248,11 +260,15 @@ export const recalculateProject = ({
     assignmentsByTaskIdMap, resourceByIdMap, getTaskWorkHours, getResourceCalendar,
     isResourceAvailableOnDate, maxAllocationDays, skipParentTasks: true,
   });
-  const scheduledTasks = calculateResourceCriticalPath({
+  const forecast = calculateResourceCriticalPath({
     tasks: dependencySchedule, projectStartDate, allocation,
     getCapacity: (resourceId, date) => getResourceCalendar(resourceId, date).workingHoursPerDay,
     isAvailable: isResourceAvailableOnDate, maxAllocationDays,
   });
+  const scheduledTasks = workingPlacement ? buildWorkingSchedule(tasksData, forecast, projectStartDate) : forecast;
+  const forecastStartDays = workingPlacement
+    ? Object.fromEntries(forecast.map(task => [task.id, formatProjectDateKey(task.startDate)]))
+    : undefined;
   const projectRollup = applyDeadlineBufferToRollup(
     buildProjectRollupFromTasks(scheduledTasks),
     normalizedPlanningPolicy
@@ -265,6 +281,6 @@ export const recalculateProject = ({
       getTaskWorkingDates(task).map(date => [formatProjectDateKey(date), getTaskWorkHours(task)])
     ),
   });
-  return { tasksForSchedule, scheduledTasks, projectRollup, ...(includeActiveBlocks ? {activeBlocks} : {}),
+  return { tasksForSchedule, scheduledTasks, forecastStartDays, projectRollup, ...(includeActiveBlocks ? {activeBlocks} : {}),
     planningErrors: validateActiveBlockIntervals(activeBlocks, normalizedPlanningPolicy.activeBlockLimitPerResource) };
 };

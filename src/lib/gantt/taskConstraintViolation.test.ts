@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { getTaskConstraintViolation } from "@/lib/gantt/taskConstraintViolation";
+import { formatDateKey, getSchedulingConstraintDate, parseDateKey } from "@/lib/schedule/dates";
 
 describe("getTaskConstraintViolation", () => {
+  it("uses the first eligible finish for a new lower bound on a weekend followed by a break", () => {
+    const task = {
+      constraintType: "FNET" as const,
+      constraintDate: parseDateKey("2026-12-13"),
+      constraintMetadata: {version:1 as const,kind:"external" as const,origin:"constraint_editor",reason:"Finish",finishDayConvention:"inclusive" as const},
+      breakDates: ["2026-12-14"],
+    };
+    expect(formatDateKey(getSchedulingConstraintDate(task)!)).toBe("2026-12-16");
+    expect(formatDateKey(getSchedulingConstraintDate({...task,constraintType:"FNLT"})!)).toBe("2026-12-15");
+    expect(formatDateKey(getSchedulingConstraintDate({...task,manualWorkingDates:["2026-12-13"]})!)).toBe("2026-12-15");
+    expect(formatDateKey(getSchedulingConstraintDate({...task,constraintMetadata:null})!)).toBe("2026-12-13");
+  });
   it("does not flag MSO when timestamps differ but the local day is the same", () => {
     const violation = getTaskConstraintViolation({
       constraintType: "MSO",

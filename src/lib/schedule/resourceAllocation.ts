@@ -16,6 +16,7 @@ type ResourceAllocationParams = {
   assignmentsByResourceIdMap: Map<string, TaskAssignment[]>;
   assignmentsByTaskIdMap: Map<string, TaskAssignment[]>;
   resourceByIdMap: Map<string, Resource>;
+  preserveDatedHours?: boolean;
   getTaskLoadModel?: (task: Task) => {
     totalHours: number;
     dailyHoursByDate: Record<string, number>;
@@ -80,7 +81,7 @@ export const calculatePlannedResourceAllocation = (
     assignmentsByResourceIdMap,
     assignmentsByTaskIdMap,
     resourceByIdMap,
-    getTaskLoadModel,
+    getTaskLoadModel, preserveDatedHours = false,
     getTaskWorkHours,
     getResourceCalendar,
     isResourceAvailableOnDate,
@@ -149,7 +150,7 @@ export const calculatePlannedResourceAllocation = (
       const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
       const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
       const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
-      if (taskDailyCapacity <= 0 && !(task.manualStartDay && taskLoadModel.explicitProfile)) return;
+      if (taskDailyCapacity <= 0 && !((preserveDatedHours || task.manualStartDay) && taskLoadModel.explicitProfile)) return;
 
       let totalHours = 0;
       if (taskWorkHours > 0 && totalDailyCapacity > 0) {
@@ -198,7 +199,7 @@ export const calculatePlannedResourceAllocation = (
           const assignmentHoursForDate = explicitAllocationCache.get(allocationKey)![taskAssignments.findIndex((item) => item.resourceId === resource.id)];
           if (assignmentHoursForDate <= 0) continue;
 
-          if (!task.manualStartDay && (
+          if (!preserveDatedHours && !task.manualStartDay && (
             (!isManualTaskWorkingDate && !isResourceAvailableOnDate(resource.id, workDate)) ||
             assignmentDailyCapacity <= 0 ||
             totalCapacityForDate <= 0

@@ -44,6 +44,8 @@ const assertConstraintMetadata = task => {
   if (value == null) return;
   if (!value || typeof value !== "object" || Array.isArray(value) || value.version !== 1
     || !["planning", "external"].includes(value.kind)
+    || (value.finishDayConvention != null && (value.finishDayConvention !== "inclusive"
+      || value.kind !== "external" || !["MFO", "FNET", "FNLT"].includes(task.constraintType)))
     || typeof value.origin !== "string" || !value.origin.trim()
     || typeof value.reason !== "string" || !value.reason.trim()
     || (value.kind === "external" && (!["SNET", "SNLT", "FNET", "FNLT", "MSO", "MFO"].includes(task.constraintType)

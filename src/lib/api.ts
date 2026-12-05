@@ -447,6 +447,7 @@ export type ProjectChangesInput = {
     baseProjectRevision?: number;
     baseViewRevision?: number;
     businessTouched?: boolean;
+    replacesManualMoveId?: string;
   };
   project: {
     name: string;
@@ -486,6 +487,7 @@ type ProjectChangesDto = {
     baseProjectRevision?: number;
     baseViewRevision?: number;
     businessTouched?: boolean;
+    replacesManualMoveId?: string;
   };
   project: {
     name: string;
@@ -1827,11 +1829,19 @@ export const loadProjectRevision = async (projectId?: string): Promise<ProjectSt
   }
 };
 
-export async function readManualMoveOutcome(projectId: string, id: string): Promise<"saved" | "rejected" | "unknown"> {
+export async function readManualMoveOutcome(projectId: string, id: string): Promise<"saved" | "rejected" | "closed" | "unknown"> {
   const response = await fetchWithSession(buildProjectUrl("/api/state/manual-move/" + encodeURIComponent(id), projectId), { cache: "no-store" });
   if (!response.ok) return "unknown";
   const { outcome } = await response.json();
-  return outcome === "saved" || outcome === "rejected" ? outcome : "unknown";
+  return outcome === "saved" || outcome === "rejected" || outcome === "closed" ? outcome : "unknown";
+}
+
+export async function closeManualMoveAttempt(projectId: string, id: string): Promise<"saved" | "closed"> {
+  const response = await fetchWithSession(buildProjectUrl("/api/state/manual-move/" + encodeURIComponent(id) + "/close",projectId),{method:"POST"});
+  if (!response.ok) throw new Error("Не удалось завершить попытку.");
+  const {outcome}=await response.json();
+  if (outcome!=="saved" && outcome!=="closed") throw new Error("Исход попытки неизвестен.");
+  return outcome;
 }
 
 export const saveProjectChanges = async (

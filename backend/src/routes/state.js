@@ -5,6 +5,7 @@ const { projectVisibleSections } = require("../projectAccess");
 const {
   applyProjectChanges,
   readManualMoveOutcome,
+  closeManualMove,
   exportProjectWorkspace,
   getResourceSafetyPreflight,
   getProjectStateMetadata,
@@ -42,6 +43,9 @@ const PROJECT_WRITE_INVALID_CODES = new Set([
 ]);
 
 const getProjectWriteErrorStatus = (error) => {
+  if (error?.code === "MANUAL_MOVE_FORBIDDEN") return 403;
+  if (error?.code === "MANUAL_MOVE_INVALID") return 400;
+  if (error?.code === "MANUAL_MOVE_CLOSED") return 409;
   if (error?.message === "Project is archived." || PROJECT_WRITE_CONFLICT_CODES.has(error?.code)) {
     return 409;
   }
@@ -307,8 +311,16 @@ router.put("/", (req, res) => {
 router.get("/manual-move/:id", (req, res) => {
   try {
     res.set("Cache-Control", "no-store").json({ outcome: readManualMoveOutcome(req.query.projectId, req.auth?.username, req.params.id) });
-  } catch {
-    res.status(400).json({ error: "Invalid move identifier." });
+  } catch (error) {
+    res.status(getProjectWriteErrorStatus(error)).json({error:error.message,code:error.code});
+  }
+});
+
+router.post("/manual-move/:id/close", (req,res) => {
+  try {
+    res.set("Cache-Control", "no-store").json({outcome:closeManualMove(req.query.projectId, req.auth?.username, req.params.id)});
+  } catch (error) {
+    res.status(getProjectWriteErrorStatus(error)).json({error:error.message,code:error.code});
   }
 });
 

@@ -115,15 +115,19 @@ for (const width of [1366, 390]) {
         id, name: id, startDate: day, duration: 1, groupId: initial.state.groups[0].id, parentId: null,
         isParent: false, level: 0, progress: 0, status: "todo", actualStart: null, actualFinish: null,
         workPlan: { source: "manual" }, work: 2, remainingHours: 2, taskTypeId: null,
-        dependencies: [], segments: [], constraintType, constraintDate: day, plannedDailyHours: { [day]: 2 } });
+        dependencies: [], segments: [], constraintType, constraintDate: constraintType === "ASAP" ? null : day, plannedDailyHours: { [day]: 2 } });
       const day = (n: number) => "2026-12-" + n;
       const pub = { ...make("Публикация", day(17)), constraintDate: null,
         dependencies: ["Текст", "Макет"].map(id => ({ predecessorId: id, type: "FS", lag: 1 })) };
       const state = { ...initial.state, projectStartDate: day(14),
-        tasksData: [make("Текст", day(14)), make("Макет", day(16)), pub, make("Условие", day(16), "SNET"),
+        tasksData: [{...make("Старая дата", day(16)),constraintDate:day(16),constraintMetadata:null},make("Текст", day(14)), make("Макет", day(16)), pub, make("Условие", day(16), "SNET"),
           {...make("Остаток",day(14)),status:"in-progress",work:6,remainingHours:4,actualStart:day(14),
             plannedDailyHours:{[day(14)]:2,[day(16)]:2,[day(21)]:2}},
-          make("Перенос часов",day(14)), {...make("Загрузка",day(16)),work:8,remainingHours:8,plannedDailyHours:{[day(16)]:8}}],
+          make("Перенос часов",day(14)), {...make("Загрузка",day(16)),work:8,remainingHours:8,plannedDailyHours:{[day(16)]:8}},
+          make("Новая подготовка", day(14)),
+          {...make("Новая работа", day(14)), manualStartDay: null, plannedDailyHours: undefined,
+            planningHistory: {version: 1, placement: "automatic"},
+            dependencies: [{predecessorId: "Новая подготовка", type: "FS", lag: 1}]}],
         resources:[{id:"owner",firstName:"Исполнитель",lastName:"",isActive:true,maxUnits:40,hourlyRate:100,roleId:null,color:"#000000"}],
         assignments:[...["Перенос часов","Загрузка"].map(taskId=>({taskId,resourceId:"owner",units:100,actualHours:0})),
           {taskId:"Остаток",resourceId:"owner",units:0,actualHours:2,actualDaily:{[day(14)]:2}}],
@@ -156,6 +160,7 @@ for (const width of [1366, 390]) {
       expect(taskWithFacts.plannedDailyHours).toEqual({[day(18)]:2,[day(23)]:2});
       expect(taskWithFacts.actualStart.slice(0,10)).toBe(day(14));
       expect(remaining.assignments.find((a:{taskId:string})=>a.taskId==="Остаток").actualDaily).toEqual({[day(14)]:2});
+      await expect(page.getByTestId("task-drawer")).toContainText("Фактическое начало "+day(14)+". Остаток по расчёту с "+day(18)+".");
       await closeTaskDrawer(page);
       const editRemote = async (id: string, patch: Record<string,unknown>) => {
         const current = await load();
@@ -165,23 +170,57 @@ for (const width of [1366, 390]) {
           changes:{tasks:{upsert:[{...original,...patch}]}}}});
         expect(change.ok()).toBe(true);
       };
+      const autoBar = page.locator('[data-task-row-id="Новая работа"] [data-gantt-bar]').first();
+      await expect(autoBar).toHaveAttribute("data-working-day", day(15));
+      await editRemote("Новая подготовка", {startDate: day(16), plannedDailyHours: {[day(16)]: 2}});
+      await page.reload();
+      await expect(autoBar).toHaveAttribute("data-working-day", day(17));
+      await chooseDay("Новая работа", day(21));
+      await expect(page.getByText("Перенос сохранён.", {exact: true})).toBeVisible();
+      await closeTaskDrawer(page);
+      await editRemote("Новая подготовка", {startDate: day(15), plannedDailyHours: {[day(15)]: 2}});
+      await page.reload();
+      await expect(autoBar).toHaveAttribute("data-working-day", day(21));
+      expect((await load()).state.tasksData.find((t: {id: string}) => t.id === "Новая работа").manualStartDay).toBe(day(21));
+      await chooseDay("Старая дата",day(15));
+      await expect(dialog).toContainText("сохранена старая дата "+day(16));
+      await page.keyboard.press("Escape");
+      const clearLegacy=page.getByRole("button",{name:/^Снять прежнюю дату ASAP/});
+      await clearLegacy.click();
+      await editRemote("Старая дата",{constraintDate:day(17)});
+      await dialog.getByRole("button",{name:"Подтвердить снятие даты"}).click();
+      await expect(dialog).toContainText("Условия изменились");
+      await expect(dialog).toContainText("Прежняя дата "+day(17));
+      await dialog.getByRole("button",{name:"Отмена"}).click();
+      expect((await load()).state.tasksData.find((t:{id:string})=>t.id==="Старая дата").constraintDate.slice(0,10)).toBe(day(17));
+      await clearLegacy.click();
+      await dialog.getByRole("button",{name:"Подтвердить снятие даты"}).click();
+      await expect(page.getByText("Перенос сохранён.",{exact:true})).toBeVisible();
+      const cleared=(await load()).state.tasksData.find((t:{id:string})=>t.id==="Старая дата");
+      expect(cleared.constraintDate).toBeNull();
+      expect(cleared.constraintType).toBe("ASAP");
+      expect(cleared.startDate.slice(0,10)).toBe(day(16));
+      await closeTaskDrawer(page);
       await chooseDay("Перенос часов",day(16));
       await expect(dialog).toContainText("станет 10 ч");
       await editRemote("Загрузка",{work:12,remainingHours:12,plannedDailyHours:{[day(16)]:12}});
       await dialog.getByRole("button",{name:"Перенести с перегрузкой"}).click();
-      await expect(dialog).toContainText("При первом выборе");
+      await expect(dialog).toContainText("Условия изменились");
       await expect(dialog).toContainText("10 ч");
       await expect(dialog).toContainText("станет 14 ч");
       await editRemote("Перенос часов",{dependencies:[{predecessorId:"Макет",type:"FS",lag:2}]});
       await dialog.getByRole("button",{name:"Перенести с перегрузкой"}).click();
-      await expect(dialog).toContainText("ждёт «Макет»");
-      await expect(dialog.getByRole("button",{name:"Перенести с перегрузкой"})).toHaveCount(0);
-      await dialog.getByRole("button",{name:"Открыть задачу"}).first().click();
+      await expect(dialog).toContainText("Ближайший допустимый день");
+      await expect(dialog).toContainText("Будут сняты связи");
+      await expect(dialog.getByRole("button",{name:"Перенести с перегрузкой",exact:true})).toHaveCount(0);
+      await dialog.getByRole("button",{name:"Макет",exact:true}).first().click();
       await expect(page.getByTestId("task-drawer")).toHaveAttribute("data-task-id","Макет");
+      await page.getByRole("button",{name:"Вернуться к вариантам"}).click();
+      await dialog.getByRole("button",{name:"Отмена"}).click();
       await closeTaskDrawer(page);
       const chainStart = Date.now();
-      await chooseDay("Текст", day(15));
-      await expect(dialog).toContainText(day(18));
+      await chooseDay("Текст", day(18));
+      await expect(dialog).toContainText(day(21));
       const chainSize = 2, chainEdges = 2;
       console.log("QA chain decision", {width, movedTasks:chainSize, inputEdges:chainEdges, choiceMs:Date.now()-chainStart});
       const ids: string[] = [];
@@ -200,18 +239,18 @@ for (const width of [1366, 390]) {
       console.log("QA chain confirmation", {width, movedTasks:chainSize, inputEdges:chainEdges, confirmedMs:Date.now()-chainConfirmAt});
       const later = await load();
       const publication = later.state.tasksData.find((t: {id:string}) => t.id === "Публикация");
-      expect(publication.manualStartDay).toBe(day(18));
+      expect(publication.manualStartDay).toBe(day(21));
       const unrelated = later.state.tasksData.find((t: {id:string}) => t.id === "Условие");
       expect(unrelated.constraintDate.slice(0,10)).toBe(day(16));
       const response = await request.patch(url, { data: { project: { name: state.projectName, startDate: state.projectStartDate },
         write: { changeId: "foreign-" + width, baseProjectRevision: later.revision.projectRevision },
-        changes: { tasks: { upsert: [{ ...unrelated, name: "Поздняя правка" }] } } } });
+        changes: { tasks: { upsert: [{ ...unrelated, name: "Поздняя правка" },{...publication,manualStartDay:day(22)}] } } } });
       expect(response.ok()).toBe(true);
       await page.goto("about:blank");
       const reopened = await page.context().newPage();
       await reopened.setViewportSize({width,height:900});
       await openQaWorkspaceRoute(reopened, w);
-      await expect(reopened.getByText("Перенос сохранён.", {exact:true})).toBeVisible();
+      await expect(reopened.getByText(/Перенос сохранён\. Позже план изменился/)).toContainText("выбранная дата · сохранено "+day(21)+", сейчас "+day(22));
       await reopened.close();
       expect(ids).toHaveLength(1);
       expect((await load()).state.tasksData.find((t: {id:string}) => t.id === "Условие").name).toBe("Поздняя правка");
@@ -322,6 +361,73 @@ for (const width of [1366, 390]) {
       expect(await histories()).toEqual(changed);
       expect((await load()).resources.find((r:{id:string})=>r.id==="worker-13").maxUnits).toBe(40);
       expect(errors).toEqual([]);
+    });
+  });
+}
+
+for (const savedFirst of [false, true]) {
+  test("two tabs resolve a delayed manual move " + (savedFirst ? "after the write" : "before the write"), async ({page,request})=>{
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    expect(process.env.QA_E2E_DB_PATH).toContain("qa-db-runs");
+    const gate=()=>{
+      let release=()=>{};
+      const wait=new Promise<void>(resolve=>{release=resolve});
+      return {wait,release};
+    };
+    await withQaWorkspaceViaApi(page,request,async w=>{
+      await seedDrawerRegressionQaState(request,w);
+      const url=process.env.QA_BACKEND_ORIGIN+"/api/state?projectId="+w.projectId;
+      const read=async()=> (await request.get(url)).json();
+      const initial=await read();
+      const id="two-tabs-free", from="2026-12-14", day="2026-12-15";
+      const task={...initial.state.tasksData[0],id,name:"Свободная работа",status:"todo",isParent:false,
+        parentId:null,level:0,startDate:from,duration:1,dependencies:[],segments:[],actualStart:null,actualFinish:null,
+        work:2,remainingHours:2,workPlan:{source:"manual"},planningHistory:null,constraintType:"ASAP",constraintDate:null,
+        manualStartDay:null,constraintMetadata:null,plannedDailyHours:{[from]:2}};
+      const seed={...initial.state,projectStartDate:from,tasksData:[task],assignments:[],workNorms:[]};
+      expect((await request.put(url,{data:{state:seed,viewState:initial.viewState}})).ok()).toBe(true);
+      const revision=(await read()).revision.projectRevision;
+      const send=gate(), reply=gate(), server=gate();
+      const ids:string[]=[];
+      let status=0;
+      const second=await page.context().newPage();
+      second.setDefaultTimeout(15_000);
+      try {
+        await openQaWorkspaceRoute(page,w);
+        await page.route("**/api/state?*",async route=>{
+          const req=route.request();
+          if(req.method()!=="PATCH" || !req.postDataJSON()?.write?.changeId?.startsWith("manual-move-")){
+            await route.continue();return;
+          }
+          ids.push(req.postDataJSON().write.changeId);
+          await send.wait;
+          const response=await route.fetch();
+          status=response.status();
+          server.release();
+          await reply.wait;
+          await route.fulfill({response});
+        });
+        await openTaskDrawerForTaskId(page,id);
+        await page.getByTestId("gantt-task-start-date-input").click();
+        await page.locator('[data-calendar-day-key="'+day+'"]').click();
+        await expect.poll(()=>ids.length).toBe(1);
+        await openQaWorkspaceRoute(second,w);
+        const close=second.getByRole("button",{name:"Завершить недоставленную попытку"});
+        await expect(close).toBeVisible();
+        if(savedFirst) {send.release();await server.wait;}
+        await close.click();
+        await expect(second.getByText(savedFirst?"Перенос сохранён.":"Попытка закрыта. Рабочий план не изменён.",{exact:true})).toBeVisible();
+        send.release();await server.wait;reply.release();
+        await expect(page.getByText(savedFirst?"Перенос сохранён.":"Попытку переноса уже завершили в другой вкладке.",{exact:true})).toBeVisible();
+        expect(ids).toHaveLength(1);
+        expect(status).toBe(savedFirst?200:409);
+        const final=await read();
+        expect(final.revision.projectRevision).toBe(revision+(savedFirst?1:0));
+        expect(final.state.tasksData[0].manualStartDay).toBe(savedFirst?day:null);
+        const receipt=await request.get(process.env.QA_BACKEND_ORIGIN+"/api/state/manual-move/"+ids[0]+"?projectId="+w.projectId);
+        expect((await receipt.json()).outcome).toBe(savedFirst?"saved":"closed");
+      } finally {send.release();reply.release();await second.close();}
     });
   });
 }
